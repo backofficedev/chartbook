@@ -6,7 +6,7 @@ You do not need a multi-pipeline catalog, snapshots, or a server to use ChartBoo
 
 ## Point `chartbook.toml` at your files
 
-Add a `[project]` header and list each notebook or note in `chartbook.toml`—here, starting from the `us-treasury-curve` repository:
+Add a `[project]` header and list each notebook or note in `chartbook.toml`. Here, for a folder with one note in `notes/` and two notebooks in `notebooks/`:
 
 ```toml
 [project]
@@ -18,14 +18,14 @@ path = "./notes/yield_outlook.md"
 
 [notebooks.02_term_premium_analysis]
 description = "Analysis of term premium measures from the US Treasury yield curve."
-path = "./_output/02_term_premium_analysis.ipynb"
+path = "./notebooks/02_term_premium_analysis.ipynb"
 
 [notebooks.scratch]
-path = "./_output/scratch.ipynb"
+path = "./notebooks/scratch.ipynb"
 publish = false
 ```
 
-- **Notebooks (`[notebooks.<id>]`):** `name` is inferred from the notebook's first `# Heading` (set `name = "..."` to override). Set `publish = false` on scratch notebooks you want to keep local when publishing.
+- **Notebooks (`[notebooks.<id>]`):** The file is shown as you saved it, with the outputs in it: nothing runs it. Up to 40 MB is shown; clear a large output, or save a picture smaller, in one that is over. `name` is inferred from the notebook's first `# Heading` (set `name = "..."` to override). Set `publish = false` on scratch notebooks you want to keep local when publishing.
 
 ```{image} ../_static/screenshots/guide-notebook-light.png
 :alt: Rendered Jupyter notebook page in a ChartBook site showing Markdown prose, syntax-highlighted code cells, and outputs
@@ -39,7 +39,7 @@ publish = false
 :align: center
 ```
 
-- **Notes (`[notes.<id>]`):** Markdown files support LaTeX math (`$...$` and `$$...$$`) as well as `cb:` links and embeds (`![caption](cb:chart/...)`) if you later add charts or datasets.
+- **Notes (`[notes.<id>]`):** Markdown files support LaTeX math (`$...$` and `$$...$$`) as well as `cb:` links and embeds (`![caption](cb:chart/...)`) if you later add charts or datasets. A picture written as a file, `![caption](../_output/plot.png)`, is on this project's own site only where git ignores the file: a catalog shows its caption. Declare it as a chart and embed that to have it in both, or commit the picture. A copy that a build makes of a committed picture, such as `_output/assets/logo.png` from `assets/logo.png`, is in both.
 
 ```{image} ../_static/screenshots/guide-note-light.png
 :alt: Rendered Markdown note page with verified inline numbers and a live embedded table via cb:
@@ -56,14 +56,16 @@ publish = false
 
 ## Build and open the site
 
-The site's front page is your `README.md`, so the folder needs one, beside `chartbook.toml`. Then:
+The folder needs a `README.md` beside `chartbook.toml`. The site opens on a list of your notes and notebooks, with the README in a tab next to it. Then:
 
 ```console
-$ chartbook docs build      # builds the site into docs/
-$ chartbook docs open       # opens it in your browser
+$ chartbook docs build
+$ chartbook docs open
 ```
 
-The first time, ChartBook asks whether you trust the folder (type `y`).
+The first builds the site into `docs/`, and the second opens it in your browser. The first time, ChartBook asks whether you trust the folder (type `y`).
+
+Every build writes `docs/` anew. Unless you host the site from the repository, add `docs/` to `.gitignore`, so that the site does not show up as a change to commit.
 
 `docs/` is plain HTML that you can zip, send to a classmate or advisor, or host on GitHub Pages. It has every page, your `publish = false` drafts too. To share a site without the drafts, copy the rest out first and build there, as in {doc}`catalogs-and-data`, "Share one pipeline outside the team".
 

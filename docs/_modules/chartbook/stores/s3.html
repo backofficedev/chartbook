@@ -25,7 +25,7 @@
     <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=75810a84" />
     <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="../../../_static/pygments_dark.css?v=a5519fdd" />
     <link rel="stylesheet" type="text/css" href="../../../_static/styles/output.css?v=f62a8d1b" />
-    <link rel="stylesheet" type="text/css" href="../../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../../_static/sphinx-design.min.css?v=95c83b7e" />
     <link rel="stylesheet" type="text/css" href="../../../_static/custom.css?v=1f5d58e1" />
@@ -351,7 +351,7 @@
 <span class="sd">it is brought to the layout; ChartBook 0.5 still reads and writes a bucket.</span>
 <span class="sd">What follows describes it as it is.</span>
 
-<span class="sd">Needs boto3 1.35 or newer, which ``pip install chartbook[s3]`` installs.</span>
+<span class="sd">Needs boto3 1.35 or newer, which ``pip install "chartbook[s3]"`` installs.</span>
 <span class="sd">The bucket is laid out exactly as a folder store of ChartBook 0.5 is</span>
 <span class="sd">(:data:`chartbook.store.V2_LAYOUT`), under the prefix: ``store.json``;</span>
 <span class="sd">``pipelines/&lt;pipeline&gt;/&lt;snapshot&gt;/`` with the pipeline's files at their</span>
@@ -423,7 +423,6 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">contextlib</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">dataclasses</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">hashlib</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">stat</span>
@@ -436,7 +435,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Iterator</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Union</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">urllib.parse</span><span class="w"> </span><span class="kn">import</span> <span class="n">parse_qsl</span><span class="p">,</span> <span class="n">urlsplit</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">hashing</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">hashing</span><span class="p">,</span> <span class="n">jsonfile</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.replacing</span><span class="w"> </span><span class="kn">import</span> <span class="n">rename_when_let</span><span class="p">,</span> <span class="n">replace_when_let</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.store</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">_of_shape</span><span class="p">,</span>
@@ -815,9 +814,11 @@
         <span class="k">try</span><span class="p">:</span>
             <span class="kn">import</span><span class="w"> </span><span class="nn">boto3</span>
         <span class="k">except</span> <span class="ne">ImportError</span><span class="p">:</span>
+            <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook._installs</span><span class="w"> </span><span class="kn">import</span> <span class="n">install_said</span>
+
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
                 <span class="sa">f</span><span class="s2">"The store </span><span class="si">{</span><span class="n">url</span><span class="si">!r}</span><span class="s2"> is in S3, and that needs boto3, which is not installed: "</span>
-                <span class="sa">f</span><span class="s1">'pip install "chartbook[s3]"'</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">install_said</span><span class="p">(</span><span class="s1">'s3'</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
             <span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
         <span class="kn">import</span><span class="w"> </span><span class="nn">botocore.config</span>
 
@@ -883,9 +884,11 @@
             <span class="k">raise</span> <span class="n">StoreError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"The store </span><span class="si">{</span><span class="bp">self</span><span class="si">}</span><span class="s2"> could not </span><span class="si">{</span><span class="n">what</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">without_credentials</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">error</span><span class="p">))</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
         <span class="k">except</span> <span class="n">botocore</span><span class="o">.</span><span class="n">exceptions</span><span class="o">.</span><span class="n">ParamValidationError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
             <span class="c1"># Not the network's doing: a boto3 older than what ChartBook asks of it</span>
+            <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook._installs</span><span class="w"> </span><span class="kn">import</span> <span class="n">install_said</span>
+
             <span class="k">raise</span> <span class="n">StoreError</span><span class="p">(</span>
                 <span class="sa">f</span><span class="s2">"The store </span><span class="si">{</span><span class="bp">self</span><span class="si">}</span><span class="s2"> could not </span><span class="si">{</span><span class="n">what</span><span class="si">}</span><span class="s2">: the boto3 installed does not take what ChartBook asks "</span>
-                <span class="sa">f</span><span class="s2">"(</span><span class="si">{</span><span class="n">error</span><span class="si">}</span><span class="s2">). The S3 store needs boto3 1.35 or newer: pip install 'boto3&gt;=1.35'"</span>
+                <span class="sa">f</span><span class="s2">"(</span><span class="si">{</span><span class="n">error</span><span class="si">}</span><span class="s2">). The S3 store needs boto3 1.35 or newer: </span><span class="si">{</span><span class="n">install_said</span><span class="p">(</span><span class="s1">'s3'</span><span class="p">,</span><span class="w"> </span><span class="n">upgrade</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
             <span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
         <span class="k">except</span> <span class="n">botocore</span><span class="o">.</span><span class="n">exceptions</span><span class="o">.</span><span class="n">BotoCoreError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">StoreUnreachableError</span><span class="p">(</span>
@@ -1159,11 +1162,11 @@
                         <span class="sa">f</span><span class="s2">"finished), or was removed. Nothing is written to it. Wait for the copy; if store.json is gone, "</span>
                         <span class="sa">f</span><span class="s2">"run `chartbook store migrate` once every machine that uses it has ChartBook 0.3."</span>
                     <span class="p">)</span>
-            <span class="bp">self</span><span class="o">.</span><span class="n">_write</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_key</span><span class="p">(</span><span class="n">MARKER_FILE</span><span class="p">),</span> <span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">({</span><span class="o">**</span><span class="n">_new_marker</span><span class="p">(),</span> <span class="s2">"schema"</span><span class="p">:</span> <span class="n">SCHEMA</span><span class="p">})</span> <span class="o">+</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span><span class="o">.</span><span class="n">encode</span><span class="p">())</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_write</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_key</span><span class="p">(</span><span class="n">MARKER_FILE</span><span class="p">),</span> <span class="p">(</span><span class="n">jsonfile</span><span class="o">.</span><span class="n">dumps</span><span class="p">({</span><span class="o">**</span><span class="n">_new_marker</span><span class="p">(),</span> <span class="s2">"schema"</span><span class="p">:</span> <span class="n">SCHEMA</span><span class="p">})</span> <span class="o">+</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span><span class="o">.</span><span class="n">encode</span><span class="p">())</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_layout_checked</span> <span class="o">=</span> <span class="kc">True</span>
             <span class="k">return</span>
         <span class="k">try</span><span class="p">:</span>
-            <span class="n">schema</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">marker</span><span class="o">.</span><span class="n">decode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">))</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"schema"</span><span class="p">)</span>
+            <span class="n">schema</span> <span class="o">=</span> <span class="n">jsonfile</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">marker</span><span class="o">.</span><span class="n">decode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">))</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"schema"</span><span class="p">)</span>
         <span class="k">except</span> <span class="p">(</span><span class="ne">ValueError</span><span class="p">,</span> <span class="ne">AttributeError</span><span class="p">)</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">StoreError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Cannot read </span><span class="si">{</span><span class="bp">self</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">MARKER_FILE</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">error</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
         <span class="k">if</span> <span class="n">schema</span> <span class="o">==</span> <span class="n">V1_SCHEMA</span><span class="p">:</span>
@@ -1641,7 +1644,7 @@
             <span class="k">try</span><span class="p">:</span>
                 <span class="bp">self</span><span class="o">.</span><span class="n">_try_delete</span><span class="p">(</span><span class="n">old</span><span class="p">)</span>
             <span class="k">except</span> <span class="n">StoreError</span><span class="p">:</span>
-                <span class="k">pass</span>  <span class="c1"># left for the next gc</span>
+                <span class="k">pass</span>  <span class="c1"># left for the next gc, as where the store is away</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_tidy_origins</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">records</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">KeptRecord</span><span class="p">],</span> <span class="n">now</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Remove each note of origins that no snapshot an owner made at its commit is left to use, an hour after it was written.</span>
@@ -1783,9 +1786,10 @@
         <span class="n">missing</span> <span class="o">=</span> <span class="n">wrong</span> <span class="o">=</span> <span class="kc">None</span>
         <span class="n">tried</span><span class="p">:</span> <span class="nb">set</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
         <span class="n">own</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_pipeline_seen</span><span class="p">(</span><span class="n">pipeline</span><span class="p">)</span>
-        <span class="k">for</span> <span class="n">seen</span> <span class="ow">in</span> <span class="p">([</span><span class="n">own</span><span class="p">]</span> <span class="k">if</span> <span class="n">own</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="p">[])</span> <span class="o">+</span> <span class="p">[</span><span class="kc">None</span><span class="p">]:</span>
-            <span class="n">first</span> <span class="o">=</span> <span class="n">seen</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
-            <span class="n">seen</span> <span class="o">=</span> <span class="n">seen</span> <span class="k">if</span> <span class="n">seen</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="bp">self</span><span class="o">.</span><span class="n">_seen</span><span class="p">()</span>
+        <span class="n">seen</span> <span class="o">=</span> <span class="n">own</span> <span class="k">if</span> <span class="n">own</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="bp">self</span><span class="o">.</span><span class="n">_seen</span><span class="p">()</span>
+        <span class="k">for</span> <span class="n">first</span> <span class="ow">in</span> <span class="p">(</span><span class="kc">True</span><span class="p">,</span> <span class="kc">False</span><span class="p">)</span> <span class="k">if</span> <span class="n">own</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="p">(</span><span class="kc">False</span><span class="p">,):</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">first</span><span class="p">:</span>
+                <span class="n">seen</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_seen</span><span class="p">()</span>
             <span class="n">held</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_held</span><span class="p">(</span><span class="n">seen</span><span class="p">,</span> <span class="n">content_hash</span><span class="p">,</span> <span class="n">pipeline</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">first</span> <span class="ow">and</span> <span class="n">name</span> <span class="ow">and</span> <span class="n">held</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">any</span><span class="p">(</span><span class="n">asset</span><span class="o">.</span><span class="n">single</span> <span class="k">for</span> <span class="n">asset</span> <span class="ow">in</span> <span class="n">held</span><span class="p">):</span>
                 <span class="c1"># Asked for one file by its name, and the pipeline's own folder holds only an asset of</span>
@@ -2068,8 +2072,11 @@
 
 <div class="viewcode-block" id="S3Store.listing">
 <a class="viewcode-back" href="../../../apidocs/chartbook/chartbook.stores.s3.html#chartbook.stores.s3.S3Store.listing">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">listing</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">content_hash</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">single</span><span class="p">:</span> <span class="nb">bool</span><span class="p">):</span>
-        <span class="n">held</span> <span class="o">=</span> <span class="p">[</span><span class="n">asset</span> <span class="k">for</span> <span class="n">asset</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_held</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_seen</span><span class="p">(),</span> <span class="n">content_hash</span><span class="p">)</span> <span class="k">if</span> <span class="n">asset</span><span class="o">.</span><span class="n">single</span> <span class="o">==</span> <span class="n">single</span><span class="p">]</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">listing</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">content_hash</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">single</span><span class="p">:</span> <span class="nb">bool</span><span class="p">,</span> <span class="n">pipeline</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">):</span>
+        <span class="n">held</span> <span class="o">=</span> <span class="p">[</span>
+            <span class="n">asset</span> <span class="k">for</span> <span class="n">asset</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_held</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_seen</span><span class="p">(),</span> <span class="n">content_hash</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">asset</span><span class="o">.</span><span class="n">single</span> <span class="o">==</span> <span class="n">single</span> <span class="ow">and</span> <span class="p">(</span><span class="n">pipeline</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">asset</span><span class="o">.</span><span class="n">record</span><span class="o">.</span><span class="n">pipeline</span> <span class="o">==</span> <span class="n">pipeline</span><span class="p">)</span>
+        <span class="p">]</span>
         <span class="k">return</span> <span class="n">kept_listing</span><span class="p">(</span><span class="n">held</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span> <span class="k">if</span> <span class="n">held</span> <span class="k">else</span> <span class="kc">None</span></div>
 
 
@@ -2356,7 +2363,7 @@
         <span class="k">for</span> <span class="n">content_hash</span> <span class="ow">in</span> <span class="n">root</span><span class="o">.</span><span class="n">hashes</span><span class="p">:</span>
             <span class="n">_split_hash</span><span class="p">(</span><span class="n">content_hash</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_check_layout</span><span class="p">(</span><span class="n">create</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_write</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_key</span><span class="p">(</span><span class="n">ROOTS_DIR</span><span class="p">,</span> <span class="n">root</span><span class="o">.</span><span class="n">note</span><span class="p">),</span> <span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">root_document</span><span class="p">(</span><span class="n">root</span><span class="p">),</span> <span class="n">indent</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span> <span class="o">+</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span><span class="o">.</span><span class="n">encode</span><span class="p">())</span></div>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_write</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_key</span><span class="p">(</span><span class="n">ROOTS_DIR</span><span class="p">,</span> <span class="n">root</span><span class="o">.</span><span class="n">note</span><span class="p">),</span> <span class="p">(</span><span class="n">jsonfile</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">root_document</span><span class="p">(</span><span class="n">root</span><span class="p">),</span> <span class="n">indent</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span> <span class="o">+</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span><span class="o">.</span><span class="n">encode</span><span class="p">())</span></div>
 
 
 <div class="viewcode-block" id="S3Store.note_named">
@@ -2365,7 +2372,7 @@
         <span class="bp">self</span><span class="o">.</span><span class="n">_check_layout</span><span class="p">()</span>
         <span class="n">body</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_read</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_key</span><span class="p">(</span><span class="n">ROOTS_DIR</span><span class="p">,</span> <span class="n">name</span><span class="p">))</span>
         <span class="k">try</span><span class="p">:</span>
-            <span class="k">return</span> <span class="n">read_root</span><span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">body</span><span class="o">.</span><span class="n">decode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">)),</span> <span class="n">name</span><span class="p">)</span> <span class="k">if</span> <span class="n">body</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="kc">None</span>
+            <span class="k">return</span> <span class="n">read_root</span><span class="p">(</span><span class="n">jsonfile</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">body</span><span class="o">.</span><span class="n">decode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">)),</span> <span class="n">name</span><span class="p">)</span> <span class="k">if</span> <span class="n">body</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="kc">None</span>
         <span class="k">except</span> <span class="p">(</span><span class="ne">ValueError</span><span class="p">,</span> <span class="ne">KeyError</span><span class="p">,</span> <span class="ne">TypeError</span><span class="p">):</span>
             <span class="k">return</span> <span class="kc">None</span></div>
 
@@ -2386,7 +2393,7 @@
     <span class="k">def</span><span class="w"> </span><span class="nf">owner</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_check_layout</span><span class="p">()</span>
         <span class="n">marker</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_read</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_key</span><span class="p">(</span><span class="n">MARKER_FILE</span><span class="p">))</span>
-        <span class="n">said</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">marker</span><span class="o">.</span><span class="n">decode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">))</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"owner"</span><span class="p">)</span> <span class="k">if</span> <span class="n">marker</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="s2">""</span>
+        <span class="n">said</span> <span class="o">=</span> <span class="n">jsonfile</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">marker</span><span class="o">.</span><span class="n">decode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">))</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"owner"</span><span class="p">)</span> <span class="k">if</span> <span class="n">marker</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="s2">""</span>
         <span class="k">return</span> <span class="n">said</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">said</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="k">else</span> <span class="s2">""</span></div>
 
 
@@ -2397,8 +2404,8 @@
         <span class="n">marker</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_read</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_key</span><span class="p">(</span><span class="n">MARKER_FILE</span><span class="p">))</span>
         <span class="k">if</span> <span class="n">marker</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">StoreError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"There is no store at </span><span class="si">{</span><span class="bp">self</span><span class="si">}</span><span class="s2"> yet: the first `chartbook snapshot` into it makes it."</span><span class="p">)</span>
-        <span class="n">document</span> <span class="o">=</span> <span class="p">{</span><span class="o">**</span><span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">marker</span><span class="o">.</span><span class="n">decode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">)),</span> <span class="s2">"owner"</span><span class="p">:</span> <span class="n">person</span><span class="p">}</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_write</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_key</span><span class="p">(</span><span class="n">MARKER_FILE</span><span class="p">),</span> <span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">document</span><span class="p">)</span> <span class="o">+</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span><span class="o">.</span><span class="n">encode</span><span class="p">())</span></div>
+        <span class="n">document</span> <span class="o">=</span> <span class="p">{</span><span class="o">**</span><span class="n">jsonfile</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">marker</span><span class="o">.</span><span class="n">decode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">)),</span> <span class="s2">"owner"</span><span class="p">:</span> <span class="n">person</span><span class="p">}</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_write</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_key</span><span class="p">(</span><span class="n">MARKER_FILE</span><span class="p">),</span> <span class="p">(</span><span class="n">jsonfile</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">document</span><span class="p">)</span> <span class="o">+</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span><span class="o">.</span><span class="n">encode</span><span class="p">())</span></div>
 
 
 <div class="viewcode-block" id="S3Store.roots">
@@ -2415,7 +2422,7 @@
                 <span class="k">continue</span>
             <span class="k">try</span><span class="p">:</span>
                 <span class="c1"># A copy of a note, as a folder store a sync service kept brings, is read too</span>
-                <span class="n">found</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">read_root</span><span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">body</span><span class="o">.</span><span class="n">decode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">)),</span> <span class="n">name</span><span class="p">))</span>
+                <span class="n">found</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">read_root</span><span class="p">(</span><span class="n">jsonfile</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">body</span><span class="o">.</span><span class="n">decode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">)),</span> <span class="n">name</span><span class="p">))</span>
             <span class="k">except</span> <span class="p">(</span><span class="ne">ValueError</span><span class="p">,</span> <span class="ne">KeyError</span><span class="p">,</span> <span class="ne">TypeError</span><span class="p">)</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
                 <span class="n">detail</span> <span class="o">=</span> <span class="s2">"the file is empty"</span> <span class="k">if</span> <span class="n">body</span> <span class="o">==</span> <span class="sa">b</span><span class="s2">""</span> <span class="k">else</span> <span class="nb">str</span><span class="p">(</span><span class="n">error</span><span class="p">)</span>
                 <span class="k">raise</span> <span class="n">StoreError</span><span class="p">(</span>
@@ -2514,7 +2521,7 @@
                     <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">store</span><span class="o">.</span><span class="n">_read</span><span class="p">(</span><span class="n">key</span><span class="p">)</span> <span class="o">==</span> <span class="bp">self</span><span class="o">.</span><span class="n">_claim_text</span><span class="p">:</span>
                         <span class="bp">self</span><span class="o">.</span><span class="n">store</span><span class="o">.</span><span class="n">_try_delete</span><span class="p">([</span><span class="n">key</span><span class="p">])</span>
                 <span class="k">except</span> <span class="n">StoreError</span><span class="p">:</span>
-                    <span class="k">pass</span>  <span class="c1"># beside a snapshot's files, `store gc` takes it an hour on</span>
+                    <span class="k">pass</span>  <span class="c1"># as where the store is away: beside a snapshot's files, `store gc` takes it an hour on</span>
             <span class="k">else</span><span class="p">:</span>
                 <span class="k">raise</span> <span class="n">StoreError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"No folder is free for a snapshot of </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">pipeline</span><span class="si">}</span><span class="s2"> in the store </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">store</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">store</span><span class="o">.</span><span class="n">_claimed</span><span class="o">.</span><span class="n">add</span><span class="p">((</span><span class="bp">self</span><span class="o">.</span><span class="n">folder</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">name</span><span class="p">))</span>
@@ -2552,7 +2559,7 @@
             <span class="k">try</span><span class="p">:</span>
                 <span class="bp">self</span><span class="o">.</span><span class="n">store</span><span class="o">.</span><span class="n">_try_delete</span><span class="p">([</span><span class="bp">self</span><span class="o">.</span><span class="n">store</span><span class="o">.</span><span class="n">_key</span><span class="p">(</span><span class="n">TMP_DIR</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_note</span><span class="p">)])</span>
             <span class="k">except</span> <span class="n">StoreError</span><span class="p">:</span>
-                <span class="k">pass</span>  <span class="c1"># it is old in a day, and kept nothing since</span>
+                <span class="k">pass</span>  <span class="c1"># the store is away, or may not be written: it is old in a day, and kept nothing since</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_note</span> <span class="o">=</span> <span class="kc">None</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_lines</span> <span class="o">=</span> <span class="p">[]</span>
 
@@ -2675,6 +2682,7 @@
         <span class="c1"># The store keeps only its own bytes: a clone or a copy, never a link to a file outside it</span>
         <span class="n">links</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">kind</span> <span class="k">for</span> <span class="n">kind</span> <span class="ow">in</span> <span class="n">links</span> <span class="k">if</span> <span class="n">kind</span> <span class="ow">in</span> <span class="n">FROZEN_LINKS</span><span class="p">)</span> <span class="ow">or</span> <span class="p">(</span><span class="s2">"copy"</span><span class="p">,)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_alive</span><span class="p">()</span>
+        <span class="n">at</span> <span class="o">=</span> <span class="n">place</span>
         <span class="k">if</span> <span class="n">single</span><span class="p">:</span>
             <span class="p">((</span><span class="n">name</span><span class="p">,</span> <span class="n">source</span><span class="p">),)</span> <span class="o">=</span> <span class="n">listed</span>
             <span class="n">at</span> <span class="o">=</span> <span class="n">place</span><span class="o">.</span><span class="n">rpartition</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
@@ -2791,9 +2799,9 @@
         <span class="bp">self</span><span class="o">.</span><span class="n">_confirm</span><span class="p">(</span><span class="n">seen</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_refill</span><span class="p">(</span><span class="n">seen</span><span class="p">)</span>
         <span class="k">try</span><span class="p">:</span>
-            <span class="n">body</span> <span class="o">=</span> <span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">document</span><span class="p">,</span> <span class="n">indent</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">ensure_ascii</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span> <span class="o">+</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">)</span>
+            <span class="n">body</span> <span class="o">=</span> <span class="p">(</span><span class="n">jsonfile</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">document</span><span class="p">,</span> <span class="n">indent</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">ensure_ascii</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span> <span class="o">+</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">)</span>
         <span class="k">except</span> <span class="ne">UnicodeEncodeError</span><span class="p">:</span>
-            <span class="n">body</span> <span class="o">=</span> <span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">document</span><span class="p">,</span> <span class="n">indent</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">ensure_ascii</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="o">+</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">)</span>
+            <span class="n">body</span> <span class="o">=</span> <span class="p">(</span><span class="n">jsonfile</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">document</span><span class="p">,</span> <span class="n">indent</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">ensure_ascii</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="o">+</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">)</span>
         <span class="n">key</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">store</span><span class="o">.</span><span class="n">_key</span><span class="p">(</span><span class="n">PIPELINES_DIR</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">folder</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> <span class="n">_RECORD</span><span class="p">)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">store</span><span class="o">.</span><span class="n">_put_new</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">body</span><span class="p">):</span>
             <span class="k">raise</span> <span class="n">StoreError</span><span class="p">(</span>
@@ -2805,7 +2813,7 @@
         <span class="k">try</span><span class="p">:</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">store</span><span class="o">.</span><span class="n">_try_delete</span><span class="p">([</span><span class="bp">self</span><span class="o">.</span><span class="n">_claim_key</span><span class="p">])</span>  <span class="c1"># the record says now what the claim said</span>
         <span class="k">except</span> <span class="n">StoreError</span><span class="p">:</span>
-            <span class="k">pass</span>  <span class="c1"># a writer that may not delete: `store gc` takes the claim with the folder's other leftovers</span>
+            <span class="k">pass</span>  <span class="c1"># a writer that may not delete, or a store away since: `store gc` takes the claim with the folder's other leftovers</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_drop_note</span><span class="p">()</span>
         <span class="n">local</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">store</span><span class="o">.</span><span class="n">_local</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">store</span><span class="o">.</span><span class="n">_keep_locally</span><span class="p">(</span><span class="n">local</span><span class="p">,</span> <span class="n">body</span><span class="p">,</span> <span class="n">_md5_tag</span><span class="p">(</span><span class="n">body</span><span class="p">))</span>
@@ -2819,7 +2827,7 @@
             <span class="k">try</span><span class="p">:</span>
                 <span class="n">written</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">store</span><span class="o">.</span><span class="n">_exists</span><span class="p">(</span><span class="n">record</span><span class="p">)</span>
             <span class="k">except</span> <span class="n">StoreError</span><span class="p">:</span>
-                <span class="n">written</span> <span class="o">=</span> <span class="kc">True</span>  <span class="c1"># not known: nothing is removed that a record there may name</span>
+                <span class="n">written</span> <span class="o">=</span> <span class="kc">True</span>  <span class="c1"># not known, the store away since: nothing is removed that a record there may name</span>
             <span class="k">if</span> <span class="n">written</span><span class="p">:</span>
                 <span class="c1"># Written, though the answer was lost (a connection cut, a Ctrl-C): its files are kept</span>
                 <span class="bp">self</span><span class="o">.</span><span class="n">_written</span> <span class="o">=</span> <span class="kc">True</span>
@@ -2830,7 +2838,7 @@
             <span class="k">try</span><span class="p">:</span>
                 <span class="bp">self</span><span class="o">.</span><span class="n">store</span><span class="o">.</span><span class="n">_try_delete</span><span class="p">(</span><span class="n">keys</span><span class="p">)</span>
             <span class="k">except</span> <span class="n">StoreError</span><span class="p">:</span>
-                <span class="k">pass</span>  <span class="c1"># `store gc` clears a folder that has no record, a day on</span>
+                <span class="k">pass</span>  <span class="c1"># as where the store is away: `store gc` clears a folder that has no record, a day on</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">name</span> <span class="o">=</span> <span class="kc">None</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_claim_key</span> <span class="o">=</span> <span class="kc">None</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_uploaded</span> <span class="o">=</span> <span class="p">[]</span>
@@ -2900,6 +2908,7 @@
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../reference/sites.html">How the Build Works</a></li>
@@ -2909,6 +2918,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../changelog.html">Changelog</a></li>
@@ -3068,6 +3078,7 @@
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../reference/sites.html">How the Build Works</a></li>
@@ -3077,6 +3088,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../changelog.html">Changelog</a></li>
@@ -3106,7 +3118,7 @@
 
 
 
-  <script src="../../../_static/documentation_options.js?v=4a32d9e0"></script>
+  <script src="../../../_static/documentation_options.js?v=e8ae31f8"></script>
   <script src="../../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>

@@ -71,6 +71,10 @@
   - ```{autodoc2-docstring} chartbook.store.TrashRunFound
     :summary:
     ```
+* - {py:obj}`WaitingSnapshot <chartbook.store.WaitingSnapshot>`
+  - ```{autodoc2-docstring} chartbook.store.WaitingSnapshot
+    :summary:
+    ```
 ````
 
 ### Functions
@@ -123,12 +127,20 @@
   - ```{autodoc2-docstring} chartbook.store.kept_listing
     :summary:
     ```
+* - {py:obj}`limits_paths <chartbook.store.limits_paths>`
+  - ```{autodoc2-docstring} chartbook.store.limits_paths
+    :summary:
+    ```
 * - {py:obj}`link_target <chartbook.store.link_target>`
   - ```{autodoc2-docstring} chartbook.store.link_target
     :summary:
     ```
 * - {py:obj}`long_paths_enabled <chartbook.store.long_paths_enabled>`
   - ```{autodoc2-docstring} chartbook.store.long_paths_enabled
+    :summary:
+    ```
+* - {py:obj}`marker_there <chartbook.store.marker_there>`
+  - ```{autodoc2-docstring} chartbook.store.marker_there
     :summary:
     ```
 * - {py:obj}`migrate_command <chartbook.store.migrate_command>`
@@ -141,6 +153,14 @@
     ```
 * - {py:obj}`on_disk <chartbook.store.on_disk>`
   - ```{autodoc2-docstring} chartbook.store.on_disk
+    :summary:
+    ```
+* - {py:obj}`other_store_said <chartbook.store.other_store_said>`
+  - ```{autodoc2-docstring} chartbook.store.other_store_said
+    :summary:
+    ```
+* - {py:obj}`pending_note_name <chartbook.store.pending_note_name>`
+  - ```{autodoc2-docstring} chartbook.store.pending_note_name
     :summary:
     ```
 * - {py:obj}`pipeline_folder <chartbook.store.pipeline_folder>`
@@ -171,6 +191,10 @@
   - ```{autodoc2-docstring} chartbook.store.record_summary
     :summary:
     ```
+* - {py:obj}`refuse_an_output_too_long <chartbook.store.refuse_an_output_too_long>`
+  - ```{autodoc2-docstring} chartbook.store.refuse_an_output_too_long
+    :summary:
+    ```
 * - {py:obj}`root_document <chartbook.store.root_document>`
   - ```{autodoc2-docstring} chartbook.store.root_document
     :summary:
@@ -181,6 +205,10 @@
     ```
 * - {py:obj}`snapshot_folder_name <chartbook.store.snapshot_folder_name>`
   - ```{autodoc2-docstring} chartbook.store.snapshot_folder_name
+    :summary:
+    ```
+* - {py:obj}`snapshot_folders <chartbook.store.snapshot_folders>`
+  - ```{autodoc2-docstring} chartbook.store.snapshot_folders
     :summary:
     ```
 * - {py:obj}`snapshot_parts <chartbook.store.snapshot_parts>`
@@ -239,12 +267,20 @@
   - ```{autodoc2-docstring} chartbook.store.what_is_wrong_with
     :summary:
     ```
+* - {py:obj}`where_said <chartbook.store.where_said>`
+  - ```{autodoc2-docstring} chartbook.store.where_said
+    :summary:
+    ```
 * - {py:obj}`why_not_read <chartbook.store.why_not_read>`
   - ```{autodoc2-docstring} chartbook.store.why_not_read
     :summary:
     ```
 * - {py:obj}`windows_can_name <chartbook.store.windows_can_name>`
   - ```{autodoc2-docstring} chartbook.store.windows_can_name
+    :summary:
+    ```
+* - {py:obj}`without_companions <chartbook.store.without_companions>`
+  - ```{autodoc2-docstring} chartbook.store.without_companions
     :summary:
     ```
 * - {py:obj}`write_readme <chartbook.store.write_readme>`
@@ -315,6 +351,10 @@
   - ```{autodoc2-docstring} chartbook.store.MIGRATE_JOURNAL
     :summary:
     ```
+* - {py:obj}`NOT_AS_PINNED <chartbook.store.NOT_AS_PINNED>`
+  - ```{autodoc2-docstring} chartbook.store.NOT_AS_PINNED
+    :summary:
+    ```
 * - {py:obj}`OBJECTS_DIR <chartbook.store.OBJECTS_DIR>`
   - ```{autodoc2-docstring} chartbook.store.OBJECTS_DIR
     :summary:
@@ -369,6 +409,10 @@
     ```
 * - {py:obj}`RECORD_FILE <chartbook.store.RECORD_FILE>`
   - ```{autodoc2-docstring} chartbook.store.RECORD_FILE
+    :summary:
+    ```
+* - {py:obj}`RECORD_KEYS <chartbook.store.RECORD_KEYS>`
+  - ```{autodoc2-docstring} chartbook.store.RECORD_KEYS
     :summary:
     ```
 * - {py:obj}`ROOTS_DIR <chartbook.store.ROOTS_DIR>`
@@ -493,6 +537,22 @@ Bases: {py:obj}`chartbook.store.StoreError`
 
 ````
 
+````{py:exception} CatalogNotThereError()
+:canonical: chartbook.store.CatalogNotThereError
+
+Bases: {py:obj}`chartbook.store.StoreUnreachableError`, {py:obj}`ValueError`
+
+```{autodoc2-docstring} chartbook.store.CatalogNotThereError
+```
+
+```{rubric} Initialization
+```
+
+```{autodoc2-docstring} chartbook.store.CatalogNotThereError.__init__
+```
+
+````
+
 ````{py:exception} EarlierLayoutError(store: object)
 :canonical: chartbook.store.EarlierLayoutError
 
@@ -563,6 +623,14 @@ Bases: {py:obj}`chartbook.store.Store`
 
 ````{py:method} all_snapshot_files() -> list[pathlib.Path]
 :canonical: chartbook.store.FolderStore.all_snapshot_files
+
+````
+
+````{py:method} awaiting(made_now: bool = False) -> list[chartbook.store.WaitingSnapshot]
+:canonical: chartbook.store.FolderStore.awaiting
+
+```{autodoc2-docstring} chartbook.store.FolderStore.awaiting
+```
 
 ````
 
@@ -683,6 +751,14 @@ Bases: {py:obj}`chartbook.store.Store`
 
 ````
 
+````{py:method} held_for() -> dict[str, chartbook.store.WaitingSnapshot]
+:canonical: chartbook.store.FolderStore.held_for
+
+```{autodoc2-docstring} chartbook.store.FolderStore.held_for
+```
+
+````
+
 ````{py:method} held_hashes() -> set[str]
 :canonical: chartbook.store.FolderStore.held_hashes
 
@@ -708,6 +784,14 @@ Bases: {py:obj}`chartbook.store.Store`
 :canonical: chartbook.store.FolderStore.holes_of
 
 ```{autodoc2-docstring} chartbook.store.FolderStore.holes_of
+```
+
+````
+
+````{py:method} in_trash(pipeline: str, commit: str) -> bool
+:canonical: chartbook.store.FolderStore.in_trash
+
+```{autodoc2-docstring} chartbook.store.FolderStore.in_trash
 ```
 
 ````
@@ -760,7 +844,7 @@ Bases: {py:obj}`chartbook.store.Store`
 
 ````
 
-````{py:method} listing(content_hash: str, single: bool) -> typing.Optional[tuple[chartbook.hashing.FileEntry, ...]]
+````{py:method} listing(content_hash: str, single: bool, pipeline: typing.Optional[str] = None) -> typing.Optional[tuple[chartbook.hashing.FileEntry, ...]]
 :canonical: chartbook.store.FolderStore.listing
 
 ````
@@ -948,6 +1032,11 @@ Bases: {py:obj}`chartbook.store.Store`
 
 ````
 
+````{py:method} snapshot_files_in_any_case(commit: str, name: str) -> list[pathlib.Path]
+:canonical: chartbook.store.FolderStore.snapshot_files_in_any_case
+
+````
+
 ````{py:method} sweep(pipeline_path: pathlib.Path, older_than: float = PENDING_SECONDS, only: typing.Optional[str] = None, keep: typing.Iterable[str] = (), dry_run: bool = False) -> tuple[list[tuple[pathlib.Path, int]], list[tuple[pathlib.Path, str]]]
 :canonical: chartbook.store.FolderStore.sweep
 
@@ -1020,10 +1109,10 @@ Bases: {py:obj}`chartbook.store.Store`
 
 ````
 
-````{py:method} unrecorded(pipeline: str) -> list[pathlib.Path]
-:canonical: chartbook.store.FolderStore.unrecorded
+````{py:method} until_it_is_read(one: chartbook.store.WaitingSnapshot) -> str
+:canonical: chartbook.store.FolderStore.until_it_is_read
 
-```{autodoc2-docstring} chartbook.store.FolderStore.unrecorded
+```{autodoc2-docstring} chartbook.store.FolderStore.until_it_is_read
 ```
 
 ````
@@ -1040,6 +1129,30 @@ Bases: {py:obj}`chartbook.store.Store`
 :canonical: chartbook.store.FolderStore.verify_snapshot
 
 ```{autodoc2-docstring} chartbook.store.FolderStore.verify_snapshot
+```
+
+````
+
+````{py:method} waiting(pipeline: str, wanted: typing.Callable[[str], bool] = lambda name: True) -> list[chartbook.store.WaitingSnapshot]
+:canonical: chartbook.store.FolderStore.waiting
+
+```{autodoc2-docstring} chartbook.store.FolderStore.waiting
+```
+
+````
+
+````{py:method} waiting_among(folders: typing.Iterable[tuple[pathlib.Path, pathlib.Path]]) -> list[chartbook.store.WaitingSnapshot]
+:canonical: chartbook.store.FolderStore.waiting_among
+
+```{autodoc2-docstring} chartbook.store.FolderStore.waiting_among
+```
+
+````
+
+````{py:method} waiting_beside(one: chartbook.store.WaitingSnapshot) -> list[chartbook.store.WaitingSnapshot]
+:canonical: chartbook.store.FolderStore.waiting_beside
+
+```{autodoc2-docstring} chartbook.store.FolderStore.waiting_beside
 ```
 
 ````
@@ -1521,7 +1634,7 @@ Bases: {py:obj}`chartbook.store.Store`
 ````{py:data} LONG_PATHS_REMEDY
 :canonical: chartbook.store.LONG_PATHS_REMEDY
 :value: >
-   'Either turn long paths on (an administrator sets LongPathsEnabled to 1 under HKLM\\SYSTEM\\CurrentCont...'
+   None
 
 ```{autodoc2-docstring} chartbook.store.LONG_PATHS_REMEDY
 ```
@@ -1671,6 +1784,16 @@ Bases: {py:obj}`chartbook.store.Store`
    'migrate.jsonl'
 
 ```{autodoc2-docstring} chartbook.store.MIGRATE_JOURNAL
+```
+
+````
+
+````{py:data} NOT_AS_PINNED
+:canonical: chartbook.store.NOT_AS_PINNED
+:value: >
+   'does not hold the files that were pinned'
+
+```{autodoc2-docstring} chartbook.store.NOT_AS_PINNED
 ```
 
 ````
@@ -1993,6 +2116,16 @@ Bases: {py:obj}`abc.ABC`
    'snapshot.json'
 
 ```{autodoc2-docstring} chartbook.store.RECORD_FILE
+```
+
+````
+
+````{py:data} RECORD_KEYS
+:canonical: chartbook.store.RECORD_KEYS
+:value: >
+   'frozenset(...)'
+
+```{autodoc2-docstring} chartbook.store.RECORD_KEYS
 ```
 
 ````
@@ -2418,10 +2551,21 @@ Bases: {py:obj}`abc.ABC`
 
 ````
 
-````{py:method} listing(content_hash: str, single: bool) -> typing.Optional[tuple[chartbook.hashing.FileEntry, ...]]
+````{py:method} listing(content_hash: str, single: bool, pipeline: typing.Optional[str] = None) -> typing.Optional[tuple[chartbook.hashing.FileEntry, ...]]
 :canonical: chartbook.store.Store.listing
 
 ```{autodoc2-docstring} chartbook.store.Store.listing
+```
+
+````
+
+````{py:attribute} missing_catalog
+:canonical: chartbook.store.Store.missing_catalog
+:type: typing.Optional[pathlib.Path]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.store.Store.missing_catalog
 ```
 
 ````
@@ -2596,6 +2740,14 @@ Bases: {py:obj}`abc.ABC`
 
 ````
 
+````{py:method} snapshot_files_in_any_case(commit: str, name: str) -> list[pathlib.Path]
+:canonical: chartbook.store.Store.snapshot_files_in_any_case
+
+```{autodoc2-docstring} chartbook.store.Store.snapshot_files_in_any_case
+```
+
+````
+
 ````{py:method} tidy(dry_run: bool = False, keep: typing.Iterable[str] = ()) -> list[tuple[str, int]]
 :canonical: chartbook.store.Store.tidy
 
@@ -2621,7 +2773,7 @@ Bases: {py:obj}`abc.ABC`
 
 ````
 
-````{py:method} verify_snapshot(record: pathlib.Path, content_hashes: typing.Iterable[str], only: bool = False, read: typing.Optional[dict] = None) -> list[chartbook.store.StoreProblem]
+````{py:method} verify_snapshot(record: pathlib.Path, content_hashes: typing.Iterable[str] = (), only: bool = False, read: typing.Optional[dict] = None) -> list[chartbook.store.StoreProblem]
 :canonical: chartbook.store.Store.verify_snapshot
 
 ```{autodoc2-docstring} chartbook.store.Store.verify_snapshot
@@ -3212,6 +3364,121 @@ Bases: {py:obj}`chartbook.store.StoreError`
 
 ````
 
+`````{py:class} WaitingSnapshot
+:canonical: chartbook.store.WaitingSnapshot
+
+```{autodoc2-docstring} chartbook.store.WaitingSnapshot
+```
+
+````{py:property} folder
+:canonical: chartbook.store.WaitingSnapshot.folder
+:type: pathlib.Path
+
+```{autodoc2-docstring} chartbook.store.WaitingSnapshot.folder
+```
+
+````
+
+````{py:attribute} folders
+:canonical: chartbook.store.WaitingSnapshot.folders
+:type: tuple
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.store.WaitingSnapshot.folders
+```
+
+````
+
+````{py:property} left
+:canonical: chartbook.store.WaitingSnapshot.left
+:type: bool
+
+```{autodoc2-docstring} chartbook.store.WaitingSnapshot.left
+```
+
+````
+
+````{py:attribute} made_now
+:canonical: chartbook.store.WaitingSnapshot.made_now
+:type: bool
+:value: >
+   False
+
+```{autodoc2-docstring} chartbook.store.WaitingSnapshot.made_now
+```
+
+````
+
+````{py:attribute} own
+:canonical: chartbook.store.WaitingSnapshot.own
+:type: pathlib.Path
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.store.WaitingSnapshot.own
+```
+
+````
+
+````{py:property} record_renamed
+:canonical: chartbook.store.WaitingSnapshot.record_renamed
+:type: str
+
+```{autodoc2-docstring} chartbook.store.WaitingSnapshot.record_renamed
+```
+
+````
+
+````{py:property} recorded
+:canonical: chartbook.store.WaitingSnapshot.recorded
+:type: bool
+
+```{autodoc2-docstring} chartbook.store.WaitingSnapshot.recorded
+```
+
+````
+
+````{py:property} renamed
+:canonical: chartbook.store.WaitingSnapshot.renamed
+:type: tuple
+
+```{autodoc2-docstring} chartbook.store.WaitingSnapshot.renamed
+```
+
+````
+
+````{py:attribute} stopped
+:canonical: chartbook.store.WaitingSnapshot.stopped
+:type: bool
+:value: >
+   False
+
+```{autodoc2-docstring} chartbook.store.WaitingSnapshot.stopped
+```
+
+````
+
+````{py:property} unlisted
+:canonical: chartbook.store.WaitingSnapshot.unlisted
+:type: bool
+
+```{autodoc2-docstring} chartbook.store.WaitingSnapshot.unlisted
+```
+
+````
+
+````{py:property} why
+:canonical: chartbook.store.WaitingSnapshot.why
+:type: str
+
+```{autodoc2-docstring} chartbook.store.WaitingSnapshot.why
+```
+
+````
+
+`````
+
 ````{py:function} declared_name(declared: str) -> typing.Optional[str]
 :canonical: chartbook.store.declared_name
 
@@ -3289,6 +3556,13 @@ Bases: {py:obj}`chartbook.store.StoreError`
 ```
 ````
 
+````{py:function} limits_paths() -> bool
+:canonical: chartbook.store.limits_paths
+
+```{autodoc2-docstring} chartbook.store.limits_paths
+```
+````
+
 ````{py:function} link_target(path) -> str
 :canonical: chartbook.store.link_target
 
@@ -3300,6 +3574,13 @@ Bases: {py:obj}`chartbook.store.StoreError`
 :canonical: chartbook.store.long_paths_enabled
 
 ```{autodoc2-docstring} chartbook.store.long_paths_enabled
+```
+````
+
+````{py:function} marker_there(root: typing.Union[str, pathlib.Path]) -> bool
+:canonical: chartbook.store.marker_there
+
+```{autodoc2-docstring} chartbook.store.marker_there
 ```
 ````
 
@@ -3321,6 +3602,20 @@ Bases: {py:obj}`chartbook.store.StoreError`
 :canonical: chartbook.store.on_disk
 
 ```{autodoc2-docstring} chartbook.store.on_disk
+```
+````
+
+````{py:function} other_store_said(one: bool = True) -> str
+:canonical: chartbook.store.other_store_said
+
+```{autodoc2-docstring} chartbook.store.other_store_said
+```
+````
+
+````{py:function} pending_note_name() -> str
+:canonical: chartbook.store.pending_note_name
+
+```{autodoc2-docstring} chartbook.store.pending_note_name
 ```
 ````
 
@@ -3373,6 +3668,13 @@ Bases: {py:obj}`chartbook.store.StoreError`
 ```
 ````
 
+````{py:function} refuse_an_output_too_long(path: typing.Union[str, pathlib.Path], folder: bool = False) -> None
+:canonical: chartbook.store.refuse_an_output_too_long
+
+```{autodoc2-docstring} chartbook.store.refuse_an_output_too_long
+```
+````
+
 ````{py:function} root_document(root: chartbook.store.Root) -> dict
 :canonical: chartbook.store.root_document
 
@@ -3391,6 +3693,13 @@ Bases: {py:obj}`chartbook.store.StoreError`
 :canonical: chartbook.store.snapshot_folder_name
 
 ```{autodoc2-docstring} chartbook.store.snapshot_folder_name
+```
+````
+
+````{py:function} snapshot_folders(root: pathlib.Path, trees: typing.Iterable[str], pipeline: str, wanted: typing.Callable[[str], bool] = lambda name: True) -> list[tuple[pathlib.Path, pathlib.Path]]
+:canonical: chartbook.store.snapshot_folders
+
+```{autodoc2-docstring} chartbook.store.snapshot_folders
 ```
 ````
 
@@ -3436,7 +3745,7 @@ Bases: {py:obj}`chartbook.store.StoreError`
 ```
 ````
 
-````{py:function} too_long(path: typing.Union[str, pathlib.Path], folder: bool = False) -> typing.Optional[str]
+````{py:function} too_long(path: typing.Union[str, pathlib.Path], folder: bool = False, remedy: str = LONG_PATHS_REMEDY) -> typing.Optional[str]
 :canonical: chartbook.store.too_long
 
 ```{autodoc2-docstring} chartbook.store.too_long
@@ -3492,6 +3801,13 @@ Bases: {py:obj}`chartbook.store.StoreError`
 ```
 ````
 
+````{py:function} where_said(store: chartbook.store.Store) -> str
+:canonical: chartbook.store.where_said
+
+```{autodoc2-docstring} chartbook.store.where_said
+```
+````
+
 ````{py:function} why_not_read(path: pathlib.Path) -> str
 :canonical: chartbook.store.why_not_read
 
@@ -3503,6 +3819,13 @@ Bases: {py:obj}`chartbook.store.StoreError`
 :canonical: chartbook.store.windows_can_name
 
 ```{autodoc2-docstring} chartbook.store.windows_can_name
+```
+````
+
+````{py:function} without_companions(record: dict) -> dict
+:canonical: chartbook.store.without_companions
+
+```{autodoc2-docstring} chartbook.store.without_companions
 ```
 ````
 

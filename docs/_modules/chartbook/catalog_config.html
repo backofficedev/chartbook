@@ -25,7 +25,7 @@
     <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=75810a84" />
     <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="../../_static/pygments_dark.css?v=a5519fdd" />
     <link rel="stylesheet" type="text/css" href="../../_static/styles/output.css?v=f62a8d1b" />
-    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
+    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
     <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
@@ -359,7 +359,7 @@
         <span class="n">source</span> <span class="o">/=</span> <span class="s2">"chartbook.toml"</span>
     <span class="n">target</span> <span class="o">=</span> <span class="n">source</span><span class="o">.</span><span class="n">with_name</span><span class="p">(</span><span class="s2">"catalog.toml"</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">target</span><span class="o">.</span><span class="n">exists</span><span class="p">():</span>
-        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">target</span><span class="si">}</span><span class="s2"> already exists; migration did not change it"</span><span class="p">)</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">target</span><span class="si">}</span><span class="s2"> is there already, so nothing was changed."</span><span class="p">)</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">source</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"There is no old catalog to migrate at </span><span class="si">{</span><span class="n">source</span><span class="si">}</span><span class="s2">: `--catalog` names one (its chartbook.toml or its folder)."</span><span class="p">)</span>
     <span class="n">raw</span> <span class="o">=</span> <span class="n">tomlfile</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="n">source</span><span class="p">)</span>
@@ -419,7 +419,7 @@
     <span class="c1"># Exclusive creation and an exact backup keep this operation recoverable.</span>
     <span class="n">backup</span> <span class="o">=</span> <span class="n">source</span><span class="o">.</span><span class="n">with_suffix</span><span class="p">(</span><span class="n">source</span><span class="o">.</span><span class="n">suffix</span> <span class="o">+</span> <span class="s2">".pre-0.4.bak"</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">backup</span><span class="o">.</span><span class="n">exists</span><span class="p">():</span>
-        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Backup already exists: </span><span class="si">{</span><span class="n">backup</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"There is a backup already: </span><span class="si">{</span><span class="n">backup</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
     <span class="n">shutil</span><span class="o">.</span><span class="n">copy2</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">backup</span><span class="p">)</span>
     <span class="k">try</span><span class="p">:</span>
         <span class="k">with</span> <span class="n">target</span><span class="o">.</span><span class="n">open</span><span class="p">(</span><span class="s2">"xb"</span><span class="p">)</span> <span class="k">as</span> <span class="n">stream</span><span class="p">:</span>
@@ -461,7 +461,9 @@
     <span class="n">fallback</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">get_store_setting</span><span class="p">(</span><span class="n">ignore_env</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">_same_store</span><span class="p">(</span><span class="n">fallback</span><span class="p">,</span> <span class="n">spec</span><span class="p">[</span><span class="s2">"url"</span><span class="p">],</span> <span class="n">catalog</span><span class="p">):</span>
         <span class="k">return</span> <span class="kc">None</span>
-    <span class="k">if</span> <span class="n">store_kind</span><span class="p">(</span><span class="n">fallback</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"folder"</span> <span class="ow">and</span> <span class="ow">not</span> <span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">fallback</span><span class="p">)</span> <span class="o">/</span> <span class="s2">"store.json"</span><span class="p">)</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">marker_there</span>
+
+    <span class="k">if</span> <span class="n">store_kind</span><span class="p">(</span><span class="n">fallback</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"folder"</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">marker_there</span><span class="p">(</span><span class="n">fallback</span><span class="p">):</span>
         <span class="k">return</span> <span class="kc">None</span>  <span class="c1"># nothing there to hide</span>
     <span class="k">return</span> <span class="n">fallback</span>
 
@@ -515,11 +517,15 @@
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2">: [stores] must be a table"</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">spec</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
         <span class="k">if</span> <span class="n">name</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">tables</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Unknown store </span><span class="si">{</span><span class="n">name</span><span class="si">!r}</span><span class="s2">"</span><span class="p">)</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">tables</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"No store is named </span><span class="si">{</span><span class="n">name</span><span class="si">!r}</span><span class="s2">. </span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2"> lists no store."</span><span class="p">)</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"No store is named </span><span class="si">{</span><span class="n">name</span><span class="si">!r}</span><span class="s2">. You have: </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">tables</span><span class="p">)</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">said</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">name</span> <span class="o">==</span> <span class="nb">next</span><span class="p">(</span><span class="nb">iter</span><span class="p">(</span><span class="n">tables</span><span class="p">)):</span>
+            <span class="n">said</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">name</span><span class="p">)</span>  <span class="c1"># the first store listed, which took every snapshot that no store is named for</span>
         <span class="k">del</span> <span class="n">tables</span><span class="p">[</span><span class="n">name</span><span class="p">]</span>
     <span class="k">else</span><span class="p">:</span>
         <span class="k">if</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">tables</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Store </span><span class="si">{</span><span class="n">name</span><span class="si">!r}</span><span class="s2"> already exists"</span><span class="p">)</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"There is a store named </span><span class="si">{</span><span class="n">name</span><span class="si">!r}</span><span class="s2"> already."</span><span class="p">)</span>
         <span class="n">tables</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">spec</span>
         <span class="k">if</span> <span class="n">kept_fallback</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="c1"># After the one added, which is now where new snapshots go; listed so that the snapshots</span>
@@ -531,12 +537,11 @@
                     <span class="sa">f</span><span class="s2">"in sight; new snapshots go to </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">. `chartbook store remove default` takes it out."</span>
                 <span class="p">)</span>
     <span class="c1"># Validate before replacement, including canonical duplicates and URLs.</span>
-    <span class="kn">import</span><span class="w"> </span><span class="nn">tempfile</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">uuid</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">StoreNotAvailableError</span>
-    <span class="k">with</span> <span class="n">tempfile</span><span class="o">.</span><span class="n">NamedTemporaryFile</span><span class="p">(</span><span class="n">mode</span><span class="o">=</span><span class="s2">"w"</span><span class="p">,</span> <span class="n">suffix</span><span class="o">=</span><span class="s2">".toml"</span><span class="p">,</span> <span class="nb">dir</span><span class="o">=</span><span class="n">path</span><span class="o">.</span><span class="n">parent</span><span class="p">,</span> <span class="n">delete</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">newline</span><span class="o">=</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span> <span class="k">as</span> <span class="n">stream</span><span class="p">:</span>
-        <span class="n">staged</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">stream</span><span class="o">.</span><span class="n">name</span><span class="p">)</span>
-        <span class="n">stream</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="n">tomlkit</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">doc</span><span class="p">))</span>
+    <span class="n">staged</span> <span class="o">=</span> <span class="n">path</span><span class="o">.</span><span class="n">with_name</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">path</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">.</span><span class="si">{</span><span class="n">uuid</span><span class="o">.</span><span class="n">uuid4</span><span class="p">()</span><span class="o">.</span><span class="n">hex</span><span class="si">}</span><span class="s2">.tmp"</span><span class="p">)</span>
     <span class="k">try</span><span class="p">:</span>
+        <span class="n">staged</span><span class="o">.</span><span class="n">write_text</span><span class="p">(</span><span class="n">tomlkit</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">doc</span><span class="p">),</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">newline</span><span class="o">=</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="n">Stores</span><span class="o">.</span><span class="n">configured</span><span class="p">(</span><span class="n">staged</span><span class="p">,</span> <span class="n">named</span><span class="o">=</span><span class="n">path</span><span class="p">,</span> <span class="n">ignore_env</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
         <span class="k">except</span> <span class="n">StoreNotAvailableError</span><span class="p">:</span>
@@ -560,11 +565,12 @@
 <span class="sd">        ``[stores]`` table; the message names the file.</span>
 <span class="sd">    """</span>
     <span class="kn">import</span><span class="w"> </span><span class="nn">tomlkit</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">tomlkit.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">TOMLKitError</span>
+
     <span class="n">path</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">catalog</span><span class="p">)</span>
+    <span class="n">text</span> <span class="o">=</span> <span class="n">tomlfile</span><span class="o">.</span><span class="n">read_text</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
     <span class="k">try</span><span class="p">:</span>
-        <span class="n">doc</span> <span class="o">=</span> <span class="n">tomlkit</span><span class="o">.</span><span class="n">parse</span><span class="p">(</span><span class="n">tomlfile</span><span class="o">.</span><span class="n">read_text</span><span class="p">(</span><span class="n">path</span><span class="p">))</span>
-    <span class="k">except</span> <span class="n">TOMLKitError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+        <span class="n">doc</span> <span class="o">=</span> <span class="n">tomlfile</span><span class="o">.</span><span class="n">editable</span><span class="p">(</span><span class="n">text</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">ValueError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2"> is not TOML that can be edited: </span><span class="si">{</span><span class="n">error</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
     <span class="n">stores</span> <span class="o">=</span> <span class="n">doc</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"stores"</span><span class="p">)</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">stores</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
@@ -670,14 +676,13 @@
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
@@ -685,6 +690,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -840,14 +846,13 @@
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
@@ -855,6 +860,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -884,7 +890,7 @@
 
 
 
-  <script src="../../_static/documentation_options.js?v=4a32d9e0"></script>
+  <script src="../../_static/documentation_options.js?v=e8ae31f8"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

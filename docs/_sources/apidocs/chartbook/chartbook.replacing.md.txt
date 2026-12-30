@@ -27,8 +27,16 @@
   - ```{autodoc2-docstring} chartbook.replacing.replace_when_let
     :summary:
     ```
+* - {py:obj}`rewrite_when_let <chartbook.replacing.rewrite_when_let>`
+  - ```{autodoc2-docstring} chartbook.replacing.rewrite_when_let
+    :summary:
+    ```
 * - {py:obj}`unlink_when_let <chartbook.replacing.unlink_when_let>`
   - ```{autodoc2-docstring} chartbook.replacing.unlink_when_let
+    :summary:
+    ```
+* - {py:obj}`write_whole <chartbook.replacing.write_whole>`
+  - ```{autodoc2-docstring} chartbook.replacing.write_whole
     :summary:
     ```
 ````
@@ -56,9 +64,23 @@
 ```
 ````
 
+````{py:function} rewrite_when_let(source: typing.Union[str, pathlib.Path], target: typing.Union[str, pathlib.Path]) -> None
+:canonical: chartbook.replacing.rewrite_when_let
+
+```{autodoc2-docstring} chartbook.replacing.rewrite_when_let
+```
+````
+
 ````{py:function} unlink_when_let(target: typing.Union[str, pathlib.Path], *, missing_ok: bool = True) -> None
 :canonical: chartbook.replacing.unlink_when_let
 
 ```{autodoc2-docstring} chartbook.replacing.unlink_when_let
+```
+````
+
+````{py:function} write_whole(path: typing.Union[str, pathlib.Path], content: bytes) -> None
+:canonical: chartbook.replacing.write_whole
+
+```{autodoc2-docstring} chartbook.replacing.write_whole
 ```
 ````

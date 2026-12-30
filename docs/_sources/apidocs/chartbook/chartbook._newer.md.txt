@@ -1,0 +1,146 @@
+---
+orphan: true
+---
+
+# {py:mod}`chartbook._newer`
+
+```{py:module} chartbook._newer
+```
+
+```{autodoc2-docstring} chartbook._newer
+:allowtitles:
+```
+
+## Module Contents
+
+### Functions
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`at_a_terminal <chartbook._newer.at_a_terminal>`
+  - ```{autodoc2-docstring} chartbook._newer.at_a_terminal
+    :summary:
+    ```
+* - {py:obj}`at_the_end <chartbook._newer.at_the_end>`
+  - ```{autodoc2-docstring} chartbook._newer.at_the_end
+    :summary:
+    ```
+* - {py:obj}`newest_of <chartbook._newer.newest_of>`
+  - ```{autodoc2-docstring} chartbook._newer.newest_of
+    :summary:
+    ```
+* - {py:obj}`not_now <chartbook._newer.not_now>`
+  - ```{autodoc2-docstring} chartbook._newer.not_now
+    :summary:
+    ```
+````
+
+### Data
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`DAY <chartbook._newer.DAY>`
+  - ```{autodoc2-docstring} chartbook._newer.DAY
+    :summary:
+    ```
+* - {py:obj}`FOR_A_CLIENT_ENV_VAR <chartbook._newer.FOR_A_CLIENT_ENV_VAR>`
+  - ```{autodoc2-docstring} chartbook._newer.FOR_A_CLIENT_ENV_VAR
+    :summary:
+    ```
+* - {py:obj}`INDEX <chartbook._newer.INDEX>`
+  - ```{autodoc2-docstring} chartbook._newer.INDEX
+    :summary:
+    ```
+* - {py:obj}`INDEX_ENV_VAR <chartbook._newer.INDEX_ENV_VAR>`
+  - ```{autodoc2-docstring} chartbook._newer.INDEX_ENV_VAR
+    :summary:
+    ```
+* - {py:obj}`OFF_ENV_VARS <chartbook._newer.OFF_ENV_VARS>`
+  - ```{autodoc2-docstring} chartbook._newer.OFF_ENV_VARS
+    :summary:
+    ```
+````
+
+### API
+
+````{py:data} DAY
+:canonical: chartbook._newer.DAY
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook._newer.DAY
+```
+
+````
+
+````{py:data} FOR_A_CLIENT_ENV_VAR
+:canonical: chartbook._newer.FOR_A_CLIENT_ENV_VAR
+:value: >
+   'CHARTBOOK_SAYS_VERSION_FOR_A_CLIENT'
+
+```{autodoc2-docstring} chartbook._newer.FOR_A_CLIENT_ENV_VAR
+```
+
+````
+
+````{py:data} INDEX
+:canonical: chartbook._newer.INDEX
+:value: >
+   'https://pypi.org/simple/chartbook-cli/'
+
+```{autodoc2-docstring} chartbook._newer.INDEX
+```
+
+````
+
+````{py:data} INDEX_ENV_VAR
+:canonical: chartbook._newer.INDEX_ENV_VAR
+:value: >
+   'CHARTBOOK_TESTS_UPDATE_INDEX'
+
+```{autodoc2-docstring} chartbook._newer.INDEX_ENV_VAR
+```
+
+````
+
+````{py:data} OFF_ENV_VARS
+:canonical: chartbook._newer.OFF_ENV_VARS
+:value: >
+   ('CHARTBOOK_NO_UPDATE_CHECK', 'NO_UPDATE_NOTIFIER')
+
+```{autodoc2-docstring} chartbook._newer.OFF_ENV_VARS
+```
+
+````
+
+````{py:function} at_a_terminal() -> bool
+:canonical: chartbook._newer.at_a_terminal
+
+```{autodoc2-docstring} chartbook._newer.at_a_terminal
+```
+````
+
+````{py:function} at_the_end(arguments: list) -> None
+:canonical: chartbook._newer.at_the_end
+
+```{autodoc2-docstring} chartbook._newer.at_the_end
+```
+````
+
+````{py:function} newest_of(index: dict, python: str) -> typing.Optional[str]
+:canonical: chartbook._newer.newest_of
+
+```{autodoc2-docstring} chartbook._newer.newest_of
+```
+````
+
+````{py:function} not_now() -> None
+:canonical: chartbook._newer.not_now
+
+```{autodoc2-docstring} chartbook._newer.not_now
+```
+````

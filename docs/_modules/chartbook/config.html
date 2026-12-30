@@ -25,7 +25,7 @@
     <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=75810a84" />
     <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="../../_static/pygments_dark.css?v=a5519fdd" />
     <link rel="stylesheet" type="text/css" href="../../_static/styles/output.css?v=f62a8d1b" />
-    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
+    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
     <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
@@ -376,20 +376,21 @@
 <span class="sd">(:func:`get_site_look`).</span>
 <span class="sd">"""</span>
 
+<span class="kn">import</span><span class="w"> </span><span class="nn">contextlib</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">functools</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">stat</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Optional</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">NamedTuple</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Union</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">tomli</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">tomli_w</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">tomlfile</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">jsonfile</span><span class="p">,</span> <span class="n">tomlfile</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.replacing</span><span class="w"> </span><span class="kn">import</span> <span class="n">replace_when_let</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.replacing</span><span class="w"> </span><span class="kn">import</span> <span class="n">replace_when_let</span><span class="p">,</span> <span class="n">rewrite_when_let</span>
 
 <span class="c1">#: The environment variable that says where the store is, when it is set.</span>
 <span class="n">STORE_ENV_VAR</span> <span class="o">=</span> <span class="s2">"CHARTBOOK_STORE"</span>
@@ -670,7 +671,7 @@
                 <span class="sa">f</span><span class="s2">"or </span><span class="se">\"\"</span><span class="s2"> for none."</span>
             <span class="p">)</span>
         <span class="n">host</span> <span class="o">=</span> <span class="n">host</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="n">re</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="sa">r</span><span class="s2">"^([A-Za-z]:)?[</span><span class="se">\\</span><span class="s2">/]$"</span><span class="p">,</span> <span class="n">host</span><span class="p">):</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">re</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="sa">r</span><span class="s2">"^([A-Za-z]:)?[</span><span class="se">\\</span><span class="s2">/]\Z"</span><span class="p">,</span> <span class="n">host</span><span class="p">):</span>
             <span class="n">host</span> <span class="o">=</span> <span class="n">host</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s2">"/</span><span class="se">\\</span><span class="s2">"</span><span class="p">)</span>  <span class="c1"># but a root folder, / or C:\\, keeps its separator</span>
         <span class="k">if</span> <span class="n">_is_folder</span><span class="p">(</span><span class="n">host</span><span class="p">):</span>
             <span class="n">host</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">_absolute_if_folder</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">expanduser</span><span class="p">(</span><span class="n">host</span><span class="p">),</span> <span class="n">origin</span><span class="p">))</span>  <span class="c1"># a folder of repositories</span>
@@ -680,7 +681,7 @@
         <span class="n">unknown_a</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="n">auditors</span><span class="p">)</span> <span class="o">-</span> <span class="p">{</span><span class="s2">"enabled"</span><span class="p">,</span> <span class="s2">"options"</span><span class="p">})</span>
         <span class="k">if</span> <span class="n">unknown_a</span><span class="p">:</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
-                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">origin</span><span class="si">}</span><span class="s2">: [auditors] has unknown key(s) </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">unknown_a</span><span class="p">)</span><span class="si">}</span><span class="s2">. "</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">origin</span><span class="si">}</span><span class="s2">: [auditors] has unknown </span><span class="si">{</span><span class="s1">'key'</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="nb">len</span><span class="p">(</span><span class="n">unknown_a</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">'keys'</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">unknown_a</span><span class="p">)</span><span class="si">}</span><span class="s2">. "</span>
                 <span class="sa">f</span><span class="s2">"Allowed: enabled, options."</span>
             <span class="p">)</span>
         <span class="n">enabled</span> <span class="o">=</span> <span class="n">auditors</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"enabled"</span><span class="p">,</span> <span class="p">[])</span>
@@ -773,7 +774,15 @@
 <span class="sd">    :raises ValueError: Naming the file, when it cannot be read or parsed,</span>
 <span class="sd">        or is named and not there.</span>
 <span class="sd">    """</span>
-    <span class="k">if</span> <span class="ow">not</span> <span class="n">path</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>
+    <span class="c1"># Not there is one thing, and something else in the file's place another: a folder, or a link that leads to no</span>
+    <span class="c1"># file, read as "no file" made a command answer as if nothing had ever been set, without a word</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">there</span> <span class="o">=</span> <span class="n">jsonfile</span><span class="o">.</span><span class="n">is_file</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">what</span><span class="p">)</span>
+    <span class="k">except</span> <span class="n">jsonfile</span><span class="o">.</span><span class="n">NoFileError</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">required</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2">, named as </span><span class="si">{</span><span class="n">what</span><span class="si">}</span><span class="s2">, is not a file."</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+        <span class="k">raise</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">there</span><span class="p">:</span>
         <span class="k">if</span> <span class="n">required</span><span class="p">:</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2">, named as </span><span class="si">{</span><span class="n">what</span><span class="si">}</span><span class="s2">, is not a file."</span><span class="p">)</span>
         <span class="k">return</span> <span class="p">{}</span>
@@ -783,6 +792,45 @@
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2">, </span><span class="si">{</span><span class="n">what</span><span class="si">}</span><span class="s2">, is not valid TOML: </span><span class="si">{</span><span class="n">error</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
     <span class="k">except</span> <span class="ne">OSError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2">, </span><span class="si">{</span><span class="n">what</span><span class="si">}</span><span class="s2">, cannot be read: </span><span class="si">{</span><span class="n">error</span><span class="o">.</span><span class="n">strerror</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="n">error</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+
+
+<div class="viewcode-block" id="no_catalog_said">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.config.html#chartbook.config.no_catalog_said">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">no_catalog_said</span><span class="p">(</span><span class="n">error</span><span class="p">:</span> <span class="n">jsonfile</span><span class="o">.</span><span class="n">NoFileError</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""What to say where something that is no file is in a catalog's place: the stores it lists are not known, so no command answers from the rest."""</span>
+    <span class="n">path</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">error</span><span class="o">.</span><span class="n">path</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">path</span><span class="o">.</span><span class="n">is_symlink</span><span class="p">():</span>
+        <span class="n">target</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">readlink</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
+        <span class="n">there</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">lexists</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">path</span><span class="o">.</span><span class="n">parent</span><span class="p">,</span> <span class="n">target</span><span class="p">))</span>
+        <span class="k">return</span> <span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2"> is a link to </span><span class="si">{</span><span class="n">target</span><span class="si">}</span><span class="s2">, which </span><span class="si">{</span><span class="s1">'is no file'</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">there</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">'is not there'</span><span class="si">}</span><span class="s2">, so the stores the catalog lists are not known. "</span>
+            <span class="sa">f</span><span class="s2">"If that is on a synced or network folder, mount it and try again; else delete the link."</span>
+        <span class="p">)</span>
+    <span class="k">return</span> <span class="p">(</span>
+        <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">error</span><span class="si">}</span><span class="s2"> The stores it lists are not known. Put the catalog back there; or move what is there away, "</span>
+        <span class="sa">f</span><span class="s2">"and `chartbook catalog init` makes a new one."</span>
+    <span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="catalog_not_there_said">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.config.html#chartbook.config.catalog_not_there_said">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">catalog_not_there_said</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""What to say where the settings name a catalog that is not there: no answer is given from another store than the ones it lists."""</span>
+    <span class="n">path</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">isdir</span><span class="p">(</span><span class="n">path</span><span class="o">.</span><span class="n">parent</span><span class="p">):</span>
+        <span class="n">why</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"Its folder, </span><span class="si">{</span><span class="n">path</span><span class="o">.</span><span class="n">parent</span><span class="si">}</span><span class="s2">, is not there either: a drive may not be mounted, or a sync not started. "</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">why</span> <span class="o">=</span> <span class="s2">"If it is on a synced or network folder, mount it and try again. "</span>
+    <span class="n">named_by</span> <span class="o">=</span> <span class="n">get_global_settings_path</span><span class="p">()</span>
+    <span class="k">with</span> <span class="n">contextlib</span><span class="o">.</span><span class="n">suppress</span><span class="p">(</span><span class="ne">ValueError</span><span class="p">):</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="n">read_global_settings</span><span class="p">()</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"catalog"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"path"</span><span class="p">):</span>
+            <span class="n">named_by</span> <span class="o">=</span> <span class="n">get_system_settings_path</span><span class="p">()</span>
+    <span class="k">return</span> <span class="p">(</span>
+        <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2">, the catalog your settings name ([catalog] path), is not there, so the stores it lists are not known. "</span>
+        <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">why</span><span class="si">}</span><span class="s2">`chartbook config` names another catalog; to use this machine's own instead, take [catalog] path out of </span><span class="si">{</span><span class="n">named_by</span><span class="si">}</span><span class="s2">."</span>
+    <span class="p">)</span></div>
+
 
 
 <div class="viewcode-block" id="get_default_catalog_path">
@@ -796,22 +844,41 @@
 <span class="sd">    2. ``~/.chartbook/catalog.toml`` if it exists (global catalog).</span>
 <span class="sd">    3. ``None`` if neither is available.</span>
 
-<span class="sd">    :returns: The resolved catalog path, or ``None`` if not found.</span>
+<span class="sd">    :returns: The resolved catalog path, or ``None`` if not found. One the</span>
+<span class="sd">        settings name is returned where it is not there too (a drive that</span>
+<span class="sd">        is not mounted), for the commands that need it to say.</span>
 <span class="sd">    :rtype: Optional[Path]</span>
+<span class="sd">    :raises ValueError: If something that is no file is in the catalog's</span>
+<span class="sd">        place: a folder, a link that leads to no file</span>
+<span class="sd">        (:func:`chartbook.jsonfile.is_file`).</span>
 <span class="sd">    """</span>
     <span class="n">settings</span> <span class="o">=</span> <span class="n">read_settings</span><span class="p">()</span>
     <span class="n">raw</span> <span class="o">=</span> <span class="p">(</span><span class="n">settings</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"catalog"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"path"</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">raw</span><span class="p">:</span>
         <span class="n">path</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">raw</span><span class="p">)</span><span class="o">.</span><span class="n">expanduser</span><span class="p">()</span>
-        <span class="k">return</span> <span class="n">path</span> <span class="o">/</span> <span class="s2">"catalog.toml"</span> <span class="k">if</span> <span class="n">path</span><span class="o">.</span><span class="n">is_dir</span><span class="p">()</span> <span class="k">else</span> <span class="n">path</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">mode</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">stat</span><span class="p">(</span><span class="n">path</span><span class="p">)</span><span class="o">.</span><span class="n">st_mode</span>
+        <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">):</span>
+            <span class="n">mode</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="k">if</span> <span class="n">mode</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">stat</span><span class="o">.</span><span class="n">S_ISDIR</span><span class="p">(</span><span class="n">mode</span><span class="p">):</span>
+            <span class="n">path</span> <span class="o">=</span> <span class="n">path</span> <span class="o">/</span> <span class="s2">"catalog.toml"</span>  <span class="c1"># the catalog's folder names it too</span>
+        <span class="k">elif</span> <span class="n">mode</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">stat</span><span class="o">.</span><span class="n">S_ISREG</span><span class="p">(</span><span class="n">mode</span><span class="p">):</span>
+            <span class="c1"># Not there is a drive that is not mounted, which the commands that need the catalog say; a link that</span>
+            <span class="c1"># leads to no file, or a pipe, is something else in its place, and stops here</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="n">jsonfile</span><span class="o">.</span><span class="n">is_file</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="s2">"the catalog your settings name ([catalog] path)"</span><span class="p">)</span>
+            <span class="k">except</span> <span class="n">jsonfile</span><span class="o">.</span><span class="n">NoFileError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="n">no_catalog_said</span><span class="p">(</span><span class="n">error</span><span class="p">))</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+        <span class="k">return</span> <span class="n">path</span>
 
-    <span class="c1"># Fall back to the global catalog if it exists</span>
+    <span class="c1"># Fall back to the global catalog if it exists. Something else in its place, a folder or a link that leads to no</span>
+    <span class="c1"># file, is no "no catalog": every command then read the store of the settings alone, and said nothing of the rest</span>
     <span class="n">global_catalog</span> <span class="o">=</span> <span class="n">get_global_catalog_path</span><span class="p">()</span>
     <span class="k">try</span><span class="p">:</span>
-        <span class="k">if</span> <span class="n">global_catalog</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>
+        <span class="k">if</span> <span class="n">jsonfile</span><span class="o">.</span><span class="n">is_file</span><span class="p">(</span><span class="n">global_catalog</span><span class="p">,</span> <span class="s2">"your catalog"</span><span class="p">):</span>
             <span class="k">return</span> <span class="n">global_catalog</span>
-    <span class="k">except</span> <span class="ne">PermissionError</span><span class="p">:</span>
-        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">except</span> <span class="n">jsonfile</span><span class="o">.</span><span class="n">NoFileError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="n">no_catalog_said</span><span class="p">(</span><span class="n">error</span><span class="p">))</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
 
     <span class="n">legacy</span> <span class="o">=</span> <span class="n">get_global_config_dir</span><span class="p">()</span> <span class="o">/</span> <span class="s2">"chartbook.toml"</span>
     <span class="k">try</span><span class="p">:</span>
@@ -1027,25 +1094,40 @@
 <span class="sd">    keeps the answer as plain text, and nothing in it says that it came</span>
 <span class="sd">    from git. Empty where git has none.</span>
 <span class="sd">    """</span>
+    <span class="k">return</span> <span class="n">_git_says_of_the_user</span><span class="p">(</span><span class="s2">"user.email"</span><span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="get_person_name">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.config.html#chartbook.config.get_person_name">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">get_person_name</span><span class="p">(</span><span class="n">folder</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">,</span> <span class="kc">None</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The name git has for this user (``user.name``): who a review is by, where the command names nobody.</span>
+
+<span class="sd">    The user's own first, as :func:`get_person`, and otherwise what git says in *folder*. Empty where git has none.</span>
+<span class="sd">    """</span>
+    <span class="k">return</span> <span class="n">_git_says_of_the_user</span><span class="p">(</span><span class="s2">"user.name"</span><span class="p">,</span> <span class="n">folder</span><span class="p">)</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_git_says_of_the_user</span><span class="p">(</span><span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">folder</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">,</span> <span class="kc">None</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
     <span class="kn">import</span><span class="w"> </span><span class="nn">subprocess</span>
 
     <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.identity</span><span class="w"> </span><span class="kn">import</span> <span class="n">_git_environment</span>
 
     <span class="c1"># The user's own is asked for at the top of the disk: an `includeIf "gitdir:…"` there answers by the folder</span>
-    <span class="k">for</span> <span class="n">scope</span><span class="p">,</span> <span class="n">folder</span> <span class="ow">in</span> <span class="p">(([</span><span class="s2">"--global"</span><span class="p">,</span> <span class="s2">"--includes"</span><span class="p">],</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">abspath</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">sep</span><span class="p">)),</span> <span class="p">([],</span> <span class="kc">None</span><span class="p">)):</span>
+    <span class="k">for</span> <span class="n">scope</span><span class="p">,</span> <span class="n">where</span> <span class="ow">in</span> <span class="p">(([</span><span class="s2">"--global"</span><span class="p">,</span> <span class="s2">"--includes"</span><span class="p">],</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">abspath</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">sep</span><span class="p">)),</span> <span class="p">([],</span> <span class="n">folder</span><span class="p">)):</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="n">result</span> <span class="o">=</span> <span class="n">subprocess</span><span class="o">.</span><span class="n">run</span><span class="p">(</span>
-                <span class="p">[</span><span class="s2">"git"</span><span class="p">,</span> <span class="s2">"config"</span><span class="p">,</span> <span class="o">*</span><span class="n">scope</span><span class="p">,</span> <span class="s2">"user.email"</span><span class="p">],</span>
+                <span class="p">[</span><span class="s2">"git"</span><span class="p">,</span> <span class="s2">"config"</span><span class="p">,</span> <span class="o">*</span><span class="n">scope</span><span class="p">,</span> <span class="n">key</span><span class="p">],</span>
                 <span class="n">capture_output</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">text</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">errors</span><span class="o">=</span><span class="s2">"replace"</span><span class="p">,</span> <span class="n">env</span><span class="o">=</span><span class="n">_git_environment</span><span class="p">(),</span>
-                <span class="n">stdin</span><span class="o">=</span><span class="n">subprocess</span><span class="o">.</span><span class="n">DEVNULL</span><span class="p">,</span> <span class="n">cwd</span><span class="o">=</span><span class="n">folder</span><span class="p">,</span>
+                <span class="n">stdin</span><span class="o">=</span><span class="n">subprocess</span><span class="o">.</span><span class="n">DEVNULL</span><span class="p">,</span> <span class="n">cwd</span><span class="o">=</span><span class="n">where</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
             <span class="k">return</span> <span class="s2">""</span>
         <span class="n">said</span> <span class="o">=</span> <span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">stdout</span><span class="o">.</span><span class="n">split</span><span class="p">())</span>
         <span class="k">if</span> <span class="n">result</span><span class="o">.</span><span class="n">returncode</span> <span class="o">==</span> <span class="mi">0</span> <span class="ow">and</span> <span class="n">said</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">said</span>
-    <span class="k">return</span> <span class="s2">""</span></div>
-
+    <span class="k">return</span> <span class="s2">""</span>
 
 
 <div class="viewcode-block" id="get_person_said">
@@ -1132,7 +1214,7 @@
         <span class="n">temporary</span> <span class="o">=</span> <span class="n">path</span><span class="o">.</span><span class="n">with_name</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">MACHINE_FILE</span><span class="si">}</span><span class="s2">.</span><span class="si">{</span><span class="n">uuid</span><span class="o">.</span><span class="n">uuid4</span><span class="p">()</span><span class="o">.</span><span class="n">hex</span><span class="si">}</span><span class="s2">.tmp"</span><span class="p">)</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="k">if</span> <span class="ow">not</span> <span class="n">path</span><span class="o">.</span><span class="n">exists</span><span class="p">():</span>
-                <span class="n">temporary</span><span class="o">.</span><span class="n">write_text</span><span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">({</span><span class="s2">"machines"</span><span class="p">:</span> <span class="p">{</span><span class="n">identity</span><span class="p">:</span> <span class="n">uuid</span><span class="o">.</span><span class="n">uuid4</span><span class="p">()</span><span class="o">.</span><span class="n">hex</span><span class="p">}})</span> <span class="o">+</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">newline</span><span class="o">=</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
+                <span class="n">temporary</span><span class="o">.</span><span class="n">write_text</span><span class="p">(</span><span class="n">jsonfile</span><span class="o">.</span><span class="n">dumps</span><span class="p">({</span><span class="s2">"machines"</span><span class="p">:</span> <span class="p">{</span><span class="n">identity</span><span class="p">:</span> <span class="n">uuid</span><span class="o">.</span><span class="n">uuid4</span><span class="p">()</span><span class="o">.</span><span class="n">hex</span><span class="p">}})</span> <span class="o">+</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">newline</span><span class="o">=</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
                 <span class="k">try</span><span class="p">:</span>
                     <span class="c1"># The first of two made at once is the one: a link is not made over a file</span>
                     <span class="n">os</span><span class="o">.</span><span class="n">link</span><span class="p">(</span><span class="n">temporary</span><span class="p">,</span> <span class="n">path</span><span class="p">)</span>
@@ -1181,7 +1263,7 @@
 <span class="k">def</span><span class="w"> </span><span class="nf">_kept_machines</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""The names a ``machine-id`` file keeps, by machine identity; empty if it cannot be read."""</span>
     <span class="k">try</span><span class="p">:</span>
-        <span class="n">machines</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">path</span><span class="o">.</span><span class="n">read_text</span><span class="p">(</span><span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">))</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"machines"</span><span class="p">)</span>
+        <span class="n">machines</span> <span class="o">=</span> <span class="n">jsonfile</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">path</span><span class="o">.</span><span class="n">read_text</span><span class="p">(</span><span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">))</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"machines"</span><span class="p">)</span>
     <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">,</span> <span class="ne">AttributeError</span><span class="p">):</span>
         <span class="k">return</span> <span class="p">{}</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">machines</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
@@ -1195,7 +1277,7 @@
 
     <span class="n">temporary</span> <span class="o">=</span> <span class="n">path</span><span class="o">.</span><span class="n">with_name</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">MACHINE_FILE</span><span class="si">}</span><span class="s2">.</span><span class="si">{</span><span class="n">uuid</span><span class="o">.</span><span class="n">uuid4</span><span class="p">()</span><span class="o">.</span><span class="n">hex</span><span class="si">}</span><span class="s2">.tmp"</span><span class="p">)</span>
     <span class="k">try</span><span class="p">:</span>
-        <span class="n">temporary</span><span class="o">.</span><span class="n">write_text</span><span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">({</span><span class="s2">"machines"</span><span class="p">:</span> <span class="p">{</span><span class="o">**</span><span class="n">_kept_machines</span><span class="p">(</span><span class="n">path</span><span class="p">),</span> <span class="n">identity</span><span class="p">:</span> <span class="n">name</span><span class="p">}},</span> <span class="n">indent</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span> <span class="o">+</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">newline</span><span class="o">=</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
+        <span class="n">temporary</span><span class="o">.</span><span class="n">write_text</span><span class="p">(</span><span class="n">jsonfile</span><span class="o">.</span><span class="n">dumps</span><span class="p">({</span><span class="s2">"machines"</span><span class="p">:</span> <span class="p">{</span><span class="o">**</span><span class="n">_kept_machines</span><span class="p">(</span><span class="n">path</span><span class="p">),</span> <span class="n">identity</span><span class="p">:</span> <span class="n">name</span><span class="p">}},</span> <span class="n">indent</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span> <span class="o">+</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">newline</span><span class="o">=</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
         <span class="n">replace_when_let</span><span class="p">(</span><span class="n">temporary</span><span class="p">,</span> <span class="n">path</span><span class="p">)</span>
     <span class="k">finally</span><span class="p">:</span>
         <span class="k">if</span> <span class="n">temporary</span><span class="o">.</span><span class="n">exists</span><span class="p">():</span>
@@ -1267,10 +1349,11 @@
 
 <span class="n">_TRUST_HEADER</span> <span class="o">=</span> <span class="s2">"""</span><span class="se">\</span>
 <span class="s2"># Pipelines you have trusted (chartbook trust): their queries and build scripts run here, and the</span>
-<span class="s2"># files their manifests name are read wherever they are. A [[pipeline]] entry covers its folder and</span>
-<span class="s2"># the folders inside it; a [[repository]] entry covers any clone whose origin remote is it. The</span>
-<span class="s2"># levels are "render" (queries run, files read) and "run" (the build script runs too). The id and</span>
-<span class="s2"># repository of a [[pipeline]] entry are notes for you: an entry is matched by its path.</span>
+<span class="s2"># files their manifests name are read wherever they are. A [[pipeline]] entry covers its folder, the</span>
+<span class="s2"># folders inside it and the same folders in the git worktrees of its repository; a [[repository]]</span>
+<span class="s2"># entry covers any clone whose origin remote is it. The levels are "render" (queries run, files</span>
+<span class="s2"># read) and "run" (the build script runs too). The id and repository of a [[pipeline]] entry are</span>
+<span class="s2"># notes for you: an entry is matched by its path.</span>
 
 <span class="s2">"""</span>
 
@@ -1317,9 +1400,7 @@
         <span class="k">if</span> <span class="n">cached</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">cached</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">==</span> <span class="n">stamp</span><span class="p">:</span>
             <span class="k">return</span> <span class="p">[</span><span class="nb">dict</span><span class="p">(</span><span class="n">e</span><span class="p">)</span> <span class="k">for</span> <span class="n">e</span> <span class="ow">in</span> <span class="n">cached</span><span class="p">[</span><span class="mi">1</span><span class="p">]]</span>
     <span class="k">except</span> <span class="ne">FileNotFoundError</span><span class="p">:</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="n">path</span><span class="o">.</span><span class="n">is_symlink</span><span class="p">():</span>
-            <span class="n">_trust_cache</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
-            <span class="k">return</span> <span class="p">[]</span>
+        <span class="n">_trust_cache</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>  <span class="c1"># not there, or a link that leads nowhere: the reader below says which</span>
     <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
         <span class="k">pass</span>
     <span class="n">raw</span> <span class="o">=</span> <span class="n">_read_toml</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="s2">"the trust record"</span><span class="p">)</span>
@@ -1433,8 +1514,9 @@
 
 <span class="sd">    The highest level among the entries of the trust record that cover the</span>
 <span class="sd">    folder: a ``[[pipeline]]`` entry whose path is the folder or a parent</span>
-<span class="sd">    of it, and a ``[[repository]]`` entry whose url is the repository the</span>
-<span class="sd">    folder's ``origin`` remote names (:func:`chartbook.identity.repository_key`;</span>
+<span class="sd">    of it, or the same place in the main checkout where the folder is in a</span>
+<span class="sd">    git worktree of one (:func:`_in_the_main_checkout`), and a</span>
+<span class="sd">    ``[[repository]]`` entry whose url is the repository the folder's ``origin`` remote names (:func:`chartbook.identity.repository_key`;</span>
 <span class="sd">    a folder with no remote matches none). Before the record:</span>
 
 <span class="sd">    - a build of files from a store (``CHARTBOOK_UNTRUSTED_SOURCE=1``,</span>
@@ -1478,29 +1560,168 @@
 
 <span class="sd">    What :func:`trust_of` gives once the environment has had its say: the</span>
 <span class="sd">    highest level among the record's entries that cover the folder. For</span>
-<span class="sd">    the commands that write the record (``chartbook catalog add``), which</span>
+<span class="sd">    the commands that write the record (``catalog add``), which</span>
 <span class="sd">    must not take ``CHARTBOOK_TRUST=all`` or ``CI`` for a record that</span>
 <span class="sd">    outlives them.</span>
+
+<span class="sd">    :raises ValueError: If the trust record cannot be read.</span>
+<span class="sd">    """</span>
+    <span class="n">levels</span> <span class="o">=</span> <span class="p">[</span><span class="n">entry</span><span class="p">[</span><span class="s2">"level"</span><span class="p">]</span> <span class="k">for</span> <span class="n">entry</span><span class="p">,</span> <span class="n">_</span> <span class="ow">in</span> <span class="n">trusted_by</span><span class="p">(</span><span class="n">folder</span><span class="p">)]</span>
+    <span class="k">return</span> <span class="nb">max</span><span class="p">(</span><span class="n">levels</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="n">TRUST_LEVELS</span><span class="o">.</span><span class="n">index</span><span class="p">)</span> <span class="k">if</span> <span class="n">levels</span> <span class="k">else</span> <span class="kc">None</span></div>
+
+
+
+<div class="viewcode-block" id="trusted_by">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.config.html#chartbook.config.trusted_by">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">trusted_by</span><span class="p">(</span><span class="n">folder</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">dict</span><span class="p">,</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Path</span><span class="p">]]]:</span>
+<span class="w">    </span><span class="sd">"""Each entry of the trust record that covers *folder*, with the folder of the main checkout it covers, where *folder* is trusted as that one in a git worktree; None beside one that covers it as it is.</span>
 
 <span class="sd">    :raises ValueError: If the trust record cannot be read.</span>
 <span class="sd">    """</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.identity</span><span class="w"> </span><span class="kn">import</span> <span class="n">get_git_remote_url</span><span class="p">,</span> <span class="n">repository_key</span>
 
     <span class="n">here</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">folder</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span>
+    <span class="n">entries</span> <span class="o">=</span> <span class="n">read_trust</span><span class="p">()</span>
+    <span class="n">found</span><span class="p">:</span> <span class="nb">list</span> <span class="o">=</span> <span class="p">[]</span>
     <span class="n">remote</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>  <span class="c1"># asked of git once, and only if a repository is trusted</span>
-    <span class="n">levels</span><span class="p">:</span> <span class="nb">list</span> <span class="o">=</span> <span class="p">[]</span>
-    <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="n">read_trust</span><span class="p">():</span>
+    <span class="n">through</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="n">main</span> <span class="o">=</span> <span class="n">_in_the_main_checkout</span><span class="p">(</span><span class="n">here</span><span class="p">)</span> <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">entry</span><span class="p">[</span><span class="s2">"kind"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"pipeline"</span> <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="n">entries</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
+    <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="n">entries</span><span class="p">:</span>
         <span class="k">if</span> <span class="n">entry</span><span class="p">[</span><span class="s2">"kind"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"pipeline"</span><span class="p">:</span>
             <span class="k">if</span> <span class="n">_covers</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">entry</span><span class="p">[</span><span class="s2">"path"</span><span class="p">]),</span> <span class="n">here</span><span class="p">):</span>
-                <span class="n">levels</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">entry</span><span class="p">[</span><span class="s2">"level"</span><span class="p">])</span>
+                <span class="n">found</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">entry</span><span class="p">,</span> <span class="kc">None</span><span class="p">))</span>
+            <span class="k">elif</span> <span class="n">main</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">_covers</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">entry</span><span class="p">[</span><span class="s2">"path"</span><span class="p">]),</span> <span class="n">main</span><span class="o">.</span><span class="n">folder</span><span class="p">):</span>
+                <span class="n">through</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">entry</span><span class="p">,</span> <span class="n">main</span><span class="o">.</span><span class="n">folder</span><span class="p">))</span>
         <span class="k">else</span><span class="p">:</span>
             <span class="k">if</span> <span class="n">remote</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
                 <span class="n">remote</span> <span class="o">=</span> <span class="n">repository_key</span><span class="p">(</span><span class="n">get_git_remote_url</span><span class="p">(</span><span class="n">here</span><span class="p">))</span>
             <span class="k">if</span> <span class="n">remote</span> <span class="ow">and</span> <span class="n">entry</span><span class="p">[</span><span class="s2">"url"</span><span class="p">]</span> <span class="o">==</span> <span class="n">remote</span><span class="p">:</span>
-                <span class="n">levels</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">entry</span><span class="p">[</span><span class="s2">"level"</span><span class="p">])</span>
-    <span class="k">if</span> <span class="ow">not</span> <span class="n">levels</span><span class="p">:</span>
+                <span class="n">found</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">entry</span><span class="p">,</span> <span class="kc">None</span><span class="p">))</span>
+    <span class="c1"># Looked at last, and only where the record trusts the repository that is to confirm it: until then the claim is a</span>
+    <span class="c1"># stranger's, and nothing that it names is opened</span>
+    <span class="k">if</span> <span class="n">through</span> <span class="ow">and</span> <span class="n">main</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">_lists_as_its_worktree</span><span class="p">(</span><span class="n">main</span><span class="p">):</span>
+        <span class="c1"># Where the claim leads by its links: a link inside a trusted folder carries no trust to what it points to</span>
+        <span class="n">leads_to</span> <span class="o">=</span> <span class="n">main</span><span class="o">.</span><span class="n">main</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span> <span class="o">/</span> <span class="n">main</span><span class="o">.</span><span class="n">folder</span><span class="o">.</span><span class="n">relative_to</span><span class="p">(</span><span class="n">main</span><span class="o">.</span><span class="n">main</span><span class="p">)</span>
+        <span class="n">found</span> <span class="o">+=</span> <span class="p">[(</span><span class="n">entry</span><span class="p">,</span> <span class="n">place</span><span class="p">)</span> <span class="k">for</span> <span class="n">entry</span><span class="p">,</span> <span class="n">place</span> <span class="ow">in</span> <span class="n">through</span> <span class="k">if</span> <span class="n">_covers</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">entry</span><span class="p">[</span><span class="s2">"path"</span><span class="p">]),</span> <span class="n">leads_to</span><span class="p">)]</span>
+    <span class="k">return</span> <span class="n">found</span></div>
+
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">_Claim</span><span class="p">(</span><span class="n">NamedTuple</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""What the ``.git`` file of a folder says it is: a git worktree of a repository on this computer. Whoever made the folder wrote it."""</span>
+
+    <span class="c1">#: The folder's own place in the main checkout</span>
+    <span class="n">folder</span><span class="p">:</span> <span class="n">Path</span>
+    <span class="c1">#: The main checkout's folder</span>
+    <span class="n">main</span><span class="p">:</span> <span class="n">Path</span>
+    <span class="c1">#: The top of the worktree, which holds the ``.git`` file</span>
+    <span class="n">top</span><span class="p">:</span> <span class="n">Path</span>
+    <span class="c1">#: The repository's own folder for the worktree, ``&lt;main&gt;/.git/worktrees/&lt;name&gt;``</span>
+    <span class="n">listed_in</span><span class="p">:</span> <span class="n">Path</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_in_the_main_checkout</span><span class="p">(</span><span class="n">here</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="n">_Claim</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The place in the main checkout of a folder that says it is in a git worktree; None where it says no such thing.</span>
+
+<span class="sd">    ``git worktree add`` leaves a ``.git`` file at the worktree's top, ``gitdir:</span>
+<span class="sd">    &lt;main&gt;/.git/worktrees/&lt;name&gt;``. It is a claim and no more: what it</span>
+<span class="sd">    names is told by its text alone here, with nothing there opened, and</span>
+<span class="sd">    no git is run. The first ``.git`` above the folder is the one that counts: a clone</span>
+<span class="sd">    or a submodule inside a worktree has its own, and is no worktree.</span>
+
+<span class="sd">    :param here: The folder, resolved.</span>
+<span class="sd">    """</span>
+    <span class="k">for</span> <span class="n">top</span> <span class="ow">in</span> <span class="p">(</span><span class="n">here</span><span class="p">,</span> <span class="o">*</span><span class="n">here</span><span class="o">.</span><span class="n">parents</span><span class="p">):</span>
+        <span class="n">marker</span> <span class="o">=</span> <span class="n">top</span> <span class="o">/</span> <span class="s2">".git"</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">found</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">lstat</span><span class="p">(</span><span class="n">marker</span><span class="p">)</span>
+        <span class="k">except</span> <span class="p">(</span><span class="ne">FileNotFoundError</span><span class="p">,</span> <span class="ne">NotADirectoryError</span><span class="p">):</span>
+            <span class="k">continue</span>
+        <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">):</span>
+            <span class="k">return</span> <span class="kc">None</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">stat</span><span class="o">.</span><span class="n">S_ISREG</span><span class="p">(</span><span class="n">found</span><span class="o">.</span><span class="n">st_mode</span><span class="p">):</span>
+            <span class="k">return</span> <span class="kc">None</span>  <span class="c1"># a repository of its own; or a link, which git never makes</span>
+        <span class="n">named</span> <span class="o">=</span> <span class="n">_one_path_in</span><span class="p">(</span><span class="n">marker</span><span class="p">,</span> <span class="s2">"gitdir: "</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">named</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="kc">None</span>
+        <span class="n">listed_in</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">normpath</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">top</span><span class="p">,</span> <span class="n">named</span><span class="p">)))</span>
+        <span class="k">if</span> <span class="n">listed_in</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">name</span> <span class="o">!=</span> <span class="s2">"worktrees"</span> <span class="ow">or</span> <span class="n">listed_in</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">name</span> <span class="o">!=</span> <span class="s2">".git"</span><span class="p">:</span>
+            <span class="k">return</span> <span class="kc">None</span>  <span class="c1"># a submodule's, or a worktree of a repository with no folder of its own</span>
+        <span class="n">main</span> <span class="o">=</span> <span class="n">listed_in</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">parent</span>
+        <span class="k">return</span> <span class="n">_Claim</span><span class="p">(</span><span class="n">main</span> <span class="o">/</span> <span class="n">here</span><span class="o">.</span><span class="n">relative_to</span><span class="p">(</span><span class="n">top</span><span class="p">),</span> <span class="n">main</span><span class="p">,</span> <span class="n">top</span><span class="p">,</span> <span class="n">listed_in</span><span class="p">)</span>
+    <span class="k">return</span> <span class="kc">None</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_lists_as_its_worktree</span><span class="p">(</span><span class="n">claim</span><span class="p">:</span> <span class="n">_Claim</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether the repository that a folder says it is a worktree of has it on its own list, at the place where it is.</span>
+
+<span class="sd">    ``&lt;main&gt;/.git/worktrees/&lt;name&gt;/gitdir`` names the worktree's ``.git`` file.</span>
+<span class="sd">    git writes it as the worktree is made, moved (``git worktree move``)</span>
+<span class="sd">    or repaired, and takes it away with it. A stranger's folder that names a</span>
+<span class="sd">    repository of yours is not on that list, and neither is a copy of a worktree.</span>
+<span class="sd">    """</span>
+    <span class="n">place</span> <span class="o">=</span> <span class="n">_listed_place</span><span class="p">(</span><span class="n">claim</span><span class="o">.</span><span class="n">main</span><span class="p">,</span> <span class="n">claim</span><span class="o">.</span><span class="n">listed_in</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">place</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">False</span>
+    <span class="k">if</span> <span class="nb">str</span><span class="p">(</span><span class="n">place</span><span class="p">)</span> <span class="o">==</span> <span class="nb">str</span><span class="p">(</span><span class="n">claim</span><span class="o">.</span><span class="n">top</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">True</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">_same_but_case</span><span class="p">(</span><span class="n">place</span><span class="p">,</span> <span class="n">claim</span><span class="o">.</span><span class="n">top</span><span class="p">)</span> <span class="ow">and</span> <span class="n">_same_folder</span><span class="p">(</span><span class="n">place</span><span class="o">.</span><span class="n">stat</span><span class="p">(),</span> <span class="n">claim</span><span class="o">.</span><span class="n">top</span><span class="o">.</span><span class="n">stat</span><span class="p">())</span>
+    <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">False</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_listed_place</span><span class="p">(</span><span class="n">main</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">listed_in</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Path</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The top of the worktree that a folder of ``&lt;main&gt;/.git/worktrees`` is for: the folders above it resolved, itself as written, so that a link since put there carries no trust to where it leads."""</span>
+    <span class="k">if</span> <span class="p">(</span><span class="n">main</span> <span class="o">/</span> <span class="s2">".git"</span><span class="p">)</span><span class="o">.</span><span class="n">is_symlink</span><span class="p">()</span> <span class="ow">or</span> <span class="n">listed_in</span><span class="o">.</span><span class="n">is_symlink</span><span class="p">():</span>
         <span class="k">return</span> <span class="kc">None</span>
-    <span class="k">return</span> <span class="nb">max</span><span class="p">(</span><span class="n">levels</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="n">TRUST_LEVELS</span><span class="o">.</span><span class="n">index</span><span class="p">)</span></div>
+    <span class="n">named</span> <span class="o">=</span> <span class="n">_one_path_in</span><span class="p">(</span><span class="n">listed_in</span> <span class="o">/</span> <span class="s2">"gitdir"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">named</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="n">marker</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">normpath</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">listed_in</span><span class="p">,</span> <span class="n">named</span><span class="p">)))</span>
+    <span class="k">return</span> <span class="n">Path</span><span class="p">(</span><span class="n">_trusted_path</span><span class="p">(</span><span class="n">marker</span><span class="o">.</span><span class="n">parent</span><span class="p">))</span> <span class="k">if</span> <span class="n">marker</span><span class="o">.</span><span class="n">name</span> <span class="o">==</span> <span class="s2">".git"</span> <span class="k">else</span> <span class="kc">None</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_one_path_in</span><span class="p">(</span><span class="n">file</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">begins</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The path that a small file of git's holds after the word it begins with; None where it is no such file."""</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">file</span><span class="p">,</span> <span class="s2">"rb"</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
+            <span class="n">text</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">fsdecode</span><span class="p">(</span><span class="n">f</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="mi">16_384</span><span class="p">))</span>
+    <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="n">named</span> <span class="o">=</span> <span class="n">text</span><span class="p">[</span><span class="nb">len</span><span class="p">(</span><span class="n">begins</span><span class="p">):]</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s2">"</span><span class="se">\r\n</span><span class="s2">"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">text</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">begins</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">named</span> <span class="ow">or</span> <span class="s2">"</span><span class="se">\0</span><span class="s2">"</span> <span class="ow">in</span> <span class="n">named</span> <span class="ow">or</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span> <span class="ow">in</span> <span class="n">named</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">return</span> <span class="n">named</span>
+
+
+<div class="viewcode-block" id="worktrees_trusted_with">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.config.html#chartbook.config.worktrees_trusted_with">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">worktrees_trusted_with</span><span class="p">(</span><span class="n">folder</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Path</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The places in git worktrees that an entry of the trust record for *folder* covers with it, as the folder's repository lists them now.</span>
+
+<span class="sd">    Of the repository that the folder is in. An entry for a folder that holds</span>
+<span class="sd">    several repositories covers the worktrees of each, and those are not looked for.</span>
+<span class="sd">    """</span>
+    <span class="n">here</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">_trusted_path</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">folder</span><span class="p">)</span><span class="o">.</span><span class="n">expanduser</span><span class="p">()</span><span class="o">.</span><span class="n">absolute</span><span class="p">()))</span>
+    <span class="k">for</span> <span class="n">main</span> <span class="ow">in</span> <span class="p">(</span><span class="n">here</span><span class="p">,</span> <span class="o">*</span><span class="n">here</span><span class="o">.</span><span class="n">parents</span><span class="p">):</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">lexists</span><span class="p">(</span><span class="n">main</span> <span class="o">/</span> <span class="s2">".git"</span><span class="p">):</span>
+            <span class="k">continue</span>
+        <span class="n">listed</span> <span class="o">=</span> <span class="n">main</span> <span class="o">/</span> <span class="s2">".git"</span> <span class="o">/</span> <span class="s2">"worktrees"</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">names</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">listdir</span><span class="p">(</span><span class="n">listed</span><span class="p">))</span>
+        <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
+            <span class="k">return</span> <span class="p">[]</span>
+        <span class="n">found</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">names</span><span class="p">:</span>
+            <span class="n">top</span> <span class="o">=</span> <span class="n">_listed_place</span><span class="p">(</span><span class="n">main</span><span class="p">,</span> <span class="n">listed</span> <span class="o">/</span> <span class="n">name</span><span class="p">)</span>
+            <span class="n">there</span> <span class="o">=</span> <span class="n">top</span> <span class="o">/</span> <span class="n">here</span><span class="o">.</span><span class="n">relative_to</span><span class="p">(</span><span class="n">main</span><span class="p">)</span> <span class="k">if</span> <span class="n">top</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="kc">None</span>
+            <span class="k">if</span> <span class="n">there</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">_covers</span><span class="p">(</span><span class="n">here</span><span class="p">,</span> <span class="n">there</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">there</span><span class="o">.</span><span class="n">is_dir</span><span class="p">():</span>
+                <span class="k">continue</span>
+            <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">through</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">through</span> <span class="ow">in</span> <span class="n">trusted_by</span><span class="p">(</span><span class="n">there</span><span class="p">)):</span>
+                <span class="n">found</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">there</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">found</span>
+    <span class="k">return</span> <span class="p">[]</span></div>
 
 
 
@@ -1599,6 +1820,9 @@
         <span class="n">entry</span><span class="p">[</span><span class="s2">"id"</span><span class="p">]</span> <span class="o">=</span> <span class="nb">id</span>
     <span class="k">if</span> <span class="n">repository</span><span class="p">:</span>
         <span class="n">entry</span><span class="p">[</span><span class="s2">"repository"</span><span class="p">]</span> <span class="o">=</span> <span class="n">repository</span>
+    <span class="n">before</span> <span class="o">=</span> <span class="p">[</span><span class="n">one</span> <span class="k">for</span> <span class="n">one</span> <span class="ow">in</span> <span class="n">_raw_entries</span><span class="p">(</span><span class="n">raw</span><span class="p">,</span> <span class="s2">"pipeline"</span><span class="p">)</span> <span class="k">if</span> <span class="n">_records_folder</span><span class="p">(</span><span class="n">one</span><span class="p">,</span> <span class="n">resolved</span><span class="p">)]</span>
+    <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">before</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span> <span class="ow">and</span> <span class="n">before</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"since"</span><span class="p">)</span> <span class="ow">and</span> <span class="p">{</span><span class="n">key</span><span class="p">:</span> <span class="n">value</span> <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">before</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">key</span> <span class="o">!=</span> <span class="s2">"since"</span><span class="p">}</span> <span class="o">==</span> <span class="n">entry</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">get_trust_path</span><span class="p">()</span>  <span class="c1"># recorded already, since then</span>
     <span class="n">entry</span><span class="p">[</span><span class="s2">"since"</span><span class="p">]</span> <span class="o">=</span> <span class="n">_now_text</span><span class="p">()</span>
     <span class="n">raw</span><span class="p">[</span><span class="s2">"pipeline"</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span><span class="o">*</span><span class="n">kept</span><span class="p">,</span> <span class="n">entry</span><span class="p">]</span>
     <span class="k">return</span> <span class="n">_write_trust</span><span class="p">(</span><span class="n">raw</span><span class="p">)</span></div>
@@ -1651,10 +1875,9 @@
 <span class="sd">    """</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.identity</span><span class="w"> </span><span class="kn">import</span> <span class="n">repository_key</span>
 
-    <span class="n">trust_path</span> <span class="o">=</span> <span class="n">get_trust_path</span><span class="p">()</span>
-    <span class="k">if</span> <span class="ow">not</span> <span class="n">trust_path</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>
-        <span class="k">return</span> <span class="mi">0</span>
-    <span class="n">raw</span> <span class="o">=</span> <span class="n">_raw_for_write</span><span class="p">(</span><span class="n">trust_path</span><span class="p">)</span>
+    <span class="c1"># Read as the other writes of the record read it: with no file there is nothing to take out, and a file that</span>
+    <span class="c1"># cannot be read (a folder in its place, a link to itself) stops the command, which said "nothing to take out"</span>
+    <span class="n">raw</span> <span class="o">=</span> <span class="n">_raw_for_write</span><span class="p">(</span><span class="n">get_trust_path</span><span class="p">())</span>
     <span class="n">removed</span> <span class="o">=</span> <span class="mi">0</span>
     <span class="k">if</span> <span class="n">path</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
         <span class="c1"># The folder resolved, and as named: an entry whose folder has since become a link</span>
@@ -1678,15 +1901,23 @@
 
 
 
+<div class="viewcode-block" id="says_yes">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.config.html#chartbook.config.says_yes">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">says_yes</span><span class="p">(</span><span class="n">variable</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether a variable of the environment that is yes or no says yes: it is set, and not to ``0``, ``false``, ``no``, ``off`` or nothing."""</span>
+    <span class="k">return</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">variable</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">""</span><span class="p">,</span> <span class="s2">"0"</span><span class="p">,</span> <span class="s2">"false"</span><span class="p">,</span> <span class="s2">"no"</span><span class="p">,</span> <span class="s2">"off"</span><span class="p">)</span></div>
+
+
+
 <div class="viewcode-block" id="in_ci">
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.config.html#chartbook.config.in_ci">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">in_ci</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Whether this runs in CI, as CI services say: ``CI`` set to a value that is not one of saying no.</span>
 
-<span class="sd">    ``CI=false`` (``CI=false npm run build``), ``0``, ``no``, ``off`` and an empty value say this is not CI,</span>
-<span class="sd">    and grant nothing: in CI the checkout is trusted to run.</span>
+<span class="sd">    ``CI=false`` (``CI=false npm run build``) says this is not CI, and grants nothing: in CI the checkout is</span>
+<span class="sd">    trusted to run.</span>
 <span class="sd">    """</span>
-    <span class="k">return</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"CI"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">""</span><span class="p">,</span> <span class="s2">"0"</span><span class="p">,</span> <span class="s2">"false"</span><span class="p">,</span> <span class="s2">"no"</span><span class="p">,</span> <span class="s2">"off"</span><span class="p">)</span></div>
+    <span class="k">return</span> <span class="n">says_yes</span><span class="p">(</span><span class="s2">"CI"</span><span class="p">)</span></div>
 
 
 
@@ -1759,10 +1990,13 @@
         <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">temporary</span><span class="p">,</span> <span class="s2">"wb"</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
             <span class="n">f</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="n">_TRUST_HEADER</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">))</span>
             <span class="n">tomli_w</span><span class="o">.</span><span class="n">dump</span><span class="p">({</span><span class="n">key</span><span class="p">:</span> <span class="n">value</span> <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">raw</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">value</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">([],</span> <span class="kc">None</span><span class="p">)},</span> <span class="n">f</span><span class="p">)</span>
-        <span class="n">replace_when_let</span><span class="p">(</span><span class="n">temporary</span><span class="p">,</span> <span class="n">path</span><span class="p">)</span>
+        <span class="n">rewrite_when_let</span><span class="p">(</span><span class="n">temporary</span><span class="p">,</span> <span class="n">path</span><span class="p">)</span>
     <span class="k">finally</span><span class="p">:</span>
         <span class="k">if</span> <span class="n">temporary</span><span class="o">.</span><span class="n">exists</span><span class="p">():</span>
             <span class="n">temporary</span><span class="o">.</span><span class="n">unlink</span><span class="p">()</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.identity</span><span class="w"> </span><span class="kn">import</span> <span class="n">forget_which_are_trusted</span>
+
+    <span class="n">forget_which_are_trusted</span><span class="p">()</span>
     <span class="k">return</span> <span class="n">path</span>
 
 
@@ -1788,6 +2022,7 @@
     <span class="s2">"theme"</span><span class="p">:</span> <span class="s2">"CHARTBOOK_SITE_THEME"</span><span class="p">,</span>
     <span class="s2">"accent_color"</span><span class="p">:</span> <span class="s2">"CHARTBOOK_SITE_ACCENT_COLOR"</span><span class="p">,</span>
     <span class="s2">"catalog_url"</span><span class="p">:</span> <span class="s2">"CHARTBOOK_SITE_CATALOG_URL"</span><span class="p">,</span>
+    <span class="s2">"show_reviews"</span><span class="p">:</span> <span class="s2">"CHARTBOOK_SITE_SHOW_REVIEWS"</span><span class="p">,</span>
 <span class="p">}</span>
 
 <span class="c1">#: The site tools ``[site] writer`` may name; each is a module of :mod:`chartbook.writers`.</span>
@@ -1830,6 +2065,10 @@
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
                 <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">origin</span><span class="si">}</span><span class="s2">: [site] has no key </span><span class="si">{</span><span class="n">key</span><span class="si">!r}</span><span class="s2">; its keys are: </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">SITE_ENV_VARS</span><span class="p">)</span><span class="si">}</span><span class="s2">."</span>
             <span class="p">)</span>
+        <span class="k">if</span> <span class="n">key</span> <span class="o">==</span> <span class="s2">"show_reviews"</span><span class="p">:</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">bool</span><span class="p">):</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">origin</span><span class="si">}</span><span class="s2">: [site] </span><span class="si">{</span><span class="n">key</span><span class="si">}</span><span class="s2"> must be true or false, with no quotes, e.g. </span><span class="si">{</span><span class="n">key</span><span class="si">}</span><span class="s2"> = false."</span><span class="p">)</span>
+            <span class="n">value</span> <span class="o">=</span> <span class="s2">"true"</span> <span class="k">if</span> <span class="n">value</span> <span class="k">else</span> <span class="s2">"false"</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="n">origin</span><span class="si">}</span><span class="s1">: [site] </span><span class="si">{</span><span class="n">key</span><span class="si">}</span><span class="s1"> must be a string, e.g. </span><span class="si">{</span><span class="n">key</span><span class="si">}</span><span class="s1"> = "</span><span class="si">{</span><span class="n">_SITE_EXAMPLES</span><span class="p">[</span><span class="n">key</span><span class="p">]</span><span class="si">}</span><span class="s1">".'</span><span class="p">)</span>
         <span class="n">found</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="n">value</span><span class="o">.</span><span class="n">strip</span><span class="p">(),</span> <span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="n">origin</span><span class="si">}</span><span class="s1">: [site] </span><span class="si">{</span><span class="n">key</span><span class="si">}</span><span class="s1"> = "</span><span class="si">{</span><span class="n">value</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="si">}</span><span class="s1">"'</span><span class="p">)</span>
@@ -1844,6 +2083,10 @@
 <span class="p">}</span>
 
 
+<span class="c1">#: What an environment variable may say for a setting that is on or off</span>
+<span class="n">_TRUE_OR_FALSE</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"true"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"1"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"yes"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"on"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"false"</span><span class="p">:</span> <span class="kc">False</span><span class="p">,</span> <span class="s2">"0"</span><span class="p">:</span> <span class="kc">False</span><span class="p">,</span> <span class="s2">"no"</span><span class="p">:</span> <span class="kc">False</span><span class="p">,</span> <span class="s2">"off"</span><span class="p">:</span> <span class="kc">False</span><span class="p">}</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_site_value_fault</span><span class="p">(</span><span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">value</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""What is wrong with one ``[site]`` value on its own, or "" if nothing is: a writer or a theme ChartBook does not have, or an accent that is not a colour."""</span>
     <span class="k">if</span> <span class="n">key</span> <span class="o">==</span> <span class="s2">"writer"</span> <span class="ow">and</span> <span class="n">value</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">WRITERS</span><span class="p">:</span>
@@ -1852,6 +2095,8 @@
         <span class="k">return</span> <span class="s2">"is not a look ChartBook has."</span>
     <span class="k">if</span> <span class="n">key</span> <span class="o">==</span> <span class="s2">"accent_color"</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">ACCENT_COLOR</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="n">value</span><span class="p">):</span>
         <span class="k">return</span> <span class="s1">'is not a colour ChartBook reads. Write a CSS hex colour, #rgb or #rrggbb, e.g. "#1f6feb".'</span>
+    <span class="k">if</span> <span class="n">key</span> <span class="o">==</span> <span class="s2">"show_reviews"</span> <span class="ow">and</span> <span class="n">value</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">_TRUE_OR_FALSE</span><span class="p">:</span>
+        <span class="k">return</span> <span class="s2">"is not true or false."</span>
     <span class="k">if</span> <span class="n">key</span> <span class="o">==</span> <span class="s2">"catalog_url"</span><span class="p">:</span>
         <span class="kn">from</span><span class="w"> </span><span class="nn">urllib.parse</span><span class="w"> </span><span class="kn">import</span> <span class="n">urlsplit</span>
 
@@ -1949,7 +2194,9 @@
         <span class="p">)</span>
         <span class="n">hint</span> <span class="o">=</span> <span class="s2">""</span>
         <span class="k">if</span> <span class="n">owner</span> <span class="o">==</span> <span class="s2">"sphinx"</span><span class="p">:</span>
-            <span class="n">hint</span> <span class="o">=</span> <span class="s1">' Set writer = "sphinx" (and install with `pip install "chartbook[sphinx]"` if needed) to use it.'</span>
+            <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook._installs</span><span class="w"> </span><span class="kn">import</span> <span class="n">install_line</span>
+
+            <span class="n">hint</span> <span class="o">=</span> <span class="sa">f</span><span class="s1">' Set writer = "sphinx" (and install with `</span><span class="si">{</span><span class="n">install_line</span><span class="p">(</span><span class="s2">"sphinx"</span><span class="p">)</span><span class="si">}</span><span class="s1">` if needed) to use it.'</span>
         <span class="k">elif</span> <span class="n">owner</span><span class="p">:</span>
             <span class="n">hint</span> <span class="o">=</span> <span class="sa">f</span><span class="s1">' Set writer = "</span><span class="si">{</span><span class="n">owner</span><span class="si">}</span><span class="s1">" to use it.'</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">theme_from</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">said</span><span class="si">}</span><span class="s2">. The </span><span class="si">{</span><span class="n">writer</span><span class="si">}</span><span class="s2"> site's themes are: </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">themes</span><span class="p">)</span><span class="si">}</span><span class="s2">.</span><span class="si">{</span><span class="n">hint</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
@@ -1964,43 +2211,59 @@
 
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_one_site_setting</span><span class="p">(</span><span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""One ``[site]`` value that is no part of the look, and what said it, or ``("", "")``: the environment, the user's file, the organization's.</span>
+
+<span class="sd">    The first that sets it decides, even empty, which says the default.</span>
+
+<span class="sd">    :raises ValueError: If the environment or the user's file gives a value ChartBook cannot use. One of</span>
+<span class="sd">        the organization's file is warned about and passed over (:func:`read_system_settings`).</span>
+<span class="sd">    """</span>
+    <span class="n">variable</span> <span class="o">=</span> <span class="n">SITE_ENV_VARS</span><span class="p">[</span><span class="n">key</span><span class="p">]</span>
+    <span class="k">if</span> <span class="n">variable</span> <span class="ow">in</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="p">:</span>
+        <span class="n">value</span><span class="p">,</span> <span class="n">said</span><span class="p">,</span> <span class="n">theirs</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="p">[</span><span class="n">variable</span><span class="p">]</span><span class="o">.</span><span class="n">strip</span><span class="p">(),</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">variable</span><span class="si">}</span><span class="s2">=</span><span class="si">{</span><span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="p">[</span><span class="n">variable</span><span class="p">]</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="kc">False</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">user</span> <span class="o">=</span> <span class="n">_site_table</span><span class="p">(</span><span class="n">read_global_settings</span><span class="p">(),</span> <span class="n">get_global_settings_path</span><span class="p">())</span>
+        <span class="k">if</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">user</span><span class="p">:</span>
+            <span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="n">said</span><span class="p">),</span> <span class="n">theirs</span> <span class="o">=</span> <span class="n">user</span><span class="p">[</span><span class="n">key</span><span class="p">],</span> <span class="kc">False</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="n">system</span> <span class="o">=</span> <span class="n">_site_table</span><span class="p">(</span><span class="n">read_system_settings</span><span class="p">(),</span> <span class="n">get_system_settings_path</span><span class="p">())</span>
+            <span class="k">except</span> <span class="ne">ValueError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+                <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">error</span><span class="si">}</span><span class="s2"> It is ignored."</span><span class="p">,</span> <span class="n">stacklevel</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span>
+                <span class="n">system</span> <span class="o">=</span> <span class="p">{}</span>
+            <span class="k">if</span> <span class="n">key</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">system</span><span class="p">:</span>
+                <span class="k">return</span> <span class="s2">""</span><span class="p">,</span> <span class="s2">""</span>
+            <span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="n">said</span><span class="p">),</span> <span class="n">theirs</span> <span class="o">=</span> <span class="n">system</span><span class="p">[</span><span class="n">key</span><span class="p">],</span> <span class="kc">True</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">value</span><span class="p">:</span>
+        <span class="k">return</span> <span class="s2">""</span><span class="p">,</span> <span class="s2">""</span>
+    <span class="n">fault</span> <span class="o">=</span> <span class="n">_site_value_fault</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">value</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">fault</span> <span class="ow">and</span> <span class="n">theirs</span><span class="p">:</span>
+        <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">said</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">fault</span><span class="si">}</span><span class="s2"> It is ignored."</span><span class="p">,</span> <span class="n">stacklevel</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span>
+        <span class="k">return</span> <span class="s2">""</span><span class="p">,</span> <span class="s2">""</span>
+    <span class="k">if</span> <span class="n">fault</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">said</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">fault</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">value</span><span class="p">,</span> <span class="n">said</span>
+
+
 <div class="viewcode-block" id="get_site_catalog_url">
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.config.html#chartbook.config.get_site_catalog_url">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">get_site_catalog_url</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Optional catalog URL from ``CHARTBOOK_SITE_CATALOG_URL`` or ``[site] catalog_url``, or ``""``."""</span>
-    <span class="n">var</span> <span class="o">=</span> <span class="n">SITE_ENV_VARS</span><span class="p">[</span><span class="s2">"catalog_url"</span><span class="p">]</span>
-    <span class="k">if</span> <span class="n">var</span> <span class="ow">in</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="p">:</span>
-        <span class="n">raw</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="p">[</span><span class="n">var</span><span class="p">]</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="n">raw</span><span class="p">:</span>
-            <span class="k">return</span> <span class="s2">""</span>
-        <span class="n">fault</span> <span class="o">=</span> <span class="n">_site_value_fault</span><span class="p">(</span><span class="s2">"catalog_url"</span><span class="p">,</span> <span class="n">raw</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">fault</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">var</span><span class="si">}</span><span class="s2">=</span><span class="si">{</span><span class="n">raw</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">fault</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-        <span class="k">return</span> <span class="n">raw</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)</span>
-    <span class="n">user</span> <span class="o">=</span> <span class="n">_site_table</span><span class="p">(</span><span class="n">read_global_settings</span><span class="p">(),</span> <span class="n">get_global_settings_path</span><span class="p">())</span>
-    <span class="k">if</span> <span class="s2">"catalog_url"</span> <span class="ow">in</span> <span class="n">user</span><span class="p">:</span>
-        <span class="n">raw</span><span class="p">,</span> <span class="n">said</span> <span class="o">=</span> <span class="n">user</span><span class="p">[</span><span class="s2">"catalog_url"</span><span class="p">]</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="n">raw</span><span class="p">:</span>
-            <span class="k">return</span> <span class="s2">""</span>
-        <span class="n">fault</span> <span class="o">=</span> <span class="n">_site_value_fault</span><span class="p">(</span><span class="s2">"catalog_url"</span><span class="p">,</span> <span class="n">raw</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">fault</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">said</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">fault</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-        <span class="k">return</span> <span class="n">raw</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)</span>
-    <span class="k">try</span><span class="p">:</span>
-        <span class="n">system</span> <span class="o">=</span> <span class="n">_site_table</span><span class="p">(</span><span class="n">read_system_settings</span><span class="p">(),</span> <span class="n">get_system_settings_path</span><span class="p">())</span>
-    <span class="k">except</span> <span class="ne">ValueError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
-        <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">error</span><span class="si">}</span><span class="s2"> It is ignored."</span><span class="p">,</span> <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
-        <span class="n">system</span> <span class="o">=</span> <span class="p">{}</span>
-    <span class="k">if</span> <span class="s2">"catalog_url"</span> <span class="ow">in</span> <span class="n">system</span><span class="p">:</span>
-        <span class="n">raw</span><span class="p">,</span> <span class="n">said</span> <span class="o">=</span> <span class="n">system</span><span class="p">[</span><span class="s2">"catalog_url"</span><span class="p">]</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="n">raw</span><span class="p">:</span>
-            <span class="k">return</span> <span class="s2">""</span>
-        <span class="n">fault</span> <span class="o">=</span> <span class="n">_site_value_fault</span><span class="p">(</span><span class="s2">"catalog_url"</span><span class="p">,</span> <span class="n">raw</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">fault</span><span class="p">:</span>
-            <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">said</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">fault</span><span class="si">}</span><span class="s2"> It is ignored."</span><span class="p">,</span> <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
-            <span class="k">return</span> <span class="s2">""</span>
-        <span class="k">return</span> <span class="n">raw</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)</span>
-    <span class="k">return</span> <span class="s2">""</span></div>
+    <span class="k">return</span> <span class="n">_one_site_setting</span><span class="p">(</span><span class="s2">"catalog_url"</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="get_site_show_reviews">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.config.html#chartbook.config.get_site_show_reviews">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">get_site_show_reviews</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether the sites this user builds show the reviews recorded of each asset: ``[site] show_reviews``, true where nothing says.</span>
+
+<span class="sd">    A pipeline or a catalog can say no for itself, with ``[project] show_reviews = false``</span>
+<span class="sd">    (:func:`chartbook.reviews.shown_on_sites`).</span>
+<span class="sd">    """</span>
+    <span class="n">value</span> <span class="o">=</span> <span class="n">_one_site_setting</span><span class="p">(</span><span class="s2">"show_reviews"</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
+    <span class="k">return</span> <span class="n">_TRUE_OR_FALSE</span><span class="p">[</span><span class="n">value</span><span class="o">.</span><span class="n">lower</span><span class="p">()]</span> <span class="k">if</span> <span class="n">value</span> <span class="k">else</span> <span class="kc">True</span></div>
 
 
 
@@ -2013,10 +2276,16 @@
         <span class="n">look</span> <span class="o">=</span> <span class="n">get_site_look</span><span class="p">(</span><span class="n">where</span><span class="p">)</span>
     <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>
         <span class="k">return</span> <span class="s2">""</span>
-    <span class="n">parts</span> <span class="o">=</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"writer </span><span class="si">{</span><span class="n">look</span><span class="p">[</span><span class="s1">'writer'</span><span class="p">]</span><span class="si">}</span><span class="s2"> (</span><span class="si">{</span><span class="n">where</span><span class="p">[</span><span class="s1">'writer'</span><span class="p">]</span><span class="si">}</span><span class="s2">)"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"theme </span><span class="si">{</span><span class="n">look</span><span class="p">[</span><span class="s1">'theme'</span><span class="p">]</span><span class="si">}</span><span class="s2"> (</span><span class="si">{</span><span class="n">where</span><span class="p">[</span><span class="s1">'theme'</span><span class="p">]</span><span class="si">}</span><span class="s2">)"</span><span class="p">]</span>
+    <span class="c1"># What nobody set is what everybody has, and is not said</span>
+    <span class="n">parts</span> <span class="o">=</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">what</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">look</span><span class="p">[</span><span class="n">key</span><span class="p">]</span><span class="si">}</span><span class="s2"> (</span><span class="si">{</span><span class="n">where</span><span class="p">[</span><span class="n">key</span><span class="p">]</span><span class="si">}</span><span class="s2">)"</span> <span class="k">for</span> <span class="n">what</span><span class="p">,</span> <span class="n">key</span> <span class="ow">in</span> <span class="p">((</span><span class="s2">"writer"</span><span class="p">,</span> <span class="s2">"writer"</span><span class="p">),</span> <span class="p">(</span><span class="s2">"theme"</span><span class="p">,</span> <span class="s2">"theme"</span><span class="p">))</span> <span class="k">if</span> <span class="n">where</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">!=</span> <span class="s2">"the default"</span><span class="p">]</span>
     <span class="k">if</span> <span class="n">look</span><span class="p">[</span><span class="s2">"accent_color"</span><span class="p">]:</span>
         <span class="n">parts</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"accent colour </span><span class="si">{</span><span class="n">look</span><span class="p">[</span><span class="s1">'accent_color'</span><span class="p">]</span><span class="si">}</span><span class="s2"> (</span><span class="si">{</span><span class="n">where</span><span class="p">[</span><span class="s1">'accent_color'</span><span class="p">]</span><span class="si">}</span><span class="s2">)"</span><span class="p">)</span>
-    <span class="k">return</span> <span class="s2">"Site look: "</span> <span class="o">+</span> <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">parts</span><span class="p">)</span></div>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">get_site_show_reviews</span><span class="p">():</span>
+            <span class="n">parts</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"no reviews (</span><span class="si">{</span><span class="n">where</span><span class="p">[</span><span class="s1">'show_reviews'</span><span class="p">]</span><span class="si">}</span><span class="s2">)"</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>
+        <span class="k">return</span> <span class="s2">""</span>
+    <span class="k">return</span> <span class="s2">"Site look: "</span> <span class="o">+</span> <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">parts</span><span class="p">)</span> <span class="k">if</span> <span class="n">parts</span> <span class="k">else</span> <span class="s2">""</span></div>
 
 
 
@@ -2165,15 +2434,19 @@
 
     <span class="c1"># Through a link (a dotfiles repository's copy), to the file itself</span>
     <span class="n">path</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">realpath</span><span class="p">(</span><span class="n">get_global_settings_path</span><span class="p">()))</span>
-    <span class="k">if</span> <span class="n">path</span><span class="o">.</span><span class="n">exists</span><span class="p">()</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">path</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>
-        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2"> is not a file; ChartBook's settings file is a TOML file there."</span><span class="p">)</span>
+    <span class="n">there</span> <span class="o">=</span> <span class="n">jsonfile</span><span class="o">.</span><span class="n">is_file</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="s2">"the user's settings"</span><span class="p">)</span>  <span class="c1"># a folder in its place stops here, and is named</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">uuid</span>
+
     <span class="c1"># Edited in place, so the comments and the order a person wrote are kept</span>
-    <span class="n">document</span> <span class="o">=</span> <span class="n">tomlfile</span><span class="o">.</span><span class="n">parse_for_edit</span><span class="p">(</span><span class="n">path</span><span class="p">)</span> <span class="k">if</span> <span class="n">path</span><span class="o">.</span><span class="n">is_file</span><span class="p">()</span> <span class="k">else</span> <span class="n">tomlkit</span><span class="o">.</span><span class="n">document</span><span class="p">()</span>
+    <span class="n">document</span> <span class="o">=</span> <span class="n">tomlfile</span><span class="o">.</span><span class="n">parse_for_edit</span><span class="p">(</span><span class="n">path</span><span class="p">)</span> <span class="k">if</span> <span class="n">there</span> <span class="k">else</span> <span class="n">tomlkit</span><span class="o">.</span><span class="n">document</span><span class="p">()</span>
     <span class="n">_keep_in_step</span><span class="p">(</span><span class="n">document</span><span class="p">,</span> <span class="n">settings</span><span class="p">)</span>
-    <span class="n">staged</span> <span class="o">=</span> <span class="n">path</span><span class="o">.</span><span class="n">with_name</span><span class="p">(</span><span class="sa">f</span><span class="s2">".</span><span class="si">{</span><span class="n">path</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">.</span><span class="si">{</span><span class="n">os</span><span class="o">.</span><span class="n">getpid</span><span class="p">()</span><span class="si">}</span><span class="s2">.tmp"</span><span class="p">)</span>
+    <span class="n">text</span> <span class="o">=</span> <span class="n">tomlkit</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">document</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">there</span> <span class="ow">and</span> <span class="n">path</span><span class="o">.</span><span class="n">read_bytes</span><span class="p">()</span> <span class="o">==</span> <span class="n">text</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">):</span>
+        <span class="k">return</span>
+    <span class="n">staged</span> <span class="o">=</span> <span class="n">path</span><span class="o">.</span><span class="n">with_name</span><span class="p">(</span><span class="sa">f</span><span class="s2">".</span><span class="si">{</span><span class="n">path</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">.</span><span class="si">{</span><span class="n">uuid</span><span class="o">.</span><span class="n">uuid4</span><span class="p">()</span><span class="o">.</span><span class="n">hex</span><span class="si">}</span><span class="s2">.tmp"</span><span class="p">)</span>
     <span class="k">try</span><span class="p">:</span>
-        <span class="n">staged</span><span class="o">.</span><span class="n">write_text</span><span class="p">(</span><span class="n">tomlkit</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">document</span><span class="p">),</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">newline</span><span class="o">=</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">path</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>
+        <span class="n">staged</span><span class="o">.</span><span class="n">write_text</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">newline</span><span class="o">=</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">there</span><span class="p">:</span>
             <span class="n">shutil</span><span class="o">.</span><span class="n">copymode</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">staged</span><span class="p">)</span>  <span class="c1"># a file kept private stays so</span>
         <span class="n">replace_when_let</span><span class="p">(</span><span class="n">staged</span><span class="p">,</span> <span class="n">path</span><span class="p">)</span>
     <span class="k">except</span> <span class="ne">BaseException</span><span class="p">:</span>
@@ -2216,9 +2489,9 @@
         <span class="k">raise</span> <span class="ne">FileNotFoundError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"File not found: </span><span class="si">{</span><span class="n">catalog_path</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 
     <span class="c1"># Validate that it is a catalog-type manifest</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.manifest</span><span class="w"> </span><span class="kn">import</span> <span class="n">V1FormatError</span><span class="p">,</span> <span class="n">detect_v1_format</span><span class="p">,</span> <span class="n">require_chartbook</span><span class="p">,</span> <span class="n">resolve_project_type</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.manifest</span><span class="w"> </span><span class="kn">import</span> <span class="n">V1FormatError</span><span class="p">,</span> <span class="n">_parse_toml_file</span><span class="p">,</span> <span class="n">detect_v1_format</span><span class="p">,</span> <span class="n">require_chartbook</span><span class="p">,</span> <span class="n">resolve_project_type</span>
 
-    <span class="n">manifest</span> <span class="o">=</span> <span class="n">tomlfile</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="n">catalog_path</span><span class="p">)</span>
+    <span class="n">manifest</span> <span class="o">=</span> <span class="n">_parse_toml_file</span><span class="p">(</span><span class="n">catalog_path</span><span class="p">)</span>
 
     <span class="k">if</span> <span class="n">detect_v1_format</span><span class="p">(</span><span class="n">manifest</span><span class="p">):</span>
         <span class="k">raise</span> <span class="n">V1FormatError</span><span class="p">(</span><span class="n">catalog_path</span><span class="p">)</span>
@@ -2274,13 +2547,14 @@
 <span class="sd">    :returns: Path to the created ``catalog.toml``.</span>
 <span class="sd">    :rtype: Path</span>
 <span class="sd">    :raises FileExistsError: If ``~/.chartbook/catalog.toml`` already exists.</span>
+<span class="sd">    :raises ValueError: If something that is no file is in its place.</span>
 <span class="sd">    """</span>
     <span class="n">config_dir</span> <span class="o">=</span> <span class="n">get_global_config_dir</span><span class="p">()</span>
     <span class="n">config_dir</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">get_global_artifacts_dir</span><span class="p">()</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 
     <span class="n">catalog_path</span> <span class="o">=</span> <span class="n">get_global_catalog_path</span><span class="p">()</span>
-    <span class="k">if</span> <span class="n">catalog_path</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>
+    <span class="k">if</span> <span class="n">jsonfile</span><span class="o">.</span><span class="n">is_file</span><span class="p">(</span><span class="n">catalog_path</span><span class="p">,</span> <span class="s2">"your catalog"</span><span class="p">):</span>  <span class="c1"># a folder in its place is said as that, and is no catalog that exists</span>
         <span class="k">raise</span> <span class="ne">FileExistsError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Global catalog already exists: </span><span class="si">{</span><span class="n">catalog_path</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 
     <span class="n">url</span> <span class="o">=</span> <span class="n">get_store_url</span><span class="p">()</span>
@@ -2344,7 +2618,9 @@
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.config.html#chartbook.config.said_catalog_made">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">said_catalog_made</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""The one line that says a catalog was made for you, and over which store."""</span>
-    <span class="k">return</span> <span class="sa">f</span><span class="s2">"Made </span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2">: a catalog over your store at </span><span class="si">{</span><span class="n">shown_store_url</span><span class="p">(</span><span class="n">get_store_url</span><span class="p">())</span><span class="si">}</span><span class="s2">."</span></div>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook._say</span><span class="w"> </span><span class="kn">import</span> <span class="n">near</span>
+
+    <span class="k">return</span> <span class="sa">f</span><span class="s2">"Made a catalog, </span><span class="si">{</span><span class="n">near</span><span class="p">(</span><span class="n">path</span><span class="p">)</span><span class="si">}</span><span class="s2">, of your store at </span><span class="si">{</span><span class="n">near</span><span class="p">(</span><span class="n">shown_store_url</span><span class="p">(</span><span class="n">get_store_url</span><span class="p">()))</span><span class="si">}</span><span class="s2">."</span></div>
 
 </pre></div>
 </main>
@@ -2406,14 +2682,13 @@
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
@@ -2421,6 +2696,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -2576,14 +2852,13 @@
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
@@ -2591,6 +2866,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -2620,7 +2896,7 @@
 
 
 
-  <script src="../../_static/documentation_options.js?v=4a32d9e0"></script>
+  <script src="../../_static/documentation_options.js?v=e8ae31f8"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

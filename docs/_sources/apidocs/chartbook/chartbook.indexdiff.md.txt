@@ -31,6 +31,10 @@
 :class: autosummary longtable
 :align: left
 
+* - {py:obj}`column_words <chartbook.indexdiff.column_words>`
+  - ```{autodoc2-docstring} chartbook.indexdiff.column_words
+    :summary:
+    ```
 * - {py:obj}`diff <chartbook.indexdiff.diff>`
   - ```{autodoc2-docstring} chartbook.indexdiff.diff
     :summary:
@@ -94,6 +98,17 @@
 
 ```{autodoc2-docstring} chartbook.indexdiff.Change
 ```
+
+````{py:attribute} earlier_version
+:canonical: chartbook.indexdiff.Change.earlier_version
+:type: bool
+:value: >
+   False
+
+```{autodoc2-docstring} chartbook.indexdiff.Change.earlier_version
+```
+
+````
 
 ````{py:attribute} fields
 :canonical: chartbook.indexdiff.Change.fields
@@ -258,7 +273,14 @@
 
 ````
 
-````{py:function} diff(before: dict, after: dict) -> chartbook.indexdiff.IndexDiff
+````{py:function} column_words(change) -> list[str]
+:canonical: chartbook.indexdiff.column_words
+
+```{autodoc2-docstring} chartbook.indexdiff.column_words
+```
+````
+
+````{py:function} diff(before: dict, after: dict, *, snapshots: bool = False) -> chartbook.indexdiff.IndexDiff
 :canonical: chartbook.indexdiff.diff
 
 ```{autodoc2-docstring} chartbook.indexdiff.diff

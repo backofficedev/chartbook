@@ -26,7 +26,7 @@
     <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=75810a84" />
     <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="../_static/pygments_dark.css?v=a5519fdd" />
     <link rel="stylesheet" type="text/css" href="../_static/styles/output.css?v=f62a8d1b" />
-    <link rel="stylesheet" type="text/css" href="../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
+    <link rel="stylesheet" type="text/css" href="../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../_static/sphinx-design.min.css?v=95c83b7e" />
     <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=1f5d58e1" />
@@ -350,7 +350,7 @@
 <p>You do not need a multi-pipeline catalog, snapshots, or a server to use ChartBook. A single <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code> file turns a folder of <code class="docutils literal notranslate"><span class="pre">.ipynb</span></code> notebooks and <code class="docutils literal notranslate"><span class="pre">.md</span></code> notes into one searchable static HTML site—with rendered code and outputs, LaTeX math, interactive charts, and light/dark mode.</p>
 <section id="point-chartbook-toml-at-your-files">
 <h2>Point <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code> at your files<a class="headerlink" href="#point-chartbook-toml-at-your-files" title="Link to this heading">¶</a></h2>
-<p>Add a <code class="docutils literal notranslate"><span class="pre">[project]</span></code> header and list each notebook or note in <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code>—here, starting from the <code class="docutils literal notranslate"><span class="pre">us-treasury-curve</span></code> repository:</p>
+<p>Add a <code class="docutils literal notranslate"><span class="pre">[project]</span></code> header and list each notebook or note in <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code>. Here, for a folder with one note in <code class="docutils literal notranslate"><span class="pre">notes/</span></code> and two notebooks in <code class="docutils literal notranslate"><span class="pre">notebooks/</span></code>:</p>
 <div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[project]</span>
 <span class="n">name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"US Treasury Yield Curve"</span>
 <span class="n">description</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"Analyze yield curve, term premiums, and repo rates."</span>
@@ -360,20 +360,20 @@
 
 <span class="k">[notebooks.02_term_premium_analysis]</span>
 <span class="n">description</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"Analysis of term premium measures from the US Treasury yield curve."</span>
-<span class="n">path</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"./_output/02_term_premium_analysis.ipynb"</span>
+<span class="n">path</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"./notebooks/02_term_premium_analysis.ipynb"</span>
 
 <span class="k">[notebooks.scratch]</span>
-<span class="n">path</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"./_output/scratch.ipynb"</span>
+<span class="n">path</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"./notebooks/scratch.ipynb"</span>
 <span class="n">publish</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span>
 </pre></div>
 </div>
 <ul class="simple">
-<li><p><strong>Notebooks (<code class="docutils literal notranslate"><span class="pre">[notebooks.&lt;id&gt;]</span></code>):</strong> <code class="docutils literal notranslate"><span class="pre">name</span></code> is inferred from the notebook’s first <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">Heading</span></code> (set <code class="docutils literal notranslate"><span class="pre">name</span> <span class="pre">=</span> <span class="pre">&quot;...&quot;</span></code> to override). Set <code class="docutils literal notranslate"><span class="pre">publish</span> <span class="pre">=</span> <span class="pre">false</span></code> on scratch notebooks you want to keep local when publishing.</p></li>
+<li><p><strong>Notebooks (<code class="docutils literal notranslate"><span class="pre">[notebooks.&lt;id&gt;]</span></code>):</strong> The file is shown as you saved it, with the outputs in it: nothing runs it. Up to 40 MB is shown; clear a large output, or save a picture smaller, in one that is over. <code class="docutils literal notranslate"><span class="pre">name</span></code> is inferred from the notebook’s first <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">Heading</span></code> (set <code class="docutils literal notranslate"><span class="pre">name</span> <span class="pre">=</span> <span class="pre">&quot;...&quot;</span></code> to override). Set <code class="docutils literal notranslate"><span class="pre">publish</span> <span class="pre">=</span> <span class="pre">false</span></code> on scratch notebooks you want to keep local when publishing.</p></li>
 </ul>
 <img alt="Rendered Jupyter notebook page in a ChartBook site showing Markdown prose, syntax-highlighted code cells, and outputs" class="align-center only-light cb-screenshot" src="../_images/guide-notebook-light.png" />
 <img alt="Rendered Jupyter notebook page in a ChartBook site showing Markdown prose, syntax-highlighted code cells, and outputs" class="align-center only-dark cb-screenshot" src="../_images/guide-notebook-dark.png" />
 <ul class="simple">
-<li><p><strong>Notes (<code class="docutils literal notranslate"><span class="pre">[notes.&lt;id&gt;]</span></code>):</strong> Markdown files support LaTeX math (<code class="docutils literal notranslate"><span class="pre">$...$</span></code> and <code class="docutils literal notranslate"><span class="pre">$$...$$</span></code>) as well as <code class="docutils literal notranslate"><span class="pre">cb:</span></code> links and embeds (<code class="docutils literal notranslate"><span class="pre">![caption](cb:chart/...)</span></code>) if you later add charts or datasets.</p></li>
+<li><p><strong>Notes (<code class="docutils literal notranslate"><span class="pre">[notes.&lt;id&gt;]</span></code>):</strong> Markdown files support LaTeX math (<code class="docutils literal notranslate"><span class="pre">$...$</span></code> and <code class="docutils literal notranslate"><span class="pre">$$...$$</span></code>) as well as <code class="docutils literal notranslate"><span class="pre">cb:</span></code> links and embeds (<code class="docutils literal notranslate"><span class="pre">![caption](cb:chart/...)</span></code>) if you later add charts or datasets. A picture written as a file, <code class="docutils literal notranslate"><span class="pre">![caption](../_output/plot.png)</span></code>, is on this project’s own site only where git ignores the file: a catalog shows its caption. Declare it as a chart and embed that to have it in both, or commit the picture. A copy that a build makes of a committed picture, such as <code class="docutils literal notranslate"><span class="pre">_output/assets/logo.png</span></code> from <code class="docutils literal notranslate"><span class="pre">assets/logo.png</span></code>, is in both.</p></li>
 </ul>
 <img alt="Rendered Markdown note page with verified inline numbers and a live embedded table via cb:" class="align-center only-light cb-screenshot" src="../_images/guide-note-light.png" />
 <img alt="Rendered Markdown note page with verified inline numbers and a live embedded table via cb:" class="align-center only-dark cb-screenshot" src="../_images/guide-note-dark.png" />
@@ -383,12 +383,13 @@
 </section>
 <section id="build-and-open-the-site">
 <h2>Build and open the site<a class="headerlink" href="#build-and-open-the-site" title="Link to this heading">¶</a></h2>
-<p>The site’s front page is your <code class="docutils literal notranslate"><span class="pre">README.md</span></code>, so the folder needs one, beside <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code>. Then:</p>
-<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>chartbook<span class="w"> </span>docs<span class="w"> </span>build<span class="w">      </span><span class="c1"># builds the site into docs/</span>
-<span class="gp">$ </span>chartbook<span class="w"> </span>docs<span class="w"> </span>open<span class="w">       </span><span class="c1"># opens it in your browser</span>
+<p>The folder needs a <code class="docutils literal notranslate"><span class="pre">README.md</span></code> beside <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code>. The site opens on a list of your notes and notebooks, with the README in a tab next to it. Then:</p>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>chartbook<span class="w"> </span>docs<span class="w"> </span>build
+<span class="gp">$ </span>chartbook<span class="w"> </span>docs<span class="w"> </span>open
 </pre></div>
 </div>
-<p>The first time, ChartBook asks whether you trust the folder (type <code class="docutils literal notranslate"><span class="pre">y</span></code>).</p>
+<p>The first builds the site into <code class="docutils literal notranslate"><span class="pre">docs/</span></code>, and the second opens it in your browser. The first time, ChartBook asks whether you trust the folder (type <code class="docutils literal notranslate"><span class="pre">y</span></code>).</p>
+<p>Every build writes <code class="docutils literal notranslate"><span class="pre">docs/</span></code> anew. Unless you host the site from the repository, add <code class="docutils literal notranslate"><span class="pre">docs/</span></code> to <code class="docutils literal notranslate"><span class="pre">.gitignore</span></code>, so that the site does not show up as a change to commit.</p>
 <p><code class="docutils literal notranslate"><span class="pre">docs/</span></code> is plain HTML that you can zip, send to a classmate or advisor, or host on GitHub Pages. It has every page, your <code class="docutils literal notranslate"><span class="pre">publish</span> <span class="pre">=</span> <span class="pre">false</span></code> drafts too. To share a site without the drafts, copy the rest out first and build there, as in <a class="reference internal" href="catalogs-and-data.html"><span class="doc">Share With Your Team</span></a>, “Share one pipeline outside the team”.</p>
 </section>
 <section id="next">
@@ -498,6 +499,7 @@
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/sites.html">How the Build Works</a></li>
@@ -507,6 +509,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
@@ -696,6 +699,7 @@
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/sites.html">How the Build Works</a></li>
@@ -705,6 +709,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
@@ -734,7 +739,7 @@
 
 
 
-  <script src="../_static/documentation_options.js?v=15de0ebe"></script>
+  <script src="../_static/documentation_options.js?v=e8ae31f8"></script>
   <script src="../_static/doctools.js?v=c73fddf3"></script>
   <script src="../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../_static/clipboard.min.js?v=a7894cd8"></script>

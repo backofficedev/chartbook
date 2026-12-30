@@ -26,7 +26,7 @@
     <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=75810a84" />
     <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="../../_static/pygments_dark.css?v=a5519fdd" />
     <link rel="stylesheet" type="text/css" href="../../_static/styles/output.css?v=f62a8d1b" />
-    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
+    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
     <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
@@ -455,6 +455,12 @@ and a student then hashes those same periods on 8.</p>
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.rowhash.kinds_of" title="chartbook.rowhash.kinds_of"><code class="xref py py-obj docutils literal notranslate"><span class="pre">kinds_of</span></code></a></p></td>
 <td><p>The kind each column of a polars schema is hashed as by its type, by name; :class:<code class="docutils literal notranslate"><span class="pre">NotHashed</span></code> if one is of no kind.</p></td>
 </tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.rowhash.need_to_hash" title="chartbook.rowhash.need_to_hash"><code class="xref py py-obj docutils literal notranslate"><span class="pre">need_to_hash</span></code></a></p></td>
+<td><p>Say plainly that this environment cannot hash a table’s rows, before anything of one is read.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.rowhash.not_read" title="chartbook.rowhash.not_read"><code class="xref py py-obj docutils literal notranslate"><span class="pre">not_read</span></code></a></p></td>
+<td><p>Why a dataframe’s rows could not be read through, where what a record says of them (:func:<code class="docutils literal notranslate"><span class="pre">fields_of</span></code>) tells of damage past the columns: a page cut short, a line with a cell too many. None for rows that are hashed, and for a table of a kind that has no hash.</p></td>
+</tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook.rowhash.periods_of" title="chartbook.rowhash.periods_of"><code class="xref py py-obj docutils literal notranslate"><span class="pre">periods_of</span></code></a></p></td>
 <td><p>The periods a record of rows names, each as its key, its first and its last timestamp (microseconds and nanoseconds left over), in order.</p></td>
 </tr>
@@ -607,11 +613,20 @@ table does not have, or has with no dates in it: nothing of it
 could be put beside a period, and every period differs.
 no_date: How many of the table’s rows have no date, where the
 record has no such rows: rows the pin did not have, counted
-apart from <em>outside</em>, since no date says where they fall.</p>
+apart from <em>outside</em>, since no date says where they fall.
+hashed: The hash of the table’s own rows in each period of the
+record, where they were hashed: it tells two tables apart that
+both differ from the record (:mod:<code class="docutils literal notranslate"><span class="pre">chartbook.older</span></code>).</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="chartbook.rowhash.Compared.differ">
 <span class="sig-name descname"><span class="pre">differ</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a></span><a class="headerlink" href="#chartbook.rowhash.Compared.differ" title="Link to this definition">¶</a></dt>
 <dd><p>None</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.rowhash.Compared.hashed">
+<span class="sig-name descname"><span class="pre">hashed</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span><a class="headerlink" href="#chartbook.rowhash.Compared.hashed" title="Link to this definition">¶</a></dt>
+<dd><p>‘field(…)’</p>
 </dd></dl>
 
 <dl class="py attribute">
@@ -1002,8 +1017,11 @@ all for files that cannot be read as a table, of which there is
 nothing to say.</p>
 </dd>
 <dt class="field-even">Raises<span class="colon">:</span></dt>
-<dd class="field-even"><p><a class="reference internal" href="#chartbook.rowhash.NotNow" title="chartbook.rowhash.NotNow"><strong>NotNow</strong></a> – If they could not be hashed this time, for no fault of
-the table’s.</p>
+<dd class="field-even"><ul class="simple">
+<li><p><a class="reference internal" href="#chartbook.rowhash.NotNow" title="chartbook.rowhash.NotNow"><strong>NotNow</strong></a> – If they could not be hashed this time, for no fault of
+the table’s.</p></li>
+<li><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ModuleNotFoundError" title="(in Python v3.15)"><strong>ModuleNotFoundError</strong></a> – As :func:<code class="docutils literal notranslate"><span class="pre">need_to_hash</span></code>.</p></li>
+</ul>
 </dd>
 </dl>
 </dd></dl>
@@ -1031,6 +1049,7 @@ in that one may be fed in another order.</p>
 <li><p><a class="reference internal" href="#chartbook.rowhash.NotHashed" title="chartbook.rowhash.NotHashed"><strong>NotHashed</strong></a> – If a column is of a kind the form does not take, or
 holds a value its kind’s one type cannot.</p></li>
 <li><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#TypeError" title="(in Python v3.15)"><strong>TypeError</strong></a> – If <em>frame</em> is not a polars DataFrame.</p></li>
+<li><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ModuleNotFoundError" title="(in Python v3.15)"><strong>ModuleNotFoundError</strong></a> – As :func:<code class="docutils literal notranslate"><span class="pre">need_to_hash</span></code>.</p></li>
 </ul>
 </dd>
 </dl>
@@ -1060,6 +1079,7 @@ the record writes them: their rows are passed over, not hashed.</p></li>
 <li><p><a class="reference internal" href="#chartbook.rowhash.NotHashed" title="chartbook.rowhash.NotHashed"><strong>NotHashed</strong></a> – If the table’s rows cannot be hashed, or the record
 holds no rows.</p></li>
 <li><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><strong>ValueError</strong></a> – If the record names a period that is none.</p></li>
+<li><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ModuleNotFoundError" title="(in Python v3.15)"><strong>ModuleNotFoundError</strong></a> – As :func:<code class="docutils literal notranslate"><span class="pre">need_to_hash</span></code>.</p></li>
 </ul>
 </dd>
 </dl>
@@ -1082,9 +1102,12 @@ nothing for most tables, and no setting for it.</p>
 declares one and the table has it.</p>
 </dd>
 <dt class="field-even">Raises<span class="colon">:</span></dt>
-<dd class="field-even"><p><a class="reference internal" href="#chartbook.rowhash.NotHashed" title="chartbook.rowhash.NotHashed"><strong>NotHashed</strong></a> – If the table has a column of a kind the form does
+<dd class="field-even"><ul class="simple">
+<li><p><a class="reference internal" href="#chartbook.rowhash.NotHashed" title="chartbook.rowhash.NotHashed"><strong>NotHashed</strong></a> – If the table has a column of a kind the form does
 not take, one day’s rows or its rows with no date are too many to
-hold, or it has no date column and is too large to hold whole.</p>
+hold, or it has no date column and is too large to hold whole.</p></li>
+<li><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ModuleNotFoundError" title="(in Python v3.15)"><strong>ModuleNotFoundError</strong></a> – As :func:<code class="docutils literal notranslate"><span class="pre">need_to_hash</span></code>.</p></li>
+</ul>
 </dd>
 </dl>
 </dd></dl>
@@ -1121,6 +1144,31 @@ hold, or it has no date column and is too large to hold whole.</p>
 <p>What a column’s rows then make of it is told when they are hashed: an
 unsigned 64-bit column with a number past 63 bits is <code class="docutils literal notranslate"><span class="pre">uint64</span></code>, and a
 column with no value in it is <code class="docutils literal notranslate"><span class="pre">null</span></code>.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.rowhash.need_to_hash">
+<span class="sig-prename descclassname"><span class="pre">chartbook.rowhash.</span></span><span class="sig-name descname"><span class="pre">need_to_hash</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">why</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">''</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/rowhash.html#need_to_hash"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.rowhash.need_to_hash" title="Link to this definition">¶</a></dt>
+<dd><p>Say plainly that this environment cannot hash a table’s rows, before anything of one is read.</p>
+<p>Rows are read through pyarrow and hashed through numpy, which a project
+that only reads its pins need not have. This is asked first, and is
+never a :class:<code class="docutils literal notranslate"><span class="pre">NotHashed</span></code>: that is said of the table, and is written
+down and remembered of it, while a library that is missing is this
+environment’s.</p>
+<dl class="myst field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>why</strong> – What the rows are hashed for, in sentences that begin the message.</p>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ModuleNotFoundError" title="(in Python v3.15)"><strong>ModuleNotFoundError</strong></a> – If this environment has no numpy, or no pyarrow.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.rowhash.not_read">
+<span class="sig-prename descclassname"><span class="pre">chartbook.rowhash.</span></span><span class="sig-name descname"><span class="pre">not_read</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">fields</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/rowhash.html#not_read"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.rowhash.not_read" title="Link to this definition">¶</a></dt>
+<dd><p>Why a dataframe’s rows could not be read through, where what a record says of them (:func:<code class="docutils literal notranslate"><span class="pre">fields_of</span></code>) tells of damage past the columns: a page cut short, a line with a cell too many. None for rows that are hashed, and for a table of a kind that has no hash.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -1311,6 +1359,7 @@ record with no dated row, which keeps the rows with no date alone.</p></li>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
@@ -1329,7 +1378,10 @@ record with no dated row, which keeps the rows with no date alone.</p></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.units.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.unlinked.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.unlinked</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.reviewed.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviewed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
@@ -1364,9 +1416,12 @@ record with no dated row, which keeps the rows with no date alone.</p></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.missing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.missing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.gitcache.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.gitcache</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.replacing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.replacing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.jsonfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.jsonfile</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.looking.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.looking</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
@@ -1392,6 +1447,7 @@ record with no dated row, which keeps the rows with no date alone.</p></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -1427,6 +1483,7 @@ record with no dated row, which keeps the rows with no date alone.</p></li>
 <li><a class="reference internal" href="#chartbook.rowhash.COLUMN_BYTES"><code class="docutils literal notranslate"><span class="pre">COLUMN_BYTES</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.rowhash.Compared"><code class="docutils literal notranslate"><span class="pre">Compared</span></code></a><ul>
 <li><a class="reference internal" href="#chartbook.rowhash.Compared.differ"><code class="docutils literal notranslate"><span class="pre">Compared.differ</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.rowhash.Compared.hashed"><code class="docutils literal notranslate"><span class="pre">Compared.hashed</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.rowhash.Compared.index_column"><code class="docutils literal notranslate"><span class="pre">Compared.index_column</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.rowhash.Compared.newer"><code class="docutils literal notranslate"><span class="pre">Compared.newer</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.rowhash.Compared.no_date"><code class="docutils literal notranslate"><span class="pre">Compared.no_date</span></code></a></li>
@@ -1493,6 +1550,8 @@ record with no dated row, which keeps the rows with no date alone.</p></li>
 <li><a class="reference internal" href="#chartbook.rowhash.index_columns_of"><code class="docutils literal notranslate"><span class="pre">index_columns_of()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.rowhash.infer_date_columns"><code class="docutils literal notranslate"><span class="pre">infer_date_columns()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.rowhash.kinds_of"><code class="docutils literal notranslate"><span class="pre">kinds_of()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.rowhash.need_to_hash"><code class="docutils literal notranslate"><span class="pre">need_to_hash()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.rowhash.not_read"><code class="docutils literal notranslate"><span class="pre">not_read()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.rowhash.periods_of"><code class="docutils literal notranslate"><span class="pre">periods_of()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.rowhash.pinned_rows"><code class="docutils literal notranslate"><span class="pre">pinned_rows()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.rowhash.row_bytes"><code class="docutils literal notranslate"><span class="pre">row_bytes()</span></code></a></li>
@@ -1625,6 +1684,7 @@ record with no dated row, which keeps the rows with no date alone.</p></li>
 <li><a class="reference internal" href="#chartbook.rowhash.COLUMN_BYTES"><code class="docutils literal notranslate"><span class="pre">COLUMN_BYTES</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.rowhash.Compared"><code class="docutils literal notranslate"><span class="pre">Compared</span></code></a><ul>
 <li><a class="reference internal" href="#chartbook.rowhash.Compared.differ"><code class="docutils literal notranslate"><span class="pre">Compared.differ</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.rowhash.Compared.hashed"><code class="docutils literal notranslate"><span class="pre">Compared.hashed</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.rowhash.Compared.index_column"><code class="docutils literal notranslate"><span class="pre">Compared.index_column</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.rowhash.Compared.newer"><code class="docutils literal notranslate"><span class="pre">Compared.newer</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.rowhash.Compared.no_date"><code class="docutils literal notranslate"><span class="pre">Compared.no_date</span></code></a></li>
@@ -1691,6 +1751,8 @@ record with no dated row, which keeps the rows with no date alone.</p></li>
 <li><a class="reference internal" href="#chartbook.rowhash.index_columns_of"><code class="docutils literal notranslate"><span class="pre">index_columns_of()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.rowhash.infer_date_columns"><code class="docutils literal notranslate"><span class="pre">infer_date_columns()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.rowhash.kinds_of"><code class="docutils literal notranslate"><span class="pre">kinds_of()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.rowhash.need_to_hash"><code class="docutils literal notranslate"><span class="pre">need_to_hash()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.rowhash.not_read"><code class="docutils literal notranslate"><span class="pre">not_read()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.rowhash.periods_of"><code class="docutils literal notranslate"><span class="pre">periods_of()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.rowhash.pinned_rows"><code class="docutils literal notranslate"><span class="pre">pinned_rows()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.rowhash.row_bytes"><code class="docutils literal notranslate"><span class="pre">row_bytes()</span></code></a></li>
@@ -1751,6 +1813,7 @@ record with no dated row, which keeps the rows with no date alone.</p></li>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
@@ -1769,7 +1832,10 @@ record with no dated row, which keeps the rows with no date alone.</p></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.units.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.unlinked.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.unlinked</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.reviewed.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviewed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
@@ -1804,9 +1870,12 @@ record with no dated row, which keeps the rows with no date alone.</p></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.missing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.missing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.gitcache.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.gitcache</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.replacing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.replacing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.jsonfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.jsonfile</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.looking.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.looking</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
@@ -1832,6 +1901,7 @@ record with no dated row, which keeps the rows with no date alone.</p></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -1861,7 +1931,7 @@ record with no dated row, which keeps the rows with no date alone.</p></li>
 
 
 
-  <script src="../../_static/documentation_options.js?v=15de0ebe"></script>
+  <script src="../../_static/documentation_options.js?v=e8ae31f8"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

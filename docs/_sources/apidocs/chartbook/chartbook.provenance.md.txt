@@ -19,6 +19,10 @@
   - ```{autodoc2-docstring} chartbook.provenance.digest
     :summary:
     ```
+* - {py:obj}`drawn_from <chartbook.provenance.drawn_from>`
+  - ```{autodoc2-docstring} chartbook.provenance.drawn_from
+    :summary:
+    ```
 * - {py:obj}`panel <chartbook.provenance.panel>`
   - ```{autodoc2-docstring} chartbook.provenance.panel
     :summary:
@@ -35,6 +39,13 @@
 :canonical: chartbook.provenance.digest
 
 ```{autodoc2-docstring} chartbook.provenance.digest
+```
+````
+
+````{py:function} drawn_from(record: dict, records: dict) -> dict
+:canonical: chartbook.provenance.drawn_from
+
+```{autodoc2-docstring} chartbook.provenance.drawn_from
 ```
 ````
 

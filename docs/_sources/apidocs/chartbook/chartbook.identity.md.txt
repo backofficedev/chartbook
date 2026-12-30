@@ -39,12 +39,24 @@
   - ```{autodoc2-docstring} chartbook.identity.clear_git_remote_cache
     :summary:
     ```
+* - {py:obj}`close_to <chartbook.identity.close_to>`
+  - ```{autodoc2-docstring} chartbook.identity.close_to
+    :summary:
+    ```
 * - {py:obj}`derive_pipeline_id <chartbook.identity.derive_pipeline_id>`
   - ```{autodoc2-docstring} chartbook.identity.derive_pipeline_id
     :summary:
     ```
+* - {py:obj}`forget_which_are_trusted <chartbook.identity.forget_which_are_trusted>`
+  - ```{autodoc2-docstring} chartbook.identity.forget_which_are_trusted
+    :summary:
+    ```
 * - {py:obj}`get_git_remote_url <chartbook.identity.get_git_remote_url>`
   - ```{autodoc2-docstring} chartbook.identity.get_git_remote_url
+    :summary:
+    ```
+* - {py:obj}`git_environment_for <chartbook.identity.git_environment_for>`
+  - ```{autodoc2-docstring} chartbook.identity.git_environment_for
     :summary:
     ```
 * - {py:obj}`git_ignores <chartbook.identity.git_ignores>`
@@ -73,10 +85,6 @@
     ```
 * - {py:obj}`match_pipeline_ref <chartbook.identity.match_pipeline_ref>`
   - ```{autodoc2-docstring} chartbook.identity.match_pipeline_ref
-    :summary:
-    ```
-* - {py:obj}`no_filters_unless_trusted <chartbook.identity.no_filters_unless_trusted>`
-  - ```{autodoc2-docstring} chartbook.identity.no_filters_unless_trusted
     :summary:
     ```
 * - {py:obj}`normalize_ref_to_id <chartbook.identity.normalize_ref_to_id>`
@@ -147,6 +155,10 @@
 :class: autosummary longtable
 :align: left
 
+* - {py:obj}`CAPITALS_COUNT <chartbook.identity.CAPITALS_COUNT>`
+  - ```{autodoc2-docstring} chartbook.identity.CAPITALS_COUNT
+    :summary:
+    ```
 * - {py:obj}`ID_COMPONENT_PATTERN <chartbook.identity.ID_COMPONENT_PATTERN>`
   - ```{autodoc2-docstring} chartbook.identity.ID_COMPONENT_PATTERN
     :summary:
@@ -166,6 +178,16 @@
 ````
 
 ### API
+
+````{py:data} CAPITALS_COUNT
+:canonical: chartbook.identity.CAPITALS_COUNT
+:value: >
+   "An ID's capitals count, and a scope derived from a remote is in lowercase."
+
+```{autodoc2-docstring} chartbook.identity.CAPITALS_COUNT
+```
+
+````
 
 `````{py:class} Checkout
 :canonical: chartbook.identity.Checkout
@@ -245,6 +267,14 @@
 :canonical: chartbook.identity.GitFileStatus.status
 
 ```{autodoc2-docstring} chartbook.identity.GitFileStatus.status
+```
+
+````
+
+````{py:method} tracked_names() -> typing.Optional[list]
+:canonical: chartbook.identity.GitFileStatus.tracked_names
+
+```{autodoc2-docstring} chartbook.identity.GitFileStatus.tracked_names
 ```
 
 ````
@@ -337,6 +367,13 @@ Bases: {py:obj}`ValueError`
 ```
 ````
 
+````{py:function} close_to(keys: typing.Iterable[str], ref: str) -> typing.Optional[str]
+:canonical: chartbook.identity.close_to
+
+```{autodoc2-docstring} chartbook.identity.close_to
+```
+````
+
 ````{py:function} derive_pipeline_id(project: dict, base_dir: pathlib.Path | str) -> str
 :canonical: chartbook.identity.derive_pipeline_id
 
@@ -344,10 +381,24 @@ Bases: {py:obj}`ValueError`
 ```
 ````
 
+````{py:function} forget_which_are_trusted() -> None
+:canonical: chartbook.identity.forget_which_are_trusted
+
+```{autodoc2-docstring} chartbook.identity.forget_which_are_trusted
+```
+````
+
 ````{py:function} get_git_remote_url(base_dir: pathlib.Path | str) -> typing.Optional[str]
 :canonical: chartbook.identity.get_git_remote_url
 
 ```{autodoc2-docstring} chartbook.identity.get_git_remote_url
+```
+````
+
+````{py:function} git_environment_for(directory) -> dict
+:canonical: chartbook.identity.git_environment_for
+
+```{autodoc2-docstring} chartbook.identity.git_environment_for
 ```
 ````
 
@@ -397,13 +448,6 @@ Bases: {py:obj}`ValueError`
 :canonical: chartbook.identity.match_pipeline_ref
 
 ```{autodoc2-docstring} chartbook.identity.match_pipeline_ref
-```
-````
-
-````{py:function} no_filters_unless_trusted(directory, environment: dict) -> dict
-:canonical: chartbook.identity.no_filters_unless_trusted
-
-```{autodoc2-docstring} chartbook.identity.no_filters_unless_trusted
 ```
 ````
 

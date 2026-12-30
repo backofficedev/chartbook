@@ -39,6 +39,10 @@
   - ```{autodoc2-docstring} chartbook.audit.ClaimAuditor
     :summary:
     ```
+* - {py:obj}`Elsewhere <chartbook.audit.Elsewhere>`
+  - ```{autodoc2-docstring} chartbook.audit.Elsewhere
+    :summary:
+    ```
 * - {py:obj}`ImpactReport <chartbook.audit.ImpactReport>`
   - ```{autodoc2-docstring} chartbook.audit.ImpactReport
     :summary:
@@ -95,8 +99,16 @@
   - ```{autodoc2-docstring} chartbook.audit.format_impact_report
     :summary:
     ```
+* - {py:obj}`format_reviews <chartbook.audit.format_reviews>`
+  - ```{autodoc2-docstring} chartbook.audit.format_reviews
+    :summary:
+    ```
 * - {py:obj}`impact_analysis <chartbook.audit.impact_analysis>`
   - ```{autodoc2-docstring} chartbook.audit.impact_analysis
+    :summary:
+    ```
+* - {py:obj}`in_force <chartbook.audit.in_force>`
+  - ```{autodoc2-docstring} chartbook.audit.in_force
     :summary:
     ```
 * - {py:obj}`list_auditors <chartbook.audit.list_auditors>`
@@ -107,16 +119,60 @@
   - ```{autodoc2-docstring} chartbook.audit.load_auditor
     :summary:
     ```
+* - {py:obj}`made_before_said <chartbook.audit.made_before_said>`
+  - ```{autodoc2-docstring} chartbook.audit.made_before_said
+    :summary:
+    ```
+* - {py:obj}`made_before_the_pins <chartbook.audit.made_before_the_pins>`
+  - ```{autodoc2-docstring} chartbook.audit.made_before_the_pins
+    :summary:
+    ```
+* - {py:obj}`may_say_of_reviews <chartbook.audit.may_say_of_reviews>`
+  - ```{autodoc2-docstring} chartbook.audit.may_say_of_reviews
+    :summary:
+    ```
 * - {py:obj}`policy_violations <chartbook.audit.policy_violations>`
   - ```{autodoc2-docstring} chartbook.audit.policy_violations
+    :summary:
+    ```
+* - {py:obj}`review_state <chartbook.audit.review_state>`
+  - ```{autodoc2-docstring} chartbook.audit.review_state
+    :summary:
+    ```
+* - {py:obj}`reviews_of <chartbook.audit.reviews_of>`
+  - ```{autodoc2-docstring} chartbook.audit.reviews_of
+    :summary:
+    ```
+* - {py:obj}`reviews_on_a_page <chartbook.audit.reviews_on_a_page>`
+  - ```{autodoc2-docstring} chartbook.audit.reviews_on_a_page
+    :summary:
+    ```
+* - {py:obj}`reviews_to_see <chartbook.audit.reviews_to_see>`
+  - ```{autodoc2-docstring} chartbook.audit.reviews_to_see
     :summary:
     ```
 * - {py:obj}`run_verifier <chartbook.audit.run_verifier>`
   - ```{autodoc2-docstring} chartbook.audit.run_verifier
     :summary:
     ```
+* - {py:obj}`standing <chartbook.audit.standing>`
+  - ```{autodoc2-docstring} chartbook.audit.standing
+    :summary:
+    ```
+* - {py:obj}`to_record_again <chartbook.audit.to_record_again>`
+  - ```{autodoc2-docstring} chartbook.audit.to_record_again
+    :summary:
+    ```
+* - {py:obj}`verdicts_not_counted <chartbook.audit.verdicts_not_counted>`
+  - ```{autodoc2-docstring} chartbook.audit.verdicts_not_counted
+    :summary:
+    ```
 * - {py:obj}`verifier_label <chartbook.audit.verifier_label>`
   - ```{autodoc2-docstring} chartbook.audit.verifier_label
+    :summary:
+    ```
+* - {py:obj}`versions_apart <chartbook.audit.versions_apart>`
+  - ```{autodoc2-docstring} chartbook.audit.versions_apart
     :summary:
     ```
 ````
@@ -137,6 +193,10 @@
     ```
 * - {py:obj}`DEFAULT_VERIFIER_TIMEOUT <chartbook.audit.DEFAULT_VERIFIER_TIMEOUT>`
   - ```{autodoc2-docstring} chartbook.audit.DEFAULT_VERIFIER_TIMEOUT
+    :summary:
+    ```
+* - {py:obj}`STANDINGS <chartbook.audit.STANDINGS>`
+  - ```{autodoc2-docstring} chartbook.audit.STANDINGS
     :summary:
     ```
 * - {py:obj}`UPSTREAM_FIELDS <chartbook.audit.UPSTREAM_FIELDS>`
@@ -218,6 +278,15 @@
 
 ````
 
+````{py:property} not_here
+:canonical: chartbook.audit.AssetReviewSummary.not_here
+:type: bool
+
+```{autodoc2-docstring} chartbook.audit.AssetReviewSummary.not_here
+```
+
+````
+
 ````{py:attribute} open_hole
 :canonical: chartbook.audit.AssetReviewSummary.open_hole
 :type: bool
@@ -269,6 +338,17 @@
    'field(...)'
 
 ```{autodoc2-docstring} chartbook.audit.AssetReviewSummary.stale_value
+```
+
+````
+
+````{py:attribute} theirs
+:canonical: chartbook.audit.AssetReviewSummary.theirs
+:type: bool
+:value: >
+   False
+
+```{autodoc2-docstring} chartbook.audit.AssetReviewSummary.theirs
 ```
 
 ````
@@ -333,11 +413,98 @@
 
 ````
 
+````{py:attribute} linked_in_text
+:canonical: chartbook.audit.AuditReport.linked_in_text
+:type: int
+:value: >
+   0
+
+```{autodoc2-docstring} chartbook.audit.AuditReport.linked_in_text
+```
+
+````
+
+````{py:attribute} made_before_pins
+:canonical: chartbook.audit.AuditReport.made_before_pins
+:type: str
+:value: <Multiline-String>
+
+```{autodoc2-docstring} chartbook.audit.AuditReport.made_before_pins
+```
+
+````
+
+````{py:attribute} no_lockfile
+:canonical: chartbook.audit.AuditReport.no_lockfile
+:type: int
+:value: >
+   0
+
+```{autodoc2-docstring} chartbook.audit.AuditReport.no_lockfile
+```
+
+````
+
+````{py:attribute} not_as_stored
+:canonical: chartbook.audit.AuditReport.not_as_stored
+:type: list[str]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.audit.AuditReport.not_as_stored
+```
+
+````
+
+````{py:attribute} not_compared
+:canonical: chartbook.audit.AuditReport.not_compared
+:type: int
+:value: >
+   0
+
+```{autodoc2-docstring} chartbook.audit.AuditReport.not_compared
+```
+
+````
+
+````{py:attribute} not_pinned
+:canonical: chartbook.audit.AuditReport.not_pinned
+:type: frozenset
+:value: >
+   'frozenset(...)'
+
+```{autodoc2-docstring} chartbook.audit.AuditReport.not_pinned
+```
+
+````
+
+````{py:attribute} numbers
+:canonical: chartbook.audit.AuditReport.numbers
+:type: list
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.audit.AuditReport.numbers
+```
+
+````
+
 ````{py:property} ok
 :canonical: chartbook.audit.AuditReport.ok
 :type: bool
 
 ```{autodoc2-docstring} chartbook.audit.AuditReport.ok
+```
+
+````
+
+````{py:attribute} older
+:canonical: chartbook.audit.AuditReport.older
+:type: list
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.audit.AuditReport.older
 ```
 
 ````
@@ -349,6 +516,16 @@
    None
 
 ```{autodoc2-docstring} chartbook.audit.AuditReport.output_locks
+```
+
+````
+
+````{py:attribute} pins_kept_here_only
+:canonical: chartbook.audit.AuditReport.pins_kept_here_only
+:type: str
+:value: <Multiline-String>
+
+```{autodoc2-docstring} chartbook.audit.AuditReport.pins_kept_here_only
 ```
 
 ````
@@ -386,6 +563,38 @@
 
 ````
 
+````{py:attribute} reviewed_besides
+:canonical: chartbook.audit.AuditReport.reviewed_besides
+:type: list[chartbook.audit.AssetReviewSummary]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.audit.AuditReport.reviewed_besides
+```
+
+````
+
+````{py:attribute} reviews_not_read
+:canonical: chartbook.audit.AuditReport.reviews_not_read
+:type: str
+:value: <Multiline-String>
+
+```{autodoc2-docstring} chartbook.audit.AuditReport.reviews_not_read
+```
+
+````
+
+````{py:attribute} reviews_out_of_date
+:canonical: chartbook.audit.AuditReport.reviews_out_of_date
+:type: list[chartbook.audit.AssetReviewSummary]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.audit.AuditReport.reviews_out_of_date
+```
+
+````
+
 ````{py:attribute} root
 :canonical: chartbook.audit.AuditReport.root
 :type: str
@@ -393,6 +602,26 @@
    None
 
 ```{autodoc2-docstring} chartbook.audit.AuditReport.root
+```
+
+````
+
+````{py:property} tex_checks
+:canonical: chartbook.audit.AuditReport.tex_checks
+:type: int
+
+```{autodoc2-docstring} chartbook.audit.AuditReport.tex_checks
+```
+
+````
+
+````{py:attribute} tex_checks_of_dependencies
+:canonical: chartbook.audit.AuditReport.tex_checks_of_dependencies
+:type: int
+:value: >
+   0
+
+```{autodoc2-docstring} chartbook.audit.AuditReport.tex_checks_of_dependencies
 ```
 
 ````
@@ -405,6 +634,17 @@
 
 ````
 
+````{py:attribute} versions_apart
+:canonical: chartbook.audit.AuditReport.versions_apart
+:type: list
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.audit.AuditReport.versions_apart
+```
+
+````
+
 ````{py:attribute} warnings
 :canonical: chartbook.audit.AuditReport.warnings
 :type: list[str]
@@ -412,6 +652,17 @@
    'field(...)'
 
 ```{autodoc2-docstring} chartbook.audit.AuditReport.warnings
+```
+
+````
+
+````{py:attribute} warnings_said
+:canonical: chartbook.audit.AuditReport.warnings_said
+:type: typing.Optional[list]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.audit.AuditReport.warnings_said
 ```
 
 ````
@@ -599,6 +850,28 @@
 
 ````
 
+````{py:attribute} fails_policy
+:canonical: chartbook.audit.ClaimAuditReport.fails_policy
+:type: bool
+:value: >
+   False
+
+```{autodoc2-docstring} chartbook.audit.ClaimAuditReport.fails_policy
+```
+
+````
+
+````{py:attribute} has_numbers
+:canonical: chartbook.audit.ClaimAuditReport.has_numbers
+:type: bool
+:value: >
+   True
+
+```{autodoc2-docstring} chartbook.audit.ClaimAuditReport.has_numbers
+```
+
+````
+
 ````{py:attribute} inline_errors
 :canonical: chartbook.audit.ClaimAuditReport.inline_errors
 :type: list[str]
@@ -643,6 +916,17 @@
 
 ````
 
+````{py:attribute} made_before_pins
+:canonical: chartbook.audit.ClaimAuditReport.made_before_pins
+:type: bool
+:value: >
+   False
+
+```{autodoc2-docstring} chartbook.audit.ClaimAuditReport.made_before_pins
+```
+
+````
+
 ````{py:attribute} name
 :canonical: chartbook.audit.ClaimAuditReport.name
 :type: str
@@ -659,6 +943,17 @@
 :type: bool
 
 ```{autodoc2-docstring} chartbook.audit.ClaimAuditReport.ok
+```
+
+````
+
+````{py:attribute} older
+:canonical: chartbook.audit.ClaimAuditReport.older
+:type: list[str]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.audit.ClaimAuditReport.older
 ```
 
 ````
@@ -681,6 +976,28 @@
    None
 
 ```{autodoc2-docstring} chartbook.audit.ClaimAuditReport.own_reviews
+```
+
+````
+
+````{py:attribute} pinned_at
+:canonical: chartbook.audit.ClaimAuditReport.pinned_at
+:type: dict[str, str]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.audit.ClaimAuditReport.pinned_at
+```
+
+````
+
+````{py:attribute} rests_on
+:canonical: chartbook.audit.ClaimAuditReport.rests_on
+:type: dict[str, list[str]]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.audit.ClaimAuditReport.rests_on
 ```
 
 ````
@@ -744,6 +1061,17 @@
    'field(...)'
 
 ```{autodoc2-docstring} chartbook.audit.ClaimAuditReport.unprovenanced_upstream
+```
+
+````
+
+````{py:attribute} unresolved_ids
+:canonical: chartbook.audit.ClaimAuditReport.unresolved_ids
+:type: list[str]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.audit.ClaimAuditReport.unresolved_ids
 ```
 
 ````
@@ -832,11 +1160,126 @@ Bases: {py:obj}`typing.Protocol`
 
 ````
 
+`````{py:class} Elsewhere
+:canonical: chartbook.audit.Elsewhere
+
+```{autodoc2-docstring} chartbook.audit.Elsewhere
+```
+
+````{py:attribute} commit
+:canonical: chartbook.audit.Elsewhere.commit
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.audit.Elsewhere.commit
+```
+
+````
+
+````{py:attribute} made_at
+:canonical: chartbook.audit.Elsewhere.made_at
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.audit.Elsewhere.made_at
+```
+
+````
+
+````{py:attribute} made_in
+:canonical: chartbook.audit.Elsewhere.made_in
+:type: tuple
+:value: >
+   ()
+
+```{autodoc2-docstring} chartbook.audit.Elsewhere.made_in
+```
+
+````
+
+````{py:attribute} not_read
+:canonical: chartbook.audit.Elsewhere.not_read
+:type: str
+:value: <Multiline-String>
+
+```{autodoc2-docstring} chartbook.audit.Elsewhere.not_read
+```
+
+````
+
+````{py:attribute} pipeline
+:canonical: chartbook.audit.Elsewhere.pipeline
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.audit.Elsewhere.pipeline
+```
+
+````
+
+````{py:attribute} records
+:canonical: chartbook.audit.Elsewhere.records
+:type: typing.Sequence[typing.Any]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.audit.Elsewhere.records
+```
+
+````
+
+````{py:attribute} since
+:canonical: chartbook.audit.Elsewhere.since
+:type: str
+:value: <Multiline-String>
+
+```{autodoc2-docstring} chartbook.audit.Elsewhere.since
+```
+
+````
+
+````{py:attribute} store
+:canonical: chartbook.audit.Elsewhere.store
+:type: typing.Optional[str]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.audit.Elsewhere.store
+```
+
+````
+
+`````
+
 `````{py:class} ImpactReport
 :canonical: chartbook.audit.ImpactReport
 
 ```{autodoc2-docstring} chartbook.audit.ImpactReport
 ```
+
+````{py:attribute} catalog
+:canonical: chartbook.audit.ImpactReport.catalog
+:type: typing.Optional[str]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.audit.ImpactReport.catalog
+```
+
+````
+
+````{py:attribute} catalog_not_read
+:canonical: chartbook.audit.ImpactReport.catalog_not_read
+:type: str
+:value: <Multiline-String>
+
+```{autodoc2-docstring} chartbook.audit.ImpactReport.catalog_not_read
+```
+
+````
 
 ````{py:attribute} depth_capped
 :canonical: chartbook.audit.ImpactReport.depth_capped
@@ -878,6 +1321,48 @@ Bases: {py:obj}`typing.Protocol`
    'field(...)'
 
 ```{autodoc2-docstring} chartbook.audit.ImpactReport.impacted_tex
+```
+
+````
+
+````{py:attribute} no_project
+:canonical: chartbook.audit.ImpactReport.no_project
+:type: str
+:value: <Multiline-String>
+
+```{autodoc2-docstring} chartbook.audit.ImpactReport.no_project
+```
+
+````
+
+````{py:attribute} not_looked_at
+:canonical: chartbook.audit.ImpactReport.not_looked_at
+:type: list[str]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.audit.ImpactReport.not_looked_at
+```
+
+````
+
+````{py:attribute} pipeline
+:canonical: chartbook.audit.ImpactReport.pipeline
+:type: str
+:value: <Multiline-String>
+
+```{autodoc2-docstring} chartbook.audit.ImpactReport.pipeline
+```
+
+````
+
+````{py:attribute} pipelines_read
+:canonical: chartbook.audit.ImpactReport.pipelines_read
+:type: int
+:value: >
+   0
+
+```{autodoc2-docstring} chartbook.audit.ImpactReport.pipelines_read
 ```
 
 ````
@@ -969,6 +1454,16 @@ Bases: {py:obj}`typing.Protocol`
 ```{autodoc2-docstring} chartbook.audit.PolicyViolation
 ```
 
+````{py:attribute} asks
+:canonical: chartbook.audit.PolicyViolation.asks
+:type: str
+:value: <Multiline-String>
+
+```{autodoc2-docstring} chartbook.audit.PolicyViolation.asks
+```
+
+````
+
 ````{py:attribute} asset
 :canonical: chartbook.audit.PolicyViolation.asset
 :type: str
@@ -991,6 +1486,17 @@ Bases: {py:obj}`typing.Protocol`
 
 ````
 
+````{py:attribute} recorded_before
+:canonical: chartbook.audit.PolicyViolation.recorded_before
+:type: typing.Optional[typing.Mapping[str, typing.Any]]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.audit.PolicyViolation.recorded_before
+```
+
+````
+
 ````{py:attribute} rule
 :canonical: chartbook.audit.PolicyViolation.rule
 :type: str
@@ -998,6 +1504,25 @@ Bases: {py:obj}`typing.Protocol`
    None
 
 ```{autodoc2-docstring} chartbook.audit.PolicyViolation.rule
+```
+
+````
+
+````{py:method} said(where: str = 'below') -> str
+:canonical: chartbook.audit.PolicyViolation.said
+
+```{autodoc2-docstring} chartbook.audit.PolicyViolation.said
+```
+
+````
+
+````{py:attribute} settled_by_it
+:canonical: chartbook.audit.PolicyViolation.settled_by_it
+:type: bool
+:value: >
+   False
+
+```{autodoc2-docstring} chartbook.audit.PolicyViolation.settled_by_it
 ```
 
 ````
@@ -1022,6 +1547,16 @@ Bases: {py:obj}`typing.Protocol`
 ````
 
 `````
+
+````{py:data} STANDINGS
+:canonical: chartbook.audit.STANDINGS
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.audit.STANDINGS
+```
+
+````
 
 `````{py:class} SharedSource
 :canonical: chartbook.audit.SharedSource
@@ -1060,6 +1595,22 @@ Bases: {py:obj}`typing.Protocol`
 ````
 
 `````
+
+````{py:exception} TargetNotFoundError()
+:canonical: chartbook.audit.TargetNotFoundError
+
+Bases: {py:obj}`ValueError`
+
+```{autodoc2-docstring} chartbook.audit.TargetNotFoundError
+```
+
+```{rubric} Initialization
+```
+
+```{autodoc2-docstring} chartbook.audit.TargetNotFoundError.__init__
+```
+
+````
 
 ````{py:data} UPSTREAM_FIELDS
 :canonical: chartbook.audit.UPSTREAM_FIELDS
@@ -1187,7 +1738,7 @@ Bases: {py:obj}`PermissionError`
 
 ````
 
-````{py:function} audit_assets(project_dir: typing.Union[str, pathlib.Path] = '.', *, target: typing.Optional[str] = None, policy: typing.Optional[dict[str, typing.Any]] = None, run_verifiers: bool = False, auditors: typing.Sequence[str] = (), auditor_options: typing.Optional[typing.Mapping[str, typing.Mapping[str, str]]] = None, allow_auto_auditors: bool = True, store=None, within_days: int = check_mod.DEFAULT_WITHIN_DAYS, today: typing.Optional[datetime.date] = None, allow_untracked: bool = True) -> chartbook.audit.AuditReport
+````{py:function} audit_assets(project_dir: typing.Union[str, pathlib.Path] = '.', *, target: typing.Optional[str] = None, policy: typing.Optional[dict[str, typing.Any]] = None, run_verifiers: bool = False, auditors: typing.Sequence[str] = (), auditor_options: typing.Optional[typing.Mapping[str, typing.Mapping[str, str]]] = None, allow_auto_auditors: bool = True, store=None, within_days: int = check_mod.DEFAULT_WITHIN_DAYS, today: typing.Optional[datetime.date] = None, allow_untracked: bool = True, outputs: bool = True) -> chartbook.audit.AuditReport
 :canonical: chartbook.audit.audit_assets
 
 ```{autodoc2-docstring} chartbook.audit.audit_assets
@@ -1215,14 +1766,14 @@ Bases: {py:obj}`PermissionError`
 ```
 ````
 
-````{py:function} evaluate_review_policies(records: typing.Sequence[typing.Mapping[str, typing.Any]], policy: typing.Optional[typing.Mapping[str, typing.Any]], *, reviews_by_asset: typing.Optional[typing.Mapping[str, typing.Sequence[typing.Mapping[str, typing.Any]]]] = None) -> list[chartbook.audit.PolicyViolation]
+````{py:function} evaluate_review_policies(records: typing.Sequence[typing.Mapping[str, typing.Any]], policy: typing.Optional[typing.Mapping[str, typing.Any]], *, reviews_by_asset: typing.Optional[typing.Mapping[str, typing.Sequence[typing.Mapping[str, typing.Any]]]] = None, root: str = '', there: str = '') -> list[chartbook.audit.PolicyViolation]
 :canonical: chartbook.audit.evaluate_review_policies
 
 ```{autodoc2-docstring} chartbook.audit.evaluate_review_policies
 ```
 ````
 
-````{py:function} format_audit_report(report: chartbook.audit.AuditReport) -> str
+````{py:function} format_audit_report(report: chartbook.audit.AuditReport, there: str = '', wide: typing.Optional[int] = None) -> str
 :canonical: chartbook.audit.format_audit_report
 
 ```{autodoc2-docstring} chartbook.audit.format_audit_report
@@ -1236,10 +1787,24 @@ Bases: {py:obj}`PermissionError`
 ```
 ````
 
-````{py:function} impact_analysis(project_dir: typing.Union[str, pathlib.Path], asset_ref: str, *, command: str = 'chartbook audit --impact') -> chartbook.audit.ImpactReport
+````{py:function} format_reviews(root: str, assets: typing.Sequence[chartbook.audit.AssetReviewSummary], problems: typing.Sequence[str] = (), there: str = '', wide: typing.Optional[int] = None) -> str
+:canonical: chartbook.audit.format_reviews
+
+```{autodoc2-docstring} chartbook.audit.format_reviews
+```
+````
+
+````{py:function} impact_analysis(project_dir: typing.Union[str, pathlib.Path, None], asset_ref: str, *, command: str = 'chartbook audit --impact', elsewhere: typing.Iterable[chartbook.audit.Elsewhere] = ()) -> chartbook.audit.ImpactReport
 :canonical: chartbook.audit.impact_analysis
 
 ```{autodoc2-docstring} chartbook.audit.impact_analysis
+```
+````
+
+````{py:function} in_force(revs: typing.Sequence[typing.Mapping[str, typing.Any]]) -> list
+:canonical: chartbook.audit.in_force
+
+```{autodoc2-docstring} chartbook.audit.in_force
 ```
 ````
 
@@ -1257,10 +1822,59 @@ Bases: {py:obj}`PermissionError`
 ```
 ````
 
+````{py:function} made_before_said(older: typing.Mapping[str, typing.Sequence[str]], *, name_them: bool = True) -> str
+:canonical: chartbook.audit.made_before_said
+
+```{autodoc2-docstring} chartbook.audit.made_before_said
+```
+````
+
+````{py:function} made_before_the_pins(manifest: typing.Mapping[str, typing.Any], base: pathlib.Path, records: typing.Optional[typing.Iterable[typing.Any]] = None, locked: typing.Any = None) -> dict[str, list[str]]
+:canonical: chartbook.audit.made_before_the_pins
+
+```{autodoc2-docstring} chartbook.audit.made_before_the_pins
+```
+````
+
+````{py:function} may_say_of_reviews(manifest: typing.Mapping[str, typing.Any], project_dir: typing.Union[str, pathlib.Path], policy: typing.Optional[typing.Mapping[str, typing.Any]]) -> bool
+:canonical: chartbook.audit.may_say_of_reviews
+
+```{autodoc2-docstring} chartbook.audit.may_say_of_reviews
+```
+````
+
 ````{py:function} policy_violations(manifest: typing.Mapping[str, typing.Any], base_dir: typing.Union[str, pathlib.Path], records: typing.Sequence[typing.Mapping[str, typing.Any]], policy: typing.Optional[typing.Mapping[str, typing.Any]], *, store=None) -> list[chartbook.audit.PolicyViolation]
 :canonical: chartbook.audit.policy_violations
 
 ```{autodoc2-docstring} chartbook.audit.policy_violations
+```
+````
+
+````{py:function} review_state(of: chartbook.audit.AssetReviewSummary, scope: str) -> str
+:canonical: chartbook.audit.review_state
+
+```{autodoc2-docstring} chartbook.audit.review_state
+```
+````
+
+````{py:function} reviews_of(project_dir: typing.Union[str, pathlib.Path]) -> tuple[str, list[chartbook.audit.AssetReviewSummary], list[str]]
+:canonical: chartbook.audit.reviews_of
+
+```{autodoc2-docstring} chartbook.audit.reviews_of
+```
+````
+
+````{py:function} reviews_on_a_page(record: typing.Mapping[str, typing.Any], revs: typing.Sequence[typing.Mapping[str, typing.Any]]) -> dict[str, typing.Any]
+:canonical: chartbook.audit.reviews_on_a_page
+
+```{autodoc2-docstring} chartbook.audit.reviews_on_a_page
+```
+````
+
+````{py:function} reviews_to_see(report: chartbook.audit.AuditReport) -> tuple[int, int]
+:canonical: chartbook.audit.reviews_to_see
+
+```{autodoc2-docstring} chartbook.audit.reviews_to_see
 ```
 ````
 
@@ -1271,9 +1885,37 @@ Bases: {py:obj}`PermissionError`
 ```
 ````
 
+````{py:function} standing(of) -> str
+:canonical: chartbook.audit.standing
+
+```{autodoc2-docstring} chartbook.audit.standing
+```
+````
+
+````{py:function} to_record_again(old: typing.Sequence, there: str = '', wide: typing.Optional[int] = None) -> str
+:canonical: chartbook.audit.to_record_again
+
+```{autodoc2-docstring} chartbook.audit.to_record_again
+```
+````
+
+````{py:function} verdicts_not_counted(summaries: typing.Iterable[typing.Any]) -> list[dict[str, typing.Any]]
+:canonical: chartbook.audit.verdicts_not_counted
+
+```{autodoc2-docstring} chartbook.audit.verdicts_not_counted
+```
+````
+
 ````{py:function} verifier_label(spec: typing.Mapping[str, typing.Any]) -> tuple[str, str]
 :canonical: chartbook.audit.verifier_label
 
 ```{autodoc2-docstring} chartbook.audit.verifier_label
+```
+````
+
+````{py:function} versions_apart(report: chartbook.audit.AuditReport, project_dir: typing.Union[str, pathlib.Path], store=None) -> list
+:canonical: chartbook.audit.versions_apart
+
+```{autodoc2-docstring} chartbook.audit.versions_apart
 ```
 ````

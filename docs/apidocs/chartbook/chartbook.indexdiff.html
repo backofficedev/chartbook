@@ -26,7 +26,7 @@
     <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=75810a84" />
     <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="../../_static/pygments_dark.css?v=a5519fdd" />
     <link rel="stylesheet" type="text/css" href="../../_static/styles/output.css?v=f62a8d1b" />
-    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
+    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
     <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
@@ -393,13 +393,16 @@ store of the machine that built the index.</p>
 <h3>Functions<a class="headerlink" href="#functions" title="Link to this heading">¶</a></h3>
 <table class="autosummary longtable docutils align-left">
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.indexdiff.diff" title="chartbook.indexdiff.diff"><code class="xref py py-obj docutils literal notranslate"><span class="pre">diff</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.indexdiff.column_words" title="chartbook.indexdiff.column_words"><code class="xref py py-obj docutils literal notranslate"><span class="pre">column_words</span></code></a></p></td>
+<td><p>The columns a change adds and takes away, by name, as one line of a history says them.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.indexdiff.diff" title="chartbook.indexdiff.diff"><code class="xref py py-obj docutils literal notranslate"><span class="pre">diff</span></code></a></p></td>
 <td><p>Compare two indexes, as published, record by record.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.indexdiff.format_diff" title="chartbook.indexdiff.format_diff"><code class="xref py py-obj docutils literal notranslate"><span class="pre">format_diff</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.indexdiff.format_diff" title="chartbook.indexdiff.format_diff"><code class="xref py py-obj docutils literal notranslate"><span class="pre">format_diff</span></code></a></p></td>
 <td><p>The diff as text, one line per record, with hashes and counts for data.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.indexdiff.read_index" title="chartbook.indexdiff.read_index"><code class="xref py py-obj docutils literal notranslate"><span class="pre">read_index</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.indexdiff.read_index" title="chartbook.indexdiff.read_index"><code class="xref py py-obj docutils literal notranslate"><span class="pre">read_index</span></code></a></p></td>
 <td><p>Read an <code class="docutils literal notranslate"><span class="pre">index.json</span></code>; a directory means the <code class="docutils literal notranslate"><span class="pre">index.json</span></code> in it.</p></td>
 </tr>
 </tbody>
@@ -445,7 +448,15 @@ store of the machine that built the index.</p>
 <p>Attributes:
 kind: The record’s kind, <code class="docutils literal notranslate"><span class="pre">Dataframe</span></code>, <code class="docutils literal notranslate"><span class="pre">Model</span></code>, <code class="docutils literal notranslate"><span class="pre">Pipeline</span></code>…
 id: Its ID.
-fields: Each field that differs, with its value before and after.</p>
+fields: Each field that differs, with its value before and after.
+earlier_version: Of a model in two snapshots: whether its bytes are
+those of a version that was there before the first of the two.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.indexdiff.Change.earlier_version">
+<span class="sig-name descname"><span class="pre">earlier_version</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><a class="headerlink" href="#chartbook.indexdiff.Change.earlier_version" title="Link to this definition">¶</a></dt>
+<dd><p>False</p>
+</dd></dl>
+
 <dl class="py attribute">
 <dt class="sig sig-object py" id="chartbook.indexdiff.Change.fields">
 <span class="sig-name descname"><span class="pre">fields</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span><a class="headerlink" href="#chartbook.indexdiff.Change.fields" title="Link to this definition">¶</a></dt>
@@ -550,14 +561,23 @@ changed: Records in both that differ, with the fields that do.</p>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="chartbook.indexdiff.column_words">
+<span class="sig-prename descclassname"><span class="pre">chartbook.indexdiff.</span></span><span class="sig-name descname"><span class="pre">column_words</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">change</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/indexdiff.html#column_words"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.indexdiff.column_words" title="Link to this definition">¶</a></dt>
+<dd><p>The columns a change adds and takes away, by name, as one line of a history says them.</p>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="chartbook.indexdiff.diff">
-<span class="sig-prename descclassname"><span class="pre">chartbook.indexdiff.</span></span><span class="sig-name descname"><span class="pre">diff</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">before</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">after</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#chartbook.indexdiff.IndexDiff" title="chartbook.indexdiff.IndexDiff"><span class="pre">chartbook.indexdiff.IndexDiff</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/indexdiff.html#diff"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.indexdiff.diff" title="Link to this definition">¶</a></dt>
+<span class="sig-prename descclassname"><span class="pre">chartbook.indexdiff.</span></span><span class="sig-name descname"><span class="pre">diff</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">before</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">after</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">snapshots</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#chartbook.indexdiff.IndexDiff" title="chartbook.indexdiff.IndexDiff"><span class="pre">chartbook.indexdiff.IndexDiff</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/indexdiff.html#diff"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.indexdiff.diff" title="Link to this definition">¶</a></dt>
 <dd><p>Compare two indexes, as published, record by record.</p>
 <dl class="myst field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>before</strong> – The earlier index, as :func:<code class="docutils literal notranslate"><span class="pre">read_index</span></code> gives it.</p></li>
 <li><p><strong>after</strong> – The later one.</p></li>
+<li><p><strong>snapshots</strong> – Whether the two are those of a pipeline’s snapshots,
+where a model’s content hash says which version each is
+(:func:<code class="docutils literal notranslate"><span class="pre">_of_two_snapshots</span></code>); two builds are compared as they are.</p></li>
 </ul>
 </dd>
 </dl>
@@ -685,6 +705,7 @@ records, or a record without a kind and an ID.</p></li>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
@@ -703,7 +724,10 @@ records, or a record without a kind and an ID.</p></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.units.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.unlinked.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.unlinked</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.reviewed.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviewed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
@@ -738,9 +762,12 @@ records, or a record without a kind and an ID.</p></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.missing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.missing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.gitcache.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.gitcache</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.replacing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.replacing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.jsonfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.jsonfile</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.looking.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.looking</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
@@ -766,6 +793,7 @@ records, or a record without a kind and an ID.</p></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -796,6 +824,7 @@ records, or a record without a kind and an ID.</p></li>
 <li><a class="reference internal" href="#api">API</a><ul>
 <li><a class="reference internal" href="#chartbook.indexdiff.COMPUTED_WORDS"><code class="docutils literal notranslate"><span class="pre">COMPUTED_WORDS</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.indexdiff.Change"><code class="docutils literal notranslate"><span class="pre">Change</span></code></a><ul>
+<li><a class="reference internal" href="#chartbook.indexdiff.Change.earlier_version"><code class="docutils literal notranslate"><span class="pre">Change.earlier_version</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.indexdiff.Change.fields"><code class="docutils literal notranslate"><span class="pre">Change.fields</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.indexdiff.Change.id"><code class="docutils literal notranslate"><span class="pre">Change.id</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.indexdiff.Change.kind"><code class="docutils literal notranslate"><span class="pre">Change.kind</span></code></a></li>
@@ -816,6 +845,7 @@ records, or a record without a kind and an ID.</p></li>
 <li><a class="reference internal" href="#chartbook.indexdiff.RENDERED_KINDS"><code class="docutils literal notranslate"><span class="pre">RENDERED_KINDS</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.indexdiff.SHOWN_FIELDS"><code class="docutils literal notranslate"><span class="pre">SHOWN_FIELDS</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.indexdiff.VALUED_KINDS"><code class="docutils literal notranslate"><span class="pre">VALUED_KINDS</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.indexdiff.column_words"><code class="docutils literal notranslate"><span class="pre">column_words()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.indexdiff.diff"><code class="docutils literal notranslate"><span class="pre">diff()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.indexdiff.format_diff"><code class="docutils literal notranslate"><span class="pre">format_diff()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.indexdiff.read_index"><code class="docutils literal notranslate"><span class="pre">read_index()</span></code></a></li>
@@ -940,6 +970,7 @@ records, or a record without a kind and an ID.</p></li>
 <li><a class="reference internal" href="#api">API</a><ul>
 <li><a class="reference internal" href="#chartbook.indexdiff.COMPUTED_WORDS"><code class="docutils literal notranslate"><span class="pre">COMPUTED_WORDS</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.indexdiff.Change"><code class="docutils literal notranslate"><span class="pre">Change</span></code></a><ul>
+<li><a class="reference internal" href="#chartbook.indexdiff.Change.earlier_version"><code class="docutils literal notranslate"><span class="pre">Change.earlier_version</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.indexdiff.Change.fields"><code class="docutils literal notranslate"><span class="pre">Change.fields</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.indexdiff.Change.id"><code class="docutils literal notranslate"><span class="pre">Change.id</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.indexdiff.Change.kind"><code class="docutils literal notranslate"><span class="pre">Change.kind</span></code></a></li>
@@ -960,6 +991,7 @@ records, or a record without a kind and an ID.</p></li>
 <li><a class="reference internal" href="#chartbook.indexdiff.RENDERED_KINDS"><code class="docutils literal notranslate"><span class="pre">RENDERED_KINDS</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.indexdiff.SHOWN_FIELDS"><code class="docutils literal notranslate"><span class="pre">SHOWN_FIELDS</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.indexdiff.VALUED_KINDS"><code class="docutils literal notranslate"><span class="pre">VALUED_KINDS</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.indexdiff.column_words"><code class="docutils literal notranslate"><span class="pre">column_words()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.indexdiff.diff"><code class="docutils literal notranslate"><span class="pre">diff()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.indexdiff.format_diff"><code class="docutils literal notranslate"><span class="pre">format_diff()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.indexdiff.read_index"><code class="docutils literal notranslate"><span class="pre">read_index()</span></code></a></li>
@@ -1017,6 +1049,7 @@ records, or a record without a kind and an ID.</p></li>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
@@ -1035,7 +1068,10 @@ records, or a record without a kind and an ID.</p></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.units.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.unlinked.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.unlinked</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.reviewed.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviewed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
@@ -1070,9 +1106,12 @@ records, or a record without a kind and an ID.</p></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.missing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.missing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.gitcache.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.gitcache</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.replacing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.replacing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.jsonfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.jsonfile</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.looking.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.looking</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
@@ -1098,6 +1137,7 @@ records, or a record without a kind and an ID.</p></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -1127,7 +1167,7 @@ records, or a record without a kind and an ID.</p></li>
 
 
 
-  <script src="../../_static/documentation_options.js?v=15de0ebe"></script>
+  <script src="../../_static/documentation_options.js?v=e8ae31f8"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

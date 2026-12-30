@@ -25,7 +25,7 @@
     <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=75810a84" />
     <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="../../_static/pygments_dark.css?v=a5519fdd" />
     <link rel="stylesheet" type="text/css" href="../../_static/styles/output.css?v=f62a8d1b" />
-    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
+    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
     <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
@@ -338,7 +338,8 @@
                   
                   <main role="main">
   <h1>Source code for chartbook.build_docs</h1><div class="highlight"><pre>
-<span></span><span class="kn">import</span><span class="w"> </span><span class="nn">importlib.resources</span>
+<span></span><span class="kn">import</span><span class="w"> </span><span class="nn">filecmp</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">importlib.resources</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">shutil</span>
@@ -350,7 +351,7 @@
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">jinja2</span><span class="w"> </span><span class="kn">import</span> <span class="n">Environment</span><span class="p">,</span> <span class="n">FileSystemLoader</span><span class="p">,</span> <span class="n">StrictUndefined</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">hashing</span><span class="p">,</span> <span class="n">index</span><span class="p">,</span> <span class="n">sitefiles</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">_say</span><span class="p">,</span> <span class="n">hashing</span><span class="p">,</span> <span class="n">index</span><span class="p">,</span> <span class="n">jsonfile</span><span class="p">,</span> <span class="n">sitefiles</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.config</span><span class="w"> </span><span class="kn">import</span> <span class="n">site_look_of</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.diagnostics</span><span class="w"> </span><span class="kn">import</span> <span class="n">generate_metadata_diagnostics</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">MissingSourceFilesError</span><span class="p">,</span> <span class="n">ValidationError</span><span class="p">,</span> <span class="n">handle_validation_error</span>
@@ -413,6 +414,9 @@
         <span class="s2">"import sys, os</span><span class="se">\n</span><span class="s2">"</span>
         <span class="s2">"here = os.path.realpath(os.getcwd())</span><span class="se">\n</span><span class="s2">"</span>
         <span class="s2">"sys.path[:] = [p for p in sys.path if p not in ('', '.') and os.path.realpath(p) != here]</span><span class="se">\n</span><span class="s2">"</span>
+        <span class="c1"># What PYTHONPATH names is the project's, and none of a tool's of its own (_launcher._leave_the_projects_path)</span>
+        <span class="s2">"from chartbook._launcher import _leave_the_projects_path</span><span class="se">\n</span><span class="s2">"</span>
+        <span class="s2">"_leave_the_projects_path()</span><span class="se">\n</span><span class="s2">"</span>
         <span class="s2">"import runpy</span><span class="se">\n</span><span class="s2">"</span>
         <span class="sa">f</span><span class="s2">"runpy.run_module(</span><span class="si">{</span><span class="n">module</span><span class="si">!r}</span><span class="s2">, run_name='__main__', alter_sys=True)"</span>
     <span class="p">)</span>
@@ -471,7 +475,6 @@
 <span class="k">def</span><span class="w"> </span><span class="nf">run_build_markdown</span><span class="p">(</span>
     <span class="n">project_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span>
     <span class="n">pipeline_theme</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"catalog"</span><span class="p">,</span>
-    <span class="n">publish_dir</span><span class="p">:</span> <span class="n">Path</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="s2">"./_output/to_be_published/"</span><span class="p">),</span>
     <span class="n">_docs_dir</span><span class="p">:</span> <span class="n">Path</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="s2">"./_docs"</span><span class="p">),</span>
     <span class="n">docs_src_dir</span><span class="p">:</span> <span class="n">Path</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="s2">"_docs_src"</span><span class="p">),</span>
     <span class="n">size_threshold</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">50</span><span class="p">,</span>
@@ -487,8 +490,6 @@
 <span class="sd">    :type project_dir: Path</span>
 <span class="sd">    :param pipeline_theme: Theme to use for pipeline documentation.</span>
 <span class="sd">    :type pipeline_theme: str</span>
-<span class="sd">    :param publish_dir: Directory where files will be published.</span>
-<span class="sd">    :type publish_dir: Path</span>
 <span class="sd">    :param _docs_dir: Directory where documentation will be built.</span>
 <span class="sd">    :type _docs_dir: Path</span>
 <span class="sd">    :param docs_src_dir: Directory containing documentation source files.</span>
@@ -504,7 +505,6 @@
 <span class="sd">    :type code_times: dict[str, str] | None</span>
 <span class="sd">    """</span>
     <span class="n">project_dir</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">project_dir</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span>
-    <span class="n">publish_dir</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">publish_dir</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span>
     <span class="n">_docs_dir</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">_docs_dir</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span>
     <span class="n">docs_src_dir</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">docs_src_dir</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span>
 
@@ -552,6 +552,9 @@
     <span class="k">if</span> <span class="n">result</span><span class="o">.</span><span class="n">returncode</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">:</span>
         <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Sphinx build failed:</span><span class="se">\n</span><span class="si">{</span><span class="n">result</span><span class="o">.</span><span class="n">stderr</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
     <span class="n">_echo_sphinx_warnings</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">stderr</span><span class="p">,</span> <span class="n">_docs_dir</span><span class="p">)</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.sitefiles</span><span class="w"> </span><span class="kn">import</span> <span class="n">copy_pictures_in_html</span>
+
+    <span class="n">copy_pictures_in_html</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">_docs_dir</span><span class="p">),</span> <span class="n">Path</span><span class="p">(</span><span class="n">_docs_dir</span><span class="p">)</span> <span class="o">/</span> <span class="s2">"_build"</span> <span class="o">/</span> <span class="s2">"html"</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">result</span><span class="o">.</span><span class="n">stdout</span></div>
 
 
@@ -574,7 +577,6 @@
     <span class="n">pipeline_theme</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
     <span class="n">sources_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span>
     <span class="n">temp_docs_src_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span>
-    <span class="n">publish_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span>
     <span class="n">size_threshold</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
     <span class="n">strip_mathjax2</span><span class="p">:</span> <span class="nb">bool</span><span class="p">,</span>
     <span class="n">skip_pipelines</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span>
@@ -621,7 +623,6 @@
     <span class="n">run_build_markdown</span><span class="p">(</span>
         <span class="n">project_dir</span><span class="o">=</span><span class="n">project_dir</span><span class="p">,</span>
         <span class="n">pipeline_theme</span><span class="o">=</span><span class="n">pipeline_theme</span><span class="p">,</span>
-        <span class="n">publish_dir</span><span class="o">=</span><span class="n">publish_dir</span><span class="p">,</span>
         <span class="n">_docs_dir</span><span class="o">=</span><span class="n">sources_dir</span><span class="p">,</span>
         <span class="n">docs_src_dir</span><span class="o">=</span><span class="n">temp_docs_src_dir</span><span class="p">,</span>
         <span class="n">size_threshold</span><span class="o">=</span><span class="n">size_threshold</span><span class="p">,</span>
@@ -736,7 +737,7 @@
     <span class="k">return</span> <span class="n">kept</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_missing_files_hint</span><span class="p">(</span><span class="n">manifest</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">missing_files</span><span class="p">:</span> <span class="nb">list</span><span class="p">,</span> <span class="n">after_build</span><span class="p">:</span> <span class="nb">bool</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_missing_files_hint</span><span class="p">(</span><span class="n">manifest</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">missing_files</span><span class="p">:</span> <span class="nb">list</span><span class="p">,</span> <span class="n">after_build</span><span class="p">:</span> <span class="nb">bool</span><span class="p">,</span> <span class="n">project_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""What to do about missing files, a line each, for the error that lists them.</span>
 
 <span class="sd">    A catalog takes the error's own hint, which offers --no-strict. A lone</span>
@@ -745,14 +746,14 @@
 <span class="sd">    just run. A version laid out from the store is as it was made: nothing</span>
 <span class="sd">    is to be built or edited there, and the hint says only that.</span>
 <span class="sd">    """</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.config</span><span class="w"> </span><span class="kn">import</span> <span class="n">untrusted_source</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.config</span><span class="w"> </span><span class="kn">import</span> <span class="n">stored_version_build</span>
 
-    <span class="k">if</span> <span class="n">untrusted_source</span><span class="p">():</span>
+    <span class="k">if</span> <span class="n">stored_version_build</span><span class="p">():</span>
         <span class="c1"># Its last line is what a catalog's link to the version says</span>
         <span class="k">return</span> <span class="p">[</span><span class="s2">"This version's snapshot does not hold them."</span><span class="p">]</span>
     <span class="k">if</span> <span class="n">manifest</span><span class="p">[</span><span class="s2">"project"</span><span class="p">][</span><span class="s2">"type"</span><span class="p">]</span> <span class="o">!=</span> <span class="s2">"pipeline"</span><span class="p">:</span>
         <span class="k">return</span> <span class="kc">None</span>
-    <span class="n">hint</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"Ensure these files exist or update the paths in chartbook.toml."</span><span class="p">]</span>
+    <span class="n">hint</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"Put them there, or correct the paths in chartbook.toml."</span><span class="p">]</span>
     <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">missing</span><span class="o">.</span><span class="n">file_type</span> <span class="ow">in</span> <span class="n">OUTPUT_FILE_TYPES</span> <span class="k">for</span> <span class="n">missing</span> <span class="ow">in</span> <span class="n">missing_files</span><span class="p">):</span>
         <span class="k">if</span> <span class="n">after_build</span><span class="p">:</span>
             <span class="n">hint</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
@@ -763,12 +764,23 @@
                 <span class="s2">"`chartbook init`, `doit` runs the tasks defined above the `default_tasks` block "</span>
                 <span class="s2">"at the end of dodo.py."</span>
             <span class="p">)</span>
-        <span class="k">elif</span> <span class="n">manifest</span><span class="p">[</span><span class="s2">"project"</span><span class="p">]</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"build"</span><span class="p">):</span>
+        <span class="k">elif</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"CHARTBOOK_RUN_SCRIPT"</span><span class="p">):</span>
+            <span class="c1"># The build script ends with `chartbook docs build`, as a project of `chartbook init` has it</span>
             <span class="n">hint</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
-                <span class="s2">"`chartbook run` runs the build script, which makes data, charts, notebooks "</span>
-                <span class="s2">"and models. The script owns the documentation step."</span>
+                <span class="s2">"The build script has come to its site, and nothing it ran before made the data, charts, notebooks or "</span>
+                <span class="s2">"models listed. Give it a step that does: in a project made by `chartbook init`, a task in dodo.py."</span>
             <span class="p">)</span>
+        <span class="k">elif</span> <span class="n">manifest</span><span class="p">[</span><span class="s2">"project"</span><span class="p">]</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"build"</span><span class="p">):</span>
+            <span class="n">hint</span> <span class="o">+=</span> <span class="n">_to_build</span><span class="p">(</span><span class="n">project_dir</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">hint</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_to_build</span><span class="p">(</span><span class="n">project_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The lines that say how a pipeline's outputs are built, and its site after them."""</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.run</span><span class="w"> </span><span class="kn">import</span> <span class="n">in_its_folder</span>
+
+    <span class="n">there</span> <span class="o">=</span> <span class="n">in_its_folder</span><span class="p">(</span><span class="n">project_dir</span><span class="p">)</span>
+    <span class="k">return</span> <span class="p">[</span><span class="s2">"To build the data, charts, notebooks and models, and then the site:"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"  chartbook run</span><span class="si">{</span><span class="n">there</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"  chartbook docs build</span><span class="si">{</span><span class="n">there</span><span class="si">}</span><span class="s2">"</span><span class="p">]</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_say_not_built_yet</span><span class="p">(</span><span class="n">manifest</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">missing_files</span><span class="p">:</span> <span class="nb">list</span><span class="p">,</span> <span class="n">project_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
@@ -779,7 +791,7 @@
 <span class="sd">    """</span>
     <span class="kn">import</span><span class="w"> </span><span class="nn">click</span>
 
-    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.config</span><span class="w"> </span><span class="kn">import</span> <span class="n">untrusted_source</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.config</span><span class="w"> </span><span class="kn">import</span> <span class="n">stored_version_build</span>
 
     <span class="n">root</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">project_dir</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span>
 
@@ -789,8 +801,8 @@
         <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>
             <span class="k">return</span> <span class="nb">str</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
 
-    <span class="n">listed</span> <span class="o">=</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"  - </span><span class="si">{</span><span class="n">missing</span><span class="o">.</span><span class="n">file_type</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">shown</span><span class="p">(</span><span class="n">missing</span><span class="o">.</span><span class="n">file_path</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span> <span class="k">for</span> <span class="n">missing</span> <span class="ow">in</span> <span class="n">missing_files</span><span class="p">]</span>
-    <span class="k">if</span> <span class="n">untrusted_source</span><span class="p">():</span>
+    <span class="n">listed</span> <span class="o">=</span> <span class="n">_say</span><span class="o">.</span><span class="n">first</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  </span><span class="si">{</span><span class="n">missing</span><span class="o">.</span><span class="n">file_type</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">shown</span><span class="p">(</span><span class="n">missing</span><span class="o">.</span><span class="n">file_path</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span> <span class="k">for</span> <span class="n">missing</span> <span class="ow">in</span> <span class="n">missing_files</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">stored_version_build</span><span class="p">():</span>
         <span class="n">click</span><span class="o">.</span><span class="n">echo</span><span class="p">(</span>
             <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">join</span><span class="p">(</span>
                 <span class="p">[</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">missing_files</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">pipeline_id</span><span class="si">}</span><span class="s2">: not built in this version, so the site shows each as not built:"</span><span class="p">]</span>
@@ -805,9 +817,9 @@
     <span class="p">]</span>
     <span class="n">lines</span> <span class="o">+=</span> <span class="n">listed</span>
     <span class="k">if</span> <span class="n">manifest</span><span class="p">[</span><span class="s2">"project"</span><span class="p">]</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"build"</span><span class="p">):</span>
-        <span class="n">lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"`chartbook run` runs its build script. `chartbook docs build` renders the site."</span><span class="p">)</span>
+        <span class="n">lines</span> <span class="o">+=</span> <span class="n">_to_build</span><span class="p">(</span><span class="n">project_dir</span><span class="p">)</span>
     <span class="k">else</span><span class="p">:</span>
-        <span class="n">lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"Build them, then run `chartbook docs build` again."</span><span class="p">)</span>
+        <span class="n">lines</span> <span class="o">+=</span> <span class="p">[</span><span class="s2">"Build them, and then the site again:"</span><span class="p">,</span> <span class="n">_to_build</span><span class="p">(</span><span class="n">project_dir</span><span class="p">)[</span><span class="o">-</span><span class="mi">1</span><span class="p">]]</span>
     <span class="n">lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"With --strict, this is an error."</span><span class="p">)</span>
     <span class="n">click</span><span class="o">.</span><span class="n">echo</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">lines</span><span class="p">),</span> <span class="n">err</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 
@@ -842,12 +854,41 @@
     <span class="k">raise</span> <span class="ne">SystemExit</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
 
 
+<div class="viewcode-block" id="warn_of_wrong_links">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.build_docs.html#chartbook.build_docs.warn_of_wrong_links">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">warn_of_wrong_links</span><span class="p">(</span><span class="n">manifest</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">project_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">broken</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">tex</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Say, in one warning, that links in the text of this site lead nowhere, or cite a number that is not the stored one, and what lists them.</span>
+
+<span class="sd">    The site is built all the same: it is how its author looks at a draft.</span>
+
+<span class="sd">    :param broken: Whether links that lead nowhere are looked for too.</span>
+<span class="sd">    :param tex: Whether the paper's ``\\cbcheck`` numbers are looked at too, as for a snapshot, which is of the paper as well.</span>
+<span class="sd">    """</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.check</span><span class="w"> </span><span class="kn">import</span> <span class="n">LINKS_NAMED</span><span class="p">,</span> <span class="n">broken_links</span><span class="p">,</span> <span class="n">shown_file</span><span class="p">,</span> <span class="n">wrong_numbers</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.run</span><span class="w"> </span><span class="kn">import</span> <span class="n">in_its_folder</span>
+
+    <span class="n">nowhere</span> <span class="o">=</span> <span class="n">broken_links</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">project_dir</span><span class="p">)</span> <span class="k">if</span> <span class="n">broken</span> <span class="k">else</span> <span class="p">[]</span>
+    <span class="n">said</span> <span class="o">=</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">_say</span><span class="o">.</span><span class="n">count</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">nowhere</span><span class="p">),</span><span class="w"> </span><span class="s1">'broken `cb:` link'</span><span class="p">)</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">_say</span><span class="o">.</span><span class="n">a_few</span><span class="p">(</span><span class="n">nowhere</span><span class="p">,</span><span class="w"> </span><span class="n">LINKS_NAMED</span><span class="p">)</span><span class="si">}</span><span class="s2">."</span><span class="p">]</span> <span class="k">if</span> <span class="n">nowhere</span> <span class="k">else</span> <span class="p">[]</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">wrong</span> <span class="o">=</span> <span class="n">wrong_numbers</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">project_dir</span><span class="p">,</span> <span class="n">tex</span><span class="o">=</span><span class="n">tex</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - what cannot be checked, `chartbook run --check` says; it stops no site</span>
+        <span class="n">wrong</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">if</span> <span class="n">wrong</span><span class="p">:</span>
+        <span class="n">pages</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="nb">dict</span><span class="o">.</span><span class="n">fromkeys</span><span class="p">(</span><span class="n">shown_file</span><span class="p">(</span><span class="n">problem</span><span class="o">.</span><span class="n">file</span><span class="p">,</span> <span class="n">Path</span><span class="p">(</span><span class="n">project_dir</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">())</span> <span class="k">for</span> <span class="n">problem</span> <span class="ow">in</span> <span class="n">wrong</span><span class="p">))</span>
+        <span class="n">said</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">_say</span><span class="o">.</span><span class="n">count</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">wrong</span><span class="p">),</span><span class="w"> </span><span class="s1">'number'</span><span class="p">)</span><span class="si">}</span><span class="s2"> cited in </span><span class="si">{</span><span class="n">_say</span><span class="o">.</span><span class="n">a_few</span><span class="p">(</span><span class="n">pages</span><span class="p">)</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="s1">'is'</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="nb">len</span><span class="p">(</span><span class="n">wrong</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">'are'</span><span class="si">}</span><span class="s2"> not the stored "</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="s1">'one'</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="nb">len</span><span class="p">(</span><span class="n">wrong</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">'ones'</span><span class="si">}</span><span class="s2">."</span>
+        <span class="p">)</span>
+    <span class="k">if</span> <span class="n">said</span><span class="p">:</span>
+        <span class="n">_say</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="n">_say</span><span class="o">.</span><span class="n">then</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">join</span><span class="p">([</span><span class="o">*</span><span class="n">said</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"To see </span><span class="si">{</span><span class="s1">'it'</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="nb">len</span><span class="p">(</span><span class="n">nowhere</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="nb">len</span><span class="p">(</span><span class="n">wrong</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">'each'</span><span class="si">}</span><span class="s2">:"</span><span class="p">]),</span> <span class="sa">f</span><span class="s2">"chartbook run --check</span><span class="si">{</span><span class="n">in_its_folder</span><span class="p">(</span><span class="n">project_dir</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">))</span></div>
+
+
+
 <div class="viewcode-block" id="generate_docs">
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.build_docs.html#chartbook.build_docs.generate_docs">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">generate_docs</span><span class="p">(</span>
     <span class="n">output_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span>
     <span class="n">project_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span>
-    <span class="n">publish_dir</span><span class="p">:</span> <span class="n">Path</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="s2">"./_output/to_be_published/"</span><span class="p">),</span>
     <span class="n">_docs_dir</span><span class="p">:</span> <span class="n">Path</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="s2">"./_docs"</span><span class="p">),</span>
     <span class="n">keep_build_dirs</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="n">temp_docs_src_dir</span><span class="p">:</span> <span class="n">Path</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="s2">"_docs_src"</span><span class="p">),</span>
@@ -865,8 +906,6 @@
 <span class="sd">    :type output_dir: Path</span>
 <span class="sd">    :param project_dir: Root directory of the project.</span>
 <span class="sd">    :type project_dir: Path</span>
-<span class="sd">    :param publish_dir: Directory where files will be published.</span>
-<span class="sd">    :type publish_dir: Path</span>
 <span class="sd">    :param _docs_dir: Directory where documentation will be built.</span>
 <span class="sd">    :type _docs_dir: Path</span>
 <span class="sd">    :param keep_build_dirs: If True, keeps temporary build directory after generation.</span>
@@ -906,7 +945,6 @@
 <span class="sd">    """</span>
 
     <span class="n">output_dir</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">output_dir</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span>
-    <span class="n">publish_dir</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">publish_dir</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span>
     <span class="n">_docs_dir</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">_docs_dir</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span>
     <span class="n">temp_docs_src_dir</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">temp_docs_src_dir</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span>
 
@@ -918,8 +956,13 @@
 
     <span class="c1"># Load configuration</span>
     <span class="n">manifest</span> <span class="o">=</span> <span class="n">load_manifest</span><span class="p">(</span><span class="n">project_dir</span><span class="p">)</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.hubs</span><span class="w"> </span><span class="kn">import</span> <span class="n">without_several</span>
+
+    <span class="c1"># A catalog's site shows the rest of its pipelines where several projects have one's ID</span>
+    <span class="k">for</span> <span class="n">error</span> <span class="ow">in</span> <span class="n">without_several</span><span class="p">(</span><span class="n">manifest</span><span class="p">):</span>
+        <span class="n">_say</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="n">_say</span><span class="o">.</span><span class="n">plain</span><span class="p">(</span><span class="n">error</span><span class="o">.</span><span class="n">said</span><span class="p">(</span><span class="n">left_out</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">catalog</span><span class="o">=</span><span class="n">_say</span><span class="o">.</span><span class="n">near</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">project_dir</span><span class="p">)</span> <span class="o">/</span> <span class="s2">"catalog.toml"</span><span class="p">),</span> <span class="n">at</span><span class="o">=</span><span class="n">Path</span><span class="p">(</span><span class="n">project_dir</span><span class="p">)</span> <span class="o">/</span> <span class="s2">"catalog.toml"</span><span class="p">)))</span>
     <span class="c1"># The look, read once: a manifest that sets its own stops the build here, before anything else</span>
-    <span class="n">site_look_of</span><span class="p">(</span><span class="n">manifest</span><span class="p">)</span>
+    <span class="n">site_writer</span> <span class="o">=</span> <span class="n">site_look_of</span><span class="p">(</span><span class="n">manifest</span><span class="p">)[</span><span class="s2">"writer"</span><span class="p">]</span>
     <span class="n">pipeline_theme</span> <span class="o">=</span> <span class="n">manifest</span><span class="p">[</span><span class="s2">"project"</span><span class="p">][</span><span class="s2">"type"</span><span class="p">]</span>
     <span class="k">if</span> <span class="n">all_versions</span> <span class="ow">and</span> <span class="n">pipeline_theme</span> <span class="o">!=</span> <span class="s2">"catalog"</span><span class="p">:</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
@@ -932,15 +975,15 @@
     <span class="c1"># The site's name, maintainer and copyright line are written into its configuration. One that a</span>
     <span class="c1"># build refuses is said now: a catalog otherwise built the site of every version first</span>
     <span class="k">try</span><span class="p">:</span>
-        <span class="n">validate_conf_py_values</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">pipeline_theme</span><span class="p">)</span>
+        <span class="n">validate_conf_py_values</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">pipeline_theme</span><span class="p">,</span> <span class="n">site_writer</span><span class="p">)</span>
     <span class="k">except</span> <span class="n">ValidationError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
         <span class="n">handle_validation_error</span><span class="p">(</span><span class="n">e</span><span class="p">,</span> <span class="n">config_path</span><span class="o">=</span><span class="n">_manifest_file</span><span class="p">(</span><span class="n">project_dir</span><span class="p">))</span>
 
     <span class="c1"># Validate that all source files exist</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.config</span><span class="w"> </span><span class="kn">import</span> <span class="n">untrusted_source</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.config</span><span class="w"> </span><span class="kn">import</span> <span class="n">stored_version_build</span><span class="p">,</span> <span class="n">untrusted_source</span>
 
     <span class="n">missing_files</span> <span class="o">=</span> <span class="n">validate_source_files</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">project_dir</span><span class="p">,</span> <span class="n">allow_empty_dirs</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="k">if</span> <span class="n">untrusted_source</span><span class="p">():</span>
+    <span class="k">if</span> <span class="n">stored_version_build</span><span class="p">():</span>
         <span class="n">missing_files</span> <span class="o">=</span> <span class="n">_not_shown_from_the_index</span><span class="p">(</span><span class="n">missing_files</span><span class="p">,</span> <span class="n">project_dir</span><span class="p">)</span>
     <span class="n">skip_pipelines</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
     <span class="k">if</span> <span class="p">(</span>
@@ -952,7 +995,7 @@
             <span class="n">built_nothing</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">missing_files</span><span class="p">)</span>
             <span class="c1"># A version laid out from the store holds what it built: the</span>
             <span class="c1"># rest was not built in that version, which is no mistake</span>
-            <span class="ow">or</span> <span class="p">(</span><span class="n">untrusted_source</span><span class="p">()</span> <span class="ow">and</span> <span class="nb">all</span><span class="p">(</span><span class="n">m</span><span class="o">.</span><span class="n">file_type</span> <span class="ow">in</span> <span class="n">OUTPUT_FILE_TYPES</span> <span class="k">for</span> <span class="n">m</span> <span class="ow">in</span> <span class="n">missing_files</span><span class="p">))</span>
+            <span class="ow">or</span> <span class="p">(</span><span class="n">stored_version_build</span><span class="p">()</span> <span class="ow">and</span> <span class="nb">all</span><span class="p">(</span><span class="n">m</span><span class="o">.</span><span class="n">file_type</span> <span class="ow">in</span> <span class="n">OUTPUT_FILE_TYPES</span> <span class="k">for</span> <span class="n">m</span> <span class="ow">in</span> <span class="n">missing_files</span><span class="p">))</span>
         <span class="p">)</span>
     <span class="p">):</span>
         <span class="c1"># Not built yet, as a new project or a fresh clone is: the site is</span>
@@ -960,7 +1003,7 @@
         <span class="n">_say_not_built_yet</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">missing_files</span><span class="p">,</span> <span class="n">project_dir</span><span class="p">)</span>
     <span class="k">elif</span> <span class="n">missing_files</span><span class="p">:</span>
         <span class="n">error</span> <span class="o">=</span> <span class="n">MissingSourceFilesError</span><span class="p">(</span>
-            <span class="n">missing_files</span><span class="p">,</span> <span class="n">hint</span><span class="o">=</span><span class="n">_missing_files_hint</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">missing_files</span><span class="p">,</span> <span class="n">after_build</span><span class="p">)</span>
+            <span class="n">missing_files</span><span class="p">,</span> <span class="n">hint</span><span class="o">=</span><span class="n">_missing_files_hint</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">missing_files</span><span class="p">,</span> <span class="n">after_build</span><span class="p">,</span> <span class="n">project_dir</span><span class="p">)</span>
         <span class="p">)</span>
         <span class="k">if</span> <span class="n">strict</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">False</span><span class="p">:</span>
             <span class="c1"># Raise error and exit</span>
@@ -974,24 +1017,24 @@
             <span class="k">if</span> <span class="n">pipeline_theme</span> <span class="o">==</span> <span class="s2">"pipeline"</span><span class="p">:</span>
                 <span class="c1"># Skipping only helps a catalog, which has other pipelines</span>
                 <span class="c1"># left to build. A pipeline on its own has nothing left.</span>
-                <span class="n">click</span><span class="o">.</span><span class="n">echo</span><span class="p">(</span>
-                    <span class="n">click</span><span class="o">.</span><span class="n">style</span><span class="p">(</span><span class="s2">"Error: "</span><span class="p">,</span> <span class="n">fg</span><span class="o">=</span><span class="s2">"red"</span><span class="p">,</span> <span class="n">bold</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-                    <span class="o">+</span> <span class="s2">"This project is a single pipeline, so there is nothing "</span>
+                <span class="n">_say</span><span class="o">.</span><span class="n">error</span><span class="p">(</span>
+                    <span class="s2">"This project is a single pipeline, so there is nothing "</span>
                     <span class="s2">"left to build once it is skipped.</span><span class="se">\n</span><span class="s2">"</span>
-                    <span class="o">+</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">error</span><span class="o">.</span><span class="n">hint</span><span class="p">),</span>
-                    <span class="n">err</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+                    <span class="o">+</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">error</span><span class="o">.</span><span class="n">hint</span><span class="p">)</span>
                 <span class="p">)</span>
                 <span class="k">raise</span> <span class="ne">SystemExit</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
+
+    <span class="k">if</span> <span class="n">pipeline_theme</span> <span class="o">==</span> <span class="s2">"pipeline"</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">stored_version_build</span><span class="p">():</span>
+        <span class="c1"># Sphinx warns of each broken link itself; and a folder that is not trusted is asked nothing of its links</span>
+        <span class="n">warn_of_wrong_links</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">project_dir</span><span class="p">,</span> <span class="n">broken</span><span class="o">=</span><span class="n">site_writer</span> <span class="o">!=</span> <span class="s2">"sphinx"</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">untrusted_source</span><span class="p">())</span>
 
     <span class="n">writer</span> <span class="o">=</span> <span class="n">site_look_of</span><span class="p">(</span><span class="n">manifest</span><span class="p">)[</span><span class="s2">"writer"</span><span class="p">]</span>
     <span class="k">if</span> <span class="n">writer</span> <span class="o">==</span> <span class="s2">"mkdocs"</span> <span class="ow">and</span> <span class="n">incremental</span><span class="p">:</span>
         <span class="kn">import</span><span class="w"> </span><span class="nn">click</span>
 
-        <span class="n">click</span><span class="o">.</span><span class="n">echo</span><span class="p">(</span>
-            <span class="n">click</span><span class="o">.</span><span class="n">style</span><span class="p">(</span><span class="s2">"Error: "</span><span class="p">,</span> <span class="n">fg</span><span class="o">=</span><span class="s2">"red"</span><span class="p">,</span> <span class="n">bold</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-            <span class="o">+</span> <span class="s2">"--incremental and --watch build with Sphinx or the React shell; a site with [site] writer = "</span>
-            <span class="sa">f</span><span class="s2">"</span><span class="se">\"</span><span class="si">{</span><span class="n">writer</span><span class="si">}</span><span class="se">\"</span><span class="s2"> is built whole. Run `chartbook docs build` without them."</span><span class="p">,</span>
-            <span class="n">err</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+        <span class="n">_say</span><span class="o">.</span><span class="n">error</span><span class="p">(</span>
+            <span class="s2">"--incremental and --watch build with Sphinx or the React shell; a site with [site] writer = "</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="se">\"</span><span class="si">{</span><span class="n">writer</span><span class="si">}</span><span class="se">\"</span><span class="s2"> is built whole. Run `chartbook docs build` without them."</span>
         <span class="p">)</span>
         <span class="k">raise</span> <span class="ne">SystemExit</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">writer</span> <span class="o">==</span> <span class="s2">"react"</span><span class="p">:</span>
@@ -1011,7 +1054,6 @@
             <span class="n">manifest</span><span class="o">=</span><span class="n">manifest</span><span class="p">,</span>
             <span class="n">output_dir</span><span class="o">=</span><span class="n">output_dir</span><span class="p">,</span>
             <span class="n">project_dir</span><span class="o">=</span><span class="n">project_dir</span><span class="p">,</span>
-            <span class="n">publish_dir</span><span class="o">=</span><span class="n">publish_dir</span><span class="p">,</span>
             <span class="n">_docs_dir</span><span class="o">=</span><span class="n">_docs_dir</span><span class="p">,</span>
             <span class="n">keep_build_dirs</span><span class="o">=</span><span class="n">keep_build_dirs</span><span class="p">,</span>
             <span class="n">temp_docs_src_dir</span><span class="o">=</span><span class="n">temp_docs_src_dir</span><span class="p">,</span>
@@ -1026,11 +1068,11 @@
     <span class="k">if</span> <span class="ow">not</span> <span class="n">sphinx_writer</span><span class="o">.</span><span class="n">is_installed</span><span class="p">():</span>
         <span class="kn">import</span><span class="w"> </span><span class="nn">click</span>
 
-        <span class="n">click</span><span class="o">.</span><span class="n">echo</span><span class="p">(</span>
-            <span class="n">click</span><span class="o">.</span><span class="n">style</span><span class="p">(</span><span class="s2">"Error: "</span><span class="p">,</span> <span class="n">fg</span><span class="o">=</span><span class="s2">"red"</span><span class="p">,</span> <span class="n">bold</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-            <span class="o">+</span> <span class="s1">'this site is built with Sphinx ([site] writer = "sphinx"), which is not installed: '</span>
-            <span class="sa">f</span><span class="s2">"pip install </span><span class="si">{</span><span class="n">sphinx_writer</span><span class="o">.</span><span class="n">EXTRA</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
-            <span class="n">err</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook._installs</span><span class="w"> </span><span class="kn">import</span> <span class="n">install_line</span>
+
+        <span class="n">_say</span><span class="o">.</span><span class="n">error</span><span class="p">(</span>
+            <span class="s1">'this site is built with Sphinx ([site] writer = "sphinx"), which is not installed: '</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">install_line</span><span class="p">(</span><span class="n">sphinx_writer</span><span class="o">.</span><span class="n">EXTRA</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
         <span class="p">)</span>
         <span class="k">raise</span> <span class="ne">SystemExit</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
 
@@ -1039,7 +1081,6 @@
             <span class="n">manifest</span><span class="o">=</span><span class="n">manifest</span><span class="p">,</span>
             <span class="n">output_dir</span><span class="o">=</span><span class="n">output_dir</span><span class="p">,</span>
             <span class="n">project_dir</span><span class="o">=</span><span class="n">project_dir</span><span class="p">,</span>
-            <span class="n">publish_dir</span><span class="o">=</span><span class="n">publish_dir</span><span class="p">,</span>
             <span class="n">_docs_dir</span><span class="o">=</span><span class="n">_docs_dir</span><span class="p">,</span>
             <span class="n">keep_build_dirs</span><span class="o">=</span><span class="n">keep_build_dirs</span><span class="p">,</span>
             <span class="n">temp_docs_src_dir</span><span class="o">=</span><span class="n">temp_docs_src_dir</span><span class="p">,</span>
@@ -1064,7 +1105,7 @@
         <span class="n">code_times</span> <span class="o">=</span> <span class="n">apply_code_change_times</span><span class="p">(</span><span class="n">manifest</span><span class="p">)</span>
         <span class="n">mark_own</span><span class="p">(</span><span class="n">_docs_dir</span><span class="p">)</span>
         <span class="n">cache</span> <span class="o">=</span> <span class="n">hashing</span><span class="o">.</span><span class="n">HashCache</span><span class="p">(</span><span class="n">_docs_dir</span> <span class="o">/</span> <span class="n">hashing</span><span class="o">.</span><span class="n">CACHE_FILE</span><span class="p">)</span>
-        <span class="n">built</span> <span class="o">=</span> <span class="n">index</span><span class="o">.</span><span class="n">build_index</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">cache</span><span class="o">=</span><span class="n">cache</span><span class="p">,</span> <span class="n">skip_pipelines</span><span class="o">=</span><span class="n">skip_pipelines</span><span class="p">,</span> <span class="n">size_threshold</span><span class="o">=</span><span class="n">size_threshold</span><span class="p">)</span>
+        <span class="n">built</span> <span class="o">=</span> <span class="n">index</span><span class="o">.</span><span class="n">build_site_index</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">cache</span><span class="o">=</span><span class="n">cache</span><span class="p">,</span> <span class="n">skip_pipelines</span><span class="o">=</span><span class="n">skip_pipelines</span><span class="p">,</span> <span class="n">size_threshold</span><span class="o">=</span><span class="n">size_threshold</span><span class="p">)</span>
         <span class="n">_refuse_unreadable</span><span class="p">(</span><span class="n">built</span><span class="p">)</span>
         <span class="n">rendered</span> <span class="o">=</span> <span class="n">_write_sphinx_project</span><span class="p">(</span>
             <span class="n">manifest</span><span class="o">=</span><span class="n">manifest</span><span class="p">,</span>
@@ -1072,7 +1113,6 @@
             <span class="n">pipeline_theme</span><span class="o">=</span><span class="n">pipeline_theme</span><span class="p">,</span>
             <span class="n">sources_dir</span><span class="o">=</span><span class="n">_docs_dir</span><span class="p">,</span>
             <span class="n">temp_docs_src_dir</span><span class="o">=</span><span class="n">temp_docs_src_dir</span><span class="p">,</span>
-            <span class="n">publish_dir</span><span class="o">=</span><span class="n">publish_dir</span><span class="p">,</span>
             <span class="n">size_threshold</span><span class="o">=</span><span class="n">size_threshold</span><span class="p">,</span>
             <span class="n">strip_mathjax2</span><span class="o">=</span><span class="n">strip_mathjax2</span><span class="p">,</span>
             <span class="n">skip_pipelines</span><span class="o">=</span><span class="n">skip_pipelines</span><span class="p">,</span>
@@ -1090,7 +1130,7 @@
         <span class="n">html_build_dir</span> <span class="o">=</span> <span class="n">_docs_dir</span> <span class="o">/</span> <span class="s2">"_build"</span> <span class="o">/</span> <span class="s2">"html"</span>
         <span class="k">if</span> <span class="n">html_build_dir</span><span class="o">.</span><span class="n">exists</span><span class="p">():</span>
             <span class="n">_add_versions</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">built</span><span class="p">,</span> <span class="n">html_build_dir</span><span class="p">,</span> <span class="n">rendered</span><span class="p">)</span>
-            <span class="n">_install_site</span><span class="p">(</span><span class="n">html_build_dir</span><span class="p">,</span> <span class="n">output_dir</span><span class="p">,</span> <span class="n">should_remove_existing</span><span class="p">)</span>
+            <span class="n">_install_site</span><span class="p">(</span><span class="n">html_build_dir</span><span class="p">,</span> <span class="n">output_dir</span><span class="p">,</span> <span class="n">should_remove_existing</span><span class="p">,</span> <span class="n">project_dir</span><span class="p">)</span>
             <span class="n">_write_index</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">_docs_dir</span><span class="p">,</span> <span class="n">output_dir</span><span class="p">,</span> <span class="n">skip_pipelines</span><span class="p">,</span> <span class="n">built</span><span class="o">=</span><span class="n">built</span><span class="p">,</span> <span class="n">cache</span><span class="o">=</span><span class="n">cache</span><span class="p">)</span>
 
     <span class="k">finally</span><span class="p">:</span>
@@ -1131,6 +1171,7 @@
     <span class="kn">import</span><span class="w"> </span><span class="nn">click</span>
 
     <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">versions</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.reviews</span><span class="w"> </span><span class="kn">import</span> <span class="n">shown_on_sites</span>
 
     <span class="c1"># Two pipelines whose IDs differ only in letter case: a page is named by its pipeline's ID, and a</span>
     <span class="c1"># disk that ignores case has one file for both. Said, since the pages cannot say it themselves</span>
@@ -1140,13 +1181,10 @@
             <span class="n">alike</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="n">record</span><span class="p">[</span><span class="s2">"id"</span><span class="p">]</span><span class="o">.</span><span class="n">casefold</span><span class="p">(),</span> <span class="p">[])</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">record</span><span class="p">[</span><span class="s2">"id"</span><span class="p">])</span>
     <span class="k">for</span> <span class="n">ids</span> <span class="ow">in</span> <span class="n">alike</span><span class="o">.</span><span class="n">values</span><span class="p">():</span>
         <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">ids</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">1</span><span class="p">:</span>
-            <span class="n">click</span><span class="o">.</span><span class="n">echo</span><span class="p">(</span>
-                <span class="n">click</span><span class="o">.</span><span class="n">style</span><span class="p">(</span><span class="s2">"warning: "</span><span class="p">,</span> <span class="n">fg</span><span class="o">=</span><span class="s2">"yellow"</span><span class="p">)</span>
-                <span class="o">+</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="s1">' and '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">sorted</span><span class="p">(</span><span class="n">ids</span><span class="p">))</span><span class="si">}</span><span class="s2"> differ only in letter case. A page is named by its pipeline's ID, and "</span>
-                <span class="sa">f</span><span class="s2">"on a disk that ignores case (macOS, Windows) the pages of both are one file, so the catalog shows "</span>
-                <span class="sa">f</span><span class="s2">"one of them under both names. Give one another ID ([project] id in its chartbook.toml), or leave "</span>
-                <span class="sa">f</span><span class="s2">"one out: `chartbook catalog disable </span><span class="si">{</span><span class="nb">sorted</span><span class="p">(</span><span class="n">ids</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span><span class="si">}</span><span class="s2">`."</span><span class="p">,</span>
-                <span class="n">err</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+            <span class="n">_say</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="s1">' and '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">sorted</span><span class="p">(</span><span class="n">ids</span><span class="p">))</span><span class="si">}</span><span class="s2"> differ only in letter case. A page is named by its pipeline's ID, and "</span>
+                <span class="sa">f</span><span class="s2">"on a disk that ignores case (macOS, Windows) the pages of both are one file, so a catalog cannot show "</span>
+                <span class="sa">f</span><span class="s2">"both. Leave out the one whose snapshots are older: `chartbook catalog disable </span><span class="si">{</span><span class="n">sitefiles</span><span class="o">.</span><span class="n">older_of</span><span class="p">(</span><span class="n">ids</span><span class="p">,</span><span class="w"> </span><span class="n">built</span><span class="p">)</span><span class="si">}</span><span class="s2">`."</span>
             <span class="p">)</span>
 
     <span class="k">return</span> <span class="n">versions</span><span class="o">.</span><span class="n">render_listed</span><span class="p">(</span>
@@ -1154,7 +1192,8 @@
         <span class="n">store</span><span class="o">=</span><span class="n">manifest</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"stores"</span><span class="p">),</span>
         <span class="n">into</span><span class="o">=</span><span class="n">into</span><span class="p">,</span>
         <span class="n">all_versions</span><span class="o">=</span><span class="nb">bool</span><span class="p">(</span><span class="n">manifest</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"all_versions"</span><span class="p">)),</span>
-        <span class="n">echo</span><span class="o">=</span><span class="k">lambda</span> <span class="n">line</span><span class="p">:</span> <span class="n">click</span><span class="o">.</span><span class="n">echo</span><span class="p">(</span><span class="n">click</span><span class="o">.</span><span class="n">style</span><span class="p">(</span><span class="s2">"warning: "</span><span class="p">,</span> <span class="n">fg</span><span class="o">=</span><span class="s2">"yellow"</span><span class="p">)</span> <span class="o">+</span> <span class="n">line</span><span class="o">.</span><span class="n">removeprefix</span><span class="p">(</span><span class="s2">"warning: "</span><span class="p">),</span> <span class="n">err</span><span class="o">=</span><span class="kc">True</span><span class="p">),</span>
+        <span class="n">show_reviews</span><span class="o">=</span><span class="n">shown_on_sites</span><span class="p">(</span><span class="n">manifest</span><span class="p">),</span>
+        <span class="n">echo</span><span class="o">=</span><span class="k">lambda</span> <span class="n">line</span><span class="p">:</span> <span class="n">_say</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="n">line</span><span class="o">.</span><span class="n">removeprefix</span><span class="p">(</span><span class="s2">"warning: "</span><span class="p">)),</span>
         <span class="n">progress</span><span class="o">=</span><span class="k">lambda</span> <span class="n">line</span><span class="p">:</span> <span class="n">click</span><span class="o">.</span><span class="n">echo</span><span class="p">(</span><span class="n">line</span><span class="p">,</span> <span class="n">err</span><span class="o">=</span><span class="kc">True</span><span class="p">),</span>
     <span class="p">)</span>
 
@@ -1163,29 +1202,66 @@
 <span class="w">    </span><span class="sd">"""In a catalog, put each snapshot's own site into the rendered site, under ``versions/``."""</span>
     <span class="k">if</span> <span class="n">manifest</span><span class="p">[</span><span class="s2">"project"</span><span class="p">][</span><span class="s2">"type"</span><span class="p">]</span> <span class="o">!=</span> <span class="s2">"catalog"</span><span class="p">:</span>
         <span class="k">return</span>
-    <span class="kn">import</span><span class="w"> </span><span class="nn">click</span>
 
     <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">versions</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.reviews</span><span class="w"> </span><span class="kn">import</span> <span class="n">shown_on_sites</span>
 
     <span class="n">versions</span><span class="o">.</span><span class="n">add_to_site</span><span class="p">(</span>
         <span class="n">built</span><span class="p">,</span>
         <span class="n">html_build_dir</span><span class="p">,</span>
         <span class="n">store</span><span class="o">=</span><span class="n">manifest</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"stores"</span><span class="p">),</span>
-        <span class="n">echo</span><span class="o">=</span><span class="k">lambda</span> <span class="n">line</span><span class="p">:</span> <span class="n">click</span><span class="o">.</span><span class="n">echo</span><span class="p">(</span><span class="n">click</span><span class="o">.</span><span class="n">style</span><span class="p">(</span><span class="s2">"warning: "</span><span class="p">,</span> <span class="n">fg</span><span class="o">=</span><span class="s2">"yellow"</span><span class="p">)</span> <span class="o">+</span> <span class="n">line</span><span class="o">.</span><span class="n">removeprefix</span><span class="p">(</span><span class="s2">"warning: "</span><span class="p">),</span> <span class="n">err</span><span class="o">=</span><span class="kc">True</span><span class="p">),</span>
+        <span class="n">echo</span><span class="o">=</span><span class="k">lambda</span> <span class="n">line</span><span class="p">:</span> <span class="n">_say</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="n">line</span><span class="o">.</span><span class="n">removeprefix</span><span class="p">(</span><span class="s2">"warning: "</span><span class="p">)),</span>
         <span class="n">rendered_by_moment</span><span class="o">=</span><span class="n">rendered</span><span class="p">,</span>
         <span class="n">react</span><span class="o">=</span><span class="n">site_look_of</span><span class="p">(</span><span class="n">manifest</span><span class="p">)[</span><span class="s2">"writer"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"react"</span><span class="p">,</span>
+        <span class="n">show_reviews</span><span class="o">=</span><span class="n">shown_on_sites</span><span class="p">(</span><span class="n">manifest</span><span class="p">),</span>
     <span class="p">)</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_install_site</span><span class="p">(</span><span class="n">html_build_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">output_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">should_remove_existing</span><span class="p">:</span> <span class="nb">bool</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_make_way</span><span class="p">(</span><span class="n">output_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">written</span><span class="p">:</span> <span class="nb">set</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The files in a site that no build wrote, once those that stand where this one writes are renamed; each is said."""</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">click</span>
+
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.incremental</span><span class="w"> </span><span class="kn">import</span> <span class="n">ASSISTANT_FILE</span><span class="p">,</span> <span class="n">files_of_a_person</span><span class="p">,</span> <span class="n">is_an_earlier_builds</span><span class="p">,</span> <span class="n">set_aside</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">named</span><span class="p">(</span><span class="n">files</span><span class="p">):</span>
+        <span class="k">return</span> <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">file</span><span class="p">)</span> <span class="k">for</span> <span class="n">file</span> <span class="ow">in</span> <span class="n">files</span><span class="p">[:</span><span class="mi">3</span><span class="p">])</span> <span class="o">+</span> <span class="p">(</span><span class="sa">f</span><span class="s2">" and </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">files</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">3</span><span class="si">}</span><span class="s2"> more"</span> <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">files</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">3</span> <span class="k">else</span> <span class="s2">""</span><span class="p">)</span>
+
+    <span class="n">moved</span> <span class="o">=</span> <span class="n">set_aside</span><span class="p">(</span><span class="n">output_dir</span><span class="p">,</span> <span class="p">{</span><span class="o">*</span><span class="n">written</span><span class="p">,</span> <span class="n">Path</span><span class="p">(</span><span class="s2">"index.json"</span><span class="p">),</span> <span class="n">Path</span><span class="p">(</span><span class="n">ASSISTANT_FILE</span><span class="p">)})</span>
+    <span class="k">if</span> <span class="n">moved</span><span class="p">:</span>
+        <span class="n">_say</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"In </span><span class="si">{</span><span class="n">output_dir</span><span class="si">}</span><span class="s2">, this site needs names that files of yours had, so yours were renamed: "</span>
+            <span class="o">+</span> <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">before</span><span class="si">}</span><span class="s2"> is now </span><span class="si">{</span><span class="n">after</span><span class="si">}</span><span class="s2">"</span> <span class="k">for</span> <span class="n">before</span><span class="p">,</span> <span class="n">after</span> <span class="ow">in</span> <span class="n">moved</span><span class="p">)</span> <span class="o">+</span> <span class="s2">"."</span>
+        <span class="p">)</span>
+    <span class="n">theirs</span> <span class="o">=</span> <span class="n">files_of_a_person</span><span class="p">(</span><span class="n">output_dir</span><span class="p">)</span>
+    <span class="n">said</span> <span class="o">=</span> <span class="p">{</span><span class="n">after</span> <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">after</span> <span class="ow">in</span> <span class="n">moved</span><span class="p">}</span>
+    <span class="n">kept</span> <span class="o">=</span> <span class="p">[</span><span class="n">file</span> <span class="k">for</span> <span class="n">file</span> <span class="ow">in</span> <span class="n">theirs</span> <span class="k">if</span> <span class="n">file</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">written</span> <span class="ow">and</span> <span class="n">file</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">said</span><span class="p">]</span>
+    <span class="c1"># Its list goes back with `git checkout`, and its new pages stay</span>
+    <span class="n">left</span> <span class="o">=</span> <span class="p">[</span><span class="n">file</span> <span class="k">for</span> <span class="n">file</span> <span class="ow">in</span> <span class="n">kept</span> <span class="k">if</span> <span class="n">is_an_earlier_builds</span><span class="p">(</span><span class="n">output_dir</span><span class="p">,</span> <span class="n">file</span><span class="p">)]</span>
+    <span class="k">if</span> <span class="n">kept</span><span class="p">:</span>
+        <span class="n">click</span><span class="o">.</span><span class="n">echo</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"Kept in </span><span class="si">{</span><span class="n">output_dir</span><span class="si">}</span><span class="s2">, not on the list of what ChartBook wrote there: </span><span class="si">{</span><span class="n">named</span><span class="p">(</span><span class="n">kept</span><span class="p">)</span><span class="si">}</span><span class="s2">."</span>
+            <span class="o">+</span> <span class="p">(</span><span class="sa">f</span><span class="s2">" If an earlier build left </span><span class="si">{</span><span class="n">named</span><span class="p">(</span><span class="n">left</span><span class="p">)</span><span class="si">}</span><span class="s2">, delete </span><span class="si">{</span><span class="s1">'it'</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="nb">len</span><span class="p">(</span><span class="n">left</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">'them'</span><span class="si">}</span><span class="s2">."</span> <span class="k">if</span> <span class="n">left</span> <span class="k">else</span> <span class="s2">""</span><span class="p">),</span>
+            <span class="n">err</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+        <span class="p">)</span>
+    <span class="n">replaced</span> <span class="o">=</span> <span class="p">[</span><span class="n">file</span> <span class="k">for</span> <span class="n">file</span> <span class="ow">in</span> <span class="n">theirs</span> <span class="k">if</span> <span class="n">file</span> <span class="ow">in</span> <span class="n">written</span><span class="p">]</span>
+    <span class="k">if</span> <span class="n">replaced</span><span class="p">:</span>
+        <span class="n">_say</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Replaced in </span><span class="si">{</span><span class="n">output_dir</span><span class="si">}</span><span class="s2">, since this site has a file of the same name: </span><span class="si">{</span><span class="n">named</span><span class="p">(</span><span class="n">replaced</span><span class="p">)</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">theirs</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_install_site</span><span class="p">(</span><span class="n">html_build_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">output_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">should_remove_existing</span><span class="p">:</span> <span class="nb">bool</span><span class="p">,</span> <span class="n">project_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Put a rendered site in the output directory, whole or not at all when one is replaced.</span>
 
 <span class="sd">    The directory is ChartBook's own by now (:func:`generate_docs` refuses</span>
 <span class="sd">    one that holds someone else's files), and the file that says so is left</span>
-<span class="sd">    in it for the next build.</span>
+<span class="sd">    in it for the next build, with the list of what this one wrote: a file</span>
+<span class="sd">    that a person put beside the pages stays.</span>
 <span class="sd">    """</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.incremental</span><span class="w"> </span><span class="kn">import</span> <span class="n">KEPT_IN_A_SITE</span><span class="p">,</span> <span class="n">mark_own</span><span class="p">,</span> <span class="n">remove_own</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.incremental</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+        <span class="n">KEPT_IN_A_SITE</span><span class="p">,</span> <span class="n">SITE_LIST</span><span class="p">,</span> <span class="n">_walk_files</span><span class="p">,</span> <span class="n">mark_own</span><span class="p">,</span> <span class="n">read_site_list</span><span class="p">,</span> <span class="n">remove_listed</span><span class="p">,</span> <span class="n">remove_own</span><span class="p">,</span> <span class="n">write_site_list</span><span class="p">,</span>
+    <span class="p">)</span>
 
+    <span class="n">written</span> <span class="o">=</span> <span class="p">{</span><span class="n">file</span><span class="o">.</span><span class="n">relative_to</span><span class="p">(</span><span class="n">html_build_dir</span><span class="p">)</span> <span class="k">for</span> <span class="n">file</span> <span class="ow">in</span> <span class="n">_walk_files</span><span class="p">(</span><span class="n">html_build_dir</span><span class="p">)}</span>
     <span class="k">if</span> <span class="n">should_remove_existing</span> <span class="ow">and</span> <span class="n">output_dir</span><span class="o">.</span><span class="n">exists</span><span class="p">():</span>
         <span class="c1"># Use atomic replacement: copy to temp, remove old, rename temp</span>
         <span class="kn">import</span><span class="w"> </span><span class="nn">tempfile</span>
@@ -1195,12 +1271,17 @@
             <span class="n">copy_tree</span><span class="p">(</span><span class="n">html_build_dir</span><span class="p">,</span> <span class="n">temp_output_dir</span><span class="p">)</span>
             <span class="p">(</span><span class="n">temp_output_dir</span> <span class="o">/</span> <span class="s2">".nojekyll"</span><span class="p">)</span><span class="o">.</span><span class="n">touch</span><span class="p">()</span>
             <span class="n">mark_own</span><span class="p">(</span><span class="n">temp_output_dir</span><span class="p">)</span>
-            <span class="c1"># The site that is there goes, its mark last. What a person keeps at its top stays (.git,</span>
-            <span class="c1"># CNAME, a placeholder), and the folder with it: the new site is then copied in beside it</span>
-            <span class="n">remove_own</span><span class="p">(</span><span class="n">output_dir</span><span class="p">,</span> <span class="n">keep</span><span class="o">=</span><span class="n">KEPT_IN_A_SITE</span><span class="p">,</span> <span class="n">ignore_errors</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+            <span class="n">write_site_list</span><span class="p">(</span><span class="n">temp_output_dir</span><span class="p">,</span> <span class="n">project_dir</span><span class="p">,</span> <span class="n">written</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">read_site_list</span><span class="p">(</span><span class="n">output_dir</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="n">remove_listed</span><span class="p">(</span><span class="n">output_dir</span><span class="p">,</span> <span class="n">_make_way</span><span class="p">(</span><span class="n">output_dir</span><span class="p">,</span> <span class="n">written</span><span class="p">))</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="c1"># The site that is there goes, its mark last. What a person keeps at its top stays (.git,</span>
+                <span class="c1"># CNAME, a placeholder), and the folder with it: the new site is then copied in beside it</span>
+                <span class="n">remove_own</span><span class="p">(</span><span class="n">output_dir</span><span class="p">,</span> <span class="n">keep</span><span class="o">=</span><span class="n">KEPT_IN_A_SITE</span><span class="p">,</span> <span class="n">ignore_errors</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">output_dir</span><span class="o">.</span><span class="n">exists</span><span class="p">():</span>
                 <span class="c1"># Marked first: a copy stopped part-way leaves a folder the next build knows as its own</span>
                 <span class="n">mark_own</span><span class="p">(</span><span class="n">output_dir</span><span class="p">)</span>
+                <span class="n">shutil</span><span class="o">.</span><span class="n">copyfile</span><span class="p">(</span><span class="n">temp_output_dir</span> <span class="o">/</span> <span class="n">SITE_LIST</span><span class="p">,</span> <span class="n">output_dir</span> <span class="o">/</span> <span class="n">SITE_LIST</span><span class="p">)</span>
                 <span class="n">copy_tree</span><span class="p">(</span><span class="n">temp_output_dir</span><span class="p">,</span> <span class="n">output_dir</span><span class="p">)</span>
                 <span class="n">shutil</span><span class="o">.</span><span class="n">rmtree</span><span class="p">(</span><span class="n">temp_output_dir</span><span class="p">,</span> <span class="n">ignore_errors</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
             <span class="k">else</span><span class="p">:</span>
@@ -1212,15 +1293,39 @@
     <span class="k">else</span><span class="p">:</span>
         <span class="c1"># Marked before it is filled: a build stopped half-way leaves a folder the next one still knows as its own</span>
         <span class="n">mark_own</span><span class="p">(</span><span class="n">output_dir</span><span class="p">)</span>
-        <span class="n">copy_tree</span><span class="p">(</span><span class="n">html_build_dir</span><span class="p">,</span> <span class="n">output_dir</span><span class="p">)</span>
-        <span class="p">(</span><span class="n">output_dir</span> <span class="o">/</span> <span class="s2">".nojekyll"</span><span class="p">)</span><span class="o">.</span><span class="n">touch</span><span class="p">()</span>
+        <span class="n">_write_over</span><span class="p">(</span><span class="n">html_build_dir</span><span class="p">,</span> <span class="n">output_dir</span><span class="p">,</span> <span class="n">project_dir</span><span class="p">,</span> <span class="k">lambda</span> <span class="n">theirs</span><span class="p">:</span> <span class="n">copy_tree</span><span class="p">(</span><span class="n">html_build_dir</span><span class="p">,</span> <span class="n">output_dir</span><span class="p">))</span>
+        <span class="n">_no_jekyll</span><span class="p">(</span><span class="n">output_dir</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_write_over</span><span class="p">(</span><span class="n">html_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">output_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">project_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">write</span><span class="p">,</span> <span class="n">mirrors</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Write a site into a folder that may hold an earlier one, by ``write(theirs)``, and list what is a build's there.</span>
+
+<span class="sd">    *theirs* are the files in it that no build wrote, which stay. A folder</span>
+<span class="sd">    that held files and no list (0.8.0 and earlier) gets one that calls</span>
+<span class="sd">    every file in it a build's, as those versions did. The list is written</span>
+<span class="sd">    before the files are, with the old site's names in it, so that a build</span>
+<span class="sd">    stopped part-way leaves no page of its own that is taken for a person's.</span>
+
+<span class="sd">    :param mirrors: Whether *write* removes what the new site lacks, so that</span>
+<span class="sd">        the old names go from the list once it is done.</span>
+<span class="sd">    """</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.incremental</span><span class="w"> </span><span class="kn">import</span> <span class="n">_walk_files</span><span class="p">,</span> <span class="n">read_site_list</span><span class="p">,</span> <span class="n">write_site_list</span>
+
+    <span class="n">written</span> <span class="o">=</span> <span class="p">{</span><span class="n">file</span><span class="o">.</span><span class="n">relative_to</span><span class="p">(</span><span class="n">html_dir</span><span class="p">)</span> <span class="k">for</span> <span class="n">file</span> <span class="ow">in</span> <span class="n">_walk_files</span><span class="p">(</span><span class="n">html_dir</span><span class="p">)}</span>
+    <span class="n">listed</span> <span class="o">=</span> <span class="n">read_site_list</span><span class="p">(</span><span class="n">output_dir</span><span class="p">)</span>
+    <span class="n">theirs</span> <span class="o">=</span> <span class="n">_make_way</span><span class="p">(</span><span class="n">output_dir</span><span class="p">,</span> <span class="n">written</span><span class="p">)</span>
+    <span class="n">before</span> <span class="o">=</span> <span class="n">listed</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="k">if</span> <span class="n">listed</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="p">{</span><span class="n">file</span><span class="o">.</span><span class="n">relative_to</span><span class="p">(</span><span class="n">output_dir</span><span class="p">)</span> <span class="k">for</span> <span class="n">file</span> <span class="ow">in</span> <span class="n">_walk_files</span><span class="p">(</span><span class="n">output_dir</span><span class="p">)}</span>
+    <span class="n">write_site_list</span><span class="p">(</span><span class="n">output_dir</span><span class="p">,</span> <span class="n">project_dir</span><span class="p">,</span> <span class="p">{</span><span class="o">*</span><span class="n">written</span><span class="p">,</span> <span class="o">*</span><span class="nb">map</span><span class="p">(</span><span class="n">Path</span><span class="p">,</span> <span class="n">before</span><span class="p">)})</span>
+    <span class="n">result</span> <span class="o">=</span> <span class="n">write</span><span class="p">(</span><span class="n">theirs</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">mirrors</span><span class="p">:</span>
+        <span class="n">write_site_list</span><span class="p">(</span><span class="n">output_dir</span><span class="p">,</span> <span class="n">project_dir</span><span class="p">,</span> <span class="n">written</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">result</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_generate_docs_mkdocs</span><span class="p">(</span>
     <span class="n">manifest</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span>
     <span class="n">output_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span>
     <span class="n">project_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span>
-    <span class="n">publish_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span>
     <span class="n">_docs_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span>
     <span class="n">keep_build_dirs</span><span class="p">:</span> <span class="nb">bool</span><span class="p">,</span>
     <span class="n">temp_docs_src_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span>
@@ -1241,13 +1346,12 @@
     <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.writers</span><span class="w"> </span><span class="kn">import</span> <span class="n">mkdocs</span> <span class="k">as</span> <span class="n">mkdocs_writer</span>
 
     <span class="k">if</span> <span class="ow">not</span> <span class="n">mkdocs_writer</span><span class="o">.</span><span class="n">is_installed</span><span class="p">():</span>
-        <span class="kn">import</span><span class="w"> </span><span class="nn">click</span>
 
-        <span class="n">click</span><span class="o">.</span><span class="n">echo</span><span class="p">(</span>
-            <span class="n">click</span><span class="o">.</span><span class="n">style</span><span class="p">(</span><span class="s2">"Error: "</span><span class="p">,</span> <span class="n">fg</span><span class="o">=</span><span class="s2">"red"</span><span class="p">,</span> <span class="n">bold</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-            <span class="o">+</span> <span class="sa">f</span><span class="s2">"this site is built with MkDocs ([site] writer = </span><span class="se">\"</span><span class="s2">mkdocs</span><span class="se">\"</span><span class="s2">), which is not installed: "</span>
-            <span class="sa">f</span><span class="s2">"pip install </span><span class="si">{</span><span class="n">mkdocs_writer</span><span class="o">.</span><span class="n">EXTRA</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
-            <span class="n">err</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook._installs</span><span class="w"> </span><span class="kn">import</span> <span class="n">install_line</span>
+
+        <span class="n">_say</span><span class="o">.</span><span class="n">error</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"this site is built with MkDocs ([site] writer = </span><span class="se">\"</span><span class="s2">mkdocs</span><span class="se">\"</span><span class="s2">), which is not installed: "</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">install_line</span><span class="p">(</span><span class="n">mkdocs_writer</span><span class="o">.</span><span class="n">EXTRA</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
         <span class="p">)</span>
         <span class="k">raise</span> <span class="ne">SystemExit</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
     <span class="n">pipeline_theme</span> <span class="o">=</span> <span class="n">manifest</span><span class="p">[</span><span class="s2">"project"</span><span class="p">][</span><span class="s2">"type"</span><span class="p">]</span>
@@ -1262,7 +1366,7 @@
         <span class="n">pages_dir</span> <span class="o">=</span> <span class="n">_docs_dir</span> <span class="o">/</span> <span class="n">mkdocs_writer</span><span class="o">.</span><span class="n">PAGES_DIR</span>
         <span class="n">pages_dir</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
         <span class="n">cache</span> <span class="o">=</span> <span class="n">hashing</span><span class="o">.</span><span class="n">HashCache</span><span class="p">(</span><span class="n">_docs_dir</span> <span class="o">/</span> <span class="n">hashing</span><span class="o">.</span><span class="n">CACHE_FILE</span><span class="p">)</span>
-        <span class="n">built</span> <span class="o">=</span> <span class="n">index</span><span class="o">.</span><span class="n">build_index</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">cache</span><span class="o">=</span><span class="n">cache</span><span class="p">,</span> <span class="n">skip_pipelines</span><span class="o">=</span><span class="n">skip_pipelines</span><span class="p">,</span> <span class="n">size_threshold</span><span class="o">=</span><span class="n">size_threshold</span><span class="p">)</span>
+        <span class="n">built</span> <span class="o">=</span> <span class="n">index</span><span class="o">.</span><span class="n">build_site_index</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">cache</span><span class="o">=</span><span class="n">cache</span><span class="p">,</span> <span class="n">skip_pipelines</span><span class="o">=</span><span class="n">skip_pipelines</span><span class="p">,</span> <span class="n">size_threshold</span><span class="o">=</span><span class="n">size_threshold</span><span class="p">)</span>
         <span class="n">_refuse_unreadable</span><span class="p">(</span><span class="n">built</span><span class="p">)</span>
         <span class="n">_retrieve_correct_docs_src_dir</span><span class="p">(</span><span class="n">temp_docs_src_dir</span><span class="p">,</span> <span class="n">manifest</span><span class="p">,</span> <span class="n">project_dir</span><span class="p">,</span> <span class="n">pipeline_theme</span><span class="p">)</span>
         <span class="n">generate_metadata_diagnostics</span><span class="p">(</span><span class="n">manifest</span><span class="o">=</span><span class="n">manifest</span><span class="p">,</span> <span class="n">docs_build_dir</span><span class="o">=</span><span class="n">pages_dir</span><span class="p">,</span> <span class="n">skip_pipelines</span><span class="o">=</span><span class="n">skip_pipelines</span><span class="p">,</span> <span class="n">built</span><span class="o">=</span><span class="n">built</span><span class="p">)</span>
@@ -1270,7 +1374,6 @@
         <span class="n">run_build_markdown</span><span class="p">(</span>
             <span class="n">project_dir</span><span class="o">=</span><span class="n">project_dir</span><span class="p">,</span>
             <span class="n">pipeline_theme</span><span class="o">=</span><span class="n">pipeline_theme</span><span class="p">,</span>
-            <span class="n">publish_dir</span><span class="o">=</span><span class="n">publish_dir</span><span class="p">,</span>
             <span class="n">_docs_dir</span><span class="o">=</span><span class="n">pages_dir</span><span class="p">,</span>
             <span class="n">docs_src_dir</span><span class="o">=</span><span class="n">temp_docs_src_dir</span><span class="p">,</span>
             <span class="n">size_threshold</span><span class="o">=</span><span class="n">size_threshold</span><span class="p">,</span>
@@ -1305,7 +1408,7 @@
                 <span class="k">pass</span>
         <span class="n">_warn_about_sphinx_syntax_in_site_pages</span><span class="p">(</span><span class="n">built</span><span class="p">,</span> <span class="n">pages_dir</span><span class="p">)</span>
         <span class="k">try</span><span class="p">:</span>
-            <span class="n">site_config</span> <span class="o">=</span> <span class="n">validate_conf_py_values</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">pipeline_theme</span><span class="p">)</span>
+            <span class="n">site_config</span> <span class="o">=</span> <span class="n">validate_conf_py_values</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">pipeline_theme</span><span class="p">,</span> <span class="s2">"mkdocs"</span><span class="p">)</span>
         <span class="k">except</span> <span class="n">ValidationError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
             <span class="n">handle_validation_error</span><span class="p">(</span><span class="n">e</span><span class="p">,</span> <span class="n">config_path</span><span class="o">=</span><span class="n">_manifest_file</span><span class="p">(</span><span class="n">project_dir</span><span class="p">))</span>
         <span class="n">writer</span> <span class="o">=</span> <span class="n">mkdocs_writer</span><span class="o">.</span><span class="n">MkDocsWriter</span><span class="p">(</span><span class="n">built</span><span class="p">,</span> <span class="n">theme</span><span class="o">=</span><span class="n">pipeline_theme</span><span class="p">,</span> <span class="n">docs_src_dir</span><span class="o">=</span><span class="n">temp_docs_src_dir</span><span class="p">)</span>
@@ -1329,7 +1432,7 @@
         <span class="n">run_mkdocs_build</span><span class="p">(</span><span class="n">_docs_dir</span><span class="p">)</span>
         <span class="n">_add_versions</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">built</span><span class="p">,</span> <span class="n">_docs_dir</span> <span class="o">/</span> <span class="s2">"_build"</span> <span class="o">/</span> <span class="s2">"html"</span><span class="p">,</span> <span class="n">rendered</span><span class="p">)</span>
 
-        <span class="n">_install_site</span><span class="p">(</span><span class="n">_docs_dir</span> <span class="o">/</span> <span class="s2">"_build"</span> <span class="o">/</span> <span class="s2">"html"</span><span class="p">,</span> <span class="n">output_dir</span><span class="p">,</span> <span class="n">should_remove_existing</span><span class="p">)</span>
+        <span class="n">_install_site</span><span class="p">(</span><span class="n">_docs_dir</span> <span class="o">/</span> <span class="s2">"_build"</span> <span class="o">/</span> <span class="s2">"html"</span><span class="p">,</span> <span class="n">output_dir</span><span class="p">,</span> <span class="n">should_remove_existing</span><span class="p">,</span> <span class="n">project_dir</span><span class="p">)</span>
         <span class="n">_write_index</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">_docs_dir</span><span class="p">,</span> <span class="n">output_dir</span><span class="p">,</span> <span class="n">skip_pipelines</span><span class="p">,</span> <span class="n">built</span><span class="o">=</span><span class="n">built</span><span class="p">,</span> <span class="n">cache</span><span class="o">=</span><span class="n">cache</span><span class="p">)</span>
     <span class="k">finally</span><span class="p">:</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">keep_build_dirs</span><span class="p">:</span>
@@ -1371,9 +1474,7 @@
 <span class="sd">    directory by copying what differs and removing what is gone. A tree of</span>
 <span class="sd">    another ChartBook, or of another site tool, is emptied first.</span>
 <span class="sd">    """</span>
-    <span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
 
-    <span class="kn">import</span><span class="w"> </span><span class="nn">click</span>
 
     <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">incremental</span> <span class="k">as</span> <span class="n">kept_tree</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.incremental</span><span class="w"> </span><span class="kn">import</span> <span class="n">KEPT_IN_A_TREE</span><span class="p">,</span> <span class="n">mark_own</span><span class="p">,</span> <span class="n">remove_own</span>
@@ -1381,18 +1482,19 @@
     <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.writers</span><span class="w"> </span><span class="kn">import</span> <span class="n">react</span>
 
     <span class="k">if</span> <span class="ow">not</span> <span class="n">react</span><span class="o">.</span><span class="n">is_installed</span><span class="p">():</span>
-        <span class="n">click</span><span class="o">.</span><span class="n">echo</span><span class="p">(</span><span class="n">click</span><span class="o">.</span><span class="n">style</span><span class="p">(</span><span class="s2">"Error: "</span><span class="p">,</span> <span class="n">fg</span><span class="o">=</span><span class="s2">"red"</span><span class="p">,</span> <span class="n">bold</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="o">+</span> <span class="n">react</span><span class="o">.</span><span class="n">NOT_INSTALLED</span><span class="p">,</span> <span class="n">err</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="n">_say</span><span class="o">.</span><span class="n">error</span><span class="p">(</span><span class="n">react</span><span class="o">.</span><span class="n">NOT_INSTALLED</span><span class="p">)</span>
         <span class="k">raise</span> <span class="ne">SystemExit</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
     <span class="n">pipeline_theme</span> <span class="o">=</span> <span class="n">manifest</span><span class="p">[</span><span class="s2">"project"</span><span class="p">][</span><span class="s2">"type"</span><span class="p">]</span>
     <span class="n">html_dir</span> <span class="o">=</span> <span class="n">_docs_dir</span> <span class="o">/</span> <span class="s2">"_build"</span> <span class="o">/</span> <span class="s2">"html"</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.reviews</span><span class="w"> </span><span class="kn">import</span> <span class="n">shown_on_sites</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.versions</span><span class="w"> </span><span class="kn">import</span> <span class="n">fingerprint</span>
 
-    <span class="n">built_by</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"writer"</span><span class="p">:</span> <span class="s2">"react"</span><span class="p">,</span> <span class="s2">"chartbook"</span><span class="p">:</span> <span class="n">fingerprint</span><span class="p">(),</span> <span class="s2">"theme"</span><span class="p">:</span> <span class="n">pipeline_theme</span><span class="p">,</span> <span class="s2">"look"</span><span class="p">:</span> <span class="n">site_look_of</span><span class="p">(</span><span class="n">manifest</span><span class="p">),</span> <span class="s2">"shell"</span><span class="p">:</span> <span class="n">_shell_mark</span><span class="p">(</span><span class="n">react</span><span class="o">.</span><span class="n">shell_path</span><span class="p">())}</span>
+    <span class="n">built_by</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"writer"</span><span class="p">:</span> <span class="s2">"react"</span><span class="p">,</span> <span class="s2">"chartbook"</span><span class="p">:</span> <span class="n">fingerprint</span><span class="p">(),</span> <span class="s2">"theme"</span><span class="p">:</span> <span class="n">pipeline_theme</span><span class="p">,</span> <span class="s2">"look"</span><span class="p">:</span> <span class="n">site_look_of</span><span class="p">(</span><span class="n">manifest</span><span class="p">),</span> <span class="s2">"reviews"</span><span class="p">:</span> <span class="n">shown_on_sites</span><span class="p">(</span><span class="n">manifest</span><span class="p">),</span> <span class="s2">"shell"</span><span class="p">:</span> <span class="n">_shell_mark</span><span class="p">(</span><span class="n">react</span><span class="o">.</span><span class="n">shell_path</span><span class="p">())}</span>
     <span class="n">fresh</span> <span class="o">=</span> <span class="kc">True</span>
     <span class="k">if</span> <span class="n">incremental</span><span class="p">:</span>
         <span class="n">kept_tree</span><span class="o">.</span><span class="n">check_build_tree</span><span class="p">(</span><span class="n">_docs_dir</span><span class="p">)</span>
         <span class="k">try</span><span class="p">:</span>
-            <span class="n">before</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">((</span><span class="n">_docs_dir</span> <span class="o">/</span> <span class="n">REACT_STATE_FILE</span><span class="p">)</span><span class="o">.</span><span class="n">read_text</span><span class="p">(</span><span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">))</span>
+            <span class="n">before</span> <span class="o">=</span> <span class="n">jsonfile</span><span class="o">.</span><span class="n">loads</span><span class="p">((</span><span class="n">_docs_dir</span> <span class="o">/</span> <span class="n">REACT_STATE_FILE</span><span class="p">)</span><span class="o">.</span><span class="n">read_text</span><span class="p">(</span><span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">))</span>
         <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">):</span>
             <span class="n">before</span> <span class="o">=</span> <span class="kc">None</span>
         <span class="n">fresh</span> <span class="o">=</span> <span class="n">before</span> <span class="o">!=</span> <span class="n">built_by</span>
@@ -1405,11 +1507,11 @@
             <span class="n">shutil</span><span class="o">.</span><span class="n">rmtree</span><span class="p">(</span><span class="n">html_dir</span><span class="p">,</span> <span class="n">ignore_errors</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
         <span class="n">html_dir</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
         <span class="n">cache</span> <span class="o">=</span> <span class="n">hashing</span><span class="o">.</span><span class="n">HashCache</span><span class="p">(</span><span class="n">_docs_dir</span> <span class="o">/</span> <span class="n">hashing</span><span class="o">.</span><span class="n">CACHE_FILE</span><span class="p">)</span>
-        <span class="n">built</span> <span class="o">=</span> <span class="n">index</span><span class="o">.</span><span class="n">build_index</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">cache</span><span class="o">=</span><span class="n">cache</span><span class="p">,</span> <span class="n">skip_pipelines</span><span class="o">=</span><span class="n">skip_pipelines</span><span class="p">,</span> <span class="n">size_threshold</span><span class="o">=</span><span class="n">size_threshold</span><span class="p">)</span>
+        <span class="n">built</span> <span class="o">=</span> <span class="n">index</span><span class="o">.</span><span class="n">build_site_index</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">cache</span><span class="o">=</span><span class="n">cache</span><span class="p">,</span> <span class="n">skip_pipelines</span><span class="o">=</span><span class="n">skip_pipelines</span><span class="p">,</span> <span class="n">size_threshold</span><span class="o">=</span><span class="n">size_threshold</span><span class="p">)</span>
         <span class="n">_refuse_unreadable</span><span class="p">(</span><span class="n">built</span><span class="p">)</span>
         <span class="n">generate_metadata_diagnostics</span><span class="p">(</span><span class="n">manifest</span><span class="o">=</span><span class="n">manifest</span><span class="p">,</span> <span class="n">docs_build_dir</span><span class="o">=</span><span class="n">_docs_dir</span><span class="p">,</span> <span class="n">skip_pipelines</span><span class="o">=</span><span class="n">skip_pipelines</span><span class="p">,</span> <span class="n">built</span><span class="o">=</span><span class="n">built</span><span class="p">)</span>
         <span class="k">try</span><span class="p">:</span>
-            <span class="n">validate_conf_py_values</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">pipeline_theme</span><span class="p">)</span>
+            <span class="n">validate_conf_py_values</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">pipeline_theme</span><span class="p">,</span> <span class="s2">"react"</span><span class="p">)</span>
         <span class="k">except</span> <span class="n">ValidationError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
             <span class="n">handle_validation_error</span><span class="p">(</span><span class="n">e</span><span class="p">,</span> <span class="n">config_path</span><span class="o">=</span><span class="n">_manifest_file</span><span class="p">(</span><span class="n">project_dir</span><span class="p">))</span>
         <span class="n">rendered</span> <span class="o">=</span> <span class="n">_render_versions</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">built</span><span class="p">,</span> <span class="p">(</span><span class="n">html_dir</span><span class="p">,</span> <span class="n">output_dir</span><span class="p">))</span>
@@ -1426,13 +1528,15 @@
         <span class="n">writer</span><span class="o">.</span><span class="n">manifest</span> <span class="o">=</span> <span class="n">manifest</span>  <span class="c1"># its [project] sets the logo, favicon and accent colour</span>
         <span class="k">if</span> <span class="n">pipeline_theme</span> <span class="o">==</span> <span class="s2">"catalog"</span><span class="p">:</span>
             <span class="n">writer</span><span class="o">.</span><span class="n">recent</span> <span class="o">=</span> <span class="n">_recent_work</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">built</span><span class="p">)</span>
+        <span class="c1"># A build that finds nothing new leaves the site's files as they are, `docs/` in a repository among them</span>
+        <span class="n">writer</span><span class="o">.</span><span class="n">before</span> <span class="o">=</span> <span class="n">output_dir</span> <span class="k">if</span> <span class="n">index</span><span class="o">.</span><span class="n">is_published</span><span class="p">(</span><span class="n">built</span><span class="p">,</span> <span class="n">output_dir</span> <span class="o">/</span> <span class="n">index</span><span class="o">.</span><span class="n">INDEX_FILE</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
         <span class="n">writer</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="n">html_dir</span><span class="p">,</span> <span class="n">site_name</span><span class="o">=</span><span class="n">manifest</span><span class="p">[</span><span class="s2">"project"</span><span class="p">]</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"name"</span><span class="p">,</span> <span class="s2">""</span><span class="p">))</span>
         <span class="k">if</span> <span class="n">incremental</span><span class="p">:</span>
             <span class="n">_sweep</span><span class="p">(</span><span class="n">html_dir</span><span class="p">,</span> <span class="n">writer</span><span class="o">.</span><span class="n">produced</span><span class="p">)</span>
-            <span class="p">(</span><span class="n">_docs_dir</span> <span class="o">/</span> <span class="n">REACT_STATE_FILE</span><span class="p">)</span><span class="o">.</span><span class="n">write_text</span><span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">built_by</span><span class="p">),</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">newline</span><span class="o">=</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
-            <span class="n">_sync_site</span><span class="p">(</span><span class="n">html_dir</span><span class="p">,</span> <span class="n">output_dir</span><span class="p">,</span> <span class="n">by_content</span><span class="o">=</span><span class="n">fresh</span><span class="p">)</span>
+            <span class="p">(</span><span class="n">_docs_dir</span> <span class="o">/</span> <span class="n">REACT_STATE_FILE</span><span class="p">)</span><span class="o">.</span><span class="n">write_text</span><span class="p">(</span><span class="n">jsonfile</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">built_by</span><span class="p">),</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">newline</span><span class="o">=</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
+            <span class="n">_sync_site</span><span class="p">(</span><span class="n">html_dir</span><span class="p">,</span> <span class="n">output_dir</span><span class="p">,</span> <span class="n">project_dir</span><span class="p">,</span> <span class="n">by_content</span><span class="o">=</span><span class="n">fresh</span><span class="p">)</span>
         <span class="k">else</span><span class="p">:</span>
-            <span class="n">_install_site</span><span class="p">(</span><span class="n">html_dir</span><span class="p">,</span> <span class="n">output_dir</span><span class="p">,</span> <span class="n">should_remove_existing</span><span class="p">)</span>
+            <span class="n">_install_site</span><span class="p">(</span><span class="n">html_dir</span><span class="p">,</span> <span class="n">output_dir</span><span class="p">,</span> <span class="n">should_remove_existing</span><span class="p">,</span> <span class="n">project_dir</span><span class="p">)</span>
         <span class="n">_write_index</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">_docs_dir</span><span class="p">,</span> <span class="n">output_dir</span><span class="p">,</span> <span class="n">skip_pipelines</span><span class="p">,</span> <span class="n">built</span><span class="o">=</span><span class="n">built</span><span class="p">,</span> <span class="n">cache</span><span class="o">=</span><span class="n">cache</span><span class="p">)</span>
     <span class="k">finally</span><span class="p">:</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">keep_build_dirs</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">incremental</span><span class="p">:</span>
@@ -1469,7 +1573,13 @@
             <span class="n">folder</span><span class="o">.</span><span class="n">rmdir</span><span class="p">()</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_sync_site</span><span class="p">(</span><span class="n">html_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">output_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">by_content</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_no_jekyll</span><span class="p">(</span><span class="n">output_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The file that has GitHub Pages serve ``_static``: written once, so a build that changes nothing leaves its time as it was."""</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="n">output_dir</span> <span class="o">/</span> <span class="s2">".nojekyll"</span><span class="p">)</span><span class="o">.</span><span class="n">exists</span><span class="p">():</span>
+        <span class="p">(</span><span class="n">output_dir</span> <span class="o">/</span> <span class="s2">".nojekyll"</span><span class="p">)</span><span class="o">.</span><span class="n">touch</span><span class="p">()</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_sync_site</span><span class="p">(</span><span class="n">html_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">output_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">project_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">by_content</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Bring a site to the output directory by copying what differs and removing what is gone, and say how much.</span>
 
 <span class="sd">    A file is compared by its size and time, as Sphinx's incremental build</span>
@@ -1483,27 +1593,24 @@
 
     <span class="c1"># Marked before it is filled: a build stopped half-way leaves a folder the next one still knows as its own</span>
     <span class="n">incremental</span><span class="o">.</span><span class="n">mark_own</span><span class="p">(</span><span class="n">output_dir</span><span class="p">)</span>
-    <span class="n">result</span> <span class="o">=</span> <span class="n">incremental</span><span class="o">.</span><span class="n">sync_tree</span><span class="p">(</span>
+    <span class="n">result</span> <span class="o">=</span> <span class="n">_write_over</span><span class="p">(</span><span class="n">html_dir</span><span class="p">,</span> <span class="n">output_dir</span><span class="p">,</span> <span class="n">project_dir</span><span class="p">,</span> <span class="k">lambda</span> <span class="n">theirs</span><span class="p">:</span> <span class="n">incremental</span><span class="o">.</span><span class="n">sync_tree</span><span class="p">(</span>
         <span class="n">html_dir</span><span class="p">,</span>
         <span class="n">output_dir</span><span class="p">,</span>
-        <span class="c1"># The build's own beside the pages, and what a person keeps at the top of a site (.git, CNAME, ...)</span>
+        <span class="c1"># The build's own beside the pages, and what a person keeps in a site (.git, CNAME, files of their own)</span>
         <span class="n">preserve</span><span class="o">=</span><span class="p">[</span>
-            <span class="n">Path</span><span class="p">(</span><span class="s2">".nojekyll"</span><span class="p">),</span> <span class="n">Path</span><span class="p">(</span><span class="n">incremental</span><span class="o">.</span><span class="n">OWN_FILE</span><span class="p">),</span> <span class="n">Path</span><span class="p">(</span><span class="n">index</span><span class="o">.</span><span class="n">INDEX_FILE</span><span class="p">),</span> <span class="n">Path</span><span class="p">(</span><span class="n">ASSISTANT_FILE</span><span class="p">),</span>
-            <span class="o">*</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">name</span><span class="p">)</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">incremental</span><span class="o">.</span><span class="n">KEPT_IN_A_SITE</span><span class="p">),</span>
+            <span class="n">Path</span><span class="p">(</span><span class="s2">".nojekyll"</span><span class="p">),</span> <span class="n">Path</span><span class="p">(</span><span class="n">incremental</span><span class="o">.</span><span class="n">OWN_FILE</span><span class="p">),</span> <span class="n">Path</span><span class="p">(</span><span class="n">incremental</span><span class="o">.</span><span class="n">SITE_LIST</span><span class="p">),</span> <span class="n">Path</span><span class="p">(</span><span class="n">index</span><span class="o">.</span><span class="n">INDEX_FILE</span><span class="p">),</span> <span class="n">Path</span><span class="p">(</span><span class="n">ASSISTANT_FILE</span><span class="p">),</span>
+            <span class="o">*</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">name</span><span class="p">)</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">incremental</span><span class="o">.</span><span class="n">KEPT_IN_A_SITE</span><span class="p">),</span> <span class="o">*</span><span class="n">theirs</span><span class="p">,</span>
         <span class="p">],</span>
         <span class="n">same</span><span class="o">=</span><span class="n">incremental</span><span class="o">.</span><span class="n">same_bytes</span> <span class="k">if</span> <span class="n">by_content</span> <span class="k">else</span> <span class="n">incremental</span><span class="o">.</span><span class="n">same_as_copied</span><span class="p">,</span>
         <span class="n">keep_time</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-    <span class="p">)</span>
-    <span class="p">(</span><span class="n">output_dir</span> <span class="o">/</span> <span class="s2">".nojekyll"</span><span class="p">)</span><span class="o">.</span><span class="n">touch</span><span class="p">()</span>
-    <span class="n">click</span><span class="o">.</span><span class="n">echo</span><span class="p">(</span>
-        <span class="sa">f</span><span class="s2">"Site: </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">written</span><span class="p">)</span><span class="si">}</span><span class="s2"> file(s) written, </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">deleted</span><span class="p">)</span><span class="si">}</span><span class="s2"> removed, </span><span class="si">{</span><span class="n">result</span><span class="o">.</span><span class="n">unchanged</span><span class="si">}</span><span class="s2"> unchanged."</span><span class="p">,</span>
-        <span class="n">err</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-    <span class="p">)</span>
+    <span class="p">),</span> <span class="n">mirrors</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">_no_jekyll</span><span class="p">(</span><span class="n">output_dir</span><span class="p">)</span>
+    <span class="n">done</span> <span class="o">=</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">_say</span><span class="o">.</span><span class="n">count</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">files</span><span class="p">),</span><span class="w"> </span><span class="s1">'file'</span><span class="p">)</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">what</span><span class="si">}</span><span class="s2">"</span> <span class="k">for</span> <span class="n">files</span><span class="p">,</span> <span class="n">what</span> <span class="ow">in</span> <span class="p">((</span><span class="n">result</span><span class="o">.</span><span class="n">written</span><span class="p">,</span> <span class="s2">"written"</span><span class="p">),</span> <span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">deleted</span><span class="p">,</span> <span class="s2">"removed"</span><span class="p">))</span> <span class="k">if</span> <span class="n">files</span><span class="p">]</span>
+    <span class="n">click</span><span class="o">.</span><span class="n">echo</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Site: </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">done</span><span class="p">)</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="s1">'nothing changed'</span><span class="si">}</span><span class="s2">."</span><span class="p">,</span> <span class="n">err</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_recent_work</span><span class="p">(</span><span class="n">manifest</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">built</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""What a catalog's front page says was worked on lately (:mod:`chartbook.recent`), as this machine's settings ask."""</span>
-    <span class="kn">import</span><span class="w"> </span><span class="nn">click</span>
 
     <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">recent</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">default_store</span>
@@ -1511,7 +1618,7 @@
     <span class="k">try</span><span class="p">:</span>
         <span class="n">chosen</span> <span class="o">=</span> <span class="n">recent</span><span class="o">.</span><span class="n">settings</span><span class="p">()</span>
     <span class="k">except</span> <span class="ne">ValueError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
-        <span class="n">click</span><span class="o">.</span><span class="n">echo</span><span class="p">(</span><span class="n">click</span><span class="o">.</span><span class="n">style</span><span class="p">(</span><span class="s2">"Error: "</span><span class="p">,</span> <span class="n">fg</span><span class="o">=</span><span class="s2">"red"</span><span class="p">,</span> <span class="n">bold</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="o">+</span> <span class="nb">str</span><span class="p">(</span><span class="n">error</span><span class="p">),</span> <span class="n">err</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="n">_say</span><span class="o">.</span><span class="n">error</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">error</span><span class="p">))</span>
         <span class="k">raise</span> <span class="ne">SystemExit</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
     <span class="n">store</span> <span class="o">=</span> <span class="n">manifest</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"stores"</span><span class="p">)</span>
     <span class="n">store</span> <span class="o">=</span> <span class="n">store</span> <span class="k">if</span> <span class="n">store</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">default_store</span><span class="p">()</span>
@@ -1525,7 +1632,6 @@
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_warn_about_sphinx_syntax_in_site_pages</span><span class="p">(</span><span class="n">built</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">pages_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Say which of a pipeline's own site pages carry a MyST fence, which MkDocs shows as code."""</span>
-    <span class="kn">import</span><span class="w"> </span><span class="nn">click</span>
 
     <span class="k">for</span> <span class="n">record</span> <span class="ow">in</span> <span class="n">built</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"records"</span><span class="p">,</span> <span class="p">[]):</span>
         <span class="k">if</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"kind"</span><span class="p">)</span> <span class="o">!=</span> <span class="s2">"Pipeline"</span><span class="p">:</span>
@@ -1533,11 +1639,9 @@
         <span class="k">for</span> <span class="n">page</span> <span class="ow">in</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"site_pages"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">[]:</span>
             <span class="n">path</span> <span class="o">=</span> <span class="n">pages_dir</span> <span class="o">/</span> <span class="n">page</span>
             <span class="k">if</span> <span class="n">path</span><span class="o">.</span><span class="n">is_file</span><span class="p">()</span> <span class="ow">and</span> <span class="s2">"```{"</span> <span class="ow">in</span> <span class="n">path</span><span class="o">.</span><span class="n">read_text</span><span class="p">(</span><span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">errors</span><span class="o">=</span><span class="s2">"replace"</span><span class="p">):</span>
-                <span class="n">click</span><span class="o">.</span><span class="n">echo</span><span class="p">(</span>
-                    <span class="n">click</span><span class="o">.</span><span class="n">style</span><span class="p">(</span><span class="s2">"warning: "</span><span class="p">,</span> <span class="n">fg</span><span class="o">=</span><span class="s2">"yellow"</span><span class="p">)</span>
-                    <span class="o">+</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">page</span><span class="si">}</span><span class="s2"> uses Sphinx syntax (a ```</span><span class="se">{{</span><span class="s2">...</span><span class="se">}}</span><span class="s2"> block), which MkDocs shows as code; "</span>
-                    <span class="sa">f</span><span class="s2">"this site is built with MkDocs ([site] writer = </span><span class="se">\"</span><span class="s2">mkdocs</span><span class="se">\"</span><span class="s2">)."</span><span class="p">,</span>
-                    <span class="n">err</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+                <span class="n">_say</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span>
+                    <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">page</span><span class="si">}</span><span class="s2"> uses Sphinx syntax (a ```</span><span class="se">{{</span><span class="s2">...</span><span class="se">}}</span><span class="s2"> block), which MkDocs shows as code; "</span>
+                    <span class="sa">f</span><span class="s2">"this site is built with MkDocs ([site] writer = </span><span class="se">\"</span><span class="s2">mkdocs</span><span class="se">\"</span><span class="s2">)."</span>
                 <span class="p">)</span>
 
 
@@ -1549,7 +1653,6 @@
 <span class="sd">    :raises RuntimeError: If MkDocs fails; its output is in the message.</span>
 <span class="sd">    """</span>
     <span class="kn">import</span><span class="w"> </span><span class="nn">subprocess</span>
-    <span class="kn">import</span><span class="w"> </span><span class="nn">sys</span>
 
     <span class="n">result</span> <span class="o">=</span> <span class="n">subprocess</span><span class="o">.</span><span class="n">run</span><span class="p">(</span>
         <span class="p">[</span><span class="o">*</span><span class="n">python_module</span><span class="p">(</span><span class="s2">"mkdocs"</span><span class="p">),</span> <span class="s2">"build"</span><span class="p">,</span> <span class="s2">"-f"</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">_docs_dir</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span> <span class="o">/</span> <span class="s2">"mkdocs.yml"</span><span class="p">)],</span>
@@ -1572,11 +1675,10 @@
 <span class="sd">    Both tools say when a link on a page goes nowhere, and a build that</span>
 <span class="sd">    swallowed that would hide a broken link scheme.</span>
 <span class="sd">    """</span>
-    <span class="kn">import</span><span class="w"> </span><span class="nn">click</span>
 
     <span class="k">for</span> <span class="n">line</span> <span class="ow">in</span> <span class="n">output</span><span class="o">.</span><span class="n">splitlines</span><span class="p">():</span>
         <span class="k">if</span> <span class="n">line</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">prefix</span><span class="p">):</span>
-            <span class="n">click</span><span class="o">.</span><span class="n">echo</span><span class="p">(</span><span class="n">click</span><span class="o">.</span><span class="n">style</span><span class="p">(</span><span class="s2">"warning: "</span><span class="p">,</span> <span class="n">fg</span><span class="o">=</span><span class="s2">"yellow"</span><span class="p">)</span> <span class="o">+</span> <span class="n">line</span><span class="o">.</span><span class="n">removeprefix</span><span class="p">(</span><span class="n">prefix</span><span class="p">)</span><span class="o">.</span><span class="n">lstrip</span><span class="p">(</span><span class="s2">" -"</span><span class="p">),</span> <span class="n">err</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+            <span class="n">_say</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="n">line</span><span class="o">.</span><span class="n">removeprefix</span><span class="p">(</span><span class="n">prefix</span><span class="p">)</span><span class="o">.</span><span class="n">lstrip</span><span class="p">(</span><span class="s2">" -"</span><span class="p">))</span>
 
 
 <span class="c1">#: What myst-nb says of every Plotly figure in a notebook, beside the HTML form it draws instead</span>
@@ -1624,13 +1726,12 @@
 <span class="sd">    """</span>
     <span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
 
-    <span class="kn">import</span><span class="w"> </span><span class="nn">click</span>
 
     <span class="n">roots</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">({</span><span class="nb">str</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">_docs_dir</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">()),</span> <span class="nb">str</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">_docs_dir</span><span class="p">))},</span> <span class="n">key</span><span class="o">=</span><span class="nb">len</span><span class="p">,</span> <span class="n">reverse</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="c1"># Sphinx colours its lines on Windows (with colorama) even when they are captured</span>
     <span class="n">stderr</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="sa">r</span><span class="s2">"\x1b\[[0-9;]*m"</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="n">stderr</span><span class="p">)</span>
     <span class="k">for</span> <span class="n">line</span> <span class="ow">in</span> <span class="n">stderr</span><span class="o">.</span><span class="n">splitlines</span><span class="p">():</span>
-        <span class="n">match</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="sa">r</span><span class="s2">"^(?:(?P&lt;where&gt;.*?): )?(?:WARNING|ERROR|CRITICAL): (?P&lt;what&gt;.*)$"</span><span class="p">,</span> <span class="n">line</span><span class="p">)</span>
+        <span class="n">match</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="sa">r</span><span class="s2">"^(?:(?P&lt;where&gt;.*?): )?(?:WARNING|ERROR|CRITICAL): (?P&lt;what&gt;.*)\Z"</span><span class="p">,</span> <span class="n">line</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">match</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">match</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="s2">"what"</span><span class="p">)</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">_PLOTLY_FIGURE_SKIPPED</span><span class="p">):</span>
             <span class="k">continue</span>
         <span class="c1"># a site page index_toc.md does not list is built by design; Sphinx before 7.3</span>
@@ -1638,7 +1739,7 @@
         <span class="k">if</span> <span class="n">match</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="s2">"what"</span><span class="p">)</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">_NOT_IN_A_TOCTREE</span><span class="p">):</span>
             <span class="k">continue</span>
         <span class="n">where</span> <span class="o">=</span> <span class="n">_in_site</span><span class="p">(</span><span class="n">match</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="s2">"where"</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">,</span> <span class="n">roots</span><span class="p">)</span>
-        <span class="n">click</span><span class="o">.</span><span class="n">echo</span><span class="p">(</span><span class="n">click</span><span class="o">.</span><span class="n">style</span><span class="p">(</span><span class="s2">"warning: "</span><span class="p">,</span> <span class="n">fg</span><span class="o">=</span><span class="s2">"yellow"</span><span class="p">)</span> <span class="o">+</span> <span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2">: "</span> <span class="k">if</span> <span class="n">where</span> <span class="k">else</span> <span class="s2">""</span><span class="p">)</span> <span class="o">+</span> <span class="n">match</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="s2">"what"</span><span class="p">),</span> <span class="n">err</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="n">_say</span><span class="o">.</span><span class="n">warning</span><span class="p">((</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2">: "</span> <span class="k">if</span> <span class="n">where</span> <span class="k">else</span> <span class="s2">""</span><span class="p">)</span> <span class="o">+</span> <span class="n">match</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="s2">"what"</span><span class="p">))</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_write_index</span><span class="p">(</span>
@@ -1663,12 +1764,17 @@
     <span class="k">if</span> <span class="n">cache</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">cache</span> <span class="o">=</span> <span class="n">hashing</span><span class="o">.</span><span class="n">HashCache</span><span class="p">(</span><span class="n">_docs_dir</span> <span class="o">/</span> <span class="n">hashing</span><span class="o">.</span><span class="n">CACHE_FILE</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">built</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="n">built</span> <span class="o">=</span> <span class="n">index</span><span class="o">.</span><span class="n">build_index</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">cache</span><span class="o">=</span><span class="n">cache</span><span class="p">,</span> <span class="n">skip_pipelines</span><span class="o">=</span><span class="n">skip_pipelines</span><span class="p">)</span>
+        <span class="n">built</span> <span class="o">=</span> <span class="n">index</span><span class="o">.</span><span class="n">build_site_index</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">cache</span><span class="o">=</span><span class="n">cache</span><span class="p">,</span> <span class="n">skip_pipelines</span><span class="o">=</span><span class="n">skip_pipelines</span><span class="p">)</span>
     <span class="c1"># An index that differs only in when it was generated is left alone, so</span>
     <span class="c1"># a build that changes nothing writes nothing.</span>
     <span class="k">if</span> <span class="n">_docs_dir</span><span class="o">.</span><span class="n">is_dir</span><span class="p">():</span>
         <span class="n">cache</span><span class="o">.</span><span class="n">save</span><span class="p">()</span>
-        <span class="n">index</span><span class="o">.</span><span class="n">write_index</span><span class="p">(</span><span class="n">built</span><span class="p">,</span> <span class="n">_docs_dir</span> <span class="o">/</span> <span class="n">index</span><span class="o">.</span><span class="n">INDEX_FILE</span><span class="p">,</span> <span class="n">only_if_changed</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="c1"># Without the notebooks' text, which nothing reads from here: with ten of 30 MB, the comparison took 4.7 GB</span>
+        <span class="n">bare</span> <span class="o">=</span> <span class="p">{</span><span class="o">**</span><span class="n">built</span><span class="p">,</span> <span class="s2">"records"</span><span class="p">:</span> <span class="p">[</span>
+            <span class="p">{</span><span class="n">key</span><span class="p">:</span> <span class="n">value</span> <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">record</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">key</span> <span class="o">!=</span> <span class="s2">"_notebook_text"</span><span class="p">}</span> <span class="k">if</span> <span class="s2">"_notebook_text"</span> <span class="ow">in</span> <span class="n">record</span> <span class="k">else</span> <span class="n">record</span>
+            <span class="k">for</span> <span class="n">record</span> <span class="ow">in</span> <span class="n">built</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"records"</span><span class="p">,</span> <span class="p">[])</span>
+        <span class="p">]}</span>
+        <span class="n">index</span><span class="o">.</span><span class="n">write_index</span><span class="p">(</span><span class="n">bare</span><span class="p">,</span> <span class="n">_docs_dir</span> <span class="o">/</span> <span class="n">index</span><span class="o">.</span><span class="n">INDEX_FILE</span><span class="p">,</span> <span class="n">only_if_changed</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">index</span><span class="o">.</span><span class="n">write_index</span><span class="p">(</span>
         <span class="n">index</span><span class="o">.</span><span class="n">published</span><span class="p">(</span><span class="n">built</span><span class="p">),</span> <span class="n">output_dir</span> <span class="o">/</span> <span class="n">index</span><span class="o">.</span><span class="n">INDEX_FILE</span><span class="p">,</span> <span class="n">only_if_changed</span><span class="o">=</span><span class="kc">True</span>
     <span class="p">)</span>
@@ -1741,13 +1847,13 @@
         <span class="k">elif</span> <span class="bp">self</span><span class="o">.</span><span class="n">pages_read</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="n">sphinx</span> <span class="o">=</span> <span class="s2">"Sphinx ran"</span>
         <span class="k">else</span><span class="p">:</span>
-            <span class="n">sphinx</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"Sphinx re-read </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">pages_read</span><span class="si">}</span><span class="s2"> page(s)"</span>
+            <span class="n">sphinx</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"Sphinx re-read </span><span class="si">{</span><span class="n">_say</span><span class="o">.</span><span class="n">count</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">pages_read</span><span class="p">,</span><span class="w"> </span><span class="s1">'page'</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
         <span class="c1"># A catalog's pipelines are its stores' snapshots, whose pages are written again on every</span>
         <span class="c1"># build and kept only where they differ: there is no working pipeline to count</span>
-        <span class="n">pipelines</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"regenerated </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">regenerated</span><span class="p">)</span><span class="si">}</span><span class="s2"> of </span><span class="si">{</span><span class="n">total</span><span class="si">}</span><span class="s2"> pipeline(s); "</span> <span class="k">if</span> <span class="n">total</span> <span class="k">else</span> <span class="s2">""</span>
+        <span class="n">pipelines</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"regenerated </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">regenerated</span><span class="p">)</span><span class="si">}</span><span class="s2"> of </span><span class="si">{</span><span class="n">_say</span><span class="o">.</span><span class="n">count</span><span class="p">(</span><span class="n">total</span><span class="p">,</span><span class="w"> </span><span class="s1">'pipeline'</span><span class="p">)</span><span class="si">}</span><span class="s2">; "</span> <span class="k">if</span> <span class="n">total</span> <span class="k">else</span> <span class="s2">""</span>
         <span class="k">return</span> <span class="p">(</span>
             <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">lead</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">pipelines</span><span class="si">}</span><span class="s2">"</span>
-            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">sources_written</span><span class="si">}</span><span class="s2"> source file(s) changed, "</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">_say</span><span class="o">.</span><span class="n">count</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">sources_written</span><span class="p">,</span><span class="w"> </span><span class="s1">'source file'</span><span class="p">)</span><span class="si">}</span><span class="s2"> changed, "</span>
             <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">sources_deleted</span><span class="si">}</span><span class="s2"> removed; </span><span class="si">{</span><span class="n">sphinx</span><span class="si">}</span><span class="s2">."</span>
         <span class="p">)</span></div>
 </div>
@@ -1762,11 +1868,23 @@
     <span class="k">return</span> <span class="nb">int</span><span class="p">(</span><span class="n">match</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">1</span><span class="p">))</span> <span class="o">+</span> <span class="nb">int</span><span class="p">(</span><span class="n">match</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">2</span><span class="p">))</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_said_on_other_pages</span><span class="p">(</span><span class="n">source</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""What the other pages of a Sphinx site say of a page, from its source: its title, its tags, and the names its toctrees give (its date is on pages that ABlog writes each time)."""</span>
+    <span class="k">if</span> <span class="n">source</span><span class="o">.</span><span class="n">suffix</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">".md"</span><span class="p">,</span> <span class="s2">".ipynb"</span><span class="p">):</span>
+        <span class="k">return</span> <span class="p">[]</span>
+    <span class="n">text</span> <span class="o">=</span> <span class="n">source</span><span class="o">.</span><span class="n">read_text</span><span class="p">(</span><span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">errors</span><span class="o">=</span><span class="s2">"replace"</span><span class="p">)</span>
+    <span class="n">title</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="sa">r</span><span class="s1">'^#+ .*|^\S.*\n(?:=+|-+)[ \t]*$|"\s*#+ [^"]*"'</span><span class="p">,</span> <span class="n">text</span><span class="p">,</span> <span class="n">re</span><span class="o">.</span><span class="n">MULTILINE</span><span class="p">)</span>
+    <span class="n">front_matter</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="sa">r</span><span class="s2">"---\n.*?\n---\n"</span><span class="p">,</span> <span class="n">text</span><span class="p">,</span> <span class="n">re</span><span class="o">.</span><span class="n">DOTALL</span><span class="p">)</span>
+    <span class="c1"># Past the front matter, whose last line would make a title of the one before it</span>
+    <span class="k">if</span> <span class="n">front_matter</span> <span class="ow">and</span> <span class="n">title</span> <span class="ow">and</span> <span class="n">title</span><span class="o">.</span><span class="n">start</span><span class="p">()</span> <span class="o">&lt;</span> <span class="n">front_matter</span><span class="o">.</span><span class="n">end</span><span class="p">():</span>
+        <span class="n">title</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"^#+ .*|^\S.*\n(?:=+|-+)[ \t]*$"</span><span class="p">,</span> <span class="n">re</span><span class="o">.</span><span class="n">MULTILINE</span><span class="p">)</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">front_matter</span><span class="o">.</span><span class="n">end</span><span class="p">())</span>
+    <span class="k">return</span> <span class="p">[</span><span class="n">title</span> <span class="ow">and</span> <span class="n">title</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">front_matter</span> <span class="ow">and</span> <span class="n">re</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="sa">r</span><span class="s2">"^date:.*"</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="n">front_matter</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">flags</span><span class="o">=</span><span class="n">re</span><span class="o">.</span><span class="n">MULTILINE</span><span class="p">),</span> <span class="o">*</span><span class="n">re</span><span class="o">.</span><span class="n">findall</span><span class="p">(</span><span class="sa">r</span><span class="s2">"^```+\{toctree\}.*?^```+"</span><span class="p">,</span> <span class="n">text</span><span class="p">,</span> <span class="n">re</span><span class="o">.</span><span class="n">DOTALL</span> <span class="o">|</span> <span class="n">re</span><span class="o">.</span><span class="n">MULTILINE</span><span class="p">)]</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_generate_docs_incremental</span><span class="p">(</span>
     <span class="n">manifest</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span>
     <span class="n">output_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span>
     <span class="n">project_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span>
-    <span class="n">publish_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span>
     <span class="n">_docs_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span>
     <span class="n">keep_build_dirs</span><span class="p">:</span> <span class="nb">bool</span><span class="p">,</span>
     <span class="n">temp_docs_src_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span>
@@ -1800,7 +1918,7 @@
     <span class="c1"># read other pipelines' records, so whether its pages can be reused</span>
     <span class="c1"># depends on what those panels would say as well as on its own files</span>
     <span class="n">cache</span> <span class="o">=</span> <span class="n">hashing</span><span class="o">.</span><span class="n">HashCache</span><span class="p">(</span><span class="n">_docs_dir</span> <span class="o">/</span> <span class="n">hashing</span><span class="o">.</span><span class="n">CACHE_FILE</span><span class="p">)</span>
-    <span class="n">built</span> <span class="o">=</span> <span class="n">index</span><span class="o">.</span><span class="n">build_index</span><span class="p">(</span>
+    <span class="n">built</span> <span class="o">=</span> <span class="n">index</span><span class="o">.</span><span class="n">build_site_index</span><span class="p">(</span>
         <span class="n">manifest</span><span class="p">,</span>
         <span class="n">cache</span><span class="o">=</span><span class="n">cache</span><span class="p">,</span>
         <span class="n">skip_pipelines</span><span class="o">=</span><span class="n">skip_pipelines</span><span class="p">,</span>
@@ -1854,7 +1972,6 @@
                 <span class="n">pipeline_theme</span><span class="o">=</span><span class="n">pipeline_theme</span><span class="p">,</span>
                 <span class="n">sources_dir</span><span class="o">=</span><span class="n">staging_dir</span><span class="p">,</span>
                 <span class="n">temp_docs_src_dir</span><span class="o">=</span><span class="n">temp_docs_src_dir</span><span class="p">,</span>
-                <span class="n">publish_dir</span><span class="o">=</span><span class="n">publish_dir</span><span class="p">,</span>
                 <span class="n">size_threshold</span><span class="o">=</span><span class="n">size_threshold</span><span class="p">,</span>
                 <span class="n">strip_mathjax2</span><span class="o">=</span><span class="n">strip_mathjax2</span><span class="p">,</span>
                 <span class="n">skip_pipelines</span><span class="o">=</span><span class="n">skip_pipelines</span><span class="p">,</span>
@@ -1864,9 +1981,19 @@
                 <span class="n">hash_cache</span><span class="o">=</span><span class="n">cache</span><span class="p">,</span>
                 <span class="n">built_index</span><span class="o">=</span><span class="n">built</span><span class="p">,</span>
             <span class="p">)</span>
+            <span class="n">named_anew</span><span class="p">:</span> <span class="nb">list</span> <span class="o">=</span> <span class="p">[]</span>
+
+            <span class="k">def</span><span class="w"> </span><span class="nf">same_source</span><span class="p">(</span><span class="n">new</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">old</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+                <span class="k">if</span> <span class="n">filecmp</span><span class="o">.</span><span class="n">cmp</span><span class="p">(</span><span class="n">new</span><span class="p">,</span> <span class="n">old</span><span class="p">,</span> <span class="n">shallow</span><span class="o">=</span><span class="kc">False</span><span class="p">):</span>
+                    <span class="k">return</span> <span class="kc">True</span>
+                <span class="k">if</span> <span class="n">_said_on_other_pages</span><span class="p">(</span><span class="n">new</span><span class="p">)</span> <span class="o">!=</span> <span class="n">_said_on_other_pages</span><span class="p">(</span><span class="n">old</span><span class="p">):</span>
+                    <span class="n">named_anew</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">new</span><span class="p">)</span>
+                <span class="k">return</span> <span class="kc">False</span>
+
             <span class="n">sources</span> <span class="o">=</span> <span class="n">incremental</span><span class="o">.</span><span class="n">sync_tree</span><span class="p">(</span>
                 <span class="n">staging_dir</span><span class="p">,</span>
                 <span class="n">_docs_dir</span><span class="p">,</span>
+                <span class="n">same</span><span class="o">=</span><span class="n">same_source</span><span class="p">,</span>
                 <span class="n">preserve</span><span class="o">=</span><span class="p">[</span>
                     <span class="n">Path</span><span class="p">(</span><span class="n">incremental</span><span class="o">.</span><span class="n">SPHINX_BUILD_DIR</span><span class="p">),</span>
                     <span class="n">Path</span><span class="p">(</span><span class="n">incremental</span><span class="o">.</span><span class="n">STATE_FILE</span><span class="p">),</span>
@@ -1890,10 +2017,11 @@
             <span class="c1"># succeeds, so a failed render is retried without regenerating</span>
             <span class="n">incremental</span><span class="o">.</span><span class="n">write_state</span><span class="p">(</span><span class="n">_docs_dir</span><span class="p">,</span> <span class="n">plan</span><span class="p">,</span> <span class="n">rendered</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
 
-            <span class="k">if</span> <span class="n">sources</span><span class="o">.</span><span class="n">pages_added_or_removed</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">plan</span><span class="o">.</span><span class="n">fresh</span><span class="p">:</span>
-                <span class="c1"># Sphinx neither deletes the HTML of a page that is gone nor</span>
-                <span class="c1"># redraws the navigation of pages that did not themselves</span>
-                <span class="c1"># change. Dropping the rendered site makes it write every</span>
+            <span class="k">if</span> <span class="p">(</span><span class="n">sources</span><span class="o">.</span><span class="n">pages_added_or_removed</span> <span class="ow">or</span> <span class="n">named_anew</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">plan</span><span class="o">.</span><span class="n">fresh</span><span class="p">:</span>
+                <span class="c1"># Sphinx neither deletes the HTML of a page that is gone, or of</span>
+                <span class="c1"># a tag that nothing has, nor redraws the navigation of pages</span>
+                <span class="c1"># that did not themselves change: they said the old name of a</span>
+                <span class="c1"># chart that was renamed. Dropping the rendered site makes it write every</span>
                 <span class="c1"># page again from its cache, which stays, so nothing is</span>
                 <span class="c1"># re-read to do it.</span>
                 <span class="n">shutil</span><span class="o">.</span><span class="n">rmtree</span><span class="p">(</span><span class="n">html_build_dir</span><span class="p">,</span> <span class="n">ignore_errors</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
@@ -1906,19 +2034,19 @@
             <span class="n">_add_versions</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">built</span><span class="p">,</span> <span class="n">html_build_dir</span><span class="p">,</span> <span class="n">rendered</span><span class="p">)</span>
             <span class="c1"># Marked before it is filled: a build stopped half-way leaves a folder the next one still knows as its own</span>
             <span class="n">incremental</span><span class="o">.</span><span class="n">mark_own</span><span class="p">(</span><span class="n">output_dir</span><span class="p">)</span>
-            <span class="n">output</span> <span class="o">=</span> <span class="n">incremental</span><span class="o">.</span><span class="n">sync_tree</span><span class="p">(</span>
+            <span class="n">output</span> <span class="o">=</span> <span class="n">_write_over</span><span class="p">(</span><span class="n">html_build_dir</span><span class="p">,</span> <span class="n">output_dir</span><span class="p">,</span> <span class="n">project_dir</span><span class="p">,</span> <span class="k">lambda</span> <span class="n">theirs</span><span class="p">:</span> <span class="n">incremental</span><span class="o">.</span><span class="n">sync_tree</span><span class="p">(</span>
                 <span class="n">html_build_dir</span><span class="p">,</span>
                 <span class="n">output_dir</span><span class="p">,</span>
-                <span class="c1"># The build's own beside the pages, and what a person keeps at the top of a site (.git, CNAME, ...)</span>
+                <span class="c1"># The build's own beside the pages, and what a person keeps in a site (.git, CNAME, files of their own)</span>
                 <span class="n">preserve</span><span class="o">=</span><span class="p">[</span>
-                    <span class="n">Path</span><span class="p">(</span><span class="s2">".nojekyll"</span><span class="p">),</span> <span class="n">Path</span><span class="p">(</span><span class="n">incremental</span><span class="o">.</span><span class="n">OWN_FILE</span><span class="p">),</span> <span class="n">Path</span><span class="p">(</span><span class="n">index</span><span class="o">.</span><span class="n">INDEX_FILE</span><span class="p">),</span> <span class="n">Path</span><span class="p">(</span><span class="n">ASSISTANT_FILE</span><span class="p">),</span>
-                    <span class="o">*</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">name</span><span class="p">)</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">incremental</span><span class="o">.</span><span class="n">KEPT_IN_A_SITE</span><span class="p">),</span>
+                    <span class="n">Path</span><span class="p">(</span><span class="s2">".nojekyll"</span><span class="p">),</span> <span class="n">Path</span><span class="p">(</span><span class="n">incremental</span><span class="o">.</span><span class="n">OWN_FILE</span><span class="p">),</span> <span class="n">Path</span><span class="p">(</span><span class="n">incremental</span><span class="o">.</span><span class="n">SITE_LIST</span><span class="p">),</span> <span class="n">Path</span><span class="p">(</span><span class="n">index</span><span class="o">.</span><span class="n">INDEX_FILE</span><span class="p">),</span> <span class="n">Path</span><span class="p">(</span><span class="n">ASSISTANT_FILE</span><span class="p">),</span>
+                    <span class="o">*</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">name</span><span class="p">)</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">incremental</span><span class="o">.</span><span class="n">KEPT_IN_A_SITE</span><span class="p">),</span> <span class="o">*</span><span class="n">theirs</span><span class="p">,</span>
                 <span class="p">],</span>
                 <span class="c1"># A fresh tree's static files have the times of the release they came with, as another release's may</span>
                 <span class="n">same</span><span class="o">=</span><span class="n">incremental</span><span class="o">.</span><span class="n">same_bytes</span> <span class="k">if</span> <span class="n">plan</span><span class="o">.</span><span class="n">fresh</span> <span class="k">else</span> <span class="n">incremental</span><span class="o">.</span><span class="n">same_as_copied</span><span class="p">,</span>
                 <span class="n">keep_time</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-            <span class="p">)</span>
-            <span class="p">(</span><span class="n">output_dir</span> <span class="o">/</span> <span class="s2">".nojekyll"</span><span class="p">)</span><span class="o">.</span><span class="n">touch</span><span class="p">()</span>
+            <span class="p">),</span> <span class="n">mirrors</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+            <span class="n">_no_jekyll</span><span class="p">(</span><span class="n">output_dir</span><span class="p">)</span>
             <span class="n">output_written</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">output</span><span class="o">.</span><span class="n">written</span><span class="p">)</span>
             <span class="n">_write_index</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">_docs_dir</span><span class="p">,</span> <span class="n">output_dir</span><span class="p">,</span> <span class="n">skip_pipelines</span><span class="p">,</span> <span class="n">built</span><span class="o">=</span><span class="n">built</span><span class="p">,</span> <span class="n">cache</span><span class="o">=</span><span class="n">cache</span><span class="p">)</span>
     <span class="k">finally</span><span class="p">:</span>
@@ -2049,14 +2177,13 @@
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
@@ -2064,6 +2191,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -2219,14 +2347,13 @@
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
@@ -2234,6 +2361,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -2263,7 +2391,7 @@
 
 
 
-  <script src="../../_static/documentation_options.js?v=4a32d9e0"></script>
+  <script src="../../_static/documentation_options.js?v=e8ae31f8"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

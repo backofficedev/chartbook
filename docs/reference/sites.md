@@ -30,6 +30,9 @@ $ open docs/index.html                                  # 3. the site
    written beside the site. It is your own site, so it also has the assets marked `publish = false`;
    {doc}`../guide/catalogs-and-data` says how to make one without them.
 
+The site shows what is on disk. Where the last `chartbook run` failed or was stopped, or left an output
+older than its data ({ref}`more <older-than-its-data>`), or the pins moved and nothing was built since, a warning after `Built the site` says so.
+
 Before the three steps comes one question: whose folder this is. A folder you did not make is
 rendered as a version from a store is, no query run and no script run, until `chartbook trust` says
 it is yours. A project `chartbook init` made is trusted already.
@@ -70,8 +73,22 @@ builds.
 The writer reads the index and the files the index names, and nothing else: no manifest, no folder
 walk, no git. `[site] writer` in the settings chooses the React shell (the default), Sphinx or
 MkDocs, the same for every site one builds ({doc}`../reference/configuration`). The React site has no page
-files: its pages are drawn in the browser from what the writer took from the index. For Sphinx and
-MkDocs there is one page per record:
+files: its pages are drawn in the browser from what the writer took from the index. An asset's page
+is at `index.html#/p/{pipeline}/{kind}/{name}`, with the kind as a reference writes it (`chart`,
+`dataframe`, `table`, `claim`, `model`, `note`, `notebook`, `file`); the site's own links say `data`
+for a dataframe. The page lists what the asset names in `depends_on`, what names it ("Used by"), and
+the notes, write-ups and tables whose text links to it or checks a number against it ("Cited by").
+The line under a chart names the `sources` of everything it is made from, through models and tables
+too, each once; on a pipeline's own site, data of another pipeline is named by that pipeline.
+Under the title of a claim, table, model, chart or dataframe a badge says how its reviews stand:
+`Reviewed`, `Review out of date`, `Not approved` or `Not reviewed`. The writer decides which, by the
+rule that marks a line of `chartbook audit` (`✓`, `!`, `!`, `·`), and writes it into the page's data
+as `review`; the shell only shows it. A review that a later one by the same reviewer replaced is
+listed under "Earlier" and is not counted. A note's page counts the numbers it cites by how the
+reviews of their claims and tables stand, in one line under its title that leads to the list of
+them; a number of a pipeline that records no review is counted, and said as that. A pipeline's page counts its claims and tables the same way. There is no badge where `show_reviews = false`, nor on
+the pages of a pipeline that records no review of anything; in a catalog that is decided pipeline by
+pipeline. For Sphinx and MkDocs there is one page per record:
 
 | Record | Page |
 |---|---|
@@ -86,7 +103,11 @@ MkDocs there is one page per record:
 `{pipeline}` is the ID with `/` written `--`. Everything generated lives under `cb/`, so your own
 site pages never collide with it. The build also copies the files the pages need: a chart's HTML
 into `_static/`, a notebook into `cb/notebooks/`, a dataframe's file for download when
-`enable_data_download = true`.
+`enable_data_download = true`. A React site also copies a files asset that is one document (a PDF,
+a Word or PowerPoint file, up to 40 MB) into `_static/{pipeline}/files/`, and its page opens
+or downloads it; a catalog links the copy in the newest snapshot's own site under `versions/`, which
+is laid out from the store with the snapshot's documents and without its data. The link is relative,
+so it works in a site opened from the disk and in one that is served.
 
 With Sphinx and MkDocs, each page is rendered from Jinja2 templates. To change one, put a file of the same name in the
 pipeline's root: `freshness.md` (the "Data updated …" line), `chart_entry_top.md` and
@@ -101,14 +122,16 @@ which writes a `|` as `\|` and a line break as a space, so that neither ends the
 
 By default (`writer = "react"`), ChartBook bundles the React shell into `./docs` alongside `docs/index.json` and `docs/llms.txt`—no Sphinx or MkDocs installation is needed.
 
-When `[site] writer` is set to `"sphinx"` (with `pip install "chartbook[sphinx]"`), ChartBook renders `conf.py` from the packaged theme and runs `python -m sphinx -M html _docs _docs/_build` with the Python that is running ChartBook, then copies the HTML to `./docs` with a `.nojekyll` file for GitHub Pages. `_docs/` and `_docs_src/` are deleted afterwards unless `--keep-build-dirs` keeps them, which is what you want when a build fails.
+When `[site] writer` is set to `"sphinx"` (with `uv tool install "chartbook-cli[sphinx]"`), ChartBook renders `conf.py` from the packaged theme and runs `python -m sphinx -M html _docs _docs/_build` with the Python that is running ChartBook, then copies the HTML to `./docs` with a `.nojekyll` file for GitHub Pages. `_docs/` and `_docs_src/` are deleted afterwards unless `--keep-build-dirs` keeps them, which is what you want when a build fails.
 
-The three folders are the build's own: it replaces the site and empties the other two. It leaves
-a file named `.chartbook-built` in each, and a build that finds one of them holding files that
-ChartBook did not write stops before it changes anything and names the folder. A folder of any
-earlier version is known by what only a build leaves there (Sphinx's `.buildinfo` in a site, the
-theme's page templates in a working folder), never by `conf.py` or `index.md`, which a hand-written
-folder has too. `.git`, `.gitkeep`, `.gitignore`, `.gitattributes` and `CNAME` at the top of the
+`_docs/` and `_docs_src/` are the build's own, and it empties them. In `docs/` it replaces what it
+wrote and nothing else: `docs/.chartbook-files` lists that. A file of yours there is kept, and the
+build names it. If a page needs the name of a file of yours, yours becomes `NAME.yours`.
+
+The build asks before it replaces a site that has no such list, as one made by ChartBook 0.8 or
+earlier, and a site of another project. `-f` answers yes, for a script. A folder that holds
+anything but a ChartBook site is refused, and nothing in it changes. `chartbook catalog build` never
+asks. `.git`, `.gitkeep`, `.gitignore`, `.gitattributes` and `CNAME` at the top of the
 site's folder are yours, and every build leaves them there.
 
 ## Incremental builds and watch mode
@@ -119,13 +142,21 @@ and Sphinx re-renders only what changed. Deleting `_docs/` is always safe, and a
 never wrong. `--watch` is the incremental build in a loop; open the site with `chartbook docs open`
 and refresh.
 
+A page of a React site that is open when the site is built again takes the new build by itself: as
+you move to another page it reads `stamp.js`, one line beside `site.js` that says when the site was
+made, and loads again where that time is no longer its own. This holds for `chartbook docs build`
+and `chartbook catalog build`, on a site opened from a disk and on one that is served. A build that
+changed nothing keeps the time, and no page loads again. The page you are looking at is not
+redrawn until you move; refresh it to see it at once.
+
 ## Debugging
 
 - **A value on a page is wrong.** Find the record in `_docs/index.json`. If the record is right,
   the template is; if the record is wrong, the manifest or the file is.
 - **A dataframe page shows an error instead of a glimpse.** The file the record locates is missing
   or not of its format, or the database could not be opened; the page says which.
-- **A chart does not show.** Check `_static/{pipeline}/{name}.html` and the iframe's `src` in the
+- **A chart does not show.** `chartbook run --check` names a chart whose file, or a file it loads,
+  is not there. With Sphinx or MkDocs, check `_static/{pipeline}/{name}.html` and the iframe's `src` in the
   chart's page.
 - **A template override has no effect.** It must be in the root of the pipeline whose pages it
   should change, under the template's own name.

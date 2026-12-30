@@ -26,7 +26,7 @@
     <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=75810a84" />
     <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="../../_static/pygments_dark.css?v=a5519fdd" />
     <link rel="stylesheet" type="text/css" href="../../_static/styles/output.css?v=f62a8d1b" />
-    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
+    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
     <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
@@ -372,8 +372,10 @@ paragraphs, lists, tables, code) is this module’s, and every piece of the
 owner’s text is set in as text (:func:<code class="docutils literal notranslate"><span class="pre">inert</span></code>), which no Markdown reader
 takes as syntax. What it does not carry over: raw HTML (shown as its
 text), MyST’s directives and roles (shown as the text or the code they
-are), math (shown as its source), pictures (their alternative text), and
-a link that is not a plain web address (its text).</p>
+are), math (shown as its source, but on the React site: :func:<code class="docutils literal notranslate"><span class="pre">_math_said</span></code>),
+the name its owner gave a footnote (each is written again under its number),
+pictures (their alternative text), and a link that is not a plain web
+address (its text).</p>
 <p>The result is ordinary Markdown, the same for both site tools, and real
 text of the page: it is searched, and its headings are in the page’s
 contents, as when the catalog rendered a pipeline’s folder.</p>
@@ -399,6 +401,9 @@ are written one under the other.</p>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.writers.stored.inert_markdown" title="chartbook.writers.stored.inert_markdown"><code class="xref py py-obj docutils literal notranslate"><span class="pre">inert_markdown</span></code></a></p></td>
 <td><p>A write-up from a store as Markdown a catalog’s page can hold: its structure kept, its text inert.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.writers.stored.without_front_matter" title="chartbook.writers.stored.without_front_matter"><code class="xref py py-obj docutils literal notranslate"><span class="pre">without_front_matter</span></code></a></p></td>
+<td><p>A Markdown file’s text without its front matter (<code class="docutils literal notranslate"><span class="pre">---</span></code>, <code class="docutils literal notranslate"><span class="pre">title:</span> <span class="pre">...</span></code>, <code class="docutils literal notranslate"><span class="pre">---</span></code>), as Sphinx, MkDocs and GitHub read it.</p></td>
 </tr>
 </tbody>
 </table>
@@ -452,12 +457,13 @@ are written one under the other.</p>
 <p>As the writer’s <code class="docutils literal notranslate"><span class="pre">_as_text</span></code> without its limit of one short line: a
 character that does not print is a space, HTML’s own characters and
 whatever normalizes to one are look-alikes, and every other ASCII
-punctuation character is its numeric character reference.</p>
+punctuation character is its numeric character reference. In a
+write-up kept as written, HTML’s own characters are references too.</p>
 </dd></dl>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="chartbook.writers.stored.inert_markdown">
-<span class="sig-prename descclassname"><span class="pre">chartbook.writers.stored.</span></span><span class="sig-name descname"><span class="pre">inert_markdown</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">text</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><span class="pre">object</span></a></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">resolve_cb</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">resolve_cb_embed</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/writers/stored.html#inert_markdown"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.writers.stored.inert_markdown" title="Link to this definition">¶</a></dt>
+<span class="sig-prename descclassname"><span class="pre">chartbook.writers.stored.</span></span><span class="sig-name descname"><span class="pre">inert_markdown</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">text</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><span class="pre">object</span></a></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">resolve_cb</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">resolve_cb_embed</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">as_written</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/writers/stored.html#inert_markdown"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.writers.stored.inert_markdown" title="Link to this definition">¶</a></dt>
 <dd><p>A write-up from a store as Markdown a catalog’s page can hold: its structure kept, its text inert.</p>
 <p>When <em>resolve_cb</em> is provided (a callable mapping a trusted <code class="docutils literal notranslate"><span class="pre">cb:</span></code> href to
 a safe internal site URL or <code class="docutils literal notranslate"><span class="pre">None</span></code>), validated internal <code class="docutils literal notranslate"><span class="pre">cb:</span></code> links are
@@ -467,6 +473,20 @@ a Markdown link, and only when it is canonical (:data:<code class="docutils lite
 <p>When <em>resolve_cb_embed</em> is provided (a <code class="docutils literal notranslate"><span class="pre">cb:</span></code> href to its canonical form,
 or <code class="docutils literal notranslate"><span class="pre">None</span></code>), a picture <code class="docutils literal notranslate"><span class="pre">![caption](cb:...)</span></code> of a target the site has is
 kept as one, its caption inert; any other picture is its words.</p>
+<p>With <em>as_written</em>, <code class="docutils literal notranslate"><span class="pre">&amp;</span> <span class="pre">&lt;</span> <span class="pre">&gt;</span> <span class="pre">&quot;</span> <span class="pre">'</span></code> and the backtick are kept, as character
+references: for the React shell, whose reader gives them back as text
+that it never sets as HTML, and formulas are kept as formulas. A Sphinx
+or MkDocs theme may decode a title or its search index into HTML, and is
+given look-alikes, and a formula’s source.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.writers.stored.without_front_matter">
+<span class="sig-prename descclassname"><span class="pre">chartbook.writers.stored.</span></span><span class="sig-name descname"><span class="pre">without_front_matter</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">text</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/writers/stored.html#without_front_matter"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.writers.stored.without_front_matter" title="Link to this definition">¶</a></dt>
+<dd><p>A Markdown file’s text without its front matter (<code class="docutils literal notranslate"><span class="pre">---</span></code>, <code class="docutils literal notranslate"><span class="pre">title:</span> <span class="pre">...</span></code>, <code class="docutils literal notranslate"><span class="pre">---</span></code>), as Sphinx, MkDocs and GitHub read it.</p>
+<p>Only a block that YAML reads as names and values: text between two rules stays. It is parsed, and no value of it is
+made: another person’s README could hold one that no reader of YAML can make (<code class="docutils literal notranslate"><span class="pre">!!timestamp</span> <span class="pre">x</span></code>), or that takes for
+ever (a merge of merges), and would stop the catalog of everybody who reads the store.</p>
 </dd></dl>
 
 </section>
@@ -570,6 +590,7 @@ kept as one, its caption inert; any other picture is its words.</p>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
@@ -588,7 +609,10 @@ kept as one, its caption inert; any other picture is its words.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.units.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.unlinked.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.unlinked</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.reviewed.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviewed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
@@ -623,9 +647,12 @@ kept as one, its caption inert; any other picture is its words.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.missing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.missing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.gitcache.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.gitcache</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.replacing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.replacing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.jsonfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.jsonfile</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.looking.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.looking</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
@@ -651,6 +678,7 @@ kept as one, its caption inert; any other picture is its words.</p>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -684,6 +712,7 @@ kept as one, its caption inert; any other picture is its words.</p>
 <li><a class="reference internal" href="#chartbook.writers.stored.fenced"><code class="docutils literal notranslate"><span class="pre">fenced()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.stored.inert"><code class="docutils literal notranslate"><span class="pre">inert()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.stored.inert_markdown"><code class="docutils literal notranslate"><span class="pre">inert_markdown()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.stored.without_front_matter"><code class="docutils literal notranslate"><span class="pre">without_front_matter()</span></code></a></li>
 </ul>
 </li>
 </ul>
@@ -808,6 +837,7 @@ kept as one, its caption inert; any other picture is its words.</p>
 <li><a class="reference internal" href="#chartbook.writers.stored.fenced"><code class="docutils literal notranslate"><span class="pre">fenced()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.stored.inert"><code class="docutils literal notranslate"><span class="pre">inert()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.stored.inert_markdown"><code class="docutils literal notranslate"><span class="pre">inert_markdown()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.stored.without_front_matter"><code class="docutils literal notranslate"><span class="pre">without_front_matter()</span></code></a></li>
 </ul>
 </li>
 </ul>
@@ -862,6 +892,7 @@ kept as one, its caption inert; any other picture is its words.</p>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
@@ -880,7 +911,10 @@ kept as one, its caption inert; any other picture is its words.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.units.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.unlinked.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.unlinked</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.reviewed.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviewed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
@@ -915,9 +949,12 @@ kept as one, its caption inert; any other picture is its words.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.missing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.missing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.gitcache.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.gitcache</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.replacing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.replacing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.jsonfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.jsonfile</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.looking.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.looking</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
@@ -943,6 +980,7 @@ kept as one, its caption inert; any other picture is its words.</p>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -972,7 +1010,7 @@ kept as one, its caption inert; any other picture is its words.</p>
 
 
 
-  <script src="../../_static/documentation_options.js?v=15de0ebe"></script>
+  <script src="../../_static/documentation_options.js?v=e8ae31f8"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

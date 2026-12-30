@@ -26,7 +26,7 @@
     <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=75810a84" />
     <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="../../_static/pygments_dark.css?v=a5519fdd" />
     <link rel="stylesheet" type="text/css" href="../../_static/styles/output.css?v=f62a8d1b" />
-    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
+    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
     <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
@@ -383,11 +383,27 @@ that produce readable, actionable error messages for CLI users.</p>
 </tbody>
 </table>
 </section>
+<section id="data">
+<h3>Data<a class="headerlink" href="#data" title="Link to this heading">¶</a></h3>
+<table class="autosummary longtable docutils align-left">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.errors.DECLARED_FILES" title="chartbook.errors.DECLARED_FILES"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DECLARED_FILES</span></code></a></p></td>
+<td></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.errors.OWN_FOLDER_URL" title="chartbook.errors.OWN_FOLDER_URL"><code class="xref py py-obj docutils literal notranslate"><span class="pre">OWN_FOLDER_URL</span></code></a></p></td>
+<td></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.errors.WHY_ENV_VAR" title="chartbook.errors.WHY_ENV_VAR"><code class="xref py py-obj docutils literal notranslate"><span class="pre">WHY_ENV_VAR</span></code></a></p></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+</section>
 <section id="api">
 <h3>API<a class="headerlink" href="#api" title="Link to this heading">¶</a></h3>
 <dl class="py exception">
 <dt class="sig sig-object py" id="chartbook.errors.AssetNotDeclaredError">
-<span class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">chartbook.errors.</span></span><span class="sig-name descname"><span class="pre">AssetNotDeclaredError</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">manifest_path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">declared</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">kind</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">DEFAULT_KIND</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">example_path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/chartbook/errors.html#AssetNotDeclaredError"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.errors.AssetNotDeclaredError" title="Link to this definition">¶</a></dt>
+<span class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">chartbook.errors.</span></span><span class="sig-name descname"><span class="pre">AssetNotDeclaredError</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">manifest_path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">declared</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">kind</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">DEFAULT_KIND</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">example_path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">elsewhere</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Sequence" title="(in Python v3.15)"><span class="pre">Sequence</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">()</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/chartbook/errors.html#AssetNotDeclaredError"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.errors.AssetNotDeclaredError" title="Link to this definition">¶</a></dt>
 <dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#LookupError" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">LookupError</span></code></a></p>
 <p>Raised when a pipeline’s chartbook.toml declares no such asset.</p>
 <p>The manifest is the single source of truth for where assets live, so a
@@ -398,7 +414,9 @@ to refer to that.</p>
 name: The asset name that was asked for.
 kind: The kind of asset that was asked for.
 manifest_path: The chartbook.toml that was searched.
-declared: The asset names it does declare, by table.</p>
+declared: The asset names it does declare, by table.
+elsewhere: What the name may be of the pipelines this one reads, as
+references to type.</p>
 <p class="rubric">Initialization</p>
 <p>Initialize self.  See help(type(self)) for accurate signature.</p>
 </dd></dl>
@@ -420,7 +438,8 @@ raised when neither has it.</p>
 <p>Attributes:
 asset: The asset’s ID, as the lockfile would have it.
 reason: What is missing: <code class="docutils literal notranslate"><span class="pre">&quot;no_lockfile&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;not_in_lockfile&quot;</span></code>,
-<code class="docutils literal notranslate"><span class="pre">&quot;not_built&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;not_in_store&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;not_synced&quot;</span></code> (the
+<code class="docutils literal notranslate"><span class="pre">&quot;not_built&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;not_in_store&quot;</span></code> (its bytes, or the display
+file of a table that the lockfile names), <code class="docutils literal notranslate"><span class="pre">&quot;not_synced&quot;</span></code> (the
 store has the object, and not all of its bytes yet),
 <code class="docutils literal notranslate"><span class="pre">&quot;no_snapshot&quot;</span></code> (nothing to pin from), <code class="docutils literal notranslate"><span class="pre">&quot;cycle&quot;</span></code> (the pin
 would close a cycle of dependencies, or lead into one, so it
@@ -452,7 +471,7 @@ invalid_value: The invalid value that was provided.
 hint: A helpful hint about how to fix the error.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="chartbook.errors.ChartBookError.exit_with_message">
-<span class="sig-name descname"><span class="pre">exit_with_message</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/errors.html#ChartBookError.exit_with_message"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.errors.ChartBookError.exit_with_message" title="Link to this definition">¶</a></dt>
+<span class="sig-name descname"><span class="pre">exit_with_message</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.NoReturn" title="(in Python v3.15)"><span class="pre">NoReturn</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/errors.html#ChartBookError.exit_with_message"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.errors.ChartBookError.exit_with_message" title="Link to this definition">¶</a></dt>
 <dd><p>Print formatted message to stderr and exit with code 1.</p>
 <dl class="myst field-list simple">
 <dt class="field-odd">Raises<span class="colon">:</span></dt>
@@ -493,6 +512,12 @@ hint: A helpful hint about how to fix the error.</p>
 <dd><p>None</p>
 </dd></dl>
 
+<dl class="py method">
+<dt class="sig sig-object py" id="chartbook.errors.ChartBookError.in_one_line">
+<span class="sig-name descname"><span class="pre">in_one_line</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/errors.html#ChartBookError.in_one_line"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.errors.ChartBookError.in_one_line" title="Link to this definition">¶</a></dt>
+<dd><p>The message, with the field, its value and the file, and without the hint.</p>
+</dd></dl>
+
 <dl class="py attribute">
 <dt class="sig sig-object py" id="chartbook.errors.ChartBookError.invalid_value">
 <span class="sig-name descname"><span class="pre">invalid_value</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#chartbook.errors.ChartBookError.invalid_value" title="Link to this definition">¶</a></dt>
@@ -505,6 +530,12 @@ hint: A helpful hint about how to fix the error.</p>
 <dd><p>None</p>
 </dd></dl>
 
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="chartbook.errors.DECLARED_FILES">
+<span class="sig-prename descclassname"><span class="pre">chartbook.errors.</span></span><span class="sig-name descname"><span class="pre">DECLARED_FILES</span></span><a class="headerlink" href="#chartbook.errors.DECLARED_FILES" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
 </dd></dl>
 
 <dl class="py exception">
@@ -552,6 +583,20 @@ is first asked for (<code class="docutils literal notranslate"><span class="pre"
 path: The file, or None where python-decouple found it by itself
 and did not say which it was.
 reason: What reading it raised.</p>
+<p class="rubric">Initialization</p>
+<p>Initialize self.  See help(type(self)) for accurate signature.</p>
+</dd></dl>
+
+<dl class="py exception">
+<dt class="sig sig-object py" id="chartbook.errors.ManifestNoFileError">
+<span class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">chartbook.errors.</span></span><span class="sig-name descname"><span class="pre">ManifestNoFileError</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">what</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/chartbook/errors.html#ManifestNoFileError"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.errors.ManifestNoFileError" title="Link to this definition">¶</a></dt>
+<dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#FileNotFoundError" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">FileNotFoundError</span></code></a></p>
+<p>Raised when a chartbook.toml is there and is no file to read: a folder, or a link that leads to no file.</p>
+<p>The folder is a pipeline’s, with its manifest damaged. It is not taken
+for a folder outside any pipeline, where another pipeline’s asset is
+read by its newest snapshot and not by this pipeline’s pin.</p>
+<p>Attributes:
+path: The <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code> that is no file.</p>
 <p class="rubric">Initialization</p>
 <p>Initialize self.  See help(type(self)) for accurate signature.</p>
 </dd></dl>
@@ -628,12 +673,12 @@ a catalog.</p></li>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="chartbook.errors.MissingSourceFilesError.DEFAULT_HINT">
 <span class="sig-name descname"><span class="pre">DEFAULT_HINT</span></span><a class="headerlink" href="#chartbook.errors.MissingSourceFilesError.DEFAULT_HINT" title="Link to this definition">¶</a></dt>
-<dd><p>(‘Ensure these files exist or update the paths in chartbook.toml.’, ‘Use –no-strict to skip affecte…</p>
+<dd><p>(‘Put them there, or correct the paths in chartbook.toml.’, ‘With –no-strict, the site has the othe…</p>
 </dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="chartbook.errors.MissingSourceFilesError.exit_with_message">
-<span class="sig-name descname"><span class="pre">exit_with_message</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/errors.html#MissingSourceFilesError.exit_with_message"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.errors.MissingSourceFilesError.exit_with_message" title="Link to this definition">¶</a></dt>
+<span class="sig-name descname"><span class="pre">exit_with_message</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.NoReturn" title="(in Python v3.15)"><span class="pre">NoReturn</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/errors.html#MissingSourceFilesError.exit_with_message"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.errors.MissingSourceFilesError.exit_with_message" title="Link to this definition">¶</a></dt>
 <dd><p>Print formatted message to stderr and exit with code 1.</p>
 <dl class="myst field-list simple">
 <dt class="field-odd">Raises<span class="colon">:</span></dt>
@@ -645,10 +690,10 @@ a catalog.</p></li>
 <dl class="py method">
 <dt class="sig sig-object py" id="chartbook.errors.MissingSourceFilesError.format_cli_message">
 <span class="sig-name descname"><span class="pre">format_cli_message</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/errors.html#MissingSourceFilesError.format_cli_message"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.errors.MissingSourceFilesError.format_cli_message" title="Link to this definition">¶</a></dt>
-<dd><p>Format a detailed, user-friendly message for CLI output.</p>
+<dd><p>What a person reads: how many are missing, each with where it is declared, the first ten of many, and what to do.</p>
 <dl class="myst field-list simple">
 <dt class="field-odd">Returns<span class="colon">:</span></dt>
-<dd class="field-odd"><p>A formatted string ready for CLI display with colors.</p>
+<dd class="field-odd"><p>The message, whose first sentence is its first line.</p>
 </dd>
 <dt class="field-even">Return type<span class="colon">:</span></dt>
 <dd class="field-even"><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a></p>
@@ -699,6 +744,12 @@ followed by its missing files.</p>
 </dl>
 </dd></dl>
 
+<dl class="py method">
+<dt class="sig sig-object py" id="chartbook.errors.MissingSourceFilesError.in_one_line">
+<span class="sig-name descname"><span class="pre">in_one_line</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/errors.html#MissingSourceFilesError.in_one_line"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.errors.MissingSourceFilesError.in_one_line" title="Link to this definition">¶</a></dt>
+<dd><p>The first file that is missing, and how many more.</p>
+</dd></dl>
+
 </dd></dl>
 
 <dl class="py exception">
@@ -721,6 +772,12 @@ count: How many files it is.
 places: How many folders the store keeps them in.</p>
 <p class="rubric">Initialization</p>
 <p>Initialize self.  See help(type(self)) for accurate signature.</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="chartbook.errors.OWN_FOLDER_URL">
+<span class="sig-prename descclassname"><span class="pre">chartbook.errors.</span></span><span class="sig-name descname"><span class="pre">OWN_FOLDER_URL</span></span><a class="headerlink" href="#chartbook.errors.OWN_FOLDER_URL" title="Link to this definition">¶</a></dt>
+<dd><p>‘<a class="reference external" href="https://backofficedev.github.io/chartbook/getting-started.html#own-folder">https://backofficedev.github.io/chartbook/getting-started.html#own-folder</a>’</p>
 </dd></dl>
 
 <dl class="py exception">
@@ -813,9 +870,15 @@ reason: What is wrong: <code class="docutils literal notranslate"><span class="p
 <p>Initialize self.  See help(type(self)) for accurate signature.</p>
 </dd></dl>
 
+<dl class="py data">
+<dt class="sig sig-object py" id="chartbook.errors.WHY_ENV_VAR">
+<span class="sig-prename descclassname"><span class="pre">chartbook.errors.</span></span><span class="sig-name descname"><span class="pre">WHY_ENV_VAR</span></span><a class="headerlink" href="#chartbook.errors.WHY_ENV_VAR" title="Link to this definition">¶</a></dt>
+<dd><p>‘CHARTBOOK_BUILD_WHY’</p>
+</dd></dl>
+
 <dl class="py function">
 <dt class="sig sig-object py" id="chartbook.errors.handle_validation_error">
-<span class="sig-prename descclassname"><span class="pre">chartbook.errors.</span></span><span class="sig-name descname"><span class="pre">handle_validation_error</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">error</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#chartbook.errors.ValidationError" title="chartbook.errors.ValidationError"><span class="pre">chartbook.errors.ValidationError</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">config_path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/errors.html#handle_validation_error"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.errors.handle_validation_error" title="Link to this definition">¶</a></dt>
+<span class="sig-prename descclassname"><span class="pre">chartbook.errors.</span></span><span class="sig-name descname"><span class="pre">handle_validation_error</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">error</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#chartbook.errors.ValidationError" title="chartbook.errors.ValidationError"><span class="pre">chartbook.errors.ValidationError</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">config_path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.NoReturn" title="(in Python v3.15)"><span class="pre">NoReturn</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/errors.html#handle_validation_error"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.errors.handle_validation_error" title="Link to this definition">¶</a></dt>
 <dd><p>Handle validation error with user-friendly output.</p>
 <p>This function converts a ValidationError to a ChartBookError and
 displays it to the user before exiting.</p>
@@ -940,6 +1003,7 @@ above it whose <code class="docutils literal notranslate"><span class="pre">char
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
@@ -958,7 +1022,10 @@ above it whose <code class="docutils literal notranslate"><span class="pre">char
 <li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.units.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.unlinked.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.unlinked</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.reviewed.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviewed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
@@ -993,9 +1060,12 @@ above it whose <code class="docutils literal notranslate"><span class="pre">char
 <li class="toctree-l2"><a class="reference internal" href="chartbook.missing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.missing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.gitcache.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.gitcache</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.replacing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.replacing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.jsonfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.jsonfile</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.looking.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.looking</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
@@ -1021,6 +1091,7 @@ above it whose <code class="docutils literal notranslate"><span class="pre">char
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -1047,6 +1118,7 @@ above it whose <code class="docutils literal notranslate"><span class="pre">char
 <li><a class="reference internal" href="#module-contents">Module Contents</a><ul>
 <li><a class="reference internal" href="#classes">Classes</a></li>
 <li><a class="reference internal" href="#functions">Functions</a></li>
+<li><a class="reference internal" href="#data">Data</a></li>
 <li><a class="reference internal" href="#api">API</a><ul>
 <li><a class="reference internal" href="#chartbook.errors.AssetNotDeclaredError"><code class="docutils literal notranslate"><span class="pre">AssetNotDeclaredError</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.errors.AssetNotPinnedError"><code class="docutils literal notranslate"><span class="pre">AssetNotPinnedError</span></code></a></li>
@@ -1056,12 +1128,15 @@ above it whose <code class="docutils literal notranslate"><span class="pre">char
 <li><a class="reference internal" href="#chartbook.errors.ChartBookError.file_path"><code class="docutils literal notranslate"><span class="pre">ChartBookError.file_path</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.errors.ChartBookError.format_message"><code class="docutils literal notranslate"><span class="pre">ChartBookError.format_message()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.errors.ChartBookError.hint"><code class="docutils literal notranslate"><span class="pre">ChartBookError.hint</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.errors.ChartBookError.in_one_line"><code class="docutils literal notranslate"><span class="pre">ChartBookError.in_one_line()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.errors.ChartBookError.invalid_value"><code class="docutils literal notranslate"><span class="pre">ChartBookError.invalid_value</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.errors.ChartBookError.message"><code class="docutils literal notranslate"><span class="pre">ChartBookError.message</span></code></a></li>
 </ul>
 </li>
+<li><a class="reference internal" href="#chartbook.errors.DECLARED_FILES"><code class="docutils literal notranslate"><span class="pre">DECLARED_FILES</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.errors.DependencyNotDeclaredError"><code class="docutils literal notranslate"><span class="pre">DependencyNotDeclaredError</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.errors.EnvFileError"><code class="docutils literal notranslate"><span class="pre">EnvFileError</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.errors.ManifestNoFileError"><code class="docutils literal notranslate"><span class="pre">ManifestNoFileError</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.errors.ManifestNotFoundError"><code class="docutils literal notranslate"><span class="pre">ManifestNotFoundError</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.errors.MissingFile"><code class="docutils literal notranslate"><span class="pre">MissingFile</span></code></a><ul>
 <li><a class="reference internal" href="#chartbook.errors.MissingFile.file_path"><code class="docutils literal notranslate"><span class="pre">MissingFile.file_path</span></code></a></li>
@@ -1077,9 +1152,11 @@ above it whose <code class="docutils literal notranslate"><span class="pre">char
 <li><a class="reference internal" href="#chartbook.errors.MissingSourceFilesError.format_skip_warnings"><code class="docutils literal notranslate"><span class="pre">MissingSourceFilesError.format_skip_warnings()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.errors.MissingSourceFilesError.format_warnings"><code class="docutils literal notranslate"><span class="pre">MissingSourceFilesError.format_warnings()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.errors.MissingSourceFilesError.get_pipelines_to_skip"><code class="docutils literal notranslate"><span class="pre">MissingSourceFilesError.get_pipelines_to_skip()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.errors.MissingSourceFilesError.in_one_line"><code class="docutils literal notranslate"><span class="pre">MissingSourceFilesError.in_one_line()</span></code></a></li>
 </ul>
 </li>
 <li><a class="reference internal" href="#chartbook.errors.NoSinglePathError"><code class="docutils literal notranslate"><span class="pre">NoSinglePathError</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.errors.OWN_FOLDER_URL"><code class="docutils literal notranslate"><span class="pre">OWN_FOLDER_URL</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.errors.ProjectRootNotFoundError"><code class="docutils literal notranslate"><span class="pre">ProjectRootNotFoundError</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.errors.UnreadableTableError"><code class="docutils literal notranslate"><span class="pre">UnreadableTableError</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.errors.ValidationError"><code class="docutils literal notranslate"><span class="pre">ValidationError</span></code></a><ul>
@@ -1087,6 +1164,7 @@ above it whose <code class="docutils literal notranslate"><span class="pre">char
 </ul>
 </li>
 <li><a class="reference internal" href="#chartbook.errors.VersionNotFoundError"><code class="docutils literal notranslate"><span class="pre">VersionNotFoundError</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.errors.WHY_ENV_VAR"><code class="docutils literal notranslate"><span class="pre">WHY_ENV_VAR</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.errors.handle_validation_error"><code class="docutils literal notranslate"><span class="pre">handle_validation_error()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.errors.no_manifest_said"><code class="docutils literal notranslate"><span class="pre">no_manifest_said()</span></code></a></li>
 </ul>
@@ -1206,6 +1284,7 @@ above it whose <code class="docutils literal notranslate"><span class="pre">char
 <li><a class="reference internal" href="#module-contents">Module Contents</a><ul>
 <li><a class="reference internal" href="#classes">Classes</a></li>
 <li><a class="reference internal" href="#functions">Functions</a></li>
+<li><a class="reference internal" href="#data">Data</a></li>
 <li><a class="reference internal" href="#api">API</a><ul>
 <li><a class="reference internal" href="#chartbook.errors.AssetNotDeclaredError"><code class="docutils literal notranslate"><span class="pre">AssetNotDeclaredError</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.errors.AssetNotPinnedError"><code class="docutils literal notranslate"><span class="pre">AssetNotPinnedError</span></code></a></li>
@@ -1215,12 +1294,15 @@ above it whose <code class="docutils literal notranslate"><span class="pre">char
 <li><a class="reference internal" href="#chartbook.errors.ChartBookError.file_path"><code class="docutils literal notranslate"><span class="pre">ChartBookError.file_path</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.errors.ChartBookError.format_message"><code class="docutils literal notranslate"><span class="pre">ChartBookError.format_message()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.errors.ChartBookError.hint"><code class="docutils literal notranslate"><span class="pre">ChartBookError.hint</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.errors.ChartBookError.in_one_line"><code class="docutils literal notranslate"><span class="pre">ChartBookError.in_one_line()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.errors.ChartBookError.invalid_value"><code class="docutils literal notranslate"><span class="pre">ChartBookError.invalid_value</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.errors.ChartBookError.message"><code class="docutils literal notranslate"><span class="pre">ChartBookError.message</span></code></a></li>
 </ul>
 </li>
+<li><a class="reference internal" href="#chartbook.errors.DECLARED_FILES"><code class="docutils literal notranslate"><span class="pre">DECLARED_FILES</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.errors.DependencyNotDeclaredError"><code class="docutils literal notranslate"><span class="pre">DependencyNotDeclaredError</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.errors.EnvFileError"><code class="docutils literal notranslate"><span class="pre">EnvFileError</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.errors.ManifestNoFileError"><code class="docutils literal notranslate"><span class="pre">ManifestNoFileError</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.errors.ManifestNotFoundError"><code class="docutils literal notranslate"><span class="pre">ManifestNotFoundError</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.errors.MissingFile"><code class="docutils literal notranslate"><span class="pre">MissingFile</span></code></a><ul>
 <li><a class="reference internal" href="#chartbook.errors.MissingFile.file_path"><code class="docutils literal notranslate"><span class="pre">MissingFile.file_path</span></code></a></li>
@@ -1236,9 +1318,11 @@ above it whose <code class="docutils literal notranslate"><span class="pre">char
 <li><a class="reference internal" href="#chartbook.errors.MissingSourceFilesError.format_skip_warnings"><code class="docutils literal notranslate"><span class="pre">MissingSourceFilesError.format_skip_warnings()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.errors.MissingSourceFilesError.format_warnings"><code class="docutils literal notranslate"><span class="pre">MissingSourceFilesError.format_warnings()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.errors.MissingSourceFilesError.get_pipelines_to_skip"><code class="docutils literal notranslate"><span class="pre">MissingSourceFilesError.get_pipelines_to_skip()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.errors.MissingSourceFilesError.in_one_line"><code class="docutils literal notranslate"><span class="pre">MissingSourceFilesError.in_one_line()</span></code></a></li>
 </ul>
 </li>
 <li><a class="reference internal" href="#chartbook.errors.NoSinglePathError"><code class="docutils literal notranslate"><span class="pre">NoSinglePathError</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.errors.OWN_FOLDER_URL"><code class="docutils literal notranslate"><span class="pre">OWN_FOLDER_URL</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.errors.ProjectRootNotFoundError"><code class="docutils literal notranslate"><span class="pre">ProjectRootNotFoundError</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.errors.UnreadableTableError"><code class="docutils literal notranslate"><span class="pre">UnreadableTableError</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.errors.ValidationError"><code class="docutils literal notranslate"><span class="pre">ValidationError</span></code></a><ul>
@@ -1246,6 +1330,7 @@ above it whose <code class="docutils literal notranslate"><span class="pre">char
 </ul>
 </li>
 <li><a class="reference internal" href="#chartbook.errors.VersionNotFoundError"><code class="docutils literal notranslate"><span class="pre">VersionNotFoundError</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.errors.WHY_ENV_VAR"><code class="docutils literal notranslate"><span class="pre">WHY_ENV_VAR</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.errors.handle_validation_error"><code class="docutils literal notranslate"><span class="pre">handle_validation_error()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.errors.no_manifest_said"><code class="docutils literal notranslate"><span class="pre">no_manifest_said()</span></code></a></li>
 </ul>
@@ -1302,6 +1387,7 @@ above it whose <code class="docutils literal notranslate"><span class="pre">char
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
@@ -1320,7 +1406,10 @@ above it whose <code class="docutils literal notranslate"><span class="pre">char
 <li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.units.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.unlinked.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.unlinked</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.reviewed.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviewed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
@@ -1355,9 +1444,12 @@ above it whose <code class="docutils literal notranslate"><span class="pre">char
 <li class="toctree-l2"><a class="reference internal" href="chartbook.missing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.missing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.gitcache.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.gitcache</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.replacing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.replacing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.jsonfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.jsonfile</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.looking.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.looking</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
@@ -1383,6 +1475,7 @@ above it whose <code class="docutils literal notranslate"><span class="pre">char
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -1412,7 +1505,7 @@ above it whose <code class="docutils literal notranslate"><span class="pre">char
 
 
 
-  <script src="../../_static/documentation_options.js?v=15de0ebe"></script>
+  <script src="../../_static/documentation_options.js?v=e8ae31f8"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

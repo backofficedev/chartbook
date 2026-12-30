@@ -25,7 +25,7 @@
     <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=75810a84" />
     <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="../../_static/pygments_dark.css?v=a5519fdd" />
     <link rel="stylesheet" type="text/css" href="../../_static/styles/output.css?v=f62a8d1b" />
-    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
+    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
     <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
@@ -375,19 +375,18 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">contextlib</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">hashlib</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">uuid</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span><span class="p">,</span> <span class="n">field</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">Optional</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">rowhash</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">jsonfile</span><span class="p">,</span> <span class="n">rowhash</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.replacing</span><span class="w"> </span><span class="kn">import</span> <span class="n">replace_when_let</span>
 
 <span class="c1">#: The form of what is remembered of a comparison. It is part of what a</span>
 <span class="c1">#: comparison is remembered by, with this ChartBook's version, so that what</span>
 <span class="c1">#: an earlier one found is never taken for what this one would find.</span>
-<span class="n">REMEMBERED_AS</span> <span class="o">=</span> <span class="s2">"chartbook/rows-met/v2"</span>
+<span class="n">REMEMBERED_AS</span> <span class="o">=</span> <span class="s2">"chartbook/rows-met/v3"</span>
 
 <span class="c1">#: What this process has compared, by what was compared: a machine with no</span>
 <span class="c1">#: cache folder to write still hashes a table once a process, not once a read.</span>
@@ -513,13 +512,19 @@
 <span class="sd">    :param store: The store its pins should be in.</span>
 <span class="sd">    :param snapshots: The store's snapshots.</span>
 <span class="sd">    :param folder: The folder of a ``path`` dependency (:func:`candidates`).</span>
+<span class="sd">    :raises ModuleNotFoundError: If a library is missing that a build of yours</span>
+<span class="sd">        is checked with, and no other one is known to stand in without it.</span>
 <span class="sd">    """</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">lock</span>
 
-    <span class="n">best</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">best</span> <span class="o">=</span> <span class="n">unchecked</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="n">pinned_pipeline</span> <span class="o">=</span> <span class="n">lock</span><span class="o">.</span><span class="n">pinned_pipeline</span><span class="p">(</span><span class="n">entry</span><span class="p">)</span>
     <span class="k">for</span> <span class="n">taken</span> <span class="ow">in</span> <span class="n">candidates</span><span class="p">(</span><span class="n">entry</span><span class="p">,</span> <span class="n">snapshots</span><span class="p">,</span> <span class="n">folder</span><span class="p">):</span>
-        <span class="n">found</span> <span class="o">=</span> <span class="n">compare</span><span class="p">(</span><span class="n">taken</span><span class="p">,</span> <span class="n">records</span><span class="p">,</span> <span class="n">store</span><span class="p">,</span> <span class="n">pinned_pipeline</span><span class="o">=</span><span class="n">pinned_pipeline</span><span class="p">)</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">found</span> <span class="o">=</span> <span class="n">compare</span><span class="p">(</span><span class="n">taken</span><span class="p">,</span> <span class="n">records</span><span class="p">,</span> <span class="n">store</span><span class="p">,</span> <span class="n">pinned_pipeline</span><span class="o">=</span><span class="n">pinned_pipeline</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">ModuleNotFoundError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+            <span class="n">unchecked</span> <span class="o">=</span> <span class="n">unchecked</span> <span class="ow">or</span> <span class="n">error</span>  <span class="c1"># an earlier build may be shown the same by the records alone</span>
+            <span class="k">continue</span>
         <span class="k">if</span> <span class="n">found</span><span class="o">.</span><span class="n">stands_in</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">found</span>
         <span class="k">if</span> <span class="nb">all</span><span class="p">(</span><span class="n">unmet</span><span class="o">.</span><span class="n">lost</span> <span class="k">for</span> <span class="n">unmet</span> <span class="ow">in</span> <span class="n">found</span><span class="o">.</span><span class="n">unmet</span><span class="p">):</span>
@@ -527,6 +532,8 @@
             <span class="c1"># them, and that is what is said, not that a build of yours differs</span>
             <span class="k">continue</span>
         <span class="n">best</span> <span class="o">=</span> <span class="n">best</span> <span class="ow">or</span> <span class="n">found</span>
+    <span class="k">if</span> <span class="n">unchecked</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">unchecked</span>
     <span class="k">return</span> <span class="n">best</span> <span class="ow">or</span> <span class="n">Found</span><span class="p">()</span></div>
 
 
@@ -536,6 +543,7 @@
 <span class="k">def</span><span class="w"> </span><span class="nf">compare</span><span class="p">(</span><span class="n">taken</span><span class="p">,</span> <span class="n">records</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">store</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">pinned_pipeline</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="s2">""</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Found</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""One snapshot of yours against a dependency's pins: how it meets each, or why it does not."""</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">lock</span><span class="p">,</span> <span class="n">snapshot</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">without_companions</span>
 
     <span class="k">if</span> <span class="n">pinned_pipeline</span> <span class="o">==</span> <span class="s2">""</span><span class="p">:</span>
         <span class="n">pinned_pipeline</span> <span class="o">=</span> <span class="n">taken</span><span class="o">.</span><span class="n">pipeline</span>
@@ -552,7 +560,7 @@
         <span class="k">if</span> <span class="n">store</span><span class="o">.</span><span class="n">has</span><span class="p">(</span><span class="n">pinned</span><span class="p">,</span> <span class="n">pinned_pipeline</span><span class="p">):</span>
             <span class="c1"># The cheapest check, wherever the bytes came from. In part, they are on their</span>
             <span class="c1"># way: waiting gives the pinned file, and no build is read in its place</span>
-            <span class="n">in_part</span> <span class="o">=</span> <span class="n">snapshot</span><span class="o">.</span><span class="n">not_whole</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">record</span><span class="p">,</span> <span class="n">pinned_pipeline</span><span class="p">)</span>
+            <span class="n">in_part</span> <span class="o">=</span> <span class="n">snapshot</span><span class="o">.</span><span class="n">not_whole</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">without_companions</span><span class="p">(</span><span class="n">record</span><span class="p">),</span> <span class="n">pinned_pipeline</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">in_part</span><span class="p">:</span>
                 <span class="n">found</span><span class="o">.</span><span class="n">unmet</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">Unmet</span><span class="p">(</span><span class="n">asset_id</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"the store has the pinned file in part: </span><span class="si">{</span><span class="n">in_part</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">lost</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
             <span class="k">else</span><span class="p">:</span>
@@ -616,36 +624,49 @@
 
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_between</span><span class="p">(</span><span class="n">period</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""A period of a rows hash as a line says it: ``between 2024-01-02 and 2024-12-31``, or ``of 2024-01-02`` for one day."""</span>
+    <span class="n">first</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">last</span> <span class="o">=</span> <span class="n">period</span><span class="o">.</span><span class="n">partition</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="sa">f</span><span class="s2">"between </span><span class="si">{</span><span class="n">first</span><span class="si">}</span><span class="s2"> and </span><span class="si">{</span><span class="n">last</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">last</span> <span class="ow">and</span> <span class="n">last</span> <span class="o">!=</span> <span class="n">first</span> <span class="k">else</span> <span class="sa">f</span><span class="s2">"of </span><span class="si">{</span><span class="n">first</span><span class="si">}</span><span class="s2">"</span>
+
+
 <div class="viewcode-block" id="said">
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.standins.html#chartbook.lock.said">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">said</span><span class="p">(</span><span class="n">compared</span><span class="p">:</span> <span class="s2">"rowhash.Compared"</span><span class="p">,</span> <span class="n">record</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">than</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"the pin"</span><span class="p">,</span> <span class="n">yours</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"your build's table"</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Where a table's rows are not a pin's, in one line: ``the rows of 2024-01-02 to 2024-12-31 differ``.</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">said</span><span class="p">(</span><span class="n">compared</span><span class="p">:</span> <span class="s2">"rowhash.Compared"</span><span class="p">,</span> <span class="n">record</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">than</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"the pin"</span><span class="p">,</span> <span class="n">yours</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"your build's table"</span><span class="p">,</span> <span class="n">earlier</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Where a table's rows are not a pin's, in one line: ``some rows between 2024-01-02 and 2024-12-31 differ``.</span>
+
+<span class="sd">    Some, since a hash is of a whole period: that one of its rows differs</span>
+<span class="sd">    is what is known, and not how many.</span>
 
 <span class="sd">    :param than: What the table is beside: the pin, or an earlier record of it.</span>
 <span class="sd">    :param yours: What the table is called: your build's, or ``it``.</span>
+<span class="sd">    :param earlier: Whether the table is the earlier of the two, held beside</span>
+<span class="sd">        the record of the later one (a table that ends sooner than it did,</span>
+<span class="sd">        :func:`_since`): a row it has more of is one the later one lacks.</span>
 <span class="sd">    """</span>
+    <span class="n">has</span><span class="p">,</span> <span class="n">had_not</span><span class="p">,</span> <span class="n">had_none</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"the earlier one had"</span><span class="p">,</span> <span class="s2">"it does not have"</span><span class="p">,</span> <span class="s2">"it has none"</span><span class="p">)</span> <span class="k">if</span> <span class="n">earlier</span> <span class="k">else</span> <span class="p">(</span><span class="s2">"it has"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">than</span><span class="si">}</span><span class="s2"> did not have"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">than</span><span class="si">}</span><span class="s2"> had none"</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">compared</span><span class="o">.</span><span class="n">undated</span><span class="p">:</span>
         <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">yours</span><span class="si">}</span><span class="s2"> has no column </span><span class="si">{</span><span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'date_col'</span><span class="p">)</span><span class="si">!r}</span><span class="s2"> that holds dates, which </span><span class="si">{</span><span class="n">than</span><span class="si">}</span><span class="s2">'s rows are dated by"</span>
-    <span class="n">periods</span> <span class="o">=</span> <span class="p">[</span><span class="n">key</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"/"</span><span class="p">,</span> <span class="s2">" to "</span><span class="p">)</span> <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">compared</span><span class="o">.</span><span class="n">differ</span> <span class="k">if</span> <span class="n">key</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="n">rowhash</span><span class="o">.</span><span class="n">NO_DATE</span><span class="p">,</span> <span class="n">rowhash</span><span class="o">.</span><span class="n">ALL</span><span class="p">)]</span>
+    <span class="n">periods</span> <span class="o">=</span> <span class="p">[</span><span class="n">_between</span><span class="p">(</span><span class="n">key</span><span class="p">)</span> <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">compared</span><span class="o">.</span><span class="n">differ</span> <span class="k">if</span> <span class="n">key</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="n">rowhash</span><span class="o">.</span><span class="n">NO_DATE</span><span class="p">,</span> <span class="n">rowhash</span><span class="o">.</span><span class="n">ALL</span><span class="p">)]</span>
     <span class="n">parts</span> <span class="o">=</span> <span class="p">[]</span>
     <span class="k">if</span> <span class="n">rowhash</span><span class="o">.</span><span class="n">ALL</span> <span class="ow">in</span> <span class="n">compared</span><span class="o">.</span><span class="n">differ</span><span class="p">:</span>
         <span class="c1"># One hash of all its rows: with no date column, a row more is a difference like any other</span>
-        <span class="n">parts</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"its rows differ (</span><span class="si">{</span><span class="n">than</span><span class="si">}</span><span class="s2"> has no date column, so a row more is a difference like any other)"</span><span class="p">)</span>
+        <span class="n">parts</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"its rows differ (it has no date column, so a new row counts too)"</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">periods</span><span class="p">:</span>
         <span class="n">shown</span> <span class="o">=</span> <span class="n">periods</span><span class="p">[:</span><span class="mi">3</span><span class="p">]</span>
         <span class="n">more</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">periods</span><span class="p">)</span> <span class="o">-</span> <span class="nb">len</span><span class="p">(</span><span class="n">shown</span><span class="p">)</span>
         <span class="n">listed</span> <span class="o">=</span> <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">shown</span><span class="p">[:</span><span class="o">-</span><span class="mi">1</span><span class="p">])</span> <span class="o">+</span> <span class="p">(</span><span class="s2">" and "</span> <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">shown</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">1</span> <span class="k">else</span> <span class="s2">""</span><span class="p">)</span> <span class="o">+</span> <span class="n">shown</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>
-        <span class="n">further</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">", and of </span><span class="si">{</span><span class="n">more</span><span class="si">}</span><span class="s2"> more period</span><span class="si">{</span><span class="s1">''</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">more</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">'s'</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">more</span> <span class="k">else</span> <span class="s2">""</span>
-        <span class="n">parts</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"the rows of </span><span class="si">{</span><span class="n">listed</span><span class="si">}{</span><span class="n">further</span><span class="si">}</span><span class="s2"> differ"</span><span class="p">)</span>
+        <span class="n">further</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">", and in </span><span class="si">{</span><span class="n">more</span><span class="si">}</span><span class="s2"> more period</span><span class="si">{</span><span class="s1">''</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">more</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">'s'</span><span class="si">}</span><span class="s2">,"</span> <span class="k">if</span> <span class="n">more</span> <span class="k">else</span> <span class="s2">""</span>
+        <span class="n">parts</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"some rows </span><span class="si">{</span><span class="n">listed</span><span class="si">}{</span><span class="n">further</span><span class="si">}</span><span class="s2"> differ"</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">rowhash</span><span class="o">.</span><span class="n">NO_DATE</span> <span class="ow">in</span> <span class="n">compared</span><span class="o">.</span><span class="n">differ</span><span class="p">:</span>
-        <span class="n">parts</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"the rows with no date differ"</span><span class="p">)</span>
+        <span class="n">parts</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"some rows with no date differ"</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">compared</span><span class="o">.</span><span class="n">outside</span><span class="p">:</span>
         <span class="n">one</span> <span class="o">=</span> <span class="n">compared</span><span class="o">.</span><span class="n">outside</span> <span class="o">==</span> <span class="mi">1</span>
         <span class="n">through</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">" up to </span><span class="si">{</span><span class="n">record</span><span class="p">[</span><span class="s1">'as_of'</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"as_of"</span><span class="p">)</span> <span class="k">else</span> <span class="s2">""</span>
-        <span class="n">parts</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"it has </span><span class="si">{</span><span class="n">compared</span><span class="o">.</span><span class="n">outside</span><span class="si">:</span><span class="s2">,</span><span class="si">}</span><span class="s2"> row</span><span class="si">{</span><span class="s1">''</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">one</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">'s'</span><span class="si">}{</span><span class="n">through</span><span class="si">}</span><span class="s2"> that </span><span class="si">{</span><span class="n">than</span><span class="si">}</span><span class="s2"> did not have"</span><span class="p">)</span>
+        <span class="n">parts</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">has</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">compared</span><span class="o">.</span><span class="n">outside</span><span class="si">:</span><span class="s2">,</span><span class="si">}</span><span class="s2"> row</span><span class="si">{</span><span class="s1">''</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">one</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">'s'</span><span class="si">}{</span><span class="n">through</span><span class="si">}</span><span class="s2"> that </span><span class="si">{</span><span class="n">had_not</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">compared</span><span class="o">.</span><span class="n">no_date</span><span class="p">:</span>
         <span class="n">one</span> <span class="o">=</span> <span class="n">compared</span><span class="o">.</span><span class="n">no_date</span> <span class="o">==</span> <span class="mi">1</span>
-        <span class="n">parts</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"it has </span><span class="si">{</span><span class="n">compared</span><span class="o">.</span><span class="n">no_date</span><span class="si">:</span><span class="s2">,</span><span class="si">}</span><span class="s2"> row</span><span class="si">{</span><span class="s1">''</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">one</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">'s'</span><span class="si">}</span><span class="s2"> with no date, and </span><span class="si">{</span><span class="n">than</span><span class="si">}</span><span class="s2"> had none"</span><span class="p">)</span>
+        <span class="n">parts</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">has</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">compared</span><span class="o">.</span><span class="n">no_date</span><span class="si">:</span><span class="s2">,</span><span class="si">}</span><span class="s2"> row</span><span class="si">{</span><span class="s1">''</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">one</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">'s'</span><span class="si">}</span><span class="s2"> with no date, and </span><span class="si">{</span><span class="n">had_none</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
     <span class="k">return</span> <span class="s2">"; "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">parts</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">"its rows differ"</span></div>
 
 
@@ -679,7 +700,7 @@
 <span class="w">    </span><span class="sd">"""What a dataframe's rows are beside an earlier record of them, in a few words; None where they are the same file, or there is nothing to tell them by.</span>
 
 <span class="sd">    ``24 new rows, through 2026-11-11; earlier rows unchanged``, or</span>
-<span class="sd">    ``earlier rows changed: the rows of 2025-09-26 to 2025-12-31 differ; 24</span>
+<span class="sd">    ``earlier rows changed: some rows between 2025-09-26 and 2025-12-31 differ; 24</span>
 <span class="sd">    new rows, through 2026-11-11``. For a pin that moves (``chartbook lock inputs</span>
 <span class="sd">    --update``), beside the pin it had; and for a snapshot (``chartbook</span>
 <span class="sd">    snapshot``), beside the snapshot before it. The earlier record's</span>
@@ -729,13 +750,13 @@
         <span class="c1"># Neither is dated: one hash each, of all the rows, and the two records say it</span>
         <span class="k">if</span> <span class="n">was</span> <span class="o">==</span> <span class="n">now</span><span class="p">:</span>
             <span class="k">return</span> <span class="s2">"the same rows, in other bytes"</span>
-        <span class="k">return</span> <span class="sa">f</span><span class="s2">"its rows changed</span><span class="si">{</span><span class="n">counted</span><span class="si">}</span><span class="s2">; it has no date column to tell new rows by"</span>
+        <span class="k">return</span> <span class="sa">f</span><span class="s2">"its rows changed</span><span class="si">{</span><span class="n">counted</span><span class="si">}</span><span class="s2">"</span>
     <span class="k">if</span> <span class="n">rowhash</span><span class="o">.</span><span class="n">ALL</span> <span class="ow">in</span> <span class="n">was</span><span class="p">:</span>
         <span class="c1"># It is dated now and was not then: all its rows are compared, and none can be told to be new</span>
         <span class="n">compared</span> <span class="o">=</span> <span class="n">rows_compared</span><span class="p">(</span><span class="n">before</span><span class="p">,</span> <span class="n">after</span><span class="p">,</span> <span class="n">taken</span><span class="p">,</span> <span class="n">store</span><span class="p">,</span> <span class="n">read</span><span class="p">,</span> <span class="n">at_hand</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">compared</span><span class="o">.</span><span class="n">same</span><span class="p">:</span>
             <span class="k">return</span> <span class="sa">f</span><span class="s2">"the same rows, in other bytes; now dated by </span><span class="si">{</span><span class="n">after</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'date_col'</span><span class="p">)</span><span class="si">!r}</span><span class="s2">"</span>
-        <span class="k">return</span> <span class="sa">f</span><span class="s2">"its rows changed</span><span class="si">{</span><span class="n">counted</span><span class="si">}</span><span class="s2">; the earlier record had no date column to tell new rows by"</span>
+        <span class="k">return</span> <span class="sa">f</span><span class="s2">"its rows changed</span><span class="si">{</span><span class="n">counted</span><span class="si">}</span><span class="s2">; it had no date column before"</span>
     <span class="c1"># The earlier record is dated: its periods are compared, up to its last date</span>
     <span class="n">compared</span> <span class="o">=</span> <span class="n">rows_compared</span><span class="p">(</span><span class="n">before</span><span class="p">,</span> <span class="n">after</span><span class="p">,</span> <span class="n">taken</span><span class="p">,</span> <span class="n">store</span><span class="p">,</span> <span class="n">read</span><span class="p">,</span> <span class="n">at_hand</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">compared</span><span class="o">.</span><span class="n">undated</span><span class="p">:</span>
@@ -751,6 +772,25 @@
     <span class="p">)</span>
     <span class="k">if</span> <span class="n">compared</span><span class="o">.</span><span class="n">same</span><span class="p">:</span>
         <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">new</span><span class="si">}</span><span class="s2">; earlier rows unchanged"</span> <span class="k">if</span> <span class="n">compared</span><span class="o">.</span><span class="n">newer</span> <span class="k">else</span> <span class="s2">"the same rows, in other bytes"</span>
+    <span class="n">sooner</span> <span class="o">=</span> <span class="n">same_column</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">before</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"as_of"</span><span class="p">),</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">after</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"as_of"</span><span class="p">),</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="n">after</span><span class="p">[</span><span class="s2">"as_of"</span><span class="p">]</span> <span class="o">&lt;</span> <span class="n">before</span><span class="p">[</span><span class="s2">"as_of"</span><span class="p">]</span>
+    <span class="n">ends</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"it ends sooner, at </span><span class="si">{</span><span class="n">after</span><span class="p">[</span><span class="s1">'as_of'</span><span class="p">]</span><span class="si">}</span><span class="s2">, and ended at </span><span class="si">{</span><span class="n">before</span><span class="p">[</span><span class="s1">'as_of'</span><span class="p">]</span><span class="si">}{</span><span class="n">counted</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">sooner</span> <span class="k">else</span> <span class="s2">""</span>
+    <span class="n">gone</span><span class="p">,</span> <span class="n">new_ones</span> <span class="o">=</span> <span class="n">_columns_changed</span><span class="p">(</span><span class="n">before</span><span class="p">,</span> <span class="n">after</span><span class="p">,</span> <span class="n">taken</span><span class="p">,</span> <span class="n">store</span><span class="p">,</span> <span class="n">read</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">gone</span> <span class="ow">or</span> <span class="n">new_ones</span><span class="p">:</span>
+        <span class="c1"># Every row's hash is another then, so what its other columns hold is not told by the hashes</span>
+        <span class="n">parts</span> <span class="o">=</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">map</span><span class="p">(</span><span class="nb">repr</span><span class="p">,</span><span class="w"> </span><span class="n">names</span><span class="p">))</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="s1">'is'</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="nb">len</span><span class="p">(</span><span class="n">names</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">'are'</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">how</span><span class="si">}</span><span class="s2">"</span> <span class="k">for</span> <span class="n">names</span><span class="p">,</span> <span class="n">how</span> <span class="ow">in</span> <span class="p">((</span><span class="n">gone</span><span class="p">,</span> <span class="s2">"gone"</span><span class="p">),</span> <span class="p">(</span><span class="n">new_ones</span><span class="p">,</span> <span class="s2">"new"</span><span class="p">))</span> <span class="k">if</span> <span class="n">names</span><span class="p">]</span>
+        <span class="n">more</span> <span class="o">=</span> <span class="n">ends</span> <span class="ow">or</span> <span class="n">new</span> <span class="k">if</span> <span class="n">ends</span> <span class="ow">or</span> <span class="n">compared</span><span class="o">.</span><span class="n">newer</span> <span class="k">else</span> <span class="s2">""</span>
+        <span class="k">return</span> <span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"its columns changed: </span><span class="si">{</span><span class="s1">'; '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">parts</span><span class="p">)</span><span class="si">}{</span><span class="s1">''</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">more</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="n">counted</span><span class="si">}</span><span class="s2">; "</span>
+            <span class="s2">"whether earlier values of its other columns changed was not compared"</span> <span class="o">+</span> <span class="p">(</span><span class="sa">f</span><span class="s2">"; </span><span class="si">{</span><span class="n">more</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">more</span> <span class="k">else</span> <span class="s2">""</span><span class="p">)</span>
+        <span class="p">)</span>
+    <span class="k">if</span> <span class="n">sooner</span><span class="p">:</span>
+        <span class="c1"># As one built from an older download does. Whether the rows it has are the earlier one's is asked the</span>
+        <span class="c1"># other way round: of the earlier table, beside this record</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">back</span> <span class="o">=</span> <span class="n">rows_compared</span><span class="p">(</span><span class="n">after</span><span class="p">,</span> <span class="n">before</span><span class="p">,</span> <span class="n">taken</span><span class="p">,</span> <span class="n">store</span><span class="p">,</span> <span class="n">read</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - the earlier table is not in the store, or may not be read</span>
+            <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">ends</span><span class="si">}</span><span class="s2">; whether the rows up to there changed could not be told"</span>
+        <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">ends</span><span class="si">}</span><span class="s2">; the rows up to there are unchanged"</span> <span class="k">if</span> <span class="n">back</span><span class="o">.</span><span class="n">same</span> <span class="k">else</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">ends</span><span class="si">}</span><span class="s2">; and rows up to there changed: </span><span class="si">{</span><span class="n">said</span><span class="p">(</span><span class="n">back</span><span class="p">,</span><span class="w"> </span><span class="n">after</span><span class="p">,</span><span class="w"> </span><span class="s1">'it'</span><span class="p">,</span><span class="w"> </span><span class="s1">'the earlier one'</span><span class="p">,</span><span class="w"> </span><span class="n">earlier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
     <span class="n">told</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"earlier rows changed: </span><span class="si">{</span><span class="n">said</span><span class="p">(</span><span class="n">compared</span><span class="p">,</span><span class="w"> </span><span class="n">before</span><span class="p">,</span><span class="w"> </span><span class="s1">'the earlier one'</span><span class="p">,</span><span class="w"> </span><span class="s1">'it'</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span> <span class="o">+</span> <span class="p">(</span><span class="sa">f</span><span class="s2">"; </span><span class="si">{</span><span class="n">new</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">compared</span><span class="o">.</span><span class="n">newer</span> <span class="k">else</span> <span class="s2">""</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">compared</span><span class="o">.</span><span class="n">index_column</span><span class="p">:</span>
         <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.resolve</span><span class="w"> </span><span class="kn">import</span> <span class="n">_held</span>
@@ -761,7 +801,7 @@
         <span class="k">if</span> <span class="ow">not</span> <span class="n">columns</span><span class="p">:</span>
             <span class="k">try</span><span class="p">:</span>
                 <span class="n">columns</span> <span class="o">=</span> <span class="n">rowhash</span><span class="o">.</span><span class="n">index_columns_of</span><span class="p">(</span><span class="n">rowhash</span><span class="o">.</span><span class="n">Table</span><span class="o">.</span><span class="n">at</span><span class="p">(</span><span class="n">_held</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="nb">dict</span><span class="p">(</span><span class="n">after</span><span class="p">),</span> <span class="n">taken</span><span class="o">.</span><span class="n">pipeline</span><span class="p">)))</span>
-            <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001</span>
+            <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - the usual name of an index</span>
                 <span class="n">columns</span> <span class="o">=</span> <span class="p">[]</span>
         <span class="n">named_index</span> <span class="o">=</span> <span class="n">columns</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="k">if</span> <span class="n">columns</span> <span class="k">else</span> <span class="n">rowhash</span><span class="o">.</span><span class="n">INDEX_COLUMN</span>
         <span class="n">told</span> <span class="o">+=</span> <span class="p">(</span>
@@ -769,6 +809,19 @@
             <span class="sa">f</span><span class="s2">"the whole difference"</span>
         <span class="p">)</span>
     <span class="k">return</span> <span class="n">told</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_columns_changed</span><span class="p">(</span><span class="n">before</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">after</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">taken</span><span class="p">,</span> <span class="n">store</span><span class="p">,</span> <span class="n">read</span><span class="p">:</span> <span class="nb">bool</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">list</span><span class="p">,</span> <span class="nb">list</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The columns a table had and has not now, and those it has now and had not; none where either cannot be read."""</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.resolve</span><span class="w"> </span><span class="kn">import</span> <span class="n">_held</span>
+
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">read</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">[],</span> <span class="p">[]</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">was</span><span class="p">,</span> <span class="n">now</span> <span class="o">=</span> <span class="p">(</span><span class="n">rowhash</span><span class="o">.</span><span class="n">Table</span><span class="o">.</span><span class="n">at</span><span class="p">(</span><span class="n">_held</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="nb">dict</span><span class="p">(</span><span class="n">record</span><span class="p">),</span> <span class="n">taken</span><span class="o">.</span><span class="n">pipeline</span><span class="p">))</span><span class="o">.</span><span class="n">schema</span><span class="p">()</span><span class="o">.</span><span class="n">names</span><span class="p">()</span> <span class="k">for</span> <span class="n">record</span> <span class="ow">in</span> <span class="p">(</span><span class="n">before</span><span class="p">,</span> <span class="n">after</span><span class="p">))</span>
+    <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - one is not in the store: its rows are said to differ, as they do</span>
+        <span class="k">return</span> <span class="p">[],</span> <span class="p">[]</span>
+    <span class="k">return</span> <span class="p">[</span><span class="n">name</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">was</span> <span class="k">if</span> <span class="n">name</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">now</span><span class="p">],</span> <span class="p">[</span><span class="n">name</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">now</span> <span class="k">if</span> <span class="n">name</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">was</span><span class="p">]</span>
 
 
 <div class="viewcode-block" id="rows_compared">
@@ -805,6 +858,9 @@
 <span class="sd">        (:func:`chartbook.snapshot._at_hand`).</span>
 <span class="sd">    :raises chartbook.rowhash.NotHashed: If the table's rows cannot be hashed.</span>
 <span class="sd">    :raises _NotRead: If the table would have to be read, and may not be.</span>
+<span class="sd">    :raises ModuleNotFoundError: If the table would have to be read, and</span>
+<span class="sd">        this environment does not have what hashes its rows. It is never</span>
+<span class="sd">        taken for the same rows unchecked, nor said to differ.</span>
 <span class="sd">    """</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.resolve</span><span class="w"> </span><span class="kn">import</span> <span class="n">_held</span>
 
@@ -828,6 +884,10 @@
     <span class="k">elif</span> <span class="ow">not</span> <span class="n">read</span><span class="p">:</span>
         <span class="k">raise</span> <span class="n">_NotRead</span><span class="p">()</span>
     <span class="k">else</span><span class="p">:</span>
+        <span class="n">rowhash</span><span class="o">.</span><span class="n">need_to_hash</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">pinned</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'id'</span><span class="p">)</span><span class="si">}</span><span class="s2">: the store does not have the file chartbook.lock pins. Your own build of it, "</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">build_said</span><span class="p">(</span><span class="n">taken</span><span class="p">)</span><span class="si">}</span><span class="s2">, may hold the same rows, and is not read unchecked."</span>
+        <span class="p">)</span>
         <span class="n">beside</span> <span class="o">=</span> <span class="n">_read_at_hand</span><span class="p">(</span><span class="n">at_hand</span><span class="p">,</span> <span class="n">date_col</span><span class="p">,</span> <span class="n">rows</span><span class="p">,</span> <span class="n">as_of</span><span class="p">,</span> <span class="n">known</span><span class="p">)</span> <span class="k">if</span> <span class="n">at_hand</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="kc">None</span>
         <span class="k">if</span> <span class="n">beside</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">beside</span>  <span class="c1"># of the files it was put from: said, and not remembered as what the snapshot's file gives</span>
@@ -904,6 +964,7 @@
             <span class="nb">sorted</span><span class="p">(</span><span class="n">pinned</span><span class="p">[</span><span class="s2">"rows"</span><span class="p">]</span><span class="o">.</span><span class="n">items</span><span class="p">()),</span> <span class="n">theirs</span><span class="p">[</span><span class="s2">"content_hash"</span><span class="p">],</span> <span class="n">theirs</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"location"</span><span class="p">),</span>
         <span class="p">],</span>
         <span class="n">sort_keys</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="nb">str</span><span class="p">,</span>
+        <span class="n">allow_nan</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
     <span class="p">)</span>
     <span class="k">return</span> <span class="n">hashlib</span><span class="o">.</span><span class="n">sha256</span><span class="p">(</span><span class="n">asked</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">))</span><span class="o">.</span><span class="n">hexdigest</span><span class="p">()</span>
 
@@ -924,7 +985,7 @@
         <span class="k">return</span> <span class="kc">None</span>
     <span class="k">try</span><span class="p">:</span>
         <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
-            <span class="n">found</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">f</span><span class="p">)</span>
+            <span class="n">found</span> <span class="o">=</span> <span class="n">jsonfile</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">f</span><span class="p">)</span>
     <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">,</span> <span class="ne">RecursionError</span><span class="p">):</span>
         <span class="k">return</span> <span class="kc">None</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">found</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="ow">or</span> <span class="n">found</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"answers"</span><span class="p">)</span> <span class="o">!=</span> <span class="n">answers</span><span class="p">:</span>
@@ -936,7 +997,10 @@
         <span class="k">return</span> <span class="kc">None</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="nb">all</span><span class="p">(</span><span class="nb">type</span><span class="p">(</span><span class="n">count</span><span class="p">)</span> <span class="ow">is</span> <span class="nb">int</span> <span class="ow">and</span> <span class="n">count</span> <span class="o">&gt;=</span> <span class="mi">0</span> <span class="k">for</span> <span class="n">count</span> <span class="ow">in</span> <span class="n">counts</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="nb">all</span><span class="p">(</span><span class="nb">type</span><span class="p">(</span><span class="n">flag</span><span class="p">)</span> <span class="ow">is</span> <span class="nb">bool</span> <span class="k">for</span> <span class="n">flag</span> <span class="ow">in</span> <span class="n">flags</span><span class="p">):</span>
         <span class="k">return</span> <span class="kc">None</span>
-    <span class="k">return</span> <span class="n">rowhash</span><span class="o">.</span><span class="n">Compared</span><span class="p">(</span><span class="n">differ</span><span class="p">,</span> <span class="o">*</span><span class="n">counts</span><span class="p">[:</span><span class="mi">3</span><span class="p">],</span> <span class="o">*</span><span class="n">flags</span><span class="p">,</span> <span class="n">no_date</span><span class="o">=</span><span class="n">counts</span><span class="p">[</span><span class="mi">3</span><span class="p">])</span>
+    <span class="n">hashed</span> <span class="o">=</span> <span class="n">found</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"hashed"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">hashed</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="nb">all</span><span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">one</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="k">for</span> <span class="n">one</span> <span class="ow">in</span> <span class="n">hashed</span><span class="o">.</span><span class="n">values</span><span class="p">()):</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">return</span> <span class="n">rowhash</span><span class="o">.</span><span class="n">Compared</span><span class="p">(</span><span class="n">differ</span><span class="p">,</span> <span class="o">*</span><span class="n">counts</span><span class="p">[:</span><span class="mi">3</span><span class="p">],</span> <span class="o">*</span><span class="n">flags</span><span class="p">,</span> <span class="n">no_date</span><span class="o">=</span><span class="n">counts</span><span class="p">[</span><span class="mi">3</span><span class="p">],</span> <span class="n">hashed</span><span class="o">=</span><span class="n">hashed</span><span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_write</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Path</span><span class="p">],</span> <span class="n">answers</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">compared</span><span class="p">:</span> <span class="s2">"rowhash.Compared"</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
@@ -948,11 +1012,11 @@
         <span class="n">path</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
         <span class="n">temporary</span> <span class="o">=</span> <span class="n">path</span><span class="o">.</span><span class="n">with_name</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">path</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">.</span><span class="si">{</span><span class="n">uuid</span><span class="o">.</span><span class="n">uuid4</span><span class="p">()</span><span class="o">.</span><span class="n">hex</span><span class="si">}</span><span class="s2">.tmp"</span><span class="p">)</span>
         <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">temporary</span><span class="p">,</span> <span class="s2">"w"</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">newline</span><span class="o">=</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
-            <span class="n">json</span><span class="o">.</span><span class="n">dump</span><span class="p">(</span>
+            <span class="n">jsonfile</span><span class="o">.</span><span class="n">dump</span><span class="p">(</span>
                 <span class="p">{</span>
                     <span class="s2">"answers"</span><span class="p">:</span> <span class="n">answers</span><span class="p">,</span> <span class="s2">"differ"</span><span class="p">:</span> <span class="nb">list</span><span class="p">(</span><span class="n">compared</span><span class="o">.</span><span class="n">differ</span><span class="p">),</span> <span class="s2">"outside"</span><span class="p">:</span> <span class="nb">int</span><span class="p">(</span><span class="n">compared</span><span class="o">.</span><span class="n">outside</span><span class="p">),</span>
                     <span class="s2">"newer"</span><span class="p">:</span> <span class="nb">int</span><span class="p">(</span><span class="n">compared</span><span class="o">.</span><span class="n">newer</span><span class="p">),</span> <span class="s2">"rows"</span><span class="p">:</span> <span class="nb">int</span><span class="p">(</span><span class="n">compared</span><span class="o">.</span><span class="n">rows</span><span class="p">),</span> <span class="s2">"no_date"</span><span class="p">:</span> <span class="nb">int</span><span class="p">(</span><span class="n">compared</span><span class="o">.</span><span class="n">no_date</span><span class="p">),</span>
-                    <span class="s2">"index_column"</span><span class="p">:</span> <span class="nb">bool</span><span class="p">(</span><span class="n">compared</span><span class="o">.</span><span class="n">index_column</span><span class="p">),</span> <span class="s2">"undated"</span><span class="p">:</span> <span class="nb">bool</span><span class="p">(</span><span class="n">compared</span><span class="o">.</span><span class="n">undated</span><span class="p">),</span>
+                    <span class="s2">"index_column"</span><span class="p">:</span> <span class="nb">bool</span><span class="p">(</span><span class="n">compared</span><span class="o">.</span><span class="n">index_column</span><span class="p">),</span> <span class="s2">"undated"</span><span class="p">:</span> <span class="nb">bool</span><span class="p">(</span><span class="n">compared</span><span class="o">.</span><span class="n">undated</span><span class="p">),</span> <span class="s2">"hashed"</span><span class="p">:</span> <span class="nb">dict</span><span class="p">(</span><span class="n">compared</span><span class="o">.</span><span class="n">hashed</span><span class="p">),</span>
                 <span class="p">},</span>
                 <span class="n">f</span><span class="p">,</span>
             <span class="p">)</span>
@@ -965,6 +1029,10 @@
 
 
 <span class="c1"># --- Local output verification (zero-store) ------------------------------------</span>
+
+
+<span class="c1">#: What :attr:`OutputCheck.detail` begins with, of a file that can no longer be read as a table</span>
+<span class="n">UNREAD</span> <span class="o">=</span> <span class="s2">"cannot read file as a table"</span>
 
 
 <div class="viewcode-block" id="OutputCheck">
@@ -991,7 +1059,12 @@
     <span class="n">index_column</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
     <span class="n">drift_source</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="n">drift_newer</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span>
-    <span class="n">drift_as_of</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span></div>
+    <span class="n">drift_as_of</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
+
+    <span class="nd">@property</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">unread</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Whether what is on disk can no longer be read as a table: damage, and no change of the data to accept."""</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">detail</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">UNREAD</span><span class="p">)</span></div>
 
 
 
@@ -1151,7 +1224,7 @@
         <span class="k">return</span> <span class="n">OutputCheck</span><span class="p">(</span>
             <span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">,</span> <span class="n">kind</span><span class="o">=</span><span class="n">kind</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="s2">"MISMATCH"</span><span class="p">,</span> <span class="n">expected</span><span class="o">=</span><span class="n">expected_dict</span><span class="p">,</span>
             <span class="n">actual_content_hash</span><span class="o">=</span><span class="n">actual_content_hash</span><span class="p">,</span> <span class="n">actual_size_bytes</span><span class="o">=</span><span class="n">actual_size_bytes</span><span class="p">,</span>
-            <span class="n">as_of</span><span class="o">=</span><span class="n">as_of</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="sa">f</span><span class="s2">"cannot read file as a table (</span><span class="si">{</span><span class="n">error</span><span class="si">}</span><span class="s2">)"</span><span class="p">,</span>
+            <span class="n">as_of</span><span class="o">=</span><span class="n">as_of</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">UNREAD</span><span class="si">}</span><span class="s2"> (</span><span class="si">{</span><span class="n">error</span><span class="si">}</span><span class="s2">)"</span><span class="p">,</span>
         <span class="p">)</span>
     <span class="k">except</span> <span class="n">rowhash</span><span class="o">.</span><span class="n">NotHashed</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">OutputCheck</span><span class="p">(</span>
@@ -1220,7 +1293,7 @@
         <span class="k">return</span> <span class="n">OutputCheck</span><span class="p">(</span>
             <span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">,</span> <span class="n">kind</span><span class="o">=</span><span class="n">kind</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="s2">"MISMATCH"</span><span class="p">,</span> <span class="n">expected</span><span class="o">=</span><span class="n">expected_dict</span><span class="p">,</span>
             <span class="n">actual_content_hash</span><span class="o">=</span><span class="n">actual_content_hash</span><span class="p">,</span> <span class="n">actual_size_bytes</span><span class="o">=</span><span class="n">actual_size_bytes</span><span class="p">,</span>
-            <span class="n">as_of</span><span class="o">=</span><span class="n">as_of</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="sa">f</span><span class="s2">"cannot read file as a table (</span><span class="si">{</span><span class="n">error</span><span class="si">}</span><span class="s2">)"</span><span class="p">,</span>
+            <span class="n">as_of</span><span class="o">=</span><span class="n">as_of</span><span class="p">,</span> <span class="n">detail</span><span class="o">=</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">UNREAD</span><span class="si">}</span><span class="s2"> (</span><span class="si">{</span><span class="n">error</span><span class="si">}</span><span class="s2">)"</span><span class="p">,</span>
         <span class="p">)</span>
     <span class="k">except</span> <span class="n">rowhash</span><span class="o">.</span><span class="n">NotHashed</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
         <span class="n">unsupported</span> <span class="o">=</span> <span class="kc">False</span>
@@ -1371,14 +1444,13 @@
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
@@ -1386,6 +1458,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -1541,14 +1614,13 @@
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
@@ -1556,6 +1628,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -1585,7 +1658,7 @@
 
 
 
-  <script src="../../_static/documentation_options.js?v=4a32d9e0"></script>
+  <script src="../../_static/documentation_options.js?v=e8ae31f8"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

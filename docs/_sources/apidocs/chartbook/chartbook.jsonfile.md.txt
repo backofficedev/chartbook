@@ -1,0 +1,182 @@
+# {py:mod}`chartbook.jsonfile`
+
+```{py:module} chartbook.jsonfile
+```
+
+```{autodoc2-docstring} chartbook.jsonfile
+:allowtitles:
+```
+
+## Module Contents
+
+### Functions
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`dump <chartbook.jsonfile.dump>`
+  - ```{autodoc2-docstring} chartbook.jsonfile.dump
+    :summary:
+    ```
+* - {py:obj}`dumps <chartbook.jsonfile.dumps>`
+  - ```{autodoc2-docstring} chartbook.jsonfile.dumps
+    :summary:
+    ```
+* - {py:obj}`in_words <chartbook.jsonfile.in_words>`
+  - ```{autodoc2-docstring} chartbook.jsonfile.in_words
+    :summary:
+    ```
+* - {py:obj}`is_file <chartbook.jsonfile.is_file>`
+  - ```{autodoc2-docstring} chartbook.jsonfile.is_file
+    :summary:
+    ```
+* - {py:obj}`load <chartbook.jsonfile.load>`
+  - ```{autodoc2-docstring} chartbook.jsonfile.load
+    :summary:
+    ```
+* - {py:obj}`loads <chartbook.jsonfile.loads>`
+  - ```{autodoc2-docstring} chartbook.jsonfile.loads
+    :summary:
+    ```
+* - {py:obj}`read_text <chartbook.jsonfile.read_text>`
+  - ```{autodoc2-docstring} chartbook.jsonfile.read_text
+    :summary:
+    ```
+* - {py:obj}`record <chartbook.jsonfile.record>`
+  - ```{autodoc2-docstring} chartbook.jsonfile.record
+    :summary:
+    ```
+* - {py:obj}`regular <chartbook.jsonfile.regular>`
+  - ```{autodoc2-docstring} chartbook.jsonfile.regular
+    :summary:
+    ```
+* - {py:obj}`small <chartbook.jsonfile.small>`
+  - ```{autodoc2-docstring} chartbook.jsonfile.small
+    :summary:
+    ```
+````
+
+### Data
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`JSONDecodeError <chartbook.jsonfile.JSONDecodeError>`
+  - ```{autodoc2-docstring} chartbook.jsonfile.JSONDecodeError
+    :summary:
+    ```
+* - {py:obj}`RECORD_LIMIT <chartbook.jsonfile.RECORD_LIMIT>`
+  - ```{autodoc2-docstring} chartbook.jsonfile.RECORD_LIMIT
+    :summary:
+    ```
+````
+
+### API
+
+````{py:data} JSONDecodeError
+:canonical: chartbook.jsonfile.JSONDecodeError
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.jsonfile.JSONDecodeError
+```
+
+````
+
+````{py:exception} NoFileError(path, said: str, role: str = '', seen: bool = True)
+:canonical: chartbook.jsonfile.NoFileError
+
+Bases: {py:obj}`ValueError`
+
+```{autodoc2-docstring} chartbook.jsonfile.NoFileError
+```
+
+```{rubric} Initialization
+```
+
+```{autodoc2-docstring} chartbook.jsonfile.NoFileError.__init__
+```
+
+````
+
+````{py:data} RECORD_LIMIT
+:canonical: chartbook.jsonfile.RECORD_LIMIT
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.jsonfile.RECORD_LIMIT
+```
+
+````
+
+````{py:function} dump(value: typing.Any, stream: typing.Any, **options: typing.Any) -> None
+:canonical: chartbook.jsonfile.dump
+
+```{autodoc2-docstring} chartbook.jsonfile.dump
+```
+````
+
+````{py:function} dumps(value: typing.Any, **options: typing.Any) -> str
+:canonical: chartbook.jsonfile.dumps
+
+```{autodoc2-docstring} chartbook.jsonfile.dumps
+```
+````
+
+````{py:function} in_words(value: typing.Any) -> typing.Any
+:canonical: chartbook.jsonfile.in_words
+
+```{autodoc2-docstring} chartbook.jsonfile.in_words
+```
+````
+
+````{py:function} is_file(path, role: str = '') -> bool
+:canonical: chartbook.jsonfile.is_file
+
+```{autodoc2-docstring} chartbook.jsonfile.is_file
+```
+````
+
+````{py:function} load(stream) -> typing.Any
+:canonical: chartbook.jsonfile.load
+
+```{autodoc2-docstring} chartbook.jsonfile.load
+```
+````
+
+````{py:function} loads(text: typing.Union[str, bytes, bytearray]) -> typing.Any
+:canonical: chartbook.jsonfile.loads
+
+```{autodoc2-docstring} chartbook.jsonfile.loads
+```
+````
+
+````{py:function} read_text(path, errors: str = 'strict') -> str
+:canonical: chartbook.jsonfile.read_text
+
+```{autodoc2-docstring} chartbook.jsonfile.read_text
+```
+````
+
+````{py:function} record(text: str, keys: typing.Optional[frozenset] = None) -> typing.Any
+:canonical: chartbook.jsonfile.record
+
+```{autodoc2-docstring} chartbook.jsonfile.record
+```
+````
+
+````{py:function} regular(path, flags: int, limit: typing.Optional[int] = None) -> int
+:canonical: chartbook.jsonfile.regular
+
+```{autodoc2-docstring} chartbook.jsonfile.regular
+```
+````
+
+````{py:function} small(path, flags: int) -> int
+:canonical: chartbook.jsonfile.small
+
+```{autodoc2-docstring} chartbook.jsonfile.small
+```
+````

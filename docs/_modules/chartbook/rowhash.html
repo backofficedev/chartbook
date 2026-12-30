@@ -25,7 +25,7 @@
     <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=75810a84" />
     <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="../../_static/pygments_dark.css?v=a5519fdd" />
     <link rel="stylesheet" type="text/css" href="../../_static/styles/output.css?v=f62a8d1b" />
-    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
+    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
     <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
@@ -409,6 +409,8 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Iterator</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Union</span>
 
+<span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">jsonfile</span>
+
 <span class="c1">#: What every rows hash begins with: the name of the form. A change to the</span>
 <span class="c1">#: form takes another name here and another prefix on the hash.</span>
 <span class="n">FORM</span> <span class="o">=</span> <span class="sa">b</span><span class="s2">"chartbook/rows/v1</span><span class="se">\n</span><span class="s2">"</span>
@@ -561,6 +563,10 @@
 
 
 
+<span class="c1">#: What is said of rows whose bytes a library could not take: they are not what they should be</span>
+<span class="n">_NOT_HASHED</span> <span class="o">=</span> <span class="s2">"its rows could not be hashed"</span>
+
+
 <div class="viewcode-block" id="NotRead">
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.rowhash.html#chartbook.rowhash.NotRead">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">NotRead</span><span class="p">(</span><span class="n">NotHashed</span><span class="p">):</span>
@@ -569,6 +575,43 @@
 <span class="sd">    What reads this says nothing more: a dataframe that is not a table is</span>
 <span class="sd">    said to be one where it is read (:mod:`chartbook.formats`).</span>
 <span class="sd">    """</span></div>
+
+
+
+<div class="viewcode-block" id="not_read">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.rowhash.html#chartbook.rowhash.not_read">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">not_read</span><span class="p">(</span><span class="n">fields</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Why a dataframe's rows could not be read through, where what a record says of them (:func:`fields_of`) tells of damage past the columns: a page cut short, a line with a cell too many. None for rows that are hashed, and for a table of a kind that has no hash."""</span>
+    <span class="n">why</span> <span class="o">=</span> <span class="n">fields</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"not_hashed"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">why</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">why</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="p">(</span><span class="s2">"could not be read"</span> <span class="ow">in</span> <span class="n">why</span> <span class="ow">or</span> <span class="n">why</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">_NOT_HASHED</span><span class="p">))</span> <span class="k">else</span> <span class="kc">None</span></div>
+
+
+
+<div class="viewcode-block" id="need_to_hash">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.rowhash.html#chartbook.rowhash.need_to_hash">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">need_to_hash</span><span class="p">(</span><span class="n">why</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Say plainly that this environment cannot hash a table's rows, before anything of one is read.</span>
+
+<span class="sd">    Rows are read through pyarrow and hashed through numpy, which a project</span>
+<span class="sd">    that only reads its pins need not have. This is asked first, and is</span>
+<span class="sd">    never a :class:`NotHashed`: that is said of the table, and is written</span>
+<span class="sd">    down and remembered of it, while a library that is missing is this</span>
+<span class="sd">    environment's.</span>
+
+<span class="sd">    :param why: What the rows are hashed for, in sentences that begin the message.</span>
+<span class="sd">    :raises ModuleNotFoundError: If this environment has no numpy, or no pyarrow.</span>
+<span class="sd">    """</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook._installs</span><span class="w"> </span><span class="kn">import</span> <span class="n">add_said</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.formats</span><span class="w"> </span><span class="kn">import</span> <span class="n">_missing</span>
+
+    <span class="n">missing</span> <span class="o">=</span> <span class="p">[</span><span class="n">name</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"numpy"</span><span class="p">,</span> <span class="s2">"pyarrow"</span><span class="p">)</span> <span class="k">if</span> <span class="n">_missing</span><span class="p">(</span><span class="n">name</span><span class="p">)]</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">missing</span><span class="p">:</span>
+        <span class="k">return</span>
+    <span class="k">raise</span> <span class="ne">ModuleNotFoundError</span><span class="p">(</span>
+        <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">why</span><span class="si">}{</span><span class="s1">' '</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">why</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">''</span><span class="si">}</span><span class="s2">Checking a table's rows needs </span><span class="si">{</span><span class="s1">' and '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">missing</span><span class="p">)</span><span class="si">}</span><span class="s2">, which this project doesn't "</span>
+        <span class="sa">f</span><span class="s2">"have. Add </span><span class="si">{</span><span class="s1">'it'</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="nb">len</span><span class="p">(</span><span class="n">missing</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">'them'</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">add_said</span><span class="p">(</span><span class="o">*</span><span class="n">missing</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
+        <span class="n">name</span><span class="o">=</span><span class="n">missing</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span>
+    <span class="p">)</span></div>
 
 
 
@@ -849,7 +892,9 @@
 <span class="sd">    :raises NotHashed: If a column is of a kind the form does not take, or</span>
 <span class="sd">        holds a value its kind's one type cannot.</span>
 <span class="sd">    :raises TypeError: If *frame* is not a polars DataFrame.</span>
+<span class="sd">    :raises ModuleNotFoundError: As :func:`need_to_hash`.</span>
 <span class="sd">    """</span>
+    <span class="n">need_to_hash</span><span class="p">()</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">frame</span><span class="p">,</span> <span class="n">_polars</span><span class="p">()</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">):</span>
         <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"hash_frame takes a polars DataFrame, and was given a </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">frame</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
     <span class="n">normal</span><span class="p">,</span> <span class="n">kinds</span><span class="p">,</span> <span class="n">units</span><span class="p">,</span> <span class="n">where</span> <span class="o">=</span> <span class="n">_normal</span><span class="p">(</span><span class="n">frame</span><span class="p">)</span>
@@ -1520,7 +1565,10 @@
 <span class="k">def</span><span class="w"> </span><span class="nf">_first_line</span><span class="p">(</span><span class="n">error</span><span class="p">:</span> <span class="ne">BaseException</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""What an error says, in one line, with no folder of this machine in it: a record of it is read on others."""</span>
     <span class="n">said</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">error</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
-    <span class="n">said</span> <span class="o">=</span> <span class="n">said</span><span class="o">.</span><span class="n">splitlines</span><span class="p">()[</span><span class="mi">0</span><span class="p">][:</span><span class="mi">400</span><span class="p">]</span> <span class="k">if</span> <span class="n">said</span> <span class="k">else</span> <span class="nb">type</span><span class="p">(</span><span class="n">error</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span>
+    <span class="n">said</span> <span class="o">=</span> <span class="n">said</span><span class="o">.</span><span class="n">splitlines</span><span class="p">()[</span><span class="mi">0</span><span class="p">]</span> <span class="k">if</span> <span class="n">said</span> <span class="k">else</span> <span class="nb">type</span><span class="p">(</span><span class="n">error</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span>
+    <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">said</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">400</span><span class="p">:</span>
+        <span class="c1"># At the end of a sentence, where there is one: cut in the middle of `format = "csv"`, it read as a line to type</span>
+        <span class="n">said</span> <span class="o">=</span> <span class="n">said</span><span class="p">[:</span> <span class="n">said</span><span class="o">.</span><span class="n">rfind</span><span class="p">(</span><span class="s2">". "</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">400</span><span class="p">)</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]</span> <span class="ow">or</span> <span class="n">said</span><span class="p">[:</span><span class="mi">397</span><span class="p">]</span> <span class="o">+</span> <span class="s2">"..."</span>
     <span class="k">return</span> <span class="n">re</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="sa">r</span><span class="s2">"(?:[A-Za-z]:)?[</span><span class="se">\\</span><span class="s2">/](?:[^\s'</span><span class="se">\"\\</span><span class="s2">/:]+[</span><span class="se">\\</span><span class="s2">/])+"</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="n">said</span><span class="p">)</span>
 
 
@@ -2594,6 +2642,7 @@
         <span class="p">],</span>
         <span class="n">sort_keys</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
         <span class="n">default</span><span class="o">=</span><span class="nb">str</span><span class="p">,</span>
+        <span class="n">allow_nan</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
     <span class="p">)</span>
     <span class="k">return</span> <span class="n">hashlib</span><span class="o">.</span><span class="n">sha256</span><span class="p">(</span><span class="n">asked</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">))</span><span class="o">.</span><span class="n">hexdigest</span><span class="p">()</span>
 
@@ -2629,7 +2678,7 @@
         <span class="k">return</span> <span class="kc">None</span>
     <span class="k">try</span><span class="p">:</span>
         <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
-            <span class="n">payload</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">f</span><span class="p">)</span>
+            <span class="n">payload</span> <span class="o">=</span> <span class="n">jsonfile</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">f</span><span class="p">)</span>
     <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">,</span> <span class="ne">RecursionError</span><span class="p">):</span>
         <span class="k">return</span> <span class="kc">None</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">payload</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="ow">or</span> <span class="n">payload</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"key"</span><span class="p">)</span> <span class="o">!=</span> <span class="n">key</span><span class="p">:</span>
@@ -2648,7 +2697,7 @@
         <span class="n">path</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
         <span class="n">temporary</span> <span class="o">=</span> <span class="n">path</span><span class="o">.</span><span class="n">with_name</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">path</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">.</span><span class="si">{</span><span class="n">uuid</span><span class="o">.</span><span class="n">uuid4</span><span class="p">()</span><span class="o">.</span><span class="n">hex</span><span class="si">}</span><span class="s2">.tmp"</span><span class="p">)</span>
         <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">temporary</span><span class="p">,</span> <span class="s2">"w"</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">newline</span><span class="o">=</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
-            <span class="n">json</span><span class="o">.</span><span class="n">dump</span><span class="p">({</span><span class="s2">"key"</span><span class="p">:</span> <span class="n">key</span><span class="p">,</span> <span class="s2">"fields"</span><span class="p">:</span> <span class="n">value</span><span class="p">},</span> <span class="n">f</span><span class="p">,</span> <span class="n">sort_keys</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+            <span class="n">jsonfile</span><span class="o">.</span><span class="n">dump</span><span class="p">({</span><span class="s2">"key"</span><span class="p">:</span> <span class="n">key</span><span class="p">,</span> <span class="s2">"fields"</span><span class="p">:</span> <span class="n">value</span><span class="p">},</span> <span class="n">f</span><span class="p">,</span> <span class="n">sort_keys</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
         <span class="n">replace_when_let</span><span class="p">(</span><span class="n">temporary</span><span class="p">,</span> <span class="n">path</span><span class="p">)</span>
     <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
         <span class="k">if</span> <span class="n">temporary</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
@@ -2686,6 +2735,7 @@
 <span class="sd">        nothing to say.</span>
 <span class="sd">    :raises NotNow: If they could not be hashed this time, for no fault of</span>
 <span class="sd">        the table's.</span>
+<span class="sd">    :raises ModuleNotFoundError: As :func:`need_to_hash`.</span>
 <span class="sd">    """</span>
     <span class="n">verify</span> <span class="o">=</span> <span class="n">verify</span> <span class="k">if</span> <span class="n">verify</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">table</span><span class="o">.</span><span class="n">still</span>
     <span class="n">cache_key</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
@@ -2700,6 +2750,7 @@
             <span class="n">cached</span> <span class="o">=</span> <span class="n">_read_fields_cache</span><span class="p">(</span><span class="n">cache_path</span><span class="p">,</span> <span class="n">cache_key</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">cached</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
                 <span class="k">return</span> <span class="n">_in_order</span><span class="p">(</span><span class="n">cached</span><span class="p">)</span>
+    <span class="n">need_to_hash</span><span class="p">()</span>  <span class="c1"># out here: below, whatever stops a hash is taken for the table's own fault, and remembered</span>
     <span class="k">try</span><span class="p">:</span>
         <span class="n">dated</span> <span class="o">=</span> <span class="n">dated_by</span><span class="p">(</span><span class="n">table</span><span class="p">,</span> <span class="n">date_col</span><span class="p">)</span>
     <span class="k">except</span> <span class="n">NotRead</span><span class="p">:</span>
@@ -2725,7 +2776,7 @@
             <span class="c1"># A library's word for bytes that are not what they should be: the same at every try</span>
             <span class="n">result</span> <span class="o">=</span> <span class="p">{</span>
                 <span class="o">**</span><span class="p">({</span><span class="s2">"date_col"</span><span class="p">:</span> <span class="n">dated</span><span class="p">}</span> <span class="k">if</span> <span class="n">dated</span> <span class="k">else</span> <span class="p">{}),</span>
-                <span class="s2">"not_hashed"</span><span class="p">:</span> <span class="sa">f</span><span class="s2">"its rows could not be hashed (</span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">error</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">_first_line</span><span class="p">(</span><span class="n">error</span><span class="p">)</span><span class="si">}</span><span class="s2">)"</span><span class="p">,</span>
+                <span class="s2">"not_hashed"</span><span class="p">:</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">_NOT_HASHED</span><span class="si">}</span><span class="s2"> (</span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">error</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">_first_line</span><span class="p">(</span><span class="n">error</span><span class="p">)</span><span class="si">}</span><span class="s2">)"</span><span class="p">,</span>
             <span class="p">}</span>
         <span class="k">else</span><span class="p">:</span>
             <span class="c1"># A full disk, a folder that cannot be written, a file that could not be read just</span>
@@ -2736,7 +2787,7 @@
     <span class="k">except</span> <span class="ne">BaseException</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - whatever else, a panic of polars among them: the same at every try, so it is the table's</span>
         <span class="n">result</span> <span class="o">=</span> <span class="p">{</span>
             <span class="o">**</span><span class="p">({</span><span class="s2">"date_col"</span><span class="p">:</span> <span class="n">dated</span><span class="p">}</span> <span class="k">if</span> <span class="n">dated</span> <span class="k">else</span> <span class="p">{}),</span>
-            <span class="s2">"not_hashed"</span><span class="p">:</span> <span class="sa">f</span><span class="s2">"its rows could not be hashed (</span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">error</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">_first_line</span><span class="p">(</span><span class="n">error</span><span class="p">)</span><span class="si">}</span><span class="s2">)"</span><span class="p">,</span>
+            <span class="s2">"not_hashed"</span><span class="p">:</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">_NOT_HASHED</span><span class="si">}</span><span class="s2"> (</span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">error</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">_first_line</span><span class="p">(</span><span class="n">error</span><span class="p">)</span><span class="si">}</span><span class="s2">)"</span><span class="p">,</span>
         <span class="p">}</span>
     <span class="k">if</span> <span class="n">verify</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">verify</span><span class="p">()</span>
@@ -2769,6 +2820,9 @@
 <span class="sd">        no_date: How many of the table's rows have no date, where the</span>
 <span class="sd">            record has no such rows: rows the pin did not have, counted</span>
 <span class="sd">            apart from *outside*, since no date says where they fall.</span>
+<span class="sd">        hashed: The hash of the table's own rows in each period of the</span>
+<span class="sd">            record, where they were hashed: it tells two tables apart that</span>
+<span class="sd">            both differ from the record (:mod:`chartbook.older`).</span>
 <span class="sd">    """</span>
 
     <span class="n">differ</span><span class="p">:</span> <span class="nb">list</span>
@@ -2778,6 +2832,7 @@
     <span class="n">index_column</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
     <span class="n">undated</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
     <span class="n">no_date</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span>
+    <span class="n">hashed</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">dict</span><span class="p">)</span>
 
     <span class="nd">@property</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">same</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
@@ -2987,7 +3042,9 @@
 <span class="sd">    :raises NotHashed: If the table has a column of a kind the form does</span>
 <span class="sd">        not take, one day's rows or its rows with no date are too many to</span>
 <span class="sd">        hold, or it has no date column and is too large to hold whole.</span>
+<span class="sd">    :raises ModuleNotFoundError: As :func:`need_to_hash`.</span>
 <span class="sd">    """</span>
+    <span class="n">need_to_hash</span><span class="p">()</span>
     <span class="n">schema</span> <span class="o">=</span> <span class="n">table</span><span class="o">.</span><span class="n">schema</span><span class="p">()</span>
     <span class="n">_taken</span><span class="p">(</span><span class="n">schema</span><span class="p">)</span>  <span class="c1"># said before anything is read</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">_dated_by</span><span class="p">(</span><span class="n">schema</span><span class="p">,</span> <span class="n">date_col</span><span class="p">):</span>
@@ -3144,7 +3201,9 @@
 <span class="sd">    :raises NotHashed: If the table's rows cannot be hashed, or the record</span>
 <span class="sd">        holds no rows.</span>
 <span class="sd">    :raises ValueError: If the record names a period that is none.</span>
+<span class="sd">    :raises ModuleNotFoundError: As :func:`need_to_hash`.</span>
 <span class="sd">    """</span>
+    <span class="n">need_to_hash</span><span class="p">()</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">rows</span><span class="p">:</span>
         <span class="k">raise</span> <span class="n">NotHashed</span><span class="p">(</span><span class="s2">"the record holds no rows, so there is nothing to tell a table's rows by"</span><span class="p">)</span>
     <span class="n">_taken</span><span class="p">(</span><span class="n">table</span><span class="o">.</span><span class="n">schema</span><span class="p">())</span>
@@ -3169,7 +3228,7 @@
     <span class="k">if</span> <span class="n">ALL</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">rows</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">_dated_by</span><span class="p">(</span><span class="n">schema</span><span class="p">,</span> <span class="n">date_col</span><span class="p">):</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="n">total</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">table</span><span class="o">.</span><span class="n">scan</span><span class="p">()</span><span class="o">.</span><span class="n">select</span><span class="p">(</span><span class="n">pl</span><span class="o">.</span><span class="n">len</span><span class="p">())</span><span class="o">.</span><span class="n">collect</span><span class="p">()</span><span class="o">.</span><span class="n">item</span><span class="p">())</span>
-        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001</span>
+        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - a count in a message, 0 where it cannot be read</span>
             <span class="n">total</span> <span class="o">=</span> <span class="mi">0</span>
         <span class="k">return</span> <span class="n">Compared</span><span class="p">(</span><span class="nb">sorted</span><span class="p">(</span><span class="n">rows</span><span class="p">)</span> <span class="ow">or</span> <span class="p">[</span><span class="n">ALL</span><span class="p">],</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="n">total</span><span class="p">,</span> <span class="n">index_column</span><span class="p">,</span> <span class="n">undated</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">ALL</span> <span class="ow">in</span> <span class="n">rows</span><span class="p">:</span>
@@ -3177,9 +3236,10 @@
         <span class="n">whole</span><span class="p">,</span> <span class="n">total</span> <span class="o">=</span> <span class="n">_whole</span><span class="p">(</span><span class="n">table</span><span class="p">,</span> <span class="n">scratch</span><span class="p">,</span> <span class="n">MOST_BYTES</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">whole</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">_too_many</span><span class="p">(</span><span class="s2">"its rows"</span><span class="p">)</span>
-        <span class="n">same</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">rows</span><span class="p">)</span> <span class="o">==</span> <span class="p">{</span><span class="n">ALL</span><span class="p">}</span> <span class="ow">and</span> <span class="n">hash_frame</span><span class="p">(</span><span class="n">whole</span><span class="p">)</span> <span class="o">==</span> <span class="n">rows</span><span class="p">[</span><span class="n">ALL</span><span class="p">]</span>
+        <span class="n">hashed</span> <span class="o">=</span> <span class="p">{</span><span class="n">ALL</span><span class="p">:</span> <span class="n">hash_frame</span><span class="p">(</span><span class="n">whole</span><span class="p">)}</span>
+        <span class="n">same</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">rows</span><span class="p">)</span> <span class="o">==</span> <span class="p">{</span><span class="n">ALL</span><span class="p">}</span> <span class="ow">and</span> <span class="n">hashed</span> <span class="o">==</span> <span class="n">rows</span>
         <span class="c1"># Never the same for want of a period to differ in: a record of no rows says nothing of a table</span>
-        <span class="k">return</span> <span class="n">Compared</span><span class="p">([]</span> <span class="k">if</span> <span class="n">same</span> <span class="k">else</span> <span class="p">(</span><span class="nb">sorted</span><span class="p">(</span><span class="n">rows</span><span class="p">)</span> <span class="ow">or</span> <span class="p">[</span><span class="n">ALL</span><span class="p">]),</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="n">total</span><span class="p">,</span> <span class="n">index_column</span><span class="p">,</span> <span class="n">undated</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">Compared</span><span class="p">([]</span> <span class="k">if</span> <span class="n">same</span> <span class="k">else</span> <span class="p">(</span><span class="nb">sorted</span><span class="p">(</span><span class="n">rows</span><span class="p">)</span> <span class="ow">or</span> <span class="p">[</span><span class="n">ALL</span><span class="p">]),</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="n">total</span><span class="p">,</span> <span class="n">index_column</span><span class="p">,</span> <span class="n">undated</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">hashed</span><span class="o">=</span><span class="n">hashed</span><span class="p">)</span>
     <span class="n">fine</span> <span class="o">=</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">schema</span><span class="p">[</span><span class="n">date_col</span><span class="p">],</span> <span class="n">pl</span><span class="o">.</span><span class="n">Datetime</span><span class="p">)</span> <span class="ow">and</span> <span class="n">schema</span><span class="p">[</span><span class="n">date_col</span><span class="p">]</span><span class="o">.</span><span class="n">time_unit</span> <span class="o">==</span> <span class="s2">"ns"</span>
     <span class="n">firsts</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">_bound</span><span class="p">(</span><span class="n">first</span><span class="p">,</span> <span class="n">fine</span><span class="p">,</span> <span class="n">first</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">first</span><span class="p">,</span> <span class="n">_</span> <span class="ow">in</span> <span class="n">periods</span><span class="p">],</span> <span class="n">dtype</span><span class="o">=</span><span class="s2">"int64"</span><span class="p">)</span>
     <span class="n">lasts</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">_bound</span><span class="p">(</span><span class="n">last</span><span class="p">,</span> <span class="n">fine</span><span class="p">)</span> <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">last</span> <span class="ow">in</span> <span class="n">periods</span><span class="p">],</span> <span class="n">dtype</span><span class="o">=</span><span class="s2">"int64"</span><span class="p">)</span>
@@ -3221,15 +3281,16 @@
         <span class="n">number</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="n">too_many</span><span class="p">)</span>
         <span class="k">raise</span> <span class="n">_too_many</span><span class="p">(</span><span class="s2">"its rows with no date"</span> <span class="k">if</span> <span class="n">number</span> <span class="o">==</span> <span class="o">-</span><span class="mi">1</span> <span class="k">else</span> <span class="sa">f</span><span class="s2">"its rows of </span><span class="si">{</span><span class="n">periods</span><span class="p">[</span><span class="n">number</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s1">'/'</span><span class="p">,</span><span class="w"> </span><span class="s1">' to '</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
     <span class="n">differ</span> <span class="o">=</span> <span class="p">[]</span>
-    <span class="k">for</span> <span class="n">number</span><span class="p">,</span> <span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">_</span><span class="p">)</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">periods</span><span class="p">):</span>
-        <span class="k">if</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">known</span><span class="p">:</span>
-            <span class="k">continue</span>
-        <span class="k">if</span> <span class="n">number</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">pieces</span> <span class="ow">or</span> <span class="n">hash_frame</span><span class="p">(</span><span class="n">pieces</span><span class="o">.</span><span class="n">read</span><span class="p">([</span><span class="n">number</span><span class="p">]),</span> <span class="n">date_col</span><span class="p">)</span> <span class="o">!=</span> <span class="n">rows</span><span class="p">[</span><span class="n">key</span><span class="p">]:</span>
-            <span class="n">differ</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
+    <span class="n">hashed</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="n">asked</span> <span class="o">=</span> <span class="p">[(</span><span class="n">number</span><span class="p">,</span> <span class="n">key</span><span class="p">)</span> <span class="k">for</span> <span class="n">number</span><span class="p">,</span> <span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">_</span><span class="p">)</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">periods</span><span class="p">)</span> <span class="k">if</span> <span class="n">key</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">known</span><span class="p">]</span>
     <span class="k">if</span> <span class="n">NO_DATE</span> <span class="ow">in</span> <span class="n">rows</span> <span class="ow">and</span> <span class="n">NO_DATE</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">known</span><span class="p">:</span>
-        <span class="k">if</span> <span class="o">-</span><span class="mi">1</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">pieces</span> <span class="ow">or</span> <span class="n">hash_frame</span><span class="p">(</span><span class="n">pieces</span><span class="o">.</span><span class="n">read</span><span class="p">([</span><span class="o">-</span><span class="mi">1</span><span class="p">]),</span> <span class="n">date_col</span><span class="p">)</span> <span class="o">!=</span> <span class="n">rows</span><span class="p">[</span><span class="n">NO_DATE</span><span class="p">]:</span>
-            <span class="n">differ</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">NO_DATE</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">Compared</span><span class="p">(</span><span class="n">differ</span><span class="p">,</span> <span class="n">outside</span><span class="p">,</span> <span class="n">newer</span><span class="p">,</span> <span class="n">total</span><span class="p">,</span> <span class="n">index_column</span><span class="p">,</span> <span class="n">no_date</span><span class="o">=</span><span class="n">no_date</span><span class="p">)</span>
+        <span class="n">asked</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="n">NO_DATE</span><span class="p">))</span>
+    <span class="k">for</span> <span class="n">number</span><span class="p">,</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">asked</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">number</span> <span class="ow">in</span> <span class="n">pieces</span><span class="p">:</span>
+            <span class="n">hashed</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="n">hash_frame</span><span class="p">(</span><span class="n">pieces</span><span class="o">.</span><span class="n">read</span><span class="p">([</span><span class="n">number</span><span class="p">]),</span> <span class="n">date_col</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">hashed</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">key</span><span class="p">)</span> <span class="o">!=</span> <span class="n">rows</span><span class="p">[</span><span class="n">key</span><span class="p">]:</span>
+            <span class="n">differ</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">Compared</span><span class="p">(</span><span class="n">differ</span><span class="p">,</span> <span class="n">outside</span><span class="p">,</span> <span class="n">newer</span><span class="p">,</span> <span class="n">total</span><span class="p">,</span> <span class="n">index_column</span><span class="p">,</span> <span class="n">no_date</span><span class="o">=</span><span class="n">no_date</span><span class="p">,</span> <span class="n">hashed</span><span class="o">=</span><span class="n">hashed</span><span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_too_many</span><span class="p">(</span><span class="n">which</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">NotHashed</span><span class="p">:</span>
@@ -3369,14 +3430,13 @@
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
@@ -3384,6 +3444,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -3539,14 +3600,13 @@
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
@@ -3554,6 +3614,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -3583,7 +3644,7 @@
 
 
 
-  <script src="../../_static/documentation_options.js?v=4a32d9e0"></script>
+  <script src="../../_static/documentation_options.js?v=e8ae31f8"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

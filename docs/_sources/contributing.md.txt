@@ -40,9 +40,10 @@ Thank you for your interest in contributing to chartbook!
 
 3. **Run Tests**
    ```bash
-   uv run pytest -q -n 8   # the suite on eight cores: some ten minutes, where one process takes an hour or two
-   uv run pytest tests/test_x.py -q   # one file
+   uv run pytest -q -n 8
+   uv run pytest tests/test_x.py -q
    ```
+   The first is the whole suite on eight cores, some ten minutes, where one process takes an hour or two. The second is one file.
 
 4. **Format Code**
    ```bash
@@ -89,7 +90,7 @@ Use consistent verb prefixes to indicate function behavior:
 | `find_*` | Searching across data structures | `find_latest_source_modification()` |
 | `resolve_*` | Converting paths/references to final form | `resolve_platform_path()` |
 | `validate_*` | Validation (returns bool or raises exception) | `validate_config_file()` |
-| `normalize_*` | Standardizing data format | `normalize_tags()` |
+| `normalize_*` | Standardizing data format | `normalize_review_value()` |
 | `create_*` | Creating new objects/files | `create_config()` |
 | `build_*` | Assembling complex structures | `build_diagnostics()` |
 | `generate_*` | Generating output/transformations | `generate_docs()` |
@@ -103,6 +104,46 @@ Use consistent verb prefixes to indicate function behavior:
 4. **Distinguish I/O from memory**: Use `load_*` for disk operations, `get_*` for in-memory access
 5. **Be specific and descriptive**: Names should clearly indicate what the function does
 
+### What a command prints
+
+It is read by somebody at a terminal who wants to go on with something else.
+
+- What the command was asked for goes to standard output. What it has to say about it, as a note, a warning or progress, goes to standard error.
+- Say the outcome first, and one idea a line. Fit 80 columns where you can.
+- Leave out what nobody would miss: what was already so, what the person typed themselves, how ChartBook did it.
+- A command to type is alone on its line, and works as it is typed. Do not make the reader choose between two where ChartBook can see which one is theirs.
+- An error is what is wrong, in one sentence, and then what to do. Details belong in the docs, or behind an option.
+- A warning is for what the person can do something about, and is said once. Many of one kind are one warning, with a list.
+- At most one notice that nobody asked for, at the end of a command. A reminder that is said calls `_newer.not_now()`, and the notice of a later version waits for another command.
+- Colour is for a terminal, never with `NO_COLOR` or `TERM=dumb`, and never the only sign of anything.
+
+`chartbook._say` makes these: `error`, `warning` and `note`; `to_type` for a command to copy; `rows` for a list whose columns line up; `good` and `bad` for the word an outcome begins with; and `count`, `when`, `size`, `short` and `near` for a number of things, a time, a size, a hash and a path. Use them, and a new command looks like the others:
+
+```python
+click.echo(f"{_say.good('Exported')} {_say.count(3, 'snapshot')}, {_say.size(12_900)}")
+_say.to_type("To take it in, where it arrives:", "chartbook store import snapshots")
+```
+
+`tests/test_every_command_reads_well.py` runs every command and its commonest refusals, and holds these rules. A new command needs a line in its table, with how many lines it may print. Raise a number there only when each line is worth reading.
+
+What is said of versions has one form, from `chartbook._installs.install_line`, which knows how this ChartBook was installed:
+
+```text
+Error: this project needs ChartBook 0.10 or later, and this is 0.9.0.
+Upgrade: uv tool upgrade chartbook-cli
+```
+
+To say more about such an error, use `chartbook.utils.and_also`: it puts your sentence before the line to type, and not after it.
+
+### What a command answers in JSON
+
+**Every command prints for a person by default, and answers in JSON with `--json`** ({doc}`reference/json`).
+
+- The groups in `cli.py` put the option on, so a new command has it. What it found, it says beside what it prints: `if _answer: _answer.give(path=path)`.
+- Write its keys down in `src/chartbook/_answer_shapes.py`, and run `uv run python -m chartbook._answer_shapes`, which writes them into the reference page. Where the same thing has a key already, use that one.
+- The form of the answer is told in full in {doc}`reference/json` only. Another page has a line, and a link to it.
+- A question has an option that answers it, since nothing is asked with `--json`.
+
 ## Testing
 
 - Write tests for new features
@@ -112,14 +153,67 @@ Use consistent verb prefixes to indicate function behavior:
 ### Running Tests Locally
 
 ```bash
-uv run doit test          # the suite on the default Python, on every processor (hatch test --parallel -v; JUnit report in _build/test-results/junit.xml)
-uv run doit test_all      # the matrix: Python 3.10 to 3.13, and Sphinx 7 and 8 on 3.13, each in parallel (hatch test --all --parallel)
-uv run pytest -q -n 8     # the suite in the uv environment itself, on eight cores (pytest-xdist; `-n logical` takes every processor, as CI does)
-uv run pytest -q          # the same in one process: an hour or two of tests, by the machine
-uv run hatch test --cover # with coverage
+uv run pytest -q -n 8
 ```
 
+| Command | What it runs |
+|---|---|
+| `uv run doit test` | the suite on the default Python, on every processor (`hatch test --parallel -v`; JUnit report in `_build/test-results/junit.xml`) |
+| `uv run doit test_all` | the matrix: Python 3.10 to 3.15, and Sphinx 7 and 8 on 3.13, each in parallel (`hatch test --all --parallel`) |
+| `uv run pytest -q -n 8` | the suite in the uv environment itself, on eight cores (pytest-xdist; `-n logical` takes every processor, as CI does) |
+| `uv run pytest -q` | the same in one process: an hour or two of tests, by the machine |
+| `uv run hatch test --cover` | the suite with coverage |
+
 The matrix is hatch's: `[tool.hatch.envs.hatch-test]` in `pyproject.toml` defines the six environments, which hatch builds in its own environment folder (its data directory, or wherever `[dirs.env] virtual` in hatch's config says; `.hatch/` is git-ignored for that), resolving their dependencies itself. uv owns `.venv` and `uv.lock`, and the `dev` group carries hatch, so `uv run doit` reaches both. The matrix needs the Python versions; hatch downloads any it does not find on the path. A test keeps the `dev` group a superset of what the matrix environments get, so `uv run pytest` and `hatch test` see the same packages.
+
+### What stops a bug from coming back
+
+CI runs these on every pull request, besides the suite on each Python and on Windows. Each stands for bugs that ChartBook has had.
+
+| Check | What it holds |
+|---|---|
+| `uv run ruff check` | undefined names, a file opened with no encoding, a loop variable read too late, the clock asked with no time zone, any exception caught with no reason given: the short list in `[tool.ruff.lint]` |
+| `uvx ty@1.5.0 check` | a name read where it may have no value yet, an import of a name that is not there, and a call with too few or too many arguments. Only the kinds in `[tool.ty.rules]`, which are held at none |
+| `tests/test_source_rules.py` | rules no linter has: a column is read by its own name, git is never asked with a hook's `GIT_DIR` nor without saying whose folder it reads, JSON and the files of a store are read by the readers in `chartbook.jsonfile`, every `chartbook …` in a message, a page or a text for assistants is a command that exists, with options it has, and what is put into one is quoted; a message names a project's file with forward slashes on every system; no list or map of five things or more is written twice; a pattern of a whole text ends in `\Z`, not `$`; and a store that is away is not passed over without a reason; a variable of the environment is stripped wherever it is read, and one that says yes or no is read by `config.says_yes`; a file that is written beside another, to be moved over it, has a name no other command can have at that moment and is removed where the write fails; nothing shipped names a folder of its author's; and a new project's `pyproject.toml` and `requirements.txt` name no exact version |
+| `tests/test_every_reader_agrees.py` | every way to read a table gives the same names, types and values: `data.load` in each format, `data.sql`, a path given to polars, from the project and from a snapshot, for each file format. One list has the types (`TYPES`), one the names, one the readers and one the few right differences, each with its reason (`RIGHTLY_OTHERWISE`); a format, a reader or a polars type that is in none fails the suite |
+| `tests/test_names_to_paths.py` | two names never have one file, folder or page, and each path made from a name is one that Windows takes. A function that makes a path from a name fails the suite until it is in `MAKERS`, or in `NO_NAME` with a reason |
+| `TZ` in two CI jobs | the suite passes a day ahead of UTC and a day behind it |
+| `tests/test_every_command_is_fast.py` | a budget for every command: the files it opens or looks at, how often it asks git or starts another program, how each of these grows with the store (and `store gc` with what it clears), the heavy packages it imports, and a time limit well above what it takes |
+| `tests/test_every_command_behaves.py` | a damaged file ends in a message that names it (every command but `catalog build`), folders may have odd names, a command that reads changes no file, and one run again with nothing changed writes nothing. And what a stranger may have written: no command runs code from a folder that nobody trusted, no site is built through a link out of one, no odd value in a snapshot's record ends in a traceback or reaches the terminal, and a pipe in place of a store's file is not waited on |
+| `tests/test_every_command_in_json.py` | every command answers with `--json` in one document of one form: where it works, refuses, is given a wrong option or finds something wrong, while everything around it prints; with the exit code it has without it. `tests/conftest.py` holds every answer that any other test prints to the same keys. An answer that a page shows is compared with what the command prints |
+| `tests/test_every_command_changes_only_what_it_may.py` | every command changes only what its line in `tests/every_command.py` says; a reading one changes nothing, one typed again writes nothing, a file kept to its owner stays so, and none of 550 mistyped or refused ones changes a byte of the project, the stores or the settings |
+| `tests/test_every_command_with_a_store_away.py` | one of two stores is gone, empty, half synced, read-only or something else: every command that uses it names it, loses nothing, makes nothing in its place and moves no pin back |
+| `tests/test_every_command_stopped_at_a_write.py` | a command that writes, stopped at its writes by Ctrl-C, a full disk or a kill, leaves each file whole or absent, and finishes when it is typed again |
+| `tests/test_every_command_beside_another.py` | two commands that write, one held at a write while the other runs, end as if one had come after the other |
+| `tests/test_every_command_with_a_broken_file.py` | every kind of file that a command opens, made empty, cut short, nested too deep, a folder, not to be read, or given a value of a wrong type at any key: no traceback, the file is named, and nothing is changed. All JSON is read through `chartbook.jsonfile` |
+| `tests/test_every_command_it_names_works.py` | each `chartbook` command that a message tells a person to type, in seven states that make commands say what to do: it exists with those words, says the folder when it was asked about a project elsewhere, says the store where there are several, and is not the one just refused. And no line that a command says has `None`, `,,` or a `{name}` that was not filled in |
+| `tests/test_every_command_by_another_path.py` | every command gives the same answer for the same folder by another spelling: with `..` in it, as `.`, through a link, in other capitals, and a `CHARTBOOK_STORE` that is relative. In a folder whose name has `[ ]`, a quote, `%`, `#`, `{ }` and an accent it does the same as in a plain one. From a folder inside a project it works, or names the project's folder |
+| `tests/test_every_command_grows_evenly.py` | twice the assets is about twice the work in every command: what each function calls is counted, not timed, in projects of 10, 20 and 40 dataframes and charts and half as many of each other kind, and none looks through every asset again for each. A new command fails until it is typed there or is in `NOT_HERE` with the reason |
+| `tests/test_every_change_makes_a_snapshot.py` | each file that a build made, whatever kind of asset names it, is changed alone: `chartbook snapshot` makes a snapshot with the new bytes, and typed again makes none |
+| `tests/test_messages_about_versions.py` | every command that meets a manifest, a lockfile, a store or a snapshot of a later ChartBook says it in one sentence and one command that is alone on its line, however ChartBook was installed |
+| `tests/test_newer.py` | the notice of a later ChartBook: once a day, to a person at a terminal, and in no other case; no command waits for the network, and no test asks PyPI |
+| `tests/test_sites_in_a_browser.py` | each kind of page of a React site, opened in Chrome from the disk, is drawn, with nothing on the console, nothing fetched from elsewhere and nothing pushed off a phone's screen. It needs the shell and Playwright, and skips itself without them: `cd web && npm ci && npm run build`, then `uv run --with playwright pytest tests/test_sites_in_a_browser.py`. CI requires it |
+| `tests/test_sphinx_and_mkdocs_in_a_browser.py` | the same of every page of a Sphinx and of an MkDocs site, each also at a phone's width and as it prints, with a chart, frame or picture that shows nothing counted as a fault. It takes about a minute, needs Playwright and both site tools (`uv run --with playwright pytest …`), and CI requires it too |
+| `web/test/own.test.ts` | the shell reads a name that comes from the data with `own(map, name)`: a column named `constructor` once stopped its page |
+| `tests/conftest.py` | of every site that a test builds in its own process: a React site has every file its pages name, and each link, picture, script and anchor of a Sphinx or an MkDocs page leads somewhere (`tests/links_of_a_site.py`). A test with a dead link on purpose says so: `@pytest.mark.a_dead_link("what is in it")`. No line of these pages has a word of a program's own: `None`, `undefined`, a template that was not filled, a comma with nothing after it |
+| `tests/test_every_number_a_page_links_is_checked.py` | a number that a page shows as linked to a claim's value is one that `chartbook run --check` and `chartbook audit` hold to it: some 70 ways to write the link, in every place that can hold a text, each with a wrong number. A new way or place needs a line in `WAYS` or `_places` |
+| `tests/test_every_option_does_something.py` | every option of every command is typed, ends in words and not in a traceback, and changes what the command says or writes, or is in `THE_SAME` with the reason. A new option fails until it has a line in `TYPED` |
+| `tests/test_links_of_a_site.py` | every kind of page of a pipeline's site links to every other, by its file and by `cb:`, and the reader gets there |
+| `tests/test_sites_hold_any_text.py` | text that means something to Markdown, HTML, YAML or TeX, in every field of every kind of asset, is shown as written and leaves each page's headings, tables and lists as they were, on every kind of site. The fields come from the manifest's own lists (`tests/sites.py`), so a new one is tried too |
+| `tests/test_a_site_built_again.py` | a site built again after a change is, byte for byte, the one built from nothing, and one built again with no change writes nothing. Every file that a page is made of is changed in turn |
+| `tests/test_a_site_of_an_untrusted_folder.py` | from a folder that is somebody else's, a site has nothing from outside it: by a link, by a field, or by what a text asks for. What a snapshot says runs nothing on a catalog's own pages |
+| `tests/test_a_report_with_files_beside_it.py` | an HTML report with a folder of pictures and styles beside it is whole on every site and in what `publish` stages |
+| `tests/installed/check.py` | the two packages as people install them; and someone still on the last release (the template's `_chartbook_version`) reads what this version pinned and snapshotted, and this version what that one made; and a release after this one, which is this one with a later number: the tool or a project is brought to it before the other, the tool says that there is one, and each line that is then said is typed as it is |
+
+A new command fails the suite until it has a line in `BUDGETS`, one in `LINES` of `tests/test_every_command_in_json.py`, and its keys in `src/chartbook/_answer_shapes.py`. It is then in `tests/test_every_command_behaves.py` too, but not in its check of a command run twice, which has a list of its own: `AGAIN`. The counts are what catches a slow command, as they are the same on every computer; the time limit is for a cost they miss, such as what polars and DuckDB read by themselves. If a budget stops you, look at what the command opens before you raise the number, and give the reason in the pull request.
+
+The seven that begin with `test_every_command_` and use `tests/every_command.py` type every command on one small computer: three stores, four projects, a home. A new command fails until it has a `Line` in `COMMANDS` there, with the places it may change, and a command that writes fails until it is in a pair of `test_every_command_beside_another.py`. The files that are broken are found by what the commands open. To be fast they try a share of the cases, the same ones each time. Before you change how ChartBook writes or reads its files, try them all, which takes many minutes: set `CHARTBOOK_EVERY_WRITE=1`, `CHARTBOOK_EVERY_STATE=1` and `CHARTBOOK_EVERY_FAULT=1`. The share of `test_every_command_with_a_broken_file.py` moves when a command gets a line, so CI also tries every file broken in every way with every command that opens it, in the job `every-fault`: `CHARTBOOK_EVERY_FAULT=1 uv run pytest -n logical tests/test_every_command_with_a_broken_file.py -k "not a_value_of_a_wrong_type"`.
+
+Whether one of ChartBook's own files is there (the catalog, the settings, the trust record, a store's `store.json`) is asked with `chartbook.jsonfile.is_file`, which says no only where nothing is there and raises, naming the file, for a folder or a dead link in its place; `tests/test_source_rules.py` refuses `.is_file()` and `.exists()` on them.
+
+A test whose build line only a POSIX shell reads (`$(…)`, `'…'`, `;`) says so with `@pytest.mark.posix`, and is skipped on Windows. Without the mark it fails on every system, and not on Windows alone. In CI a test that is skipped because a library is missing fails: only LaTeX and, outside the browser job, Playwright may be missing there.
+
+When you fix a bug, ask which of these would have found it. A rule that covers every command is worth more than a test of the one that broke.
 
 ## Documentation
 
@@ -130,31 +224,44 @@ The matrix is hatch's: `[tool.hatch.envs.hatch-test]` in `pyproject.toml` define
 ### Building Documentation
 
 ```bash
-uv run doit sphinx        # the notebooks, then the site into ./docs (for GitHub Pages)
+uv run doit sphinx
 ```
+
+That runs the notebooks, then builds the site into `./docs` (for GitHub Pages).
 
 ## Building a release
 
-The project template goes into the wheel and the sdist by `hatch_build.py`: the files git tracks in `template/`, and the commit they are at, which `chartbook init` writes into a new project's `.cruft.json`. Build a release from a clean checkout, with git at hand:
+The project template goes into the wheel and the sdist by `hatch_build.py`: the files git tracks in `template/`, and the commit they are at, which `chartbook init` writes into a new project's `.cruft.json`. Build a release from a clean checkout, with git and [Node](https://nodejs.org/) 24 or later at hand:
 
 ```bash
-uv build                  # or: uv run doit build_package, which builds the docs first
+uv build
+uv build --package chartbook-cli
 ```
+
+Without Node the first one warns, still ends in "Successfully built", and leaves out the app that draws a site. So look before you publish: `python -m zipfile -l dist/chartbook-0.9.0-py3-none-any.whl` lists `chartbook/web/index.html`.
+
+The first builds `chartbook`, and the second the tool, from `packages/chartbook-cli`. `uv run doit build_package` builds both, after the docs.
+
+There are two packages, always at one version. All the code is in `chartbook`, with the few requirements a project's environment gets: a new one there goes into every project that uses ChartBook, so think twice. `chartbook-cli` has what only the command needs. A module that a project's script can import may use a library of the tool's only inside the function that needs it, and says what to install where it is missing (`formats.need_duckdb`). `tests/installed/check.py DIST` installs both from their wheels, as people do.
 
 A build that cannot record the commit stops and says what to do: a folder whose `.git` git cannot read (git not installed, or a folder git does not trust), a copy with neither a `.git` nor an sdist's `PKG-INFO` (a source zip), a `template/` with changes git has not committed, or an sdist that records no commit. An editable install skips the hook, and `pip install chartbook` from PyPI runs no build, so only a build of the package itself meets this.
 
-Between releases, `main` carries a development version: right after `0.7.0` is released, `src/chartbook/__about__.py` says `0.7.1.dev0`. An install from `main` then never reads as the release, and `pip install -U chartbook` replaces it with the release when that comes out (a development version is older than its release). The skill's `chartbook-version` in `src/chartbook/skills/SKILL.md` (and its two copies) follows it. The template's `_chartbook_version` in `template/cookiecutter.json` stays at the last release, `0.7.0`: it is the floor a new project asks for, and a development version is on no index, so a project made from `main`, or moved to it by `cruft update`, could not be installed.
+Between releases, `main` carries a development version: right after `0.7.0` is released, `src/chartbook/__about__.py` says `0.7.1.dev0`. An install from `main` then never reads as the release, and `pip install -U chartbook-cli` replaces it with the release when that comes out (a development version is older than its release). The skill's `chartbook-version` in `src/chartbook/skills/SKILL.md` (and its two copies) follows it. The template's `_chartbook_version` in `template/cookiecutter.json` stays at the last release, `0.7.0`: it is the floor a new project asks for, and a development version is on no index, so a project made from `main`, or moved to it by `cruft update`, could not be installed.
 
-A release sets all of them to its own version (`0.8.0`), and tests keep them in step: the skill's equal to the package's, and the template's equal to it at a release and an earlier release in between. Where `SINCE` in `src/chartbook/lock.py` names a development version (`0.8.0.dev0`), the release sets it to the final one (`0.8.0`); a test stops a release that did not. Once the release is published, `main` moves on to the next development version (`0.8.1.dev0`).
+A release sets all of them to its own version (`0.8.0`), with the three places in `packages/chartbook-cli` that say it, and tests keep them in step: those and the skill's equal to the package's, and the template's equal to it at a release and an earlier release in between. Where `SINCE` in `src/chartbook/lock.py` names a development version (`0.8.0.dev0`), the release sets it to the final one (`0.8.0`); a test stops a release that did not. Once the release is published, `main` moves on to the next development version (`0.8.1.dev0`). When a breaking change is merged after that, the next release is no patch release, and the development version says so (`0.9.0.dev0`).
 
 Publishing is by hand, never a doit task: after the tag, from the clean checkout at that commit,
 
 ```bash
 uv build
-uv publish dist/chartbook-0.8.0.tar.gz dist/chartbook-0.8.0-py3-none-any.whl    # PyPI; the token from UV_PUBLISH_TOKEN, or --token
+uv build --package chartbook-cli
+uv publish dist/chartbook-0.9.0.tar.gz dist/chartbook-0.9.0-py3-none-any.whl
+uv publish dist/chartbook_cli-0.9.0.tar.gz dist/chartbook_cli-0.9.0-py3-none-any.whl
 ```
 
-Name the two files. `uv publish` alone uploads everything in `dist/`, which keeps the builds of before, development versions among them, and PyPI never takes a version number twice.
+That is PyPI, with the token from `UV_PUBLISH_TOKEN` or `--token`.
+
+`chartbook` goes first, since `chartbook-cli` asks for exactly that version of it. Name the files. `uv publish` alone uploads everything in `dist/`, which keeps the builds of before, development versions among them, and PyPI never takes a version number twice.
 
 ## Questions?
 

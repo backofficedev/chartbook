@@ -55,6 +55,10 @@
   - ```{autodoc2-docstring} chartbook.writers.react_nav.toctrees
     :summary:
     ```
+* - {py:obj}`unfound_entries <chartbook.writers.react_nav.unfound_entries>`
+  - ```{autodoc2-docstring} chartbook.writers.react_nav.unfound_entries
+    :summary:
+    ```
 * - {py:obj}`unshown_notebooks <chartbook.writers.react_nav.unshown_notebooks>`
   - ```{autodoc2-docstring} chartbook.writers.react_nav.unshown_notebooks
     :summary:
@@ -184,6 +188,13 @@
 :canonical: chartbook.writers.react_nav.toctrees
 
 ```{autodoc2-docstring} chartbook.writers.react_nav.toctrees
+```
+````
+
+````{py:function} unfound_entries(index_toc: typing.Optional[str], pages: dict, notebooks: dict, site_files: typing.Iterable[str]) -> list
+:canonical: chartbook.writers.react_nav.unfound_entries
+
+```{autodoc2-docstring} chartbook.writers.react_nav.unfound_entries
 ```
 ````
 

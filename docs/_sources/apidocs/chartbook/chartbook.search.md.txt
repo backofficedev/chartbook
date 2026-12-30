@@ -19,22 +19,77 @@
   - ```{autodoc2-docstring} chartbook.search.build_note_collections
     :summary:
     ```
+* - {py:obj}`folded <chartbook.search.folded>`
+  - ```{autodoc2-docstring} chartbook.search.folded
+    :summary:
+    ```
 * - {py:obj}`normalize_kind <chartbook.search.normalize_kind>`
   - ```{autodoc2-docstring} chartbook.search.normalize_kind
+    :summary:
+    ```
+* - {py:obj}`query_words <chartbook.search.query_words>`
+  - ```{autodoc2-docstring} chartbook.search.query_words
     :summary:
     ```
 * - {py:obj}`search_records <chartbook.search.search_records>`
   - ```{autodoc2-docstring} chartbook.search.search_records
     :summary:
     ```
+* - {py:obj}`tags_in_other_capitals <chartbook.search.tags_in_other_capitals>`
+  - ```{autodoc2-docstring} chartbook.search.tags_in_other_capitals
+    :summary:
+    ```
+````
+
+### Data
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`RANKS <chartbook.search.RANKS>`
+  - ```{autodoc2-docstring} chartbook.search.RANKS
+    :summary:
+    ```
+* - {py:obj}`STOP_WORDS <chartbook.search.STOP_WORDS>`
+  - ```{autodoc2-docstring} chartbook.search.STOP_WORDS
+    :summary:
+    ```
 ````
 
 ### API
+
+````{py:data} RANKS
+:canonical: chartbook.search.RANKS
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.search.RANKS
+```
+
+````
+
+````{py:data} STOP_WORDS
+:canonical: chartbook.search.STOP_WORDS
+:value: >
+   ('a', 'an', 'and', 'at', 'in', 'of', 'the', 'to')
+
+```{autodoc2-docstring} chartbook.search.STOP_WORDS
+```
+
+````
 
 ````{py:function} build_note_collections(records: typing.Iterable[typing.Mapping[str, typing.Any]]) -> list[dict[str, typing.Any]]
 :canonical: chartbook.search.build_note_collections
 
 ```{autodoc2-docstring} chartbook.search.build_note_collections
+```
+````
+
+````{py:function} folded(text: str) -> str
+:canonical: chartbook.search.folded
+
+```{autodoc2-docstring} chartbook.search.folded
 ```
 ````
 
@@ -45,9 +100,23 @@
 ```
 ````
 
+````{py:function} query_words(q: str) -> list[str]
+:canonical: chartbook.search.query_words
+
+```{autodoc2-docstring} chartbook.search.query_words
+```
+````
+
 ````{py:function} search_records(records: typing.Iterable[typing.Mapping[str, typing.Any]], *, query: str = '', kinds: typing.Iterable[str] | None = None, pipelines: typing.Iterable[str] | None = None, tags: typing.Iterable[str] | None = None, sort: str = 'relevance') -> dict[str, typing.Any]
 :canonical: chartbook.search.search_records
 
 ```{autodoc2-docstring} chartbook.search.search_records
+```
+````
+
+````{py:function} tags_in_other_capitals(records: typing.Iterable[typing.Mapping[str, typing.Any]], tags: typing.Iterable[str]) -> dict[str, list[str]]
+:canonical: chartbook.search.tags_in_other_capitals
+
+```{autodoc2-docstring} chartbook.search.tags_in_other_capitals
 ```
 ````

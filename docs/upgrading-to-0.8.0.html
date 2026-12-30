@@ -26,7 +26,7 @@
     <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=75810a84" />
     <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="_static/pygments_dark.css?v=a5519fdd" />
     <link rel="stylesheet" type="text/css" href="_static/styles/output.css?v=f62a8d1b" />
-    <link rel="stylesheet" type="text/css" href="_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
+    <link rel="stylesheet" type="text/css" href="_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="_static/sphinx-design.min.css?v=95c83b7e" />
     <link rel="stylesheet" type="text/css" href="_static/custom.css?v=1f5d58e1" />
@@ -347,7 +347,7 @@
 <p>ChartBook 0.8.0 locks what your project makes as well as what it reads, and gives every store an owner. Stores from 0.7 work as they are, and <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code> keeps its format. Coming from 0.6 or earlier, do <a class="reference internal" href="upgrading-to-0.7.0.html"><span class="doc">Upgrading to 0.7.0</span></a> first.</p>
 <section id="once-in-each-project">
 <h2>Once in each project<a class="headerlink" href="#once-in-each-project" title="Link to this heading">¶</a></h2>
-<p>Install 0.8.0 in the project’s environment (<code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">sync</span> <span class="pre">--upgrade-package</span> <span class="pre">chartbook</span></code>, or <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">-U</span> <span class="pre">chartbook</span></code>), build, and commit:</p>
+<p>Install 0.8.0 in the project’s environment (<code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">add</span> <span class="pre">&quot;chartbook==0.8.0&quot;</span></code>, or <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">&quot;chartbook==0.8.0&quot;</span></code>), build, and commit:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>chartbook<span class="w"> </span>run
 chartbook<span class="w"> </span>lock<span class="w"> </span>inputs
 git<span class="w"> </span>add<span class="w"> </span>chartbook.lock<span class="w"> </span>chartbook.toml
@@ -373,12 +373,12 @@ chartbook<span class="w"> </span>snapshot<span class="w"> </span>--as-is
 <section id="once-for-each-store">
 <h2>Once for each store<a class="headerlink" href="#once-for-each-store" title="Link to this heading">¶</a></h2>
 <p>After your projects have run once, take the stores that are yours:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>chartbook<span class="w"> </span>store<span class="w"> </span>info<span class="w">            </span><span class="c1"># your stores, and who owns each</span>
-chartbook<span class="w"> </span>store<span class="w"> </span>own<span class="w"> </span>default<span class="w">     </span><span class="c1"># this one is mine: use its name from the list</span>
-chartbook<span class="w"> </span>store<span class="w"> </span>gc<span class="w">              </span><span class="c1"># shows what can go, and asks</span>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>chartbook<span class="w"> </span>store<span class="w"> </span>info
+chartbook<span class="w"> </span>store<span class="w"> </span>own<span class="w"> </span>default
+chartbook<span class="w"> </span>store<span class="w"> </span>gc
 </pre></div>
 </div>
-<p>With only one store, <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">own</span></code> needs no name. A store made before 0.8.0 has no owner, and <code class="docutils literal notranslate"><span class="pre">gc</span></code> skips it until someone takes it. Do not skip the first part: <code class="docutils literal notranslate"><span class="pre">gc</span></code> keeps what the store’s notes say is in use, and a project that you have not moved to 0.8.0 may have no note yet.</p>
+<p>The first lists your stores, and who owns each. The second takes the one named <code class="docutils literal notranslate"><span class="pre">default</span></code>: use the name from the list. The third shows what can go, and asks. With only one store, <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">own</span></code> needs no name. A store made before 0.8.0 has no owner, and <code class="docutils literal notranslate"><span class="pre">gc</span></code> skips it until someone takes it. Do not skip the first part: <code class="docutils literal notranslate"><span class="pre">gc</span></code> keeps what the store’s notes say is in use, and a project that you have not moved to 0.8.0 may have no note yet.</p>
 <p><code class="docutils literal notranslate"><span class="pre">store</span> <span class="pre">own</span></code> may list old notes it could not change, because their projects are not on this computer or have no <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code> there, and ask to remove them. Answer no if any of them may still be in use. Until they are removed, they keep their snapshots.</p>
 <p>Everyone who uses a shared store should upgrade, and run their own projects once, before its owner’s first gc. ChartBook 0.7 knows nothing of owners, and its <code class="docutils literal notranslate"><span class="pre">store</span> <span class="pre">gc</span></code> stops at the new notes: do not remove a note because it says so.</p>
 <p>A mistake can be put back with <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">gc</span> <span class="pre">--undo</span></code> for 30 days. See <a class="reference internal" href="guide/catalogs-and-data.html#clean-up-stores"><span class="std std-ref">4. Clean up old snapshots</span></a>.</p>
@@ -438,9 +438,9 @@ chartbook<span class="w"> </span>store<span class="w"> </span>gc<span class="w">
         </span>
         <a
           class="hover:text-accent-content pl-1 text-sm underline"
-          href="reference/stability.html"
+          href="upgrading-to-0.9.0.html"
           title="Previous article"
-          >Stability</a
+          >Upgrading to 0.9.0</a
         >
       
     </li>
@@ -521,6 +521,7 @@ chartbook<span class="w"> </span>store<span class="w"> </span>gc<span class="w">
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/sites.html">How the Build Works</a></li>
@@ -530,6 +531,7 @@ chartbook<span class="w"> </span>store<span class="w"> </span>gc<span class="w">
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="changelog.html">Changelog</a></li>
@@ -721,6 +723,7 @@ chartbook<span class="w"> </span>store<span class="w"> </span>gc<span class="w">
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/sites.html">How the Build Works</a></li>
@@ -730,6 +733,7 @@ chartbook<span class="w"> </span>store<span class="w"> </span>gc<span class="w">
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="changelog.html">Changelog</a></li>
@@ -759,7 +763,7 @@ chartbook<span class="w"> </span>store<span class="w"> </span>gc<span class="w">
 
 
 
-  <script src="_static/documentation_options.js?v=15de0ebe"></script>
+  <script src="_static/documentation_options.js?v=e8ae31f8"></script>
   <script src="_static/doctools.js?v=c73fddf3"></script>
   <script src="_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="_static/clipboard.min.js?v=a7894cd8"></script>

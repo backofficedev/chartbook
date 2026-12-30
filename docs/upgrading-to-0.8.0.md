@@ -4,7 +4,7 @@ ChartBook 0.8.0 locks what your project makes as well as what it reads, and give
 
 ## Once in each project
 
-Install 0.8.0 in the project's environment (`uv sync --upgrade-package chartbook`, or `pip install -U chartbook`), build, and commit:
+Install 0.8.0 in the project's environment (`uv add "chartbook==0.8.0"`, or `pip install "chartbook==0.8.0"`), build, and commit:
 
 ```bash
 chartbook run
@@ -35,12 +35,12 @@ If you ran `chartbook install agents` in the project, run it again, so that your
 After your projects have run once, take the stores that are yours:
 
 ```bash
-chartbook store info            # your stores, and who owns each
-chartbook store own default     # this one is mine: use its name from the list
-chartbook store gc              # shows what can go, and asks
+chartbook store info
+chartbook store own default
+chartbook store gc
 ```
 
-With only one store, `chartbook store own` needs no name. A store made before 0.8.0 has no owner, and `gc` skips it until someone takes it. Do not skip the first part: `gc` keeps what the store's notes say is in use, and a project that you have not moved to 0.8.0 may have no note yet.
+The first lists your stores, and who owns each. The second takes the one named `default`: use the name from the list. The third shows what can go, and asks. With only one store, `chartbook store own` needs no name. A store made before 0.8.0 has no owner, and `gc` skips it until someone takes it. Do not skip the first part: `gc` keeps what the store's notes say is in use, and a project that you have not moved to 0.8.0 may have no note yet.
 
 `store own` may list old notes it could not change, because their projects are not on this computer or have no `chartbook.lock` there, and ask to remove them. Answer no if any of them may still be in use. Until they are removed, they keep their snapshots.
 

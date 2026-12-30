@@ -15,6 +15,10 @@
 :class: autosummary longtable
 :align: left
 
+* - {py:obj}`Apart <chartbook.lineage.Apart>`
+  - ```{autodoc2-docstring} chartbook.lineage.Apart
+    :summary:
+    ```
 * - {py:obj}`Cycle <chartbook.lineage.Cycle>`
   - ```{autodoc2-docstring} chartbook.lineage.Cycle
     :summary:
@@ -82,6 +86,63 @@
 ````
 
 ### API
+
+`````{py:class} Apart
+:canonical: chartbook.lineage.Apart
+
+```{autodoc2-docstring} chartbook.lineage.Apart
+```
+
+````{py:attribute} pipeline
+:canonical: chartbook.lineage.Apart.pipeline
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.lineage.Apart.pipeline
+```
+
+````
+
+````{py:attribute} root
+:canonical: chartbook.lineage.Apart.root
+:type: chartbook.lineage.Node
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.lineage.Apart.root
+```
+
+````
+
+````{py:method} said(by_what: str = '') -> str
+:canonical: chartbook.lineage.Apart.said
+
+```{autodoc2-docstring} chartbook.lineage.Apart.said
+```
+
+````
+
+````{py:attribute} versions
+:canonical: chartbook.lineage.Apart.versions
+:type: list
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.lineage.Apart.versions
+```
+
+````
+
+````{py:method} way() -> tuple[str, list[str]]
+:canonical: chartbook.lineage.Apart.way
+
+```{autodoc2-docstring} chartbook.lineage.Apart.way
+```
+
+````
+
+`````
 
 `````{py:class} Cycle
 :canonical: chartbook.lineage.Cycle
@@ -191,6 +252,14 @@
 
 ```{autodoc2-docstring} chartbook.lineage.Lineage
 ```
+
+````{py:method} apart(through: typing.Optional[typing.Iterable[str]] = None) -> list[chartbook.lineage.Apart]
+:canonical: chartbook.lineage.Lineage.apart
+
+```{autodoc2-docstring} chartbook.lineage.Lineage.apart
+```
+
+````
 
 ````{py:method} gaps() -> list[tuple[chartbook.lineage.Node, str]]
 :canonical: chartbook.lineage.Lineage.gaps
@@ -350,6 +419,28 @@
 :value: <Multiline-String>
 
 ```{autodoc2-docstring} chartbook.lineage.Node.made_at
+```
+
+````
+
+````{py:attribute} named_at
+:canonical: chartbook.lineage.Node.named_at
+:type: str
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.lineage.Node.named_at
+```
+
+````
+
+````{py:attribute} of_displays
+:canonical: chartbook.lineage.Node.of_displays
+:type: list[str]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.lineage.Node.of_displays
 ```
 
 ````

@@ -25,7 +25,7 @@
     <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=75810a84" />
     <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="../../_static/pygments_dark.css?v=a5519fdd" />
     <link rel="stylesheet" type="text/css" href="../../_static/styles/output.css?v=f62a8d1b" />
-    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
+    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
     <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
@@ -365,14 +365,13 @@
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
-<span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">sys</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Mapping</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Union</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">hashing</span><span class="p">,</span> <span class="n">tomlfile</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">hashing</span><span class="p">,</span> <span class="n">jsonfile</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.claims</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">ClaimData</span><span class="p">,</span>
     <span class="n">ClaimTable</span><span class="p">,</span>
@@ -387,9 +386,10 @@
     <span class="n">val</span><span class="p">,</span>
     <span class="n">validate_part</span><span class="p">,</span>
     <span class="n">vec</span><span class="p">,</span>
+    <span class="n">read_data_file</span><span class="p">,</span>
 <span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.refs</span><span class="w"> </span><span class="kn">import</span> <span class="n">AssetRef</span><span class="p">,</span> <span class="n">parse_asset_ref</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.resolve</span><span class="w"> </span><span class="kn">import</span> <span class="n">TableBundleLocation</span><span class="p">,</span> <span class="n">caller_start_dirs</span><span class="p">,</span> <span class="n">resolve</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.resolve</span><span class="w"> </span><span class="kn">import</span> <span class="n">FileLocation</span><span class="p">,</span> <span class="n">TableBundleLocation</span><span class="p">,</span> <span class="n">caller_start_dirs</span><span class="p">,</span> <span class="n">resolve</span>
 
 <span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"TableData"</span><span class="p">,</span> <span class="s2">"TableFrame"</span><span class="p">,</span> <span class="s2">"data_path"</span><span class="p">,</span> <span class="s2">"get"</span><span class="p">,</span> <span class="s2">"load"</span><span class="p">,</span> <span class="s2">"path"</span><span class="p">,</span> <span class="s2">"val"</span><span class="p">,</span> <span class="s2">"vec"</span><span class="p">,</span> <span class="s2">"write"</span><span class="p">]</span>
 
@@ -416,7 +416,11 @@
 
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_table_location</span><span class="p">(</span><span class="n">ref</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">AssetRef</span><span class="p">],</span> <span class="n">start_dirs</span><span class="p">:</span> <span class="nb">list</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">AssetRef</span><span class="p">,</span> <span class="n">TableBundleLocation</span><span class="p">]:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_table_location</span><span class="p">(</span><span class="n">ref</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">AssetRef</span><span class="p">],</span> <span class="n">start_dirs</span><span class="p">:</span> <span class="nb">list</span><span class="p">,</span> <span class="n">display</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">AssetRef</span><span class="p">,</span> <span class="n">Union</span><span class="p">[</span><span class="n">TableBundleLocation</span><span class="p">,</span> <span class="n">FileLocation</span><span class="p">]]:</span>
+<span class="w">    </span><span class="sd">"""Where a table is.</span>
+
+<span class="sd">    :param display: Whether the one file of another pipeline's table that is a display file alone will do. It is pinned as a file, with no data.</span>
+<span class="sd">    """</span>
     <span class="n">asset</span> <span class="o">=</span> <span class="n">parse_asset_ref</span><span class="p">(</span><span class="n">ref</span><span class="p">,</span> <span class="n">kind</span><span class="o">=</span><span class="s2">"table"</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">asset</span><span class="o">.</span><span class="n">part</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
@@ -424,9 +428,21 @@
             <span class="sa">f</span><span class="s2">"or tables.load(</span><span class="si">{</span><span class="nb">str</span><span class="p">(</span><span class="n">asset</span><span class="p">)</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s1">'#'</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span><span class="si">!r}</span><span class="s2">) for the whole table."</span>
         <span class="p">)</span>
     <span class="n">location</span> <span class="o">=</span> <span class="n">resolve</span><span class="p">(</span><span class="n">asset</span><span class="p">,</span> <span class="n">kind</span><span class="o">=</span><span class="s2">"table"</span><span class="p">,</span> <span class="n">start_dirs</span><span class="o">=</span><span class="n">start_dirs</span><span class="p">)</span>
+    <span class="k">if</span> <span class="nb">type</span><span class="p">(</span><span class="n">location</span><span class="p">)</span> <span class="ow">is</span> <span class="n">FileLocation</span><span class="p">:</span>  <span class="c1"># of which a table's own location is a kind</span>
+        <span class="k">if</span> <span class="n">display</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">asset</span><span class="p">,</span> <span class="n">location</span>
+        <span class="k">raise</span> <span class="n">_no_data</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">asset</span><span class="p">),</span> <span class="n">Path</span><span class="p">(</span><span class="n">location</span><span class="o">.</span><span class="n">path</span><span class="p">))</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">location</span><span class="p">,</span> <span class="n">TableBundleLocation</span><span class="p">):</span>
         <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Expected a table location for </span><span class="si">{</span><span class="nb">str</span><span class="p">(</span><span class="n">asset</span><span class="p">)</span><span class="si">!r}</span><span class="s2">, got </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">location</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">asset</span><span class="p">,</span> <span class="n">location</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_no_data</span><span class="p">(</span><span class="n">ref_text</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">path</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="ne">TypeError</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""What is raised where the data is asked for of a table that is a display file alone."""</span>
+    <span class="k">return</span> <span class="ne">TypeError</span><span class="p">(</span>
+        <span class="sa">f</span><span class="s2">"Table </span><span class="si">{</span><span class="n">ref_text</span><span class="si">!r}</span><span class="s2"> is a display file alone (</span><span class="si">{</span><span class="n">path</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">), with no structured data to load. "</span>
+        <span class="sa">f</span><span class="s2">"Use tables.path(</span><span class="si">{</span><span class="n">ref_text</span><span class="si">!r}</span><span class="s2">) for the file, or declare data_path (or make path a .csv/.toml) to load it."</span>
+    <span class="p">)</span>
 
 
 <div class="viewcode-block" id="load_from_location">
@@ -436,7 +452,7 @@
     <span class="n">entry</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">location</span><span class="o">.</span><span class="n">entry</span> <span class="ow">or</span> <span class="p">{})</span>
     <span class="n">definition</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
     <span class="k">if</span> <span class="n">location</span><span class="o">.</span><span class="n">definition_path</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">Path</span><span class="p">(</span><span class="n">location</span><span class="o">.</span><span class="n">definition_path</span><span class="p">)</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>
-        <span class="n">definition</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">location</span><span class="o">.</span><span class="n">definition_path</span><span class="p">)</span><span class="o">.</span><span class="n">read_text</span><span class="p">(</span><span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">))</span>
+        <span class="n">definition</span> <span class="o">=</span> <span class="n">jsonfile</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">location</span><span class="o">.</span><span class="n">definition_path</span><span class="p">)</span><span class="o">.</span><span class="n">read_text</span><span class="p">(</span><span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">))</span>
     <span class="c1"># Its name, description and tags are never in definition.json (spec §3.2): a pinned table's</span>
     <span class="c1"># record carries them beside its bundle (:func:`chartbook.snapshot.table_presentation`)</span>
     <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"depends_on"</span><span class="p">,</span> <span class="s2">"units"</span><span class="p">,</span> <span class="s2">"bounds"</span><span class="p">,</span> <span class="s2">"verified_by"</span><span class="p">,</span> <span class="s2">"docs"</span><span class="p">):</span>
@@ -447,10 +463,7 @@
     <span class="n">items</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Union</span><span class="p">[</span><span class="n">ClaimValue</span><span class="p">,</span> <span class="n">ClaimVector</span><span class="p">]]</span> <span class="o">=</span> <span class="p">{}</span>
     <span class="n">table</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">ClaimTable</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="k">if</span> <span class="n">data_format</span> <span class="o">==</span> <span class="s2">"display"</span><span class="p">:</span>
-        <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span>
-            <span class="sa">f</span><span class="s2">"Table </span><span class="si">{</span><span class="n">ref_text</span><span class="si">!r}</span><span class="s2"> is a display file alone (</span><span class="si">{</span><span class="n">location</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">), with no structured data to load. "</span>
-            <span class="sa">f</span><span class="s2">"Use tables.path(</span><span class="si">{</span><span class="n">ref_text</span><span class="si">!r}</span><span class="s2">) for the file, or declare data_path (or make path a .csv/.toml) to load it."</span>
-        <span class="p">)</span>
+        <span class="k">raise</span> <span class="n">_no_data</span><span class="p">(</span><span class="n">ref_text</span><span class="p">,</span> <span class="n">Path</span><span class="p">(</span><span class="n">location</span><span class="o">.</span><span class="n">path</span><span class="p">))</span>
     <span class="n">data_file</span> <span class="o">=</span> <span class="n">location</span><span class="o">.</span><span class="n">data_path</span>
     <span class="k">if</span> <span class="n">data_format</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"csv"</span><span class="p">,</span> <span class="s2">"toml"</span><span class="p">)</span> <span class="ow">and</span> <span class="p">(</span><span class="n">data_file</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">Path</span><span class="p">(</span><span class="n">data_file</span><span class="p">)</span><span class="o">.</span><span class="n">is_file</span><span class="p">()):</span>
         <span class="k">raise</span> <span class="ne">FileNotFoundError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Table </span><span class="si">{</span><span class="n">ref_text</span><span class="si">!r}</span><span class="s2">: no data file is at </span><span class="si">{</span><span class="n">data_file</span><span class="si">}</span><span class="s2">. If it is this pipeline's own, its build makes it."</span><span class="p">)</span>
@@ -461,10 +474,10 @@
             <span class="n">Path</span><span class="p">(</span><span class="n">data_file</span><span class="p">),</span> <span class="n">key_cols</span><span class="p">,</span> <span class="n">units_map</span><span class="o">=</span><span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"units"</span><span class="p">),</span> <span class="n">bounds_map</span><span class="o">=</span><span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"bounds"</span><span class="p">),</span> <span class="n">where</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">data_file</span><span class="p">),</span>
         <span class="p">)</span>
     <span class="k">elif</span> <span class="n">data_format</span> <span class="o">==</span> <span class="s2">"toml"</span><span class="p">:</span>
-        <span class="n">items</span> <span class="o">=</span> <span class="n">parse_toml_payload</span><span class="p">(</span><span class="n">tomlfile</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">data_file</span><span class="p">)),</span> <span class="n">where</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">data_file</span><span class="p">))</span>
+        <span class="n">items</span> <span class="o">=</span> <span class="n">parse_toml_payload</span><span class="p">(</span><span class="n">read_data_file</span><span class="p">(</span><span class="n">data_file</span><span class="p">),</span> <span class="n">where</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">data_file</span><span class="p">))</span>
     <span class="k">elif</span> <span class="n">data_format</span> <span class="o">==</span> <span class="s2">"inline"</span><span class="p">:</span>
         <span class="k">if</span> <span class="n">data_file</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">Path</span><span class="p">(</span><span class="n">data_file</span><span class="p">)</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>
-            <span class="n">raw</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">data_file</span><span class="p">)</span><span class="o">.</span><span class="n">read_text</span><span class="p">(</span><span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">))</span>
+            <span class="n">raw</span> <span class="o">=</span> <span class="n">read_data_file</span><span class="p">(</span><span class="n">data_file</span><span class="p">)</span>
         <span class="k">else</span><span class="p">:</span>
             <span class="n">raw</span> <span class="o">=</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"data"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{}</span>
         <span class="n">items</span> <span class="o">=</span> <span class="n">parse_toml_payload</span><span class="p">(</span><span class="n">raw</span><span class="p">,</span> <span class="n">where</span><span class="o">=</span><span class="sa">f</span><span class="s2">"[tables.</span><span class="si">{</span><span class="n">ref_text</span><span class="si">}</span><span class="s2">.data]"</span><span class="p">)</span>
@@ -473,8 +486,8 @@
     <span class="k">if</span> <span class="n">content_hash</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
         <span class="c1"># A local table: hashed as its snapshot would stage it</span>
         <span class="k">try</span><span class="p">:</span>
-            <span class="n">computed_spec</span><span class="p">,</span> <span class="n">computed</span> <span class="o">=</span> <span class="n">hashing</span><span class="o">.</span><span class="n">hash_table</span><span class="p">(</span><span class="n">entry</span><span class="p">,</span> <span class="n">_pipeline_dir</span><span class="p">(</span><span class="n">location</span><span class="p">))</span>
-            <span class="n">spec_hash</span><span class="p">,</span> <span class="n">content_hash</span> <span class="o">=</span> <span class="n">spec_hash</span> <span class="ow">or</span> <span class="n">computed_spec</span><span class="p">,</span> <span class="n">computed</span><span class="o">.</span><span class="n">content_hash</span>
+            <span class="n">computed_spec</span><span class="p">,</span> <span class="n">computed</span> <span class="o">=</span> <span class="n">hashing</span><span class="o">.</span><span class="n">hash_table</span><span class="p">(</span><span class="n">entry</span><span class="p">,</span> <span class="n">_pipeline_dir</span><span class="p">(</span><span class="n">location</span><span class="p">),</span> <span class="n">reviewed</span><span class="o">=</span><span class="n">hashing</span><span class="o">.</span><span class="n">reads_markdown</span><span class="p">())</span>
+            <span class="n">spec_hash</span><span class="p">,</span> <span class="n">content_hash</span> <span class="o">=</span> <span class="n">spec_hash</span> <span class="ow">or</span> <span class="n">computed_spec</span> <span class="ow">or</span> <span class="kc">None</span><span class="p">,</span> <span class="n">computed</span><span class="o">.</span><span class="n">content_hash</span>
         <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">):</span>
             <span class="k">pass</span>
     <span class="n">name</span> <span class="o">=</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"name"</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"name"</span><span class="p">),</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"name"</span><span class="p">)</span> <span class="k">else</span> <span class="n">ref_text</span><span class="o">.</span><span class="n">rsplit</span><span class="p">(</span><span class="s2">"/"</span><span class="p">,</span> <span class="mi">1</span><span class="p">)[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>
@@ -553,7 +566,9 @@
     <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.assets</span><span class="w"> </span><span class="kn">import</span> <span class="n">_make_room</span>
 
     <span class="n">start_dirs</span> <span class="o">=</span> <span class="n">caller_start_dirs</span><span class="p">(</span><span class="n">project_dir</span><span class="p">,</span> <span class="n">sys</span><span class="o">.</span><span class="n">_getframe</span><span class="p">(</span><span class="mi">1</span><span class="p">))</span>
-    <span class="n">asset</span><span class="p">,</span> <span class="n">location</span> <span class="o">=</span> <span class="n">_table_location</span><span class="p">(</span><span class="n">ref</span><span class="p">,</span> <span class="n">start_dirs</span><span class="p">)</span>
+    <span class="n">asset</span><span class="p">,</span> <span class="n">location</span> <span class="o">=</span> <span class="n">_table_location</span><span class="p">(</span><span class="n">ref</span><span class="p">,</span> <span class="n">start_dirs</span><span class="p">,</span> <span class="n">display</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">location</span><span class="p">,</span> <span class="n">TableBundleLocation</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">Path</span><span class="p">(</span><span class="n">location</span><span class="o">.</span><span class="n">path</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">location</span><span class="o">.</span><span class="n">content_hash</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">location</span><span class="o">.</span><span class="n">tier</span> <span class="o">==</span> <span class="mi">3</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">pinned_display</span><span class="p">(</span><span class="n">asset</span><span class="p">,</span> <span class="n">start_dirs</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">asset</span><span class="o">.</span><span class="n">is_local</span> <span class="ow">and</span> <span class="n">location</span><span class="o">.</span><span class="n">content_hash</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
@@ -565,14 +580,14 @@
 <div class="viewcode-block" id="pinned_display">
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.tables.html#chartbook.tables.pinned_display">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">pinned_display</span><span class="p">(</span><span class="n">asset</span><span class="p">:</span> <span class="n">AssetRef</span><span class="p">,</span> <span class="n">start_dirs</span><span class="p">:</span> <span class="nb">list</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Path</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""A pinned Tier 3 table's display file, from the snapshot its pin came from: what :func:`path` and ``chartbook path`` give for one.</span>
+<span class="w">    </span><span class="sd">"""A pinned Tier 3 table's display file, the one ``chartbook.lock`` names: what :func:`path` and ``chartbook path`` give for one.</span>
 
-<span class="sd">    :raises AssetNotPinnedError: Where no snapshot in the store holds it.</span>
+<span class="sd">    :raises AssetNotPinnedError: Where its pin has none, or the store does</span>
+<span class="sd">        not have the one the lockfile names: no other is given.</span>
 <span class="sd">    """</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">AssetNotPinnedError</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.resolve</span><span class="w"> </span><span class="kn">import</span> <span class="n">pinned_companion</span>
 
-    <span class="c1"># Its display file is of the snapshot the pin came from (snapshot/v3), never of the lockfile</span>
     <span class="n">display</span> <span class="o">=</span> <span class="n">pinned_companion</span><span class="p">(</span><span class="n">asset</span><span class="p">,</span> <span class="s2">"display"</span><span class="p">,</span> <span class="n">start_dirs</span><span class="p">)</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">asset</span><span class="o">.</span><span class="n">is_local</span> <span class="k">else</span> <span class="kc">None</span>
     <span class="k">if</span> <span class="n">display</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">display</span>
@@ -706,14 +721,13 @@
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
@@ -721,6 +735,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -876,14 +891,13 @@
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
@@ -891,6 +905,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -920,7 +935,7 @@
 
 
 
-  <script src="../../_static/documentation_options.js?v=4a32d9e0"></script>
+  <script src="../../_static/documentation_options.js?v=e8ae31f8"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

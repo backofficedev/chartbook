@@ -1,0 +1,1118 @@
+
+<!doctype html>
+<html
+  lang="en"
+  data-content_root="../../"
+  class="scroll-smooth [--header-height:calc(var(--spacing)*18)] [--header-padding:calc(var(--spacing)*12)]"
+  id="top"
+  
+>
+  <head>
+    <title>chartbook._surroundings &mdash; ChartBook Documentation</title>
+
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta
+  name="generator"
+  content="Sphinx 9.2.0, Clarity Theme for Sphinx 2.1.0 (https://readcraft.io/sphinx-clarity-theme/)"
+/>
+
+
+
+
+
+<script src="../../_static/scripts/dark-mode.js"></script>
+    <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=75810a84" />
+    <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="../../_static/pygments_dark.css?v=a5519fdd" />
+    <link rel="stylesheet" type="text/css" href="../../_static/styles/output.css?v=f62a8d1b" />
+    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
+    <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
+    <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
+    <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
+
+
+  <link rel="icon" href="../../_static/logo.png" />
+
+    
+
+    
+<meta property="og:type" content="website">
+<meta property="og:title" content="chartbook._surroundings · ChartBook">
+<meta property="og:description" content="Package management for data science projects. Lock the versions, trace the lineage and catalog every dataset, chart and model, for you and your coding agents.">
+<meta property="og:image" content="https://backofficedev.github.io/chartbook/_static/social-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="description" content="Package management for data science projects. Lock the versions, trace the lineage and catalog every dataset, chart and model, for you and your coding agents.">
+  </head>
+
+  <body >
+    
+  <!-- ============================================================== -->
+  <!-- Primary drawer before markup -->
+  <!-- ============================================================== -->
+  <div class="drawer">
+    <input id="primary-drawer" type="checkbox" class="drawer-toggle" />
+    <div class="drawer-content">
+      <!-- ========================================================== -->
+      <!-- Secondary drawer before markup -->
+      <!-- ========================================================== -->
+      <div class="drawer drawer-end">
+        <input id="secondary-drawer" type="checkbox" class="drawer-toggle" />
+        <div class="drawer-content">
+          <!-- ====================================================== -->
+          <!-- Page content -->
+          <!-- ====================================================== -->
+          <div class="bg-base-100 divide-base-200 divide-y">
+            
+<!-- Header -->
+<header id="main-header" class="bg-base-100 sticky top-0 z-50">
+  <!-- Announcement banner -->
+
+<!-- .Announcement banner -->
+
+  <div
+    class="container mx-auto flex h-[var(--header-height)] items-center px-4 md:px-0"
+  >
+    <!-- Left side -->
+    <div class="min-w-0 flex-1">
+      <div class="flex items-center gap-1 overflow-hidden md:gap-4">
+        <div class="min-w-0">
+<a
+  href="../../index.html"
+  class="header-branding flex items-center gap-4"
+>
+  
+  
+    
+    
+    
+    <img
+      src="../../_static/logo-light.png"
+      class="header-branding__logo h-8 dark:hidden"
+      alt="Logo of chartbook"
+    />
+    <img
+      src="../../_static/logo-dark.png"
+      class="header-branding__logo h-8  hidden dark:block"
+      alt="Logo of chartbook"
+    />
+  
+
+  
+</a></div>
+        <div class="flex-shrink-0">
+          <!-- #Version select -->
+
+<!-- .#Version select -->
+        </div>
+      </div>
+    </div>
+
+    <!-- Right side -->
+    <div class="flex min-w-0 flex-1 items-center justify-end">
+      
+        <!-- #Header menu (desktop) -->
+        <div class="header-menu header-menu--desktop">
+          <div class="hidden lg:block">
+            
+            
+            <ul
+              class="menu menu-horizontal gap-2 text-[var(--btn-fg)] [&_li]:self-center [&_li>a]:px-2 [&_li>a]:py-3"
+            >
+              
+    <li>
+      
+      
+        <a
+          href="../../getting-started.html"
+          class="flex items-center gap-1 "
+          
+        >Quickstart
+        </a>
+      
+    </li>
+    <li>
+      
+      
+        <a
+          href="../../guide/agents.html"
+          class="flex items-center gap-1 "
+          
+        >AI Agents
+        </a>
+      
+    </li>
+    <li>
+      
+      
+        <a
+          href="../../reference/cli.html"
+          class="flex items-center gap-1 "
+          
+        >CLI
+        </a>
+      
+    </li>
+    <li>
+      
+      <div class="tooltip tooltip-bottom" data-tip="View ChartBook on GitHub">
+      
+      
+        <a
+          href="https://github.com/backofficedev/chartbook"
+          class="flex items-center gap-1 btn btn-primary"
+          role="button"
+        >GitHub
+        </a>
+      </div>
+    </li>
+            </ul>
+          </div>
+        </div>
+      
+      <!-- .#Header menu (desktop) -->
+
+      <!-- #Search button -->
+      <div class="tooltip tooltip-bottom" data-tip="Search">
+        <button
+          class="btn btn-ghost btn-secondary"
+          onclick="searchModal.showModal()"
+        >
+          <span class="icon-[prime--search] text-2xl"></span>
+        </button>
+      </div>
+      <!-- .#Search button -->
+
+      
+<!-- #Language select -->
+
+<!-- .#Language select -->
+      
+<!-- #Mode select -->
+<div class="mode-select hidden md:block">
+  <div class="tooltip tooltip-bottom" data-tip="Light/dark mode">
+    <button class="btn btn-ghost btn-secondary">
+      <label class="swap swap-rotate">
+        <!-- this hidden checkbox controls the state -->
+        <input type="checkbox" onclick="toggleMode()" />
+        <!-- light mode icon -->
+        <span class="icon-[prime--sun] swap-on text-2xl"></span>
+        <!-- dark mode icon -->
+        <span class="icon-[prime--moon] swap-off text-2xl"></span>
+      </label>
+    </button>
+  </div>
+</div>
+<!-- .#Mode select -->
+
+      <!-- #Header menu (mobile) -->
+      
+        <div class="header-menu header-menu--mobile">
+          <details class="dropdown dropdown-left lg:hidden">
+            <summary class="btn btn-secondary aspect-square" aria-label="Menu">
+              <span class="icon-[prime--bars]"></span>
+              <span class="sr-only">Menu</span>
+            </summary>
+            <!-- `[&_li>a.btn]:justify-start` - If a content of <li> is the button, it should be aligned to the start (left) -->
+            <ul
+              class="menu dropdown-content bg-base-100 rounded-box dark:border-base-200 z-1 w-52 p-2 shadow-sm dark:border [&_li>a.btn]:justify-start"
+            >
+              
+    <li>
+      
+      
+        <a
+          href="../../getting-started.html"
+          class="flex items-center gap-1 "
+          
+        >Quickstart
+        </a>
+      
+    </li>
+    <li>
+      
+      
+        <a
+          href="../../guide/agents.html"
+          class="flex items-center gap-1 "
+          
+        >AI Agents
+        </a>
+      
+    </li>
+    <li>
+      
+      
+        <a
+          href="../../reference/cli.html"
+          class="flex items-center gap-1 "
+          
+        >CLI
+        </a>
+      
+    </li>
+    <li>
+      
+      <div class="tooltip tooltip-bottom" data-tip="View ChartBook on GitHub">
+      
+      
+        <a
+          href="https://github.com/backofficedev/chartbook"
+          class="flex items-center gap-1 btn btn-primary"
+          role="button"
+        >GitHub
+        </a>
+      </div>
+    </li>
+            </ul>
+          </details>
+        </div>
+      
+      <!-- .#Header menu (mobile) -->
+    </div>
+  </div>
+</header>
+            
+<!-- #Sidebar toggles (mobile) -->
+<nav class="p-4 lg:hidden">
+  <div class="container mx-auto flex items-center justify-between text-sm">
+    <!-- Left side -->
+    <div>
+      
+        <button
+          class="btn btn-secondary btn-sm text-secondary-content/80 font-normal"
+        >
+          <label
+            for="primary-drawer"
+            class="flex cursor-pointer items-center gap-1"
+          >
+            <span class="icon-[prime--align-left] text-xl"></span>
+            Table of Contents
+          </label>
+        </button>
+      
+    </div>
+    <!-- .Left side -->
+    <!-- Right side -->
+    <div>
+      
+    </div>
+    <!-- .Right side -->
+  </div>
+</nav>
+<!-- .#Sidebar toggles (mobile) -->
+
+            <main class="p-4 lg:pt-[var(--header-padding)]">
+              <div class="container mx-auto lg:flex lg:items-start">
+                <article class="lg:order-2 lg:w-8/12 lg:flex-none lg:px-12">
+                  
+<!-- #Breadcrumb -->
+<nav class="flex flex-wrap items-center gap-1 text-sm">
+  
+  <a
+    href="../../index.html"
+    class="text-secondary-content/80 hover:text-accent-content hover:underline"
+  >
+    ChartBook Documentation
+  </a>
+
+  
+    <span
+      class="icon-[prime--arrow-right] text-secondary-content/50"
+    ></span>
+    <a
+      class="text-secondary-content/80 hover:text-accent-content hover:underline"
+      href="../index.html"
+      >Module code</a
+    >
+
+  
+  <span
+    class="icon-[prime--arrow-right] text-secondary-content/50"
+  ></span>
+  <span class="text-secondary-content/80">chartbook._surroundings</span>
+</nav>
+<!-- .#Breadcrumb -->
+
+                  
+                  <main role="main">
+  <h1>Source code for chartbook._surroundings</h1><div class="highlight"><pre>
+<span></span><span class="sd">"""Which environment ChartBook runs in, and which one a project's code runs in.</span>
+
+<span class="sd">ChartBook may be installed in the project's own environment, or apart from</span>
+<span class="sd">it: ``uv tool install``, ``pipx`` and ``uvx`` each give a command an</span>
+<span class="sd">environment of its own. A project's code never runs in that one. It has</span>
+<span class="sd">none of the project's packages, and may be of another Python.</span>
+
+<span class="sd">So a script that ChartBook starts for a project gets a ``PATH`` on which</span>
+<span class="sd">the project's own ``.venv`` is first, unless the person has chosen another</span>
+<span class="sd">environment (:func:`for_the_project`), and ChartBook's own Python last, and :data:`TOOL_ENV_VAR`, which</span>
+<span class="sd">names the ChartBook that runs it (:func:`for_a_script`). And where ChartBook</span>
+<span class="sd">itself starts a Python for the project, for a test that backs a claim, it asks</span>
+<span class="sd">:func:`project_python` which.</span>
+<span class="sd">"""</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">importlib.util</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">shutil</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">subprocess</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">sys</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Union</span>
+
+
+<span class="c1"># What every script goes through is written with os.path, not Path: a test that says it is on Windows, to see the</span>
+<span class="c1"># command a script is run by, could make no Path here</span>
+<span class="n">_WINDOWS</span> <span class="o">=</span> <span class="n">sys</span><span class="o">.</span><span class="n">platform</span> <span class="o">==</span> <span class="s2">"win32"</span>
+
+<span class="c1">#: The ``chartbook`` command of the ChartBook that is running, set for each script it runs, so that a</span>
+<span class="c1">#: ``chartbook`` in the script can be the same one</span>
+<span class="n">TOOL_ENV_VAR</span> <span class="o">=</span> <span class="s2">"CHARTBOOK_TOOL"</span>
+
+<span class="c1">#: What an installer leaves at the top of an environment it made for one command</span>
+<span class="n">_RECEIPTS</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"uv-receipt.toml"</span><span class="p">,</span> <span class="s2">"pipx_metadata.json"</span><span class="p">)</span>
+
+<span class="c1">#: Where uv keeps the environments of ``uvx``, inside its cache; there is no receipt in those</span>
+<span class="n">_UVX_FOLDER</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"(archive|environments)-v\d+"</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_bin</span><span class="p">(</span><span class="n">prefix</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The folder of an environment that holds its commands."""</span>
+    <span class="k">return</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">prefix</span><span class="p">,</span> <span class="s2">"Scripts"</span> <span class="k">if</span> <span class="n">_WINDOWS</span> <span class="k">else</span> <span class="s2">"bin"</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_commands_of</span><span class="p">(</span><span class="n">prefix</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The folders an environment has on ``PATH`` once it is active, its Python's first.</span>
+
+<span class="sd">    On Windows conda keeps the Python at the environment's top, with none in</span>
+<span class="sd">    ``Scripts``, and its libraries' programs and DLLs in folders of their own.</span>
+<span class="sd">    """</span>
+    <span class="n">python</span> <span class="o">=</span> <span class="n">_python_in</span><span class="p">(</span><span class="n">prefix</span><span class="p">)</span> <span class="k">if</span> <span class="n">_WINDOWS</span> <span class="k">else</span> <span class="kc">None</span>
+    <span class="k">if</span> <span class="n">python</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">_same</span><span class="p">(</span><span class="n">python</span><span class="o">.</span><span class="n">parent</span><span class="p">,</span> <span class="n">_bin</span><span class="p">(</span><span class="n">prefix</span><span class="p">)):</span>
+        <span class="k">return</span> <span class="p">[</span><span class="n">_bin</span><span class="p">(</span><span class="n">prefix</span><span class="p">)]</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">isdir</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">prefix</span><span class="p">,</span> <span class="s2">"conda-meta"</span><span class="p">)):</span>
+        <span class="k">return</span> <span class="p">[</span><span class="nb">str</span><span class="p">(</span><span class="n">python</span><span class="o">.</span><span class="n">parent</span><span class="p">),</span> <span class="n">_bin</span><span class="p">(</span><span class="n">prefix</span><span class="p">)]</span>
+    <span class="n">libraries</span> <span class="o">=</span> <span class="p">((</span><span class="s2">"Library"</span><span class="p">,</span> <span class="s2">"mingw-w64"</span><span class="p">,</span> <span class="s2">"bin"</span><span class="p">),</span> <span class="p">(</span><span class="s2">"Library"</span><span class="p">,</span> <span class="s2">"usr"</span><span class="p">,</span> <span class="s2">"bin"</span><span class="p">),</span> <span class="p">(</span><span class="s2">"Library"</span><span class="p">,</span> <span class="s2">"bin"</span><span class="p">))</span>
+    <span class="k">return</span> <span class="p">[</span><span class="nb">str</span><span class="p">(</span><span class="n">python</span><span class="o">.</span><span class="n">parent</span><span class="p">),</span> <span class="o">*</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">prefix</span><span class="p">,</span> <span class="o">*</span><span class="n">folder</span><span class="p">)</span> <span class="k">for</span> <span class="n">folder</span> <span class="ow">in</span> <span class="n">libraries</span><span class="p">),</span> <span class="n">_bin</span><span class="p">(</span><span class="n">prefix</span><span class="p">),</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">prefix</span><span class="p">,</span> <span class="s2">"bin"</span><span class="p">)]</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_same</span><span class="p">(</span><span class="n">one</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">,</span> <span class="kc">None</span><span class="p">],</span> <span class="n">other</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">,</span> <span class="kc">None</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether two folders are one, however each is written. A folder nobody named is no folder."""</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">one</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">other</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">False</span>
+    <span class="k">return</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">normcase</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">realpath</span><span class="p">(</span><span class="n">one</span><span class="p">))</span> <span class="o">==</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">normcase</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">realpath</span><span class="p">(</span><span class="n">other</span><span class="p">))</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_active</span><span class="p">(</span><span class="n">environment</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The environments the person has active: one of each kind can be, as after ``conda activate`` over a venv."""</span>
+    <span class="k">return</span> <span class="p">[</span><span class="n">named</span> <span class="k">for</span> <span class="n">named</span> <span class="ow">in</span> <span class="p">(</span><span class="n">_named</span><span class="p">(</span><span class="n">environment</span><span class="p">,</span> <span class="n">name</span><span class="p">)</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"VIRTUAL_ENV"</span><span class="p">,</span> <span class="s2">"CONDA_PREFIX"</span><span class="p">))</span> <span class="k">if</span> <span class="n">named</span><span class="p">]</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_named</span><span class="p">(</span><span class="n">environment</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">],</span> <span class="n">variable</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The folder a variable names; empty where it names none.</span>
+
+<span class="sd">    On Windows Git Bash writes ``/c/work/venv`` for ``C:\\work\\venv``, and</span>
+<span class="sd">    hands a program the second, but for a path with a ``'`` or a bracket in it</span>
+<span class="sd">    (``/c/Users/O'Brien/venv``), which stays as it was.</span>
+<span class="sd">    """</span>
+    <span class="n">folder</span> <span class="o">=</span> <span class="n">environment</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">variable</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
+    <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">folder</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">upper</span><span class="p">()</span><span class="si">}</span><span class="s2">:</span><span class="si">{</span><span class="n">folder</span><span class="p">[</span><span class="mi">2</span><span class="p">:]</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="s1">'/'</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">_WINDOWS</span> <span class="ow">and</span> <span class="n">re</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="sa">r</span><span class="s2">"/[A-Za-z](/|$)"</span><span class="p">,</span> <span class="n">folder</span><span class="p">)</span> <span class="k">else</span> <span class="n">folder</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_made_for_the_command</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether an installer made this environment for the ``chartbook`` command alone: ``uv tool``, pipx or ``uvx``."""</span>
+    <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">isfile</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">sys</span><span class="o">.</span><span class="n">prefix</span><span class="p">,</span> <span class="n">receipt</span><span class="p">))</span> <span class="k">for</span> <span class="n">receipt</span> <span class="ow">in</span> <span class="n">_RECEIPTS</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">True</span>
+    <span class="k">return</span> <span class="nb">any</span><span class="p">(</span><span class="n">_UVX_FOLDER</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="n">part</span><span class="p">)</span> <span class="k">for</span> <span class="n">part</span> <span class="ow">in</span> <span class="n">re</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[</span><span class="se">\\</span><span class="s2">/]"</span><span class="p">,</span> <span class="n">sys</span><span class="o">.</span><span class="n">prefix</span><span class="p">))</span>
+
+
+<div class="viewcode-block" id="is_apart">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook._surroundings.html#chartbook._surroundings.is_apart">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">is_apart</span><span class="p">(</span><span class="n">directory</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">],</span> <span class="n">environment</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether ChartBook was installed by itself, outside the environment of the project in *directory*.</span>
+
+<span class="sd">    Only an environment an installer made for the command says so. In any</span>
+<span class="sd">    other, the Python beside ``chartbook`` may be the project's, however the</span>
+<span class="sd">    person got there: a shared environment such as conda's base, or one</span>
+<span class="sd">    used by its full path. A ``.venv`` in the folder proves nothing: it may be</span>
+<span class="sd">    one that nobody uses.</span>
+<span class="sd">    """</span>
+    <span class="n">environment</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span> <span class="k">if</span> <span class="n">environment</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">environment</span>
+    <span class="c1"># sys.prefix, and never the interpreter's own path, which in a virtual environment is a link to the system's</span>
+    <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">_same</span><span class="p">(</span><span class="n">one</span><span class="p">,</span> <span class="n">sys</span><span class="o">.</span><span class="n">prefix</span><span class="p">)</span> <span class="k">for</span> <span class="n">one</span> <span class="ow">in</span> <span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">directory</span><span class="p">,</span> <span class="s2">".venv"</span><span class="p">),</span> <span class="o">*</span><span class="n">_active</span><span class="p">(</span><span class="n">environment</span><span class="p">))):</span>
+        <span class="k">return</span> <span class="kc">False</span>
+    <span class="k">return</span> <span class="n">_made_for_the_command</span><span class="p">()</span></div>
+
+
+
+<div class="viewcode-block" id="tool_command">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook._surroundings.html#chartbook._surroundings.tool_command">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">tool_command</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The ``chartbook`` command of the environment that is running, or None where it has none (a source checkout run by module)."""</span>
+    <span class="n">command</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">_bin</span><span class="p">(</span><span class="n">sys</span><span class="o">.</span><span class="n">prefix</span><span class="p">),</span> <span class="s2">"chartbook.exe"</span> <span class="k">if</span> <span class="n">_WINDOWS</span> <span class="k">else</span> <span class="s2">"chartbook"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">command</span> <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">isfile</span><span class="p">(</span><span class="n">command</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_is_another_projects</span><span class="p">(</span><span class="n">prefix</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">directory</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether an environment is kept in the folder of a project that is not the one in *directory*: its ``.venv``, active since work was last done there."""</span>
+    <span class="n">folder</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">dirname</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">abspath</span><span class="p">(</span><span class="n">prefix</span><span class="p">))</span>
+    <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">basename</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">abspath</span><span class="p">(</span><span class="n">prefix</span><span class="p">))</span> <span class="o">!=</span> <span class="s2">".venv"</span> <span class="ow">or</span> <span class="n">_same</span><span class="p">(</span><span class="n">folder</span><span class="p">,</span> <span class="n">directory</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">False</span>
+    <span class="k">if</span> <span class="n">Path</span><span class="p">(</span><span class="n">directory</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span><span class="o">.</span><span class="n">is_relative_to</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">folder</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">()):</span>
+        <span class="c1"># One of a folder above it, as a uv workspace has: activated, it is this project's too, unless it has its own</span>
+        <span class="k">return</span> <span class="n">_python_in</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">directory</span><span class="p">)</span> <span class="o">/</span> <span class="s2">".venv"</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+    <span class="k">return</span> <span class="nb">any</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">isfile</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">folder</span><span class="p">,</span> <span class="n">name</span><span class="p">))</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"chartbook.toml"</span><span class="p">,</span> <span class="s2">"pyproject.toml"</span><span class="p">))</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_first_on_path</span><span class="p">(</span><span class="n">environment</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The active environment whose Python is the ``python`` a shell finds; None where that is some other one's.</span>
+
+<span class="sd">    A variable alone does not say that an environment is used. A terminal</span>
+<span class="sd">    opened inside another one keeps ``VIRTUAL_ENV``, and its startup file</span>
+<span class="sd">    may put conda's base first on ``PATH`` again.</span>
+<span class="sd">    """</span>
+    <span class="n">name</span> <span class="o">=</span> <span class="s2">"python.exe"</span> <span class="k">if</span> <span class="n">_WINDOWS</span> <span class="k">else</span> <span class="s2">"python"</span>
+    <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="n">environment</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"PATH"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">pathsep</span><span class="p">):</span>
+        <span class="c1"># WindowsApps holds a "python" that only opens the Microsoft Store</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">entry</span> <span class="ow">or</span> <span class="n">_same</span><span class="p">(</span><span class="n">entry</span><span class="p">,</span> <span class="n">_bin</span><span class="p">(</span><span class="n">sys</span><span class="o">.</span><span class="n">prefix</span><span class="p">))</span> <span class="ow">or</span> <span class="s2">"WindowsApps"</span> <span class="ow">in</span> <span class="n">entry</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">isfile</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">entry</span><span class="p">,</span> <span class="n">name</span><span class="p">)):</span>
+            <span class="k">continue</span>
+        <span class="c1"># On Windows conda keeps its Python at the environment's top</span>
+        <span class="k">return</span> <span class="nb">next</span><span class="p">((</span><span class="n">one</span> <span class="k">for</span> <span class="n">one</span> <span class="ow">in</span> <span class="n">_active</span><span class="p">(</span><span class="n">environment</span><span class="p">)</span> <span class="k">if</span> <span class="n">_same</span><span class="p">(</span><span class="n">entry</span><span class="p">,</span> <span class="n">_bin</span><span class="p">(</span><span class="n">one</span><span class="p">))</span> <span class="ow">or</span> <span class="p">(</span><span class="n">_WINDOWS</span> <span class="ow">and</span> <span class="n">_same</span><span class="p">(</span><span class="n">entry</span><span class="p">,</span> <span class="n">one</span><span class="p">))),</span> <span class="kc">None</span><span class="p">)</span>
+    <span class="k">return</span> <span class="kc">None</span>
+
+
+<div class="viewcode-block" id="without_python">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook._surroundings.html#chartbook._surroundings.without_python">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">without_python</span><span class="p">(</span><span class="n">directory</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Path</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The project's ``.venv`` where it has no Python any more, as after the one it was made from was removed; else None."""</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">is_apart</span><span class="p">(</span><span class="n">directory</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="n">places</span> <span class="o">=</span> <span class="n">_environments_of</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">directory</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">())</span>
+    <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">_python_in</span><span class="p">(</span><span class="n">one</span><span class="p">)</span> <span class="k">for</span> <span class="n">one</span> <span class="ow">in</span> <span class="n">places</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">return</span> <span class="nb">next</span><span class="p">((</span><span class="n">one</span> <span class="k">for</span> <span class="n">one</span> <span class="ow">in</span> <span class="n">places</span> <span class="k">if</span> <span class="n">one</span><span class="o">.</span><span class="n">name</span> <span class="o">==</span> <span class="s2">".venv"</span> <span class="ow">and</span> <span class="p">(</span><span class="n">one</span> <span class="o">/</span> <span class="s2">"pyvenv.cfg"</span><span class="p">)</span><span class="o">.</span><span class="n">is_file</span><span class="p">()),</span> <span class="kc">None</span><span class="p">)</span></div>
+
+
+
+<span class="c1">#: Where a line starts Python, or a tool that is a Python package's, by its bare name or its path</span>
+<span class="n">_STARTS_PYTHON</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span>
+    <span class="sa">r</span><span class="s2">"(?:^|[;&amp;|({`])[ \t]*(?:(?:then|do|else|if|while|until|time|exec|env|call|nohup)[ \t]+|\w+=(?:x|[^\s`(]*)[ \t]+)*"</span>
+    <span class="sa">r</span><span class="s2">"(?:[^\s;&amp;|()`]*[</span><span class="se">\\</span><span class="s2">/])?(?:python[\d.]*|doit|pytest|jupyter|ipython|jupytext|papermill|snakemake|make)(?:\.exe)?(?=$|[\s;&amp;|)`])"</span><span class="p">,</span>
+    <span class="n">re</span><span class="o">.</span><span class="n">MULTILINE</span> <span class="o">|</span> <span class="n">re</span><span class="o">.</span><span class="n">IGNORECASE</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="c1">#: One that brings an environment of its own, and makes a broken one again</span>
+<span class="n">_BRINGS_ITS_OWN</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"(?:^|[\s;&amp;|({@])(?:uv|pixi|poetry|pdm|hatch|conda|mamba|micromamba|pipenv)[ \t]+(?:run|sync|install)\b"</span><span class="p">)</span>
+<span class="c1">#: Commands of a shell and of other languages, none of which starts Python</span>
+<span class="n">_NO_PYTHON</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">(</span>
+    <span class="s2">"rscript r stata stata-mp stata-se statamp-64 julia matlab octave sas node npm npx latexmk pdflatex xelatex lualatex tectonic bibtex biber duckdb "</span>
+    <span class="s2">"docker git curl wget cd echo printf set export true false test [ [[ : mkdir cp mv rm rmdir ls cat touch ln pwd sleep date grep sed awk sort head "</span>
+    <span class="s2">"tail tee wc find chmod tar zip unzip gzip gunzip exit wait trap fi done esac } ) for copy move del md rd rem rsync cmp diff"</span><span class="o">.</span><span class="n">split</span><span class="p">()</span>
+<span class="p">)</span>
+
+
+<div class="viewcode-block" id="needs_a_python">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook._surroundings.html#chartbook._surroundings.needs_a_python">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">needs_a_python</span><span class="p">(</span><span class="n">script</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether a script may use the Python environment it is run in, so that a project's broken one matters.</span>
+
+<span class="sd">    It does where it starts Python by its name. Else one with ``uv run`` in</span>
+<span class="sd">    it does not. Any other is taken to, as ``bash build.sh`` and ``just``</span>
+<span class="sd">    may, unless each of its commands is known to be of something else: a</span>
+<span class="sd">    build in the wrong Python writes data that looks right, and one that is</span>
+<span class="sd">    refused for no reason says how to make the environment again.</span>
+<span class="sd">    """</span>
+    <span class="n">whole</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[</span><span class="se">\\</span><span class="s2">^]\r?\n"</span><span class="p">,</span> <span class="s2">" "</span><span class="p">,</span> <span class="n">script</span><span class="p">)</span>  <span class="c1"># a command that goes on in the next line</span>
+    <span class="n">whole</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="sa">r</span><span class="s2">"'[^'\n]*'"</span><span class="p">,</span> <span class="s2">"x"</span><span class="p">,</span> <span class="n">whole</span><span class="p">)</span>
+    <span class="n">whole</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="sa">r</span><span class="s2">"(?m)(?:^|(?&lt;=\s))(?:#|::).*$"</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="n">whole</span><span class="p">)</span>
+    <span class="c1"># Text in double quotes is no command, unless one is in it, or it is the path of one</span>
+    <span class="n">whole</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="sa">r</span><span class="s1">'"((?:</span><span class="se">\\</span><span class="s1">.|[^"</span><span class="se">\\</span><span class="s1">\n])*)"'</span><span class="p">,</span> <span class="k">lambda</span> <span class="n">text</span><span class="p">:</span> <span class="n">text</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="k">if</span> <span class="s2">"$("</span> <span class="ow">in</span> <span class="n">text</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="ow">or</span> <span class="s2">"`"</span> <span class="ow">in</span> <span class="n">text</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="k">else</span> <span class="n">re</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[</span><span class="se">\\</span><span class="s2">/]"</span><span class="p">,</span> <span class="n">text</span><span class="p">[</span><span class="mi">1</span><span class="p">])[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">" "</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span> <span class="ow">or</span> <span class="s2">"x"</span><span class="p">,</span> <span class="n">whole</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">_STARTS_PYTHON</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="n">whole</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">True</span>
+    <span class="k">if</span> <span class="n">makes_its_own</span><span class="p">(</span><span class="n">whole</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">False</span>
+    <span class="k">for</span> <span class="n">command</span> <span class="ow">in</span> <span class="n">re</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="sa">r</span><span class="s2">"&amp;&amp;|\|\||[;|&amp;\n]|\$\(|`"</span><span class="p">,</span> <span class="n">re</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="sa">r</span><span class="s2">"\d*[&lt;&gt;]+&amp;?\s*[^\s;&amp;|]*|&amp;&gt;\s*\S+"</span><span class="p">,</span> <span class="s2">" "</span><span class="p">,</span> <span class="n">whole</span><span class="p">)):</span>
+        <span class="n">words</span> <span class="o">=</span> <span class="n">command</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"("</span><span class="p">,</span> <span class="s2">" "</span><span class="p">)</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"{"</span><span class="p">,</span> <span class="s2">" "</span><span class="p">)</span><span class="o">.</span><span class="n">split</span><span class="p">()</span>
+        <span class="k">while</span> <span class="n">words</span> <span class="ow">and</span> <span class="p">(</span><span class="n">words</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"then"</span><span class="p">,</span> <span class="s2">"do"</span><span class="p">,</span> <span class="s2">"else"</span><span class="p">,</span> <span class="s2">"if"</span><span class="p">,</span> <span class="s2">"elif"</span><span class="p">,</span> <span class="s2">"while"</span><span class="p">,</span> <span class="s2">"until"</span><span class="p">,</span> <span class="s2">"time"</span><span class="p">,</span> <span class="s2">"!"</span><span class="p">,</span> <span class="s2">"call"</span><span class="p">,</span> <span class="s2">"env"</span><span class="p">)</span> <span class="ow">or</span> <span class="n">re</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="sa">r</span><span class="s2">"@?\w+="</span><span class="p">,</span> <span class="n">words</span><span class="p">[</span><span class="mi">0</span><span class="p">])):</span>
+            <span class="n">words</span> <span class="o">=</span> <span class="n">words</span><span class="p">[</span><span class="mi">1</span><span class="p">:]</span>
+        <span class="n">name</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[</span><span class="se">\\</span><span class="s2">/]"</span><span class="p">,</span> <span class="n">words</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">lstrip</span><span class="p">(</span><span class="s2">"@"</span><span class="p">))[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s2">")"</span><span class="p">)</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span><span class="o">.</span><span class="n">removesuffix</span><span class="p">(</span><span class="s2">".exe"</span><span class="p">)</span> <span class="k">if</span> <span class="n">words</span> <span class="k">else</span> <span class="s2">""</span>
+        <span class="k">if</span> <span class="n">name</span> <span class="ow">and</span> <span class="n">name</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">_NO_PYTHON</span><span class="p">:</span>
+            <span class="k">return</span> <span class="kc">True</span>
+    <span class="k">return</span> <span class="kc">False</span></div>
+
+
+
+<div class="viewcode-block" id="makes_its_own">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook._surroundings.html#chartbook._surroundings.makes_its_own">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">makes_its_own</span><span class="p">(</span><span class="n">script</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether a script has ``uv run`` or the like in it, which puts a broken environment right."""</span>
+    <span class="k">return</span> <span class="n">_BRINGS_ITS_OWN</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="n">script</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span></div>
+
+
+
+<span class="c1">#: What names an environment, or a Python by its path: `.venv/bin/python x.py`, `source .venv/bin/activate &amp;&amp; doit`</span>
+<span class="n">_NAMES_ITS_PYTHON</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"\.venv\b|\bactivate\b|[</span><span class="se">\\</span><span class="s2">/]python[\d.]*(?:\.exe)?(?![\w.</span><span class="se">\\</span><span class="s2">/-])"</span><span class="p">,</span> <span class="n">re</span><span class="o">.</span><span class="n">IGNORECASE</span><span class="p">)</span>
+
+
+<div class="viewcode-block" id="names_its_python">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook._surroundings.html#chartbook._surroundings.names_its_python">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">names_its_python</span><span class="p">(</span><span class="n">script</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether a script says itself which environment it runs in, so that the first on ``PATH`` is not the one it uses."""</span>
+    <span class="k">return</span> <span class="n">_NAMES_ITS_PYTHON</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="n">script</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span></div>
+
+
+
+<div class="viewcode-block" id="in_use">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook._surroundings.html#chartbook._surroundings.in_use">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">in_use</span><span class="p">(</span><span class="n">directory</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">],</span> <span class="n">environment</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Path</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The environment a script of the project runs in, where it is the project's own or one that was chosen; else None."""</span>
+    <span class="n">own</span><span class="p">,</span> <span class="n">chosen</span> <span class="o">=</span> <span class="n">for_the_project</span><span class="p">(</span><span class="n">directory</span><span class="p">,</span> <span class="n">environment</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">chosen</span> <span class="ow">or</span> <span class="n">own</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">is_apart</span><span class="p">(</span><span class="n">directory</span><span class="p">,</span> <span class="n">environment</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">chosen</span> <span class="ow">or</span> <span class="n">own</span>
+    <span class="c1"># Its own is active: there is nothing to choose, and it is the one in use</span>
+    <span class="n">first</span> <span class="o">=</span> <span class="n">_first_on_path</span><span class="p">(</span><span class="n">environment</span><span class="p">)</span>
+    <span class="n">mine</span> <span class="o">=</span> <span class="nb">next</span><span class="p">((</span><span class="n">one</span> <span class="k">for</span> <span class="n">one</span> <span class="ow">in</span> <span class="n">_environments_of</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">directory</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">())</span> <span class="k">if</span> <span class="n">one</span><span class="o">.</span><span class="n">name</span> <span class="o">==</span> <span class="s2">".venv"</span> <span class="ow">and</span> <span class="n">_python_in</span><span class="p">(</span><span class="n">one</span><span class="p">)),</span> <span class="kc">None</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">mine</span> <span class="k">if</span> <span class="n">mine</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">_same</span><span class="p">(</span><span class="n">first</span><span class="p">,</span> <span class="n">mine</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span></div>
+
+
+
+<div class="viewcode-block" id="for_the_project">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook._surroundings.html#chartbook._surroundings.for_the_project">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">for_the_project</span><span class="p">(</span><span class="n">directory</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">],</span> <span class="n">environment</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The project's own ``.venv`` and, where the person has chosen another environment, that one.</span>
+
+<span class="sd">    ChartBook installed by itself is typed in any shell, and the project's</span>
+<span class="sd">    environment is often not active there: ``python`` was then not found, or</span>
+<span class="sd">    was that of conda's base, or of the project worked on last, whose</span>
+<span class="sd">    environment built this one without a word. So the project's scripts run</span>
+<span class="sd">    in its own ``.venv``, as :func:`project_python` runs its tests. One that</span>
+<span class="sd">    is active, whose Python ``python`` is, and that is neither conda's base</span>
+<span class="sd">    nor another project's ``.venv`` was chosen, and stays.</span>
+
+<span class="sd">    :returns: ``(the .venv, the one chosen in its place)``; None for the</span>
+<span class="sd">        first where there is none, where it is in use already, or where</span>
+<span class="sd">        ChartBook was not installed by itself; None for the second where</span>
+<span class="sd">        none was chosen.</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">is_apart</span><span class="p">(</span><span class="n">directory</span><span class="p">,</span> <span class="n">environment</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">None</span><span class="p">,</span> <span class="kc">None</span>
+    <span class="n">own</span> <span class="o">=</span> <span class="nb">next</span><span class="p">((</span><span class="n">one</span> <span class="k">for</span> <span class="n">one</span> <span class="ow">in</span> <span class="n">_environments_of</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">directory</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">())</span> <span class="k">if</span> <span class="n">one</span><span class="o">.</span><span class="n">name</span> <span class="o">==</span> <span class="s2">".venv"</span> <span class="ow">and</span> <span class="n">_python_in</span><span class="p">(</span><span class="n">one</span><span class="p">)),</span> <span class="kc">None</span><span class="p">)</span>
+    <span class="n">first</span> <span class="o">=</span> <span class="n">_first_on_path</span><span class="p">(</span><span class="n">environment</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">own</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">_same</span><span class="p">(</span><span class="n">first</span><span class="p">,</span> <span class="n">own</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">None</span><span class="p">,</span> <span class="kc">None</span>
+    <span class="n">base</span> <span class="o">=</span> <span class="n">environment</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"CONDA_DEFAULT_ENV"</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"base"</span> <span class="ow">and</span> <span class="n">first</span> <span class="o">==</span> <span class="n">_named</span><span class="p">(</span><span class="n">environment</span><span class="p">,</span> <span class="s2">"CONDA_PREFIX"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">own</span><span class="p">,</span> <span class="kc">None</span> <span class="k">if</span> <span class="n">first</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">base</span> <span class="ow">or</span> <span class="n">_is_another_projects</span><span class="p">(</span><span class="n">first</span><span class="p">,</span> <span class="n">directory</span><span class="p">)</span> <span class="k">else</span> <span class="n">first</span></div>
+
+
+
+<div class="viewcode-block" id="left_unused">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook._surroundings.html#chartbook._surroundings.left_unused">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">left_unused</span><span class="p">(</span><span class="n">directory</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">],</span> <span class="n">environment</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">tuple</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The project's own ``.venv`` and the Python its scripts run with, where that is another's because ChartBook was not installed by itself.</span>
+
+<span class="sd">    ``pip install chartbook-cli`` in conda's base: the Python beside</span>
+<span class="sd">    ``chartbook`` may be the one the build means (:func:`is_apart`), so it</span>
+<span class="sd">    is used, and nothing said that the project's packages were not.</span>
+<span class="sd">    """</span>
+    <span class="n">folder</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">directory</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span>
+    <span class="n">own</span> <span class="o">=</span> <span class="n">folder</span> <span class="o">/</span> <span class="s2">".venv"</span>
+    <span class="k">if</span> <span class="n">is_apart</span><span class="p">(</span><span class="n">directory</span><span class="p">,</span> <span class="n">environment</span><span class="p">)</span> <span class="ow">or</span> <span class="n">_python_in</span><span class="p">(</span><span class="n">own</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">_same</span><span class="p">(</span><span class="n">own</span><span class="p">,</span> <span class="n">sys</span><span class="o">.</span><span class="n">prefix</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="n">python</span> <span class="o">=</span> <span class="n">shutil</span><span class="o">.</span><span class="n">which</span><span class="p">(</span><span class="s2">"python"</span><span class="p">,</span> <span class="n">path</span><span class="o">=</span><span class="n">environment</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"PATH"</span><span class="p">))</span>
+    <span class="c1"># On Windows conda keeps its Python at the environment's top</span>
+    <span class="k">if</span> <span class="n">python</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="nb">any</span><span class="p">(</span><span class="n">_same</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">dirname</span><span class="p">(</span><span class="n">python</span><span class="p">),</span> <span class="n">one</span><span class="p">)</span> <span class="k">for</span> <span class="n">one</span> <span class="ow">in</span> <span class="p">(</span><span class="n">_bin</span><span class="p">(</span><span class="n">own</span><span class="p">),</span> <span class="n">own</span><span class="p">))</span> <span class="ow">or</span> <span class="n">_is_laid_over</span><span class="p">(</span><span class="n">python</span><span class="p">,</span> <span class="n">own</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">return</span> <span class="n">own</span><span class="p">,</span> <span class="n">Path</span><span class="p">(</span><span class="n">python</span><span class="p">)</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_is_laid_over</span><span class="p">(</span><span class="n">python</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">prefix</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether a Python is of an environment that has all the packages of *prefix* too: ``uv run --with`` makes one over the project's ``.venv``."""</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">dirname</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">dirname</span><span class="p">(</span><span class="n">python</span><span class="p">)),</span> <span class="s2">"pyvenv.cfg"</span><span class="p">),</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">errors</span><span class="o">=</span><span class="s2">"replace"</span><span class="p">)</span> <span class="k">as</span> <span class="n">file</span><span class="p">:</span>
+            <span class="n">lines</span> <span class="o">=</span> <span class="p">[</span><span class="n">line</span><span class="o">.</span><span class="n">partition</span><span class="p">(</span><span class="s2">"="</span><span class="p">)</span> <span class="k">for</span> <span class="n">line</span> <span class="ow">in</span> <span class="n">file</span><span class="p">]</span>
+    <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">False</span>
+    <span class="k">return</span> <span class="nb">any</span><span class="p">(</span><span class="n">name</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="o">==</span> <span class="s2">"extends-environment"</span> <span class="ow">and</span> <span class="n">_same</span><span class="p">(</span><span class="n">value</span><span class="o">.</span><span class="n">strip</span><span class="p">(),</span> <span class="n">prefix</span><span class="p">)</span> <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">lines</span><span class="p">)</span>
+
+
+<div class="viewcode-block" id="for_a_script">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook._surroundings.html#chartbook._surroundings.for_a_script">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">for_a_script</span><span class="p">(</span><span class="n">environment</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">],</span> <span class="n">directory</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The environment variables for a script of the project in *directory*, from those of this process.</span>
+
+<span class="sd">    ``uvx`` puts its environment's commands first on ``PATH``, so a build</span>
+<span class="sd">    of ``python src/build.py`` ran in ChartBook's Python. They go last here,</span>
+<span class="sd">    and are not taken out: a project with no ChartBook of its own still</span>
+<span class="sd">    finds ``chartbook`` there. Only the commands of an environment made for</span>
+<span class="sd">    ``chartbook`` alone are moved: in any other, conda's base say, the Python</span>
+<span class="sd">    beside ``chartbook`` may be the one the build means.</span>
+
+<span class="sd">    The project's own ``.venv`` is made active, where it is to be</span>
+<span class="sd">    (:func:`for_the_project`).</span>
+<span class="sd">    """</span>
+    <span class="n">given</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">environment</span><span class="p">)</span>
+    <span class="n">command</span> <span class="o">=</span> <span class="n">tool_command</span><span class="p">()</span>
+    <span class="k">if</span> <span class="n">command</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">given</span><span class="p">[</span><span class="n">TOOL_ENV_VAR</span><span class="p">]</span> <span class="o">=</span> <span class="n">command</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="c1"># One this process was given names another ChartBook than the one that is running</span>
+        <span class="n">given</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="n">TOOL_ENV_VAR</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">given</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"PATH"</span><span class="p">)</span> <span class="ow">and</span> <span class="n">is_apart</span><span class="p">(</span><span class="n">directory</span><span class="p">,</span> <span class="n">given</span><span class="p">):</span>
+        <span class="n">ours</span> <span class="o">=</span> <span class="n">_bin</span><span class="p">(</span><span class="n">sys</span><span class="o">.</span><span class="n">prefix</span><span class="p">)</span>
+        <span class="n">entries</span> <span class="o">=</span> <span class="n">given</span><span class="p">[</span><span class="s2">"PATH"</span><span class="p">]</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">pathsep</span><span class="p">)</span>
+        <span class="n">rest</span> <span class="o">=</span> <span class="p">[</span><span class="n">entry</span> <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="n">entries</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">_same</span><span class="p">(</span><span class="n">entry</span><span class="p">,</span> <span class="n">ours</span><span class="p">)]</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">rest</span><span class="p">)</span> <span class="o">&lt;</span> <span class="nb">len</span><span class="p">(</span><span class="n">entries</span><span class="p">):</span>
+            <span class="n">given</span><span class="p">[</span><span class="s2">"PATH"</span><span class="p">]</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">pathsep</span><span class="o">.</span><span class="n">join</span><span class="p">([</span><span class="o">*</span><span class="n">rest</span><span class="p">,</span> <span class="n">ours</span><span class="p">])</span>
+    <span class="n">own</span><span class="p">,</span> <span class="n">chosen</span> <span class="o">=</span> <span class="n">for_the_project</span><span class="p">(</span><span class="n">directory</span><span class="p">,</span> <span class="n">given</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">own</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">chosen</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="c1"># What its `activate` does</span>
+        <span class="n">given</span><span class="p">[</span><span class="s2">"PATH"</span><span class="p">]</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">pathsep</span><span class="o">.</span><span class="n">join</span><span class="p">([</span><span class="o">*</span><span class="n">_commands_of</span><span class="p">(</span><span class="n">own</span><span class="p">),</span> <span class="o">*</span><span class="p">([</span><span class="n">given</span><span class="p">[</span><span class="s2">"PATH"</span><span class="p">]]</span> <span class="k">if</span> <span class="n">given</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"PATH"</span><span class="p">)</span> <span class="k">else</span> <span class="p">[])])</span>
+        <span class="n">given</span><span class="p">[</span><span class="s2">"VIRTUAL_ENV"</span><span class="p">]</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">own</span><span class="p">)</span>
+        <span class="n">given</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"PYTHONHOME"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">given</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_python_in</span><span class="p">(</span><span class="n">prefix</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Path</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The interpreter of an environment; on Windows conda keeps its own at the top."""</span>
+    <span class="n">names</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"Scripts/python.exe"</span><span class="p">,</span> <span class="s2">"python.exe"</span><span class="p">)</span> <span class="k">if</span> <span class="n">_WINDOWS</span> <span class="k">else</span> <span class="p">(</span><span class="s2">"bin/python"</span><span class="p">,</span> <span class="s2">"bin/python3"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="nb">next</span><span class="p">((</span><span class="n">Path</span><span class="p">(</span><span class="n">prefix</span><span class="p">)</span> <span class="o">/</span> <span class="n">name</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">names</span> <span class="k">if</span> <span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">prefix</span><span class="p">)</span> <span class="o">/</span> <span class="n">name</span><span class="p">)</span><span class="o">.</span><span class="n">is_file</span><span class="p">()),</span> <span class="kc">None</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_environments_of</span><span class="p">(</span><span class="n">directory</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Where the project in *directory* may keep an environment: its own folder, then those above it, to the top of its repository.</span>
+
+<span class="sd">    One above it (a uv workspace has a single ``.venv``, at its root) counts</span>
+<span class="sd">    only where that folder is trusted to run: starting its Python runs what</span>
+<span class="sd">    is there.</span>
+<span class="sd">    """</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">config</span>
+
+    <span class="n">found</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">folder</span> <span class="ow">in</span> <span class="p">(</span><span class="n">directory</span><span class="p">,</span> <span class="o">*</span><span class="n">directory</span><span class="o">.</span><span class="n">parents</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">folder</span> <span class="o">==</span> <span class="n">directory</span> <span class="ow">or</span> <span class="n">config</span><span class="o">.</span><span class="n">trust_of</span><span class="p">(</span><span class="n">folder</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"run"</span><span class="p">:</span>
+            <span class="n">found</span> <span class="o">+=</span> <span class="p">[</span><span class="n">folder</span> <span class="o">/</span> <span class="s2">".venv"</span><span class="p">,</span> <span class="n">folder</span> <span class="o">/</span> <span class="s2">".pixi"</span> <span class="o">/</span> <span class="s2">"envs"</span> <span class="o">/</span> <span class="s2">"default"</span><span class="p">]</span>
+        <span class="k">if</span> <span class="p">(</span><span class="n">folder</span> <span class="o">/</span> <span class="s2">".git"</span><span class="p">)</span><span class="o">.</span><span class="n">exists</span><span class="p">():</span>
+            <span class="k">return</span> <span class="n">found</span>
+    <span class="k">return</span> <span class="n">found</span><span class="p">[:</span><span class="mi">2</span><span class="p">]</span>  <span class="c1"># in no repository: nothing says how far up the project goes</span>
+
+
+<div class="viewcode-block" id="no_client_said">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook._surroundings.html#chartbook._surroundings.no_client_said">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">no_client_said</span><span class="p">(</span><span class="n">directory</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">],</span> <span class="n">environment</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Of a script that failed: that the environment it ran in lacks the ``chartbook`` package, where the project's code imports it; else empty.</span>
+
+<span class="sd">    The command works, being installed by itself, and the script said</span>
+<span class="sd">    only "No module named 'chartbook'".</span>
+<span class="sd">    """</span>
+    <span class="n">folder</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">directory</span><span class="p">)</span>
+    <span class="n">imports</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">rb</span><span class="s2">"^[ \t]*(?:from|import)[ \t]+chartbook\b"</span><span class="p">,</span> <span class="n">re</span><span class="o">.</span><span class="n">MULTILINE</span><span class="p">)</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">code</span> <span class="o">=</span> <span class="p">[</span><span class="o">*</span><span class="n">folder</span><span class="o">.</span><span class="n">glob</span><span class="p">(</span><span class="s2">"*.py"</span><span class="p">),</span> <span class="o">*</span><span class="p">(</span><span class="n">folder</span> <span class="o">/</span> <span class="s2">"src"</span><span class="p">)</span><span class="o">.</span><span class="n">glob</span><span class="p">(</span><span class="s2">"**/*.py"</span><span class="p">)][:</span><span class="mi">500</span><span class="p">]</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">any</span><span class="p">(</span><span class="n">imports</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="n">one</span><span class="o">.</span><span class="n">read_bytes</span><span class="p">())</span> <span class="k">for</span> <span class="n">one</span> <span class="ow">in</span> <span class="n">code</span><span class="p">):</span>
+            <span class="k">return</span> <span class="s2">""</span>
+        <span class="n">python</span> <span class="o">=</span> <span class="n">shutil</span><span class="o">.</span><span class="n">which</span><span class="p">(</span><span class="s2">"python"</span><span class="p">,</span> <span class="n">path</span><span class="o">=</span><span class="n">for_a_script</span><span class="p">(</span><span class="n">environment</span><span class="p">,</span> <span class="n">directory</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"PATH"</span><span class="p">))</span>
+        <span class="k">if</span> <span class="n">python</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">_same</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">dirname</span><span class="p">(</span><span class="n">python</span><span class="p">),</span> <span class="n">_bin</span><span class="p">(</span><span class="n">sys</span><span class="o">.</span><span class="n">prefix</span><span class="p">)):</span>
+            <span class="k">return</span> <span class="s2">""</span>
+        <span class="n">asked</span> <span class="o">=</span> <span class="n">subprocess</span><span class="o">.</span><span class="n">run</span><span class="p">(</span>
+            <span class="p">[</span><span class="n">python</span><span class="p">,</span> <span class="s2">"-c"</span><span class="p">,</span> <span class="s2">"import importlib.util as u; print(u.find_spec('chartbook') is None)"</span><span class="p">],</span>
+            <span class="n">capture_output</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">text</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">errors</span><span class="o">=</span><span class="s2">"replace"</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span> <span class="n">cwd</span><span class="o">=</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">dirname</span><span class="p">(</span><span class="n">python</span><span class="p">),</span>
+        <span class="p">)</span>
+    <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="n">subprocess</span><span class="o">.</span><span class="n">SubprocessError</span><span class="p">):</span>
+        <span class="k">return</span> <span class="s2">""</span>
+    <span class="k">if</span> <span class="n">asked</span><span class="o">.</span><span class="n">stdout</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="o">!=</span> <span class="s2">"True"</span><span class="p">:</span>
+        <span class="k">return</span> <span class="s2">""</span>
+    <span class="k">return</span> <span class="p">(</span>
+        <span class="sa">f</span><span class="s2">". If it stopped at </span><span class="se">\"</span><span class="s2">No module named 'chartbook'</span><span class="se">\"</span><span class="s2">, that package is missing from the environment it ran in, </span><span class="si">{</span><span class="n">python</span><span class="si">}</span><span class="s2">.</span><span class="se">\n</span><span class="s2">"</span>
+        <span class="sa">f</span><span class="s2">"Install: </span><span class="si">{</span><span class="n">add_it</span><span class="p">(</span><span class="n">directory</span><span class="p">,</span><span class="w"> </span><span class="n">python</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
+    <span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="add_it">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook._surroundings.html#chartbook._surroundings.add_it">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">add_it</span><span class="p">(</span><span class="n">directory</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">],</span> <span class="n">python</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The line that puts the ``chartbook`` package where a project's code runs: in its uv project, or in the environment of that Python."""</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook._installs</span><span class="w"> </span><span class="kn">import</span> <span class="n">line_in</span><span class="p">,</span> <span class="n">uv_project</span>
+
+    <span class="n">own</span><span class="p">,</span> <span class="n">there</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">directory</span><span class="p">,</span> <span class="s2">".venv"</span><span class="p">),</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">dirname</span><span class="p">(</span><span class="n">python</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">uv_project</span><span class="p">(</span><span class="n">own</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">line_in</span><span class="p">(</span><span class="n">own</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">line_in</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">dirname</span><span class="p">(</span><span class="n">there</span><span class="p">)</span> <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">basename</span><span class="p">(</span><span class="n">there</span><span class="p">)</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"bin"</span><span class="p">,</span> <span class="s2">"Scripts"</span><span class="p">)</span> <span class="k">else</span> <span class="n">there</span><span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="client_version">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook._surroundings.html#chartbook._surroundings.client_version">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">client_version</span><span class="p">(</span><span class="n">prefix</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">],</span> <span class="n">package</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"chartbook"</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The version of the ``chartbook`` package in an environment, or of the tool's, told by its files; None where it has none, or two."""</span>
+    <span class="n">here</span><span class="p">,</span> <span class="n">begins</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">prefix</span><span class="p">),</span> <span class="n">package</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"-"</span><span class="p">,</span> <span class="s2">"_"</span><span class="p">)</span> <span class="o">+</span> <span class="s2">"-"</span>
+    <span class="n">found</span> <span class="o">=</span> <span class="p">[</span><span class="o">*</span><span class="n">here</span><span class="o">.</span><span class="n">glob</span><span class="p">(</span><span class="sa">f</span><span class="s2">"lib/python*/site-packages/</span><span class="si">{</span><span class="n">begins</span><span class="si">}</span><span class="s2">*.dist-info"</span><span class="p">),</span> <span class="o">*</span><span class="n">here</span><span class="o">.</span><span class="n">glob</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Lib/site-packages/</span><span class="si">{</span><span class="n">begins</span><span class="si">}</span><span class="s2">*.dist-info"</span><span class="p">)]</span>
+    <span class="k">return</span> <span class="n">found</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">name</span><span class="p">[</span><span class="nb">len</span><span class="p">(</span><span class="n">begins</span><span class="p">):</span><span class="o">-</span><span class="nb">len</span><span class="p">(</span><span class="s2">".dist-info"</span><span class="p">)]</span> <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">found</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span> <span class="k">else</span> <span class="kc">None</span></div>
+
+
+
+<div class="viewcode-block" id="locked_clients">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook._surroundings.html#chartbook._surroundings.locked_clients">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">locked_clients</span><span class="p">(</span><span class="n">prefix</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The versions of ``chartbook`` in the ``uv.lock`` beside an environment, which ``uv run`` puts there: one, but for a project that has forks; none where it says none."""</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">tomlfile</span>
+
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">packages</span> <span class="o">=</span> <span class="n">tomlfile</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">dirname</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">abspath</span><span class="p">(</span><span class="n">prefix</span><span class="p">)),</span> <span class="s2">"uv.lock"</span><span class="p">))[</span><span class="s2">"package"</span><span class="p">]</span>
+        <span class="k">return</span> <span class="p">[</span><span class="n">one</span><span class="p">[</span><span class="s2">"version"</span><span class="p">]</span> <span class="k">for</span> <span class="n">one</span> <span class="ow">in</span> <span class="n">packages</span> <span class="k">if</span> <span class="n">one</span><span class="p">[</span><span class="s2">"name"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"chartbook"</span><span class="p">]</span>
+    <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">,</span> <span class="ne">TypeError</span><span class="p">,</span> <span class="ne">KeyError</span><span class="p">):</span>
+        <span class="k">return</span> <span class="p">[]</span></div>
+
+
+
+<div class="viewcode-block" id="passed_over">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook._surroundings.html#chartbook._surroundings.passed_over">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">passed_over</span><span class="p">(</span><span class="n">directory</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Path</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The folder above *directory* whose environment would be the project's, were that folder trusted to run; None where there is none."""</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">config</span>
+
+    <span class="n">directory</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">directory</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span>
+    <span class="n">folders</span> <span class="o">=</span> <span class="p">[</span><span class="n">directory</span><span class="p">,</span> <span class="o">*</span><span class="n">directory</span><span class="o">.</span><span class="n">parents</span><span class="p">]</span>
+    <span class="n">top</span> <span class="o">=</span> <span class="nb">next</span><span class="p">((</span><span class="n">n</span> <span class="k">for</span> <span class="n">n</span><span class="p">,</span> <span class="n">folder</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">folders</span><span class="p">)</span> <span class="k">if</span> <span class="p">(</span><span class="n">folder</span> <span class="o">/</span> <span class="s2">".git"</span><span class="p">)</span><span class="o">.</span><span class="n">exists</span><span class="p">()),</span> <span class="mi">0</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">folder</span> <span class="ow">in</span> <span class="n">folders</span><span class="p">[</span><span class="mi">1</span><span class="p">:</span><span class="n">top</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]:</span>
+        <span class="n">kept</span> <span class="o">=</span> <span class="p">(</span><span class="n">folder</span> <span class="o">/</span> <span class="s2">".venv"</span><span class="p">,</span> <span class="n">folder</span> <span class="o">/</span> <span class="s2">".pixi"</span> <span class="o">/</span> <span class="s2">"envs"</span> <span class="o">/</span> <span class="s2">"default"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">_python_in</span><span class="p">(</span><span class="n">one</span><span class="p">)</span> <span class="k">for</span> <span class="n">one</span> <span class="ow">in</span> <span class="n">kept</span><span class="p">)</span> <span class="ow">and</span> <span class="n">config</span><span class="o">.</span><span class="n">trust_of</span><span class="p">(</span><span class="n">folder</span><span class="p">)</span> <span class="o">!=</span> <span class="s2">"run"</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">folder</span>
+    <span class="k">return</span> <span class="kc">None</span></div>
+
+
+
+<div class="viewcode-block" id="project_python">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook._surroundings.html#chartbook._surroundings.project_python">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">project_python</span><span class="p">(</span><span class="n">directory</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">],</span> <span class="n">module</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">environment</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The Python to run *module* in, for the project in *directory*.</span>
+
+<span class="sd">    It is the one that is running, unless ChartBook was installed by itself</span>
+<span class="sd">    (:func:`is_apart`): elsewhere, a test that passed in some other</span>
+<span class="sd">    environment would say nothing of the one the builds use. Where it was, it</span>
+<span class="sd">    is, in this order, that of the project's own environment (``.venv``, or</span>
+<span class="sd">    pixi's), of the one the person has active, and, where there is neither,</span>
+<span class="sd">    the one that is running if it has the module (``uv tool install chartbook</span>
+<span class="sd">    --with pytest``), else the first on ``PATH``. Conda's base is active in</span>
+<span class="sd">    every shell of many computers, which says nothing of this project: it</span>
+<span class="sd">    comes after the one that is running.</span>
+
+<span class="sd">    An interpreter, never ``uv run``: that would lock the project, install</span>
+<span class="sd">    into it or fetch from the network, where all that was asked for is a</span>
+<span class="sd">    test; and a test stopped for its time would go on, since what is stopped</span>
+<span class="sd">    is uv.</span>
+<span class="sd">    """</span>
+    <span class="n">environment</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span> <span class="k">if</span> <span class="n">environment</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">environment</span>
+    <span class="n">has_it</span> <span class="o">=</span> <span class="n">importlib</span><span class="o">.</span><span class="n">util</span><span class="o">.</span><span class="n">find_spec</span><span class="p">(</span><span class="n">module</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">is_apart</span><span class="p">(</span><span class="n">directory</span><span class="p">,</span> <span class="n">environment</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">sys</span><span class="o">.</span><span class="n">executable</span>
+    <span class="n">active</span> <span class="o">=</span> <span class="n">_active</span><span class="p">(</span><span class="n">environment</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">has_it</span> <span class="ow">and</span> <span class="n">environment</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"CONDA_DEFAULT_ENV"</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"base"</span><span class="p">:</span>
+        <span class="n">active</span> <span class="o">=</span> <span class="p">[</span><span class="n">one</span> <span class="k">for</span> <span class="n">one</span> <span class="ow">in</span> <span class="n">active</span> <span class="k">if</span> <span class="n">one</span> <span class="o">!=</span> <span class="n">_named</span><span class="p">(</span><span class="n">environment</span><span class="p">,</span> <span class="s2">"CONDA_PREFIX"</span><span class="p">)]</span>
+    <span class="k">for</span> <span class="n">prefix</span> <span class="ow">in</span> <span class="p">(</span><span class="o">*</span><span class="n">_environments_of</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">directory</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">()),</span> <span class="o">*</span><span class="n">active</span><span class="p">):</span>
+        <span class="n">found</span> <span class="o">=</span> <span class="n">_python_in</span><span class="p">(</span><span class="n">prefix</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">found</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="nb">str</span><span class="p">(</span><span class="n">found</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">has_it</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">sys</span><span class="o">.</span><span class="n">executable</span>
+    <span class="n">ours</span> <span class="o">=</span> <span class="n">_bin</span><span class="p">(</span><span class="n">sys</span><span class="o">.</span><span class="n">prefix</span><span class="p">)</span>
+    <span class="c1"># Made absolute, since the module is run from the project's folder. WindowsApps holds a "python" that only</span>
+    <span class="c1"># opens the Microsoft Store</span>
+    <span class="n">others</span> <span class="o">=</span> <span class="p">[</span>
+        <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">abspath</span><span class="p">(</span><span class="n">entry</span><span class="p">)</span> <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="n">environment</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"PATH"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">pathsep</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">entry</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">_same</span><span class="p">(</span><span class="n">entry</span><span class="p">,</span> <span class="n">ours</span><span class="p">)</span> <span class="ow">and</span> <span class="s2">"WindowsApps"</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">entry</span>
+    <span class="p">]</span>
+    <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"python"</span><span class="p">,</span> <span class="s2">"python3"</span><span class="p">)</span> <span class="k">if</span> <span class="n">others</span> <span class="k">else</span> <span class="p">():</span>
+        <span class="n">found</span> <span class="o">=</span> <span class="n">shutil</span><span class="o">.</span><span class="n">which</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">path</span><span class="o">=</span><span class="n">os</span><span class="o">.</span><span class="n">pathsep</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">others</span><span class="p">))</span>
+        <span class="k">if</span> <span class="n">found</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">found</span>
+    <span class="k">return</span> <span class="n">sys</span><span class="o">.</span><span class="n">executable</span></div>
+
+</pre></div>
+</main>
+
+                  
+<!-- #Article navigation -->
+<nav class="clear-both py-8">
+  <ul class="text-secondary-content flex justify-between gap-4">
+    <li class="flex flex-col gap-1">
+      
+    </li>
+    <li class="flex flex-col gap-1 lg:items-end">
+      
+    </li>
+  </ul>
+</nav>
+<!-- .#Article navigation -->
+                  
+<!-- #Article footer -->
+<footer
+  class="article-footer border-base-200 text-secondary-content/80 my-4 border-t pt-8 text-sm"
+>
+  <div class="flex flex-col justify-between gap-4 lg:flex-row">
+    <div class="article-footer__left">
+      
+      
+    </div>
+    <div class="article-footer__right flex items-center gap-2">
+      
+        
+        
+
+      
+    </div>
+  </div>
+</footer>
+<!-- .#Article footer -->
+                </article>
+
+                <!-- #Primary drawer (desktop) -->
+                <nav
+                  class="lg:sticky lg:top-[calc(var(--header-height)+var(--announcement-height,0px)+var(--header-padding))] lg:h-[calc(100vh-var(--header-height)-var(--announcement-height,0px)-calc(var(--header-padding)*2))] lg:overflow-y-auto scrollbar-overlay hidden lg:order-1 lg:block lg:w-2/12 lg:flex-none"
+                >
+                  
+<div class="global-toc">
+  <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Project</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
+</ul>
+
+</div>
+                </nav>
+                <!-- .#Primary drawer (desktop) -->
+
+                <!-- #Secondary drawer (desktop) -->
+                <aside
+                  class="lg:sticky lg:top-[calc(var(--header-height)+var(--announcement-height,0px)+var(--header-padding))] lg:h-[calc(100vh-var(--header-height)-var(--announcement-height,0px)-calc(var(--header-padding)*2))] lg:overflow-y-auto scrollbar-overlay hidden lg:order-3 lg:block lg:w-2/12 lg:flex-none"
+                >
+                  
+
+                </aside>
+                <!-- .#Secondary drawer (desktop) -->
+              </div>
+            </main>
+
+            
+<footer class="p-4">
+  <div
+    class="text-secondary-content container mx-auto flex h-8 items-center justify-center text-center text-sm"
+  >
+    <div>
+        Copyright &copy;
+        2026, Jeremiah Bejarano.
+      <br class="lg:hidden" />
+      Made with
+      <a
+        href="https://www.sphinx-doc.org"
+        class="hover:text-accent-content underline"
+        >Sphinx</a
+      >
+      and
+      <a
+        href="https://readcraft.io/sphinx-clarity-theme/?utm_source=sphinx_clarity_theme"
+        class="hover:text-accent-content underline"
+        >Clarity Theme for Sphinx </a
+      >.
+    </div>
+  </div>
+</footer>
+          </div>
+
+          
+<!-- #Scroll to top -->
+<div id="scroll-to-top" class="toast toast-end">
+  <a
+    class="btn btn-secondary btn-sm"
+    href="#top"
+    aria-label="Scroll to top"
+  >
+    Back to top
+    <span class="icon-[prime--arrow-up] text-base"></span>
+  </a>
+</div>
+<!-- .#Scroll to top -->
+          
+<!-- #Search dialog -->
+<dialog id="searchModal" class="modal">
+  <div class="modal-box absolute top-8 lg:top-16">
+    <search>
+      <form action="../../search.html" method="get">
+        <label class="input input-xl w-full">
+          <span class="icon-[prime--search] text-4xl"></span>
+          <input
+            type="search"
+            class="grow"
+            placeholder="Search the docs"
+            name="q"
+            placeholder="Search the documentation"
+            aria-label="Search the documentation"
+          />
+          <kbd class="kbd kbd-lg p-4">Enter</kbd>
+        </label>
+      </form>
+    </search>
+    <p class="mt-4 text-sm">
+      Press <kbd class="kbd">Enter</kbd> to search. Press
+      <kbd class="kbd">Esc</kbd> or click outside to close.
+    </p>
+  </div>
+  <form method="dialog" class="modal-backdrop">
+    <button>close</button>
+  </form>
+</dialog>
+<!-- .#Search dialog -->
+
+          <!-- ====================================================== -->
+          <!-- .Page content -->
+          <!-- ====================================================== -->
+
+          <!-- ====================================================== -->
+          <!-- Secondary drawer after markup -->
+          <!-- ====================================================== -->
+        </div>
+        <div class="drawer-side">
+          <label
+            for="secondary-drawer"
+            class="drawer-overlay"
+            aria-label="Close secondary sidebar"
+          ></label>
+          
+          <div
+            class="bg-base-100 text-base-content mt-[calc(var(--header-height)+var(--announcement-height,0px))] min-h-full w-80 overflow-y-auto p-4"
+          >
+            <!-- ==================================================== -->
+            <!-- Secondary drawer (mobile) content -->
+            <!-- ==================================================== -->
+            <div class="text-xs">
+</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ========================================================== -->
+      <!-- Primary drawer after markup -->
+      <!-- ========================================================== -->
+    </div>
+
+    <div class="drawer-side">
+      <label
+        for="primary-drawer"
+        aria-label="Close primary sidebar"
+        class="drawer-overlay"
+      ></label>
+      
+      <div
+        class="bg-base-100 text-base-content mt-[calc(var(--header-height)+var(--announcement-height,0px))] min-h-full w-80 overflow-y-auto p-4"
+      >
+        <!-- ===================================================== -->
+        <!-- Primary drawer (mobile) content -->
+        <!-- ===================================================== -->
+        <div class="text-xs">
+<div class="global-toc">
+  <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Project</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
+</ul>
+
+</div></div>
+      </div>
+    </div>
+  </div>
+
+
+    
+    <script
+  defer
+  src="../../_static/scripts/scroll-to-top.js"
+></script>
+
+<script>
+  window.ScrollspyConfig = {
+    rootMargin: "-120px 0px -60% 0px",
+  };
+</script>
+<script defer src="../../_static/scripts/scrollspy.js"></script>
+
+
+
+
+  <script src="../../_static/documentation_options.js?v=e8ae31f8"></script>
+  <script src="../../_static/doctools.js?v=c73fddf3"></script>
+  <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
+  <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
+  <script src="../../_static/copybutton.js?v=f281be69"></script>
+  <script src="../../_static/design-tabs.js?v=f930bc37"></script>
+    </body>
+</html>

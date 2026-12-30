@@ -26,7 +26,7 @@
     <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=75810a84" />
     <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="../_static/pygments_dark.css?v=a5519fdd" />
     <link rel="stylesheet" type="text/css" href="../_static/styles/output.css?v=f62a8d1b" />
-    <link rel="stylesheet" type="text/css" href="../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
+    <link rel="stylesheet" type="text/css" href="../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../_static/sphinx-design.min.css?v=95c83b7e" />
     <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=1f5d58e1" />
@@ -359,6 +359,7 @@
 </pre></div>
 </div>
 <p>This installs the ChartBook skill for Claude Code (<code class="docutils literal notranslate"><span class="pre">~/.claude/skills/chartbook/</span></code>) and adds a ChartBook section to <code class="docutils literal notranslate"><span class="pre">AGENTS.md</span></code> for Cursor, Codex, and other coding agents. Run it in the project’s folder: the <code class="docutils literal notranslate"><span class="pre">AGENTS.md</span></code> half is written there, for everyone who works on the project, so commit it. Run it again after you upgrade ChartBook.</p>
+<p>For Claude Code alone, <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">install</span> <span class="pre">claude-skill</span></code> installs the skill and leaves <code class="docutils literal notranslate"><span class="pre">AGENTS.md</span></code> as it is. With <code class="docutils literal notranslate"><span class="pre">--project</span></code>, it goes into the project’s own <code class="docutils literal notranslate"><span class="pre">.claude/skills/chartbook/</span></code>, to commit with it.</p>
 </section>
 <section id="how-your-agent-uses-chartbook">
 <h2>How your agent uses ChartBook<a class="headerlink" href="#how-your-agent-uses-chartbook" title="Link to this heading">¶</a></h2>
@@ -373,7 +374,7 @@
 <tbody>
 <tr class="row-even"><td><p>1. Search</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">ls</span> <span class="pre">--json</span></code></p></td>
-<td><p>Every pipeline, dataframe, chart, table, and claim in your stores</p></td>
+<td><p>Every pipeline in your stores, and every asset of each</p></td>
 </tr>
 <tr class="row-odd"><td><p>2. Read docs</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">get-docs</span> <span class="pre">us_treasury_curve:fed_yield_curve</span></code></p></td>
@@ -390,41 +391,49 @@
 </tbody>
 </table>
 <p>For example:</p>
-<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>chartbook<span class="w"> </span>ls<span class="w"> </span>dataframes<span class="w"> </span>--json
-<span class="go">[</span>
-<span class="go">  {</span>
-<span class="go">    "kind": "dataframe",</span>
-<span class="go">    "id": "backofficedev/us_treasury_curve:dataframe/fed_yield_curve",</span>
-<span class="go">    "name": "Fed yield curve",</span>
-<span class="go">    "description": "Zero-coupon Treasury yields, daily",</span>
-<span class="go">    "pipeline": "backofficedev/us_treasury_curve"</span>
-<span class="go">  }</span>
-<span class="go">]</span>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>chartbook<span class="w"> </span>ls<span class="w"> </span>dataframes<span class="w"> </span>--json<span class="w"> </span><span class="p">|</span><span class="w"> </span>jq<span class="w"> </span>-c<span class="w"> </span><span class="s1">'.result.dataframes[] | [.id, .description]'</span>
+<span class="go">["backofficedev/us_macro_indicators:dataframe/fred","Basic economic time series from FRED including GDP, Unemployment Rate, CPI, and Federal Funds Rate."]</span>
+<span class="go">["backofficedev/us_treasury_curve:dataframe/fed_yield_curve","Zero-coupon Treasury yield curve from the Federal Reserve."]</span>
+<span class="go">…</span>
 
 <span class="gp">$ </span>chartbook<span class="w"> </span>get-docs<span class="w"> </span>backofficedev/us_treasury_curve:fed_yield_curve
-<span class="gp"># </span>Fed<span class="w"> </span>yield<span class="w"> </span>curve
+<span class="gp"># </span>Fed<span class="w"> </span>Yield<span class="w"> </span>Curve
 
-<span class="go">Zero-coupon Treasury yields, daily</span>
+<span class="go">Zero-coupon Treasury yield curve from the Federal Reserve.</span>
 
 <span class="go">- ID: backofficedev/us_treasury_curve:fed_yield_curve</span>
-<span class="go">- Rows: 122</span>
-<span class="go">- Dates: 2026-01-01 to 2026-05-02, in column DATE</span>
-<span class="go">- Snapshot: b3500e4, made 2026-12-24T04:32:49Z</span>
+<span class="go">- Sources: Federal Reserve Board</span>
+<span class="go">- Tags: Yield Curve, Treasury</span>
+<span class="go">- Rows: 16,841</span>
+<span class="go">- Dates: 1961-06-14 to 2025-12-31, in column Date</span>
+<span class="go">- Snapshot: 18b51f3, made 2026-12-28T10:50:03Z</span>
+<span class="go">…</span>
 
 <span class="gp">#</span><span class="c1"># Columns</span>
 
 <span class="go">| Column | Type |</span>
 <span class="go">|---|---|</span>
-<span class="go">| DATE | date |</span>
-<span class="go">| SVENY10 | float64 |</span>
+<span class="go">| SVENY01 | float64 |</span>
+<span class="go">…</span>
+<span class="go">| Date | datetime[us] |</span>
 </pre></div>
 </div>
+<p>Every command answers in JSON with <code class="docutils literal notranslate"><span class="pre">--json</span></code>, in one form: <a class="reference internal" href="../reference/json.html"><span class="doc">Machine-readable output</span></a>.</p>
 <p>The agent then writes <code class="docutils literal notranslate"><span class="pre">data.load(&quot;us_treasury_curve:fed_yield_curve&quot;)</span></code> in Python—never hardcoding <code class="docutils literal notranslate"><span class="pre">_data/fed_yield_curve.parquet</span></code> or <code class="docutils literal notranslate"><span class="pre">../us-treasury-curve/</span></code>.</p>
+</section>
+<section id="several-agents-at-once">
+<h2>Several agents at once<a class="headerlink" href="#several-agents-at-once" title="Link to this heading">¶</a></h2>
+<p>Give each agent a git worktree of the project. Each has its own files, and all of them read the same store:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>git<span class="w"> </span>worktree<span class="w"> </span>add<span class="w"> </span>../my-project-agent1<span class="w"> </span>-b<span class="w"> </span>agent1
+</pre></div>
+</div>
+<p>If you trust the project’s folder, its worktrees are trusted too, so an agent there runs <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code> without a question. A clone is not: trust it by itself (<a class="reference internal" href="../reference/configuration.html#trust"><span class="std std-ref">more</span></a>).</p>
 </section>
 <section id="agents-build-people-snapshot">
 <h2>Agents build; people snapshot<a class="headerlink" href="#agents-build-people-snapshot" title="Link to this heading">¶</a></h2>
 <p>Coding agents can run <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">add</span></code>, <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code>, <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span> <span class="pre">--check</span></code>, <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">ls</span></code>, and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">get-docs</span></code>. <strong><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span></code> is yours to run or to ask for</strong>, after you have read the git diff and the change to <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code>: other people may read what it puts in the store.</p>
 <p>The same goes for <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">outputs</span></code>. It accepts changed data, so look at what changed first.</p>
+<p>An agent that sees <code class="docutils literal notranslate"><span class="pre">Upgrade:</span> </code> and a command gives you that line, and does not run it unasked: it changes the ChartBook of every project on your computer, or the version that this project pins (<a class="reference internal" href="../reference/configuration.html#update-notice"><span class="std std-ref">more</span></a>).</p>
 </section>
 </section>
 
@@ -525,6 +534,7 @@
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/sites.html">How the Build Works</a></li>
@@ -534,6 +544,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
@@ -559,6 +570,7 @@
 <li><a class="reference internal" href="#">Let Your Agent Use It</a><ul>
 <li><a class="reference internal" href="#install-the-agent-instructions">Install the agent instructions</a></li>
 <li><a class="reference internal" href="#how-your-agent-uses-chartbook">How your agent uses ChartBook</a></li>
+<li><a class="reference internal" href="#several-agents-at-once">Several agents at once</a></li>
 <li><a class="reference internal" href="#agents-build-people-snapshot">Agents build; people snapshot</a></li>
 </ul>
 </li>
@@ -672,6 +684,7 @@
 <li><a class="reference internal" href="#">Let Your Agent Use It</a><ul>
 <li><a class="reference internal" href="#install-the-agent-instructions">Install the agent instructions</a></li>
 <li><a class="reference internal" href="#how-your-agent-uses-chartbook">How your agent uses ChartBook</a></li>
+<li><a class="reference internal" href="#several-agents-at-once">Several agents at once</a></li>
 <li><a class="reference internal" href="#agents-build-people-snapshot">Agents build; people snapshot</a></li>
 </ul>
 </li>
@@ -723,6 +736,7 @@
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/sites.html">How the Build Works</a></li>
@@ -732,6 +746,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
@@ -761,7 +776,7 @@
 
 
 
-  <script src="../_static/documentation_options.js?v=15de0ebe"></script>
+  <script src="../_static/documentation_options.js?v=e8ae31f8"></script>
   <script src="../_static/doctools.js?v=c73fddf3"></script>
   <script src="../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../_static/clipboard.min.js?v=a7894cd8"></script>

@@ -26,7 +26,7 @@
     <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=75810a84" />
     <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="../_static/pygments_dark.css?v=a5519fdd" />
     <link rel="stylesheet" type="text/css" href="../_static/styles/output.css?v=f62a8d1b" />
-    <link rel="stylesheet" type="text/css" href="../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
+    <link rel="stylesheet" type="text/css" href="../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../_static/sphinx-design.min.css?v=95c83b7e" />
     <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=1f5d58e1" />
@@ -360,15 +360,18 @@
   </video>
 </div><section id="clone-the-repositories">
 <h2>1. Clone the repositories<a class="headerlink" href="#clone-the-repositories" title="Link to this heading">¶</a></h2>
-<p>You need <code class="docutils literal notranslate"><span class="pre">git</span></code> and <a class="reference external" href="https://docs.astral.sh/uv/">uv</a>. Install the <code class="docutils literal notranslate"><span class="pre">chartbook</span></code> command, make a working folder, and clone the four tutorial repositories. Each one’s build makes its own environment with uv, so there is nothing else to install:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>tool<span class="w"> </span>install<span class="w"> </span>chartbook
-mkdir<span class="w"> </span>chartbook-tutorial<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="nb">cd</span><span class="w"> </span>chartbook-tutorial
+<p>You need <code class="docutils literal notranslate"><span class="pre">git</span></code> and <a class="reference external" href="https://docs.astral.sh/uv/">uv</a>. Install the <code class="docutils literal notranslate"><span class="pre">chartbook</span></code> command, make a working folder, and clone the four tutorial repositories. Each one’s build makes its own environment with uv, so there is nothing else to install. If uv says that its folder is not on your <code class="docutils literal notranslate"><span class="pre">PATH</span></code>, type <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">tool</span> <span class="pre">update-shell</span></code> and open a new terminal:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>tool<span class="w"> </span>install<span class="w"> </span>--python<span class="w"> </span><span class="m">3</span>.13<span class="w"> </span>chartbook-cli
+mkdir<span class="w"> </span>chartbook-tutorial
+<span class="nb">cd</span><span class="w"> </span>chartbook-tutorial
 git<span class="w"> </span>clone<span class="w"> </span>https://github.com/backofficedev/us-treasury-curve.git
 git<span class="w"> </span>clone<span class="w"> </span>https://github.com/backofficedev/treasury-rate-forecasts.git
 git<span class="w"> </span>clone<span class="w"> </span>https://github.com/backofficedev/us-macro-indicators.git
 git<span class="w"> </span>clone<span class="w"> </span>https://github.com/backofficedev/us-rates-outlook.git
 </pre></div>
 </div>
+<p>If you have <code class="docutils literal notranslate"><span class="pre">chartbook-cli</span></code> already, <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">tool</span> <span class="pre">upgrade</span> <span class="pre">--python</span> <span class="pre">3.13</span> <span class="pre">chartbook-cli</span></code> brings the newest. The Python matters here: <code class="docutils literal notranslate"><span class="pre">us-treasury-curve</span></code> keeps one dataframe in a DuckDB file, and on Python 3.10 ChartBook has an older DuckDB, which cannot read it.</p>
+<p>The four builds below take about three minutes together, most of it for the first.</p>
 </section>
 <section id="build-and-snapshot-us-treasury-curve">
 <h2>2. Build and snapshot <code class="docutils literal notranslate"><span class="pre">us-treasury-curve</span></code><a class="headerlink" href="#build-and-snapshot-us-treasury-curve" title="Link to this heading">¶</a></h2>
@@ -384,7 +387,7 @@ chartbook<span class="w"> </span>snapshot
 </section>
 <section id="build-and-snapshot-treasury-rate-forecasts">
 <h2>3. Build and snapshot <code class="docutils literal notranslate"><span class="pre">treasury-rate-forecasts</span></code><a class="headerlink" href="#build-and-snapshot-treasury-rate-forecasts" title="Link to this heading">¶</a></h2>
-<p><a class="reference external" href="https://github.com/backofficedev/treasury-rate-forecasts"><code class="docutils literal notranslate"><span class="pre">backofficedev/treasury-rate-forecasts</span></code></a> depends on <code class="docutils literal notranslate"><span class="pre">backofficedev/us_treasury_curve</span></code>. The run pins the snapshot of <code class="docutils literal notranslate"><span class="pre">fed_yield_curve</span></code> that you just made in <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code>, reads it from your store, evaluates forecast errors across horizons, and writes <code class="docutils literal notranslate"><span class="pre">table/forecast_eval</span></code> and <code class="docutils literal notranslate"><span class="pre">claim/forecast_vs_random_walk</span></code>:</p>
+<p><a class="reference external" href="https://github.com/backofficedev/treasury-rate-forecasts"><code class="docutils literal notranslate"><span class="pre">backofficedev/treasury-rate-forecasts</span></code></a> depends on <code class="docutils literal notranslate"><span class="pre">backofficedev/us_treasury_curve</span></code>. The run pins the snapshot that you just made in <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code> (<code class="docutils literal notranslate"><span class="pre">6</span> <span class="pre">pinned</span></code>: its dataframes, its model and its claim), reads <code class="docutils literal notranslate"><span class="pre">fed_yield_curve</span></code> from your store, evaluates forecast errors across horizons, and writes <code class="docutils literal notranslate"><span class="pre">table/forecast_eval</span></code> and <code class="docutils literal notranslate"><span class="pre">claim/forecast_vs_random_walk</span></code>:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">cd</span><span class="w"> </span>../treasury-rate-forecasts
 chartbook<span class="w"> </span>trust<span class="w"> </span>.
 chartbook<span class="w"> </span>run
@@ -404,7 +407,7 @@ chartbook<span class="w"> </span>snapshot
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>Already using another build tool?
-If a pipeline is built directly with <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">doit</span></code>, <code class="docutils literal notranslate"><span class="pre">make</span></code>, or another script instead of <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code>, you can still snapshot what is on disk with <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span> <span class="pre">--as-is</span></code>.</p>
+If a pipeline is built directly with <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">doit</span></code>, <code class="docutils literal notranslate"><span class="pre">make</span></code>, or another script instead of <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code>, you can still snapshot what is on disk with <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span> <span class="pre">--as-is</span></code>. The catalog then says of it that <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code> did not build it there.</p>
 </div>
 </section>
 <section id="build-and-audit-us-rates-outlook">
@@ -419,8 +422,8 @@ chartbook<span class="w"> </span>snapshot
 </pre></div>
 </div>
 <ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code> exports <code class="docutils literal notranslate"><span class="pre">paper/chartbook-values.tex</span></code>, builds Table 1–3 and Figure 1–3, compiles the institutional Outlook PDF (<code class="docutils literal notranslate"><span class="pre">paper/main.pdf</span></code>, if <code class="docutils literal notranslate"><span class="pre">xelatex</span></code> or <code class="docutils literal notranslate"><span class="pre">pdflatex</span></code> is on <code class="docutils literal notranslate"><span class="pre">PATH</span></code>), generates <code class="docutils literal notranslate"><span class="pre">paper/fact-check.xlsx</span></code>, and verifies every <code class="docutils literal notranslate"><span class="pre">\cbcheck</span></code> citation in <code class="docutils literal notranslate"><span class="pre">paper/main.tex</span></code>.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">audit</span></code> shows the full upstream cone of every claim and table, and confirms that every claim has a current human <code class="docutils literal notranslate"><span class="pre">definition</span></code> review.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code> exports <code class="docutils literal notranslate"><span class="pre">paper/chartbook-values.tex</span></code>, builds Table 1–3 and Figure 1–3, compiles the institutional Outlook PDF (<code class="docutils literal notranslate"><span class="pre">paper/main.pdf</span></code>, if <code class="docutils literal notranslate"><span class="pre">xelatex</span></code> is on <code class="docutils literal notranslate"><span class="pre">PATH</span></code>; without it the build says so and makes the rest), generates <code class="docutils literal notranslate"><span class="pre">paper/fact-check.xlsx</span></code>, and verifies every <code class="docutils literal notranslate"><span class="pre">\cbcheck</span></code> citation in <code class="docutils literal notranslate"><span class="pre">paper/main.tex</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">audit</span></code> checks what every claim and table rests on, and lists each with who reviewed it: here every claim has a current <code class="docutils literal notranslate"><span class="pre">definition</span></code> review by a person, marked <code class="docutils literal notranslate"><span class="pre">✓</span></code>, and the tables, which nobody reviewed, are marked <code class="docutils literal notranslate"><span class="pre">·</span></code>.</p></li>
 </ul>
 </section>
 <section id="open-your-catalog-and-query-it-as-an-agent">
@@ -433,8 +436,9 @@ chartbook<span class="w"> </span>snapshot
 <img alt="A pipeline page in the catalog showing its README, assets, and snapshot details" class="align-center only-dark cb-screenshot" src="../_images/tutorial-pipeline-dark.png" />
 <img alt="A model page showing the pinned upstream dataframe, commit, and verified content hash" class="align-center only-light cb-screenshot" src="../_images/tutorial-model-light.png" />
 <img alt="A model page showing the pinned upstream dataframe, commit, and verified content hash" class="align-center only-dark cb-screenshot" src="../_images/tutorial-model-dark.png" />
-<img alt="The Versions tab listing each snapshot, commit, and build timestamp" class="align-center only-light cb-screenshot" src="../_images/tutorial-versions-light.png" />
-<img alt="The Versions tab listing each snapshot, commit, and build timestamp" class="align-center only-dark cb-screenshot" src="../_images/tutorial-versions-dark.png" />
+<p>A pipeline’s <strong>Snapshots</strong> tab lists every snapshot of it in your store. Yours has one so far. After more commits and snapshots, it shows each, how many assets changed since the one before, and which dataframes grew, by how many rows:</p>
+<img alt="A pipeline's Snapshots tab, listing each snapshot with its commit and when it was made" class="align-center only-light cb-screenshot" src="../_images/tutorial-versions-light.png" />
+<img alt="A pipeline's Snapshots tab, listing each snapshot with its commit and when it was made" class="align-center only-dark cb-screenshot" src="../_images/tutorial-versions-dark.png" />
 <p>Or query the same catalog from the terminal—just as your coding agent does after <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">install</span> <span class="pre">agents</span></code>:</p>
 <div class="cb-video-wrap">
   <video autoplay loop muted playsinline controls aria-label="Terminal recording: an agent querying chartbook ls --json, get-docs, add, and lineage">
@@ -446,6 +450,7 @@ chartbook<span class="w"> </span>get-docs<span class="w"> </span>backofficedev/u
 chartbook<span class="w"> </span>lineage<span class="w"> </span>--project-dir<span class="w"> </span>../treasury-rate-forecasts
 </pre></div>
 </div>
+<p>An agent, or a script of yours, adds <code class="docutils literal notranslate"><span class="pre">--json</span></code> to any of these and gets an answer it can take apart: <a class="reference internal" href="../reference/json.html"><span class="doc">Machine-readable output</span></a>.</p>
 </section>
 <section id="next">
 <h2>Next<a class="headerlink" href="#next" title="Link to this heading">¶</a></h2>
@@ -553,6 +558,7 @@ chartbook<span class="w"> </span>lineage<span class="w"> </span>--project-dir<sp
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/sites.html">How the Build Works</a></li>
@@ -562,6 +568,7 @@ chartbook<span class="w"> </span>lineage<span class="w"> </span>--project-dir<sp
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
@@ -759,6 +766,7 @@ chartbook<span class="w"> </span>lineage<span class="w"> </span>--project-dir<sp
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/sites.html">How the Build Works</a></li>
@@ -768,6 +776,7 @@ chartbook<span class="w"> </span>lineage<span class="w"> </span>--project-dir<sp
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
@@ -797,7 +806,7 @@ chartbook<span class="w"> </span>lineage<span class="w"> </span>--project-dir<sp
 
 
 
-  <script src="../_static/documentation_options.js?v=15de0ebe"></script>
+  <script src="../_static/documentation_options.js?v=e8ae31f8"></script>
   <script src="../_static/doctools.js?v=c73fddf3"></script>
   <script src="../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../_static/clipboard.min.js?v=a7894cd8"></script>

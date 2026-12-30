@@ -26,7 +26,7 @@
     <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=75810a84" />
     <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="../../_static/pygments_dark.css?v=a5519fdd" />
     <link rel="stylesheet" type="text/css" href="../../_static/styles/output.css?v=f62a8d1b" />
-    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
+    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
     <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
@@ -385,14 +385,23 @@ describes it (<code class="docutils literal notranslate"><span class="pre">shown
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook.hubs.metadata_present" title="chartbook.hubs.metadata_present"><code class="xref py py-obj docutils literal notranslate"><span class="pre">metadata_present</span></code></a></p></td>
 <td><p>Remember completeness without retaining or following any stored machine path.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.hubs.read_whole" title="chartbook.hubs.read_whole"><code class="xref py py-obj docutils literal notranslate"><span class="pre">read_whole</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.hubs.named_in_a_catalog" title="chartbook.hubs.named_in_a_catalog"><code class="xref py py-obj docutils literal notranslate"><span class="pre">named_in_a_catalog</span></code></a></p></td>
+<td><p>How a catalog names an asset that a pipeline’s index names: by the dependency’s ID, where the index has its key in <code class="docutils literal notranslate"><span class="pre">[dependencies]</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.hubs.read_whole" title="chartbook.hubs.read_whole"><code class="xref py py-obj docutils literal notranslate"><span class="pre">read_whole</span></code></a></p></td>
 <td><p>Whether the snapshots read from <em>stores</em> are all there are: no store away, and no record that could not be read.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.hubs.said_which" title="chartbook.hubs.said_which"><code class="xref py py-obj docutils literal notranslate"><span class="pre">said_which</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.hubs.said_which" title="chartbook.hubs.said_which"><code class="xref py py-obj docutils literal notranslate"><span class="pre">said_which</span></code></a></p></td>
 <td><p>What a catalog’s <code class="docutils literal notranslate"><span class="pre">[pipelines.&quot;&lt;id&gt;&quot;]</span></code> table says of which repository an ID means, as :func:<code class="docutils literal notranslate"><span class="pre">selected_snapshots</span></code> takes it.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.hubs.selected_snapshots" title="chartbook.hubs.selected_snapshots"><code class="xref py py-obj docutils literal notranslate"><span class="pre">selected_snapshots</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.hubs.selected_snapshots" title="chartbook.hubs.selected_snapshots"><code class="xref py py-obj docutils literal notranslate"><span class="pre">selected_snapshots</span></code></a></p></td>
 <td><p>Keep a catalog’s versions within its selected repository identity.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.hubs.to_leave_out" title="chartbook.hubs.to_leave_out"><code class="xref py py-obj docutils literal notranslate"><span class="pre">to_leave_out</span></code></a></p></td>
+<td><p>The command that leaves a pipeline out of a catalog, which it names where that is not the one a command reads unasked.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.hubs.without_several" title="chartbook.hubs.without_several"><code class="xref py py-obj docutils literal notranslate"><span class="pre">without_several</span></code></a></p></td>
+<td><p>A catalog without the pipelines whose ID several projects have, so that a listing shows the rest; and the :class:<code class="docutils literal notranslate"><span class="pre">SeveralProjects</span></code> of each.</p></td>
 </tr>
 </tbody>
 </table>
@@ -404,16 +413,19 @@ describes it (<code class="docutils literal notranslate"><span class="pre">shown
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.hubs.BIGGEST" title="chartbook.hubs.BIGGEST"><code class="xref py py-obj docutils literal notranslate"><span class="pre">BIGGEST</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.hubs.STORED_DEPTH" title="chartbook.hubs.STORED_DEPTH"><code class="xref py py-obj docutils literal notranslate"><span class="pre">STORED_DEPTH</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.hubs.BIGGEST_VALUE" title="chartbook.hubs.BIGGEST_VALUE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">BIGGEST_VALUE</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.hubs.STORED_ITEMS" title="chartbook.hubs.STORED_ITEMS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">STORED_ITEMS</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.hubs.STORED_DEPTH" title="chartbook.hubs.STORED_DEPTH"><code class="xref py py-obj docutils literal notranslate"><span class="pre">STORED_DEPTH</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.hubs.STORED_TEXT" title="chartbook.hubs.STORED_TEXT"><code class="xref py py-obj docutils literal notranslate"><span class="pre">STORED_TEXT</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.hubs.STORED_ITEMS" title="chartbook.hubs.STORED_ITEMS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">STORED_ITEMS</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.hubs.WRITE_UP_LIMIT" title="chartbook.hubs.WRITE_UP_LIMIT"><code class="xref py py-obj docutils literal notranslate"><span class="pre">WRITE_UP_LIMIT</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.hubs.STORED_TEXT" title="chartbook.hubs.STORED_TEXT"><code class="xref py py-obj docutils literal notranslate"><span class="pre">STORED_TEXT</span></code></a></p></td>
+<td></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.hubs.WRITE_UP_LIMIT" title="chartbook.hubs.WRITE_UP_LIMIT"><code class="xref py py-obj docutils literal notranslate"><span class="pre">WRITE_UP_LIMIT</span></code></a></p></td>
 <td></td>
 </tr>
 </tbody>
@@ -424,6 +436,12 @@ describes it (<code class="docutils literal notranslate"><span class="pre">shown
 <dl class="py data">
 <dt class="sig sig-object py" id="chartbook.hubs.BIGGEST">
 <span class="sig-prename descclassname"><span class="pre">chartbook.hubs.</span></span><span class="sig-name descname"><span class="pre">BIGGEST</span></span><a class="headerlink" href="#chartbook.hubs.BIGGEST" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="chartbook.hubs.BIGGEST_VALUE">
+<span class="sig-prename descclassname"><span class="pre">chartbook.hubs.</span></span><span class="sig-name descname"><span class="pre">BIGGEST_VALUE</span></span><a class="headerlink" href="#chartbook.hubs.BIGGEST_VALUE" title="Link to this definition">¶</a></dt>
 <dd><p>None</p>
 </dd></dl>
 
@@ -445,6 +463,32 @@ describes it (<code class="docutils literal notranslate"><span class="pre">shown
 <dd><p>20000</p>
 </dd></dl>
 
+<dl class="py exception">
+<dt class="sig sig-object py" id="chartbook.hubs.SeveralProjects">
+<span class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">chartbook.hubs.</span></span><span class="sig-name descname"><span class="pre">SeveralProjects</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">pipeline</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">why</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">projects</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/chartbook/hubs.html#SeveralProjects"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.hubs.SeveralProjects" title="Link to this definition">¶</a></dt>
+<dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ValueError</span></code></a></p>
+<p>An ID that snapshots of several projects have, where the catalog does not say which of them it means.</p>
+<p>What reads or writes by the ID stops on it. A listing leaves the
+pipeline out, lists the rest, and says so (:func:<code class="docutils literal notranslate"><span class="pre">without_several</span></code>).</p>
+<p class="rubric">Initialization</p>
+<p>Initialize self.  See help(type(self)) for accurate signature.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="chartbook.hubs.SeveralProjects.said">
+<span class="sig-name descname"><span class="pre">said</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">left_out</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">catalog</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'catalog.toml'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">at</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/hubs.html#SeveralProjects.said"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.hubs.SeveralProjects.said" title="Link to this definition">¶</a></dt>
+<dd><p>The pipeline’s ID and what is wrong, the line that names each project, and what to do.</p>
+<dl class="myst field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>left_out</strong> – Whether the rest is listed all the same.</p></li>
+<li><p><strong>catalog</strong> – The file to write the line in, as it is shown.</p></li>
+<li><p><strong>at</strong> – That file, for the command that leaves the pipeline out.</p></li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
 <dl class="py data">
 <dt class="sig sig-object py" id="chartbook.hubs.WRITE_UP_LIMIT">
 <span class="sig-prename descclassname"><span class="pre">chartbook.hubs.</span></span><span class="sig-name descname"><span class="pre">WRITE_UP_LIMIT</span></span><a class="headerlink" href="#chartbook.hubs.WRITE_UP_LIMIT" title="Link to this definition">¶</a></dt>
@@ -464,14 +508,32 @@ describes it (<code class="docutils literal notranslate"><span class="pre">shown
 
 <dl class="py function">
 <dt class="sig sig-object py" id="chartbook.hubs.kept_for_a_page">
-<span class="sig-prename descclassname"><span class="pre">chartbook.hubs.</span></span><span class="sig-name descname"><span class="pre">kept_for_a_page</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">value</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">depth</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/chartbook/hubs.html#kept_for_a_page"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.hubs.kept_for_a_page" title="Link to this definition">¶</a></dt>
+<span class="sig-prename descclassname"><span class="pre">chartbook.hubs.</span></span><span class="sig-name descname"><span class="pre">kept_for_a_page</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">value</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">depth</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">biggest</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">BIGGEST</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/chartbook/hubs.html#kept_for_a_page"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.hubs.kept_for_a_page" title="Link to this definition">¶</a></dt>
 <dd><p>A stored value as plain JSON of bounded size and depth: text, numbers, lists and tables of them; anything else is None.</p>
+<p>A whole number of <em>biggest</em> or more is None: a size or a count is never so large. A claim’s or a table’s may be.</p>
 </dd></dl>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="chartbook.hubs.metadata_present">
 <span class="sig-prename descclassname"><span class="pre">chartbook.hubs.</span></span><span class="sig-name descname"><span class="pre">metadata_present</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">record</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/chartbook/hubs.html#metadata_present"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.hubs.metadata_present" title="Link to this definition">¶</a></dt>
 <dd><p>Remember completeness without retaining or following any stored machine path.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.hubs.named_in_a_catalog">
+<span class="sig-prename descclassname"><span class="pre">chartbook.hubs.</span></span><span class="sig-name descname"><span class="pre">named_in_a_catalog</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">dependencies</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/chartbook/hubs.html#named_in_a_catalog"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.hubs.named_in_a_catalog" title="Link to this definition">¶</a></dt>
+<dd><p>How a catalog names an asset that a pipeline’s index names: by the dependency’s ID, where the index has its key in <code class="docutils literal notranslate"><span class="pre">[dependencies]</span></code>.</p>
+<p>A pipeline’s index writes what an asset is made from as its lockfile
+does, <code class="docutils literal notranslate"><span class="pre">KEY:KIND/NAME</span></code>; a catalog’s pages, and the lines of its
+lineage, are by the ID. The catalog’s site and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">audit</span> <span class="pre">--impact</span></code> both read a snapshot’s <code class="docutils literal notranslate"><span class="pre">inputs</span></code> through this.</p>
+<dl class="myst field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>dependencies</strong> – The <code class="docutils literal notranslate"><span class="pre">dependencies</span></code> of the pipeline’s own record in its index.</p>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>A function of one reference, which leaves a pipeline’s own (<code class="docutils literal notranslate"><span class="pre">KIND/NAME</span></code> with no owner) as it is.</p>
+</dd>
+</dl>
 </dd></dl>
 
 <dl class="py function">
@@ -508,6 +570,20 @@ and is not said to be wrong (:func:<code class="docutils literal notranslate"><s
 says which, or, of what was read whole, the note names none of them.</p>
 </dd>
 </dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.hubs.to_leave_out">
+<span class="sig-prename descclassname"><span class="pre">chartbook.hubs.</span></span><span class="sig-name descname"><span class="pre">to_leave_out</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">pipeline</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">catalog</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/hubs.html#to_leave_out"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.hubs.to_leave_out" title="Link to this definition">¶</a></dt>
+<dd><p>The command that leaves a pipeline out of a catalog, which it names where that is not the one a command reads unasked.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.hubs.without_several">
+<span class="sig-prename descclassname"><span class="pre">chartbook.hubs.</span></span><span class="sig-name descname"><span class="pre">without_several</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">manifest</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/hubs.html#without_several"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.hubs.without_several" title="Link to this definition">¶</a></dt>
+<dd><p>A catalog without the pipelines whose ID several projects have, so that a listing shows the rest; and the :class:<code class="docutils literal notranslate"><span class="pre">SeveralProjects</span></code> of each.</p>
+<p>For what lists: <code class="docutils literal notranslate"><span class="pre">ls</span></code>, <code class="docutils literal notranslate"><span class="pre">search</span></code> and the catalog’s site. What reads or
+writes by an ID loads the catalog whole, and stops on it.</p>
 </dd></dl>
 
 </section>
@@ -611,6 +687,7 @@ says which, or, of what was read whole, the note names none of them.</p>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
@@ -629,7 +706,10 @@ says which, or, of what was read whole, the note names none of them.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.units.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.unlinked.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.unlinked</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.reviewed.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviewed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
@@ -664,9 +744,12 @@ says which, or, of what was read whole, the note names none of them.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.missing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.missing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.gitcache.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.gitcache</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.replacing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.replacing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.jsonfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.jsonfile</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.looking.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.looking</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
@@ -692,6 +775,7 @@ says which, or, of what was read whole, the note names none of them.</p>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -720,17 +804,25 @@ says which, or, of what was read whole, the note names none of them.</p>
 <li><a class="reference internal" href="#data">Data</a></li>
 <li><a class="reference internal" href="#api">API</a><ul>
 <li><a class="reference internal" href="#chartbook.hubs.BIGGEST"><code class="docutils literal notranslate"><span class="pre">BIGGEST</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.hubs.BIGGEST_VALUE"><code class="docutils literal notranslate"><span class="pre">BIGGEST_VALUE</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.hubs.STORED_DEPTH"><code class="docutils literal notranslate"><span class="pre">STORED_DEPTH</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.hubs.STORED_ITEMS"><code class="docutils literal notranslate"><span class="pre">STORED_ITEMS</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.hubs.STORED_TEXT"><code class="docutils literal notranslate"><span class="pre">STORED_TEXT</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.hubs.SeveralProjects"><code class="docutils literal notranslate"><span class="pre">SeveralProjects</span></code></a><ul>
+<li><a class="reference internal" href="#chartbook.hubs.SeveralProjects.said"><code class="docutils literal notranslate"><span class="pre">SeveralProjects.said()</span></code></a></li>
+</ul>
+</li>
 <li><a class="reference internal" href="#chartbook.hubs.WRITE_UP_LIMIT"><code class="docutils literal notranslate"><span class="pre">WRITE_UP_LIMIT</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.hubs.dependency_records"><code class="docutils literal notranslate"><span class="pre">dependency_records()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.hubs.enrich"><code class="docutils literal notranslate"><span class="pre">enrich()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.hubs.kept_for_a_page"><code class="docutils literal notranslate"><span class="pre">kept_for_a_page()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.hubs.metadata_present"><code class="docutils literal notranslate"><span class="pre">metadata_present()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.hubs.named_in_a_catalog"><code class="docutils literal notranslate"><span class="pre">named_in_a_catalog()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.hubs.read_whole"><code class="docutils literal notranslate"><span class="pre">read_whole()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.hubs.said_which"><code class="docutils literal notranslate"><span class="pre">said_which()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.hubs.selected_snapshots"><code class="docutils literal notranslate"><span class="pre">selected_snapshots()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.hubs.to_leave_out"><code class="docutils literal notranslate"><span class="pre">to_leave_out()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.hubs.without_several"><code class="docutils literal notranslate"><span class="pre">without_several()</span></code></a></li>
 </ul>
 </li>
 </ul>
@@ -850,17 +942,25 @@ says which, or, of what was read whole, the note names none of them.</p>
 <li><a class="reference internal" href="#data">Data</a></li>
 <li><a class="reference internal" href="#api">API</a><ul>
 <li><a class="reference internal" href="#chartbook.hubs.BIGGEST"><code class="docutils literal notranslate"><span class="pre">BIGGEST</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.hubs.BIGGEST_VALUE"><code class="docutils literal notranslate"><span class="pre">BIGGEST_VALUE</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.hubs.STORED_DEPTH"><code class="docutils literal notranslate"><span class="pre">STORED_DEPTH</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.hubs.STORED_ITEMS"><code class="docutils literal notranslate"><span class="pre">STORED_ITEMS</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.hubs.STORED_TEXT"><code class="docutils literal notranslate"><span class="pre">STORED_TEXT</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.hubs.SeveralProjects"><code class="docutils literal notranslate"><span class="pre">SeveralProjects</span></code></a><ul>
+<li><a class="reference internal" href="#chartbook.hubs.SeveralProjects.said"><code class="docutils literal notranslate"><span class="pre">SeveralProjects.said()</span></code></a></li>
+</ul>
+</li>
 <li><a class="reference internal" href="#chartbook.hubs.WRITE_UP_LIMIT"><code class="docutils literal notranslate"><span class="pre">WRITE_UP_LIMIT</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.hubs.dependency_records"><code class="docutils literal notranslate"><span class="pre">dependency_records()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.hubs.enrich"><code class="docutils literal notranslate"><span class="pre">enrich()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.hubs.kept_for_a_page"><code class="docutils literal notranslate"><span class="pre">kept_for_a_page()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.hubs.metadata_present"><code class="docutils literal notranslate"><span class="pre">metadata_present()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.hubs.named_in_a_catalog"><code class="docutils literal notranslate"><span class="pre">named_in_a_catalog()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.hubs.read_whole"><code class="docutils literal notranslate"><span class="pre">read_whole()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.hubs.said_which"><code class="docutils literal notranslate"><span class="pre">said_which()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.hubs.selected_snapshots"><code class="docutils literal notranslate"><span class="pre">selected_snapshots()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.hubs.to_leave_out"><code class="docutils literal notranslate"><span class="pre">to_leave_out()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.hubs.without_several"><code class="docutils literal notranslate"><span class="pre">without_several()</span></code></a></li>
 </ul>
 </li>
 </ul>
@@ -915,6 +1015,7 @@ says which, or, of what was read whole, the note names none of them.</p>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
@@ -933,7 +1034,10 @@ says which, or, of what was read whole, the note names none of them.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.units.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.unlinked.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.unlinked</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.reviewed.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviewed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
@@ -968,9 +1072,12 @@ says which, or, of what was read whole, the note names none of them.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.missing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.missing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.gitcache.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.gitcache</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.replacing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.replacing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.jsonfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.jsonfile</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.looking.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.looking</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
@@ -996,6 +1103,7 @@ says which, or, of what was read whole, the note names none of them.</p>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -1025,7 +1133,7 @@ says which, or, of what was read whole, the note names none of them.</p>
 
 
 
-  <script src="../../_static/documentation_options.js?v=15de0ebe"></script>
+  <script src="../../_static/documentation_options.js?v=e8ae31f8"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

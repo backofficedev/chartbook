@@ -26,7 +26,7 @@
     <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=75810a84" />
     <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="../../_static/pygments_dark.css?v=a5519fdd" />
     <link rel="stylesheet" type="text/css" href="../../_static/styles/output.css?v=f62a8d1b" />
-    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
+    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
     <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
@@ -373,25 +373,28 @@ names the file and says to save it as UTF-8 (:class:<code class="docutils litera
 <h3>Functions<a class="headerlink" href="#functions" title="Link to this heading">¶</a></h3>
 <table class="autosummary longtable docutils align-left">
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.tomlfile.load" title="chartbook.tomlfile.load"><code class="xref py py-obj docutils literal notranslate"><span class="pre">load</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.tomlfile.editable" title="chartbook.tomlfile.editable"><code class="xref py py-obj docutils literal notranslate"><span class="pre">editable</span></code></a></p></td>
+<td><p>A TOML text as a :mod:<code class="docutils literal notranslate"><span class="pre">tomlkit</span></code> document, for an edit that keeps its comments.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.tomlfile.load" title="chartbook.tomlfile.load"><code class="xref py py-obj docutils literal notranslate"><span class="pre">load</span></code></a></p></td>
 <td><p>What a TOML file opened for reading bytes holds.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.tomlfile.loads" title="chartbook.tomlfile.loads"><code class="xref py py-obj docutils literal notranslate"><span class="pre">loads</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.tomlfile.loads" title="chartbook.tomlfile.loads"><code class="xref py py-obj docutils literal notranslate"><span class="pre">loads</span></code></a></p></td>
 <td><p>What a TOML text holds, a byte-order mark at its start read past.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.tomlfile.parse_for_edit" title="chartbook.tomlfile.parse_for_edit"><code class="xref py py-obj docutils literal notranslate"><span class="pre">parse_for_edit</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.tomlfile.parse_for_edit" title="chartbook.tomlfile.parse_for_edit"><code class="xref py py-obj docutils literal notranslate"><span class="pre">parse_for_edit</span></code></a></p></td>
 <td><p>The TOML file at <em>path</em> as a :mod:<code class="docutils literal notranslate"><span class="pre">tomlkit</span></code> document, for an edit that keeps its comments.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.tomlfile.read" title="chartbook.tomlfile.read"><code class="xref py py-obj docutils literal notranslate"><span class="pre">read</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.tomlfile.read" title="chartbook.tomlfile.read"><code class="xref py py-obj docutils literal notranslate"><span class="pre">read</span></code></a></p></td>
 <td><p>What the TOML file at <em>path</em> holds.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.tomlfile.read_text" title="chartbook.tomlfile.read_text"><code class="xref py py-obj docutils literal notranslate"><span class="pre">read_text</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.tomlfile.read_text" title="chartbook.tomlfile.read_text"><code class="xref py py-obj docutils literal notranslate"><span class="pre">read_text</span></code></a></p></td>
 <td><p>The text of the file at <em>path</em>, without a byte-order mark: for an edit that keeps its comments.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.tomlfile.text_of" title="chartbook.tomlfile.text_of"><code class="xref py py-obj docutils literal notranslate"><span class="pre">text_of</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.tomlfile.text_of" title="chartbook.tomlfile.text_of"><code class="xref py py-obj docutils literal notranslate"><span class="pre">text_of</span></code></a></p></td>
 <td><p>A file’s bytes as its text, without the byte-order mark an editor may have begun it with.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.tomlfile.unmarked" title="chartbook.tomlfile.unmarked"><code class="xref py py-obj docutils literal notranslate"><span class="pre">unmarked</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.tomlfile.unmarked" title="chartbook.tomlfile.unmarked"><code class="xref py py-obj docutils literal notranslate"><span class="pre">unmarked</span></code></a></p></td>
 <td><p>A text without the byte-order mark it may begin with: for one that was decoded somewhere else (what <code class="docutils literal notranslate"><span class="pre">git</span> <span class="pre">show</span></code> printed).</p></td>
 </tr>
 </tbody>
@@ -434,6 +437,17 @@ reason: What decoding it raised.</p>
 <dt class="sig sig-object py" id="chartbook.tomlfile.TOMLDecodeError">
 <span class="sig-prename descclassname"><span class="pre">chartbook.tomlfile.</span></span><span class="sig-name descname"><span class="pre">TOMLDecodeError</span></span><a class="headerlink" href="#chartbook.tomlfile.TOMLDecodeError" title="Link to this definition">¶</a></dt>
 <dd><p>None</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.tomlfile.editable">
+<span class="sig-prename descclassname"><span class="pre">chartbook.tomlfile.</span></span><span class="sig-name descname"><span class="pre">editable</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">text</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/chartbook/tomlfile.html#editable"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.tomlfile.editable" title="Link to this definition">¶</a></dt>
+<dd><p>A TOML text as a :mod:<code class="docutils literal notranslate"><span class="pre">tomlkit</span></code> document, for an edit that keeps its comments.</p>
+<dl class="myst field-list simple">
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><strong>ValueError</strong></a> – If it is not TOML, in the words of :func:<code class="docutils literal notranslate"><span class="pre">loads</span></code>: tomlkit’s own say “Empty key” of a line that git’s merge left.</p>
+</dd>
+</dl>
 </dd></dl>
 
 <dl class="py function">
@@ -545,9 +559,9 @@ reason: What decoding it raised.</p>
         </span>
         <a
           class="hover:text-accent-content pl-1 text-sm underline"
-          href="chartbook.replacing.html"
+          href="chartbook.looking.html"
           title="Previous article"
-          ><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.replacing</span></code></a
+          ><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.looking</span></code></a
         >
       
     </li>
@@ -628,6 +642,7 @@ reason: What decoding it raised.</p>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
@@ -646,7 +661,10 @@ reason: What decoding it raised.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.units.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.unlinked.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.unlinked</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.reviewed.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviewed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
@@ -681,9 +699,12 @@ reason: What decoding it raised.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.missing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.missing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.gitcache.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.gitcache</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.replacing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.replacing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.jsonfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.jsonfile</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.looking.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.looking</span></code></a></li>
 <li class="toctree-l2 current"><a class="current reference internal" href="#"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
@@ -709,6 +730,7 @@ reason: What decoding it raised.</p>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -739,6 +761,7 @@ reason: What decoding it raised.</p>
 <li><a class="reference internal" href="#chartbook.tomlfile.BOM"><code class="docutils literal notranslate"><span class="pre">BOM</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.tomlfile.NotUtf8Error"><code class="docutils literal notranslate"><span class="pre">NotUtf8Error</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.tomlfile.TOMLDecodeError"><code class="docutils literal notranslate"><span class="pre">TOMLDecodeError</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.tomlfile.editable"><code class="docutils literal notranslate"><span class="pre">editable()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.tomlfile.load"><code class="docutils literal notranslate"><span class="pre">load()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.tomlfile.loads"><code class="docutils literal notranslate"><span class="pre">loads()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.tomlfile.parse_for_edit"><code class="docutils literal notranslate"><span class="pre">parse_for_edit()</span></code></a></li>
@@ -867,6 +890,7 @@ reason: What decoding it raised.</p>
 <li><a class="reference internal" href="#chartbook.tomlfile.BOM"><code class="docutils literal notranslate"><span class="pre">BOM</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.tomlfile.NotUtf8Error"><code class="docutils literal notranslate"><span class="pre">NotUtf8Error</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.tomlfile.TOMLDecodeError"><code class="docutils literal notranslate"><span class="pre">TOMLDecodeError</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.tomlfile.editable"><code class="docutils literal notranslate"><span class="pre">editable()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.tomlfile.load"><code class="docutils literal notranslate"><span class="pre">load()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.tomlfile.loads"><code class="docutils literal notranslate"><span class="pre">loads()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.tomlfile.parse_for_edit"><code class="docutils literal notranslate"><span class="pre">parse_for_edit()</span></code></a></li>
@@ -928,6 +952,7 @@ reason: What decoding it raised.</p>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
@@ -946,7 +971,10 @@ reason: What decoding it raised.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.units.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.unlinked.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.unlinked</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.reviewed.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviewed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
@@ -981,9 +1009,12 @@ reason: What decoding it raised.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.missing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.missing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.gitcache.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.gitcache</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.replacing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.replacing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.jsonfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.jsonfile</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.looking.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.looking</span></code></a></li>
 <li class="toctree-l2 current"><a class="current reference internal" href="#"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
@@ -1009,6 +1040,7 @@ reason: What decoding it raised.</p>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -1038,7 +1070,7 @@ reason: What decoding it raised.</p>
 
 
 
-  <script src="../../_static/documentation_options.js?v=15de0ebe"></script>
+  <script src="../../_static/documentation_options.js?v=e8ae31f8"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

@@ -35,16 +35,40 @@
   - ```{autodoc2-docstring} chartbook.multi_store.away_said
     :summary:
     ```
+* - {py:obj}`emptied <chartbook.multi_store.emptied>`
+  - ```{autodoc2-docstring} chartbook.multi_store.emptied
+    :summary:
+    ```
 * - {py:obj}`every_pin_is_shown <chartbook.multi_store.every_pin_is_shown>`
   - ```{autodoc2-docstring} chartbook.multi_store.every_pin_is_shown
+    :summary:
+    ```
+* - {py:obj}`forget_seen <chartbook.multi_store.forget_seen>`
+  - ```{autodoc2-docstring} chartbook.multi_store.forget_seen
     :summary:
     ```
 * - {py:obj}`lets_go_of_note <chartbook.multi_store.lets_go_of_note>`
   - ```{autodoc2-docstring} chartbook.multi_store.lets_go_of_note
     :summary:
     ```
+* - {py:obj}`named_and_not_there <chartbook.multi_store.named_and_not_there>`
+  - ```{autodoc2-docstring} chartbook.multi_store.named_and_not_there
+    :summary:
+    ```
+* - {py:obj}`newest_may_be_away <chartbook.multi_store.newest_may_be_away>`
+  - ```{autodoc2-docstring} chartbook.multi_store.newest_may_be_away
+    :summary:
+    ```
+* - {py:obj}`note_where_a_snapshot_went <chartbook.multi_store.note_where_a_snapshot_went>`
+  - ```{autodoc2-docstring} chartbook.multi_store.note_where_a_snapshot_went
+    :summary:
+    ```
 * - {py:obj}`only_shown_by_read_only <chartbook.multi_store.only_shown_by_read_only>`
   - ```{autodoc2-docstring} chartbook.multi_store.only_shown_by_read_only
+    :summary:
+    ```
+* - {py:obj}`refuse_a_missing_catalog <chartbook.multi_store.refuse_a_missing_catalog>`
+  - ```{autodoc2-docstring} chartbook.multi_store.refuse_a_missing_catalog
     :summary:
     ```
 * - {py:obj}`seen_and_missing <chartbook.multi_store.seen_and_missing>`
@@ -57,6 +81,18 @@
     ```
 * - {py:obj}`shows_a_pin <chartbook.multi_store.shows_a_pin>`
   - ```{autodoc2-docstring} chartbook.multi_store.shows_a_pin
+    :summary:
+    ```
+* - {py:obj}`stores_away_said <chartbook.multi_store.stores_away_said>`
+  - ```{autodoc2-docstring} chartbook.multi_store.stores_away_said
+    :summary:
+    ```
+* - {py:obj}`went_to_and_is_empty <chartbook.multi_store.went_to_and_is_empty>`
+  - ```{autodoc2-docstring} chartbook.multi_store.went_to_and_is_empty
+    :summary:
+    ```
+* - {py:obj}`why_not_looked_at <chartbook.multi_store.why_not_looked_at>`
+  - ```{autodoc2-docstring} chartbook.multi_store.why_not_looked_at
     :summary:
     ```
 * - {py:obj}`why_unread <chartbook.multi_store.why_unread>`
@@ -75,6 +111,18 @@
 :class: autosummary longtable
 :align: left
 
+* - {py:obj}`MOST_WENT_TO <chartbook.multi_store.MOST_WENT_TO>`
+  - ```{autodoc2-docstring} chartbook.multi_store.MOST_WENT_TO
+    :summary:
+    ```
+* - {py:obj}`STORE_KEYS <chartbook.multi_store.STORE_KEYS>`
+  - ```{autodoc2-docstring} chartbook.multi_store.STORE_KEYS
+    :summary:
+    ```
+* - {py:obj}`WENT_TO_FILE <chartbook.multi_store.WENT_TO_FILE>`
+  - ```{autodoc2-docstring} chartbook.multi_store.WENT_TO_FILE
+    :summary:
+    ```
 * - {py:obj}`selected_store <chartbook.multi_store.selected_store>`
   - ```{autodoc2-docstring} chartbook.multi_store.selected_store
     :summary:
@@ -86,6 +134,16 @@
 ````
 
 ### API
+
+````{py:data} MOST_WENT_TO
+:canonical: chartbook.multi_store.MOST_WENT_TO
+:value: >
+   8
+
+```{autodoc2-docstring} chartbook.multi_store.MOST_WENT_TO
+```
+
+````
 
 `````{py:class} NamedStore
 :canonical: chartbook.multi_store.NamedStore
@@ -198,6 +256,16 @@
 
 `````
 
+````{py:data} STORE_KEYS
+:canonical: chartbook.multi_store.STORE_KEYS
+:value: >
+   ('url', 'read_only', 'pipelines')
+
+```{autodoc2-docstring} chartbook.multi_store.STORE_KEYS
+```
+
+````
+
 `````{py:class} Stores(entries, catalog=None)
 :canonical: chartbook.multi_store.Stores
 
@@ -251,7 +319,7 @@
 
 ````
 
-````{py:method} files(content_hash, pipeline=None, name=None, snapshot=None)
+````{py:method} files(content_hash, pipeline=None, name=None, snapshot=None, wrong=None)
 :canonical: chartbook.multi_store.Stores.files
 
 ```{autodoc2-docstring} chartbook.multi_store.Stores.files
@@ -323,7 +391,7 @@
 
 ````
 
-````{py:method} listing(content_hash, single)
+````{py:method} listing(content_hash, single, pipeline=None)
 :canonical: chartbook.multi_store.Stores.listing
 
 ```{autodoc2-docstring} chartbook.multi_store.Stores.listing
@@ -443,6 +511,14 @@
 
 ````
 
+````{py:method} snapshot_files_in_any_case(commit, name)
+:canonical: chartbook.multi_store.Stores.snapshot_files_in_any_case
+
+```{autodoc2-docstring} chartbook.multi_store.Stores.snapshot_files_in_any_case
+```
+
+````
+
 ````{py:method} snapshots(pipeline=None)
 :canonical: chartbook.multi_store.Stores.snapshots
 
@@ -469,10 +545,27 @@
 
 `````
 
+````{py:data} WENT_TO_FILE
+:canonical: chartbook.multi_store.WENT_TO_FILE
+:value: >
+   'snapshots-went-to.json'
+
+```{autodoc2-docstring} chartbook.multi_store.WENT_TO_FILE
+```
+
+````
+
 ````{py:function} away_said(entry) -> str
 :canonical: chartbook.multi_store.away_said
 
 ```{autodoc2-docstring} chartbook.multi_store.away_said
+```
+````
+
+````{py:function} emptied(store) -> bool
+:canonical: chartbook.multi_store.emptied
+
+```{autodoc2-docstring} chartbook.multi_store.emptied
 ```
 ````
 
@@ -483,6 +576,13 @@
 ```
 ````
 
+````{py:function} forget_seen(root: pathlib.Path) -> None
+:canonical: chartbook.multi_store.forget_seen
+
+```{autodoc2-docstring} chartbook.multi_store.forget_seen
+```
+````
+
 ````{py:function} lets_go_of_note(store, before, hashes, snapshots, among=None) -> bool
 :canonical: chartbook.multi_store.lets_go_of_note
 
@@ -490,10 +590,38 @@
 ```
 ````
 
+````{py:function} named_and_not_there(store) -> bool
+:canonical: chartbook.multi_store.named_and_not_there
+
+```{autodoc2-docstring} chartbook.multi_store.named_and_not_there
+```
+````
+
+````{py:function} newest_may_be_away(store, pipeline: str) -> tuple
+:canonical: chartbook.multi_store.newest_may_be_away
+
+```{autodoc2-docstring} chartbook.multi_store.newest_may_be_away
+```
+````
+
+````{py:function} note_where_a_snapshot_went(directory, root) -> None
+:canonical: chartbook.multi_store.note_where_a_snapshot_went
+
+```{autodoc2-docstring} chartbook.multi_store.note_where_a_snapshot_went
+```
+````
+
 ````{py:function} only_shown_by_read_only(store, hashes) -> list
 :canonical: chartbook.multi_store.only_shown_by_read_only
 
 ```{autodoc2-docstring} chartbook.multi_store.only_shown_by_read_only
+```
+````
+
+````{py:function} refuse_a_missing_catalog(store) -> None
+:canonical: chartbook.multi_store.refuse_a_missing_catalog
+
+```{autodoc2-docstring} chartbook.multi_store.refuse_a_missing_catalog
 ```
 ````
 
@@ -535,6 +663,27 @@
 :canonical: chartbook.multi_store.shows_a_pin
 
 ```{autodoc2-docstring} chartbook.multi_store.shows_a_pin
+```
+````
+
+````{py:function} stores_away_said(store, pipeline: str = '', what: str = 'whether a snapshot holds it', folder: typing.Optional[pathlib.Path] = None) -> str
+:canonical: chartbook.multi_store.stores_away_said
+
+```{autodoc2-docstring} chartbook.multi_store.stores_away_said
+```
+````
+
+````{py:function} went_to_and_is_empty(store, directory) -> typing.Optional[pathlib.Path]
+:canonical: chartbook.multi_store.went_to_and_is_empty
+
+```{autodoc2-docstring} chartbook.multi_store.went_to_and_is_empty
+```
+````
+
+````{py:function} why_not_looked_at(store) -> str
+:canonical: chartbook.multi_store.why_not_looked_at
+
+```{autodoc2-docstring} chartbook.multi_store.why_not_looked_at
 ```
 ````
 

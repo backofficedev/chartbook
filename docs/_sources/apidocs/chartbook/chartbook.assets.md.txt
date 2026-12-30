@@ -16,6 +16,11 @@
 :class: autosummary longtable
 :align: left
 
+* - {py:obj}`claim_lines <chartbook.assets.claim_lines>`
+  - ```{autodoc2-docstring} chartbook.assets.claim_lines
+    :parser: rst
+    :summary:
+    ```
 * - {py:obj}`files <chartbook.assets.files>`
   - ```{autodoc2-docstring} chartbook.assets.files
     :parser: rst
@@ -48,6 +53,11 @@
     ```
 * - {py:obj}`path <chartbook.assets.path>`
   - ```{autodoc2-docstring} chartbook.assets.path
+    :parser: rst
+    :summary:
+    ```
+* - {py:obj}`precision_said <chartbook.assets.precision_said>`
+  - ```{autodoc2-docstring} chartbook.assets.precision_said
     :parser: rst
     :summary:
     ```
@@ -111,6 +121,14 @@
 
 ````
 
+````{py:function} claim_lines(body, values) -> list
+:canonical: chartbook.assets.claim_lines
+
+```{autodoc2-docstring} chartbook.assets.claim_lines
+:parser: rst
+```
+````
+
 ````{py:function} files(ref: typing.Union[str, chartbook.refs.AssetRef], kind: typing.Optional[str] = None, project_dir: typing.Optional[typing.Union[str, pathlib.Path]] = None) -> list[pathlib.Path]
 :canonical: chartbook.assets.files
 
@@ -163,6 +181,14 @@
 :canonical: chartbook.assets.path
 
 ```{autodoc2-docstring} chartbook.assets.path
+:parser: rst
+```
+````
+
+````{py:function} precision_said(item: dict) -> str
+:canonical: chartbook.assets.precision_said
+
+```{autodoc2-docstring} chartbook.assets.precision_said
 :parser: rst
 ```
 ````

@@ -25,7 +25,7 @@
     <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=75810a84" />
     <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="../../_static/pygments_dark.css?v=a5519fdd" />
     <link rel="stylesheet" type="text/css" href="../../_static/styles/output.css?v=f62a8d1b" />
-    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
+    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
     <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
@@ -364,6 +364,8 @@
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">tomli</span>
 
+<span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">jsonfile</span>
+
 <span class="c1">#: The byte-order mark, as text: what a UTF-8 file that begins with ``EF BB BF`` decodes to first.</span>
 <span class="n">BOM</span> <span class="o">=</span> <span class="s2">"﻿"</span>
 
@@ -424,9 +426,45 @@
 <span class="sd">    :raises OSError: If it cannot be opened.</span>
 <span class="sd">    :raises NotUtf8Error: If it is not UTF-8 text.</span>
 <span class="sd">    """</span>
-    <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="s2">"rb"</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
+    <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="s2">"rb"</span><span class="p">,</span> <span class="n">opener</span><span class="o">=</span><span class="n">jsonfile</span><span class="o">.</span><span class="n">small</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">text_of</span><span class="p">(</span><span class="n">f</span><span class="o">.</span><span class="n">read</span><span class="p">(),</span> <span class="n">path</span><span class="p">)</span></div>
 
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_meant</span><span class="p">(</span><span class="n">said</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">rest</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">after_line</span><span class="p">:</span> <span class="nb">bool</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""What the parser's message most often means, for somebody who has not met TOML before; None where it says enough.</span>
+
+<span class="sd">    :param said: The parser's message.</span>
+<span class="sd">    :param rest: The line from the place it names on.</span>
+<span class="sd">    :param after_line: Whether that place is the end of a line.</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="n">said</span> <span class="o">==</span> <span class="s2">"Unclosed array"</span><span class="p">:</span>
+        <span class="k">return</span> <span class="s2">"a comma between two items, or the closing ], is missing before this place"</span>
+    <span class="k">if</span> <span class="n">said</span> <span class="o">==</span> <span class="s2">"Unclosed inline table"</span><span class="p">:</span>
+        <span class="k">return</span> <span class="s2">"a comma between two entries, or the closing }, is missing before this place"</span>
+    <span class="k">if</span> <span class="n">said</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"Expected ']' at the end of a table"</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">after_line</span><span class="p">:</span>
+        <span class="k">return</span> <span class="s2">"a name in [ ] is made of the letters a to z, digits, _ and -, with no space"</span>
+    <span class="k">if</span> <span class="n">said</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"Illegal character '</span><span class="se">\\</span><span class="s2">n'"</span><span class="p">):</span>
+        <span class="k">return</span> <span class="s2">"the closing quote of this line is missing"</span>
+    <span class="k">if</span> <span class="n">said</span><span class="o">.</span><span class="n">startswith</span><span class="p">((</span><span class="s2">"Unescaped '</span><span class="se">\\</span><span class="s2">'"</span><span class="p">,</span> <span class="s2">"Invalid hex value"</span><span class="p">)):</span>
+        <span class="k">return</span> <span class="s2">"in a path, write / and not </span><span class="se">\\</span><span class="s2">, on Windows too; in a formula, write each </span><span class="se">\\</span><span class="s2"> twice, or put the text in single quotes"</span>
+    <span class="k">if</span> <span class="n">said</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"Expected '=' after a key"</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">rest</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"/"</span><span class="p">):</span>
+            <span class="k">return</span> <span class="s2">"a name with a / in it goes in quotes, as in </span><span class="se">\"</span><span class="s2">acme/rates</span><span class="se">\"</span><span class="s2"> = </span><span class="si">{}</span><span class="s2">"</span>
+        <span class="k">return</span> <span class="s2">"write `key = value`, with = and not :"</span> <span class="k">if</span> <span class="n">rest</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">":"</span><span class="p">)</span> <span class="k">else</span> <span class="s2">"write `key = value`, and no space inside the key"</span>
+    <span class="k">if</span> <span class="n">said</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"Expected newline or end of document"</span><span class="p">):</span>
+        <span class="k">return</span> <span class="s2">"one line holds one `key = value`, and a quote inside a text is written </span><span class="se">\\\"</span><span class="s2">"</span>
+    <span class="k">if</span> <span class="n">said</span> <span class="o">==</span> <span class="s2">"Invalid statement"</span> <span class="ow">and</span> <span class="n">rest</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"//"</span><span class="p">):</span>
+        <span class="k">return</span> <span class="s2">"a comment begins with #"</span>
+    <span class="k">if</span> <span class="n">said</span> <span class="o">==</span> <span class="s2">"Cannot overwrite a value"</span><span class="p">:</span>
+        <span class="k">return</span> <span class="s2">"this key is written twice"</span>
+    <span class="k">if</span> <span class="n">said</span> <span class="o">==</span> <span class="s2">"Invalid value"</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">rest</span><span class="o">.</span><span class="n">startswith</span><span class="p">((</span><span class="s2">"</span><span class="se">\u201c</span><span class="s2">"</span><span class="p">,</span> <span class="s2">"</span><span class="se">\u201d</span><span class="s2">"</span><span class="p">,</span> <span class="s2">"</span><span class="se">\u2018</span><span class="s2">"</span><span class="p">,</span> <span class="s2">"</span><span class="se">\u2019</span><span class="s2">"</span><span class="p">)):</span>
+            <span class="k">return</span> <span class="s2">"these quotes are curly: type straight ones"</span>
+        <span class="k">if</span> <span class="n">rest</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">"#"</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"True"</span><span class="p">,</span> <span class="s2">"False"</span><span class="p">,</span> <span class="s2">"TRUE"</span><span class="p">,</span> <span class="s2">"FALSE"</span><span class="p">):</span>
+            <span class="k">return</span> <span class="s2">"true and false are written in small letters"</span>
+        <span class="k">return</span> <span class="s2">"text goes in quotes"</span> <span class="k">if</span> <span class="n">rest</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="k">else</span> <span class="s2">"nothing is written after ="</span>
+    <span class="k">return</span> <span class="kc">None</span>
 
 
 <div class="viewcode-block" id="loads">
@@ -439,6 +477,15 @@
     <span class="n">text</span> <span class="o">=</span> <span class="n">text</span><span class="p">[</span><span class="mi">1</span><span class="p">:]</span> <span class="k">if</span> <span class="n">text</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">BOM</span><span class="p">)</span> <span class="k">else</span> <span class="n">text</span>
     <span class="k">try</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">tomli</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">text</span><span class="p">)</span>
+    <span class="k">except</span> <span class="n">TOMLDecodeError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+        <span class="n">marks</span> <span class="o">=</span> <span class="p">[</span><span class="n">number</span> <span class="k">for</span> <span class="n">number</span><span class="p">,</span> <span class="n">line</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">text</span><span class="o">.</span><span class="n">splitlines</span><span class="p">(),</span> <span class="n">start</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span> <span class="k">if</span> <span class="n">line</span><span class="o">.</span><span class="n">startswith</span><span class="p">((</span><span class="s2">"&lt;&lt;&lt;&lt;&lt;&lt;&lt; "</span><span class="p">,</span> <span class="s2">"&gt;&gt;&gt;&gt;&gt;&gt;&gt; "</span><span class="p">))]</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">marks</span><span class="p">:</span>
+            <span class="n">meant</span> <span class="o">=</span> <span class="n">_meant</span><span class="p">(</span><span class="n">error</span><span class="o">.</span><span class="n">msg</span><span class="p">,</span> <span class="n">text</span><span class="p">[</span><span class="n">error</span><span class="o">.</span><span class="n">pos</span><span class="p">:]</span><span class="o">.</span><span class="n">partition</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)[</span><span class="mi">0</span><span class="p">],</span> <span class="n">after_line</span><span class="o">=</span><span class="n">text</span><span class="p">[</span><span class="n">error</span><span class="o">.</span><span class="n">pos</span><span class="p">:</span><span class="n">error</span><span class="o">.</span><span class="n">pos</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">,</span> <span class="s2">""</span><span class="p">))</span>
+            <span class="k">if</span> <span class="n">meant</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="k">raise</span>
+            <span class="k">raise</span> <span class="n">TOMLDecodeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">error</span><span class="o">.</span><span class="n">msg</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">meant</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">text</span><span class="p">,</span> <span class="n">error</span><span class="o">.</span><span class="n">pos</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+        <span class="c1"># As tomli's own, so that what reads a place out of it still does</span>
+        <span class="k">raise</span> <span class="n">TOMLDecodeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Git's conflict marks are in it, at line </span><span class="si">{</span><span class="n">marks</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="si">}</span><span class="s2">: edit it to what it should say, and take them out"</span><span class="p">,</span> <span class="n">text</span><span class="p">,</span> <span class="n">error</span><span class="o">.</span><span class="n">pos</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
     <span class="k">except</span> <span class="ne">RecursionError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
         <span class="c1"># Arrays or tables nested past what the parser follows: said as TOML it cannot read, as any other fault is</span>
         <span class="k">raise</span> <span class="n">TOMLDecodeError</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">error</span><span class="p">),</span> <span class="n">text</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span></div>
@@ -467,8 +514,25 @@
 <span class="sd">    :raises NotUtf8Error: If it is not UTF-8 text.</span>
 <span class="sd">    :raises TOMLDecodeError: If it is not TOML.</span>
 <span class="sd">    """</span>
-    <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="s2">"rb"</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
+    <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="s2">"rb"</span><span class="p">,</span> <span class="n">opener</span><span class="o">=</span><span class="n">jsonfile</span><span class="o">.</span><span class="n">small</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">load</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">path</span><span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="editable">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.tomlfile.html#chartbook.tomlfile.editable">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">editable</span><span class="p">(</span><span class="n">text</span><span class="p">:</span> <span class="nb">str</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""A TOML text as a :mod:`tomlkit` document, for an edit that keeps its comments.</span>
+
+<span class="sd">    :raises ValueError: If it is not TOML, in the words of :func:`loads`: tomlkit's own say "Empty key" of a line that git's merge left.</span>
+<span class="sd">    """</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">tomlkit</span>
+
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">tomlkit</span><span class="o">.</span><span class="n">parse</span><span class="p">(</span><span class="n">text</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - tomlkit's own errors have more than one base</span>
+        <span class="n">loads</span><span class="p">(</span><span class="n">text</span><span class="p">)</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">error</span><span class="p">))</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span></div>
 
 
 
@@ -480,12 +544,10 @@
 <span class="sd">    :raises OSError: If it cannot be opened.</span>
 <span class="sd">    :raises ValueError: If it is not TOML (or not UTF-8 text); the message names the file.</span>
 <span class="sd">    """</span>
-    <span class="kn">import</span><span class="w"> </span><span class="nn">tomlkit</span>
-
     <span class="n">text</span> <span class="o">=</span> <span class="n">read_text</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
     <span class="k">try</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">tomlkit</span><span class="o">.</span><span class="n">parse</span><span class="p">(</span><span class="n">text</span><span class="p">)</span>
-    <span class="k">except</span> <span class="ne">ValueError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>  <span class="c1"># tomlkit's ParseError is a ValueError, and names no file</span>
+        <span class="k">return</span> <span class="n">editable</span><span class="p">(</span><span class="n">text</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">ValueError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>  <span class="c1"># which names no file</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2"> is not valid TOML: </span><span class="si">{</span><span class="n">error</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span></div>
 
 </pre></div>
@@ -540,29 +602,30 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/databricks.html">Reading From a Databricks Warehouse</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
@@ -709,29 +772,30 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/databricks.html">Reading From a Databricks Warehouse</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
@@ -760,7 +824,7 @@
 
 
 
-  <script src="../../_static/documentation_options.js?v=c178482e"></script>
+  <script src="../../_static/documentation_options.js?v=e8ae31f8"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

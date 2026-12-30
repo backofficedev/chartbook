@@ -91,6 +91,10 @@
   - ```{autodoc2-docstring} chartbook.resolve.locate_pipeline
     :summary:
     ```
+* - {py:obj}`names_this_pipeline <chartbook.resolve.names_this_pipeline>`
+  - ```{autodoc2-docstring} chartbook.resolve.names_this_pipeline
+    :summary:
+    ```
 * - {py:obj}`nothing_to_read <chartbook.resolve.nothing_to_read>`
   - ```{autodoc2-docstring} chartbook.resolve.nothing_to_read
     :summary:
@@ -657,7 +661,7 @@ Bases: {py:obj}`chartbook.resolve.Location`
 ````{py:data} RESOLVABLE_KINDS
 :canonical: chartbook.resolve.RESOLVABLE_KINDS
 :value: >
-   ('dataframe', 'chart', 'table', 'notebook', 'note', 'model', 'file', 'claim')
+   None
 
 ```{autodoc2-docstring} chartbook.resolve.RESOLVABLE_KINDS
 ```
@@ -952,6 +956,13 @@ Bases: {py:obj}`UserWarning`
 :canonical: chartbook.resolve.locate_pipeline
 
 ```{autodoc2-docstring} chartbook.resolve.locate_pipeline
+```
+````
+
+````{py:function} names_this_pipeline(asset: chartbook.refs.AssetRef, start_dir: typing.Union[str, pathlib.Path]) -> bool
+:canonical: chartbook.resolve.names_this_pipeline
+
+```{autodoc2-docstring} chartbook.resolve.names_this_pipeline
 ```
 ````
 

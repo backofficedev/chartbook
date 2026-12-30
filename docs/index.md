@@ -9,7 +9,7 @@ audit every result.</p>
 
 ```{code-block} bash
 :class: cb-hero-install
-uv pip install chartbook
+uv tool install chartbook-cli
 ```
 
 <div class="cb-hero-bar">
@@ -243,11 +243,12 @@ plt.close(fig)
 
 :::{tab-item} Terminal
 ```console
-$ git init                                   # if the folder is not in git yet
-$ chartbook run                              # runs build script & checks outputs
-$ git add -A && git commit -m "First build"
-$ chartbook snapshot                         # saves verified snapshot to your store
-$ chartbook catalog open                     # opens the catalog in your browser
+$ git init
+$ chartbook run
+$ git add -A
+$ git commit -m "First build"
+$ chartbook snapshot
+$ chartbook catalog open
 ```
 :::
 
@@ -258,7 +259,7 @@ Once snapshotted, any other pipeline—or any coding agent—can load that datas
 ```python
 from chartbook import data
 
-walks = data.load("my_pipeline:walks")
+walks = data.load("my_pipeline:walks").collect()  # a polars DataFrame; add .to_pandas() for pandas
 ```
 
 ## Where to go next
@@ -320,6 +321,7 @@ guide/keeping-costly-outputs
 :caption: Reference
 
 reference/cli
+reference/json
 reference/configuration
 reference/claims-and-tables
 reference/sites
@@ -332,6 +334,7 @@ reference/stability
 :hidden:
 :caption: Project
 
+upgrading-to-0.9.0
 upgrading-to-0.8.0
 upgrading-to-0.7.0
 changelog

@@ -26,7 +26,7 @@
     <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=75810a84" />
     <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="_static/pygments_dark.css?v=a5519fdd" />
     <link rel="stylesheet" type="text/css" href="_static/styles/output.css?v=f62a8d1b" />
-    <link rel="stylesheet" type="text/css" href="_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
+    <link rel="stylesheet" type="text/css" href="_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="_static/sphinx-design.min.css?v=95c83b7e" />
     <link rel="stylesheet" type="text/css" href="_static/custom.css?v=1f5d58e1" />
@@ -348,7 +348,7 @@
 section is a promise; it is where the work is pointed.</p>
 <section id="now-catalogs-of-snapshots-across-several-stores">
 <h2>Now: catalogs of snapshots across several stores<a class="headerlink" href="#now-catalogs-of-snapshots-across-several-stores" title="Link to this heading">¶</a></h2>
-<p>ChartBook is meant to be useful on one laptop with nothing but <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">chartbook</span></code>:</p>
+<p>ChartBook is meant to be useful on one laptop with nothing but <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">tool</span> <span class="pre">install</span> <span class="pre">chartbook-cli</span></code>:</p>
 <ul class="simple">
 <li><p>A pipeline documents its charts, dataframes, notebooks and models in <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code>, and
 <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">docs</span> <span class="pre">build</span></code> makes a site of them.</p></li>
@@ -411,7 +411,7 @@ writes it.</p>
 <section id="react-sites-units-cb-links-claims-and-tables">
 <h2>0.7.0: React sites, units, <code class="docutils literal notranslate"><span class="pre">cb:</span></code> links, claims and tables<a class="headerlink" href="#react-sites-units-cb-links-claims-and-tables" title="Link to this heading">¶</a></h2>
 <p>Released 2026-12-21, from <a class="extlink-design reference external" href="https://github.com/backofficedev/chartbook/blob/main/docs_src/design/plan-0.7.0.md">plan-0.7.0</a>. A site is the React site unless your settings say
-otherwise, and Sphinx is an extra: <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">&quot;chartbook[sphinx]&quot;</span></code>. The rest is about numbers and
+otherwise, and Sphinx is an extra (<code class="docutils literal notranslate"><span class="pre">chartbook-cli[sphinx]</span></code> from 0.9.0 on). The rest is about numbers and
 who checked them:</p>
 <ul class="simple">
 <li><p><strong>Gradual dimensional units (<a class="extlink-design reference external" href="https://github.com/backofficedev/chartbook/blob/main/docs_src/design/units-and-types.md">units-and-types</a>):</strong> optional unit and bound declarations
@@ -559,8 +559,35 @@ folder, and asks git only which files are source.</p></li>
 </ul>
 </section>
 </section>
+<section id="checks-to-add">
+<h2>Checks to add<a class="headerlink" href="#checks-to-add" title="Link to this heading">¶</a></h2>
+<p>These would find more of the bugs ChartBook has had, before a person does. <a class="reference internal" href="contributing.html"><span class="doc">Contributing</span></a> lists the
+checks that are made already.</p>
+<ul class="simple">
+<li><p>The type checker on more kinds. CI holds “possibly unbound” at none (<code class="docutils literal notranslate"><span class="pre">[tool.ty.rules]</span></code>). “<code class="docutils literal notranslate"><span class="pre">None</span></code> used as a value” would have
+found about ten past bugs, and says some 700 things of today’s code, with no bug among the ten read: most are of a
+dictionary read from a file. Typing what <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code> and <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code> hold would make it worth asking.</p></li>
+<li><p>The handlers in <code class="docutils literal notranslate"><span class="pre">_PASS_OVER_A_STORE</span></code> (<code class="docutils literal notranslate"><span class="pre">tests/test_source_rules.py</span></code>) pass over a store that is away and do not say why. Each
+needs a look: say why, or raise.</p></li>
+<li><p>A test that runs commands in a random order against a store, and compares it with a simple model of what it should hold.</p></li>
+<li><p>Two commands that answer one question, asked together. Numbers and reviews have such a test; versions, dates and “what
+changed” have none, and most errors of this kind were found by a person who read two screens.</p></li>
+<li><p>What a command that writes says it did, held to what it did: “locked 3”, “2 snapshots moved”. Nothing compares them.</p></li>
+<li><p>A test that says <code class="docutils literal notranslate"><span class="pre">&quot;some</span> <span class="pre">words&quot;</span> <span class="pre">not</span> <span class="pre">in</span> <span class="pre">said</span></code> passes for ever once the words are changed. Some 50 lines quote words that nothing
+says today; most are old mistakes that must not come back, and no rule tells them from the others.</p></li>
+<li><p>An HTML output of a notebook that links a number to a claim is not read by <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span> <span class="pre">--check</span></code>.</p></li>
+<li><p>A number linked in the title of a page leads astray in the list of pages of a Sphinx site.</p></li>
+</ul>
+</section>
 <section id="smaller-things-noted-so-they-are-not-lost">
 <h2>Smaller things, noted so they are not lost<a class="headerlink" href="#smaller-things-noted-so-they-are-not-lost" title="Link to this heading">¶</a></h2>
+<p>Found by opening the pages of sites in a browser, on 2026-12-27:</p>
+<ul class="simple">
+<li><p>On a Sphinx or an MkDocs site, a README’s link to a file of the repository (<code class="docutils literal notranslate"><span class="pre">[licence](LICENSE)</span></code>) goes nowhere. A React
+site has the file. Such a link could go to the file’s page on GitHub, at the commit the site was built from, in every writer.</p></li>
+<li><p>A catalog built with Sphinx or MkDocs does not show a table that is a Markdown file; a React one does.</p></li>
+<li><p>An MkDocs site shows a formula as it is written, <code class="docutils literal notranslate"><span class="pre">$a_1$</span></code>: it draws none.</p></li>
+</ul>
 <p>Found by a review of 0.8.0:</p>
 <ul class="simple">
 <li><p>A snapshot that a store no longer has can be built again from its commit, and then has today’s
@@ -577,7 +604,6 @@ again, and not that <code class="docutils literal notranslate"><span class="pre"
 <li><p>With no terminal, <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">outputs</span></code> keeps a lock that differs and exits 0. A script has to use
 <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">--check</span></code> to be told. <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">inputs</span></code> keeps a pin whose pipeline has a newer
 snapshot, says so and exits 0, and <code class="docutils literal notranslate"><span class="pre">lock</span> <span class="pre">--check</span></code> does not mention it.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">ls</span></code> says nothing of a newest snapshot whose record cannot be read.</p></li>
 <li><p>Git LFS files are not fetched for a <code class="docutils literal notranslate"><span class="pre">git</span></code> dependency. They are refused, by name.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code> does not stop for a <code class="docutils literal notranslate"><span class="pre">keep</span> <span class="pre">=</span> <span class="pre">true</span></code> chart whose <code class="docutils literal notranslate"><span class="pre">preview_path</span></code> alone is missing, as it does for a
 table’s picture, though <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">restore</span></code> puts it back. <code class="docutils literal notranslate"><span class="pre">lock_output</span> <span class="pre">=</span> <span class="pre">true</span></code> on a chart locks the chart, not its preview.</p></li>
@@ -610,6 +636,41 @@ A clone the list has made there is such a folder too: its own build says the com
 makes git trust it, and a list made again before that is typed says to clone once more.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">init</span></code> from a source checkout of ChartBook that is on a network share names the
 checkout’s own path in its <code class="docutils literal notranslate"><span class="pre">safe.directory</span></code> command, and not the form git writes for a share.</p></li>
+<li><p>Kept outputs: two outputs that swap names are restored swapped; a subfolder of a kept folder
+that is a link is left out and nothing says so; an older commit’s snapshot that is made later
+counts as the newest; a kept output that is an empty file is built again, where only a missing
+one stops.</p></li>
+<li><p>The Sphinx and MkDocs sites show neither how an asset’s reviews stand nor “Used by”; the React
+site shows both.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">ls</span></code> in a project lists the project’s own assets only once it has a snapshot.</p></li>
+<li><p>A snapshot holds no list of what the paper cites, so the owner of an upstream claim cannot see
+that a paper cites it.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lineage</span></code> prints a gap and exits 0; <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">audit</span></code> exits 1 for one.</p></li>
+<li><p>A review of a value goes out of date when its number is typed again with another rounding.</p></li>
+<li><p>Search: a link’s address is searched in two forms by the site and by the command; an excerpt
+can show a raw <code class="docutils literal notranslate"><span class="pre">&lt;a</span> <span class="pre">href&gt;</span></code>; the command’s excerpt keeps Markdown marks that the site removes.</p></li>
+<li><p>An upstream table that nobody reviewed is passed over by the whole audit, where an upstream
+claim is named.</p></li>
+<li><p>On Windows a run hashes each source file that git tracks three times.</p></li>
+<li><p>A test that builds a catalog and reads a snapshot’s site needs the fixture
+<code class="docutils literal notranslate"><span class="pre">shell_in_other_processes</span></code>; a test without it passes only where a site shell is built.</p></li>
+<li><p>Past editions of a paper that stay in git with their <code class="docutils literal notranslate"><span class="pre">\cbcheck</span></code> citations fail
+<code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span> <span class="pre">--check</span></code>: they are not in <code class="docutils literal notranslate"><span class="pre">tex_files</span></code>, and listed there their numbers would be
+held to today’s values. Until a project can name its finished papers, take their macros out or
+do not track them. With many such files, each line repeats the whole <code class="docutils literal notranslate"><span class="pre">tex_files</span></code> list.</p></li>
+<li><p>An <code class="docutils literal notranslate"><span class="pre">\input</span></code> that git ignores and no build writes (a <code class="docutils literal notranslate"><span class="pre">local.tex</span></code> of one’s own) keeps the check
+from naming a paper that <code class="docutils literal notranslate"><span class="pre">tex_files</span></code> does not reach. After a run, what a paper reads is known.</p></li>
+<li><p>A paper in the same repository and outside the pipeline’s folder is not mentioned, and
+<code class="docutils literal notranslate"><span class="pre">tex_files</span></code> refuses a path that leaves the folder.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">claims</span> <span class="pre">unlinked</span></code> compares every typed number with every citation: 14 seconds for
+1,800 numbers and 3,800 citations.</p></li>
+<li><p>A dependency that a manifest names by a key of its own can be cited by the last part of its ID
+in LaTeX, and not in a note.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">publish</span> <span class="pre">=</span> <span class="pre">false</span></code> holds a file back from every <code class="docutils literal notranslate"><span class="pre">[files]</span></code> entry that has it, and not from an entry
+of another kind (<code class="docutils literal notranslate"><span class="pre">[dataframes.x]</span></code>) with the same path. A site names the files of a published
+folder that are kept back, without their contents.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">trust</span></code> typed in a folder inside a project trusts that folder, and not the project
+above it that <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code> would build.</p></li>
 </ul>
 </section>
 </section>
@@ -711,6 +772,7 @@ checkout’s own path in its <code class="docutils literal notranslate"><span cl
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/sites.html">How the Build Works</a></li>
@@ -720,6 +782,7 @@ checkout’s own path in its <code class="docutils literal notranslate"><span cl
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="changelog.html">Changelog</a></li>
@@ -762,6 +825,7 @@ checkout’s own path in its <code class="docutils literal notranslate"><span cl
 <li><a class="reference internal" href="#without-git">Without git</a></li>
 </ul>
 </li>
+<li><a class="reference internal" href="#checks-to-add">Checks to add</a></li>
 <li><a class="reference internal" href="#smaller-things-noted-so-they-are-not-lost">Smaller things, noted so they are not lost</a></li>
 </ul>
 </li>
@@ -892,6 +956,7 @@ checkout’s own path in its <code class="docutils literal notranslate"><span cl
 <li><a class="reference internal" href="#without-git">Without git</a></li>
 </ul>
 </li>
+<li><a class="reference internal" href="#checks-to-add">Checks to add</a></li>
 <li><a class="reference internal" href="#smaller-things-noted-so-they-are-not-lost">Smaller things, noted so they are not lost</a></li>
 </ul>
 </li>
@@ -943,6 +1008,7 @@ checkout’s own path in its <code class="docutils literal notranslate"><span cl
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/sites.html">How the Build Works</a></li>
@@ -952,6 +1018,7 @@ checkout’s own path in its <code class="docutils literal notranslate"><span cl
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="changelog.html">Changelog</a></li>
@@ -981,7 +1048,7 @@ checkout’s own path in its <code class="docutils literal notranslate"><span cl
 
 
 
-  <script src="_static/documentation_options.js?v=15de0ebe"></script>
+  <script src="_static/documentation_options.js?v=e8ae31f8"></script>
   <script src="_static/doctools.js?v=c73fddf3"></script>
   <script src="_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="_static/clipboard.min.js?v=a7894cd8"></script>

@@ -41,9 +41,29 @@
     ```
 ````
 
+### Data
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`DECLARED_FILES <chartbook.errors.DECLARED_FILES>`
+  - ```{autodoc2-docstring} chartbook.errors.DECLARED_FILES
+    :summary:
+    ```
+* - {py:obj}`OWN_FOLDER_URL <chartbook.errors.OWN_FOLDER_URL>`
+  - ```{autodoc2-docstring} chartbook.errors.OWN_FOLDER_URL
+    :summary:
+    ```
+* - {py:obj}`WHY_ENV_VAR <chartbook.errors.WHY_ENV_VAR>`
+  - ```{autodoc2-docstring} chartbook.errors.WHY_ENV_VAR
+    :summary:
+    ```
+````
+
 ### API
 
-````{py:exception} AssetNotDeclaredError(name: str, manifest_path: pathlib.Path, declared: dict[str, list[str]], kind: str = DEFAULT_KIND, example_path: typing.Optional[str] = None)
+````{py:exception} AssetNotDeclaredError(name: str, manifest_path: pathlib.Path, declared: dict[str, list[str]], kind: str = DEFAULT_KIND, example_path: typing.Optional[str] = None, elsewhere: typing.Sequence[str] = ())
 :canonical: chartbook.errors.AssetNotDeclaredError
 
 Bases: {py:obj}`LookupError`
@@ -81,7 +101,7 @@ Bases: {py:obj}`LookupError`
 ```{autodoc2-docstring} chartbook.errors.ChartBookError
 ```
 
-````{py:method} exit_with_message() -> None
+````{py:method} exit_with_message() -> typing.NoReturn
 :canonical: chartbook.errors.ChartBookError.exit_with_message
 
 ```{autodoc2-docstring} chartbook.errors.ChartBookError.exit_with_message
@@ -130,6 +150,14 @@ Bases: {py:obj}`LookupError`
 
 ````
 
+````{py:method} in_one_line() -> str
+:canonical: chartbook.errors.ChartBookError.in_one_line
+
+```{autodoc2-docstring} chartbook.errors.ChartBookError.in_one_line
+```
+
+````
+
 ````{py:attribute} invalid_value
 :canonical: chartbook.errors.ChartBookError.invalid_value
 :type: typing.Optional[str]
@@ -153,6 +181,16 @@ Bases: {py:obj}`LookupError`
 ````
 
 `````
+
+````{py:data} DECLARED_FILES
+:canonical: chartbook.errors.DECLARED_FILES
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.errors.DECLARED_FILES
+```
+
+````
 
 ````{py:exception} DependencyNotDeclaredError(reference: str, pipeline: str, manifest_path: pathlib.Path, declared: list[str], found_at: typing.Optional[tuple[str, typing.Optional[str]]] = None, known: typing.Mapping[str, typing.Optional[str]] = {})
 :canonical: chartbook.errors.DependencyNotDeclaredError
@@ -182,6 +220,22 @@ Bases: {py:obj}`ValueError`
 ```
 
 ```{autodoc2-docstring} chartbook.errors.EnvFileError.__init__
+```
+
+````
+
+````{py:exception} ManifestNoFileError(path: pathlib.Path, what: str)
+:canonical: chartbook.errors.ManifestNoFileError
+
+Bases: {py:obj}`FileNotFoundError`
+
+```{autodoc2-docstring} chartbook.errors.ManifestNoFileError
+```
+
+```{rubric} Initialization
+```
+
+```{autodoc2-docstring} chartbook.errors.ManifestNoFileError.__init__
 ```
 
 ````
@@ -271,14 +325,14 @@ Bases: {py:obj}`Exception`
 ````{py:attribute} DEFAULT_HINT
 :canonical: chartbook.errors.MissingSourceFilesError.DEFAULT_HINT
 :value: >
-   ('Ensure these files exist or update the paths in chartbook.toml.', 'Use --no-strict to skip affecte...
+   ('Put them there, or correct the paths in chartbook.toml.', 'With --no-strict, the site has the othe...
 
 ```{autodoc2-docstring} chartbook.errors.MissingSourceFilesError.DEFAULT_HINT
 ```
 
 ````
 
-````{py:method} exit_with_message() -> None
+````{py:method} exit_with_message() -> typing.NoReturn
 :canonical: chartbook.errors.MissingSourceFilesError.exit_with_message
 
 ```{autodoc2-docstring} chartbook.errors.MissingSourceFilesError.exit_with_message
@@ -318,6 +372,14 @@ Bases: {py:obj}`Exception`
 
 ````
 
+````{py:method} in_one_line() -> str
+:canonical: chartbook.errors.MissingSourceFilesError.in_one_line
+
+```{autodoc2-docstring} chartbook.errors.MissingSourceFilesError.in_one_line
+```
+
+````
+
 `````
 
 ````{py:exception} NoSinglePathError(ref: str, kind: str, count: int, places: int)
@@ -332,6 +394,16 @@ Bases: {py:obj}`ValueError`
 ```
 
 ```{autodoc2-docstring} chartbook.errors.NoSinglePathError.__init__
+```
+
+````
+
+````{py:data} OWN_FOLDER_URL
+:canonical: chartbook.errors.OWN_FOLDER_URL
+:value: >
+   'https://backofficedev.github.io/chartbook/getting-started.html#own-folder'
+
+```{autodoc2-docstring} chartbook.errors.OWN_FOLDER_URL
 ```
 
 ````
@@ -408,7 +480,17 @@ Bases: {py:obj}`LookupError`
 
 ````
 
-````{py:function} handle_validation_error(error: chartbook.errors.ValidationError, config_path: pathlib.Path) -> None
+````{py:data} WHY_ENV_VAR
+:canonical: chartbook.errors.WHY_ENV_VAR
+:value: >
+   'CHARTBOOK_BUILD_WHY'
+
+```{autodoc2-docstring} chartbook.errors.WHY_ENV_VAR
+```
+
+````
+
+````{py:function} handle_validation_error(error: chartbook.errors.ValidationError, config_path: pathlib.Path) -> typing.NoReturn
 :canonical: chartbook.errors.handle_validation_error
 
 ```{autodoc2-docstring} chartbook.errors.handle_validation_error

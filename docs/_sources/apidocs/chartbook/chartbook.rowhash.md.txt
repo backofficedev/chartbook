@@ -79,6 +79,14 @@
   - ```{autodoc2-docstring} chartbook.rowhash.kinds_of
     :summary:
     ```
+* - {py:obj}`need_to_hash <chartbook.rowhash.need_to_hash>`
+  - ```{autodoc2-docstring} chartbook.rowhash.need_to_hash
+    :summary:
+    ```
+* - {py:obj}`not_read <chartbook.rowhash.not_read>`
+  - ```{autodoc2-docstring} chartbook.rowhash.not_read
+    :summary:
+    ```
 * - {py:obj}`periods_of <chartbook.rowhash.periods_of>`
   - ```{autodoc2-docstring} chartbook.rowhash.periods_of
     :summary:
@@ -274,6 +282,17 @@
    None
 
 ```{autodoc2-docstring} chartbook.rowhash.Compared.differ
+```
+
+````
+
+````{py:attribute} hashed
+:canonical: chartbook.rowhash.Compared.hashed
+:type: dict
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.rowhash.Compared.hashed
 ```
 
 ````
@@ -861,6 +880,20 @@ Bases: {py:obj}`chartbook.rowhash.NotHashed`
 :canonical: chartbook.rowhash.kinds_of
 
 ```{autodoc2-docstring} chartbook.rowhash.kinds_of
+```
+````
+
+````{py:function} need_to_hash(why: str = '') -> None
+:canonical: chartbook.rowhash.need_to_hash
+
+```{autodoc2-docstring} chartbook.rowhash.need_to_hash
+```
+````
+
+````{py:function} not_read(fields: dict) -> typing.Optional[str]
+:canonical: chartbook.rowhash.not_read
+
+```{autodoc2-docstring} chartbook.rowhash.not_read
 ```
 ````
 

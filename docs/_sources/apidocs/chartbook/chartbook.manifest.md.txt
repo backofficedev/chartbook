@@ -23,6 +23,10 @@
   - ```{autodoc2-docstring} chartbook.manifest.apply_code_change_times
     :summary:
     ```
+* - {py:obj}`beside_a_project <chartbook.manifest.beside_a_project>`
+  - ```{autodoc2-docstring} chartbook.manifest.beside_a_project
+    :summary:
+    ```
 * - {py:obj}`catalog_entry_dir <chartbook.manifest.catalog_entry_dir>`
   - ```{autodoc2-docstring} chartbook.manifest.catalog_entry_dir
     :summary:
@@ -91,6 +95,10 @@
   - ```{autodoc2-docstring} chartbook.manifest.get_pipeline_manifest
     :summary:
     ```
+* - {py:obj}`keep_back_what_is_declared_twice <chartbook.manifest.keep_back_what_is_declared_twice>`
+  - ```{autodoc2-docstring} chartbook.manifest.keep_back_what_is_declared_twice
+    :summary:
+    ```
 * - {py:obj}`later_form_said <chartbook.manifest.later_form_said>`
   - ```{autodoc2-docstring} chartbook.manifest.later_form_said
     :summary:
@@ -107,8 +115,8 @@
   - ```{autodoc2-docstring} chartbook.manifest.names_only_case_tells_apart
     :summary:
     ```
-* - {py:obj}`normalize_tags <chartbook.manifest.normalize_tags>`
-  - ```{autodoc2-docstring} chartbook.manifest.normalize_tags
+* - {py:obj}`project_called_pipeline <chartbook.manifest.project_called_pipeline>`
+  - ```{autodoc2-docstring} chartbook.manifest.project_called_pipeline
     :summary:
     ```
 * - {py:obj}`raised_to <chartbook.manifest.raised_to>`
@@ -131,6 +139,10 @@
   - ```{autodoc2-docstring} chartbook.manifest.require_chartbook
     :summary:
     ```
+* - {py:obj}`require_client <chartbook.manifest.require_client>`
+  - ```{autodoc2-docstring} chartbook.manifest.require_client
+    :summary:
+    ```
 * - {py:obj}`resolve_platform_path <chartbook.manifest.resolve_platform_path>`
   - ```{autodoc2-docstring} chartbook.manifest.resolve_platform_path
     :summary:
@@ -141,6 +153,10 @@
     ```
 * - {py:obj}`section_that_is_no_table <chartbook.manifest.section_that_is_no_table>`
   - ```{autodoc2-docstring} chartbook.manifest.section_that_is_no_table
+    :summary:
+    ```
+* - {py:obj}`tags_as_written <chartbook.manifest.tags_as_written>`
+  - ```{autodoc2-docstring} chartbook.manifest.tags_as_written
     :summary:
     ```
 * - {py:obj}`validate_aliases <chartbook.manifest.validate_aliases>`
@@ -203,6 +219,10 @@
   - ```{autodoc2-docstring} chartbook.manifest.with_dependency
     :summary:
     ```
+* - {py:obj}`with_normal_paths <chartbook.manifest.with_normal_paths>`
+  - ```{autodoc2-docstring} chartbook.manifest.with_normal_paths
+    :summary:
+    ```
 * - {py:obj}`with_requires_chartbook <chartbook.manifest.with_requires_chartbook>`
   - ```{autodoc2-docstring} chartbook.manifest.with_requires_chartbook
     :summary:
@@ -221,6 +241,10 @@
     ```
 * - {py:obj}`BUILD_SCRIPT <chartbook.manifest.BUILD_SCRIPT>`
   - ```{autodoc2-docstring} chartbook.manifest.BUILD_SCRIPT
+    :summary:
+    ```
+* - {py:obj}`CATALOG_NOTE_KEYS <chartbook.manifest.CATALOG_NOTE_KEYS>`
+  - ```{autodoc2-docstring} chartbook.manifest.CATALOG_NOTE_KEYS
     :summary:
     ```
 * - {py:obj}`CODE_TIME_FORMAT <chartbook.manifest.CODE_TIME_FORMAT>`
@@ -279,8 +303,20 @@
   - ```{autodoc2-docstring} chartbook.manifest.PIPELINE_THEME
     :summary:
     ```
+* - {py:obj}`POLICY_KEYS <chartbook.manifest.POLICY_KEYS>`
+  - ```{autodoc2-docstring} chartbook.manifest.POLICY_KEYS
+    :summary:
+    ```
+* - {py:obj}`POLICY_REVIEW_KEYS <chartbook.manifest.POLICY_REVIEW_KEYS>`
+  - ```{autodoc2-docstring} chartbook.manifest.POLICY_REVIEW_KEYS
+    :summary:
+    ```
 * - {py:obj}`PROJECT_DEFAULTS <chartbook.manifest.PROJECT_DEFAULTS>`
   - ```{autodoc2-docstring} chartbook.manifest.PROJECT_DEFAULTS
+    :summary:
+    ```
+* - {py:obj}`PUBLISHED_CODE_TIME <chartbook.manifest.PUBLISHED_CODE_TIME>`
+  - ```{autodoc2-docstring} chartbook.manifest.PUBLISHED_CODE_TIME
     :summary:
     ```
 * - {py:obj}`PUBLISH_DIR <chartbook.manifest.PUBLISH_DIR>`
@@ -339,6 +375,16 @@
    'build'
 
 ```{autodoc2-docstring} chartbook.manifest.BUILD_SCRIPT
+```
+
+````
+
+````{py:data} CATALOG_NOTE_KEYS
+:canonical: chartbook.manifest.CATALOG_NOTE_KEYS
+:value: >
+   ('disabled', 'repository', 'first_commit')
+
+```{autodoc2-docstring} chartbook.manifest.CATALOG_NOTE_KEYS
 ```
 
 ````
@@ -416,7 +462,7 @@
 ````{py:data} ENTITY_SECTIONS
 :canonical: chartbook.manifest.ENTITY_SECTIONS
 :value: >
-   ('charts', 'dataframes', 'tables', 'notebooks', 'notes', 'models', 'files', 'claims')
+   'tuple(...)'
 
 ```{autodoc2-docstring} chartbook.manifest.ENTITY_SECTIONS
 ```
@@ -483,12 +529,42 @@
 
 ````
 
+````{py:data} POLICY_KEYS
+:canonical: chartbook.manifest.POLICY_KEYS
+:value: >
+   ('required', 'recommended', 'reviews', 'units', 'dependencies', 'locks')
+
+```{autodoc2-docstring} chartbook.manifest.POLICY_KEYS
+```
+
+````
+
+````{py:data} POLICY_REVIEW_KEYS
+:canonical: chartbook.manifest.POLICY_REVIEW_KEYS
+:value: >
+   ('kinds', 'scope', 'min_count', 'match', 'label')
+
+```{autodoc2-docstring} chartbook.manifest.POLICY_REVIEW_KEYS
+```
+
+````
+
 ````{py:data} PROJECT_DEFAULTS
 :canonical: chartbook.manifest.PROJECT_DEFAULTS
 :value: >
    None
 
 ```{autodoc2-docstring} chartbook.manifest.PROJECT_DEFAULTS
+```
+
+````
+
+````{py:data} PUBLISHED_CODE_TIME
+:canonical: chartbook.manifest.PUBLISHED_CODE_TIME
+:value: >
+   '%Y-%m-%d %H:%M:%S UTC'
+
+```{autodoc2-docstring} chartbook.manifest.PUBLISHED_CODE_TIME
 ```
 
 ````
@@ -513,7 +589,7 @@
 
 ````
 
-````{py:exception} RequiresChartbookError()
+`````{py:exception} RequiresChartbookError()
 :canonical: chartbook.manifest.RequiresChartbookError
 
 Bases: {py:obj}`ValueError`
@@ -527,7 +603,25 @@ Bases: {py:obj}`ValueError`
 ```{autodoc2-docstring} chartbook.manifest.RequiresChartbookError.__init__
 ```
 
+````{py:property} needs
+:canonical: chartbook.manifest.RequiresChartbookError.needs
+:type: str
+
+```{autodoc2-docstring} chartbook.manifest.RequiresChartbookError.needs
+```
+
 ````
+
+````{py:method} of(whose: str, needs: str) -> chartbook.manifest.RequiresChartbookError
+:canonical: chartbook.manifest.RequiresChartbookError.of
+:classmethod:
+
+```{autodoc2-docstring} chartbook.manifest.RequiresChartbookError.of
+```
+
+````
+
+`````
 
 ````{py:data} SITE_KEYS
 :canonical: chartbook.manifest.SITE_KEYS
@@ -579,7 +673,7 @@ Bases: {py:obj}`ValueError`
 
 ````
 
-````{py:exception} V1FormatError(source: typing.Union[str, pathlib.Path], project_dir: typing.Optional[typing.Union[str, pathlib.Path]] = None)
+````{py:exception} V1FormatError(source: typing.Union[str, pathlib.Path], project_dir: typing.Optional[typing.Union[str, pathlib.Path]] = None, raw: typing.Optional[dict] = None)
 :canonical: chartbook.manifest.V1FormatError
 
 Bases: {py:obj}`ValueError`
@@ -626,6 +720,13 @@ Bases: {py:obj}`ValueError`
 :canonical: chartbook.manifest.apply_code_change_times
 
 ```{autodoc2-docstring} chartbook.manifest.apply_code_change_times
+```
+````
+
+````{py:function} beside_a_project(raw_manifest: dict) -> str
+:canonical: chartbook.manifest.beside_a_project
+
+```{autodoc2-docstring} chartbook.manifest.beside_a_project
 ```
 ````
 
@@ -748,14 +849,21 @@ Bases: {py:obj}`ValueError`
 ```
 ````
 
-````{py:function} later_form_said(found, reads: str) -> str
+````{py:function} keep_back_what_is_declared_twice(entries: dict) -> None
+:canonical: chartbook.manifest.keep_back_what_is_declared_twice
+
+```{autodoc2-docstring} chartbook.manifest.keep_back_what_is_declared_twice
+```
+````
+
+````{py:function} later_form_said(what: str, found, reads: str) -> str
 :canonical: chartbook.manifest.later_form_said
 
 ```{autodoc2-docstring} chartbook.manifest.later_form_said
 ```
 ````
 
-````{py:function} load_manifest(base_dir=BASE_DIR)
+````{py:function} load_manifest(base_dir=BASE_DIR, raw_manifest: typing.Optional[dict] = None)
 :canonical: chartbook.manifest.load_manifest
 
 ```{autodoc2-docstring} chartbook.manifest.load_manifest
@@ -776,10 +884,10 @@ Bases: {py:obj}`ValueError`
 ```
 ````
 
-````{py:function} normalize_tags(tags: list, where: str = '') -> list
-:canonical: chartbook.manifest.normalize_tags
+````{py:function} project_called_pipeline(raw_manifest: dict) -> bool
+:canonical: chartbook.manifest.project_called_pipeline
 
-```{autodoc2-docstring} chartbook.manifest.normalize_tags
+```{autodoc2-docstring} chartbook.manifest.project_called_pipeline
 ```
 ````
 
@@ -818,6 +926,13 @@ Bases: {py:obj}`ValueError`
 ```
 ````
 
+````{py:function} require_client(raw_manifest: dict, environment: typing.Optional[typing.Union[str, pathlib.Path]], source: str = 'chartbook.toml', script: str = '') -> None
+:canonical: chartbook.manifest.require_client
+
+```{autodoc2-docstring} chartbook.manifest.require_client
+```
+````
+
 ````{py:function} resolve_platform_path(path_input: typing.Union[str, dict]) -> pathlib.Path
 :canonical: chartbook.manifest.resolve_platform_path
 
@@ -836,6 +951,13 @@ Bases: {py:obj}`ValueError`
 :canonical: chartbook.manifest.section_that_is_no_table
 
 ```{autodoc2-docstring} chartbook.manifest.section_that_is_no_table
+```
+````
+
+````{py:function} tags_as_written(tags: list, where: str = '') -> list
+:canonical: chartbook.manifest.tags_as_written
+
+```{autodoc2-docstring} chartbook.manifest.tags_as_written
 ```
 ````
 
@@ -937,10 +1059,17 @@ Bases: {py:obj}`ValueError`
 ```
 ````
 
-````{py:function} with_dependency(text: str, key: str, entry: dict) -> str
+````{py:function} with_dependency(text: str, key: str, entry: dict, there: str = '') -> str
 :canonical: chartbook.manifest.with_dependency
 
 ```{autodoc2-docstring} chartbook.manifest.with_dependency
+```
+````
+
+````{py:function} with_normal_paths(raw_manifest: dict) -> dict
+:canonical: chartbook.manifest.with_normal_paths
+
+```{autodoc2-docstring} chartbook.manifest.with_normal_paths
 ```
 ````
 

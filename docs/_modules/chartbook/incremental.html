@@ -25,7 +25,7 @@
     <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=75810a84" />
     <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="../../_static/pygments_dark.css?v=a5519fdd" />
     <link rel="stylesheet" type="text/css" href="../../_static/styles/output.css?v=f62a8d1b" />
-    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
+    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
     <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
@@ -373,15 +373,18 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">shutil</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">unicodedata</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span><span class="p">,</span> <span class="n">field</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Optional</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">importlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">metadata</span>
 
+<span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">jsonfile</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.__about__</span><span class="w"> </span><span class="kn">import</span> <span class="n">__version__</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.config</span><span class="w"> </span><span class="kn">import</span> <span class="n">site_look_of</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.manifest</span><span class="w"> </span><span class="kn">import</span> <span class="n">_working_pipeline_ids</span><span class="p">,</span> <span class="n">get_pipeline_manifest</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.replacing</span><span class="w"> </span><span class="kn">import</span> <span class="n">replace_when_let</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">glob_files</span><span class="p">,</span> <span class="n">is_glob_pattern</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.writers</span><span class="w"> </span><span class="kn">import</span> <span class="n">ASSISTANT_FILE</span>
 
@@ -406,8 +409,11 @@
 
 <span class="n">_OWN_TEXT</span> <span class="o">=</span> <span class="p">(</span>
     <span class="s2">"ChartBook made this folder, and a later build replaces what is in it.</span><span class="se">\n</span><span class="s2">"</span>
-    <span class="s2">"Keep no file of your own here.</span><span class="se">\n</span><span class="s2">"</span>
+    <span class="s2">"A file of your own that is not on the list in .chartbook-files stays in a site; keep none in a build directory.</span><span class="se">\n</span><span class="s2">"</span>
 <span class="p">)</span>
+
+<span class="c1">#: The list of the files a build wrote in a site, beside its mark: the next build removes these, and no other.</span>
+<span class="n">SITE_LIST</span> <span class="o">=</span> <span class="s2">".chartbook-files"</span>
 
 <span class="c1"># What an operating system leaves in any folder someone opens: no file of anyone's</span>
 <span class="n">_NOBODYS_FILES</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">({</span><span class="s2">".DS_Store"</span><span class="p">,</span> <span class="s2">"Thumbs.db"</span><span class="p">,</span> <span class="s2">"desktop.ini"</span><span class="p">})</span>
@@ -522,6 +528,10 @@
                     <span class="n">files</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">_walk_files</span><span class="p">(</span><span class="n">declared_path</span><span class="p">))</span>
                 <span class="k">else</span><span class="p">:</span>
                     <span class="n">files</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">declared_path</span><span class="p">)</span>
+            <span class="c1"># A column's own write-up</span>
+            <span class="k">for</span> <span class="n">column</span> <span class="ow">in</span> <span class="n">_columns_of</span><span class="p">(</span><span class="n">entry</span><span class="p">):</span>
+                <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">column</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"docs_path"</span><span class="p">),</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="n">column</span><span class="p">[</span><span class="s2">"docs_path"</span><span class="p">]</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">is_glob_pattern</span><span class="p">(</span><span class="n">column</span><span class="p">[</span><span class="s2">"docs_path"</span><span class="p">]):</span>
+                    <span class="n">files</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">base_dir</span> <span class="o">/</span> <span class="n">column</span><span class="p">[</span><span class="s2">"docs_path"</span><span class="p">])</span>
 
     <span class="k">for</span> <span class="n">extra_include_file</span> <span class="ow">in</span> <span class="n">pipeline_manifest</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"_include_files"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">():</span>
         <span class="n">files</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">extra_include_file</span><span class="p">))</span>
@@ -543,6 +553,7 @@
         <span class="k">pass</span>
 
     <span class="n">files</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">_pictures_shown</span><span class="p">(</span><span class="n">pipeline_manifest</span><span class="p">,</span> <span class="n">base_dir</span><span class="p">))</span>
+    <span class="n">files</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">_scripts_loaded</span><span class="p">(</span><span class="n">pipeline_manifest</span><span class="p">,</span> <span class="n">base_dir</span><span class="p">))</span>
 
     <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.backends</span><span class="w"> </span><span class="kn">import</span> <span class="n">duckdb_path</span>
 
@@ -562,8 +573,14 @@
 
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_columns_of</span><span class="p">(</span><span class="n">entry</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""What an asset's entry says of each of its columns."""</span>
+    <span class="n">series</span> <span class="o">=</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"series"</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">entry</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
+    <span class="k">return</span> <span class="p">[</span><span class="n">column</span> <span class="k">for</span> <span class="n">column</span> <span class="ow">in</span> <span class="n">series</span><span class="o">.</span><span class="n">values</span><span class="p">()</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">column</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)]</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">series</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="p">[]</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_pictures_shown</span><span class="p">(</span><span class="n">pipeline_manifest</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">base_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">set</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""The pictures the pipeline's write-ups, notes and notebooks show from its folder, which a site build copies.</span>
+<span class="w">    </span><span class="sd">"""The pictures the pipeline's README, write-ups, notes and notebooks show from its folder, which a site build copies.</span>
 
 <span class="sd">    A picture is copied beside the page that shows it, not hashed as a declared file: an</span>
 <span class="sd">    incremental build that left them out kept the old picture after the file was made again.</span>
@@ -578,6 +595,7 @@
         <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">):</span>
             <span class="k">pass</span>
 
+    <span class="n">found</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">_shown_by</span><span class="p">(</span><span class="n">base_dir</span> <span class="o">/</span> <span class="p">(</span><span class="n">pipeline_manifest</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"project"</span><span class="p">,</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"readme"</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">"README.md"</span><span class="p">),</span> <span class="n">base_dir</span><span class="p">,</span> <span class="n">notebook</span><span class="o">=</span><span class="kc">False</span><span class="p">))</span>
     <span class="k">for</span> <span class="n">section</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"dataframes"</span><span class="p">,</span> <span class="s2">"charts"</span><span class="p">,</span> <span class="s2">"tables"</span><span class="p">,</span> <span class="s2">"notebooks"</span><span class="p">,</span> <span class="s2">"notes"</span><span class="p">,</span> <span class="s2">"models"</span><span class="p">,</span> <span class="s2">"files"</span><span class="p">,</span> <span class="s2">"claims"</span><span class="p">):</span>
         <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="p">(</span><span class="n">pipeline_manifest</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">section</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">values</span><span class="p">():</span>
             <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">entry</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
@@ -588,6 +606,10 @@
             <span class="k">if</span> <span class="n">section</span> <span class="o">==</span> <span class="s2">"claims"</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"body"</span><span class="p">),</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="n">entry</span><span class="p">[</span><span class="s2">"body"</span><span class="p">]</span><span class="o">.</span><span class="n">strip</span><span class="p">():</span>
                 <span class="n">shown</span><span class="p">([</span><span class="n">entry</span><span class="p">[</span><span class="s2">"body"</span><span class="p">]],</span> <span class="n">base_dir</span> <span class="o">/</span> <span class="s2">"chartbook.toml"</span><span class="p">)</span>
             <span class="n">text_paths</span> <span class="o">=</span> <span class="p">[</span><span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"docs_path"</span><span class="p">)]</span> <span class="o">+</span> <span class="p">([</span><span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"path"</span><span class="p">)]</span> <span class="k">if</span> <span class="n">section</span> <span class="o">==</span> <span class="s2">"notes"</span> <span class="k">else</span> <span class="p">[])</span> <span class="o">+</span> <span class="p">([</span><span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"body_path"</span><span class="p">)]</span> <span class="k">if</span> <span class="n">section</span> <span class="o">==</span> <span class="s2">"claims"</span> <span class="k">else</span> <span class="p">[])</span>
+            <span class="k">for</span> <span class="n">column</span> <span class="ow">in</span> <span class="n">_columns_of</span><span class="p">(</span><span class="n">entry</span><span class="p">):</span>
+                <span class="n">text_paths</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">column</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"docs_path"</span><span class="p">))</span>
+                <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">column</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"docs"</span><span class="p">),</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="n">column</span><span class="p">[</span><span class="s2">"docs"</span><span class="p">]</span><span class="o">.</span><span class="n">strip</span><span class="p">():</span>
+                    <span class="n">shown</span><span class="p">([</span><span class="n">column</span><span class="p">[</span><span class="s2">"docs"</span><span class="p">]],</span> <span class="n">base_dir</span> <span class="o">/</span> <span class="s2">"chartbook.toml"</span><span class="p">)</span>
             <span class="k">for</span> <span class="n">declared</span> <span class="ow">in</span> <span class="n">text_paths</span><span class="p">:</span>
                 <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">declared</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="n">declared</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">is_glob_pattern</span><span class="p">(</span><span class="n">declared</span><span class="p">):</span>
                     <span class="n">found</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">_shown_by</span><span class="p">(</span><span class="n">base_dir</span> <span class="o">/</span> <span class="n">declared</span><span class="p">,</span> <span class="n">base_dir</span><span class="p">,</span> <span class="n">notebook</span><span class="o">=</span><span class="kc">False</span><span class="p">))</span>
@@ -595,6 +617,21 @@
                 <span class="n">declared</span> <span class="o">=</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"path"</span><span class="p">)</span>
                 <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">declared</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="n">declared</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">is_glob_pattern</span><span class="p">(</span><span class="n">declared</span><span class="p">):</span>
                     <span class="n">found</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">_shown_by</span><span class="p">(</span><span class="n">base_dir</span> <span class="o">/</span> <span class="n">declared</span><span class="p">,</span> <span class="n">base_dir</span><span class="p">,</span> <span class="n">notebook</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
+    <span class="k">return</span> <span class="n">found</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_scripts_loaded</span><span class="p">(</span><span class="n">pipeline_manifest</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">base_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">set</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The scripts, styles and pictures that the pipeline's HTML charts and tables load from files beside them, which a site build copies with them."""</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.sitefiles</span><span class="w"> </span><span class="kn">import</span> <span class="n">files_beside</span><span class="p">,</span> <span class="n">scripts_beside</span>
+
+    <span class="n">found</span><span class="p">:</span> <span class="nb">set</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
+    <span class="k">for</span> <span class="n">section</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"charts"</span><span class="p">,</span> <span class="s2">"tables"</span><span class="p">):</span>
+        <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="p">(</span><span class="n">pipeline_manifest</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">section</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">values</span><span class="p">():</span>
+            <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"path"</span><span class="p">,</span> <span class="s2">"preview_path"</span><span class="p">):</span>
+                <span class="n">declared</span> <span class="o">=</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">key</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">entry</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
+                <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">declared</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="n">declared</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span><span class="o">.</span><span class="n">endswith</span><span class="p">((</span><span class="s2">".html"</span><span class="p">,</span> <span class="s2">".htm"</span><span class="p">))</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">is_glob_pattern</span><span class="p">(</span><span class="n">declared</span><span class="p">):</span>
+                    <span class="n">found</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">scripts_beside</span><span class="p">(</span><span class="n">base_dir</span> <span class="o">/</span> <span class="n">declared</span><span class="p">,</span> <span class="n">base_dir</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">values</span><span class="p">())</span>
+                    <span class="n">found</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">files_beside</span><span class="p">(</span><span class="n">base_dir</span> <span class="o">/</span> <span class="n">declared</span><span class="p">,</span> <span class="n">base_dir</span><span class="p">)[</span><span class="mi">0</span><span class="p">])</span>
     <span class="k">return</span> <span class="n">found</span>
 
 
@@ -676,6 +713,8 @@
 <span class="sd">    :param options: Build options that alter generated pages.</span>
 <span class="sd">    :returns: A hex digest.</span>
 <span class="sd">    """</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.reviews</span><span class="w"> </span><span class="kn">import</span> <span class="n">shown_on_sites</span>
+
     <span class="n">digest</span> <span class="o">=</span> <span class="n">hashlib</span><span class="o">.</span><span class="n">sha256</span><span class="p">()</span>
     <span class="n">digest</span><span class="o">.</span><span class="n">update</span><span class="p">(</span>
         <span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span>
@@ -687,6 +726,7 @@
                 <span class="c1"># The look, from the settings: the writer, another theme's files laid over</span>
                 <span class="c1"># the classic ones, the accent colour</span>
                 <span class="s2">"look"</span><span class="p">:</span> <span class="n">site_look_of</span><span class="p">(</span><span class="n">manifest</span><span class="p">),</span>
+                <span class="s2">"reviews"</span><span class="p">:</span> <span class="n">shown_on_sites</span><span class="p">(</span><span class="n">manifest</span><span class="p">),</span>
                 <span class="s2">"enable_data_download"</span><span class="p">:</span> <span class="nb">bool</span><span class="p">(</span>
                     <span class="n">manifest</span><span class="p">[</span><span class="s2">"project"</span><span class="p">]</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"enable_data_download"</span><span class="p">,</span> <span class="kc">False</span><span class="p">)</span>
                 <span class="p">),</span>
@@ -694,6 +734,7 @@
             <span class="p">},</span>
             <span class="n">sort_keys</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
             <span class="n">default</span><span class="o">=</span><span class="nb">str</span><span class="p">,</span>
+            <span class="n">allow_nan</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
         <span class="p">)</span><span class="o">.</span><span class="n">encode</span><span class="p">()</span>
     <span class="p">)</span>
     <span class="k">for</span> <span class="n">path</span> <span class="ow">in</span> <span class="n">_walk_inputs</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">theme_dir</span><span class="p">)):</span>
@@ -855,7 +896,7 @@
 <span class="w">    </span><span class="sd">"""Load the build tree's state file; None if absent or unreadable."""</span>
     <span class="k">try</span><span class="p">:</span>
         <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">build_dir</span><span class="p">)</span> <span class="o">/</span> <span class="n">STATE_FILE</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
-            <span class="n">state</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">f</span><span class="p">)</span>
+            <span class="n">state</span> <span class="o">=</span> <span class="n">jsonfile</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">f</span><span class="p">)</span>
     <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">):</span>
         <span class="k">return</span> <span class="kc">None</span>
     <span class="k">if</span> <span class="p">(</span>
@@ -886,7 +927,7 @@
         <span class="s2">"rendered"</span><span class="p">:</span> <span class="n">rendered</span><span class="p">,</span>
     <span class="p">}</span>
     <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">build_dir</span><span class="p">)</span> <span class="o">/</span> <span class="n">STATE_FILE</span><span class="p">,</span> <span class="s2">"w"</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">newline</span><span class="o">=</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
-        <span class="n">json</span><span class="o">.</span><span class="n">dump</span><span class="p">(</span><span class="n">state</span><span class="p">,</span> <span class="n">f</span><span class="p">,</span> <span class="n">indent</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">sort_keys</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="n">jsonfile</span><span class="o">.</span><span class="n">dump</span><span class="p">(</span><span class="n">state</span><span class="p">,</span> <span class="n">f</span><span class="p">,</span> <span class="n">indent</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">sort_keys</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
         <span class="n">f</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span></div>
 
 
@@ -1010,6 +1051,215 @@
 
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_spelled</span><span class="p">(</span><span class="n">relative</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""A path in a site as its list has it: with ``/``, and each accent in one form, since a disk may give back another."""</span>
+    <span class="k">return</span> <span class="n">unicodedata</span><span class="o">.</span><span class="n">normalize</span><span class="p">(</span><span class="s2">"NFC"</span><span class="p">,</span> <span class="n">Path</span><span class="p">(</span><span class="n">relative</span><span class="p">)</span><span class="o">.</span><span class="n">as_posix</span><span class="p">())</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_project_names</span><span class="p">(</span><span class="n">project_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">beside</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""What a site's list calls the project it is of: its ``id``, given or from its git remote, and its title; none that it does not have.</span>
+
+<span class="sd">    One of them is enough to know it by: a fork has another ID and the</span>
+<span class="sd">    same title, and a title may change. The name of its folder is another</span>
+<span class="sd">    in each clone, and is not among them.</span>
+
+<span class="sd">    :param beside: What a list calls its project. Where that has an ID and</span>
+<span class="sd">        this project gives one itself, the two say it, and the title is</span>
+<span class="sd">        left out: projects made from one template may share it.</span>
+<span class="sd">    """</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">tomlfile</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.identity</span><span class="w"> </span><span class="kn">import</span> <span class="n">derive_pipeline_id</span>
+
+    <span class="k">for</span> <span class="n">file</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"chartbook.toml"</span><span class="p">,</span> <span class="s2">"catalog.toml"</span><span class="p">):</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">project</span> <span class="o">=</span> <span class="n">tomlfile</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">project_dir</span><span class="p">)</span> <span class="o">/</span> <span class="n">file</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"project"</span><span class="p">)</span>
+        <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">):</span>
+            <span class="k">continue</span>
+        <span class="n">project</span> <span class="o">=</span> <span class="n">project</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">project</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="p">{}</span>
+        <span class="n">names</span> <span class="o">=</span> <span class="p">[</span><span class="n">project</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"id"</span><span class="p">),</span> <span class="kc">None</span> <span class="k">if</span> <span class="n">project</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"id"</span><span class="p">)</span> <span class="ow">and</span> <span class="s2">"/"</span> <span class="ow">in</span> <span class="n">beside</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">" | "</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span> <span class="k">else</span> <span class="n">project</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"name"</span><span class="p">)]</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">derived</span> <span class="o">=</span> <span class="n">derive_pipeline_id</span><span class="p">({</span><span class="o">**</span><span class="n">project</span><span class="p">,</span> <span class="s2">"id"</span><span class="p">:</span> <span class="s2">""</span><span class="p">},</span> <span class="n">project_dir</span><span class="p">)</span>
+            <span class="n">names</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">derived</span> <span class="k">if</span> <span class="s2">"/"</span> <span class="ow">in</span> <span class="n">derived</span> <span class="k">else</span> <span class="s2">""</span><span class="p">)</span>
+        <span class="k">except</span> <span class="p">(</span><span class="ne">ValueError</span><span class="p">,</span> <span class="ne">TypeError</span><span class="p">,</span> <span class="ne">AttributeError</span><span class="p">):</span>
+            <span class="k">pass</span>
+        <span class="k">return</span> <span class="nb">list</span><span class="p">(</span><span class="nb">dict</span><span class="o">.</span><span class="n">fromkeys</span><span class="p">(</span><span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">name</span><span class="o">.</span><span class="n">split</span><span class="p">())</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">" | "</span><span class="p">,</span> <span class="s2">" "</span><span class="p">)</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">names</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="n">name</span><span class="o">.</span><span class="n">strip</span><span class="p">()))</span>
+    <span class="k">return</span> <span class="p">[]</span>
+
+
+<div class="viewcode-block" id="read_site_list">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.incremental.html#chartbook.incremental.read_site_list">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">read_site_list</span><span class="p">(</span><span class="n">site</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">tuple</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The project a site is of, and the files a build wrote in it; None where no build left a list (before 0.9.0)."""</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">lines</span> <span class="o">=</span> <span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">site</span><span class="p">)</span> <span class="o">/</span> <span class="n">SITE_LIST</span><span class="p">)</span><span class="o">.</span><span class="n">read_text</span><span class="p">(</span><span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">)</span><span class="o">.</span><span class="n">splitlines</span><span class="p">()</span>
+    <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">lines</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mi">2</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">lines</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"project: "</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">return</span> <span class="n">lines</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">removeprefix</span><span class="p">(</span><span class="s2">"project: "</span><span class="p">),</span> <span class="p">{</span><span class="n">line</span> <span class="k">for</span> <span class="n">line</span> <span class="ow">in</span> <span class="n">lines</span><span class="p">[</span><span class="mi">2</span><span class="p">:]</span> <span class="k">if</span> <span class="n">line</span><span class="p">}</span></div>
+
+
+
+<div class="viewcode-block" id="write_site_list">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.incremental.html#chartbook.incremental.write_site_list">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">write_site_list</span><span class="p">(</span><span class="n">site</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">project_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">files</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Leave :data:`SITE_LIST` in a site: the *files* a build writes there, by their paths in it."""</span>
+    <span class="n">names</span> <span class="o">=</span> <span class="p">{</span><span class="n">_spelled</span><span class="p">(</span><span class="n">file</span><span class="p">)</span> <span class="k">for</span> <span class="n">file</span> <span class="ow">in</span> <span class="n">files</span><span class="p">}</span> <span class="o">|</span> <span class="p">{</span><span class="s2">".nojekyll"</span><span class="p">,</span> <span class="n">OWN_FILE</span><span class="p">,</span> <span class="s2">"index.json"</span><span class="p">,</span> <span class="n">ASSISTANT_FILE</span><span class="p">}</span>
+    <span class="c1"># A name with a line break in it would be two: it is left out, and so never removed</span>
+    <span class="n">text</span> <span class="o">=</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">join</span><span class="p">([</span>
+        <span class="s2">"The files ChartBook wrote here. The next build replaces these, and leaves any other."</span><span class="p">,</span>
+        <span class="sa">f</span><span class="s2">"project: </span><span class="si">{</span><span class="s1">' | '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">_project_names</span><span class="p">(</span><span class="n">project_dir</span><span class="p">))</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
+        <span class="o">*</span><span class="nb">sorted</span><span class="p">(</span><span class="n">name</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">names</span> <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">name</span><span class="o">.</span><span class="n">splitlines</span><span class="p">())</span> <span class="o">==</span> <span class="mi">1</span><span class="p">),</span>
+    <span class="p">])</span>
+    <span class="n">Path</span><span class="p">(</span><span class="n">site</span><span class="p">)</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">file</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">site</span><span class="p">)</span> <span class="o">/</span> <span class="n">SITE_LIST</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">file</span><span class="o">.</span><span class="n">read_text</span><span class="p">(</span><span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">)</span> <span class="o">==</span> <span class="n">text</span> <span class="o">+</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">:</span>
+            <span class="k">return</span>  <span class="c1"># as it is: a build that changes no page touches no file</span>
+    <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">):</span>
+        <span class="k">pass</span>
+    <span class="c1"># Whole or not at all: a page that a list cut short does not name would be taken for a person's</span>
+    <span class="n">partial</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">site</span><span class="p">)</span> <span class="o">/</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">SITE_LIST</span><span class="si">}</span><span class="s2">.new"</span>
+    <span class="n">partial</span><span class="o">.</span><span class="n">write_text</span><span class="p">(</span><span class="n">text</span> <span class="o">+</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">newline</span><span class="o">=</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
+    <span class="n">replace_when_let</span><span class="p">(</span><span class="n">partial</span><span class="p">,</span> <span class="n">file</span><span class="p">)</span></div>
+
+
+
+<span class="c1">#: The folders in a site that a build makes for itself: a file there with the name of one of its own is an earlier build's</span>
+<span class="n">_FOLDERS_OF_A_BUILD</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">({</span><span class="s2">"cb"</span><span class="p">,</span> <span class="s2">"_sources"</span><span class="p">,</span> <span class="s2">"_static"</span><span class="p">,</span> <span class="s2">"_images"</span><span class="p">,</span> <span class="s2">"_downloads"</span><span class="p">,</span> <span class="s2">"_sphinx_design_static"</span><span class="p">,</span> <span class="s2">"assets"</span><span class="p">,</span> <span class="s2">"vendor"</span><span class="p">,</span> <span class="s2">"versions"</span><span class="p">,</span> <span class="s2">"search"</span><span class="p">})</span>
+<span class="n">_NAMES_OF_A_BUILD</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">({</span><span class="s2">".buildinfo"</span><span class="p">,</span> <span class="s2">"objects.inv"</span><span class="p">,</span> <span class="s2">"sitemap.xml.gz"</span><span class="p">})</span>
+<span class="n">_SAID_IN_A_BUILDS</span> <span class="o">=</span> <span class="p">(</span><span class="sa">b</span><span class="s2">"chartbook-freshness.js"</span><span class="p">,</span> <span class="sa">b</span><span class="s2">"__CHARTBOOK__"</span><span class="p">,</span> <span class="sa">b</span><span class="s2">"Search.setIndex("</span><span class="p">)</span>
+
+
+<div class="viewcode-block" id="is_an_earlier_builds">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.incremental.html#chartbook.incremental.is_an_earlier_builds">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">is_an_earlier_builds</span><span class="p">(</span><span class="n">site</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">file</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether a file that a site's list does not name is by its look a build's all the same.</span>
+
+<span class="sd">    ``git checkout`` takes the list back and leaves the new pages, and a</span>
+<span class="sd">    merge may take one side's list.</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="n">file</span><span class="o">.</span><span class="n">parts</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"cb"</span><span class="p">,</span> <span class="s2">"_sources"</span><span class="p">,</span> <span class="s2">"versions"</span><span class="p">)</span> <span class="ow">or</span> <span class="n">file</span><span class="o">.</span><span class="n">parts</span><span class="p">[:</span><span class="mi">2</span><span class="p">]</span> <span class="ow">in</span> <span class="p">((</span><span class="s2">"data"</span><span class="p">,</span> <span class="s2">"charts"</span><span class="p">),</span> <span class="p">(</span><span class="s2">"data"</span><span class="p">,</span> <span class="s2">"notebooks"</span><span class="p">))</span> <span class="ow">or</span> <span class="n">file</span><span class="o">.</span><span class="n">name</span> <span class="ow">in</span> <span class="n">_NAMES_OF_A_BUILD</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">True</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">site</span><span class="p">)</span> <span class="o">/</span> <span class="n">file</span><span class="p">,</span> <span class="s2">"rb"</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
+            <span class="n">start</span> <span class="o">=</span> <span class="n">f</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="mi">1</span> <span class="o">&lt;&lt;</span> <span class="mi">18</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">False</span>
+    <span class="k">return</span> <span class="nb">any</span><span class="p">(</span><span class="n">words</span> <span class="ow">in</span> <span class="n">start</span> <span class="k">for</span> <span class="n">words</span> <span class="ow">in</span> <span class="n">_SAID_IN_A_BUILDS</span><span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="set_aside">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.incremental.html#chartbook.incremental.set_aside">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">set_aside</span><span class="p">(</span><span class="n">site</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">written</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Rename a person's files that stand where a build is to write, to ``NAME.yours``; the pairs of paths, before and after.</span>
+
+<span class="sd">    One whose name a page has, or another case of it where the disk has one</span>
+<span class="sd">    file for both; and a file or a link where a folder is to be, or the</span>
+<span class="sd">    reverse. In the folders that a build makes for itself, and where it</span>
+<span class="sd">    looks like a page of a build, a file of the same name is one that an</span>
+<span class="sd">    earlier build left, and is written over.</span>
+<span class="sd">    """</span>
+    <span class="n">site</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">site</span><span class="p">)</span>
+    <span class="n">pages</span><span class="p">,</span> <span class="n">folders</span> <span class="o">=</span> <span class="p">{},</span> <span class="p">{}</span>
+    <span class="k">for</span> <span class="n">file</span> <span class="ow">in</span> <span class="nb">map</span><span class="p">(</span><span class="n">Path</span><span class="p">,</span> <span class="n">written</span><span class="p">):</span>
+        <span class="n">pages</span><span class="p">[</span><span class="n">_spelled</span><span class="p">(</span><span class="n">file</span><span class="p">)</span><span class="o">.</span><span class="n">casefold</span><span class="p">()]</span> <span class="o">=</span> <span class="n">file</span>
+        <span class="k">for</span> <span class="n">folder</span> <span class="ow">in</span> <span class="n">file</span><span class="o">.</span><span class="n">parents</span><span class="p">:</span>
+            <span class="n">folders</span><span class="p">[</span><span class="n">_spelled</span><span class="p">(</span><span class="n">folder</span><span class="p">)</span><span class="o">.</span><span class="n">casefold</span><span class="p">()]</span> <span class="o">=</span> <span class="n">folder</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">stands</span><span class="p">(</span><span class="n">theirs</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">ours</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Path</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">ours</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="kc">False</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">_spelled</span><span class="p">(</span><span class="n">theirs</span><span class="p">)</span> <span class="o">==</span> <span class="n">_spelled</span><span class="p">(</span><span class="n">ours</span><span class="p">)</span> <span class="ow">or</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">samefile</span><span class="p">(</span><span class="n">site</span> <span class="o">/</span> <span class="n">theirs</span><span class="p">,</span> <span class="n">site</span> <span class="o">/</span> <span class="n">ours</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
+            <span class="k">return</span> <span class="kc">False</span>  <span class="c1"># a disk that tells one case from the other</span>
+
+    <span class="n">moved</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">file</span> <span class="ow">in</span> <span class="n">files_of_a_person</span><span class="p">(</span><span class="n">site</span><span class="p">):</span>
+        <span class="k">for</span> <span class="n">path</span> <span class="ow">in</span> <span class="p">(</span><span class="o">*</span><span class="nb">reversed</span><span class="p">(</span><span class="n">file</span><span class="o">.</span><span class="n">parents</span><span class="p">[:</span><span class="o">-</span><span class="mi">1</span><span class="p">]),</span> <span class="n">file</span><span class="p">):</span>
+            <span class="n">name</span> <span class="o">=</span> <span class="n">_spelled</span><span class="p">(</span><span class="n">path</span><span class="p">)</span><span class="o">.</span><span class="n">casefold</span><span class="p">()</span>
+            <span class="k">if</span> <span class="n">path</span> <span class="o">!=</span> <span class="n">file</span><span class="p">:</span>
+                <span class="n">in_the_way</span> <span class="o">=</span> <span class="n">stands</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">pages</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">name</span><span class="p">))</span>  <span class="c1"># a folder where a page is to be</span>
+            <span class="k">elif</span> <span class="n">stands</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">folders</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">name</span><span class="p">)):</span>
+                <span class="n">in_the_way</span> <span class="o">=</span> <span class="kc">True</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">in_the_way</span> <span class="o">=</span> <span class="n">stands</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">pages</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">name</span><span class="p">))</span> <span class="ow">and</span> <span class="n">file</span><span class="o">.</span><span class="n">parts</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">_FOLDERS_OF_A_BUILD</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">is_an_earlier_builds</span><span class="p">(</span><span class="n">site</span><span class="p">,</span> <span class="n">file</span><span class="p">)</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">in_the_way</span><span class="p">:</span>
+                <span class="k">continue</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">lexists</span><span class="p">(</span><span class="n">site</span> <span class="o">/</span> <span class="n">path</span><span class="p">):</span>
+                <span class="k">break</span>  <span class="c1"># it went with the folder it is in</span>
+            <span class="n">number</span> <span class="o">=</span> <span class="s2">""</span>
+            <span class="k">while</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">lexists</span><span class="p">(</span><span class="n">site</span> <span class="o">/</span> <span class="n">path</span><span class="o">.</span><span class="n">with_name</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">path</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">.yours</span><span class="si">{</span><span class="n">number</span><span class="si">}</span><span class="s2">"</span><span class="p">)):</span>
+                <span class="n">number</span> <span class="o">=</span> <span class="p">(</span><span class="n">number</span> <span class="ow">or</span> <span class="mi">1</span><span class="p">)</span> <span class="o">+</span> <span class="mi">1</span>
+            <span class="n">aside</span> <span class="o">=</span> <span class="n">path</span><span class="o">.</span><span class="n">with_name</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">path</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">.yours</span><span class="si">{</span><span class="n">number</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+            <span class="n">os</span><span class="o">.</span><span class="n">rename</span><span class="p">(</span><span class="n">site</span> <span class="o">/</span> <span class="n">path</span><span class="p">,</span> <span class="n">site</span> <span class="o">/</span> <span class="n">aside</span><span class="p">)</span>
+            <span class="n">moved</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">path</span><span class="p">,</span> <span class="n">aside</span><span class="p">))</span>
+            <span class="k">break</span>
+    <span class="k">return</span> <span class="n">moved</span></div>
+
+
+
+<div class="viewcode-block" id="files_of_a_person">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.incremental.html#chartbook.incremental.files_of_a_person">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">files_of_a_person</span><span class="p">(</span><span class="n">site</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The files in a site that no build wrote, by their paths in it: none where no list says which are a build's.</span>
+
+<span class="sd">    What is under :data:`KEPT_IN_A_SITE` is not among them: every build leaves it.</span>
+<span class="sd">    """</span>
+    <span class="n">listed</span> <span class="o">=</span> <span class="n">read_site_list</span><span class="p">(</span><span class="n">site</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">listed</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">[]</span>
+    <span class="n">kept</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">(</span><span class="n">KEPT_IN_A_SITE</span><span class="p">)</span>
+    <span class="n">theirs</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="c1"># A link to a folder is one of theirs too, and nothing is written through it</span>
+    <span class="n">links</span> <span class="o">=</span> <span class="p">[</span><span class="n">Path</span><span class="p">(</span><span class="n">root</span><span class="p">)</span> <span class="o">/</span> <span class="n">name</span> <span class="k">for</span> <span class="n">root</span><span class="p">,</span> <span class="n">names</span><span class="p">,</span> <span class="n">_</span> <span class="ow">in</span> <span class="n">os</span><span class="o">.</span><span class="n">walk</span><span class="p">(</span><span class="n">site</span><span class="p">)</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">names</span> <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">islink</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">root</span><span class="p">,</span> <span class="n">name</span><span class="p">))]</span>
+    <span class="k">for</span> <span class="n">file</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">([</span><span class="o">*</span><span class="n">_walk_files</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">site</span><span class="p">)),</span> <span class="o">*</span><span class="n">links</span><span class="p">]):</span>
+        <span class="n">relative</span> <span class="o">=</span> <span class="n">file</span><span class="o">.</span><span class="n">relative_to</span><span class="p">(</span><span class="n">site</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">relative</span><span class="o">.</span><span class="n">name</span> <span class="ow">in</span> <span class="n">_NOBODYS_FILES</span> <span class="ow">or</span> <span class="n">relative</span><span class="o">.</span><span class="n">name</span> <span class="ow">in</span> <span class="p">(</span><span class="n">SITE_LIST</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">SITE_LIST</span><span class="si">}</span><span class="s2">.new"</span><span class="p">)</span> <span class="ow">or</span> <span class="n">_is_under</span><span class="p">(</span><span class="n">relative</span><span class="p">,</span> <span class="n">kept</span><span class="p">):</span>
+            <span class="k">continue</span>
+        <span class="k">if</span> <span class="n">_spelled</span><span class="p">(</span><span class="n">relative</span><span class="p">)</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">listed</span><span class="p">[</span><span class="mi">1</span><span class="p">]:</span>
+            <span class="n">theirs</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">relative</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">theirs</span></div>
+
+
+
+<div class="viewcode-block" id="why_ask_before_replacing">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.incremental.html#chartbook.incremental.why_ask_before_replacing">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">why_ask_before_replacing</span><span class="p">(</span><span class="n">site</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">project_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Why a person is asked before a build replaces a site: it is another project's, or what in it is theirs is not known. Empty when it is this project's own."""</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">held</span><span class="p">(</span><span class="n">site</span><span class="p">,</span> <span class="n">_NO_REASON_IN_A_SITE</span><span class="p">):</span>
+        <span class="k">return</span> <span class="s2">""</span>
+    <span class="n">listed</span> <span class="o">=</span> <span class="n">read_site_list</span><span class="p">(</span><span class="n">site</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">listed</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">site</span><span class="si">}</span><span class="s2"> holds a site that an earlier version of ChartBook built, or a build that was stopped. "</span>
+            <span class="sa">f</span><span class="s2">"A build replaces everything in it but .git and CNAME, with any file you put there yourself."</span>
+        <span class="p">)</span>
+    <span class="k">if</span> <span class="n">listed</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">set</span><span class="p">(</span><span class="n">listed</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">" | "</span><span class="p">))</span> <span class="o">&amp;</span> <span class="nb">set</span><span class="p">(</span><span class="n">_project_names</span><span class="p">(</span><span class="n">project_dir</span><span class="p">,</span> <span class="n">listed</span><span class="p">[</span><span class="mi">0</span><span class="p">])):</span>
+        <span class="n">whose</span> <span class="o">=</span> <span class="n">listed</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">" | "</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
+        <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">site</span><span class="si">}</span><span class="s2"> holds the site of another project, </span><span class="si">{</span><span class="n">whose</span><span class="si">}</span><span class="s2">, or of this one under an earlier name. A build replaces it with this one's."</span>
+    <span class="k">return</span> <span class="s2">""</span></div>
+
+
+
+<div class="viewcode-block" id="remove_listed">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.incremental.html#chartbook.incremental.remove_listed">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">remove_listed</span><span class="p">(</span><span class="n">site</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">spare</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Remove what earlier builds wrote in a site that has a list, and the folders that leaves empty; *spare* and what every build keeps stay."""</span>
+    <span class="n">site</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">site</span><span class="p">)</span>
+    <span class="n">stay</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">(</span><span class="n">KEPT_IN_A_SITE</span><span class="p">)</span> <span class="o">|</span> <span class="p">{</span><span class="n">OWN_FILE</span><span class="p">,</span> <span class="n">SITE_LIST</span><span class="p">}</span> <span class="o">|</span> <span class="p">{</span><span class="n">Path</span><span class="p">(</span><span class="n">path</span><span class="p">)</span><span class="o">.</span><span class="n">as_posix</span><span class="p">()</span> <span class="k">for</span> <span class="n">path</span> <span class="ow">in</span> <span class="n">spare</span><span class="p">}</span>
+    <span class="k">for</span> <span class="n">file</span> <span class="ow">in</span> <span class="n">_walk_files</span><span class="p">(</span><span class="n">site</span><span class="p">):</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">_is_under</span><span class="p">(</span><span class="n">file</span><span class="o">.</span><span class="n">relative_to</span><span class="p">(</span><span class="n">site</span><span class="p">),</span> <span class="n">stay</span><span class="p">):</span>
+            <span class="n">file</span><span class="o">.</span><span class="n">unlink</span><span class="p">()</span>
+    <span class="k">for</span> <span class="n">root</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">_</span> <span class="ow">in</span> <span class="n">os</span><span class="o">.</span><span class="n">walk</span><span class="p">(</span><span class="n">site</span><span class="p">,</span> <span class="n">topdown</span><span class="o">=</span><span class="kc">False</span><span class="p">):</span>
+        <span class="n">folder</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">root</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">folder</span> <span class="o">!=</span> <span class="n">site</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">_is_under</span><span class="p">(</span><span class="n">folder</span><span class="o">.</span><span class="n">relative_to</span><span class="p">(</span><span class="n">site</span><span class="p">),</span> <span class="n">stay</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">any</span><span class="p">(</span><span class="n">folder</span><span class="o">.</span><span class="n">iterdir</span><span class="p">()):</span>
+            <span class="n">folder</span><span class="o">.</span><span class="n">rmdir</span><span class="p">()</span></div>
+
+
+
 <div class="viewcode-block" id="remove_own">
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.incremental.html#chartbook.incremental.remove_own">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">remove_own</span><span class="p">(</span><span class="n">directory</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">keep</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span> <span class="n">ignore_errors</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
@@ -1093,8 +1343,8 @@
     <span class="s2">"charts"</span><span class="p">,</span> <span class="s2">"charts.html"</span><span class="p">,</span> <span class="s2">"dataframes"</span><span class="p">,</span> <span class="s2">"dataframes.html"</span><span class="p">,</span> <span class="s2">"notebooks"</span><span class="p">,</span> <span class="s2">"pipelines.html"</span><span class="p">,</span> <span class="s2">"diagnostics.html"</span><span class="p">,</span> <span class="s2">"contributing.html"</span><span class="p">,</span>
     <span class="c1"># MkDocs</span>
     <span class="s2">"404.html"</span><span class="p">,</span> <span class="s2">"sitemap.xml"</span><span class="p">,</span> <span class="s2">"sitemap.xml.gz"</span><span class="p">,</span> <span class="s2">"search"</span><span class="p">,</span> <span class="s2">"assets"</span><span class="p">,</span>
-    <span class="c1"># The React shell (chartbook.writers.react): its data, its scripts loaded on demand</span>
-    <span class="s2">"site.js"</span><span class="p">,</span> <span class="s2">"data"</span><span class="p">,</span> <span class="s2">"vendor"</span><span class="p">,</span>
+    <span class="c1"># The React shell (chartbook.writers.react): its data, when it was made, its scripts loaded on demand</span>
+    <span class="s2">"site.js"</span><span class="p">,</span> <span class="s2">"stamp.js"</span><span class="p">,</span> <span class="s2">"data"</span><span class="p">,</span> <span class="s2">"vendor"</span><span class="p">,</span>
 <span class="p">)</span>
 <span class="c1">#: The names at the top of a build directory or of the theme's copy that a stopped build may have left</span>
 <span class="n">_AT_THE_TOP_OF_A_TREE</span> <span class="o">=</span> <span class="p">(</span>
@@ -1375,7 +1625,7 @@
             <span class="k">if</span> <span class="nb">all</span><span class="p">(</span><span class="n">name</span> <span class="ow">in</span> <span class="n">a_build_writes</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">names</span><span class="p">)</span> <span class="k">else</span> <span class="s2">""</span>
         <span class="p">)</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
-            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">folder</span><span class="si">}</span><span class="s2"> holds files that ChartBook did not write (</span><span class="si">{</span><span class="n">shown</span><span class="si">}</span><span class="s2">): it is not </span><span class="si">{</span><span class="n">is_not</span><span class="si">}</span><span class="s2">, and a build "</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">folder</span><span class="si">}</span><span class="s2"> holds files that ChartBook did not write (</span><span class="si">{</span><span class="n">shown</span><span class="si">}</span><span class="s2">). It is not </span><span class="si">{</span><span class="n">is_not</span><span class="si">}</span><span class="s2">, and a build "</span>
             <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">what_happens</span><span class="si">}</span><span class="s2">. Nothing was changed. Move them elsewhere, or </span><span class="si">{</span><span class="n">advice</span><span class="p">[</span><span class="n">kind</span><span class="p">]</span><span class="si">}</span><span class="s2">.</span><span class="si">{</span><span class="n">leftover</span><span class="si">}</span><span class="s2">"</span>
         <span class="p">)</span></div>
 
@@ -1677,7 +1927,7 @@
         <span class="k">except</span> <span class="ne">SystemExit</span><span class="p">:</span>
             <span class="c1"># The build already printed why it stopped</span>
             <span class="n">echo</span><span class="p">(</span><span class="s2">"Build failed. Still watching."</span><span class="p">)</span>
-        <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+        <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - said, and watched on</span>
             <span class="n">echo</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Build failed: </span><span class="si">{</span><span class="n">error</span><span class="si">}</span><span class="s2">. Still watching."</span><span class="p">)</span>
         <span class="k">else</span><span class="p">:</span>
             <span class="n">echo</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Built in </span><span class="si">{</span><span class="n">time</span><span class="o">.</span><span class="n">monotonic</span><span class="p">()</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">started</span><span class="si">:</span><span class="s2">.1f</span><span class="si">}</span><span class="s2">s."</span><span class="p">)</span>
@@ -1687,7 +1937,7 @@
     <span class="k">def</span><span class="w"> </span><span class="nf">take_snapshot</span><span class="p">(</span><span class="n">previous</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="n">current</span> <span class="o">=</span> <span class="n">snapshot</span><span class="p">()</span>
-        <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+        <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - said once, below</span>
             <span class="c1"># Usually a manifest caught mid-edit. Say so once, since nothing</span>
             <span class="c1"># can be rebuilt until it loads, and look again at the next poll.</span>
             <span class="k">if</span> <span class="nb">str</span><span class="p">(</span><span class="n">error</span><span class="p">)</span> <span class="o">!=</span> <span class="n">unreadable</span><span class="p">[</span><span class="s2">"error"</span><span class="p">]:</span>
@@ -1787,6 +2037,7 @@
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
@@ -1796,6 +2047,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -1955,6 +2207,7 @@
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
@@ -1964,6 +2217,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -1993,7 +2247,7 @@
 
 
 
-  <script src="../../_static/documentation_options.js?v=4a32d9e0"></script>
+  <script src="../../_static/documentation_options.js?v=e8ae31f8"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

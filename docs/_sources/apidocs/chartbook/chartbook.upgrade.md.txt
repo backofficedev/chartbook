@@ -276,7 +276,7 @@ Bases: {py:obj}`ValueError`
 ````{py:data} SECTIONS
 :canonical: chartbook.upgrade.SECTIONS
 :value: >
-   ('dataframes', 'charts', 'tables', 'notebooks', 'notes', 'models', 'files', 'claims')
+   'tuple(...)'
 
 ```{autodoc2-docstring} chartbook.upgrade.SECTIONS
 ```

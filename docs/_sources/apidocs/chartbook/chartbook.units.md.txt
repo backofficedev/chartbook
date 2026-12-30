@@ -19,6 +19,10 @@
   - ```{autodoc2-docstring} chartbook.units.MatchResult
     :summary:
     ```
+* - {py:obj}`OtherUnitAfter <chartbook.units.OtherUnitAfter>`
+  - ```{autodoc2-docstring} chartbook.units.OtherUnitAfter
+    :summary:
+    ```
 * - {py:obj}`ParsedDate <chartbook.units.ParsedDate>`
   - ```{autodoc2-docstring} chartbook.units.ParsedDate
     :summary:
@@ -39,6 +43,10 @@
 :class: autosummary longtable
 :align: left
 
+* - {py:obj}`as_stored <chartbook.units.as_stored>`
+  - ```{autodoc2-docstring} chartbook.units.as_stored
+    :summary:
+    ```
 * - {py:obj}`check_bounds <chartbook.units.check_bounds>`
   - ```{autodoc2-docstring} chartbook.units.check_bounds
     :summary:
@@ -49,6 +57,14 @@
     ```
 * - {py:obj}`convert <chartbook.units.convert>`
   - ```{autodoc2-docstring} chartbook.units.convert
+    :summary:
+    ```
+* - {py:obj}`held_to_the_value <chartbook.units.held_to_the_value>`
+  - ```{autodoc2-docstring} chartbook.units.held_to_the_value
+    :summary:
+    ```
+* - {py:obj}`other_unit_after <chartbook.units.other_unit_after>`
+  - ```{autodoc2-docstring} chartbook.units.other_unit_after
     :summary:
     ```
 * - {py:obj}`parse_prose_value <chartbook.units.parse_prose_value>`
@@ -63,6 +79,10 @@
   - ```{autodoc2-docstring} chartbook.units.strip_tex_decorations
     :summary:
     ```
+* - {py:obj}`unit_words_after <chartbook.units.unit_words_after>`
+  - ```{autodoc2-docstring} chartbook.units.unit_words_after
+    :summary:
+    ```
 * - {py:obj}`validate_bounds_spec <chartbook.units.validate_bounds_spec>`
   - ```{autodoc2-docstring} chartbook.units.validate_bounds_spec
     :summary:
@@ -75,6 +95,10 @@
 :class: autosummary longtable
 :align: left
 
+* - {py:obj}`FAULTS <chartbook.units.FAULTS>`
+  - ```{autodoc2-docstring} chartbook.units.FAULTS
+    :summary:
+    ```
 * - {py:obj}`MAX_DECIMAL_EXPONENT <chartbook.units.MAX_DECIMAL_EXPONENT>`
   - ```{autodoc2-docstring} chartbook.units.MAX_DECIMAL_EXPONENT
     :summary:
@@ -98,6 +122,16 @@
 ````
 
 ### API
+
+````{py:data} FAULTS
+:canonical: chartbook.units.FAULTS
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.units.FAULTS
+```
+
+````
 
 ````{py:data} MAX_DECIMAL_EXPONENT
 :canonical: chartbook.units.MAX_DECIMAL_EXPONENT
@@ -146,6 +180,28 @@
 
 ````
 
+````{py:attribute} expected_written
+:canonical: chartbook.units.MatchResult.expected_written
+:type: typing.Optional[str]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.units.MatchResult.expected_written
+```
+
+````
+
+````{py:attribute} fault
+:canonical: chartbook.units.MatchResult.fault
+:type: typing.Optional[str]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.units.MatchResult.fault
+```
+
+````
+
 ````{py:attribute} message
 :canonical: chartbook.units.MatchResult.message
 :type: str
@@ -174,6 +230,66 @@
    ()
 
 ```{autodoc2-docstring} chartbook.units.MatchResult.warnings
+```
+
+````
+
+`````
+
+`````{py:class} OtherUnitAfter
+:canonical: chartbook.units.OtherUnitAfter
+
+```{autodoc2-docstring} chartbook.units.OtherUnitAfter
+```
+
+````{py:attribute} as_unit
+:canonical: chartbook.units.OtherUnitAfter.as_unit
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.units.OtherUnitAfter.as_unit
+```
+
+````
+
+````{py:method} message(link: typing.Optional[str]) -> str
+:canonical: chartbook.units.OtherUnitAfter.message
+
+```{autodoc2-docstring} chartbook.units.OtherUnitAfter.message
+```
+
+````
+
+````{py:attribute} number
+:canonical: chartbook.units.OtherUnitAfter.number
+:type: typing.Optional[str]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.units.OtherUnitAfter.number
+```
+
+````
+
+````{py:attribute} said
+:canonical: chartbook.units.OtherUnitAfter.said
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.units.OtherUnitAfter.said
+```
+
+````
+
+````{py:attribute} word
+:canonical: chartbook.units.OtherUnitAfter.word
+:type: typing.Optional[str]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.units.OtherUnitAfter.word
 ```
 
 ````
@@ -496,6 +612,13 @@ Bases: {py:obj}`ValueError`
 
 ````
 
+````{py:function} as_stored(value: typing.Any) -> str
+:canonical: chartbook.units.as_stored
+
+```{autodoc2-docstring} chartbook.units.as_stored
+```
+````
+
 ````{py:function} check_bounds(value: typing.Union[int, float, decimal.Decimal, fractions.Fraction], unit: typing.Optional[typing.Union[str, chartbook.units.UnitSpec]] = None, *, bounds: typing.Optional[str] = None, range_spec: typing.Optional[dict[str, typing.Any]] = None) -> typing.Optional[str]
 :canonical: chartbook.units.check_bounds
 
@@ -517,6 +640,20 @@ Bases: {py:obj}`ValueError`
 ```
 ````
 
+````{py:function} held_to_the_value(parsed: chartbook.units.ParsedLabel) -> bool
+:canonical: chartbook.units.held_to_the_value
+
+```{autodoc2-docstring} chartbook.units.held_to_the_value
+```
+````
+
+````{py:function} other_unit_after(stored_value: typing.Any, label: typing.Optional[str], text: str, end: int, *, stored_unit: typing.Optional[typing.Union[str, chartbook.units.UnitSpec]] = None, query: typing.Optional[dict[str, str]] = None, latex: bool = False) -> typing.Optional[chartbook.units.OtherUnitAfter]
+:canonical: chartbook.units.other_unit_after
+
+```{autodoc2-docstring} chartbook.units.other_unit_after
+```
+````
+
 ````{py:function} parse_prose_value(label: str, *, latex: bool = False) -> chartbook.units.ParsedLabel
 :canonical: chartbook.units.parse_prose_value
 
@@ -535,6 +672,13 @@ Bases: {py:obj}`ValueError`
 :canonical: chartbook.units.strip_tex_decorations
 
 ```{autodoc2-docstring} chartbook.units.strip_tex_decorations
+```
+````
+
+````{py:function} unit_words_after(text: str, end: int, *, latex: bool = False) -> str
+:canonical: chartbook.units.unit_words_after
+
+```{autodoc2-docstring} chartbook.units.unit_words_after
 ```
 ````
 

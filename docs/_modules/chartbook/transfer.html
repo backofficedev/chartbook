@@ -25,7 +25,7 @@
     <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=75810a84" />
     <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="../../_static/pygments_dark.css?v=a5519fdd" />
     <link rel="stylesheet" type="text/css" href="../../_static/styles/output.css?v=f62a8d1b" />
-    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
+    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
     <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
@@ -340,10 +340,9 @@
   <h1>Source code for chartbook.transfer</h1><div class="highlight"><pre>
 <span></span><span class="sd">"""Verified copying between Store implementations, without shared physical references."""</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">snapshot</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">_say</span><span class="p">,</span> <span class="n">jsonfile</span><span class="p">,</span> <span class="n">snapshot</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">BuiltOnGoneError</span><span class="p">,</span> <span class="n">PathTooLongError</span><span class="p">,</span> <span class="n">StoreError</span><span class="p">,</span> <span class="n">_any_length</span><span class="p">,</span> <span class="n">pipeline_folder</span><span class="p">,</span> <span class="n">snapshot_parts</span>
 
 
@@ -461,7 +460,7 @@
                 <span class="k">raise</span> <span class="n">NotWholeThere</span><span class="p">(</span><span class="n">taken</span><span class="p">,</span> <span class="n">target</span><span class="p">,</span> <span class="n">held</span><span class="o">.</span><span class="n">path</span><span class="p">,</span> <span class="n">problems</span><span class="p">)</span>
             <span class="n">whole</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">held</span><span class="o">.</span><span class="n">path</span><span class="p">))</span>
             <span class="k">return</span> <span class="n">held</span><span class="o">.</span><span class="n">path</span>
-    <span class="n">document</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">_any_length</span><span class="p">(</span><span class="n">taken</span><span class="o">.</span><span class="n">path</span><span class="p">))</span><span class="o">.</span><span class="n">read_text</span><span class="p">(</span><span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">))</span>
+    <span class="n">document</span> <span class="o">=</span> <span class="n">jsonfile</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">jsonfile</span><span class="o">.</span><span class="n">read_text</span><span class="p">(</span><span class="n">_any_length</span><span class="p">(</span><span class="n">taken</span><span class="o">.</span><span class="n">path</span><span class="p">)))</span>
     <span class="c1"># Where the target decides, its kind is said once every file of it is put, as for the store it was made in</span>
     <span class="n">by_rule</span> <span class="o">=</span> <span class="p">(</span>
         <span class="n">decides</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">complete</span> <span class="ow">and</span> <span class="n">document</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"made_by"</span><span class="p">,</span> <span class="s2">"snapshot"</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"snapshot"</span>
@@ -640,12 +639,11 @@
             <span class="p">)</span>
         <span class="k">if</span> <span class="n">entry</span> <span class="ow">is</span> <span class="n">target_entry</span><span class="p">:</span>
             <span class="k">continue</span>
-        <span class="n">unrecorded</span> <span class="o">=</span> <span class="n">entry</span><span class="o">.</span><span class="n">store</span><span class="o">.</span><span class="n">unrecorded</span><span class="p">(</span><span class="n">pipeline</span><span class="p">)</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">keep</span> <span class="ow">and</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">store</span><span class="p">,</span> <span class="s2">"unrecorded"</span><span class="p">)</span> <span class="k">else</span> <span class="p">[]</span>
-        <span class="k">if</span> <span class="n">unrecorded</span><span class="p">:</span>
+        <span class="n">waiting</span> <span class="o">=</span> <span class="n">entry</span><span class="o">.</span><span class="n">store</span><span class="o">.</span><span class="n">waiting</span><span class="p">(</span><span class="n">pipeline</span><span class="p">)</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">keep</span> <span class="ow">and</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">store</span><span class="p">,</span> <span class="s2">"waiting"</span><span class="p">)</span> <span class="k">else</span> <span class="p">[]</span>
+        <span class="k">if</span> <span class="n">waiting</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">StoreError</span><span class="p">(</span>
-                <span class="sa">f</span><span class="s2">"A snapshot of </span><span class="si">{</span><span class="n">pipeline</span><span class="si">}</span><span class="s2"> in </span><span class="si">{</span><span class="n">entry</span><span class="o">.</span><span class="n">name</span><span class="si">!r}</span><span class="s2"> has files and no record yet, so nothing was moved: </span><span class="si">{</span><span class="n">unrecorded</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="si">}</span><span class="s2">. "</span>
-                <span class="sa">f</span><span class="s2">"If a sync is still bringing it, or it is being made now, move again once that has finished. "</span>
-                <span class="sa">f</span><span class="s2">"If making it was stopped, remove that folder and move again."</span>
+                <span class="sa">f</span><span class="s2">"A snapshot of </span><span class="si">{</span><span class="n">pipeline</span><span class="si">}</span><span class="s2"> in </span><span class="si">{</span><span class="n">entry</span><span class="o">.</span><span class="n">name</span><span class="si">!r}</span><span class="s2"> </span><span class="si">{</span><span class="n">waiting</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">why</span><span class="si">}</span><span class="s2">, so nothing was moved: </span><span class="si">{</span><span class="n">waiting</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">folder</span><span class="si">}</span><span class="s2">. "</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">entry</span><span class="o">.</span><span class="n">store</span><span class="o">.</span><span class="n">until_it_is_read</span><span class="p">(</span><span class="n">waiting</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span><span class="si">}</span><span class="s2">. Then move again; or copy the others now, with --keep."</span>
             <span class="p">)</span>
         <span class="n">found</span> <span class="o">=</span> <span class="n">_readable_snapshots</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">store</span><span class="p">)</span>
         <span class="n">chosen</span> <span class="o">=</span> <span class="p">[</span><span class="n">t</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">found</span> <span class="k">if</span> <span class="n">t</span><span class="o">.</span><span class="n">pipeline</span> <span class="o">==</span> <span class="n">pipeline</span><span class="p">]</span>
@@ -678,7 +676,7 @@
     <span class="k">if</span> <span class="ow">not</span> <span class="n">sources</span><span class="p">:</span>
         <span class="n">held</span> <span class="o">=</span> <span class="n">_readable_snapshots</span><span class="p">(</span><span class="n">target</span><span class="p">)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="nb">any</span><span class="p">(</span><span class="n">t</span><span class="o">.</span><span class="n">pipeline</span> <span class="o">==</span> <span class="n">pipeline</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">held</span><span class="p">):</span>
-            <span class="k">raise</span> <span class="n">StoreError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"No reachable store has a snapshot of </span><span class="si">{</span><span class="n">pipeline</span><span class="si">!r}</span><span class="s2">"</span><span class="p">)</span>
+            <span class="k">raise</span> <span class="n">StoreError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"No store has a snapshot of </span><span class="si">{</span><span class="n">pipeline</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
         <span class="c1"># Every snapshot is in the target already. The catalog is rewritten only where it sends the pipeline's</span>
         <span class="c1"># next snapshots somewhere else: a move with nothing to move, to where they go, changes nothing</span>
         <span class="k">if</span> <span class="n">sends_to</span><span class="p">(</span><span class="n">stores</span><span class="p">,</span> <span class="n">pipeline</span><span class="p">)</span> <span class="o">==</span> <span class="p">[</span><span class="n">to</span><span class="p">]:</span>
@@ -731,7 +729,7 @@
             <span class="n">set_route</span><span class="p">(</span><span class="n">pipeline</span><span class="p">,</span> <span class="p">[</span><span class="n">to</span><span class="p">],</span> <span class="n">stores</span><span class="o">.</span><span class="n">catalog</span><span class="p">)</span>
         <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">)</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">StoreError</span><span class="p">(</span>
-                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">count</span><span class="si">}</span><span class="s2"> snapshot(s) of </span><span class="si">{</span><span class="n">pipeline</span><span class="si">}</span><span class="s2"> are copied to </span><span class="si">{</span><span class="n">to</span><span class="si">!r}</span><span class="s2">, and the catalog could not be rewritten to "</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">_say</span><span class="o">.</span><span class="n">count</span><span class="p">(</span><span class="n">count</span><span class="p">,</span><span class="w"> </span><span class="s1">'snapshot'</span><span class="p">)</span><span class="si">}</span><span class="s2"> of </span><span class="si">{</span><span class="n">pipeline</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="s1">'is'</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">count</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">'are'</span><span class="si">}</span><span class="s2"> copied to </span><span class="si">{</span><span class="n">to</span><span class="si">!r}</span><span class="s2">, and the catalog could not be rewritten to "</span>
                 <span class="sa">f</span><span class="s2">"send it there (</span><span class="si">{</span><span class="nb">str</span><span class="p">(</span><span class="n">error</span><span class="p">)</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s1">'.'</span><span class="p">)</span><span class="si">}</span><span class="s2">). Nothing was removed from where they came from, and the "</span>
                 <span class="sa">f</span><span class="s2">"catalog's routing is as it was: put </span><span class="si">{</span><span class="n">stores</span><span class="o">.</span><span class="n">catalog</span><span class="si">}</span><span class="s2"> right and move again."</span>
             <span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
@@ -749,11 +747,11 @@
             <span class="n">held</span> <span class="o">=</span> <span class="p">{(</span><span class="n">t</span><span class="o">.</span><span class="n">commit</span><span class="p">,</span> <span class="n">t</span><span class="o">.</span><span class="n">made_at</span><span class="p">)</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">_readable_snapshots</span><span class="p">(</span><span class="n">target</span><span class="p">)</span>
                     <span class="k">if</span> <span class="n">t</span><span class="o">.</span><span class="n">pipeline</span> <span class="o">==</span> <span class="n">pipeline</span><span class="p">}</span>
         <span class="k">except</span> <span class="p">(</span><span class="n">snapshot</span><span class="o">.</span><span class="n">SnapshotError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">,</span> <span class="n">StoreError</span><span class="p">,</span> <span class="ne">OSError</span><span class="p">)</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="n">StoreError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Moved </span><span class="si">{</span><span class="n">count</span><span class="si">}</span><span class="s2"> snapshot(s) of </span><span class="si">{</span><span class="n">pipeline</span><span class="si">}</span><span class="s2">, but </span><span class="si">{</span><span class="n">to</span><span class="si">!r}</span><span class="s2"> could not be read again (</span><span class="si">{</span><span class="n">error</span><span class="si">}</span><span class="s2">); "</span>
+            <span class="k">raise</span> <span class="n">StoreError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Moved </span><span class="si">{</span><span class="n">_say</span><span class="o">.</span><span class="n">count</span><span class="p">(</span><span class="n">count</span><span class="p">,</span><span class="w"> </span><span class="s1">'snapshot'</span><span class="p">)</span><span class="si">}</span><span class="s2"> of </span><span class="si">{</span><span class="n">pipeline</span><span class="si">}</span><span class="s2">, but </span><span class="si">{</span><span class="n">to</span><span class="si">!r}</span><span class="s2"> could not be read again (</span><span class="si">{</span><span class="n">error</span><span class="si">}</span><span class="s2">); "</span>
                              <span class="sa">f</span><span class="s2">"the sources' files are left as they are"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
         <span class="n">missing</span> <span class="o">=</span> <span class="p">[</span><span class="n">t</span> <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">chosen</span> <span class="ow">in</span> <span class="n">sources</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">chosen</span> <span class="k">if</span> <span class="p">(</span><span class="n">t</span><span class="o">.</span><span class="n">commit</span><span class="p">,</span> <span class="n">t</span><span class="o">.</span><span class="n">made_at</span><span class="p">)</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">held</span><span class="p">]</span>
         <span class="k">if</span> <span class="n">missing</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="n">StoreError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Moved </span><span class="si">{</span><span class="n">count</span><span class="si">}</span><span class="s2"> snapshot(s) of </span><span class="si">{</span><span class="n">pipeline</span><span class="si">}</span><span class="s2">, but </span><span class="si">{</span><span class="n">to</span><span class="si">!r}</span><span class="s2"> no longer lists one made </span><span class="si">{</span><span class="n">missing</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">made_at</span><span class="si">}</span><span class="s2">; "</span>
+            <span class="k">raise</span> <span class="n">StoreError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Moved </span><span class="si">{</span><span class="n">_say</span><span class="o">.</span><span class="n">count</span><span class="p">(</span><span class="n">count</span><span class="p">,</span><span class="w"> </span><span class="s1">'snapshot'</span><span class="p">)</span><span class="si">}</span><span class="s2"> of </span><span class="si">{</span><span class="n">pipeline</span><span class="si">}</span><span class="s2">, but </span><span class="si">{</span><span class="n">to</span><span class="si">!r}</span><span class="s2"> no longer lists one made </span><span class="si">{</span><span class="n">missing</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">made_at</span><span class="si">}</span><span class="s2">; "</span>
                              <span class="sa">f</span><span class="s2">"the sources' files are left as they are"</span><span class="p">)</span>
         <span class="k">for</span> <span class="n">entry</span><span class="p">,</span> <span class="n">_</span> <span class="ow">in</span> <span class="n">sources</span><span class="p">:</span>
             <span class="k">try</span><span class="p">:</span>
@@ -761,7 +759,7 @@
             <span class="k">except</span> <span class="p">(</span><span class="n">StoreError</span><span class="p">,</span> <span class="ne">OSError</span><span class="p">)</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
                 <span class="n">stuck</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">entry</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">error</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">stuck</span><span class="p">:</span>
-        <span class="k">raise</span> <span class="n">StoreError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Moved </span><span class="si">{</span><span class="n">count</span><span class="si">}</span><span class="s2"> snapshot(s) of </span><span class="si">{</span><span class="n">pipeline</span><span class="si">}</span><span class="s2"> to </span><span class="si">{</span><span class="n">to</span><span class="si">}</span><span class="s2">, but some of their files are left behind. </span><span class="si">{</span><span class="s1">' '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">stuck</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">raise</span> <span class="n">StoreError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Moved </span><span class="si">{</span><span class="n">_say</span><span class="o">.</span><span class="n">count</span><span class="p">(</span><span class="n">count</span><span class="p">,</span><span class="w"> </span><span class="s1">'snapshot'</span><span class="p">)</span><span class="si">}</span><span class="s2"> of </span><span class="si">{</span><span class="n">pipeline</span><span class="si">}</span><span class="s2"> to </span><span class="si">{</span><span class="n">to</span><span class="si">}</span><span class="s2">, but some of their files are left behind. </span><span class="si">{</span><span class="s1">' '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">stuck</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">count</span><span class="p">,</span> <span class="n">total</span></div>
 
 </pre></div>
@@ -824,14 +822,13 @@
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
@@ -839,6 +836,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -994,14 +992,13 @@
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
@@ -1009,6 +1006,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -1038,7 +1036,7 @@
 
 
 
-  <script src="../../_static/documentation_options.js?v=4a32d9e0"></script>
+  <script src="../../_static/documentation_options.js?v=e8ae31f8"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

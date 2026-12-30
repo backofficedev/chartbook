@@ -26,7 +26,7 @@
     <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=75810a84" />
     <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="_static/pygments_dark.css?v=a5519fdd" />
     <link rel="stylesheet" type="text/css" href="_static/styles/output.css?v=f62a8d1b" />
-    <link rel="stylesheet" type="text/css" href="_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
+    <link rel="stylesheet" type="text/css" href="_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="_static/sphinx-design.min.css?v=95c83b7e" />
     <link rel="stylesheet" type="text/css" href="_static/custom.css?v=1f5d58e1" />
@@ -348,14 +348,21 @@
 <div><p>“I have a script that writes a dataset and a chart. I want them documented and findable, without changing how I build them.”</p>
 </div></blockquote>
 <p>Add three small files (<code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code>, <code class="docutils literal notranslate"><span class="pre">README.md</span></code>, and <code class="docutils literal notranslate"><span class="pre">.gitignore</span></code>) beside your scripts. Your build tool stays as it is.</p>
-<p><strong>Prerequisites:</strong> Python 3.10+, <code class="docutils literal notranslate"><span class="pre">git</span></code>, and <a class="reference external" href="https://docs.astral.sh/uv/">uv</a>. Plain <code class="docutils literal notranslate"><span class="pre">pip</span></code> works too.</p>
+<p><strong>Prerequisites:</strong> Python 3.10+, <code class="docutils literal notranslate"><span class="pre">git</span></code>, and <a class="reference external" href="https://docs.astral.sh/uv/">uv</a>. Without uv, <a class="reference external" href="https://pipx.pypa.io/">pipx</a> and <code class="docutils literal notranslate"><span class="pre">pip</span></code> work too.</p>
 <div class="cb-video-wrap">
   <video autoplay loop muted playsinline controls aria-label="Terminal recording: chartbook run, commit, chartbook snapshot, and chartbook ls on a minimal pipeline">
     <source src="_static/tapes/quickstart.webm" type="video/webm">
     <source src="_static/tapes/quickstart.mp4" type="video/mp4">
   </video>
-</div><section id="create-a-folder-and-install-chartbook">
-<h2>1. Create a folder and install ChartBook<a class="headerlink" href="#create-a-folder-and-install-chartbook" title="Link to this heading">¶</a></h2>
+</div><section id="install-chartbook-and-create-a-folder">
+<h2>1. Install ChartBook and create a folder<a class="headerlink" href="#install-chartbook-and-create-a-folder" title="Link to this heading">¶</a></h2>
+<p>Install the <code class="docutils literal notranslate"><span class="pre">chartbook</span></code> command once. Every project on your computer uses it:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>tool<span class="w"> </span>install<span class="w"> </span>chartbook-cli
+</pre></div>
+</div>
+<p>Without uv: <code class="docutils literal notranslate"><span class="pre">pipx</span> <span class="pre">install</span> <span class="pre">chartbook-cli</span></code>, or <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">chartbook-cli</span></code> in the conda environment you work in.</p>
+<p>Later, <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">tool</span> <span class="pre">upgrade</span> <span class="pre">chartbook-cli</span></code> brings a newer one. <code class="docutils literal notranslate"><span class="pre">chartbook</span></code> tells you when there is one, at most once a day, with the line that upgrades yours (<a class="reference internal" href="reference/configuration.html#update-notice"><span class="std std-ref">how it knows, and how to turn it off</span></a>).</p>
+<p>Then make a folder with its own environment. (To use a folder of your own instead, go to <a class="reference internal" href="#own-folder"><span class="std std-ref">A folder you have already</span></a>.)</p>
 <div class="sd-tab-set docutils">
 <input checked="checked" id="sd-tab-item-0" name="sd-tab-set-0" type="radio">
 <label class="sd-tab-label" data-sync-group="shell" data-sync-id="bash" for="sd-tab-item-0">
@@ -363,9 +370,9 @@ macOS / Linux</label><div class="sd-tab-content docutils">
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>mkdir<span class="w"> </span>-p<span class="w"> </span>my-pipeline/src
 <span class="nb">cd</span><span class="w"> </span>my-pipeline
 git<span class="w"> </span>init
-uv<span class="w"> </span>venv
+uv<span class="w"> </span>venv<span class="w"> </span>--python<span class="w"> </span><span class="m">3</span>.13
 <span class="nb">source</span><span class="w"> </span>.venv/bin/activate
-uv<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>chartbook<span class="w"> </span>matplotlib
+uv<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>chartbook<span class="w"> </span>pandas<span class="w"> </span>pyarrow<span class="w"> </span>matplotlib
 </pre></div>
 </div>
 </div>
@@ -375,9 +382,9 @@ Windows PowerShell</label><div class="sd-tab-content docutils">
 <div class="highlight-powershell notranslate"><div class="highlight"><pre><span></span><span class="n">mkdir</span> <span class="n">my-pipeline</span><span class="p">\</span><span class="n">src</span>
 <span class="nb">cd </span><span class="n">my-pipeline</span>
 <span class="n">git</span> <span class="n">init</span>
-<span class="n">uv</span> <span class="n">venv</span>
+<span class="n">uv</span> <span class="n">venv</span> <span class="p">-</span><span class="n">-python</span> <span class="n">3</span><span class="p">.</span><span class="n">13</span>
 <span class="p">.</span><span class="n">venv</span><span class="p">\</span><span class="n">Scripts</span><span class="p">\</span><span class="n">Activate</span><span class="p">.</span><span class="n">ps1</span>
-<span class="n">uv</span> <span class="n">pip</span> <span class="n">install</span> <span class="n">chartbook</span> <span class="n">matplotlib</span>
+<span class="n">uv</span> <span class="n">pip</span> <span class="n">install</span> <span class="n">chartbook</span> <span class="n">pandas</span> <span class="n">pyarrow</span> <span class="n">matplotlib</span>
 </pre></div>
 </div>
 </div>
@@ -387,14 +394,17 @@ pip, without uv</label><div class="sd-tab-content docutils">
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>mkdir<span class="w"> </span>-p<span class="w"> </span>my-pipeline/src
 <span class="nb">cd</span><span class="w"> </span>my-pipeline
 git<span class="w"> </span>init
-python<span class="w"> </span>-m<span class="w"> </span>venv<span class="w"> </span>.venv
-<span class="nb">source</span><span class="w"> </span>.venv/bin/activate<span class="w">      </span><span class="c1"># Windows: .venv\Scripts\Activate.ps1</span>
-pip<span class="w"> </span>install<span class="w"> </span>chartbook<span class="w"> </span>matplotlib
+python3<span class="w"> </span>-m<span class="w"> </span>venv<span class="w"> </span>.venv
+<span class="nb">source</span><span class="w"> </span>.venv/bin/activate
+pip<span class="w"> </span>install<span class="w"> </span>chartbook<span class="w"> </span>pandas<span class="w"> </span>pyarrow<span class="w"> </span>matplotlib
 </pre></div>
 </div>
+<p>In PowerShell on Windows, make it with <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">venv</span> <span class="pre">.venv</span></code> and activate it with <code class="docutils literal notranslate"><span class="pre">.venv\Scripts\Activate.ps1</span></code>.</p>
 </div>
 </div>
-<p>Keep this environment active for the steps below. matplotlib draws this page’s chart: ChartBook brings no plotting library, so install the one your scripts use.</p>
+<p>On Windows, other shells activate it with another line: Git Bash with <code class="docutils literal notranslate"><span class="pre">source</span> <span class="pre">.venv/Scripts/activate</span></code>, and cmd with <code class="docutils literal notranslate"><span class="pre">.venv\Scripts\activate.bat</span></code>. If PowerShell says that running scripts is disabled on this system, type <code class="docutils literal notranslate"><span class="pre">Set-ExecutionPolicy</span> <span class="pre">-Scope</span> <span class="pre">Process</span> <span class="pre">RemoteSigned</span></code> first, which holds for that window alone.</p>
+<p>Keep this environment active for the steps below. The last line is for this page’s build script. <code class="docutils literal notranslate"><span class="pre">chartbook</span></code> there is a small package that lets a script read and place data by name. pandas, pyarrow (which pandas writes parquet with) and matplotlib are the script’s own choice, at any version you like.</p>
+<p>To have everything in one environment instead, install <code class="docutils literal notranslate"><span class="pre">chartbook-cli</span></code> there in place of <code class="docutils literal notranslate"><span class="pre">chartbook</span></code>.</p>
 </section>
 <section id="declare-what-your-pipeline-builds">
 <h2>2. Declare what your pipeline builds<a class="headerlink" href="#declare-what-your-pipeline-builds" title="Link to this heading">¶</a></h2>
@@ -487,12 +497,10 @@ docs/
 </div>
 <p>The first time you run a new folder, ChartBook asks once whether you trust it (type <code class="docutils literal notranslate"><span class="pre">y</span></code>). Then it runs <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">src/build_chart.py</span></code> and checks that <code class="docutils literal notranslate"><span class="pre">_data/walks.parquet</span></code> and <code class="docutils literal notranslate"><span class="pre">_output/random_walks.png</span></code> were created:</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>my_pipeline: build
-Locked 1 output(s) in chartbook.lock:
-  walks: 365 rows, through 2024-12-30
-Commit chartbook.lock so others can verify their pulls.
-Ran build in 1 pipeline(s).
-my_pipeline: built.
-  For other pipelines and the catalog: commit, then `chartbook snapshot`.
+Locked 1 output in chartbook.lock: walks (365 rows, through 2024-12-30)
+Built my_pipeline.
+For other pipelines to read it, commit, then:
+  chartbook snapshot
 </pre></div>
 </div>
 <p><code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code> is new. It holds a fingerprint of <code class="docutils literal notranslate"><span class="pre">walks</span></code>, never the data, so that anyone who builds this project later can check that they got the same rows.</p>
@@ -502,11 +510,13 @@ git<span class="w"> </span>commit<span class="w"> </span>-m<span class="w"> </sp
 chartbook<span class="w"> </span>snapshot
 </pre></div>
 </div>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>my_pipeline at b99c7e7: 2 asset(s) in the store
-Snapshot made: 6 files, 54.3 KB.
-A pipeline that depends on this one gets it with `chartbook lock inputs --update`.
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>Snapshot made: my_pipeline at b99c7e7
+  2 assets; 6 files, 110.5 KB
+There was no store at ~/.chartbook/store, so a new one was made there.
+To see it in your catalog:
+  chartbook catalog open
 No catalog yet, to show it in.
-Create one over your store at /Users/you/.chartbook/store? [Y/n]:
+Create one over your store at ~/.chartbook/store? [Y/n]:
 </pre></div>
 </div>
 <p>Press <strong>Enter</strong> to create your local catalog over your store (the folder at <code class="docutils literal notranslate"><span class="pre">~/.chartbook/store</span></code> where ChartBook saves snapshots).</p>
@@ -517,13 +527,25 @@ Create one over your store at /Users/you/.chartbook/store? [Y/n]:
 </pre></div>
 </div>
 <p>The first time, it asks whether to build the catalog’s site. Press <strong>Enter</strong>. ChartBook builds the site and opens it in your browser.</p>
-<img alt="The catalog site showing the pipeline README, charts, and dataframes in the sidebar" class="align-center only-light cb-screenshot" src="_images/quickstart-site-light.png" />
-<img alt="The catalog site showing the pipeline README, charts, and dataframes in the sidebar" class="align-center only-dark cb-screenshot" src="_images/quickstart-site-dark.png" />
+<img alt="The catalog's home page, with the new pipeline, its chart, and what was worked on lately" class="align-center only-light cb-screenshot" src="_images/quickstart-site-light.png" />
+<img alt="The catalog's home page, with the new pipeline, its chart, and what was worked on lately" class="align-center only-dark cb-screenshot" src="_images/quickstart-site-dark.png" />
 <p>Each chart page renders the figure beside its description and upstream lineage; each dataframe page shows its schema, row count, date span, and data glimpse:</p>
 <img alt="A chart page showing the Two Random Walks plot and its upstream dataframe dependency" class="align-center only-light cb-screenshot" src="_images/quickstart-chart-light.png" />
 <img alt="A chart page showing the Two Random Walks plot and its upstream dataframe dependency" class="align-center only-dark cb-screenshot" src="_images/quickstart-chart-dark.png" />
 <img alt="A dataframe page showing its schema, row count, date span, and preview rows" class="align-center only-light cb-screenshot" src="_images/quickstart-dataframe-light.png" />
 <img alt="A dataframe page showing its schema, row count, date span, and preview rows" class="align-center only-dark cb-screenshot" src="_images/quickstart-dataframe-dark.png" />
+</section>
+<section id="when-you-change-something">
+<h2>When you change something<a class="headerlink" href="#when-you-change-something" title="Link to this heading">¶</a></h2>
+<p>Edit the code, then build again with <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code>. If your data has changed, <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code> says that it differs from <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code>, and a snapshot is refused until you say that you meant it, with <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">outputs</span> <span class="pre">--update</span></code>:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>chartbook<span class="w"> </span>run
+chartbook<span class="w"> </span>lock<span class="w"> </span>outputs<span class="w"> </span>--update
+git<span class="w"> </span>commit<span class="w"> </span>-am<span class="w"> </span><span class="s2">"What changed"</span>
+chartbook<span class="w"> </span>snapshot
+</pre></div>
+</div>
+<p>Leave the second line out if the data should not have changed, and find out why it did.</p>
+<p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span> <span class="pre">--check</span></code> lists what <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code> could still say. Errors have to be fixed. What it calls recommended is for your readers, and can wait.</p>
 </section>
 <section id="the-everyday-commands">
 <h2>The everyday commands<a class="headerlink" href="#the-everyday-commands" title="Link to this heading">¶</a></h2>
@@ -563,6 +585,46 @@ Create one over your store at /Users/you/.chartbook/store? [Y/n]:
 <p>Want a full project template?
 If you want a ready-made project with <code class="docutils literal notranslate"><span class="pre">uv</span></code>, <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">doit</span></code>, example notebooks, and pre-wired data sources, run <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">init</span></code>.</p>
 </div>
+</section>
+<section id="a-folder-you-have-already">
+<span id="own-folder"></span><h2>A folder you have already<a class="headerlink" href="#a-folder-you-have-already" title="Link to this heading">¶</a></h2>
+<p>You need no template and no new layout. For a folder with two scripts, a parquet file, a chart and a notebook, activate the environment that the scripts run in, and write this <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code> beside them:</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[project]</span>
+<span class="n">name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"Oil Prices"</span>
+
+<span class="k">[scripts]</span>
+<span class="n">build</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"python clean.py &amp;&amp; python plot.py"</span>
+
+<span class="k">[dataframes.prices]</span>
+<span class="n">path</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"prices.parquet"</span>
+<span class="n">date_col</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"Date"</span>
+
+<span class="k">[charts.oil]</span>
+<span class="n">name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"Oil Prices"</span>
+<span class="n">path</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"oil chart.png"</span>
+<span class="n">depends_on</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"dataframe/prices"</span><span class="p">]</span>
+
+<span class="k">[notebooks.explore]</span>
+<span class="n">path</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"explore.ipynb"</span>
+</pre></div>
+</div>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">build</span></code> is what you type today to make everything, on one line. The scripts stay as they are.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">path</span></code> is where each file is now, from this folder. A name with a space is fine.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">depends_on</span></code> says which data the chart is drawn from. The catalog shows it on both pages.</p></li>
+<li><p>A notebook is shown as you saved it. The build does not run it.</p></li>
+</ul>
+<p>Add a <code class="docutils literal notranslate"><span class="pre">README.md</span></code> if there is none, and a <code class="docutils literal notranslate"><span class="pre">.gitignore</span></code> with <code class="docutils literal notranslate"><span class="pre">.venv/</span></code>, <code class="docutils literal notranslate"><span class="pre">docs/</span></code> and whatever the build makes that you do not keep in git. Then go on with step 4 above. Leave out what you do not want to show yet: one dataframe or one chart is enough to begin with.</p>
+</section>
+<section id="when-you-put-it-on-github">
+<span id="on-github"></span><h2>When you put it on GitHub<a class="headerlink" href="#when-you-put-it-on-github" title="Link to this heading">¶</a></h2>
+<p>A pipeline’s ID is the name that <code class="docutils literal notranslate"><span class="pre">data.load()</span></code> and the catalog know it by. Here it is <code class="docutils literal notranslate"><span class="pre">my_pipeline</span></code>, after the folder. Once git has an <code class="docutils literal notranslate"><span class="pre">origin</span></code> remote it is <code class="docutils literal notranslate"><span class="pre">you/my_pipeline</span></code>, after the repository, and your stores then hold two pipelines, one under each name.</p>
+<p>So add the remote before your first snapshot. Or, to keep the name it has, write it down in <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code>:</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[project]</span>
+<span class="n">id</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"my_pipeline"</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code> and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span></code> say so when the ID has changed.</p>
 </section>
 <section id="pick-your-use-case">
 <h2>Pick your use case<a class="headerlink" href="#pick-your-use-case" title="Link to this heading">¶</a></h2>
@@ -674,6 +736,7 @@ If you want a ready-made project with <code class="docutils literal notranslate"
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/sites.html">How the Build Works</a></li>
@@ -683,6 +746,7 @@ If you want a ready-made project with <code class="docutils literal notranslate"
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="changelog.html">Changelog</a></li>
@@ -706,12 +770,15 @@ If you want a ready-made project with <code class="docutils literal notranslate"
     </p>
     <ul>
 <li><a class="reference internal" href="#">Quickstart</a><ul>
-<li><a class="reference internal" href="#create-a-folder-and-install-chartbook">1. Create a folder and install ChartBook</a></li>
+<li><a class="reference internal" href="#install-chartbook-and-create-a-folder">1. Install ChartBook and create a folder</a></li>
 <li><a class="reference internal" href="#declare-what-your-pipeline-builds">2. Declare what your pipeline builds</a></li>
 <li><a class="reference internal" href="#write-your-build-script">3. Write your build script</a></li>
 <li><a class="reference internal" href="#run-commit-and-snapshot">4. Run, commit, and snapshot</a></li>
 <li><a class="reference internal" href="#open-your-catalog">5. Open your catalog</a></li>
+<li><a class="reference internal" href="#when-you-change-something">When you change something</a></li>
 <li><a class="reference internal" href="#the-everyday-commands">The everyday commands</a></li>
+<li><a class="reference internal" href="#a-folder-you-have-already">A folder you have already</a></li>
+<li><a class="reference internal" href="#when-you-put-it-on-github">When you put it on GitHub</a></li>
 <li><a class="reference internal" href="#pick-your-use-case">Pick your use case</a></li>
 </ul>
 </li>
@@ -823,12 +890,15 @@ If you want a ready-made project with <code class="docutils literal notranslate"
     </p>
     <ul>
 <li><a class="reference internal" href="#">Quickstart</a><ul>
-<li><a class="reference internal" href="#create-a-folder-and-install-chartbook">1. Create a folder and install ChartBook</a></li>
+<li><a class="reference internal" href="#install-chartbook-and-create-a-folder">1. Install ChartBook and create a folder</a></li>
 <li><a class="reference internal" href="#declare-what-your-pipeline-builds">2. Declare what your pipeline builds</a></li>
 <li><a class="reference internal" href="#write-your-build-script">3. Write your build script</a></li>
 <li><a class="reference internal" href="#run-commit-and-snapshot">4. Run, commit, and snapshot</a></li>
 <li><a class="reference internal" href="#open-your-catalog">5. Open your catalog</a></li>
+<li><a class="reference internal" href="#when-you-change-something">When you change something</a></li>
 <li><a class="reference internal" href="#the-everyday-commands">The everyday commands</a></li>
+<li><a class="reference internal" href="#a-folder-you-have-already">A folder you have already</a></li>
+<li><a class="reference internal" href="#when-you-put-it-on-github">When you put it on GitHub</a></li>
 <li><a class="reference internal" href="#pick-your-use-case">Pick your use case</a></li>
 </ul>
 </li>
@@ -880,6 +950,7 @@ If you want a ready-made project with <code class="docutils literal notranslate"
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/sites.html">How the Build Works</a></li>
@@ -889,6 +960,7 @@ If you want a ready-made project with <code class="docutils literal notranslate"
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="changelog.html">Changelog</a></li>
@@ -918,7 +990,7 @@ If you want a ready-made project with <code class="docutils literal notranslate"
 
 
 
-  <script src="_static/documentation_options.js?v=15de0ebe"></script>
+  <script src="_static/documentation_options.js?v=e8ae31f8"></script>
   <script src="_static/doctools.js?v=c73fddf3"></script>
   <script src="_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="_static/clipboard.min.js?v=a7894cd8"></script>

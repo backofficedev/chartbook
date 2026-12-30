@@ -23,12 +23,20 @@
   - ```{autodoc2-docstring} chartbook.index.build_index
     :summary:
     ```
+* - {py:obj}`build_site_index <chartbook.index.build_site_index>`
+  - ```{autodoc2-docstring} chartbook.index.build_site_index
+    :summary:
+    ```
 * - {py:obj}`code_changed_at <chartbook.index.code_changed_at>`
   - ```{autodoc2-docstring} chartbook.index.code_changed_at
     :summary:
     ```
 * - {py:obj}`dtype_name <chartbook.index.dtype_name>`
   - ```{autodoc2-docstring} chartbook.index.dtype_name
+    :summary:
+    ```
+* - {py:obj}`is_published <chartbook.index.is_published>`
+  - ```{autodoc2-docstring} chartbook.index.is_published
     :summary:
     ```
 * - {py:obj}`pipeline_records <chartbook.index.pipeline_records>`
@@ -110,7 +118,7 @@
 ````{py:data} ASSET_KINDS
 :canonical: chartbook.index.ASSET_KINDS
 :value: >
-   ('dataframe', 'chart', 'table', 'notebook', 'note', 'model', 'file', 'claim')
+   None
 
 ```{autodoc2-docstring} chartbook.index.ASSET_KINDS
 ```
@@ -201,6 +209,13 @@
 ```
 ````
 
+````{py:function} build_site_index(manifest: dict, **options) -> dict
+:canonical: chartbook.index.build_site_index
+
+```{autodoc2-docstring} chartbook.index.build_site_index
+```
+````
+
 ````{py:function} code_changed_at(pipeline_manifest: dict) -> typing.Optional[str]
 :canonical: chartbook.index.code_changed_at
 
@@ -212,6 +227,13 @@
 :canonical: chartbook.index.dtype_name
 
 ```{autodoc2-docstring} chartbook.index.dtype_name
+```
+````
+
+````{py:function} is_published(index: dict, path: pathlib.Path) -> bool
+:canonical: chartbook.index.is_published
+
+```{autodoc2-docstring} chartbook.index.is_published
 ```
 ````
 

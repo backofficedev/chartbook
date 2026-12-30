@@ -26,7 +26,7 @@
     <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=75810a84" />
     <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="../_static/pygments_dark.css?v=a5519fdd" />
     <link rel="stylesheet" type="text/css" href="../_static/styles/output.css?v=f62a8d1b" />
-    <link rel="stylesheet" type="text/css" href="../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
+    <link rel="stylesheet" type="text/css" href="../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../_static/sphinx-design.min.css?v=95c83b7e" />
     <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=1f5d58e1" />
@@ -381,7 +381,7 @@ transformation of the one before:</p>
 </tr>
 <tr class="row-odd"><td><p><strong>site</strong></p></td>
 <td><p>HTML</p></td>
-<td><p>The site tool, by its name: the React shell by default, Sphinx when the settings say <code class="docutils literal notranslate"><span class="pre">[site]</span> <span class="pre">writer</span> <span class="pre">=</span> <span class="pre">&quot;sphinx&quot;</span></code> (<code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">&quot;chartbook[sphinx]&quot;</span></code>), or MkDocs when they say <code class="docutils literal notranslate"><span class="pre">[site]</span> <span class="pre">writer</span> <span class="pre">=</span> <span class="pre">&quot;mkdocs&quot;</span></code></p></td>
+<td><p>The site tool, by its name: the React shell by default, Sphinx when the settings say <code class="docutils literal notranslate"><span class="pre">[site]</span> <span class="pre">writer</span> <span class="pre">=</span> <span class="pre">&quot;sphinx&quot;</span></code> (<code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">tool</span> <span class="pre">install</span> <span class="pre">&quot;chartbook-cli[sphinx]&quot;</span></code>), or MkDocs when they say <code class="docutils literal notranslate"><span class="pre">[site]</span> <span class="pre">writer</span> <span class="pre">=</span> <span class="pre">&quot;mkdocs&quot;</span></code></p></td>
 </tr>
 </tbody>
 </table>
@@ -390,7 +390,7 @@ transformation of the one before:</p>
 <li><p>A <strong>writer</strong> turns the index into pages for one site tool. ChartBook’s writers are its own:
 <code class="docutils literal notranslate"><span class="pre">chartbook.writers.sphinx</span></code>, <code class="docutils literal notranslate"><span class="pre">chartbook.writers.mkdocs</span></code> and <code class="docutils literal notranslate"><span class="pre">chartbook.writers.react</span></code>, reading the same index.
 <code class="docutils literal notranslate"><span class="pre">[site]</span> <span class="pre">writer</span></code> in the user’s or the organization’s settings chooses one, for every site they build;
-<code class="docutils literal notranslate"><span class="pre">react</span></code> is the default; <code class="docutils literal notranslate"><span class="pre">sphinx</span></code> needs <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">&quot;chartbook[sphinx]&quot;</span></code>.</p></li>
+<code class="docutils literal notranslate"><span class="pre">react</span></code> is the default; <code class="docutils literal notranslate"><span class="pre">sphinx</span></code> needs <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">tool</span> <span class="pre">install</span> <span class="pre">&quot;chartbook-cli[sphinx]&quot;</span></code>.</p></li>
 <li><p>A <strong>site tool</strong> turns pages into a site: Sphinx or MkDocs. ChartBook writes neither and calls
 each by its name.</p></li>
 </ul>
@@ -419,7 +419,7 @@ disguise.</p>
 </tr>
 <tr class="row-odd"><td><p><strong>lockfile</strong></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code></p></td>
-<td><p>Two halves (<code class="docutils literal notranslate"><span class="pre">chartbook/lock/v4</span></code>): <code class="docutils literal notranslate"><span class="pre">inputs</span></code> (what was <em>got</em>: for each dependency, its pinned snapshot, commit, and asset hashes) and <code class="docutils literal notranslate"><span class="pre">outputs</span></code> (this pipeline’s own pulled/built dataframe hashes, row-period hashes, schemas, and <code class="docutils literal notranslate"><span class="pre">as_of</span></code> dates — verifiable on disk without a store)</p></td>
+<td><p>Two halves (<code class="docutils literal notranslate"><span class="pre">chartbook/lock/v4</span></code>): <code class="docutils literal notranslate"><span class="pre">inputs</span></code> (what was <em>got</em>: for each dependency, its pinned snapshot, commit, and asset hashes, with the hash of each pinned table’s display file and preview) and <code class="docutils literal notranslate"><span class="pre">outputs</span></code> (this pipeline’s own pulled/built dataframe hashes, row-period hashes, schemas, and <code class="docutils literal notranslate"><span class="pre">as_of</span></code> dates — verifiable on disk without a store)</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">inputs</span></code>, <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">outputs</span></code> (and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code>, which locks anything unlocked)</p></td>
 <td><p>In the repository, committed. No timestamp on purpose: a <code class="docutils literal notranslate"><span class="pre">git</span> <span class="pre">diff</span></code> of it means a lock moved</p></td>
 </tr>
@@ -522,7 +522,7 @@ record listing its snapshots, with the comparisons only a site can make
 <td><p>One entry in the index, a lockfile or a snapshot. Each has a <code class="docutils literal notranslate"><span class="pre">kind</span></code> (<code class="docutils literal notranslate"><span class="pre">Dataframe</span></code>, <code class="docutils literal notranslate"><span class="pre">Chart</span></code>, …) and a <code class="docutils literal notranslate"><span class="pre">version</span></code></p></td>
 </tr>
 <tr class="row-even"><td><p><strong>store</strong></p></td>
-<td><p>A folder of snapshots, one folder per pipeline under <code class="docutils literal notranslate"><span class="pre">snapshots/</span></code>: <code class="docutils literal notranslate"><span class="pre">~/.chartbook/store</span></code>, or one a team shares (a shared or synced folder; a store in an S3 bucket is not available in 0.8.0, and is on the roadmap). Each folder there is a complete snapshot: it holds every file of that version, and can be read or copied as it is. A snapshot kept as an increment is under <code class="docutils literal notranslate"><span class="pre">increments/</span></code>. ChartBook’s own notes are under <code class="docutils literal notranslate"><span class="pre">_chartbook/</span></code>. A store that ChartBook 0.5 laid out (<code class="docutils literal notranslate"><span class="pre">pipelines/</span></code> at the top, each file kept once) is read as it is, and not written</p></td>
+<td><p>A folder of snapshots, one folder per pipeline under <code class="docutils literal notranslate"><span class="pre">snapshots/</span></code>: <code class="docutils literal notranslate"><span class="pre">~/.chartbook/store</span></code>, or one a team shares (a shared or synced folder; a store in an S3 bucket is not available, and is on the roadmap). Each folder there is a complete snapshot: it holds every file of that version, and can be read or copied as it is. A snapshot kept as an increment is under <code class="docutils literal notranslate"><span class="pre">increments/</span></code>. ChartBook’s own notes are under <code class="docutils literal notranslate"><span class="pre">_chartbook/</span></code>. A store that ChartBook 0.5 laid out (<code class="docutils literal notranslate"><span class="pre">pipelines/</span></code> at the top, each file kept once) is read as it is, and not written</p></td>
 </tr>
 <tr class="row-odd"><td><p><strong>owner</strong></p></td>
 <td><p>The person a store belongs to, by the email git has for them: whoever made it, or whoever typed <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">own</span></code>. Only the owner’s <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">gc</span></code> and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">move</span></code> take anything out of it. It is a label, and changes nobody’s access</p></td>
@@ -666,6 +666,7 @@ records <code class="docutils literal notranslate"><span class="pre">Catalog</sp
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="sites.html">How the Build Works</a></li>
@@ -675,6 +676,7 @@ records <code class="docutils literal notranslate"><span class="pre">Catalog</sp
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
@@ -868,6 +870,7 @@ records <code class="docutils literal notranslate"><span class="pre">Catalog</sp
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="sites.html">How the Build Works</a></li>
@@ -877,6 +880,7 @@ records <code class="docutils literal notranslate"><span class="pre">Catalog</sp
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
@@ -906,7 +910,7 @@ records <code class="docutils literal notranslate"><span class="pre">Catalog</sp
 
 
 
-  <script src="../_static/documentation_options.js?v=15de0ebe"></script>
+  <script src="../_static/documentation_options.js?v=e8ae31f8"></script>
   <script src="../_static/doctools.js?v=c73fddf3"></script>
   <script src="../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../_static/clipboard.min.js?v=a7894cd8"></script>

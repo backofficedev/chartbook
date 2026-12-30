@@ -26,7 +26,7 @@
     <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=75810a84" />
     <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="../../_static/pygments_dark.css?v=a5519fdd" />
     <link rel="stylesheet" type="text/css" href="../../_static/styles/output.css?v=f62a8d1b" />
-    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
+    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
     <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
@@ -393,56 +393,62 @@ every pipeline and catalog one user or one organization builds
 <h3>Functions<a class="headerlink" href="#functions" title="Link to this heading">¶</a></h3>
 <table class="autosummary longtable docutils align-left">
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.clone_url_for" title="chartbook.config.clone_url_for"><code class="xref py py-obj docutils literal notranslate"><span class="pre">clone_url_for</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.catalog_not_there_said" title="chartbook.config.catalog_not_there_said"><code class="xref py py-obj docutils literal notranslate"><span class="pre">catalog_not_there_said</span></code></a></p></td>
+<td><p>What to say where the settings name a catalog that is not there: no answer is given from another store than the ones it lists.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.clone_url_for" title="chartbook.config.clone_url_for"><code class="xref py py-obj docutils literal notranslate"><span class="pre">clone_url_for</span></code></a></p></td>
 <td><p>Where a pipeline named by its ID alone is cloned from, by the default host; None if it cannot be said.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.configured_auditors" title="chartbook.config.configured_auditors"><code class="xref py py-obj docutils literal notranslate"><span class="pre">configured_auditors</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.configured_auditors" title="chartbook.config.configured_auditors"><code class="xref py py-obj docutils literal notranslate"><span class="pre">configured_auditors</span></code></a></p></td>
 <td><p>Return <code class="docutils literal notranslate"><span class="pre">(enabled_names,</span> <span class="pre">options_by_name)</span></code> configured under <code class="docutils literal notranslate"><span class="pre">[auditors]</span></code> in settings.toml.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.create_global_catalog" title="chartbook.config.create_global_catalog"><code class="xref py py-obj docutils literal notranslate"><span class="pre">create_global_catalog</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.create_global_catalog" title="chartbook.config.create_global_catalog"><code class="xref py py-obj docutils literal notranslate"><span class="pre">create_global_catalog</span></code></a></p></td>
 <td><p>Create a minimal global catalog at <code class="docutils literal notranslate"><span class="pre">~/.chartbook/catalog.toml</span></code>, over the store this machine uses.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.describe_site_look" title="chartbook.config.describe_site_look"><code class="xref py py-obj docutils literal notranslate"><span class="pre">describe_site_look</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.describe_site_look" title="chartbook.config.describe_site_look"><code class="xref py py-obj docutils literal notranslate"><span class="pre">describe_site_look</span></code></a></p></td>
 <td><p>One line for a build to say which look it uses and where that was set, or “” if the settings are faulty (the build says so).</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.folder_of_store_url" title="chartbook.config.folder_of_store_url"><code class="xref py py-obj docutils literal notranslate"><span class="pre">folder_of_store_url</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.folder_of_store_url" title="chartbook.config.folder_of_store_url"><code class="xref py py-obj docutils literal notranslate"><span class="pre">folder_of_store_url</span></code></a></p></td>
 <td><p>The absolute folder a folder-kind store URL names.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.forget_trust" title="chartbook.config.forget_trust"><code class="xref py py-obj docutils literal notranslate"><span class="pre">forget_trust</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.forget_trust" title="chartbook.config.forget_trust"><code class="xref py py-obj docutils literal notranslate"><span class="pre">forget_trust</span></code></a></p></td>
 <td><p>Take a folder’s entries, or a repository’s, out of the trust record.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.get_cache_path" title="chartbook.config.get_cache_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_cache_path</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.get_cache_path" title="chartbook.config.get_cache_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_cache_path</span></code></a></p></td>
 <td><p>Get the directory a remote store’s objects and records are kept in once read.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.get_default_catalog_path" title="chartbook.config.get_default_catalog_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_default_catalog_path</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.get_default_catalog_path" title="chartbook.config.get_default_catalog_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_default_catalog_path</span></code></a></p></td>
 <td><p>Get the default catalog path.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.get_default_host" title="chartbook.config.get_default_host"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_default_host</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.get_default_host" title="chartbook.config.get_default_host"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_default_host</span></code></a></p></td>
 <td><p>The git host a pipeline named by its ID alone is cloned from: <code class="docutils literal notranslate"><span class="pre">[resolve]</span> <span class="pre">default_host</span></code>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.get_git_cache_path" title="chartbook.config.get_git_cache_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_git_cache_path</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.get_git_cache_path" title="chartbook.config.get_git_cache_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_git_cache_path</span></code></a></p></td>
 <td><p>Get the directory that <code class="docutils literal notranslate"><span class="pre">git</span></code> dependencies are fetched into.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.get_global_artifacts_dir" title="chartbook.config.get_global_artifacts_dir"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_global_artifacts_dir</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.get_global_artifacts_dir" title="chartbook.config.get_global_artifacts_dir"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_global_artifacts_dir</span></code></a></p></td>
 <td><p>Return the path to the global artifacts directory.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.get_global_catalog_path" title="chartbook.config.get_global_catalog_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_global_catalog_path</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.get_global_catalog_path" title="chartbook.config.get_global_catalog_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_global_catalog_path</span></code></a></p></td>
 <td><p>Return the path to the default global catalog.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.get_global_config_dir" title="chartbook.config.get_global_config_dir"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_global_config_dir</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.get_global_config_dir" title="chartbook.config.get_global_config_dir"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_global_config_dir</span></code></a></p></td>
 <td><p>Return the global chartbook config directory.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.get_global_docs_dir" title="chartbook.config.get_global_docs_dir"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_global_docs_dir</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.get_global_docs_dir" title="chartbook.config.get_global_docs_dir"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_global_docs_dir</span></code></a></p></td>
 <td><p>Return the path to the global rendered docs directory.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.get_global_settings_path" title="chartbook.config.get_global_settings_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_global_settings_path</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.get_global_settings_path" title="chartbook.config.get_global_settings_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_global_settings_path</span></code></a></p></td>
 <td><p>Return the path to the global settings file.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.get_machine_id" title="chartbook.config.get_machine_id"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_machine_id</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.get_machine_id" title="chartbook.config.get_machine_id"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_machine_id</span></code></a></p></td>
 <td><p>What tells this machine’s notes in a store from another’s.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.get_person" title="chartbook.config.get_person"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_person</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.get_person" title="chartbook.config.get_person"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_person</span></code></a></p></td>
 <td><p>Who this user is, as a store names them: its notes say who uses a snapshot, and its <code class="docutils literal notranslate"><span class="pre">store.json</span></code> who owns it.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.get_person_name" title="chartbook.config.get_person_name"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_person_name</span></code></a></p></td>
+<td><p>The name git has for this user (<code class="docutils literal notranslate"><span class="pre">user.name</span></code>): who a review is by, where the command names nobody.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.get_person_said" title="chartbook.config.get_person_said"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_person_said</span></code></a></p></td>
 <td><p>Who this user is, for a note, which always names someone: :func:<code class="docutils literal notranslate"><span class="pre">get_person</span></code>, or the name they log in with and their computer’s.</p></td>
@@ -453,26 +459,32 @@ every pipeline and catalog one user or one organization builds
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.get_site_look" title="chartbook.config.get_site_look"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_site_look</span></code></a></p></td>
 <td><p>How every site this user builds looks: <code class="docutils literal notranslate"><span class="pre">{&quot;writer&quot;,</span> <span class="pre">&quot;theme&quot;,</span> <span class="pre">&quot;accent_color&quot;}</span></code>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.get_store_path" title="chartbook.config.get_store_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_store_path</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.get_site_show_reviews" title="chartbook.config.get_site_show_reviews"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_site_show_reviews</span></code></a></p></td>
+<td><p>Whether the sites this user builds show the reviews recorded of each asset: <code class="docutils literal notranslate"><span class="pre">[site]</span> <span class="pre">show_reviews</span></code>, true where nothing says.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.get_store_path" title="chartbook.config.get_store_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_store_path</span></code></a></p></td>
 <td><p>The directory of the store, when it is a folder: the local folder of pinned files.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.get_store_setting" title="chartbook.config.get_store_setting"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_store_setting</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.get_store_setting" title="chartbook.config.get_store_setting"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_store_setting</span></code></a></p></td>
 <td><p>Where the store is (:func:<code class="docutils literal notranslate"><span class="pre">get_store_url</span></code>), and which layer said so.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.get_store_url" title="chartbook.config.get_store_url"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_store_url</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.get_store_url" title="chartbook.config.get_store_url"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_store_url</span></code></a></p></td>
 <td><p>Where the store is, as the settings say it: a folder, or a URL.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.get_system_settings_path" title="chartbook.config.get_system_settings_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_system_settings_path</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.get_system_settings_path" title="chartbook.config.get_system_settings_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_system_settings_path</span></code></a></p></td>
 <td><p>The organization’s settings file, which every user on the machine shares.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.get_trust_path" title="chartbook.config.get_trust_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_trust_path</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.get_trust_path" title="chartbook.config.get_trust_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_trust_path</span></code></a></p></td>
 <td><p>The trust record, <code class="docutils literal notranslate"><span class="pre">~/.chartbook/trust.toml</span></code>: this user’s.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.in_ci" title="chartbook.config.in_ci"><code class="xref py py-obj docutils literal notranslate"><span class="pre">in_ci</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.in_ci" title="chartbook.config.in_ci"><code class="xref py py-obj docutils literal notranslate"><span class="pre">in_ci</span></code></a></p></td>
 <td><p>Whether this runs in CI, as CI services say: <code class="docutils literal notranslate"><span class="pre">CI</span></code> set to a value that is not one of saying no.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.make_default_catalog" title="chartbook.config.make_default_catalog"><code class="xref py py-obj docutils literal notranslate"><span class="pre">make_default_catalog</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.make_default_catalog" title="chartbook.config.make_default_catalog"><code class="xref py py-obj docutils literal notranslate"><span class="pre">make_default_catalog</span></code></a></p></td>
 <td><p>The catalog this machine uses, made over its store if there is none yet.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.no_catalog_said" title="chartbook.config.no_catalog_said"><code class="xref py py-obj docutils literal notranslate"><span class="pre">no_catalog_said</span></code></a></p></td>
+<td><p>What to say where something that is no file is in a catalog’s place: the stores it lists are not known, so no command answers from the rest.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.published_only_build" title="chartbook.config.published_only_build"><code class="xref py py-obj docutils literal notranslate"><span class="pre">published_only_build</span></code></a></p></td>
 <td><p>Whether this build excludes <code class="docutils literal notranslate"><span class="pre">publish</span> <span class="pre">=</span> <span class="pre">false</span></code> assets (catalog version sub-sites).</p></td>
@@ -504,26 +516,32 @@ every pipeline and catalog one user or one organization builds
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.same_person" title="chartbook.config.same_person"><code class="xref py py-obj docutils literal notranslate"><span class="pre">same_person</span></code></a></p></td>
 <td><p>Whether two names a store holds are one person’s: in any letter case, as an email is; an empty one is no one’s.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.set_default_catalog_path" title="chartbook.config.set_default_catalog_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">set_default_catalog_path</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.says_yes" title="chartbook.config.says_yes"><code class="xref py py-obj docutils literal notranslate"><span class="pre">says_yes</span></code></a></p></td>
+<td><p>Whether a variable of the environment that is yes or no says yes: it is set, and not to <code class="docutils literal notranslate"><span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">false</span></code>, <code class="docutils literal notranslate"><span class="pre">no</span></code>, <code class="docutils literal notranslate"><span class="pre">off</span></code> or nothing.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.set_default_catalog_path" title="chartbook.config.set_default_catalog_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">set_default_catalog_path</span></code></a></p></td>
 <td><p>Set the default catalog path in global settings.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.shown_store_url" title="chartbook.config.shown_store_url"><code class="xref py py-obj docutils literal notranslate"><span class="pre">shown_store_url</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.shown_store_url" title="chartbook.config.shown_store_url"><code class="xref py py-obj docutils literal notranslate"><span class="pre">shown_store_url</span></code></a></p></td>
 <td><p>A store URL as it may be printed: with no user name or password in it, nor in a URL among its options.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.site_look_environment" title="chartbook.config.site_look_environment"><code class="xref py py-obj docutils literal notranslate"><span class="pre">site_look_environment</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.site_look_environment" title="chartbook.config.site_look_environment"><code class="xref py py-obj docutils literal notranslate"><span class="pre">site_look_environment</span></code></a></p></td>
 <td><p>The environment variables that give a <code class="docutils literal notranslate"><span class="pre">chartbook</span></code> this one starts the same look (:func:<code class="docutils literal notranslate"><span class="pre">get_site_look</span></code>).</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.site_look_of" title="chartbook.config.site_look_of"><code class="xref py py-obj docutils literal notranslate"><span class="pre">site_look_of</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.site_look_of" title="chartbook.config.site_look_of"><code class="xref py py-obj docutils literal notranslate"><span class="pre">site_look_of</span></code></a></p></td>
 <td><p>The look (:func:<code class="docutils literal notranslate"><span class="pre">get_site_look</span></code>) a build of <em>manifest</em> uses: read once, then kept with it.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.store_kind" title="chartbook.config.store_kind"><code class="xref py py-obj docutils literal notranslate"><span class="pre">store_kind</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.store_kind" title="chartbook.config.store_kind"><code class="xref py py-obj docutils literal notranslate"><span class="pre">store_kind</span></code></a></p></td>
 <td><p>The kind of store a URL names: <code class="docutils literal notranslate"><span class="pre">folder</span></code> for a path or <code class="docutils literal notranslate"><span class="pre">file://</span></code>, else its scheme.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.stored_version_build" title="chartbook.config.stored_version_build"><code class="xref py py-obj docutils literal notranslate"><span class="pre">stored_version_build</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.stored_version_build" title="chartbook.config.stored_version_build"><code class="xref py py-obj docutils literal notranslate"><span class="pre">stored_version_build</span></code></a></p></td>
 <td><p>Whether this build is of a version laid out from the store by a catalog build (:data:<code class="docutils literal notranslate"><span class="pre">STORED_VERSION_ENV_VAR</span></code>).</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.trust_of" title="chartbook.config.trust_of"><code class="xref py py-obj docutils literal notranslate"><span class="pre">trust_of</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.trust_of" title="chartbook.config.trust_of"><code class="xref py py-obj docutils literal notranslate"><span class="pre">trust_of</span></code></a></p></td>
 <td><p>How far a build of <em>folder</em> is trusted: <code class="docutils literal notranslate"><span class="pre">&quot;run&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;render&quot;</span></code> or None.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.trusted_by" title="chartbook.config.trusted_by"><code class="xref py py-obj docutils literal notranslate"><span class="pre">trusted_by</span></code></a></p></td>
+<td><p>Each entry of the trust record that covers <em>folder</em>, with the folder of the main checkout it covers, where <em>folder</em> is trusted as that one in a git worktree; None beside one that covers it as it is.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.untrusted_source" title="chartbook.config.untrusted_source"><code class="xref py py-obj docutils literal notranslate"><span class="pre">untrusted_source</span></code></a></p></td>
 <td><p>Whether this build is of files that came from a store, not from a folder of the user’s.</p></td>
@@ -531,7 +549,10 @@ every pipeline and catalog one user or one organization builds
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.without_credentials" title="chartbook.config.without_credentials"><code class="xref py py-obj docutils literal notranslate"><span class="pre">without_credentials</span></code></a></p></td>
 <td><p>A message with no user name or password of any URL or <code class="docutils literal notranslate"><span class="pre">//host</span></code> path in it: <code class="docutils literal notranslate"><span class="pre">scheme://user:pass&#64;</span></code> becomes <code class="docutils literal notranslate"><span class="pre">scheme://</span></code>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.write_global_settings" title="chartbook.config.write_global_settings"><code class="xref py py-obj docutils literal notranslate"><span class="pre">write_global_settings</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.worktrees_trusted_with" title="chartbook.config.worktrees_trusted_with"><code class="xref py py-obj docutils literal notranslate"><span class="pre">worktrees_trusted_with</span></code></a></p></td>
+<td><p>The places in git worktrees that an entry of the trust record for <em>folder</em> covers with it, as the folder’s repository lists them now.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.write_global_settings" title="chartbook.config.write_global_settings"><code class="xref py py-obj docutils literal notranslate"><span class="pre">write_global_settings</span></code></a></p></td>
 <td><p>Write settings to the global settings file.</p></td>
 </tr>
 </tbody>
@@ -700,6 +721,12 @@ every pipeline and catalog one user or one organization builds
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="chartbook.config.catalog_not_there_said">
+<span class="sig-prename descclassname"><span class="pre">chartbook.config.</span></span><span class="sig-name descname"><span class="pre">catalog_not_there_said</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/config.html#catalog_not_there_said"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.config.catalog_not_there_said" title="Link to this definition">¶</a></dt>
+<dd><p>What to say where the settings name a catalog that is not there: no answer is given from another store than the ones it lists.</p>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="chartbook.config.clone_url_for">
 <span class="sig-prename descclassname"><span class="pre">chartbook.config.</span></span><span class="sig-name descname"><span class="pre">clone_url_for</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">pipeline_id</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">host</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/config.html#clone_url_for"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.config.clone_url_for" title="Link to this definition">¶</a></dt>
 <dd><p>Where a pipeline named by its ID alone is cloned from, by the default host; None if it cannot be said.</p>
@@ -734,7 +761,10 @@ put after it. A bare ID (no scope) has no owner to find it under.</p>
 <dd class="field-odd"><p>Path</p>
 </dd>
 <dt class="field-even">Raises<span class="colon">:</span></dt>
-<dd class="field-even"><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#FileExistsError" title="(in Python v3.15)"><strong>FileExistsError</strong></a> – If <code class="docutils literal notranslate"><span class="pre">~/.chartbook/catalog.toml</span></code> already exists.</p>
+<dd class="field-even"><ul class="simple">
+<li><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#FileExistsError" title="(in Python v3.15)"><strong>FileExistsError</strong></a> – If <code class="docutils literal notranslate"><span class="pre">~/.chartbook/catalog.toml</span></code> already exists.</p></li>
+<li><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><strong>ValueError</strong></a> – If something that is no file is in its place.</p></li>
+</ul>
 </dd>
 </dl>
 </dd></dl>
@@ -820,10 +850,17 @@ it is read again from the store.</p>
 </ol>
 <dl class="myst field-list simple">
 <dt class="field-odd">Returns<span class="colon">:</span></dt>
-<dd class="field-odd"><p>The resolved catalog path, or <code class="docutils literal notranslate"><span class="pre">None</span></code> if not found.</p>
+<dd class="field-odd"><p>The resolved catalog path, or <code class="docutils literal notranslate"><span class="pre">None</span></code> if not found. One the
+settings name is returned where it is not there too (a drive that
+is not mounted), for the commands that need it to say.</p>
 </dd>
 <dt class="field-even">Return type<span class="colon">:</span></dt>
 <dd class="field-even"><p>Optional[Path]</p>
+</dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><strong>ValueError</strong></a> – If something that is no file is in the catalog’s
+place: a folder, a link that leads to no file
+(:func:<code class="docutils literal notranslate"><span class="pre">chartbook.jsonfile.is_file</span></code>).</p>
 </dd>
 </dl>
 </dd></dl>
@@ -987,6 +1024,13 @@ from git. Empty where git has none.</p>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="chartbook.config.get_person_name">
+<span class="sig-prename descclassname"><span class="pre">chartbook.config.</span></span><span class="sig-name descname"><span class="pre">get_person_name</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">folder</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/config.html#get_person_name"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.config.get_person_name" title="Link to this definition">¶</a></dt>
+<dd><p>The name git has for this user (<code class="docutils literal notranslate"><span class="pre">user.name</span></code>): who a review is by, where the command names nobody.</p>
+<p>The user’s own first, as :func:<code class="docutils literal notranslate"><span class="pre">get_person</span></code>, and otherwise what git says in <em>folder</em>. Empty where git has none.</p>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="chartbook.config.get_person_said">
 <span class="sig-prename descclassname"><span class="pre">chartbook.config.</span></span><span class="sig-name descname"><span class="pre">get_person_said</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/config.html#get_person_said"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.config.get_person_said" title="Link to this definition">¶</a></dt>
 <dd><p>Who this user is, for a note, which always names someone: :func:<code class="docutils literal notranslate"><span class="pre">get_person</span></code>, or the name they log in with and their computer’s.</p>
@@ -1025,6 +1069,14 @@ names the layer.</p>
 or <code class="docutils literal notranslate"><span class="pre">&quot;the</span> <span class="pre">default&quot;</span></code> (<code class="docutils literal notranslate"><span class="pre">&quot;the</span> <span class="pre">writer's</span> <span class="pre">first&quot;</span></code> for a theme that gave way to the writer).</p>
 </dd>
 </dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.config.get_site_show_reviews">
+<span class="sig-prename descclassname"><span class="pre">chartbook.config.</span></span><span class="sig-name descname"><span class="pre">get_site_show_reviews</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/config.html#get_site_show_reviews"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.config.get_site_show_reviews" title="Link to this definition">¶</a></dt>
+<dd><p>Whether the sites this user builds show the reviews recorded of each asset: <code class="docutils literal notranslate"><span class="pre">[site]</span> <span class="pre">show_reviews</span></code>, true where nothing says.</p>
+<p>A pipeline or a catalog can say no for itself, with <code class="docutils literal notranslate"><span class="pre">[project]</span> <span class="pre">show_reviews</span> <span class="pre">=</span> <span class="pre">false</span></code>
+(:func:<code class="docutils literal notranslate"><span class="pre">chartbook.reviews.shown_on_sites</span></code>).</p>
 </dd></dl>
 
 <dl class="py function">
@@ -1112,8 +1164,8 @@ the organization’s file is a warning, and that file is ignored.</p>
 <dt class="sig sig-object py" id="chartbook.config.in_ci">
 <span class="sig-prename descclassname"><span class="pre">chartbook.config.</span></span><span class="sig-name descname"><span class="pre">in_ci</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/config.html#in_ci"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.config.in_ci" title="Link to this definition">¶</a></dt>
 <dd><p>Whether this runs in CI, as CI services say: <code class="docutils literal notranslate"><span class="pre">CI</span></code> set to a value that is not one of saying no.</p>
-<p><code class="docutils literal notranslate"><span class="pre">CI=false</span></code> (<code class="docutils literal notranslate"><span class="pre">CI=false</span> <span class="pre">npm</span> <span class="pre">run</span> <span class="pre">build</span></code>), <code class="docutils literal notranslate"><span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">no</span></code>, <code class="docutils literal notranslate"><span class="pre">off</span></code> and an empty value say this is not CI,
-and grant nothing: in CI the checkout is trusted to run.</p>
+<p><code class="docutils literal notranslate"><span class="pre">CI=false</span></code> (<code class="docutils literal notranslate"><span class="pre">CI=false</span> <span class="pre">npm</span> <span class="pre">run</span> <span class="pre">build</span></code>) says this is not CI, and grants nothing: in CI the checkout is
+trusted to run.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -1134,6 +1186,12 @@ made when the settings name a catalog, or one is there already.</p>
 holds a catalog of ChartBook 0.3 (<code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">catalog</span> <span class="pre">migrate</span></code>).</p>
 </dd>
 </dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.config.no_catalog_said">
+<span class="sig-prename descclassname"><span class="pre">chartbook.config.</span></span><span class="sig-name descname"><span class="pre">no_catalog_said</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">error</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="chartbook.jsonfile.html#chartbook.jsonfile.NoFileError" title="chartbook.jsonfile.NoFileError"><span class="pre">chartbook.jsonfile.NoFileError</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/config.html#no_catalog_said"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.config.no_catalog_said" title="Link to this definition">¶</a></dt>
+<dd><p>What to say where something that is no file is in a catalog’s place: the stores it lists are not known, so no command answers from the rest.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -1257,7 +1315,7 @@ the reader of the file; nothing goes by them.</p>
 <dd><p>How far the trust record alone trusts <em>folder</em>: <code class="docutils literal notranslate"><span class="pre">&quot;run&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;render&quot;</span></code> or None.</p>
 <p>What :func:<code class="docutils literal notranslate"><span class="pre">trust_of</span></code> gives once the environment has had its say: the
 highest level among the record’s entries that cover the folder. For
-the commands that write the record (<code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">catalog</span> <span class="pre">add</span></code>), which
+the commands that write the record (<code class="docutils literal notranslate"><span class="pre">catalog</span> <span class="pre">add</span></code>), which
 must not take <code class="docutils literal notranslate"><span class="pre">CHARTBOOK_TRUST=all</span></code> or <code class="docutils literal notranslate"><span class="pre">CI</span></code> for a record that
 outlives them.</p>
 <dl class="myst field-list simple">
@@ -1277,6 +1335,12 @@ outlives them.</p>
 <dt class="sig sig-object py" id="chartbook.config.same_person">
 <span class="sig-prename descclassname"><span class="pre">chartbook.config.</span></span><span class="sig-name descname"><span class="pre">same_person</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">one</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">other</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/config.html#same_person"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.config.same_person" title="Link to this definition">¶</a></dt>
 <dd><p>Whether two names a store holds are one person’s: in any letter case, as an email is; an empty one is no one’s.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.config.says_yes">
+<span class="sig-prename descclassname"><span class="pre">chartbook.config.</span></span><span class="sig-name descname"><span class="pre">says_yes</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">variable</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/config.html#says_yes"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.config.says_yes" title="Link to this definition">¶</a></dt>
+<dd><p>Whether a variable of the environment that is yes or no says yes: it is set, and not to <code class="docutils literal notranslate"><span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">false</span></code>, <code class="docutils literal notranslate"><span class="pre">no</span></code>, <code class="docutils literal notranslate"><span class="pre">off</span></code> or nothing.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -1353,8 +1417,9 @@ or the settings are faulty (:func:<code class="docutils literal notranslate"><sp
 <dd><p>How far a build of <em>folder</em> is trusted: <code class="docutils literal notranslate"><span class="pre">&quot;run&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;render&quot;</span></code> or None.</p>
 <p>The highest level among the entries of the trust record that cover the
 folder: a <code class="docutils literal notranslate"><span class="pre">[[pipeline]]</span></code> entry whose path is the folder or a parent
-of it, and a <code class="docutils literal notranslate"><span class="pre">[[repository]]</span></code> entry whose url is the repository the
-folder’s <code class="docutils literal notranslate"><span class="pre">origin</span></code> remote names (:func:<code class="docutils literal notranslate"><span class="pre">chartbook.identity.repository_key</span></code>;
+of it, or the same place in the main checkout where the folder is in a
+git worktree of one (:func:<code class="docutils literal notranslate"><span class="pre">_in_the_main_checkout</span></code>), and a
+<code class="docutils literal notranslate"><span class="pre">[[repository]]</span></code> entry whose url is the repository the folder’s <code class="docutils literal notranslate"><span class="pre">origin</span></code> remote names (:func:<code class="docutils literal notranslate"><span class="pre">chartbook.identity.repository_key</span></code>;
 a folder with no remote matches none). Before the record:</p>
 <ul class="simple">
 <li><p>a build of files from a store (<code class="docutils literal notranslate"><span class="pre">CHARTBOOK_UNTRUSTED_SOURCE=1</span></code>,</p>
@@ -1387,6 +1452,17 @@ is in none.</p>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="chartbook.config.trusted_by">
+<span class="sig-prename descclassname"><span class="pre">chartbook.config.</span></span><span class="sig-name descname"><span class="pre">trusted_by</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">folder</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/config.html#trusted_by"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.config.trusted_by" title="Link to this definition">¶</a></dt>
+<dd><p>Each entry of the trust record that covers <em>folder</em>, with the folder of the main checkout it covers, where <em>folder</em> is trusted as that one in a git worktree; None beside one that covers it as it is.</p>
+<dl class="myst field-list simple">
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><strong>ValueError</strong></a> – If the trust record cannot be read.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="chartbook.config.untrusted_source">
 <span class="sig-prename descclassname"><span class="pre">chartbook.config.</span></span><span class="sig-name descname"><span class="pre">untrusted_source</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/config.html#untrusted_source"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.config.untrusted_source" title="Link to this definition">¶</a></dt>
 <dd><p>Whether this build is of files that came from a store, not from a folder of the user’s.</p>
@@ -1406,6 +1482,14 @@ which begins with two backslashes (four, in a message that quotes it). All up to
 goes, since a password may hold a space or a quote. A path with no scheme
 loses it only where a <code class="docutils literal notranslate"><span class="pre">:</span></code> comes before the <code class="docutils literal notranslate"><span class="pre">&#64;</span></code>: <code class="docutils literal notranslate"><span class="pre">\\nas\share\me&#64;corp.com</span></code>
 is a folder.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.config.worktrees_trusted_with">
+<span class="sig-prename descclassname"><span class="pre">chartbook.config.</span></span><span class="sig-name descname"><span class="pre">worktrees_trusted_with</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">folder</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/config.html#worktrees_trusted_with"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.config.worktrees_trusted_with" title="Link to this definition">¶</a></dt>
+<dd><p>The places in git worktrees that an entry of the trust record for <em>folder</em> covers with it, as the folder’s repository lists them now.</p>
+<p>Of the repository that the folder is in. An entry for a folder that holds
+several repositories covers the worktrees of each, and those are not looked for.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -1521,6 +1605,7 @@ is a folder.</p>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
@@ -1539,7 +1624,10 @@ is a folder.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.units.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.unlinked.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.unlinked</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.reviewed.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviewed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
@@ -1574,9 +1662,12 @@ is a folder.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.missing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.missing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.gitcache.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.gitcache</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.replacing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.replacing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.jsonfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.jsonfile</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.looking.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.looking</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
@@ -1602,6 +1693,7 @@ is a folder.</p>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -1646,6 +1738,7 @@ is a folder.</p>
 <li><a class="reference internal" href="#chartbook.config.UNTRUSTED_ENV_VAR"><code class="docutils literal notranslate"><span class="pre">UNTRUSTED_ENV_VAR</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.WRITERS"><code class="docutils literal notranslate"><span class="pre">WRITERS</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.WRITER_THEMES"><code class="docutils literal notranslate"><span class="pre">WRITER_THEMES</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.config.catalog_not_there_said"><code class="docutils literal notranslate"><span class="pre">catalog_not_there_said()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.clone_url_for"><code class="docutils literal notranslate"><span class="pre">clone_url_for()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.configured_auditors"><code class="docutils literal notranslate"><span class="pre">configured_auditors()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.create_global_catalog"><code class="docutils literal notranslate"><span class="pre">create_global_catalog()</span></code></a></li>
@@ -1663,9 +1756,11 @@ is a folder.</p>
 <li><a class="reference internal" href="#chartbook.config.get_global_settings_path"><code class="docutils literal notranslate"><span class="pre">get_global_settings_path()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.get_machine_id"><code class="docutils literal notranslate"><span class="pre">get_machine_id()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.get_person"><code class="docutils literal notranslate"><span class="pre">get_person()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.config.get_person_name"><code class="docutils literal notranslate"><span class="pre">get_person_name()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.get_person_said"><code class="docutils literal notranslate"><span class="pre">get_person_said()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.get_site_catalog_url"><code class="docutils literal notranslate"><span class="pre">get_site_catalog_url()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.get_site_look"><code class="docutils literal notranslate"><span class="pre">get_site_look()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.config.get_site_show_reviews"><code class="docutils literal notranslate"><span class="pre">get_site_show_reviews()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.get_store_path"><code class="docutils literal notranslate"><span class="pre">get_store_path()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.get_store_setting"><code class="docutils literal notranslate"><span class="pre">get_store_setting()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.get_store_url"><code class="docutils literal notranslate"><span class="pre">get_store_url()</span></code></a></li>
@@ -1673,6 +1768,7 @@ is a folder.</p>
 <li><a class="reference internal" href="#chartbook.config.get_trust_path"><code class="docutils literal notranslate"><span class="pre">get_trust_path()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.in_ci"><code class="docutils literal notranslate"><span class="pre">in_ci()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.make_default_catalog"><code class="docutils literal notranslate"><span class="pre">make_default_catalog()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.config.no_catalog_said"><code class="docutils literal notranslate"><span class="pre">no_catalog_said()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.published_only_build"><code class="docutils literal notranslate"><span class="pre">published_only_build()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.read_global_settings"><code class="docutils literal notranslate"><span class="pre">read_global_settings()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.read_settings"><code class="docutils literal notranslate"><span class="pre">read_settings()</span></code></a></li>
@@ -1683,6 +1779,7 @@ is a folder.</p>
 <li><a class="reference internal" href="#chartbook.config.recorded_trust"><code class="docutils literal notranslate"><span class="pre">recorded_trust()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.said_catalog_made"><code class="docutils literal notranslate"><span class="pre">said_catalog_made()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.same_person"><code class="docutils literal notranslate"><span class="pre">same_person()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.config.says_yes"><code class="docutils literal notranslate"><span class="pre">says_yes()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.set_default_catalog_path"><code class="docutils literal notranslate"><span class="pre">set_default_catalog_path()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.shown_store_url"><code class="docutils literal notranslate"><span class="pre">shown_store_url()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.site_look_environment"><code class="docutils literal notranslate"><span class="pre">site_look_environment()</span></code></a></li>
@@ -1690,8 +1787,10 @@ is a folder.</p>
 <li><a class="reference internal" href="#chartbook.config.store_kind"><code class="docutils literal notranslate"><span class="pre">store_kind()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.stored_version_build"><code class="docutils literal notranslate"><span class="pre">stored_version_build()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.trust_of"><code class="docutils literal notranslate"><span class="pre">trust_of()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.config.trusted_by"><code class="docutils literal notranslate"><span class="pre">trusted_by()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.untrusted_source"><code class="docutils literal notranslate"><span class="pre">untrusted_source()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.without_credentials"><code class="docutils literal notranslate"><span class="pre">without_credentials()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.config.worktrees_trusted_with"><code class="docutils literal notranslate"><span class="pre">worktrees_trusted_with()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.write_global_settings"><code class="docutils literal notranslate"><span class="pre">write_global_settings()</span></code></a></li>
 </ul>
 </li>
@@ -1828,6 +1927,7 @@ is a folder.</p>
 <li><a class="reference internal" href="#chartbook.config.UNTRUSTED_ENV_VAR"><code class="docutils literal notranslate"><span class="pre">UNTRUSTED_ENV_VAR</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.WRITERS"><code class="docutils literal notranslate"><span class="pre">WRITERS</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.WRITER_THEMES"><code class="docutils literal notranslate"><span class="pre">WRITER_THEMES</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.config.catalog_not_there_said"><code class="docutils literal notranslate"><span class="pre">catalog_not_there_said()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.clone_url_for"><code class="docutils literal notranslate"><span class="pre">clone_url_for()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.configured_auditors"><code class="docutils literal notranslate"><span class="pre">configured_auditors()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.create_global_catalog"><code class="docutils literal notranslate"><span class="pre">create_global_catalog()</span></code></a></li>
@@ -1845,9 +1945,11 @@ is a folder.</p>
 <li><a class="reference internal" href="#chartbook.config.get_global_settings_path"><code class="docutils literal notranslate"><span class="pre">get_global_settings_path()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.get_machine_id"><code class="docutils literal notranslate"><span class="pre">get_machine_id()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.get_person"><code class="docutils literal notranslate"><span class="pre">get_person()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.config.get_person_name"><code class="docutils literal notranslate"><span class="pre">get_person_name()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.get_person_said"><code class="docutils literal notranslate"><span class="pre">get_person_said()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.get_site_catalog_url"><code class="docutils literal notranslate"><span class="pre">get_site_catalog_url()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.get_site_look"><code class="docutils literal notranslate"><span class="pre">get_site_look()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.config.get_site_show_reviews"><code class="docutils literal notranslate"><span class="pre">get_site_show_reviews()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.get_store_path"><code class="docutils literal notranslate"><span class="pre">get_store_path()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.get_store_setting"><code class="docutils literal notranslate"><span class="pre">get_store_setting()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.get_store_url"><code class="docutils literal notranslate"><span class="pre">get_store_url()</span></code></a></li>
@@ -1855,6 +1957,7 @@ is a folder.</p>
 <li><a class="reference internal" href="#chartbook.config.get_trust_path"><code class="docutils literal notranslate"><span class="pre">get_trust_path()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.in_ci"><code class="docutils literal notranslate"><span class="pre">in_ci()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.make_default_catalog"><code class="docutils literal notranslate"><span class="pre">make_default_catalog()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.config.no_catalog_said"><code class="docutils literal notranslate"><span class="pre">no_catalog_said()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.published_only_build"><code class="docutils literal notranslate"><span class="pre">published_only_build()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.read_global_settings"><code class="docutils literal notranslate"><span class="pre">read_global_settings()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.read_settings"><code class="docutils literal notranslate"><span class="pre">read_settings()</span></code></a></li>
@@ -1865,6 +1968,7 @@ is a folder.</p>
 <li><a class="reference internal" href="#chartbook.config.recorded_trust"><code class="docutils literal notranslate"><span class="pre">recorded_trust()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.said_catalog_made"><code class="docutils literal notranslate"><span class="pre">said_catalog_made()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.same_person"><code class="docutils literal notranslate"><span class="pre">same_person()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.config.says_yes"><code class="docutils literal notranslate"><span class="pre">says_yes()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.set_default_catalog_path"><code class="docutils literal notranslate"><span class="pre">set_default_catalog_path()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.shown_store_url"><code class="docutils literal notranslate"><span class="pre">shown_store_url()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.site_look_environment"><code class="docutils literal notranslate"><span class="pre">site_look_environment()</span></code></a></li>
@@ -1872,8 +1976,10 @@ is a folder.</p>
 <li><a class="reference internal" href="#chartbook.config.store_kind"><code class="docutils literal notranslate"><span class="pre">store_kind()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.stored_version_build"><code class="docutils literal notranslate"><span class="pre">stored_version_build()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.trust_of"><code class="docutils literal notranslate"><span class="pre">trust_of()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.config.trusted_by"><code class="docutils literal notranslate"><span class="pre">trusted_by()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.untrusted_source"><code class="docutils literal notranslate"><span class="pre">untrusted_source()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.without_credentials"><code class="docutils literal notranslate"><span class="pre">without_credentials()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.config.worktrees_trusted_with"><code class="docutils literal notranslate"><span class="pre">worktrees_trusted_with()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.write_global_settings"><code class="docutils literal notranslate"><span class="pre">write_global_settings()</span></code></a></li>
 </ul>
 </li>
@@ -1929,6 +2035,7 @@ is a folder.</p>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
@@ -1947,7 +2054,10 @@ is a folder.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.units.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.unlinked.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.unlinked</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.reviewed.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviewed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
@@ -1982,9 +2092,12 @@ is a folder.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.missing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.missing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.gitcache.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.gitcache</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.replacing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.replacing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.jsonfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.jsonfile</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.looking.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.looking</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
@@ -2010,6 +2123,7 @@ is a folder.</p>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -2039,7 +2153,7 @@ is a folder.</p>
 
 
 
-  <script src="../../_static/documentation_options.js?v=15de0ebe"></script>
+  <script src="../../_static/documentation_options.js?v=e8ae31f8"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

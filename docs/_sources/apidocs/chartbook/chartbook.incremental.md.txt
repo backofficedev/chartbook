@@ -39,6 +39,10 @@
   - ```{autodoc2-docstring} chartbook.incremental.describe_changes
     :summary:
     ```
+* - {py:obj}`files_of_a_person <chartbook.incremental.files_of_a_person>`
+  - ```{autodoc2-docstring} chartbook.incremental.files_of_a_person
+    :summary:
+    ```
 * - {py:obj}`give_time_of <chartbook.incremental.give_time_of>`
   - ```{autodoc2-docstring} chartbook.incremental.give_time_of
     :summary:
@@ -49,6 +53,10 @@
     ```
 * - {py:obj}`held <chartbook.incremental.held>`
   - ```{autodoc2-docstring} chartbook.incremental.held
+    :summary:
+    ```
+* - {py:obj}`is_an_earlier_builds <chartbook.incremental.is_an_earlier_builds>`
+  - ```{autodoc2-docstring} chartbook.incremental.is_an_earlier_builds
     :summary:
     ```
 * - {py:obj}`known_as <chartbook.incremental.known_as>`
@@ -91,12 +99,20 @@
   - ```{autodoc2-docstring} chartbook.incremental.prepare_build_tree
     :summary:
     ```
+* - {py:obj}`read_site_list <chartbook.incremental.read_site_list>`
+  - ```{autodoc2-docstring} chartbook.incremental.read_site_list
+    :summary:
+    ```
 * - {py:obj}`read_state <chartbook.incremental.read_state>`
   - ```{autodoc2-docstring} chartbook.incremental.read_state
     :summary:
     ```
 * - {py:obj}`refuse_files_not_chartbooks <chartbook.incremental.refuse_files_not_chartbooks>`
   - ```{autodoc2-docstring} chartbook.incremental.refuse_files_not_chartbooks
+    :summary:
+    ```
+* - {py:obj}`remove_listed <chartbook.incremental.remove_listed>`
+  - ```{autodoc2-docstring} chartbook.incremental.remove_listed
     :summary:
     ```
 * - {py:obj}`remove_own <chartbook.incremental.remove_own>`
@@ -111,6 +127,10 @@
   - ```{autodoc2-docstring} chartbook.incremental.same_bytes
     :summary:
     ```
+* - {py:obj}`set_aside <chartbook.incremental.set_aside>`
+  - ```{autodoc2-docstring} chartbook.incremental.set_aside
+    :summary:
+    ```
 * - {py:obj}`snapshot_inputs <chartbook.incremental.snapshot_inputs>`
   - ```{autodoc2-docstring} chartbook.incremental.snapshot_inputs
     :summary:
@@ -121,6 +141,14 @@
     ```
 * - {py:obj}`watch <chartbook.incremental.watch>`
   - ```{autodoc2-docstring} chartbook.incremental.watch
+    :summary:
+    ```
+* - {py:obj}`why_ask_before_replacing <chartbook.incremental.why_ask_before_replacing>`
+  - ```{autodoc2-docstring} chartbook.incremental.why_ask_before_replacing
+    :summary:
+    ```
+* - {py:obj}`write_site_list <chartbook.incremental.write_site_list>`
+  - ```{autodoc2-docstring} chartbook.incremental.write_site_list
     :summary:
     ```
 * - {py:obj}`write_state <chartbook.incremental.write_state>`
@@ -161,6 +189,10 @@
     ```
 * - {py:obj}`PAGE_SUFFIXES <chartbook.incremental.PAGE_SUFFIXES>`
   - ```{autodoc2-docstring} chartbook.incremental.PAGE_SUFFIXES
+    :summary:
+    ```
+* - {py:obj}`SITE_LIST <chartbook.incremental.SITE_LIST>`
+  - ```{autodoc2-docstring} chartbook.incremental.SITE_LIST
     :summary:
     ```
 * - {py:obj}`SPHINX_BUILD_DIR <chartbook.incremental.SPHINX_BUILD_DIR>`
@@ -353,6 +385,16 @@
 
 ````
 
+````{py:data} SITE_LIST
+:canonical: chartbook.incremental.SITE_LIST
+:value: >
+   '.chartbook-files'
+
+```{autodoc2-docstring} chartbook.incremental.SITE_LIST
+```
+
+````
+
 ````{py:data} SPHINX_BUILD_DIR
 :canonical: chartbook.incremental.SPHINX_BUILD_DIR
 :value: >
@@ -458,6 +500,13 @@
 ```
 ````
 
+````{py:function} files_of_a_person(site: pathlib.Path) -> list
+:canonical: chartbook.incremental.files_of_a_person
+
+```{autodoc2-docstring} chartbook.incremental.files_of_a_person
+```
+````
+
 ````{py:function} give_time_of(source_file: pathlib.Path, destination_file: pathlib.Path) -> None
 :canonical: chartbook.incremental.give_time_of
 
@@ -476,6 +525,13 @@
 :canonical: chartbook.incremental.held
 
 ```{autodoc2-docstring} chartbook.incremental.held
+```
+````
+
+````{py:function} is_an_earlier_builds(site: pathlib.Path, file: pathlib.Path) -> bool
+:canonical: chartbook.incremental.is_an_earlier_builds
+
+```{autodoc2-docstring} chartbook.incremental.is_an_earlier_builds
 ```
 ````
 
@@ -549,6 +605,13 @@
 ```
 ````
 
+````{py:function} read_site_list(site: pathlib.Path) -> typing.Optional[tuple]
+:canonical: chartbook.incremental.read_site_list
+
+```{autodoc2-docstring} chartbook.incremental.read_site_list
+```
+````
+
 ````{py:function} read_state(build_dir: pathlib.Path) -> typing.Optional[dict]
 :canonical: chartbook.incremental.read_state
 
@@ -560,6 +623,13 @@
 :canonical: chartbook.incremental.refuse_files_not_chartbooks
 
 ```{autodoc2-docstring} chartbook.incremental.refuse_files_not_chartbooks
+```
+````
+
+````{py:function} remove_listed(site: pathlib.Path, spare: typing.Iterable) -> None
+:canonical: chartbook.incremental.remove_listed
+
+```{autodoc2-docstring} chartbook.incremental.remove_listed
 ```
 ````
 
@@ -584,6 +654,13 @@
 ```
 ````
 
+````{py:function} set_aside(site: pathlib.Path, written: typing.Iterable) -> list
+:canonical: chartbook.incremental.set_aside
+
+```{autodoc2-docstring} chartbook.incremental.set_aside
+```
+````
+
 ````{py:function} snapshot_inputs(manifest: dict, project_dir: pathlib.Path) -> dict[str, typing.Optional[tuple]]
 :canonical: chartbook.incremental.snapshot_inputs
 
@@ -602,6 +679,20 @@
 :canonical: chartbook.incremental.watch
 
 ```{autodoc2-docstring} chartbook.incremental.watch
+```
+````
+
+````{py:function} why_ask_before_replacing(site: pathlib.Path, project_dir: pathlib.Path) -> str
+:canonical: chartbook.incremental.why_ask_before_replacing
+
+```{autodoc2-docstring} chartbook.incremental.why_ask_before_replacing
+```
+````
+
+````{py:function} write_site_list(site: pathlib.Path, project_dir: pathlib.Path, files: typing.Iterable) -> None
+:canonical: chartbook.incremental.write_site_list
+
+```{autodoc2-docstring} chartbook.incremental.write_site_list
 ```
 ````
 

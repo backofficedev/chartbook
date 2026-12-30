@@ -204,7 +204,7 @@
 ```
 ````
 
-````{py:function} export_tex(project_dir: typing.Union[str, pathlib.Path], output: typing.Union[str, pathlib.Path], *, relative_to: typing.Optional[typing.Union[str, pathlib.Path]] = None, catalog_url: typing.Optional[str] = None) -> chartbook.export_tex.ExportReport
+````{py:function} export_tex(project_dir: typing.Union[str, pathlib.Path], output: typing.Union[str, pathlib.Path], *, relative_to: typing.Optional[typing.Union[str, pathlib.Path]] = None, catalog_url: typing.Optional[str] = None, underline_links: bool = False) -> chartbook.export_tex.ExportReport
 :canonical: chartbook.export_tex.export_tex
 
 ```{autodoc2-docstring} chartbook.export_tex.export_tex

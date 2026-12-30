@@ -27,12 +27,16 @@
 :class: autosummary longtable
 :align: left
 
-* - {py:obj}`began <chartbook.built.began>`
-  - ```{autodoc2-docstring} chartbook.built.began
+* - {py:obj}`after_a_restore <chartbook.built.after_a_restore>`
+  - ```{autodoc2-docstring} chartbook.built.after_a_restore
     :summary:
     ```
-* - {py:obj}`building_now <chartbook.built.building_now>`
-  - ```{autodoc2-docstring} chartbook.built.building_now
+* - {py:obj}`before_a_restore <chartbook.built.before_a_restore>`
+  - ```{autodoc2-docstring} chartbook.built.before_a_restore
+    :summary:
+    ```
+* - {py:obj}`began <chartbook.built.began>`
+  - ```{autodoc2-docstring} chartbook.built.began
     :summary:
     ```
 * - {py:obj}`built_files <chartbook.built.built_files>`
@@ -47,6 +51,10 @@
   - ```{autodoc2-docstring} chartbook.built.check
     :summary:
     ```
+* - {py:obj}`did_not_end <chartbook.built.did_not_end>`
+  - ```{autodoc2-docstring} chartbook.built.did_not_end
+    :summary:
+    ```
 * - {py:obj}`finished <chartbook.built.finished>`
   - ```{autodoc2-docstring} chartbook.built.finished
     :summary:
@@ -59,6 +67,22 @@
   - ```{autodoc2-docstring} chartbook.built.held
     :summary:
     ```
+* - {py:obj}`id_changed_said <chartbook.built.id_changed_said>`
+  - ```{autodoc2-docstring} chartbook.built.id_changed_said
+    :summary:
+    ```
+* - {py:obj}`left <chartbook.built.left>`
+  - ```{autodoc2-docstring} chartbook.built.left
+    :summary:
+    ```
+* - {py:obj}`left_no_data <chartbook.built.left_no_data>`
+  - ```{autodoc2-docstring} chartbook.built.left_no_data
+    :summary:
+    ```
+* - {py:obj}`let_through <chartbook.built.let_through>`
+  - ```{autodoc2-docstring} chartbook.built.let_through
+    :summary:
+    ```
 * - {py:obj}`linked <chartbook.built.linked>`
   - ```{autodoc2-docstring} chartbook.built.linked
     :summary:
@@ -67,8 +91,16 @@
   - ```{autodoc2-docstring} chartbook.built.linked_said
     :summary:
     ```
+* - {py:obj}`made_with <chartbook.built.made_with>`
+  - ```{autodoc2-docstring} chartbook.built.made_with
+    :summary:
+    ```
 * - {py:obj}`never_started <chartbook.built.never_started>`
   - ```{autodoc2-docstring} chartbook.built.never_started
+    :summary:
+    ```
+* - {py:obj}`not_to_be_shown_as_built <chartbook.built.not_to_be_shown_as_built>`
+  - ```{autodoc2-docstring} chartbook.built.not_to_be_shown_as_built
     :summary:
     ```
 * - {py:obj}`note_manifest_written <chartbook.built.note_manifest_written>`
@@ -77,6 +109,14 @@
     ```
 * - {py:obj}`note_path <chartbook.built.note_path>`
   - ```{autodoc2-docstring} chartbook.built.note_path
+    :summary:
+    ```
+* - {py:obj}`older_than_the_pins <chartbook.built.older_than_the_pins>`
+  - ```{autodoc2-docstring} chartbook.built.older_than_the_pins
+    :summary:
+    ```
+* - {py:obj}`pins_written <chartbook.built.pins_written>`
+  - ```{autodoc2-docstring} chartbook.built.pins_written
     :summary:
     ```
 * - {py:obj}`pipeline_of <chartbook.built.pipeline_of>`
@@ -91,8 +131,20 @@
   - ```{autodoc2-docstring} chartbook.built.said
     :summary:
     ```
+* - {py:obj}`said_why <chartbook.built.said_why>`
+  - ```{autodoc2-docstring} chartbook.built.said_why
+    :summary:
+    ```
 * - {py:obj}`source_files <chartbook.built.source_files>`
   - ```{autodoc2-docstring} chartbook.built.source_files
+    :summary:
+    ```
+* - {py:obj}`stopped <chartbook.built.stopped>`
+  - ```{autodoc2-docstring} chartbook.built.stopped
+    :summary:
+    ```
+* - {py:obj}`to_be_written <chartbook.built.to_be_written>`
+  - ```{autodoc2-docstring} chartbook.built.to_be_written
     :summary:
     ```
 * - {py:obj}`would_hold <chartbook.built.would_hold>`
@@ -131,6 +183,10 @@
   - ```{autodoc2-docstring} chartbook.built.SCHEMA
     :summary:
     ```
+* - {py:obj}`TELLS_A_REWRITE <chartbook.built.TELLS_A_REWRITE>`
+  - ```{autodoc2-docstring} chartbook.built.TELLS_A_REWRITE
+    :summary:
+    ```
 ````
 
 ### API
@@ -150,6 +206,28 @@
 
 ```{autodoc2-docstring} chartbook.built.Building
 ```
+
+````{py:attribute} absent
+:canonical: chartbook.built.Building.absent
+:type: tuple
+:value: >
+   ()
+
+```{autodoc2-docstring} chartbook.built.Building.absent
+```
+
+````
+
+````{py:attribute} at_start
+:canonical: chartbook.built.Building.at_start
+:type: dict
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.built.Building.at_start
+```
+
+````
 
 ````{py:attribute} before
 :canonical: chartbook.built.Building.before
@@ -228,6 +306,17 @@
 
 ````
 
+````{py:attribute} made
+:canonical: chartbook.built.Building.made
+:type: dict
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.built.Building.made
+```
+
+````
+
 ````{py:attribute} outputs_before
 :canonical: chartbook.built.Building.outputs_before
 :type: dict
@@ -235,6 +324,27 @@
    'field(...)'
 
 ```{autodoc2-docstring} chartbook.built.Building.outputs_before
+```
+
+````
+
+````{py:attribute} pins
+:canonical: chartbook.built.Building.pins
+:type: dict
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.built.Building.pins
+```
+
+````
+
+````{py:attribute} pins_here
+:canonical: chartbook.built.Building.pins_here
+:type: str
+:value: <Multiline-String>
+
+```{autodoc2-docstring} chartbook.built.Building.pins_here
 ```
 
 ````
@@ -261,6 +371,17 @@
 
 ````
 
+````{py:attribute} since
+:canonical: chartbook.built.Building.since
+:type: typing.Any
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.built.Building.since
+```
+
+````
+
 ````{py:attribute} source
 :canonical: chartbook.built.Building.source
 :type: dict
@@ -279,6 +400,17 @@
    None
 
 ```{autodoc2-docstring} chartbook.built.Building.token
+```
+
+````
+
+````{py:attribute} written
+:canonical: chartbook.built.Building.written
+:type: list
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.built.Building.written
 ```
 
 ````
@@ -325,7 +457,7 @@
 
 ````
 
-````{py:exception} NotHeld(why: str, source: tuple = (), outputs: tuple = (), detail: str = '')
+````{py:exception} NotHeld(why: str, source: tuple = (), outputs: tuple = (), detail: str = '', former: str = '', older: tuple = ())
 :canonical: chartbook.built.NotHeld
 
 Bases: {py:obj}`Exception`
@@ -351,17 +483,34 @@ Bases: {py:obj}`Exception`
 
 ````
 
+````{py:data} TELLS_A_REWRITE
+:canonical: chartbook.built.TELLS_A_REWRITE
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.built.TELLS_A_REWRITE
+```
+
+````
+
+````{py:function} after_a_restore(directory: typing.Union[str, pathlib.Path], had: typing.Optional[set], placed: typing.Iterable[str]) -> None
+:canonical: chartbook.built.after_a_restore
+
+```{autodoc2-docstring} chartbook.built.after_a_restore
+```
+````
+
+````{py:function} before_a_restore(directory: typing.Union[str, pathlib.Path]) -> typing.Optional[set]
+:canonical: chartbook.built.before_a_restore
+
+```{autodoc2-docstring} chartbook.built.before_a_restore
+```
+````
+
 ````{py:function} began(directory: typing.Union[str, pathlib.Path], pipeline: str, links: tuple = ()) -> typing.Optional[chartbook.built.Building]
 :canonical: chartbook.built.began
 
 ```{autodoc2-docstring} chartbook.built.began
-```
-````
-
-````{py:function} building_now(path: typing.Union[str, pathlib.Path]) -> bool
-:canonical: chartbook.built.building_now
-
-```{autodoc2-docstring} chartbook.built.building_now
 ```
 ````
 
@@ -386,6 +535,13 @@ Bases: {py:obj}`Exception`
 ```
 ````
 
+````{py:function} did_not_end(directory: typing.Union[str, pathlib.Path]) -> str
+:canonical: chartbook.built.did_not_end
+
+```{autodoc2-docstring} chartbook.built.did_not_end
+```
+````
+
 ````{py:function} finished(building: chartbook.built.Building) -> dict
 :canonical: chartbook.built.finished
 
@@ -407,6 +563,34 @@ Bases: {py:obj}`Exception`
 ```
 ````
 
+````{py:function} id_changed_said(former: str, pipeline: str) -> str
+:canonical: chartbook.built.id_changed_said
+
+```{autodoc2-docstring} chartbook.built.id_changed_said
+```
+````
+
+````{py:function} left(directory: typing.Union[str, pathlib.Path]) -> typing.Optional[dict]
+:canonical: chartbook.built.left
+
+```{autodoc2-docstring} chartbook.built.left
+```
+````
+
+````{py:function} left_no_data(building: chartbook.built.Building) -> None
+:canonical: chartbook.built.left_no_data
+
+```{autodoc2-docstring} chartbook.built.left_no_data
+```
+````
+
+````{py:function} let_through(refusal: chartbook.built.NotHeld, pipeline: str) -> list[str]
+:canonical: chartbook.built.let_through
+
+```{autodoc2-docstring} chartbook.built.let_through
+```
+````
+
 ````{py:function} linked(note: dict) -> typing.Optional[chartbook.built.NotHeld]
 :canonical: chartbook.built.linked
 
@@ -421,10 +605,24 @@ Bases: {py:obj}`Exception`
 ```
 ````
 
+````{py:function} made_with(building: chartbook.built.Building, note: dict, manifest: typing.Any, checks: typing.Iterable[typing.Any]) -> list
+:canonical: chartbook.built.made_with
+
+```{autodoc2-docstring} chartbook.built.made_with
+```
+````
+
 ````{py:function} never_started(building: chartbook.built.Building) -> None
 :canonical: chartbook.built.never_started
 
 ```{autodoc2-docstring} chartbook.built.never_started
+```
+````
+
+````{py:function} not_to_be_shown_as_built(directory: typing.Union[str, pathlib.Path]) -> str
+:canonical: chartbook.built.not_to_be_shown_as_built
+
+```{autodoc2-docstring} chartbook.built.not_to_be_shown_as_built
 ```
 ````
 
@@ -439,6 +637,20 @@ Bases: {py:obj}`Exception`
 :canonical: chartbook.built.note_path
 
 ```{autodoc2-docstring} chartbook.built.note_path
+```
+````
+
+````{py:function} older_than_the_pins(directory: typing.Union[str, pathlib.Path], files: typing.Iterable[typing.Union[str, pathlib.Path]], locked: typing.Any = None) -> set
+:canonical: chartbook.built.older_than_the_pins
+
+```{autodoc2-docstring} chartbook.built.older_than_the_pins
+```
+````
+
+````{py:function} pins_written(directory: typing.Union[str, pathlib.Path], locked: typing.Any) -> None
+:canonical: chartbook.built.pins_written
+
+```{autodoc2-docstring} chartbook.built.pins_written
 ```
 ````
 
@@ -463,10 +675,31 @@ Bases: {py:obj}`Exception`
 ```
 ````
 
+````{py:function} said_why(refusal: chartbook.built.NotHeld, pipeline: str, here: str = '') -> list[str]
+:canonical: chartbook.built.said_why
+
+```{autodoc2-docstring} chartbook.built.said_why
+```
+````
+
 ````{py:function} source_files(directory: typing.Union[str, pathlib.Path], built: typing.Optional[dict] = None) -> typing.Optional[dict]
 :canonical: chartbook.built.source_files
 
 ```{autodoc2-docstring} chartbook.built.source_files
+```
+````
+
+````{py:function} stopped(building: chartbook.built.Building) -> None
+:canonical: chartbook.built.stopped
+
+```{autodoc2-docstring} chartbook.built.stopped
+```
+````
+
+````{py:function} to_be_written(path: typing.Union[str, pathlib.Path]) -> bool
+:canonical: chartbook.built.to_be_written
+
+```{autodoc2-docstring} chartbook.built.to_be_written
 ```
 ````
 

@@ -1,0 +1,222 @@
+---
+orphan: true
+---
+
+# {py:mod}`chartbook._surroundings`
+
+```{py:module} chartbook._surroundings
+```
+
+```{autodoc2-docstring} chartbook._surroundings
+:allowtitles:
+```
+
+## Module Contents
+
+### Functions
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`add_it <chartbook._surroundings.add_it>`
+  - ```{autodoc2-docstring} chartbook._surroundings.add_it
+    :summary:
+    ```
+* - {py:obj}`client_version <chartbook._surroundings.client_version>`
+  - ```{autodoc2-docstring} chartbook._surroundings.client_version
+    :summary:
+    ```
+* - {py:obj}`for_a_script <chartbook._surroundings.for_a_script>`
+  - ```{autodoc2-docstring} chartbook._surroundings.for_a_script
+    :summary:
+    ```
+* - {py:obj}`for_the_project <chartbook._surroundings.for_the_project>`
+  - ```{autodoc2-docstring} chartbook._surroundings.for_the_project
+    :summary:
+    ```
+* - {py:obj}`in_use <chartbook._surroundings.in_use>`
+  - ```{autodoc2-docstring} chartbook._surroundings.in_use
+    :summary:
+    ```
+* - {py:obj}`is_apart <chartbook._surroundings.is_apart>`
+  - ```{autodoc2-docstring} chartbook._surroundings.is_apart
+    :summary:
+    ```
+* - {py:obj}`left_unused <chartbook._surroundings.left_unused>`
+  - ```{autodoc2-docstring} chartbook._surroundings.left_unused
+    :summary:
+    ```
+* - {py:obj}`locked_clients <chartbook._surroundings.locked_clients>`
+  - ```{autodoc2-docstring} chartbook._surroundings.locked_clients
+    :summary:
+    ```
+* - {py:obj}`makes_its_own <chartbook._surroundings.makes_its_own>`
+  - ```{autodoc2-docstring} chartbook._surroundings.makes_its_own
+    :summary:
+    ```
+* - {py:obj}`names_its_python <chartbook._surroundings.names_its_python>`
+  - ```{autodoc2-docstring} chartbook._surroundings.names_its_python
+    :summary:
+    ```
+* - {py:obj}`needs_a_python <chartbook._surroundings.needs_a_python>`
+  - ```{autodoc2-docstring} chartbook._surroundings.needs_a_python
+    :summary:
+    ```
+* - {py:obj}`no_client_said <chartbook._surroundings.no_client_said>`
+  - ```{autodoc2-docstring} chartbook._surroundings.no_client_said
+    :summary:
+    ```
+* - {py:obj}`passed_over <chartbook._surroundings.passed_over>`
+  - ```{autodoc2-docstring} chartbook._surroundings.passed_over
+    :summary:
+    ```
+* - {py:obj}`project_python <chartbook._surroundings.project_python>`
+  - ```{autodoc2-docstring} chartbook._surroundings.project_python
+    :summary:
+    ```
+* - {py:obj}`tool_command <chartbook._surroundings.tool_command>`
+  - ```{autodoc2-docstring} chartbook._surroundings.tool_command
+    :summary:
+    ```
+* - {py:obj}`without_python <chartbook._surroundings.without_python>`
+  - ```{autodoc2-docstring} chartbook._surroundings.without_python
+    :summary:
+    ```
+````
+
+### Data
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`TOOL_ENV_VAR <chartbook._surroundings.TOOL_ENV_VAR>`
+  - ```{autodoc2-docstring} chartbook._surroundings.TOOL_ENV_VAR
+    :summary:
+    ```
+````
+
+### API
+
+````{py:data} TOOL_ENV_VAR
+:canonical: chartbook._surroundings.TOOL_ENV_VAR
+:value: >
+   'CHARTBOOK_TOOL'
+
+```{autodoc2-docstring} chartbook._surroundings.TOOL_ENV_VAR
+```
+
+````
+
+````{py:function} add_it(directory: typing.Union[str, pathlib.Path], python: typing.Union[str, pathlib.Path]) -> str
+:canonical: chartbook._surroundings.add_it
+
+```{autodoc2-docstring} chartbook._surroundings.add_it
+```
+````
+
+````{py:function} client_version(prefix: typing.Union[str, pathlib.Path], package: str = 'chartbook') -> typing.Optional[str]
+:canonical: chartbook._surroundings.client_version
+
+```{autodoc2-docstring} chartbook._surroundings.client_version
+```
+````
+
+````{py:function} for_a_script(environment: typing.Mapping[str, str], directory: typing.Union[str, pathlib.Path]) -> dict
+:canonical: chartbook._surroundings.for_a_script
+
+```{autodoc2-docstring} chartbook._surroundings.for_a_script
+```
+````
+
+````{py:function} for_the_project(directory: typing.Union[str, pathlib.Path], environment: typing.Mapping[str, str]) -> tuple
+:canonical: chartbook._surroundings.for_the_project
+
+```{autodoc2-docstring} chartbook._surroundings.for_the_project
+```
+````
+
+````{py:function} in_use(directory: typing.Union[str, pathlib.Path], environment: typing.Mapping[str, str]) -> typing.Optional[pathlib.Path]
+:canonical: chartbook._surroundings.in_use
+
+```{autodoc2-docstring} chartbook._surroundings.in_use
+```
+````
+
+````{py:function} is_apart(directory: typing.Union[str, pathlib.Path], environment: typing.Optional[typing.Mapping[str, str]] = None) -> bool
+:canonical: chartbook._surroundings.is_apart
+
+```{autodoc2-docstring} chartbook._surroundings.is_apart
+```
+````
+
+````{py:function} left_unused(directory: typing.Union[str, pathlib.Path], environment: typing.Mapping[str, str]) -> typing.Optional[tuple]
+:canonical: chartbook._surroundings.left_unused
+
+```{autodoc2-docstring} chartbook._surroundings.left_unused
+```
+````
+
+````{py:function} locked_clients(prefix: typing.Union[str, pathlib.Path]) -> list
+:canonical: chartbook._surroundings.locked_clients
+
+```{autodoc2-docstring} chartbook._surroundings.locked_clients
+```
+````
+
+````{py:function} makes_its_own(script: str) -> bool
+:canonical: chartbook._surroundings.makes_its_own
+
+```{autodoc2-docstring} chartbook._surroundings.makes_its_own
+```
+````
+
+````{py:function} names_its_python(script: str) -> bool
+:canonical: chartbook._surroundings.names_its_python
+
+```{autodoc2-docstring} chartbook._surroundings.names_its_python
+```
+````
+
+````{py:function} needs_a_python(script: str) -> bool
+:canonical: chartbook._surroundings.needs_a_python
+
+```{autodoc2-docstring} chartbook._surroundings.needs_a_python
+```
+````
+
+````{py:function} no_client_said(directory: typing.Union[str, pathlib.Path], environment: typing.Mapping[str, str]) -> str
+:canonical: chartbook._surroundings.no_client_said
+
+```{autodoc2-docstring} chartbook._surroundings.no_client_said
+```
+````
+
+````{py:function} passed_over(directory: typing.Union[str, pathlib.Path]) -> typing.Optional[pathlib.Path]
+:canonical: chartbook._surroundings.passed_over
+
+```{autodoc2-docstring} chartbook._surroundings.passed_over
+```
+````
+
+````{py:function} project_python(directory: typing.Union[str, pathlib.Path], module: str, environment: typing.Optional[typing.Mapping[str, str]] = None) -> str
+:canonical: chartbook._surroundings.project_python
+
+```{autodoc2-docstring} chartbook._surroundings.project_python
+```
+````
+
+````{py:function} tool_command() -> typing.Optional[str]
+:canonical: chartbook._surroundings.tool_command
+
+```{autodoc2-docstring} chartbook._surroundings.tool_command
+```
+````
+
+````{py:function} without_python(directory: typing.Union[str, pathlib.Path]) -> typing.Optional[pathlib.Path]
+:canonical: chartbook._surroundings.without_python
+
+```{autodoc2-docstring} chartbook._surroundings.without_python
+```
+````

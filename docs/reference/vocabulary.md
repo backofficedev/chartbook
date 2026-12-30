@@ -23,14 +23,14 @@ transformation of the one before:
 | **repository** | A pipeline's folder in git: its manifest, its code, its write-ups and the data it builds. For a catalog, several of these. The **source**: when anything disagrees with the repository, the repository is right | People |
 | **index** | One JSON file, `index.json`, describing everything a site contains: every pipeline and asset by ID, where each is, its content hash, what it was made from and at which hashes, what pins what. The record of what was true when the build ran | `chartbook docs build`, which a build script usually runs last. Never `chartbook snapshot` or `chartbook lock` |
 | **pages** | The files a site tool reads: Markdown for Sphinx or MkDocs. Text, never data | A **writer**: one per site tool, reading the index and the write-ups it points at |
-| **site** | HTML | The site tool, by its name: the React shell by default, Sphinx when the settings say `[site] writer = "sphinx"` (`pip install "chartbook[sphinx]"`), or MkDocs when they say `[site] writer = "mkdocs"` |
+| **site** | HTML | The site tool, by its name: the React shell by default, Sphinx when the settings say `[site] writer = "sphinx"` (`uv tool install "chartbook-cli[sphinx]"`), or MkDocs when they say `[site] writer = "mkdocs"` |
 
 Two roles, named by what each does and not by what it produces:
 
 - A **writer** turns the index into pages for one site tool. ChartBook's writers are its own:
   `chartbook.writers.sphinx`, `chartbook.writers.mkdocs` and `chartbook.writers.react`, reading the same index.
   `[site] writer` in the user's or the organization's settings chooses one, for every site they build;
-  `react` is the default; `sphinx` needs `pip install "chartbook[sphinx]"`.
+  `react` is the default; `sphinx` needs `uv tool install "chartbook-cli[sphinx]"`.
 - A **site tool** turns pages into a site: Sphinx or MkDocs. ChartBook writes neither and calls
   each by its name.
 
@@ -54,7 +54,7 @@ disguise.
 | Document | File | Records | Written by | Where it lives |
 |---|---|---|---|---|
 | **manifest** | `chartbook.toml` | What a pipeline *asks*: which assets it declares, where they are, what it depends on, what its scripts are | People | In the repository, committed |
-| **lockfile** | `chartbook.lock` | Two halves (`chartbook/lock/v4`): `inputs` (what was *got*: for each dependency, its pinned snapshot, commit, and asset hashes) and `outputs` (this pipeline's own pulled/built dataframe hashes, row-period hashes, schemas, and `as_of` dates — verifiable on disk without a store) | `chartbook lock inputs`, `chartbook lock outputs` (and `chartbook run`, which locks anything unlocked) | In the repository, committed. No timestamp on purpose: a `git diff` of it means a lock moved |
+| **lockfile** | `chartbook.lock` | Two halves (`chartbook/lock/v4`): `inputs` (what was *got*: for each dependency, its pinned snapshot, commit, and asset hashes, with the hash of each pinned table's display file and preview) and `outputs` (this pipeline's own pulled/built dataframe hashes, row-period hashes, schemas, and `as_of` dates — verifiable on disk without a store) | `chartbook lock inputs`, `chartbook lock outputs` (and `chartbook run`, which locks anything unlocked) | In the repository, committed. No timestamp on purpose: a `git diff` of it means a lock moved |
 | **snapshot** | `<store>/snapshots/<pipeline>/<time>_<commit>/_chartbook/snapshot.json` | What was *made*: every asset one pipeline built at one commit, with its hash, declared ready by its owner; with it, the pipeline's own index at that commit and the files a writer needs | `chartbook snapshot`, `chartbook run --snapshot` | In the store, with the bytes. Not in git, since one commit can have several |
 | **index** | `index.json` beside the site | What a site *shows*: every record of every pipeline the site contains, as built now, with each dependency's pins reported | `chartbook docs build` | Beside the site, so it travels with it |
 
@@ -110,7 +110,7 @@ record listing its snapshots, with the comparisons only a site can make
 | **front door** | A Python module that hands out one kind of asset: `chartbook.data` for dataframes, `chartbook.models` for models, `chartbook.files` for files assets, `chartbook.claims` and `chartbook.tables` for claims and tables, `chartbook.assets` for any kind |
 | **location** | Where an asset physically is: a file, or a table or query in a source |
 | **record** | One entry in the index, a lockfile or a snapshot. Each has a `kind` (`Dataframe`, `Chart`, …) and a `version` |
-| **store** | A folder of snapshots, one folder per pipeline under `snapshots/`: `~/.chartbook/store`, or one a team shares (a shared or synced folder; a store in an S3 bucket is not available in 0.8.0, and is on the roadmap). Each folder there is a complete snapshot: it holds every file of that version, and can be read or copied as it is. A snapshot kept as an increment is under `increments/`. ChartBook's own notes are under `_chartbook/`. A store that ChartBook 0.5 laid out (`pipelines/` at the top, each file kept once) is read as it is, and not written |
+| **store** | A folder of snapshots, one folder per pipeline under `snapshots/`: `~/.chartbook/store`, or one a team shares (a shared or synced folder; a store in an S3 bucket is not available, and is on the roadmap). Each folder there is a complete snapshot: it holds every file of that version, and can be read or copied as it is. A snapshot kept as an increment is under `increments/`. ChartBook's own notes are under `_chartbook/`. A store that ChartBook 0.5 laid out (`pipelines/` at the top, each file kept once) is read as it is, and not written |
 | **owner** | The person a store belongs to, by the email git has for them: whoever made it, or whoever typed `chartbook store own`. Only the owner's `chartbook store gc` and `chartbook store move` take anything out of it. It is a label, and changes nobody's access |
 | **note** | What a store keeps about a project that reads from it: the person, the project, the day it was last used, and the snapshots it needs. `chartbook store gc` goes by the notes |
 | **object** | An asset as the store holds it, named by its content hash: its files, each where the store keeps it, under their own names inside the asset |

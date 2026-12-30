@@ -315,6 +315,14 @@
 
 ````
 
+````{py:method} on_a_branch(url: str, commit: str) -> bool
+:canonical: chartbook.gitcache.GitCache.on_a_branch
+
+```{autodoc2-docstring} chartbook.gitcache.GitCache.on_a_branch
+```
+
+````
+
 ````{py:method} paths_at(url: str, commit: str, named: str) -> list[str]
 :canonical: chartbook.gitcache.GitCache.paths_at
 

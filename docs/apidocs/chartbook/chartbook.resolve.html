@@ -26,7 +26,7 @@
     <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=75810a84" />
     <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="../../_static/pygments_dark.css?v=a5519fdd" />
     <link rel="stylesheet" type="text/css" href="../../_static/styles/output.css?v=f62a8d1b" />
-    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
+    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
     <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
@@ -460,34 +460,37 @@ catalog lookups and cross-pipeline references all go through it.</p>
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook.resolve.locate_pipeline" title="chartbook.resolve.locate_pipeline"><code class="xref py py-obj docutils literal notranslate"><span class="pre">locate_pipeline</span></code></a></p></td>
 <td><p>Find where a pipeline is. This is the one resolution chain.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.resolve.nothing_to_read" title="chartbook.resolve.nothing_to_read"><code class="xref py py-obj docutils literal notranslate"><span class="pre">nothing_to_read</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.resolve.names_this_pipeline" title="chartbook.resolve.names_this_pipeline"><code class="xref py py-obj docutils literal notranslate"><span class="pre">names_this_pipeline</span></code></a></p></td>
+<td><p>Whether a reference’s pipeline is the one the folder is in, and no dependency of it: its assets are read by their own names.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.resolve.nothing_to_read" title="chartbook.resolve.nothing_to_read"><code class="xref py py-obj docutils literal notranslate"><span class="pre">nothing_to_read</span></code></a></p></td>
 <td><p>Why a parquet read of <em>location</em> has nothing to open, or None.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.resolve.parse_declared_ref" title="chartbook.resolve.parse_declared_ref"><code class="xref py py-obj docutils literal notranslate"><span class="pre">parse_declared_ref</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.resolve.parse_declared_ref" title="chartbook.resolve.parse_declared_ref"><code class="xref py py-obj docutils literal notranslate"><span class="pre">parse_declared_ref</span></code></a></p></td>
 <td><p>Parse a reference of a form that is supported today.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.resolve.pinned_companion" title="chartbook.resolve.pinned_companion"><code class="xref py py-obj docutils literal notranslate"><span class="pre">pinned_companion</span></code></a></p></td>
-<td><p>A pinned structured table’s display file or preview (<code class="docutils literal notranslate"><span class="pre">which</span></code>), from the snapshot the lockfile names; None where none is to hand.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.resolve.pinned_companion" title="chartbook.resolve.pinned_companion"><code class="xref py py-obj docutils literal notranslate"><span class="pre">pinned_companion</span></code></a></p></td>
+<td><p>A pinned structured table’s display file or preview (<code class="docutils literal notranslate"><span class="pre">which</span></code>): the one the lockfile names by its hash; None where its pin has none.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.resolve.read_name" title="chartbook.resolve.read_name"><code class="xref py py-obj docutils literal notranslate"><span class="pre">read_name</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.resolve.read_name" title="chartbook.resolve.read_name"><code class="xref py py-obj docutils literal notranslate"><span class="pre">read_name</span></code></a></p></td>
 <td><p>The name the one file of an asset is read by, given its record; None for an asset of several files.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.resolve.reading_only" title="chartbook.resolve.reading_only"><code class="xref py py-obj docutils literal notranslate"><span class="pre">reading_only</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.resolve.reading_only" title="chartbook.resolve.reading_only"><code class="xref py py-obj docutils literal notranslate"><span class="pre">reading_only</span></code></a></p></td>
 <td><p>Whether reads now write nothing: no pin, no lockfile, nothing in the store (a check is reading).</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.resolve.reads_only" title="chartbook.resolve.reads_only"><code class="xref py py-obj docutils literal notranslate"><span class="pre">reads_only</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.resolve.reads_only" title="chartbook.resolve.reads_only"><code class="xref py py-obj docutils literal notranslate"><span class="pre">reads_only</span></code></a></p></td>
 <td><p>Read as a check reads: a dependency with no pin is not pinned, and nothing goes in the store.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.resolve.require_file" title="chartbook.resolve.require_file"><code class="xref py py-obj docutils literal notranslate"><span class="pre">require_file</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.resolve.require_file" title="chartbook.resolve.require_file"><code class="xref py py-obj docutils literal notranslate"><span class="pre">require_file</span></code></a></p></td>
 <td><p>Return a file location’s path; no other kind of location has one.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.resolve.require_single_path" title="chartbook.resolve.require_single_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">require_single_path</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.resolve.require_single_path" title="chartbook.resolve.require_single_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">require_single_path</span></code></a></p></td>
 <td><p>Return a file location’s one path; a folder or a glob read from the store has none.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.resolve.resolve" title="chartbook.resolve.resolve"><code class="xref py py-obj docutils literal notranslate"><span class="pre">resolve</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.resolve.resolve" title="chartbook.resolve.resolve"><code class="xref py py-obj docutils literal notranslate"><span class="pre">resolve</span></code></a></p></td>
 <td><p>Resolve a reference to the location of the asset it names.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.resolve.resolve_catalog_path" title="chartbook.resolve.resolve_catalog_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">resolve_catalog_path</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.resolve.resolve_catalog_path" title="chartbook.resolve.resolve_catalog_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">resolve_catalog_path</span></code></a></p></td>
 <td><p>Resolve the catalog path from an explicit argument or global settings.</p></td>
 </tr>
 </tbody>
@@ -548,7 +551,7 @@ provenance_path: Path to optional <code class="docutils literal notranslate"><sp
 entry: Raw manifest entry (for local claims) or metadata dict.
 base_dir: Pipeline root directory (for local claims); None for store bundles.
 content_hash: Canonical bundle content hash when pinned from the store.
-spec_hash: Canonical <code class="docutils literal notranslate"><span class="pre">definition.json</span></code> hash when known.
+spec_hash: The hash of its definition, its checked numbers left out, when known.
 inside: Mapping of bundle relative paths to concrete files when pinned.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="chartbook.resolve.ClaimLocation.base_dir">
@@ -877,7 +880,7 @@ sql: The query, in the source’s dialect, as declared.</p>
 <dl class="py data">
 <dt class="sig sig-object py" id="chartbook.resolve.RESOLVABLE_KINDS">
 <span class="sig-prename descclassname"><span class="pre">chartbook.resolve.</span></span><span class="sig-name descname"><span class="pre">RESOLVABLE_KINDS</span></span><a class="headerlink" href="#chartbook.resolve.RESOLVABLE_KINDS" title="Link to this definition">¶</a></dt>
-<dd><p>(‘dataframe’, ‘chart’, ‘table’, ‘notebook’, ‘note’, ‘model’, ‘file’, ‘claim’)</p>
+<dd><p>None</p>
 </dd></dl>
 
 <dl class="py class">
@@ -899,7 +902,7 @@ None for Tier 1, and for inline data read locally.
 definition_path: <code class="docutils literal notranslate"><span class="pre">definition.json</span></code> in a pinned bundle; None locally.
 preview_path: A declared <code class="docutils literal notranslate"><span class="pre">preview_path</span></code>, locally.
 entry: The manifest entry (locally) or the stored record.
-spec_hash: The bundle’s <code class="docutils literal notranslate"><span class="pre">definition.json</span></code> hash, when pinned.
+spec_hash: The hash of the bundle’s definition, its checked numbers left out, when pinned.
 key_cols: The CSV key columns, <code class="docutils literal notranslate"><span class="pre">key_col</span></code> given as a list of one.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="chartbook.resolve.TableBundleLocation.data_format">
@@ -1120,7 +1123,9 @@ is left out.</p>
 <dd><p>The kinds a name is declared as: this pipeline’s own (<em>pipeline</em> None), or a dependency’s.</p>
 <p>A dependency’s are those its pins in <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code> record of that
 name, else those its folder’s <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code> declares (a <code class="docutils literal notranslate"><span class="pre">path</span></code>
-dependency). Empty where nothing says.</p>
+dependency). For a pipeline that is no dependency: this one’s own where
+the name is its ID, or the end of it, and else those its newest snapshot
+in your stores has. Empty where nothing says.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -1139,7 +1144,12 @@ Defaults to the current working directory.</p>
 <dd class="field-even"><p>The absolute directory containing <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code>.</p>
 </dd>
 <dt class="field-odd">Raises<span class="colon">:</span></dt>
-<dd class="field-odd"><p><a class="reference internal" href="chartbook.errors.html#chartbook.errors.ManifestNotFoundError" title="chartbook.errors.ManifestNotFoundError"><strong>ManifestNotFoundError</strong></a> – If no starting point is enclosed by one.</p>
+<dd class="field-odd"><ul class="simple">
+<li><p><a class="reference internal" href="chartbook.errors.html#chartbook.errors.ManifestNotFoundError" title="chartbook.errors.ManifestNotFoundError"><strong>ManifestNotFoundError</strong></a> – If no starting point is enclosed by one.</p></li>
+<li><p><a class="reference internal" href="chartbook.errors.html#chartbook.errors.ManifestNoFileError" title="chartbook.errors.ManifestNoFileError"><strong>ManifestNoFileError</strong></a> – If a <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code> on the way is a
+folder, or a link that leads to no file: the place is a pipeline’s,
+and is not read as one outside any.</p></li>
+</ul>
 </dd>
 </dl>
 </dd></dl>
@@ -1240,6 +1250,12 @@ is there.</p>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="chartbook.resolve.names_this_pipeline">
+<span class="sig-prename descclassname"><span class="pre">chartbook.resolve.</span></span><span class="sig-name descname"><span class="pre">names_this_pipeline</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">asset</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="chartbook.refs.html#chartbook.refs.AssetRef" title="chartbook.refs.AssetRef"><span class="pre">chartbook.refs.AssetRef</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">start_dir</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/resolve.html#names_this_pipeline"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.resolve.names_this_pipeline" title="Link to this definition">¶</a></dt>
+<dd><p>Whether a reference’s pipeline is the one the folder is in, and no dependency of it: its assets are read by their own names.</p>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="chartbook.resolve.nothing_to_read">
 <span class="sig-prename descclassname"><span class="pre">chartbook.resolve.</span></span><span class="sig-name descname"><span class="pre">nothing_to_read</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">location</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#chartbook.resolve.Location" title="chartbook.resolve.Location"><span class="pre">chartbook.resolve.Location</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/resolve.html#nothing_to_read"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.resolve.nothing_to_read" title="Link to this definition">¶</a></dt>
 <dd><p>Why a parquet read of <em>location</em> has nothing to open, or None.</p>
@@ -1304,15 +1320,27 @@ other than <em>kind</em>.</p></li>
 <dl class="py function">
 <dt class="sig sig-object py" id="chartbook.resolve.pinned_companion">
 <span class="sig-prename descclassname"><span class="pre">chartbook.resolve.</span></span><span class="sig-name descname"><span class="pre">pinned_companion</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">asset</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="chartbook.refs.html#chartbook.refs.AssetRef" title="chartbook.refs.AssetRef"><span class="pre">chartbook.refs.AssetRef</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">which</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">start_dirs</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Iterable" title="(in Python v3.15)"><span class="pre">Iterable</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">()</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/resolve.html#pinned_companion"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.resolve.pinned_companion" title="Link to this definition">¶</a></dt>
-<dd><p>A pinned structured table’s display file or preview (<code class="docutils literal notranslate"><span class="pre">which</span></code>), from the snapshot the lockfile names; None where none is to hand.</p>
-<p>A companion is of a snapshot only (<code class="docutils literal notranslate"><span class="pre">chartbook/snapshot/v3</span></code>): the
-lockfile pins the table’s bundle, and its display file is read from the
+<dd><p>A pinned structured table’s display file or preview (<code class="docutils literal notranslate"><span class="pre">which</span></code>): the one the lockfile names by its hash; None where its pin has none.</p>
+<p>The lockfile names it beside the table’s data, and what it names is
+what is read, or nothing is: another snapshot’s file, or another build’s,
+is never given in its place. The file is hashed: it is one small file,
+about to be read whole, and nothing after this would tell.</p>
+<p>A lockfile of ChartBook 0.8.0 or earlier names neither file, until
+<code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">inputs</span></code> next writes it. There, it is read from the
 snapshot that pin came from, or your own build of that commit, where it
 holds the same bundle. A dependency pinned from git (in full or in
 <code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">=</span> <span class="pre">&quot;results&quot;</span></code>) names no snapshot: its display file is read from
 the newest snapshot a pin made from its repository at the commit
 pinned (<code class="docutils literal notranslate"><span class="pre">made_by</span> <span class="pre">=</span> <span class="pre">&quot;pin&quot;</span></code>), which holds it where git tracks it. One
 git ignores is in none.</p>
+<p>From a script in no pipeline there is no pin: it is the newest snapshot’s,
+as the table’s data is (:func:<code class="docutils literal notranslate"><span class="pre">_outside_any_pipeline</span></code>).</p>
+<dl class="myst field-list simple">
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference internal" href="chartbook.errors.html#chartbook.errors.AssetNotPinnedError" title="chartbook.errors.AssetNotPinnedError"><strong>AssetNotPinnedError</strong></a> – Where the lockfile names it and the store
+does not have it, or has it in part, or with other bytes.</p>
+</dd>
+</dl>
 </dd></dl>
 
 <dl class="py function">
@@ -1459,8 +1487,12 @@ that says so: by default a store and a catalog are one unit</p></li>
 <dd class="field-odd"><p>Path</p>
 </dd>
 <dt class="field-even">Raises<span class="colon">:</span></dt>
-<dd class="field-even"><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><strong>ValueError</strong></a> – If the settings are faulty, or the catalog there is
-one of ChartBook 0.3.</p>
+<dd class="field-even"><ul class="simple">
+<li><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><strong>ValueError</strong></a> – If the settings are faulty, or the catalog there is
+one of ChartBook 0.3.</p></li>
+<li><p><a class="reference internal" href="chartbook.store.html#chartbook.store.CatalogNotThereError" title="chartbook.store.CatalogNotThereError"><strong>CatalogNotThereError</strong></a> – If the settings name a catalog that is not
+there.</p></li>
+</ul>
 </dd>
 </dl>
 </dd></dl>
@@ -1566,6 +1598,7 @@ one of ChartBook 0.3.</p>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
@@ -1584,7 +1617,10 @@ one of ChartBook 0.3.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.units.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.unlinked.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.unlinked</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.reviewed.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviewed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
@@ -1619,9 +1655,12 @@ one of ChartBook 0.3.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.missing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.missing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.gitcache.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.gitcache</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.replacing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.replacing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.jsonfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.jsonfile</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.looking.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.looking</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
@@ -1647,6 +1686,7 @@ one of ChartBook 0.3.</p>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -1764,6 +1804,7 @@ one of ChartBook 0.3.</p>
 <li><a class="reference internal" href="#chartbook.resolve.known_as"><code class="docutils literal notranslate"><span class="pre">known_as()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.resolve.locate_in_catalog"><code class="docutils literal notranslate"><span class="pre">locate_in_catalog()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.resolve.locate_pipeline"><code class="docutils literal notranslate"><span class="pre">locate_pipeline()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.resolve.names_this_pipeline"><code class="docutils literal notranslate"><span class="pre">names_this_pipeline()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.resolve.nothing_to_read"><code class="docutils literal notranslate"><span class="pre">nothing_to_read()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.resolve.parse_declared_ref"><code class="docutils literal notranslate"><span class="pre">parse_declared_ref()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.resolve.pinned_companion"><code class="docutils literal notranslate"><span class="pre">pinned_companion()</span></code></a></li>
@@ -1982,6 +2023,7 @@ one of ChartBook 0.3.</p>
 <li><a class="reference internal" href="#chartbook.resolve.known_as"><code class="docutils literal notranslate"><span class="pre">known_as()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.resolve.locate_in_catalog"><code class="docutils literal notranslate"><span class="pre">locate_in_catalog()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.resolve.locate_pipeline"><code class="docutils literal notranslate"><span class="pre">locate_pipeline()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.resolve.names_this_pipeline"><code class="docutils literal notranslate"><span class="pre">names_this_pipeline()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.resolve.nothing_to_read"><code class="docutils literal notranslate"><span class="pre">nothing_to_read()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.resolve.parse_declared_ref"><code class="docutils literal notranslate"><span class="pre">parse_declared_ref()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.resolve.pinned_companion"><code class="docutils literal notranslate"><span class="pre">pinned_companion()</span></code></a></li>
@@ -2046,6 +2088,7 @@ one of ChartBook 0.3.</p>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
@@ -2064,7 +2107,10 @@ one of ChartBook 0.3.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.units.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.unlinked.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.unlinked</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.reviewed.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviewed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
@@ -2099,9 +2145,12 @@ one of ChartBook 0.3.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.missing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.missing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.gitcache.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.gitcache</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.replacing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.replacing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.jsonfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.jsonfile</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.looking.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.looking</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
@@ -2127,6 +2176,7 @@ one of ChartBook 0.3.</p>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -2156,7 +2206,7 @@ one of ChartBook 0.3.</p>
 
 
 
-  <script src="../../_static/documentation_options.js?v=15de0ebe"></script>
+  <script src="../../_static/documentation_options.js?v=e8ae31f8"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

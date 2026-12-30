@@ -23,6 +23,10 @@
   - ```{autodoc2-docstring} chartbook.writers.values.fmt_num
     :summary:
     ```
+* - {py:obj}`fmt_score <chartbook.writers.values.fmt_score>`
+  - ```{autodoc2-docstring} chartbook.writers.values.fmt_score
+    :summary:
+    ```
 * - {py:obj}`is_estimate <chartbook.writers.values.is_estimate>`
   - ```{autodoc2-docstring} chartbook.writers.values.is_estimate
     :summary:
@@ -47,6 +51,10 @@
   - ```{autodoc2-docstring} chartbook.writers.values.part_value
     :summary:
     ```
+* - {py:obj}`row_cells <chartbook.writers.values.row_cells>`
+  - ```{autodoc2-docstring} chartbook.writers.values.row_cells
+    :summary:
+    ```
 * - {py:obj}`row_key <chartbook.writers.values.row_key>`
   - ```{autodoc2-docstring} chartbook.writers.values.row_key
     :summary:
@@ -57,6 +65,10 @@
     ```
 * - {py:obj}`value_row <chartbook.writers.values.value_row>`
   - ```{autodoc2-docstring} chartbook.writers.values.value_row
+    :summary:
+    ```
+* - {py:obj}`without_noise <chartbook.writers.values.without_noise>`
+  - ```{autodoc2-docstring} chartbook.writers.values.without_noise
     :summary:
     ```
 ````
@@ -70,10 +82,17 @@
 ```
 ````
 
-````{py:function} fmt_num(v: typing.Any) -> str
+````{py:function} fmt_num(v: typing.Any, counted: bool = False) -> str
 :canonical: chartbook.writers.values.fmt_num
 
 ```{autodoc2-docstring} chartbook.writers.values.fmt_num
+```
+````
+
+````{py:function} fmt_score(v: typing.Any) -> str
+:canonical: chartbook.writers.values.fmt_score
+
+```{autodoc2-docstring} chartbook.writers.values.fmt_score
 ```
 ````
 
@@ -119,6 +138,13 @@
 ```
 ````
 
+````{py:function} row_cells(row: dict, columns: list[str], table: dict) -> list[str]
+:canonical: chartbook.writers.values.row_cells
+
+```{autodoc2-docstring} chartbook.writers.values.row_cells
+```
+````
+
 ````{py:function} row_key(row: dict, key_cols: list[str]) -> str
 :canonical: chartbook.writers.values.row_key
 
@@ -137,5 +163,12 @@
 :canonical: chartbook.writers.values.value_row
 
 ```{autodoc2-docstring} chartbook.writers.values.value_row
+```
+````
+
+````{py:function} without_noise(v: typing.Any) -> typing.Any
+:canonical: chartbook.writers.values.without_noise
+
+```{autodoc2-docstring} chartbook.writers.values.without_noise
 ```
 ````

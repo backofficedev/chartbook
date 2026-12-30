@@ -25,7 +25,7 @@
     <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=75810a84" />
     <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="../../_static/pygments_dark.css?v=a5519fdd" />
     <link rel="stylesheet" type="text/css" href="../../_static/styles/output.css?v=f62a8d1b" />
-    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
+    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
     <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
@@ -388,9 +388,9 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Union</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">lock</span><span class="p">,</span> <span class="n">snapshot</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">jsonfile</span><span class="p">,</span> <span class="n">lock</span><span class="p">,</span> <span class="n">snapshot</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.gitcache</span><span class="w"> </span><span class="kn">import</span> <span class="n">GitCache</span><span class="p">,</span> <span class="n">GitError</span><span class="p">,</span> <span class="n">default_git_cache</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">Store</span><span class="p">,</span> <span class="n">StoreError</span><span class="p">,</span> <span class="n">StoreNotAvailableError</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">Store</span><span class="p">,</span> <span class="n">StoreError</span><span class="p">,</span> <span class="n">StoreNotAvailableError</span><span class="p">,</span> <span class="n">without_companions</span>
 
 <span class="c1">#: How far up the walk goes before it stops reading (as the walk for cycles: :data:`chartbook.lineage.DEEPEST`).</span>
 <span class="n">DEEPEST</span> <span class="o">=</span> <span class="mi">64</span>
@@ -460,7 +460,12 @@
 <span class="sd">        absent: Whether its repository was read at that commit and holds</span>
 <span class="sd">            no pipeline of this ID: there is nothing there to build.</span>
 <span class="sd">        lacks: Whether its clone on this machine does not have the commit to</span>
-<span class="sd">            build (or any commit yet), so that it is fetched first.</span>
+<span class="sd">            build (or any commit yet), so that it is fetched first; and</span>
+<span class="sd">            where there is no clone here, whether its repository, which was</span>
+<span class="sd">            fetched, does not have it: there is nothing to check out.</span>
+<span class="sd">        off_the_branches: Where there is no clone here, whether its repository</span>
+<span class="sd">            gave the commit when asked for it by its hash, and has it on</span>
+<span class="sd">            no branch and no tag: a ``git clone`` does not bring it.</span>
 <span class="sd">        shallow: Whether its clone on this machine is a shallow one, which</span>
 <span class="sd">            a plain ``git fetch`` does not deepen.</span>
 <span class="sd">        builds: Whether its manifest, where it was read, has a ``build``</span>
@@ -482,6 +487,10 @@
 <span class="sd">            given no command that would act on it.</span>
 <span class="sd">        trust: And the command that makes git trust it, which is all its</span>
 <span class="sd">            line is given. Empty where there is none to give.</span>
+<span class="sd">        entry: For a dependency of the pipeline itself that its manifest</span>
+<span class="sd">            names by its ID alone, with no address known: its line in</span>
+<span class="sd">            ``[dependencies]`` with ``repository`` in it, for the reader</span>
+<span class="sd">            to fill in.</span>
 <span class="sd">    """</span>
 
     <span class="n">pipeline</span><span class="p">:</span> <span class="nb">str</span>
@@ -498,6 +507,7 @@
     <span class="n">read_at</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>
     <span class="n">absent</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
     <span class="n">lacks</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
+    <span class="n">off_the_branches</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
     <span class="n">shallow</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
     <span class="n">builds</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span>
     <span class="n">built</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
@@ -505,7 +515,8 @@
     <span class="n">reads</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
     <span class="n">unknown</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>
     <span class="n">not_trusted</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>
-    <span class="n">trust</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span></div>
+    <span class="n">trust</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>
+    <span class="n">entry</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span></div>
 
 
 
@@ -525,6 +536,12 @@
 <span class="sd">        stores: Where was looked: the store, or each of the catalog's, as</span>
 <span class="sd">            a message names it.</span>
 <span class="sd">        top: The top of the pipeline's own git repository, if it is in one.</span>
+<span class="sd">        away: The names of the catalog's stores that could not be reached,</span>
+<span class="sd">            each of which may have what is not found.</span>
+<span class="sd">        in_trash: Those of the lines whose snapshot ``store gc`` moved to</span>
+<span class="sd">            a store's trash, where it still is.</span>
+<span class="sd">        in_theirs: The same, where that store is another person's: each</span>
+<span class="sd">            line with the store's owner, who alone can put it back.</span>
 <span class="sd">    """</span>
 
     <span class="n">root</span><span class="p">:</span> <span class="nb">str</span>
@@ -532,7 +549,10 @@
     <span class="n">wanted</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Wanted</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
     <span class="n">keys</span><span class="p">:</span> <span class="nb">set</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">set</span><span class="p">)</span>
     <span class="n">stores</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
-    <span class="n">top</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Path</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span></div>
+    <span class="n">top</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Path</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">away</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
+    <span class="n">in_trash</span><span class="p">:</span> <span class="nb">list</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
+    <span class="n">in_theirs</span><span class="p">:</span> <span class="nb">list</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span></div>
 
 
 
@@ -583,6 +603,13 @@
     <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.identity</span><span class="w"> </span><span class="kn">import</span> <span class="n">web_link</span>
 
     <span class="k">return</span> <span class="n">web_link</span><span class="p">(</span><span class="n">value</span><span class="p">)</span> <span class="ow">or</span> <span class="kc">None</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_entry_with_its_repository</span><span class="p">(</span><span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">entry</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""A dependency's line in ``[dependencies]`` as it is, with a ``repository`` for the reader to fill in; empty where it holds what a terminal cannot show."""</span>
+    <span class="n">values</span> <span class="o">=</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2"> = </span><span class="si">{</span><span class="n">jsonfile</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">entry</span><span class="p">[</span><span class="n">name</span><span class="p">],</span><span class="w"> </span><span class="n">ensure_ascii</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"id"</span><span class="p">,</span> <span class="s2">"commit"</span><span class="p">,</span> <span class="s2">"store"</span><span class="p">,</span> <span class="s2">"mode"</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">name</span><span class="p">),</span> <span class="nb">str</span><span class="p">)]</span>
+    <span class="n">line</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">jsonfile</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">key</span><span class="p">,</span><span class="w"> </span><span class="n">ensure_ascii</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span><span class="si">}</span><span class="s2"> = </span><span class="se">{{</span><span class="s2"> </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">([</span><span class="o">*</span><span class="n">values</span><span class="p">,</span><span class="w"> </span><span class="s1">'repository = '</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">jsonfile</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">ADDRESS_TO_FILL_IN</span><span class="p">)])</span><span class="si">}</span><span class="s2"> </span><span class="se">}}</span><span class="s2">"</span>
+    <span class="k">return</span> <span class="n">line</span> <span class="k">if</span> <span class="n">line</span> <span class="o">==</span> <span class="n">_plain</span><span class="p">(</span><span class="n">line</span><span class="p">,</span> <span class="n">most</span><span class="o">=</span><span class="mi">1000</span><span class="p">)</span> <span class="k">else</span> <span class="s2">""</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_an_id</span><span class="p">(</span><span class="n">value</span><span class="p">:</span> <span class="nb">object</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
@@ -699,6 +726,8 @@
                         <span class="k">if</span> <span class="n">wanted</span><span class="o">.</span><span class="n">repository</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
                             <span class="n">wanted</span><span class="o">.</span><span class="n">repository</span><span class="p">,</span> <span class="n">wanted</span><span class="o">.</span><span class="n">clone</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_cloned_by_its_id</span><span class="p">(</span><span class="n">pipeline</span><span class="p">)</span>
                         <span class="n">wanted</span><span class="o">.</span><span class="n">expected</span> <span class="o">=</span> <span class="n">_plain</span><span class="p">(</span><span class="n">_text</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"path"</span><span class="p">)))</span> <span class="k">if</span> <span class="n">by_path</span> <span class="k">else</span> <span class="s2">""</span>
+                        <span class="k">if</span> <span class="ow">not</span> <span class="n">by_path</span> <span class="ow">and</span> <span class="n">wanted</span><span class="o">.</span><span class="n">repository</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                            <span class="n">wanted</span><span class="o">.</span><span class="n">entry</span> <span class="o">=</span> <span class="n">_entry_with_its_repository</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">entry</span><span class="p">)</span>
                 <span class="n">found</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">_Need</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">pipeline</span><span class="p">,</span> <span class="n">wanted</span><span class="p">))</span>
             <span class="k">elif</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"_store"</span><span class="p">):</span>
                 <span class="k">if</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"rev"</span><span class="p">):</span>
@@ -724,6 +753,8 @@
                     <span class="k">if</span> <span class="n">repository</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
                         <span class="n">repository</span><span class="p">,</span> <span class="n">clone</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_cloned_by_its_id</span><span class="p">(</span><span class="n">pipeline</span><span class="p">)</span>
                     <span class="n">wanted</span> <span class="o">=</span> <span class="n">Wanted</span><span class="p">(</span><span class="n">pipeline</span><span class="p">,</span> <span class="n">at</span> <span class="ow">or</span> <span class="kc">None</span><span class="p">,</span> <span class="n">repository</span><span class="p">,</span> <span class="n">clone</span><span class="o">=</span><span class="n">clone</span><span class="p">)</span>
+                    <span class="k">if</span> <span class="n">repository</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                        <span class="n">wanted</span><span class="o">.</span><span class="n">entry</span> <span class="o">=</span> <span class="n">_entry_with_its_repository</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">entry</span><span class="p">)</span>
                 <span class="n">found</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">_Need</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">pipeline</span><span class="p">,</span> <span class="n">wanted</span><span class="p">))</span>
             <span class="k">elif</span> <span class="n">folder</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
                 <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="n">folder</span> <span class="o">/</span> <span class="n">MANIFEST_NAME</span><span class="p">)</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>
@@ -826,7 +857,8 @@
         <span class="c1"># snapshots, and never by another pipeline's copy of the same bytes</span>
         <span class="n">of</span> <span class="o">=</span> <span class="n">lock</span><span class="o">.</span><span class="n">pinned_pipeline</span><span class="p">(</span><span class="n">was</span><span class="p">)</span>  <span class="c1"># as the entry names it; with no name, the whole store is asked, as a read asks it</span>
         <span class="k">return</span> <span class="ow">not</span> <span class="n">pins</span> <span class="ow">or</span> <span class="nb">any</span><span class="p">(</span>
-            <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">store</span><span class="o">.</span><span class="n">has</span><span class="p">(</span><span class="n">record</span><span class="p">[</span><span class="s2">"content_hash"</span><span class="p">],</span> <span class="n">of</span><span class="p">)</span> <span class="ow">or</span> <span class="n">snapshot</span><span class="o">.</span><span class="n">not_whole</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">store</span><span class="p">,</span> <span class="n">record</span><span class="p">,</span> <span class="n">of</span><span class="p">)</span> <span class="k">for</span> <span class="n">record</span> <span class="ow">in</span> <span class="n">pins</span>
+            <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">store</span><span class="o">.</span><span class="n">has</span><span class="p">(</span><span class="n">record</span><span class="p">[</span><span class="s2">"content_hash"</span><span class="p">],</span> <span class="n">of</span><span class="p">)</span> <span class="ow">or</span> <span class="n">snapshot</span><span class="o">.</span><span class="n">not_whole</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">store</span><span class="p">,</span> <span class="n">without_companions</span><span class="p">(</span><span class="n">record</span><span class="p">),</span> <span class="n">of</span><span class="p">)</span>
+            <span class="k">for</span> <span class="n">record</span> <span class="ow">in</span> <span class="n">pins</span>
         <span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">place_of</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">wanted</span><span class="p">:</span> <span class="n">Wanted</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">Optional</span><span class="p">[</span><span class="n">_Place</span><span class="p">],</span> <span class="nb">str</span><span class="p">]:</span>
@@ -926,6 +958,7 @@
                 <span class="n">wanted</span><span class="o">.</span><span class="n">shallow</span> <span class="o">=</span> <span class="kc">False</span>
         <span class="n">commit</span><span class="p">,</span> <span class="n">why</span> <span class="o">=</span> <span class="n">source</span><span class="o">.</span><span class="n">commit</span><span class="p">(</span><span class="n">wanted</span><span class="o">.</span><span class="n">commit</span><span class="p">,</span> <span class="n">wanted</span><span class="o">.</span><span class="n">pipeline</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">why</span><span class="p">:</span>
+            <span class="n">wanted</span><span class="o">.</span><span class="n">lacks</span> <span class="o">=</span> <span class="n">why</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">NOT_IN_ITS_REPOSITORY</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">wanted</span><span class="o">.</span><span class="n">clone</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
                 <span class="n">wanted</span><span class="o">.</span><span class="n">lacks</span> <span class="o">=</span> <span class="kc">True</span>
                 <span class="k">if</span> <span class="ow">not</span> <span class="n">wanted</span><span class="o">.</span><span class="n">given</span><span class="p">:</span>
@@ -939,6 +972,11 @@
                         <span class="n">wanted</span><span class="o">.</span><span class="n">subdirectory</span> <span class="o">=</span> <span class="n">found</span><span class="p">[:</span> <span class="o">-</span><span class="nb">len</span><span class="p">(</span><span class="n">MANIFEST_NAME</span><span class="p">)]</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)</span>
             <span class="k">return</span> <span class="kc">None</span><span class="p">,</span> <span class="n">why</span>
         <span class="n">wanted</span><span class="o">.</span><span class="n">read_at</span> <span class="o">=</span> <span class="n">commit</span>
+        <span class="k">if</span> <span class="n">wanted</span><span class="o">.</span><span class="n">clone</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">_FULL_COMMIT</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="n">commit</span><span class="p">):</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="n">wanted</span><span class="o">.</span><span class="n">off_the_branches</span> <span class="o">=</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">git_cache</span><span class="p">()</span><span class="o">.</span><span class="n">on_a_branch</span><span class="p">(</span><span class="n">wanted</span><span class="o">.</span><span class="n">repository</span><span class="p">,</span> <span class="n">commit</span><span class="p">)</span>
+            <span class="k">except</span> <span class="p">(</span><span class="n">GitError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">,</span> <span class="ne">OSError</span><span class="p">):</span>
+                <span class="k">pass</span>  <span class="c1"># not known: the clone may well have it</span>
         <span class="n">there</span> <span class="o">=</span> <span class="mi">0</span>
         <span class="k">if</span> <span class="n">wanted</span><span class="o">.</span><span class="n">given</span><span class="p">:</span>
             <span class="n">chosen</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">wanted</span><span class="o">.</span><span class="n">subdirectory</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">MANIFEST_NAME</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">wanted</span><span class="o">.</span><span class="n">subdirectory</span> <span class="k">else</span> <span class="n">MANIFEST_NAME</span>
@@ -1061,7 +1099,7 @@
         <span class="k">try</span><span class="p">:</span>
             <span class="k">if</span> <span class="n">wanted</span> <span class="ow">and</span> <span class="n">_FULL_COMMIT</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="n">wanted</span><span class="p">):</span>
                 <span class="k">if</span> <span class="ow">not</span> <span class="n">lock</span><span class="o">.</span><span class="n">_has_commit</span><span class="p">(</span><span class="n">cache</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">url</span><span class="p">,</span> <span class="n">wanted</span><span class="p">,</span> <span class="n">fetch</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
-                    <span class="k">return</span> <span class="s2">""</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"its repository does not have the commit </span><span class="si">{</span><span class="n">wanted</span><span class="p">[:</span><span class="mi">7</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span>
+                    <span class="k">return</span> <span class="s2">""</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">NOT_IN_ITS_REPOSITORY</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">wanted</span><span class="p">[:</span><span class="mi">7</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span>
                 <span class="k">return</span> <span class="n">wanted</span><span class="p">,</span> <span class="s2">""</span>
             <span class="c1"># Never pinned: the default branch, or the commit its entry starts</span>
             <span class="k">return</span> <span class="n">cache</span><span class="o">.</span><span class="n">resolve</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">url</span><span class="p">,</span> <span class="n">wanted</span> <span class="ow">or</span> <span class="kc">None</span><span class="p">),</span> <span class="s2">""</span>
@@ -1112,12 +1150,14 @@
 <span class="nd">@contextlib</span><span class="o">.</span><span class="n">contextmanager</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">_not_for_ever</span><span class="p">():</span>
 <span class="w">    </span><span class="sd">"""While a walk fetches: a fetch that receives nothing is given up (:data:`SLOWEST_FETCH`), where the person has not said how long to wait."""</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.identity</span><span class="w"> </span><span class="kn">import</span> <span class="n">_git_environment</span>
+
     <span class="n">set_here</span> <span class="o">=</span> <span class="p">{</span><span class="n">name</span><span class="p">:</span> <span class="n">value</span> <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">SLOWEST_FETCH</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">name</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="p">}</span>
     <span class="k">try</span><span class="p">:</span>
         <span class="c1"># http.lowSpeedLimit and http.lowSpeedTime, in any of git's own files: the environment would go over them</span>
         <span class="n">said</span> <span class="o">=</span> <span class="n">subprocess</span><span class="o">.</span><span class="n">run</span><span class="p">(</span>
             <span class="p">[</span><span class="s2">"git"</span><span class="p">,</span> <span class="s2">"config"</span><span class="p">,</span> <span class="s2">"--get-regexp"</span><span class="p">,</span> <span class="sa">r</span><span class="s2">"^http\.lowspeed(limit|time)$"</span><span class="p">],</span> <span class="n">capture_output</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">text</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span>
-            <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">errors</span><span class="o">=</span><span class="s2">"replace"</span><span class="p">,</span>
+            <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">errors</span><span class="o">=</span><span class="s2">"replace"</span><span class="p">,</span> <span class="n">env</span><span class="o">=</span><span class="n">_git_environment</span><span class="p">(),</span>
         <span class="p">)</span><span class="o">.</span><span class="n">stdout</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
     <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="n">subprocess</span><span class="o">.</span><span class="n">SubprocessError</span><span class="p">):</span>
         <span class="n">said</span> <span class="o">=</span> <span class="s2">""</span>
@@ -1174,6 +1214,7 @@
     <span class="n">listing</span> <span class="o">=</span> <span class="n">Listing</span><span class="p">(</span>
         <span class="n">root</span><span class="p">,</span> <span class="n">directory</span><span class="p">,</span> <span class="n">top</span><span class="o">=</span><span class="n">own_top</span><span class="p">,</span>
         <span class="n">stores</span><span class="o">=</span><span class="p">[</span><span class="nb">str</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">store</span><span class="p">)</span> <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="n">entries</span><span class="p">]</span> <span class="k">if</span> <span class="n">entries</span> <span class="k">else</span> <span class="p">[</span><span class="nb">str</span><span class="p">(</span><span class="n">looked_in</span><span class="p">)],</span>
+        <span class="n">away</span><span class="o">=</span><span class="p">[</span><span class="n">entry</span><span class="o">.</span><span class="n">name</span> <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="n">entries</span> <span class="ow">or</span> <span class="p">()</span> <span class="k">if</span> <span class="n">entry</span><span class="o">.</span><span class="n">gone_from_here</span><span class="p">],</span>
     <span class="p">)</span>
     <span class="n">asked</span> <span class="o">=</span> <span class="kc">None</span> <span class="k">if</span> <span class="n">only</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="nb">set</span><span class="p">(</span><span class="n">only</span><span class="p">)</span>
     <span class="c1">#: The pipelines on the way down, and the edge that led to each</span>
@@ -1202,6 +1243,8 @@
                 <span class="n">wanted</span> <span class="o">=</span> <span class="n">need</span><span class="o">.</span><span class="n">wanted</span>
                 <span class="k">if</span> <span class="n">wanted</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
                     <span class="k">continue</span>
+                <span class="k">if</span> <span class="ow">not</span> <span class="n">first</span><span class="p">:</span>
+                    <span class="n">wanted</span><span class="o">.</span><span class="n">entry</span> <span class="o">=</span> <span class="s2">""</span>  <span class="c1"># in the manifest of another, which is not the reader's to change</span>
 
                 <span class="k">def</span><span class="w"> </span><span class="nf">find_known</span><span class="p">(</span><span class="n">pipeline</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">commit</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">]:</span>
                     <span class="k">if</span> <span class="p">(</span><span class="n">pipeline</span><span class="p">,</span> <span class="n">commit</span><span class="p">)</span> <span class="ow">in</span> <span class="n">numbered</span><span class="p">:</span>
@@ -1269,6 +1312,12 @@
             <span class="k">return</span> <span class="nb">sorted</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="n">reads</span><span class="p">)),</span> <span class="n">untold</span><span class="p">,</span> <span class="n">builds</span>
 
         <span class="n">visit</span><span class="p">(</span><span class="n">_Place</span><span class="p">(</span><span class="n">directory</span><span class="p">,</span> <span class="n">directory</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">directory</span> <span class="o">/</span> <span class="n">MANIFEST_NAME</span><span class="p">)))</span>
+    <span class="k">for</span> <span class="n">line</span> <span class="ow">in</span> <span class="n">listing</span><span class="o">.</span><span class="n">wanted</span><span class="p">:</span>
+        <span class="n">owner</span> <span class="o">=</span> <span class="n">lock</span><span class="o">.</span><span class="n">whose_trash</span><span class="p">(</span><span class="n">looked_in</span><span class="p">,</span> <span class="n">line</span><span class="o">.</span><span class="n">pipeline</span><span class="p">,</span> <span class="n">line</span><span class="o">.</span><span class="n">commit</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">owner</span><span class="p">:</span>
+            <span class="n">listing</span><span class="o">.</span><span class="n">in_theirs</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">line</span><span class="p">,</span> <span class="n">owner</span><span class="p">))</span>
+        <span class="k">elif</span> <span class="n">owner</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">listing</span><span class="o">.</span><span class="n">in_trash</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">line</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">listing</span></div>
 
 
@@ -1292,6 +1341,7 @@
     <span class="n">keys</span> <span class="o">=</span> <span class="p">{</span>
         <span class="n">event</span><span class="o">.</span><span class="n">dependency</span> <span class="k">for</span> <span class="n">event</span> <span class="ow">in</span> <span class="n">pins</span><span class="o">.</span><span class="n">problems</span>
         <span class="k">if</span> <span class="n">event</span><span class="o">.</span><span class="n">status</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"no_snapshot"</span><span class="p">,</span> <span class="s2">"lost"</span><span class="p">)</span> <span class="ow">and</span> <span class="n">event</span><span class="o">.</span><span class="n">dependency</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">pins</span><span class="o">.</span><span class="n">linked</span>
+        <span class="ow">and</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">event</span><span class="o">.</span><span class="n">detail</span><span class="p">,</span> <span class="n">snapshot</span><span class="o">.</span><span class="n">CannotTell</span><span class="p">)</span>  <span class="c1"># one that may be on its way is waited for, as the pin says, and not built</span>
     <span class="p">}</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">keys</span><span class="p">:</span>
         <span class="k">return</span> <span class="kc">None</span>
@@ -1309,6 +1359,11 @@
 <span class="c1">#: message prints never holds such a word. The list says it better, and gives no command at all</span>
 <span class="n">NOT_TEXT</span> <span class="o">=</span> <span class="s2">"ITS-NAME-HOLDS-A-SIGN-A-SHELL-READS"</span>
 
+<span class="c1">#: The address a line of ``[dependencies]`` is printed with, where it is the reader who knows it</span>
+<span class="n">ADDRESS_TO_FILL_IN</span> <span class="o">=</span> <span class="s2">"https://github.com/OWNER/NAME"</span>
+
+<span class="c1">#: Why a repository that was fetched gives no commit to build, before the commit</span>
+<span class="n">NOT_IN_ITS_REPOSITORY</span> <span class="o">=</span> <span class="s2">"its repository does not have the commit"</span>
 <span class="c1">#: Said of a repository whose pipeline could not be placed in it, where the command names the repository's top</span>
 <span class="n">NOT_AT_THE_TOP</span> <span class="o">=</span> <span class="s2">"if it is not at the top of its repository, give its folder there to `--project-dir`"</span>
 
@@ -1378,6 +1433,20 @@
     <span class="c1"># A backslash that would come before the closing quote would be read with it, as a quote that is text:</span>
     <span class="c1"># doubled, it is one backslash (`"C:\\"`, of a drive's own folder)</span>
     <span class="k">return</span> <span class="s1">'"'</span> <span class="o">+</span> <span class="n">text</span> <span class="o">+</span> <span class="s2">"</span><span class="se">\\</span><span class="s2">"</span> <span class="o">*</span> <span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">text</span><span class="p">)</span> <span class="o">-</span> <span class="nb">len</span><span class="p">(</span><span class="n">text</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s2">"</span><span class="se">\\</span><span class="s2">"</span><span class="p">)))</span> <span class="o">+</span> <span class="s1">'"'</span>
+
+
+<div class="viewcode-block" id="make_folder_line">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.missing.html#chartbook.missing.make_folder_line">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">make_folder_line</span><span class="p">(</span><span class="n">folder</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The line that makes a folder, and those above it, as this system's shells take it.</span>
+
+<span class="sd">    ``mkdir -p`` for a POSIX shell. On Windows a plain ``mkdir``: ``cmd.exe``</span>
+<span class="sd">    and PowerShell make the folders above it too, and ``cmd.exe`` would take</span>
+<span class="sd">    ``-p`` for a folder to make. Git Bash there makes the last folder only,</span>
+<span class="sd">    which is the case of a store named in a folder that is there.</span>
+<span class="sd">    """</span>
+    <span class="k">return</span> <span class="sa">f</span><span class="s2">"mkdir </span><span class="si">{</span><span class="n">_quoted</span><span class="p">(</span><span class="n">folder</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">name</span> <span class="o">==</span> <span class="s2">"nt"</span> <span class="k">else</span> <span class="sa">f</span><span class="s2">"mkdir -p </span><span class="si">{</span><span class="n">_quoted</span><span class="p">(</span><span class="n">folder</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span></div>
+
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_is_a_network_path</span><span class="p">(</span><span class="n">text</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
@@ -1637,21 +1706,37 @@
         <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">_plain</span><span class="p">(</span><span class="n">listing</span><span class="o">.</span><span class="n">root</span><span class="p">)</span><span class="si">}</span><span class="s2"> cannot be </span><span class="si">{</span><span class="n">done</span><span class="si">}</span><span class="s2"> yet: "</span>
         <span class="o">+</span> <span class="p">(</span><span class="s2">"1 pipeline it reads is"</span> <span class="k">if</span> <span class="n">pipelines</span> <span class="o">==</span> <span class="mi">1</span> <span class="k">else</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">pipelines</span><span class="si">}</span><span class="s2"> pipelines it reads are"</span><span class="p">)</span>
         <span class="o">+</span> <span class="p">(</span>
-            <span class="sa">f</span><span class="s2">" not in the store at </span><span class="si">{</span><span class="n">_plain</span><span class="p">(</span><span class="n">listing</span><span class="o">.</span><span class="n">stores</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span><span class="si">}</span><span class="s2">."</span> <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">listing</span><span class="o">.</span><span class="n">stores</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span>
-            <span class="k">else</span> <span class="sa">f</span><span class="s2">" not in your stores (</span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">_plain</span><span class="p">(</span><span class="n">shown</span><span class="p">)</span><span class="w"> </span><span class="k">for</span><span class="w"> </span><span class="n">shown</span><span class="w"> </span><span class="ow">in</span><span class="w"> </span><span class="n">listing</span><span class="o">.</span><span class="n">stores</span><span class="p">)</span><span class="si">}</span><span class="s2">)."</span>
+            <span class="sa">f</span><span class="s2">" not in the store at </span><span class="si">{</span><span class="n">_plain</span><span class="p">(</span><span class="n">_near_home</span><span class="p">(</span><span class="n">listing</span><span class="o">.</span><span class="n">stores</span><span class="p">[</span><span class="mi">0</span><span class="p">]))</span><span class="si">}</span><span class="s2">."</span> <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">listing</span><span class="o">.</span><span class="n">stores</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span>
+            <span class="k">else</span> <span class="sa">f</span><span class="s2">" not in your stores.</span><span class="se">\n</span><span class="s2">They are: </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">_plain</span><span class="p">(</span><span class="n">_near_home</span><span class="p">(</span><span class="n">shown</span><span class="p">))</span><span class="w"> </span><span class="k">for</span><span class="w"> </span><span class="n">shown</span><span class="w"> </span><span class="ow">in</span><span class="w"> </span><span class="n">listing</span><span class="o">.</span><span class="n">stores</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
         <span class="p">),</span>
+        <span class="o">*</span><span class="p">([</span>
+            <span class="sa">f</span><span class="s2">"The store</span><span class="si">{</span><span class="s1">'s'</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="nb">len</span><span class="p">(</span><span class="n">listing</span><span class="o">.</span><span class="n">away</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">''</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">map</span><span class="p">(</span><span class="n">_plain</span><span class="p">,</span><span class="w"> </span><span class="n">listing</span><span class="o">.</span><span class="n">away</span><span class="p">))</span><span class="si">}</span><span class="s2"> could not be reached, and may have </span><span class="si">{</span><span class="s1">'it'</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">pipelines</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">'them'</span><span class="si">}</span><span class="s2">: "</span>
+            <span class="sa">f</span><span class="s2">"once it can be, run this again. What follows is for where it has not."</span>
+        <span class="p">]</span> <span class="k">if</span> <span class="n">listing</span><span class="o">.</span><span class="n">away</span> <span class="k">else</span> <span class="p">[]),</span>
         <span class="c1"># "With the commands below": a build by itself ends with no snapshot, and these do. "One at a time": a</span>
         <span class="c1"># line is one command, and typed together each runs whatever the one before it did</span>
         <span class="c1"># And where git reads nothing of a repository, what builds its pipelines is not known, and the lines</span>
         <span class="c1"># below do not end with a snapshot: they end with this list made again, with what git then says</span>
         <span class="p">(</span>
-            <span class="s2">"Git does not trust a repository below, and reads nothing of it, so how to build what is in it is not known "</span>
-            <span class="s2">"yet. Do as the lines below say, one at a time: the last command then says the rest."</span>
+            <span class="s2">"Git does not trust a repository below, so how to build what is in it is not known yet. Type these one at a time, and the last "</span>
+            <span class="s2">"says the rest:"</span>
         <span class="p">)</span> <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">line</span><span class="o">.</span><span class="n">not_trusted</span> <span class="k">for</span> <span class="n">line</span> <span class="ow">in</span> <span class="n">wanted</span><span class="p">)</span>
-        <span class="k">else</span> <span class="s2">"Build it first, with the commands below, one at a time. They end with a snapshot, which is what this one reads."</span> <span class="k">if</span> <span class="n">one</span>
-        <span class="k">else</span> <span class="s2">"Build them in this order, with the commands below, one at a time. Each ends with a snapshot, which is what the next one reads."</span><span class="p">,</span>
+        <span class="k">else</span> <span class="s2">"It has to be built first:"</span> <span class="k">if</span> <span class="n">one</span> <span class="ow">and</span> <span class="n">_is_nowhere</span><span class="p">(</span><span class="n">wanted</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
+        <span class="k">else</span> <span class="s2">"Build it first, one command at a time:"</span> <span class="k">if</span> <span class="n">one</span>
+        <span class="k">else</span> <span class="s2">"Build them in this order, one command at a time:"</span><span class="p">,</span>
         <span class="s2">""</span><span class="p">,</span>
     <span class="p">]</span>
+    <span class="k">for</span> <span class="n">line</span><span class="p">,</span> <span class="n">owner</span> <span class="ow">in</span> <span class="nb">reversed</span><span class="p">(</span><span class="n">listing</span><span class="o">.</span><span class="n">in_theirs</span><span class="p">[:</span><span class="mi">5</span><span class="p">]):</span>
+        <span class="n">lines</span><span class="p">[</span><span class="mi">1</span><span class="p">:</span><span class="mi">1</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span>
+            <span class="sa">f</span><span class="s2">"`chartbook store gc` moved the snapshot of </span><span class="si">{</span><span class="n">_plain</span><span class="p">(</span><span class="n">line</span><span class="o">.</span><span class="n">pipeline</span><span class="p">)</span><span class="si">}</span><span class="s2"> at </span><span class="si">{</span><span class="n">line</span><span class="o">.</span><span class="n">commit</span><span class="p">[:</span><span class="mi">7</span><span class="p">]</span><span class="si">}</span><span class="s2"> to the trash of a store of </span><span class="si">{</span><span class="n">_plain</span><span class="p">(</span><span class="n">owner</span><span class="p">)</span><span class="si">}</span><span class="s2">, "</span>
+            <span class="sa">f</span><span class="s2">"who alone can put it back, with `chartbook store gc --undo`. What follows builds it anew."</span>
+        <span class="p">]</span>
+    <span class="k">if</span> <span class="n">listing</span><span class="o">.</span><span class="n">in_trash</span><span class="p">:</span>
+        <span class="n">shown</span> <span class="o">=</span> <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">_plain</span><span class="p">(</span><span class="n">line</span><span class="o">.</span><span class="n">pipeline</span><span class="p">)</span><span class="si">}</span><span class="s2"> at </span><span class="si">{</span><span class="n">line</span><span class="o">.</span><span class="n">commit</span><span class="p">[:</span><span class="mi">7</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span> <span class="k">for</span> <span class="n">line</span> <span class="ow">in</span> <span class="n">listing</span><span class="o">.</span><span class="n">in_trash</span><span class="p">[:</span><span class="mi">5</span><span class="p">])</span>
+        <span class="n">lines</span><span class="p">[</span><span class="mi">1</span><span class="p">:</span><span class="mi">1</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span>
+            <span class="sa">f</span><span class="s2">"`chartbook store gc` moved </span><span class="si">{</span><span class="s1">'the snapshot'</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="nb">len</span><span class="p">(</span><span class="n">listing</span><span class="o">.</span><span class="n">in_trash</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">'snapshots'</span><span class="si">}</span><span class="s2"> of </span><span class="si">{</span><span class="n">shown</span><span class="si">}</span><span class="s2"> to the store's trash. "</span>
+            <span class="sa">f</span><span class="s2">"To put back what the last gc moved: `chartbook store gc --undo`. Then run this again. What follows builds it anew."</span>
+        <span class="p">]</span>
     <span class="c1">#: What the commands above a line have made or moved: clones, worktrees, and repositories now on another commit</span>
     <span class="n">cloned</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="p">{}</span>
     <span class="n">worktrees</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="p">{}</span>
@@ -1758,14 +1843,12 @@
                 <span class="n">trusted</span><span class="p">[</span><span class="n">line</span><span class="o">.</span><span class="n">trust</span><span class="p">]</span> <span class="o">=</span> <span class="n">number</span>
                 <span class="n">commands</span> <span class="o">=</span> <span class="p">[</span><span class="n">line</span><span class="o">.</span><span class="n">trust</span><span class="p">]</span>
                 <span class="n">told</span> <span class="o">=</span> <span class="p">(</span>
-                    <span class="s2">"Git does not trust the repository it is in, and reads nothing of it until the command above "</span>
-                    <span class="s2">"has been typed. How to build it is said after that, by the last command here."</span>
+                    <span class="s2">"Git does not trust its repository until the command above is typed. The last command here then says how to build it."</span>
                 <span class="p">)</span>
             <span class="k">elif</span> <span class="n">line</span><span class="o">.</span><span class="n">trust</span><span class="p">:</span>
                 <span class="n">commands</span> <span class="o">=</span> <span class="p">[]</span>
                 <span class="n">told</span> <span class="o">=</span> <span class="p">(</span>
-                    <span class="sa">f</span><span class="s2">"It is in the repository that the command of line </span><span class="si">{</span><span class="n">trusted</span><span class="p">[</span><span class="n">line</span><span class="o">.</span><span class="n">trust</span><span class="p">]</span><span class="si">}</span><span class="s2"> makes git trust. How to "</span>
-                    <span class="sa">f</span><span class="s2">"build it is said after that, by the last command here."</span>
+                    <span class="sa">f</span><span class="s2">"Its repository is the one of line </span><span class="si">{</span><span class="n">trusted</span><span class="p">[</span><span class="n">line</span><span class="o">.</span><span class="n">trust</span><span class="p">]</span><span class="si">}</span><span class="s2">. The last command here then says how to build it."</span>
                 <span class="p">)</span>
             <span class="k">else</span><span class="p">:</span>
                 <span class="n">commands</span> <span class="o">=</span> <span class="p">[]</span>
@@ -1792,7 +1875,7 @@
             <span class="c1"># A clone of it is here, and its files could not be read at that commit. Where it lacks the commit,</span>
             <span class="c1"># fetched there, it can be. Its folder in the clone is the one its reader names, or where the clone has</span>
             <span class="c1"># it now</span>
-            <span class="n">fetch</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"git -C </span><span class="si">{</span><span class="n">word</span><span class="p">(</span><span class="n">line</span><span class="o">.</span><span class="n">clone</span><span class="p">)</span><span class="si">}</span><span class="s2"> fetch</span><span class="si">{</span><span class="s1">' --unshallow'</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">line</span><span class="o">.</span><span class="n">shallow</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">''</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">line</span><span class="o">.</span><span class="n">lacks</span> <span class="k">else</span> <span class="s2">""</span>
+            <span class="n">fetch</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"git -C </span><span class="si">{</span><span class="n">word</span><span class="p">(</span><span class="n">line</span><span class="o">.</span><span class="n">clone</span><span class="p">)</span><span class="si">}</span><span class="s2"> fetch</span><span class="si">{</span><span class="s1">' --unshallow'</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">line</span><span class="o">.</span><span class="n">shallow</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">''</span><span class="si">}{</span><span class="n">by_its_hash</span><span class="p">(</span><span class="n">line</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">line</span><span class="o">.</span><span class="n">lacks</span> <span class="k">else</span> <span class="s2">""</span>
             <span class="n">where</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">_plain</span><span class="p">(</span><span class="n">_from</span><span class="p">(</span><span class="n">line</span><span class="o">.</span><span class="n">clone</span><span class="p">,</span><span class="w"> </span><span class="n">here</span><span class="p">))</span><span class="si">}</span><span class="s2"> (a clone of </span><span class="si">{</span><span class="n">_plain</span><span class="p">(</span><span class="n">line</span><span class="o">.</span><span class="n">repository</span><span class="p">)</span><span class="si">}</span><span class="s2">)"</span>
             <span class="n">into</span> <span class="o">=</span> <span class="n">line</span><span class="o">.</span><span class="n">clone</span> <span class="o">/</span> <span class="n">line</span><span class="o">.</span><span class="n">subdirectory</span> <span class="k">if</span> <span class="n">line</span><span class="o">.</span><span class="n">subdirectory</span> <span class="k">else</span> <span class="n">line</span><span class="o">.</span><span class="n">clone</span>
             <span class="k">if</span> <span class="n">in_own</span> <span class="ow">and</span> <span class="n">pinned</span><span class="p">:</span>
@@ -1810,6 +1893,13 @@
                     <span class="sa">f</span><span class="s2">"; </span><span class="si">{</span><span class="n">NOT_AT_THE_TOP</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">line</span><span class="o">.</span><span class="n">subdirectory</span>
                     <span class="k">else</span> <span class="s2">""</span> <span class="k">if</span> <span class="n">line</span><span class="o">.</span><span class="n">given</span> <span class="k">else</span> <span class="s2">"; its folder is where the clone has it now"</span>
                 <span class="p">)</span>
+        <span class="k">elif</span> <span class="n">_is_nowhere</span><span class="p">(</span><span class="n">line</span><span class="p">):</span>
+            <span class="n">where</span><span class="p">,</span> <span class="n">unknown</span><span class="p">,</span> <span class="n">commands</span> <span class="o">=</span> <span class="n">_plain</span><span class="p">(</span><span class="n">line</span><span class="o">.</span><span class="n">repository</span><span class="p">),</span> <span class="s2">""</span><span class="p">,</span> <span class="p">[]</span>
+            <span class="n">waiting</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">number</span><span class="p">)</span>
+            <span class="n">told</span> <span class="o">=</span> <span class="p">(</span>
+                <span class="s2">"That commit is not in its repository: it was never pushed, or a rebase replaced it. Ask whoever made the snapshot to push it, "</span>
+                <span class="s2">"or to share the store that has it. The last command here then says how to build it."</span>
+            <span class="p">)</span>
         <span class="k">elif</span> <span class="n">line</span><span class="o">.</span><span class="n">repository</span><span class="p">:</span>
             <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.identity</span><span class="w"> </span><span class="kn">import</span> <span class="n">repository_key</span>
 
@@ -1830,6 +1920,8 @@
             <span class="c1"># line above has left the clone elsewhere</span>
             <span class="k">if</span> <span class="n">commit</span> <span class="ow">and</span> <span class="p">(</span><span class="n">pinned</span> <span class="ow">or</span> <span class="n">is_moved</span><span class="p">(</span><span class="n">clone</span><span class="p">)):</span>
                 <span class="n">commands</span> <span class="o">=</span> <span class="n">at_its_commit</span><span class="p">(</span><span class="n">clone</span><span class="p">,</span> <span class="n">into</span><span class="p">,</span> <span class="n">commit</span><span class="p">,</span> <span class="n">make</span><span class="p">)</span>
+                <span class="k">if</span> <span class="n">line</span><span class="o">.</span><span class="n">off_the_branches</span><span class="p">:</span>
+                    <span class="n">commands</span><span class="o">.</span><span class="n">insert</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"git -C </span><span class="si">{</span><span class="n">word</span><span class="p">(</span><span class="n">clone</span><span class="p">)</span><span class="si">}</span><span class="s2"> fetch</span><span class="si">{</span><span class="n">by_its_hash</span><span class="p">(</span><span class="n">line</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
             <span class="k">else</span><span class="p">:</span>
                 <span class="n">commands</span> <span class="o">=</span> <span class="p">[</span><span class="n">make</span> <span class="o">+</span> <span class="n">named</span><span class="p">(</span><span class="n">into</span><span class="p">)]</span>
             <span class="k">if</span> <span class="n">first</span><span class="p">:</span>  <span class="c1"># once for a repository of several pipelines: a second clone into the same folder would only fail</span>
@@ -1840,11 +1932,18 @@
             <span class="n">where</span> <span class="o">=</span> <span class="p">(</span>
                 <span class="sa">f</span><span class="s2">"its folder, </span><span class="si">{</span><span class="n">line</span><span class="o">.</span><span class="n">expected</span><span class="si">}</span><span class="s2">, is not on this machine, and its repository is not recorded"</span> <span class="k">if</span> <span class="n">line</span><span class="o">.</span><span class="n">expected</span>
                 <span class="k">else</span> <span class="s2">"its repository is not recorded"</span>
-            <span class="p">)</span> <span class="o">+</span> <span class="s2">", so neither is what it reads in turn"</span>
+            <span class="p">)</span>
             <span class="c1"># In the folder of it within its repository, where the snapshot records one: at the clone's top there</span>
             <span class="c1"># is no chartbook.toml of it</span>
             <span class="n">within</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">", in its folder </span><span class="si">{</span><span class="n">line</span><span class="o">.</span><span class="n">subdirectory</span><span class="si">}</span><span class="s2">/"</span> <span class="k">if</span> <span class="n">line</span><span class="o">.</span><span class="n">subdirectory</span> <span class="k">else</span> <span class="s2">""</span>
-            <span class="n">commands</span> <span class="o">=</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"In a clone of it</span><span class="si">{</span><span class="n">within</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="s1">'`git checkout '</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">commit</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="s1">'`, then '</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">pinned</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">''</span><span class="si">}</span><span class="s2">`</span><span class="si">{</span><span class="n">make</span><span class="si">}</span><span class="s2">`"</span><span class="p">]</span>
+            <span class="c1"># Such an ID comes from the folder's name where no `id` in its manifest says it: built in a clone of</span>
+            <span class="c1"># another name it was another pipeline, and the same line was printed again</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">within</span> <span class="ow">and</span> <span class="s2">"/"</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">line</span><span class="o">.</span><span class="n">pipeline</span><span class="p">:</span>
+                <span class="n">within</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">", in a folder named </span><span class="si">{</span><span class="n">_plain</span><span class="p">(</span><span class="n">line</span><span class="o">.</span><span class="n">pipeline</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
+            <span class="n">commands</span> <span class="o">=</span> <span class="p">[</span>
+                <span class="sa">f</span><span class="s2">"In a clone of the repository of </span><span class="si">{</span><span class="n">_plain</span><span class="p">(</span><span class="n">line</span><span class="o">.</span><span class="n">pipeline</span><span class="p">)</span><span class="si">}{</span><span class="n">within</span><span class="si">}</span><span class="s2">:"</span><span class="p">,</span> <span class="o">*</span><span class="p">([</span><span class="sa">f</span><span class="s2">"  git checkout </span><span class="si">{</span><span class="n">commit</span><span class="si">}</span><span class="s2">"</span><span class="p">]</span> <span class="k">if</span> <span class="n">pinned</span> <span class="k">else</span> <span class="p">[]),</span> <span class="sa">f</span><span class="s2">"  </span><span class="si">{</span><span class="n">make</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
+                <span class="o">*</span><span class="p">([</span><span class="s2">"To have its address in this list, give it in chartbook.toml, under [dependencies]:"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"  </span><span class="si">{</span><span class="n">line</span><span class="o">.</span><span class="n">entry</span><span class="si">}</span><span class="s2">"</span><span class="p">]</span> <span class="k">if</span> <span class="n">line</span><span class="o">.</span><span class="n">entry</span> <span class="k">else</span> <span class="p">[]),</span>
+            <span class="p">]</span>
             <span class="n">unknown</span> <span class="o">=</span> <span class="s2">""</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">line</span><span class="o">.</span><span class="n">not_trusted</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">line</span><span class="o">.</span><span class="n">absent</span> <span class="ow">and</span> <span class="nb">any</span><span class="p">(</span><span class="n">above</span> <span class="ow">in</span> <span class="n">waiting</span> <span class="k">for</span> <span class="n">above</span> <span class="ow">in</span> <span class="n">line</span><span class="o">.</span><span class="n">reads</span><span class="p">):</span>
             <span class="c1"># It reads a line that cannot be built yet, so its own build would be refused for what is not in</span>
@@ -1853,7 +1952,7 @@
             <span class="c1"># trust command gives it its own</span>
             <span class="n">waiting</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">number</span><span class="p">)</span>
             <span class="n">commands</span><span class="p">,</span> <span class="n">unknown</span> <span class="o">=</span> <span class="p">[],</span> <span class="s2">""</span>
-            <span class="n">told</span> <span class="o">=</span> <span class="s2">"It waits for what it reads above. How to build it is said after that, by the last command here."</span>
+            <span class="n">told</span> <span class="o">=</span> <span class="s2">"It waits for what it reads above. The last command here then says how to build it."</span>
             <span class="n">held</span><span class="o">.</span><span class="n">clear</span><span class="p">()</span>
             <span class="k">for</span> <span class="n">kept</span><span class="p">,</span> <span class="n">was</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">((</span><span class="n">cloned</span><span class="p">,</span> <span class="n">worktrees</span><span class="p">),</span> <span class="n">before</span><span class="p">):</span>
                 <span class="n">kept</span><span class="o">.</span><span class="n">clear</span><span class="p">()</span>
@@ -1884,6 +1983,8 @@
             <span class="n">lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"     </span><span class="si">{</span><span class="n">told</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
         <span class="k">elif</span> <span class="n">noted</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">read</span><span class="p">:</span>
             <span class="n">lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"     </span><span class="si">{</span><span class="n">noted</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">line</span><span class="o">.</span><span class="n">lacks</span> <span class="ow">and</span> <span class="n">pinned</span> <span class="ow">and</span> <span class="n">commands</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">read</span><span class="p">:</span>
+            <span class="n">lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"     </span><span class="si">{</span><span class="n">lock</span><span class="o">.</span><span class="n">if_git_lacks_it</span><span class="p">()</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">unknown</span><span class="p">:</span>
             <span class="n">lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"     What it reads in turn is not known: </span><span class="si">{</span><span class="n">unknown</span><span class="si">}</span><span class="s2">. Its own `chartbook run` says."</span><span class="p">)</span>
     <span class="c1"># With its folder, as every command above has its own: typed wherever those were, it builds this pipeline.</span>
@@ -1897,14 +1998,35 @@
         <span class="n">these</span> <span class="o">=</span> <span class="s2">"this folder"</span> <span class="k">if</span> <span class="n">one</span> <span class="k">else</span> <span class="s2">"these folders"</span>
         <span class="c1"># The same folder the line above names, so the command builds this pipeline from any directory</span>
         <span class="n">where</span> <span class="o">=</span> <span class="s2">" in this pipeline's folder"</span> <span class="k">if</span> <span class="n">own</span> <span class="k">else</span> <span class="n">_in</span><span class="p">(</span><span class="n">listing</span><span class="o">.</span><span class="n">directory</span><span class="p">,</span> <span class="n">windows</span><span class="p">)</span>
-        <span class="n">lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Or `chartbook run --upstream</span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2">`, which builds and snapshots </span><span class="si">{</span><span class="n">these</span><span class="si">}</span><span class="s2"> itself."</span><span class="p">)</span>
+        <span class="n">lines</span> <span class="o">+=</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"Or let ChartBook build and snapshot </span><span class="si">{</span><span class="n">these</span><span class="si">}</span><span class="s2">:"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"     chartbook run --upstream</span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2">"</span><span class="p">]</span>
     <span class="c1"># The other way on, and the likelier one where people share a store: nothing to build at all</span>
-    <span class="n">lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
-        <span class="sa">f</span><span class="s2">"Where a store is shared, nothing has to be built: point CHARTBOOK_STORE at the one that has "</span>
-        <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="s1">'it'</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">one</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">'them'</span><span class="si">}</span><span class="s2">, or wait for its sync to finish."</span>
-    <span class="p">)</span>
+    <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"CHARTBOOK_STORE"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">():</span>
+        <span class="n">lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"If a store that you share has </span><span class="si">{</span><span class="s1">'it'</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">one</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">'them'</span><span class="si">}</span><span class="s2">, point CHARTBOOK_STORE there, or wait for its sync."</span><span class="p">)</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">lines</span> <span class="o">+=</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"If a store that you share has </span><span class="si">{</span><span class="s1">'it'</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">one</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">'them'</span><span class="si">}</span><span class="s2">, wait for its sync, or add that store:"</span><span class="p">,</span> <span class="s2">"     chartbook store add NAME FOLDER"</span><span class="p">]</span>
     <span class="k">return</span> <span class="n">lines</span></div>
 
+
+
+<div class="viewcode-block" id="by_its_hash">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.missing.html#chartbook.missing.by_its_hash">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">by_its_hash</span><span class="p">(</span><span class="n">line</span><span class="p">:</span> <span class="n">Wanted</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""What a ``git fetch`` ends with to bring the commit of a line: `` origin COMMIT``, whole, since a plain one leaves out a commit that is on no branch any more."""</span>
+    <span class="n">commit</span> <span class="o">=</span> <span class="n">line</span><span class="o">.</span><span class="n">read_at</span> <span class="ow">or</span> <span class="n">line</span><span class="o">.</span><span class="n">commit</span> <span class="ow">or</span> <span class="s2">""</span>
+    <span class="k">return</span> <span class="sa">f</span><span class="s2">" origin </span><span class="si">{</span><span class="n">commit</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">_FULL_COMMIT</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="n">commit</span><span class="p">)</span> <span class="k">else</span> <span class="s2">""</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_is_nowhere</span><span class="p">(</span><span class="n">line</span><span class="p">:</span> <span class="n">Wanted</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether a line's commit is in no repository that can be read: its own was fetched and does not have it, and no clone is here."""</span>
+    <span class="k">return</span> <span class="n">line</span><span class="o">.</span><span class="n">lacks</span> <span class="ow">and</span> <span class="n">line</span><span class="o">.</span><span class="n">clone</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">line</span><span class="o">.</span><span class="n">folder</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="nb">bool</span><span class="p">(</span><span class="n">line</span><span class="o">.</span><span class="n">repository</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_near_home</span><span class="p">(</span><span class="n">folder</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""A store's folder as a sentence names it, with ``~`` for home."""</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook._say</span><span class="w"> </span><span class="kn">import</span> <span class="n">near</span>
+
+    <span class="k">return</span> <span class="n">near</span><span class="p">(</span><span class="n">folder</span><span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_would_be_held</span><span class="p">(</span><span class="n">folder</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">pipeline</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
@@ -2032,14 +2154,13 @@
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
@@ -2047,6 +2168,8 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
@@ -2201,14 +2324,13 @@
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
@@ -2216,6 +2338,8 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
@@ -2244,7 +2368,7 @@
 
 
 
-  <script src="../../_static/documentation_options.js?v=4a32d9e0"></script>
+  <script src="../../_static/documentation_options.js?v=e8ae31f8"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

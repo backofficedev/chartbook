@@ -55,6 +55,10 @@
   - ```{autodoc2-docstring} chartbook.run.kept_missing
     :summary:
     ```
+* - {py:obj}`lfs_pointers <chartbook.run.lfs_pointers>`
+  - ```{autodoc2-docstring} chartbook.run.lfs_pointers
+    :summary:
+    ```
 * - {py:obj}`only_read_said <chartbook.run.only_read_said>`
   - ```{autodoc2-docstring} chartbook.run.only_read_said
     :summary:
@@ -125,12 +129,60 @@
 
 ````
 
+````{py:exception} KeptStop(said: str, ways: typing.Iterable = (), remake: str = '')
+:canonical: chartbook.run.KeptStop
+
+Bases: {py:obj}`chartbook.snapshot.SnapshotError`
+
+```{autodoc2-docstring} chartbook.run.KeptStop
+```
+
+```{rubric} Initialization
+```
+
+```{autodoc2-docstring} chartbook.run.KeptStop.__init__
+```
+
+````
+
 ````{py:data} NOT_IN_STORE
 :canonical: chartbook.run.NOT_IN_STORE
 :value: >
    'what it reads is not in your store'
 
 ```{autodoc2-docstring} chartbook.run.NOT_IN_STORE
+```
+
+````
+
+````{py:exception} NoScriptError()
+:canonical: chartbook.run.NoScriptError
+
+Bases: {py:obj}`chartbook.run.RunError`
+
+```{autodoc2-docstring} chartbook.run.NoScriptError
+```
+
+```{rubric} Initialization
+```
+
+```{autodoc2-docstring} chartbook.run.NoScriptError.__init__
+```
+
+````
+
+````{py:exception} NotTrustedError()
+:canonical: chartbook.run.NotTrustedError
+
+Bases: {py:obj}`chartbook.run.RunError`
+
+```{autodoc2-docstring} chartbook.run.NotTrustedError
+```
+
+```{rubric} Initialization
+```
+
+```{autodoc2-docstring} chartbook.run.NotTrustedError.__init__
 ```
 
 ````
@@ -209,6 +261,17 @@ Bases: {py:obj}`Exception`
 
 ````
 
+````{py:attribute} kept_otherwise
+:canonical: chartbook.run.RunReport.kept_otherwise
+:type: dict
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.run.RunReport.kept_otherwise
+```
+
+````
+
 ````{py:attribute} linked
 :canonical: chartbook.run.RunReport.linked
 :type: dict
@@ -216,6 +279,39 @@ Bases: {py:obj}`Exception`
    'field(...)'
 
 ```{autodoc2-docstring} chartbook.run.RunReport.linked
+```
+
+````
+
+````{py:attribute} manifests
+:canonical: chartbook.run.RunReport.manifests
+:type: dict
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.run.RunReport.manifests
+```
+
+````
+
+````{py:attribute} not_as_it_says
+:canonical: chartbook.run.RunReport.not_as_it_says
+:type: list
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.run.RunReport.not_as_it_says
+```
+
+````
+
+````{py:attribute} not_as_locked
+:canonical: chartbook.run.RunReport.not_as_locked
+:type: list[str]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.run.RunReport.not_as_locked
 ```
 
 ````
@@ -249,6 +345,17 @@ Bases: {py:obj}`Exception`
    'field(...)'
 
 ```{autodoc2-docstring} chartbook.run.RunReport.not_noted
+```
+
+````
+
+````{py:attribute} older
+:canonical: chartbook.run.RunReport.older
+:type: dict
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.run.RunReport.older
 ```
 
 ````
@@ -307,6 +414,17 @@ Bases: {py:obj}`Exception`
 
 ````
 
+````{py:attribute} script_failed
+:canonical: chartbook.run.RunReport.script_failed
+:type: bool
+:value: >
+   False
+
+```{autodoc2-docstring} chartbook.run.RunReport.script_failed
+```
+
+````
+
 ````{py:attribute} skipped
 :canonical: chartbook.run.RunReport.skipped
 :type: list[tuple[chartbook.run.Step, str]]
@@ -325,6 +443,17 @@ Bases: {py:obj}`Exception`
    'field(...)'
 
 ```{autodoc2-docstring} chartbook.run.RunReport.snapshots
+```
+
+````
+
+````{py:attribute} steps
+:canonical: chartbook.run.RunReport.steps
+:type: int
+:value: >
+   1
+
+```{autodoc2-docstring} chartbook.run.RunReport.steps
 ```
 
 ````
@@ -483,10 +612,17 @@ Bases: {py:obj}`Exception`
 ```
 ````
 
-````{py:function} kept_missing(directory: typing.Union[str, pathlib.Path], store: typing.Optional[chartbook.store.Store] = None) -> list
+````{py:function} kept_missing(directory: typing.Union[str, pathlib.Path], store: typing.Optional[chartbook.store.Store] = None, nowhere: typing.Optional[list] = None, in_part: typing.Optional[dict] = None) -> list
 :canonical: chartbook.run.kept_missing
 
 ```{autodoc2-docstring} chartbook.run.kept_missing
+```
+````
+
+````{py:function} lfs_pointers(directory: typing.Union[str, pathlib.Path]) -> list[tuple[str, str]]
+:canonical: chartbook.run.lfs_pointers
+
+```{autodoc2-docstring} chartbook.run.lfs_pointers
 ```
 ````
 

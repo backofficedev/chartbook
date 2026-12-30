@@ -67,8 +67,20 @@
   - ```{autodoc2-docstring} chartbook.formats.has_text
     :summary:
     ```
+* - {py:obj}`is_another_programs <chartbook.formats.is_another_programs>`
+  - ```{autodoc2-docstring} chartbook.formats.is_another_programs
+    :summary:
+    ```
 * - {py:obj}`kept <chartbook.formats.kept>`
   - ```{autodoc2-docstring} chartbook.formats.kept
+    :summary:
+    ```
+* - {py:obj}`need_duckdb <chartbook.formats.need_duckdb>`
+  - ```{autodoc2-docstring} chartbook.formats.need_duckdb
+    :summary:
+    ```
+* - {py:obj}`need_pandas <chartbook.formats.need_pandas>`
+  - ```{autodoc2-docstring} chartbook.formats.need_pandas
     :summary:
     ```
 * - {py:obj}`reading <chartbook.formats.reading>`
@@ -93,6 +105,10 @@
     ```
 * - {py:obj}`to_pandas <chartbook.formats.to_pandas>`
   - ```{autodoc2-docstring} chartbook.formats.to_pandas
+    :summary:
+    ```
+* - {py:obj}`unread <chartbook.formats.unread>`
+  - ```{autodoc2-docstring} chartbook.formats.unread
     :summary:
     ```
 ````
@@ -125,6 +141,10 @@
     ```
 * - {py:obj}`TYPES <chartbook.formats.TYPES>`
   - ```{autodoc2-docstring} chartbook.formats.TYPES
+    :summary:
+    ```
+* - {py:obj}`UNREAD_ENDINGS <chartbook.formats.UNREAD_ENDINGS>`
+  - ```{autodoc2-docstring} chartbook.formats.UNREAD_ENDINGS
     :summary:
     ```
 * - {py:obj}`pl <chartbook.formats.pl>`
@@ -236,6 +256,16 @@
 
 ````
 
+````{py:data} UNREAD_ENDINGS
+:canonical: chartbook.formats.UNREAD_ENDINGS
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.formats.UNREAD_ENDINGS
+```
+
+````
+
 ````{py:function} arrow_dataset(location)
 :canonical: chartbook.formats.arrow_dataset
 
@@ -306,10 +336,31 @@
 ```
 ````
 
+````{py:function} is_another_programs(path: typing.Union[str, pathlib.Path], read: chartbook.formats.Reading, files: typing.Iterable[pathlib.Path]) -> bool
+:canonical: chartbook.formats.is_another_programs
+
+```{autodoc2-docstring} chartbook.formats.is_another_programs
+```
+````
+
 ````{py:function} kept(location) -> dict
 :canonical: chartbook.formats.kept
 
 ```{autodoc2-docstring} chartbook.formats.kept
+```
+````
+
+````{py:function} need_duckdb(what: str, frames: bool = True) -> None
+:canonical: chartbook.formats.need_duckdb
+
+```{autodoc2-docstring} chartbook.formats.need_duckdb
+```
+````
+
+````{py:function} need_pandas() -> None
+:canonical: chartbook.formats.need_pandas
+
+```{autodoc2-docstring} chartbook.formats.need_pandas
 ```
 ````
 
@@ -363,5 +414,12 @@
 :canonical: chartbook.formats.to_pandas
 
 ```{autodoc2-docstring} chartbook.formats.to_pandas
+```
+````
+
+````{py:function} unread(path: typing.Union[str, pathlib.Path], format: typing.Optional[str] = None) -> typing.Optional[str]
+:canonical: chartbook.formats.unread
+
+```{autodoc2-docstring} chartbook.formats.unread
 ```
 ````

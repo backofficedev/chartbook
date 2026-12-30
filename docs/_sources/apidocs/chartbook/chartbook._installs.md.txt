@@ -1,0 +1,178 @@
+---
+orphan: true
+---
+
+# {py:mod}`chartbook._installs`
+
+```{py:module} chartbook._installs
+```
+
+```{autodoc2-docstring} chartbook._installs
+:allowtitles:
+```
+
+## Module Contents
+
+### Functions
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`add_said <chartbook._installs.add_said>`
+  - ```{autodoc2-docstring} chartbook._installs.add_said
+    :summary:
+    ```
+* - {py:obj}`install_line <chartbook._installs.install_line>`
+  - ```{autodoc2-docstring} chartbook._installs.install_line
+    :summary:
+    ```
+* - {py:obj}`install_said <chartbook._installs.install_said>`
+  - ```{autodoc2-docstring} chartbook._installs.install_said
+    :summary:
+    ```
+* - {py:obj}`installer <chartbook._installs.installer>`
+  - ```{autodoc2-docstring} chartbook._installs.installer
+    :summary:
+    ```
+* - {py:obj}`is_a_broken_tool <chartbook._installs.is_a_broken_tool>`
+  - ```{autodoc2-docstring} chartbook._installs.is_a_broken_tool
+    :summary:
+    ```
+* - {py:obj}`is_a_tool <chartbook._installs.is_a_tool>`
+  - ```{autodoc2-docstring} chartbook._installs.is_a_tool
+    :summary:
+    ```
+* - {py:obj}`line_in <chartbook._installs.line_in>`
+  - ```{autodoc2-docstring} chartbook._installs.line_in
+    :summary:
+    ```
+* - {py:obj}`line_to_put_in_a_new_one <chartbook._installs.line_to_put_in_a_new_one>`
+  - ```{autodoc2-docstring} chartbook._installs.line_to_put_in_a_new_one
+    :summary:
+    ```
+* - {py:obj}`line_to_the_tool <chartbook._installs.line_to_the_tool>`
+  - ```{autodoc2-docstring} chartbook._installs.line_to_the_tool
+    :summary:
+    ```
+* - {py:obj}`lines_to_mend <chartbook._installs.lines_to_mend>`
+  - ```{autodoc2-docstring} chartbook._installs.lines_to_mend
+    :summary:
+    ```
+* - {py:obj}`lines_to_the_tool <chartbook._installs.lines_to_the_tool>`
+  - ```{autodoc2-docstring} chartbook._installs.lines_to_the_tool
+    :summary:
+    ```
+* - {py:obj}`package <chartbook._installs.package>`
+  - ```{autodoc2-docstring} chartbook._installs.package
+    :summary:
+    ```
+* - {py:obj}`upgrade_said <chartbook._installs.upgrade_said>`
+  - ```{autodoc2-docstring} chartbook._installs.upgrade_said
+    :summary:
+    ```
+* - {py:obj}`uv_project <chartbook._installs.uv_project>`
+  - ```{autodoc2-docstring} chartbook._installs.uv_project
+    :summary:
+    ```
+````
+
+### API
+
+````{py:function} add_said(*packages: str) -> str
+:canonical: chartbook._installs.add_said
+
+```{autodoc2-docstring} chartbook._installs.add_said
+```
+````
+
+````{py:function} install_line(extra: str = '', version: str = '', upgrade: bool = False, again: bool = False, to: str = '') -> str
+:canonical: chartbook._installs.install_line
+
+```{autodoc2-docstring} chartbook._installs.install_line
+```
+````
+
+````{py:function} install_said(extra: str = '', version: str = '', upgrade: bool = False) -> str
+:canonical: chartbook._installs.install_said
+
+```{autodoc2-docstring} chartbook._installs.install_said
+```
+````
+
+````{py:function} installer(environment: str = '') -> str
+:canonical: chartbook._installs.installer
+
+```{autodoc2-docstring} chartbook._installs.installer
+```
+````
+
+````{py:function} is_a_broken_tool() -> bool
+:canonical: chartbook._installs.is_a_broken_tool
+
+```{autodoc2-docstring} chartbook._installs.is_a_broken_tool
+```
+````
+
+````{py:function} is_a_tool() -> bool
+:canonical: chartbook._installs.is_a_tool
+
+```{autodoc2-docstring} chartbook._installs.is_a_tool
+```
+````
+
+````{py:function} line_in(environment: str, name: str = 'chartbook', extras=(), version: str = '', upgrade: bool = False, again: bool = False, to: str = '') -> str
+:canonical: chartbook._installs.line_in
+
+```{autodoc2-docstring} chartbook._installs.line_in
+```
+````
+
+````{py:function} line_to_put_in_a_new_one(environment: str) -> str
+:canonical: chartbook._installs.line_to_put_in_a_new_one
+
+```{autodoc2-docstring} chartbook._installs.line_to_put_in_a_new_one
+```
+````
+
+````{py:function} line_to_the_tool() -> str
+:canonical: chartbook._installs.line_to_the_tool
+
+```{autodoc2-docstring} chartbook._installs.line_to_the_tool
+```
+````
+
+````{py:function} lines_to_mend(environment: str) -> list
+:canonical: chartbook._installs.lines_to_mend
+
+```{autodoc2-docstring} chartbook._installs.lines_to_mend
+```
+````
+
+````{py:function} lines_to_the_tool(environment: str = '') -> list
+:canonical: chartbook._installs.lines_to_the_tool
+
+```{autodoc2-docstring} chartbook._installs.lines_to_the_tool
+```
+````
+
+````{py:function} package(extra: str = '') -> str
+:canonical: chartbook._installs.package
+
+```{autodoc2-docstring} chartbook._installs.package
+```
+````
+
+````{py:function} upgrade_said(name: str) -> str
+:canonical: chartbook._installs.upgrade_said
+
+```{autodoc2-docstring} chartbook._installs.upgrade_said
+```
+````
+
+````{py:function} uv_project(environment: str) -> str
+:canonical: chartbook._installs.uv_project
+
+```{autodoc2-docstring} chartbook._installs.uv_project
+```
+````

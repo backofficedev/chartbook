@@ -83,6 +83,10 @@
   - ```{autodoc2-docstring} chartbook.texir.MAX_OPTIONAL
     :summary:
     ```
+* - {py:obj}`MAX_PARTIAL <chartbook.texir.MAX_PARTIAL>`
+  - ```{autodoc2-docstring} chartbook.texir.MAX_PARTIAL
+    :summary:
+    ```
 * - {py:obj}`MAX_REF <chartbook.texir.MAX_REF>`
   - ```{autodoc2-docstring} chartbook.texir.MAX_REF
     :summary:
@@ -197,6 +201,16 @@
    256
 
 ```{autodoc2-docstring} chartbook.texir.MAX_OPTIONAL
+```
+
+````
+
+````{py:data} MAX_PARTIAL
+:canonical: chartbook.texir.MAX_PARTIAL
+:value: >
+   50
+
+```{autodoc2-docstring} chartbook.texir.MAX_PARTIAL
 ```
 
 ````

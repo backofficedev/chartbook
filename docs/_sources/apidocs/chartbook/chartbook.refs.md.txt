@@ -67,6 +67,10 @@
   - ```{autodoc2-docstring} chartbook.refs.KIND_TABLES
     :summary:
     ```
+* - {py:obj}`PATH_EXAMPLES <chartbook.refs.PATH_EXAMPLES>`
+  - ```{autodoc2-docstring} chartbook.refs.PATH_EXAMPLES
+    :summary:
+    ```
 ````
 
 ### API
@@ -276,6 +280,16 @@ Bases: {py:obj}`ValueError`
 ```
 
 ```{autodoc2-docstring} chartbook.refs.KindMismatchError.__init__
+```
+
+````
+
+````{py:data} PATH_EXAMPLES
+:canonical: chartbook.refs.PATH_EXAMPLES
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.refs.PATH_EXAMPLES
 ```
 
 ````

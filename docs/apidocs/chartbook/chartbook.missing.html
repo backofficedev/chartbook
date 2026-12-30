@@ -26,7 +26,7 @@
     <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=75810a84" />
     <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="../../_static/pygments_dark.css?v=a5519fdd" />
     <link rel="stylesheet" type="text/css" href="../../_static/styles/output.css?v=f62a8d1b" />
-    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
+    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
     <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
@@ -404,8 +404,14 @@ commands would hold such a sign is given no command.</p>
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.missing.after_pin" title="chartbook.missing.after_pin"><code class="xref py py-obj docutils literal notranslate"><span class="pre">after_pin</span></code></a></p></td>
 <td><p>The list for what a pin just could not pin; None where nothing of it is a pipeline to build.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.missing.find" title="chartbook.missing.find"><code class="xref py py-obj docutils literal notranslate"><span class="pre">find</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.missing.by_its_hash" title="chartbook.missing.by_its_hash"><code class="xref py py-obj docutils literal notranslate"><span class="pre">by_its_hash</span></code></a></p></td>
+<td><p>What a <code class="docutils literal notranslate"><span class="pre">git</span> <span class="pre">fetch</span></code> ends with to bring the commit of a line: <code class="docutils literal notranslate"> <span class="pre">origin</span> <span class="pre">COMMIT</span></code>, whole, since a plain one leaves out a commit that is on no branch any more.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.missing.find" title="chartbook.missing.find"><code class="xref py py-obj docutils literal notranslate"><span class="pre">find</span></code></a></p></td>
 <td><p>What the pipeline in a folder reads that is not in the store, each after everything it reads.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.missing.make_folder_line" title="chartbook.missing.make_folder_line"><code class="xref py py-obj docutils literal notranslate"><span class="pre">make_folder_line</span></code></a></p></td>
+<td><p>The line that makes a folder, and those above it, as this system’s shells take it.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.missing.said" title="chartbook.missing.said"><code class="xref py py-obj docutils literal notranslate"><span class="pre">said</span></code></a></p></td>
 <td><p>The list as it is printed: what cannot be done yet, each pipeline to build with what to type, and what to type after.</p></td>
@@ -420,13 +426,19 @@ commands would hold such a sign is given no command.</p>
 <h3>Data<a class="headerlink" href="#data" title="Link to this heading">¶</a></h3>
 <table class="autosummary longtable docutils align-left">
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.missing.DEEPEST" title="chartbook.missing.DEEPEST"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DEEPEST</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.missing.ADDRESS_TO_FILL_IN" title="chartbook.missing.ADDRESS_TO_FILL_IN"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ADDRESS_TO_FILL_IN</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.missing.MOST_MANIFESTS" title="chartbook.missing.MOST_MANIFESTS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MOST_MANIFESTS</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.missing.DEEPEST" title="chartbook.missing.DEEPEST"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DEEPEST</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.missing.NOT_AT_THE_TOP" title="chartbook.missing.NOT_AT_THE_TOP"><code class="xref py py-obj docutils literal notranslate"><span class="pre">NOT_AT_THE_TOP</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.missing.MOST_MANIFESTS" title="chartbook.missing.MOST_MANIFESTS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MOST_MANIFESTS</span></code></a></p></td>
+<td></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.missing.NOT_AT_THE_TOP" title="chartbook.missing.NOT_AT_THE_TOP"><code class="xref py py-obj docutils literal notranslate"><span class="pre">NOT_AT_THE_TOP</span></code></a></p></td>
+<td></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.missing.NOT_IN_ITS_REPOSITORY" title="chartbook.missing.NOT_IN_ITS_REPOSITORY"><code class="xref py py-obj docutils literal notranslate"><span class="pre">NOT_IN_ITS_REPOSITORY</span></code></a></p></td>
 <td></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook.missing.NOT_TEXT" title="chartbook.missing.NOT_TEXT"><code class="xref py py-obj docutils literal notranslate"><span class="pre">NOT_TEXT</span></code></a></p></td>
@@ -440,6 +452,12 @@ commands would hold such a sign is given no command.</p>
 </section>
 <section id="api">
 <h3>API<a class="headerlink" href="#api" title="Link to this heading">¶</a></h3>
+<dl class="py data">
+<dt class="sig sig-object py" id="chartbook.missing.ADDRESS_TO_FILL_IN">
+<span class="sig-prename descclassname"><span class="pre">chartbook.missing.</span></span><span class="sig-name descname"><span class="pre">ADDRESS_TO_FILL_IN</span></span><a class="headerlink" href="#chartbook.missing.ADDRESS_TO_FILL_IN" title="Link to this definition">¶</a></dt>
+<dd><p>‘<a class="reference external" href="https://github.com/OWNER/NAME">https://github.com/OWNER/NAME</a>’</p>
+</dd></dl>
+
 <dl class="py data">
 <dt class="sig sig-object py" id="chartbook.missing.DEEPEST">
 <span class="sig-prename descclassname"><span class="pre">chartbook.missing.</span></span><span class="sig-name descname"><span class="pre">DEEPEST</span></span><a class="headerlink" href="#chartbook.missing.DEEPEST" title="Link to this definition">¶</a></dt>
@@ -459,11 +477,35 @@ their keys in <code class="docutils literal notranslate"><span class="pre">[depe
 list, and no line of a pin’s report.
 stores: Where was looked: the store, or each of the catalog’s, as
 a message names it.
-top: The top of the pipeline’s own git repository, if it is in one.</p>
+top: The top of the pipeline’s own git repository, if it is in one.
+away: The names of the catalog’s stores that could not be reached,
+each of which may have what is not found.
+in_trash: Those of the lines whose snapshot <code class="docutils literal notranslate"><span class="pre">store</span> <span class="pre">gc</span></code> moved to
+a store’s trash, where it still is.
+in_theirs: The same, where that store is another person’s: each
+line with the store’s owner, who alone can put it back.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.missing.Listing.away">
+<span class="sig-name descname"><span class="pre">away</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#chartbook.missing.Listing.away" title="Link to this definition">¶</a></dt>
+<dd><p>‘field(…)’</p>
+</dd></dl>
+
 <dl class="py attribute">
 <dt class="sig sig-object py" id="chartbook.missing.Listing.directory">
 <span class="sig-name descname"><span class="pre">directory</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a></span><a class="headerlink" href="#chartbook.missing.Listing.directory" title="Link to this definition">¶</a></dt>
 <dd><p>None</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.missing.Listing.in_theirs">
+<span class="sig-name descname"><span class="pre">in_theirs</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a></span><a class="headerlink" href="#chartbook.missing.Listing.in_theirs" title="Link to this definition">¶</a></dt>
+<dd><p>‘field(…)’</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.missing.Listing.in_trash">
+<span class="sig-name descname"><span class="pre">in_trash</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a></span><a class="headerlink" href="#chartbook.missing.Listing.in_trash" title="Link to this definition">¶</a></dt>
+<dd><p>‘field(…)’</p>
 </dd></dl>
 
 <dl class="py attribute">
@@ -508,6 +550,12 @@ top: The top of the pipeline’s own git repository, if it is in one.</p>
 <dt class="sig sig-object py" id="chartbook.missing.NOT_AT_THE_TOP">
 <span class="sig-prename descclassname"><span class="pre">chartbook.missing.</span></span><span class="sig-name descname"><span class="pre">NOT_AT_THE_TOP</span></span><a class="headerlink" href="#chartbook.missing.NOT_AT_THE_TOP" title="Link to this definition">¶</a></dt>
 <dd><p>‘if it is not at the top of its repository, give its folder there to <code class="docutils literal notranslate"><span class="pre">--project-dir</span></code>’</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="chartbook.missing.NOT_IN_ITS_REPOSITORY">
+<span class="sig-prename descclassname"><span class="pre">chartbook.missing.</span></span><span class="sig-name descname"><span class="pre">NOT_IN_ITS_REPOSITORY</span></span><a class="headerlink" href="#chartbook.missing.NOT_IN_ITS_REPOSITORY" title="Link to this definition">¶</a></dt>
+<dd><p>‘its repository does not have the commit’</p>
 </dd></dl>
 
 <dl class="py data">
@@ -570,7 +618,12 @@ another commit, and this is the one to come back to.
 absent: Whether its repository was read at that commit and holds
 no pipeline of this ID: there is nothing there to build.
 lacks: Whether its clone on this machine does not have the commit to
-build (or any commit yet), so that it is fetched first.
+build (or any commit yet), so that it is fetched first; and
+where there is no clone here, whether its repository, which was
+fetched, does not have it: there is nothing to check out.
+off_the_branches: Where there is no clone here, whether its repository
+gave the commit when asked for it by its hash, and has it on
+no branch and no tag: a <code class="docutils literal notranslate"><span class="pre">git</span> <span class="pre">clone</span></code> does not bring it.
 shallow: Whether its clone on this machine is a shallow one, which
 a plain <code class="docutils literal notranslate"><span class="pre">git</span> <span class="pre">fetch</span></code> does not deepen.
 builds: Whether its manifest, where it was read, has a <code class="docutils literal notranslate"><span class="pre">build</span></code>
@@ -591,7 +644,11 @@ of such a repository, so neither the commit it is at nor
 whether it is the pipeline’s own is known, and its line is
 given no command that would act on it.
 trust: And the command that makes git trust it, which is all its
-line is given. Empty where there is none to give.</p>
+line is given. Empty where there is none to give.
+entry: For a dependency of the pipeline itself that its manifest
+names by its ID alone, with no address known: its line in
+<code class="docutils literal notranslate"><span class="pre">[dependencies]</span></code> with <code class="docutils literal notranslate"><span class="pre">repository</span></code> in it, for the reader
+to fill in.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="chartbook.missing.Wanted.absent">
 <span class="sig-name descname"><span class="pre">absent</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><a class="headerlink" href="#chartbook.missing.Wanted.absent" title="Link to this definition">¶</a></dt>
@@ -629,6 +686,11 @@ line is given. Empty where there is none to give.</p>
 </dd></dl>
 
 <dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.missing.Wanted.entry">
+<span class="sig-name descname"><span class="pre">entry</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">&lt;Multiline-String&gt;</span></span><a class="headerlink" href="#chartbook.missing.Wanted.entry" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
 <dt class="sig sig-object py" id="chartbook.missing.Wanted.expected">
 <span class="sig-name descname"><span class="pre">expected</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">&lt;Multiline-String&gt;</span></span><a class="headerlink" href="#chartbook.missing.Wanted.expected" title="Link to this definition">¶</a></dt>
 <dd></dd></dl>
@@ -655,6 +717,12 @@ line is given. Empty where there is none to give.</p>
 <dt class="sig sig-object py" id="chartbook.missing.Wanted.not_trusted">
 <span class="sig-name descname"><span class="pre">not_trusted</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">&lt;Multiline-String&gt;</span></span><a class="headerlink" href="#chartbook.missing.Wanted.not_trusted" title="Link to this definition">¶</a></dt>
 <dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.missing.Wanted.off_the_branches">
+<span class="sig-name descname"><span class="pre">off_the_branches</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><a class="headerlink" href="#chartbook.missing.Wanted.off_the_branches" title="Link to this definition">¶</a></dt>
+<dd><p>False</p>
+</dd></dl>
 
 <dl class="py attribute">
 <dt class="sig sig-object py" id="chartbook.missing.Wanted.on_commit">
@@ -737,6 +805,12 @@ it has to be in the store.</p>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="chartbook.missing.by_its_hash">
+<span class="sig-prename descclassname"><span class="pre">chartbook.missing.</span></span><span class="sig-name descname"><span class="pre">by_its_hash</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">line</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#chartbook.missing.Wanted" title="chartbook.missing.Wanted"><span class="pre">chartbook.missing.Wanted</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/missing.html#by_its_hash"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.missing.by_its_hash" title="Link to this definition">¶</a></dt>
+<dd><p>What a <code class="docutils literal notranslate"><span class="pre">git</span> <span class="pre">fetch</span></code> ends with to bring the commit of a line: <code class="docutils literal notranslate"> <span class="pre">origin</span> <span class="pre">COMMIT</span></code>, whole, since a plain one leaves out a commit that is on no branch any more.</p>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="chartbook.missing.find">
 <span class="sig-prename descclassname"><span class="pre">chartbook.missing.</span></span><span class="sig-name descname"><span class="pre">find</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">project_dir</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'.'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">store</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference internal" href="chartbook.store.html#chartbook.store.Store" title="chartbook.store.Store"><span class="pre">chartbook.store.Store</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">git_cache</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference internal" href="chartbook.gitcache.html#chartbook.gitcache.GitCache" title="chartbook.gitcache.GitCache"><span class="pre">chartbook.gitcache.GitCache</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">only</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Iterable" title="(in Python v3.15)"><span class="pre">Iterable</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">echo</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Callable" title="(in Python v3.15)"><span class="pre">Callable</span></a><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">lambda</span> <span class="pre">line:</span> <span class="pre">...</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#chartbook.missing.Listing" title="chartbook.missing.Listing"><span class="pre">chartbook.missing.Listing</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/missing.html#find"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.missing.find" title="Link to this definition">¶</a></dt>
 <dd><p>What the pipeline in a folder reads that is not in the store, each after everything it reads.</p>
@@ -764,6 +838,16 @@ the words a run has for a cycle.</p></li>
 </ul>
 </dd>
 </dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.missing.make_folder_line">
+<span class="sig-prename descclassname"><span class="pre">chartbook.missing.</span></span><span class="sig-name descname"><span class="pre">make_folder_line</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">folder</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/missing.html#make_folder_line"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.missing.make_folder_line" title="Link to this definition">¶</a></dt>
+<dd><p>The line that makes a folder, and those above it, as this system’s shells take it.</p>
+<p><code class="docutils literal notranslate"><span class="pre">mkdir</span> <span class="pre">-p</span></code> for a POSIX shell. On Windows a plain <code class="docutils literal notranslate"><span class="pre">mkdir</span></code>: <code class="docutils literal notranslate"><span class="pre">cmd.exe</span></code>
+and PowerShell make the folders above it too, and <code class="docutils literal notranslate"><span class="pre">cmd.exe</span></code> would take
+<code class="docutils literal notranslate"><span class="pre">-p</span></code> for a folder to make. Git Bash there makes the last folder only,
+which is the case of a store named in a folder that is there.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -907,6 +991,7 @@ part of the word.</p>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
@@ -925,7 +1010,10 @@ part of the word.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.units.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.unlinked.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.unlinked</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.reviewed.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviewed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
@@ -960,9 +1048,12 @@ part of the word.</p>
 <li class="toctree-l2 current"><a class="current reference internal" href="#"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.missing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.gitcache.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.gitcache</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.replacing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.replacing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.jsonfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.jsonfile</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.looking.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.looking</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
@@ -988,6 +1079,7 @@ part of the word.</p>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -1016,9 +1108,13 @@ part of the word.</p>
 <li><a class="reference internal" href="#functions">Functions</a></li>
 <li><a class="reference internal" href="#data">Data</a></li>
 <li><a class="reference internal" href="#api">API</a><ul>
+<li><a class="reference internal" href="#chartbook.missing.ADDRESS_TO_FILL_IN"><code class="docutils literal notranslate"><span class="pre">ADDRESS_TO_FILL_IN</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.missing.DEEPEST"><code class="docutils literal notranslate"><span class="pre">DEEPEST</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.missing.Listing"><code class="docutils literal notranslate"><span class="pre">Listing</span></code></a><ul>
+<li><a class="reference internal" href="#chartbook.missing.Listing.away"><code class="docutils literal notranslate"><span class="pre">Listing.away</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.missing.Listing.directory"><code class="docutils literal notranslate"><span class="pre">Listing.directory</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.missing.Listing.in_theirs"><code class="docutils literal notranslate"><span class="pre">Listing.in_theirs</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.missing.Listing.in_trash"><code class="docutils literal notranslate"><span class="pre">Listing.in_trash</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.missing.Listing.keys"><code class="docutils literal notranslate"><span class="pre">Listing.keys</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.missing.Listing.root"><code class="docutils literal notranslate"><span class="pre">Listing.root</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.missing.Listing.stores"><code class="docutils literal notranslate"><span class="pre">Listing.stores</span></code></a></li>
@@ -1028,6 +1124,7 @@ part of the word.</p>
 </li>
 <li><a class="reference internal" href="#chartbook.missing.MOST_MANIFESTS"><code class="docutils literal notranslate"><span class="pre">MOST_MANIFESTS</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.missing.NOT_AT_THE_TOP"><code class="docutils literal notranslate"><span class="pre">NOT_AT_THE_TOP</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.missing.NOT_IN_ITS_REPOSITORY"><code class="docutils literal notranslate"><span class="pre">NOT_IN_ITS_REPOSITORY</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.missing.NOT_TEXT"><code class="docutils literal notranslate"><span class="pre">NOT_TEXT</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.missing.NoOrder"><code class="docutils literal notranslate"><span class="pre">NoOrder</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.missing.SLOWEST_FETCH"><code class="docutils literal notranslate"><span class="pre">SLOWEST_FETCH</span></code></a></li>
@@ -1038,11 +1135,13 @@ part of the word.</p>
 <li><a class="reference internal" href="#chartbook.missing.Wanted.by_path"><code class="docutils literal notranslate"><span class="pre">Wanted.by_path</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.missing.Wanted.clone"><code class="docutils literal notranslate"><span class="pre">Wanted.clone</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.missing.Wanted.commit"><code class="docutils literal notranslate"><span class="pre">Wanted.commit</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.missing.Wanted.entry"><code class="docutils literal notranslate"><span class="pre">Wanted.entry</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.missing.Wanted.expected"><code class="docutils literal notranslate"><span class="pre">Wanted.expected</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.missing.Wanted.folder"><code class="docutils literal notranslate"><span class="pre">Wanted.folder</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.missing.Wanted.given"><code class="docutils literal notranslate"><span class="pre">Wanted.given</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.missing.Wanted.lacks"><code class="docutils literal notranslate"><span class="pre">Wanted.lacks</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.missing.Wanted.not_trusted"><code class="docutils literal notranslate"><span class="pre">Wanted.not_trusted</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.missing.Wanted.off_the_branches"><code class="docutils literal notranslate"><span class="pre">Wanted.off_the_branches</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.missing.Wanted.on_commit"><code class="docutils literal notranslate"><span class="pre">Wanted.on_commit</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.missing.Wanted.pipeline"><code class="docutils literal notranslate"><span class="pre">Wanted.pipeline</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.missing.Wanted.placed"><code class="docutils literal notranslate"><span class="pre">Wanted.placed</span></code></a></li>
@@ -1057,7 +1156,9 @@ part of the word.</p>
 </ul>
 </li>
 <li><a class="reference internal" href="#chartbook.missing.after_pin"><code class="docutils literal notranslate"><span class="pre">after_pin()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.missing.by_its_hash"><code class="docutils literal notranslate"><span class="pre">by_its_hash()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.missing.find"><code class="docutils literal notranslate"><span class="pre">find()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.missing.make_folder_line"><code class="docutils literal notranslate"><span class="pre">make_folder_line()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.missing.said"><code class="docutils literal notranslate"><span class="pre">said()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.missing.typed"><code class="docutils literal notranslate"><span class="pre">typed()</span></code></a></li>
 </ul>
@@ -1179,9 +1280,13 @@ part of the word.</p>
 <li><a class="reference internal" href="#functions">Functions</a></li>
 <li><a class="reference internal" href="#data">Data</a></li>
 <li><a class="reference internal" href="#api">API</a><ul>
+<li><a class="reference internal" href="#chartbook.missing.ADDRESS_TO_FILL_IN"><code class="docutils literal notranslate"><span class="pre">ADDRESS_TO_FILL_IN</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.missing.DEEPEST"><code class="docutils literal notranslate"><span class="pre">DEEPEST</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.missing.Listing"><code class="docutils literal notranslate"><span class="pre">Listing</span></code></a><ul>
+<li><a class="reference internal" href="#chartbook.missing.Listing.away"><code class="docutils literal notranslate"><span class="pre">Listing.away</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.missing.Listing.directory"><code class="docutils literal notranslate"><span class="pre">Listing.directory</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.missing.Listing.in_theirs"><code class="docutils literal notranslate"><span class="pre">Listing.in_theirs</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.missing.Listing.in_trash"><code class="docutils literal notranslate"><span class="pre">Listing.in_trash</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.missing.Listing.keys"><code class="docutils literal notranslate"><span class="pre">Listing.keys</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.missing.Listing.root"><code class="docutils literal notranslate"><span class="pre">Listing.root</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.missing.Listing.stores"><code class="docutils literal notranslate"><span class="pre">Listing.stores</span></code></a></li>
@@ -1191,6 +1296,7 @@ part of the word.</p>
 </li>
 <li><a class="reference internal" href="#chartbook.missing.MOST_MANIFESTS"><code class="docutils literal notranslate"><span class="pre">MOST_MANIFESTS</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.missing.NOT_AT_THE_TOP"><code class="docutils literal notranslate"><span class="pre">NOT_AT_THE_TOP</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.missing.NOT_IN_ITS_REPOSITORY"><code class="docutils literal notranslate"><span class="pre">NOT_IN_ITS_REPOSITORY</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.missing.NOT_TEXT"><code class="docutils literal notranslate"><span class="pre">NOT_TEXT</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.missing.NoOrder"><code class="docutils literal notranslate"><span class="pre">NoOrder</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.missing.SLOWEST_FETCH"><code class="docutils literal notranslate"><span class="pre">SLOWEST_FETCH</span></code></a></li>
@@ -1201,11 +1307,13 @@ part of the word.</p>
 <li><a class="reference internal" href="#chartbook.missing.Wanted.by_path"><code class="docutils literal notranslate"><span class="pre">Wanted.by_path</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.missing.Wanted.clone"><code class="docutils literal notranslate"><span class="pre">Wanted.clone</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.missing.Wanted.commit"><code class="docutils literal notranslate"><span class="pre">Wanted.commit</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.missing.Wanted.entry"><code class="docutils literal notranslate"><span class="pre">Wanted.entry</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.missing.Wanted.expected"><code class="docutils literal notranslate"><span class="pre">Wanted.expected</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.missing.Wanted.folder"><code class="docutils literal notranslate"><span class="pre">Wanted.folder</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.missing.Wanted.given"><code class="docutils literal notranslate"><span class="pre">Wanted.given</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.missing.Wanted.lacks"><code class="docutils literal notranslate"><span class="pre">Wanted.lacks</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.missing.Wanted.not_trusted"><code class="docutils literal notranslate"><span class="pre">Wanted.not_trusted</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.missing.Wanted.off_the_branches"><code class="docutils literal notranslate"><span class="pre">Wanted.off_the_branches</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.missing.Wanted.on_commit"><code class="docutils literal notranslate"><span class="pre">Wanted.on_commit</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.missing.Wanted.pipeline"><code class="docutils literal notranslate"><span class="pre">Wanted.pipeline</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.missing.Wanted.placed"><code class="docutils literal notranslate"><span class="pre">Wanted.placed</span></code></a></li>
@@ -1220,7 +1328,9 @@ part of the word.</p>
 </ul>
 </li>
 <li><a class="reference internal" href="#chartbook.missing.after_pin"><code class="docutils literal notranslate"><span class="pre">after_pin()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.missing.by_its_hash"><code class="docutils literal notranslate"><span class="pre">by_its_hash()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.missing.find"><code class="docutils literal notranslate"><span class="pre">find()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.missing.make_folder_line"><code class="docutils literal notranslate"><span class="pre">make_folder_line()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.missing.said"><code class="docutils literal notranslate"><span class="pre">said()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.missing.typed"><code class="docutils literal notranslate"><span class="pre">typed()</span></code></a></li>
 </ul>
@@ -1277,6 +1387,7 @@ part of the word.</p>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
@@ -1295,7 +1406,10 @@ part of the word.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.units.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.unlinked.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.unlinked</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.reviewed.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviewed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
@@ -1330,9 +1444,12 @@ part of the word.</p>
 <li class="toctree-l2 current"><a class="current reference internal" href="#"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.missing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.gitcache.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.gitcache</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.replacing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.replacing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.jsonfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.jsonfile</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.looking.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.looking</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
@@ -1358,6 +1475,7 @@ part of the word.</p>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -1387,7 +1505,7 @@ part of the word.</p>
 
 
 
-  <script src="../../_static/documentation_options.js?v=15de0ebe"></script>
+  <script src="../../_static/documentation_options.js?v=e8ae31f8"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

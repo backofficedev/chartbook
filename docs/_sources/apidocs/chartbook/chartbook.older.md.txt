@@ -1,0 +1,294 @@
+# {py:mod}`chartbook.older`
+
+```{py:module} chartbook.older
+```
+
+```{autodoc2-docstring} chartbook.older
+:allowtitles:
+```
+
+## Module Contents
+
+### Classes
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`Older <chartbook.older.Older>`
+  - ```{autodoc2-docstring} chartbook.older.Older
+    :summary:
+    ```
+* - {py:obj}`Since <chartbook.older.Since>`
+  - ```{autodoc2-docstring} chartbook.older.Since
+    :summary:
+    ```
+````
+
+### Functions
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`files_by_asset <chartbook.older.files_by_asset>`
+  - ```{autodoc2-docstring} chartbook.older.files_by_asset
+    :summary:
+    ```
+* - {py:obj}`found <chartbook.older.found>`
+  - ```{autodoc2-docstring} chartbook.older.found
+    :summary:
+    ```
+* - {py:obj}`noted <chartbook.older.noted>`
+  - ```{autodoc2-docstring} chartbook.older.noted
+    :summary:
+    ```
+* - {py:obj}`of_rows <chartbook.older.of_rows>`
+  - ```{autodoc2-docstring} chartbook.older.of_rows
+    :summary:
+    ```
+* - {py:obj}`pins_digest <chartbook.older.pins_digest>`
+  - ```{autodoc2-docstring} chartbook.older.pins_digest
+    :summary:
+    ```
+* - {py:obj}`said <chartbook.older.said>`
+  - ```{autodoc2-docstring} chartbook.older.said
+    :summary:
+    ```
+* - {py:obj}`said_whole <chartbook.older.said_whole>`
+  - ```{autodoc2-docstring} chartbook.older.said_whole
+    :summary:
+    ```
+* - {py:obj}`since <chartbook.older.since>`
+  - ```{autodoc2-docstring} chartbook.older.since
+    :summary:
+    ```
+* - {py:obj}`to_do <chartbook.older.to_do>`
+  - ```{autodoc2-docstring} chartbook.older.to_do
+    :summary:
+    ```
+* - {py:obj}`without <chartbook.older.without>`
+  - ```{autodoc2-docstring} chartbook.older.without
+    :summary:
+    ```
+````
+
+### Data
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`MOST_BYTES <chartbook.older.MOST_BYTES>`
+  - ```{autodoc2-docstring} chartbook.older.MOST_BYTES
+    :summary:
+    ```
+* - {py:obj}`MOST_PERIODS <chartbook.older.MOST_PERIODS>`
+  - ```{autodoc2-docstring} chartbook.older.MOST_PERIODS
+    :summary:
+    ```
+````
+
+### API
+
+````{py:data} MOST_BYTES
+:canonical: chartbook.older.MOST_BYTES
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.older.MOST_BYTES
+```
+
+````
+
+````{py:data} MOST_PERIODS
+:canonical: chartbook.older.MOST_PERIODS
+:value: >
+   200
+
+```{autodoc2-docstring} chartbook.older.MOST_PERIODS
+```
+
+````
+
+`````{py:class} Older
+:canonical: chartbook.older.Older
+
+```{autodoc2-docstring} chartbook.older.Older
+```
+
+````{py:attribute} changed
+:canonical: chartbook.older.Older.changed
+:type: tuple
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.older.Older.changed
+```
+
+````
+
+````{py:attribute} output
+:canonical: chartbook.older.Older.output
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.older.Older.output
+```
+
+````
+
+````{py:attribute} path
+:canonical: chartbook.older.Older.path
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.older.Older.path
+```
+
+````
+
+````{py:method} to_dict() -> dict
+:canonical: chartbook.older.Older.to_dict
+
+```{autodoc2-docstring} chartbook.older.Older.to_dict
+```
+
+````
+
+````{py:attribute} under
+:canonical: chartbook.older.Older.under
+:type: tuple
+:value: >
+   ()
+
+```{autodoc2-docstring} chartbook.older.Older.under
+```
+
+````
+
+`````
+
+`````{py:class} Since
+:canonical: chartbook.older.Since
+
+```{autodoc2-docstring} chartbook.older.Since
+```
+
+````{py:attribute} as_it_began
+:canonical: chartbook.older.Since.as_it_began
+:type: typing.Mapping
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.older.Since.as_it_began
+```
+
+````
+
+````{py:attribute} by_hand
+:canonical: chartbook.older.Since.by_hand
+:type: typing.Mapping
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.older.Since.by_hand
+```
+
+````
+
+````{py:attribute} put_back
+:canonical: chartbook.older.Since.put_back
+:type: frozenset
+:value: >
+   'frozenset(...)'
+
+```{autodoc2-docstring} chartbook.older.Since.put_back
+```
+
+````
+
+````{py:attribute} same
+:canonical: chartbook.older.Since.same
+:type: frozenset
+:value: >
+   'frozenset(...)'
+
+```{autodoc2-docstring} chartbook.older.Since.same
+```
+
+````
+
+`````
+
+````{py:function} files_by_asset(written: typing.Iterable[tuple]) -> dict[str, list]
+:canonical: chartbook.older.files_by_asset
+
+```{autodoc2-docstring} chartbook.older.files_by_asset
+```
+````
+
+````{py:function} found(directory: typing.Union[str, pathlib.Path], note: typing.Optional[dict] = None, manifest: typing.Optional[typing.Mapping] = None) -> list[chartbook.older.Older]
+:canonical: chartbook.older.found
+
+```{autodoc2-docstring} chartbook.older.found
+```
+````
+
+````{py:function} noted(building: typing.Any, note: dict, manifest: typing.Mapping, written: typing.Iterable[tuple], checks: typing.Iterable[typing.Any]) -> dict
+:canonical: chartbook.older.noted
+
+```{autodoc2-docstring} chartbook.older.noted
+```
+````
+
+````{py:function} of_rows(check: typing.Any, reading: typing.Any) -> dict
+:canonical: chartbook.older.of_rows
+
+```{autodoc2-docstring} chartbook.older.of_rows
+```
+````
+
+````{py:function} pins_digest(pins: typing.Mapping) -> str
+:canonical: chartbook.older.pins_digest
+
+```{autodoc2-docstring} chartbook.older.pins_digest
+```
+````
+
+````{py:function} said(older: typing.Iterable[chartbook.older.Older]) -> list[str]
+:canonical: chartbook.older.said
+
+```{autodoc2-docstring} chartbook.older.said
+```
+````
+
+````{py:function} said_whole(older: typing.Iterable[chartbook.older.Older], here: str = '') -> str
+:canonical: chartbook.older.said_whole
+
+```{autodoc2-docstring} chartbook.older.said_whole
+```
+````
+
+````{py:function} since(directory: pathlib.Path, made: typing.Mapping) -> chartbook.older.Since
+:canonical: chartbook.older.since
+
+```{autodoc2-docstring} chartbook.older.since
+```
+````
+
+````{py:function} to_do(older: typing.Iterable[chartbook.older.Older], here: str = '') -> list[str]
+:canonical: chartbook.older.to_do
+
+```{autodoc2-docstring} chartbook.older.to_do
+```
+````
+
+````{py:function} without(made: typing.Any, paths: typing.Iterable[str]) -> typing.Any
+:canonical: chartbook.older.without
+
+```{autodoc2-docstring} chartbook.older.without
+```
+````

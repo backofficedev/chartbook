@@ -26,7 +26,7 @@
     <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=75810a84" />
     <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="../_static/pygments_dark.css?v=a5519fdd" />
     <link rel="stylesheet" type="text/css" href="../_static/styles/output.css?v=f62a8d1b" />
-    <link rel="stylesheet" type="text/css" href="../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
+    <link rel="stylesheet" type="text/css" href="../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../_static/sphinx-design.min.css?v=95c83b7e" />
     <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=1f5d58e1" />
@@ -353,7 +353,8 @@
 <p>In <code class="docutils literal notranslate"><span class="pre">us-treasury-curve</span></code>, build the data, commit your code, and freeze a snapshot into your store:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">cd</span><span class="w"> </span>us-treasury-curve
 chartbook<span class="w"> </span>run
-git<span class="w"> </span>add<span class="w"> </span>-A<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>git<span class="w"> </span>commit<span class="w"> </span>-m<span class="w"> </span><span class="s2">"Build yield curve"</span>
+git<span class="w"> </span>add<span class="w"> </span>-A
+git<span class="w"> </span>commit<span class="w"> </span>-m<span class="w"> </span><span class="s2">"Build yield curve"</span>
 chartbook<span class="w"> </span>snapshot
 </pre></div>
 </div>
@@ -363,13 +364,18 @@ chartbook<span class="w"> </span>snapshot
 <h2>2. Add the dependency in the downstream pipeline (<code class="docutils literal notranslate"><span class="pre">treasury_rate_forecasts</span></code>)<a class="headerlink" href="#add-the-dependency-in-the-downstream-pipeline-treasury-rate-forecasts" title="Link to this heading">¶</a></h2>
 <p>In <code class="docutils literal notranslate"><span class="pre">treasury-rate-forecasts</span></code>, declare the dependency with <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">add</span></code>:</p>
 <div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>chartbook<span class="w"> </span>add<span class="w"> </span>backofficedev/us_treasury_curve
-<span class="go">Added to [dependencies] in /Users/you/treasury-rate-forecasts/chartbook.toml: "backofficedev/us_treasury_curve" = {}</span>
-<span class="go">backofficedev/us_treasury_curve: 1 pinned</span>
-<span class="go">  From its snapshot at 02f4b43, made 2026-12-24 04:32 UTC, which says it was made in https://github.com/backofficedev/us-treasury-curve, in store default.</span>
-<span class="go">Wrote chartbook.lock.</span>
+<span class="go">backofficedev/us_treasury_curve: 6 pinned</span>
+<span class="go">  From its snapshot at 18b51f3, made 2026-12-28 10:50 UTC, which says it was made in https://github.com/backofficedev/us-treasury-curve, in store default.</span>
+<span class="go">Added to [dependencies] in chartbook.toml: "backofficedev/us_treasury_curve" = {}</span>
 </pre></div>
 </div>
-<p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">add</span></code> adds <code class="docutils literal notranslate"><span class="pre">&quot;backofficedev/us_treasury_curve&quot;</span> <span class="pre">=</span> <span class="pre">{}</span></code> to <code class="docutils literal notranslate"><span class="pre">[dependencies]</span></code> in <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code> and writes its pinned snapshot hash and commit to <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code> (commit both files in git).</p>
+<p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">add</span></code> adds <code class="docutils literal notranslate"><span class="pre">&quot;backofficedev/us_treasury_curve&quot;</span> <span class="pre">=</span> <span class="pre">{}</span></code> to <code class="docutils literal notranslate"><span class="pre">[dependencies]</span></code> in <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code> and writes the commit of its snapshot, and the hash of each thing in it, to <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code> (commit both files in git). Six are pinned here: four dataframes, a model and a claim. Where <code class="docutils literal notranslate"><span class="pre">.gitignore</span></code> leaves <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code> out, the pins hold on that computer only, and no message asks you to commit it.</p>
+<p>The tutorial’s own repositories declare this already, and keep <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code> out of git. To follow along there, first take the entry out of <code class="docutils literal notranslate"><span class="pre">[dependencies]</span></code> in <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code> and the line <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code> out of <code class="docutils literal notranslate"><span class="pre">.gitignore</span></code>.</p>
+<p>If the snapshot is in someone else’s store (a shared folder, say), name that store once on your machine, and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">add</span></code> finds it there:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>chartbook<span class="w"> </span>store<span class="w"> </span>add<span class="w"> </span>team<span class="w"> </span><span class="s2">"/Volumes/Shared/chartbook-store"</span>
+</pre></div>
+</div>
+<p>An asset that is made from the data says so in <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code> by kind and name, as in <code class="docutils literal notranslate"><span class="pre">depends_on</span> <span class="pre">=</span> <span class="pre">[&quot;us_treasury_curve:dataframe/fed_yield_curve&quot;]</span></code>.</p>
 </section>
 <section id="load-the-pinned-data-in-python">
 <h2>3. Load the pinned data in Python<a class="headerlink" href="#load-the-pinned-data-in-python" title="Link to this heading">¶</a></h2>
@@ -398,24 +404,36 @@ chartbook<span class="w"> </span>snapshot
 </section>
 <section id="update-on-your-schedule">
 <h2>4. Update on your schedule<a class="headerlink" href="#update-on-your-schedule" title="Link to this heading">¶</a></h2>
-<p>When <code class="docutils literal notranslate"><span class="pre">us_treasury_curve</span></code> has a new snapshot, <code class="docutils literal notranslate"><span class="pre">treasury_rate_forecasts</span></code> stays on its old pin until you ask for the update:</p>
+<p>When <code class="docutils literal notranslate"><span class="pre">us_treasury_curve</span></code> has a new snapshot, <code class="docutils literal notranslate"><span class="pre">treasury_rate_forecasts</span></code> stays on its old pin, and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code> says that there is a newer one, until you ask for the update:</p>
 <div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>chartbook<span class="w"> </span>lock<span class="w"> </span>inputs<span class="w"> </span>--update
-<span class="go">backofficedev/us_treasury_curve: 1 moved</span>
-<span class="go">  backofficedev/us_treasury_curve:fed_yield_curve</span>
-<span class="go">    sha256:68df49d4a2bd… -&gt; sha256:5bcee1b41858…</span>
-<span class="go">    22 new rows, through 2026-05-02; earlier rows unchanged</span>
-<span class="go">  From its snapshot at b3500e4, made 2026-12-24 04:32 UTC, which says it was made in https://github.com/backofficedev/us-treasury-curve, in store default.</span>
+<span class="go">backofficedev/us_treasury_curve: 6 moved</span>
+<span class="go">  claim/curve_at_end: c20debe -&gt; 6f747dd</span>
+<span class="go">  fed_yield_curve: 129 new rows, through 2026-06-30; earlier rows unchanged</span>
+<span class="go">  model/term_premium_ar1: c6a2200 -&gt; d2c9108</span>
+<span class="go">  repo_public: 181 new rows, through 2026-06-30; earlier rows unchanged</span>
+<span class="go">  term_premium: 129 new rows, through 2026-06-30; earlier rows unchanged</span>
+<span class="go">  yield_slopes: 129 new rows, through 2026-06-30; earlier rows unchanged</span>
+<span class="go">  From its snapshot at b5dd3e8, made 2026-12-28 10:58 UTC, which says it was made in https://github.com/backofficedev/us-treasury-curve, in store default.</span>
 <span class="go">Wrote chartbook.lock.</span>
 </pre></div>
 </div>
+<p>A snapshot that somebody makes on another branch of <code class="docutils literal notranslate"><span class="pre">us_treasury_curve</span></code>, or of an old commit, is the newest until the next one, and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span></code> says so as it makes it. To make <code class="docutils literal notranslate"><span class="pre">main</span></code>’s files the newest again, type <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span></code> in its folder on <code class="docutils literal notranslate"><span class="pre">main</span></code>.</p>
 <p>Your own results were built on the old data, so build again and commit:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>chartbook<span class="w"> </span>run
-chartbook<span class="w"> </span>lock<span class="w"> </span>outputs<span class="w">         </span><span class="c1"># only if your own dataframes changed, and you meant it</span>
+chartbook<span class="w"> </span>lock<span class="w"> </span>outputs<span class="w"> </span>--update
 git<span class="w"> </span>commit<span class="w"> </span>-am<span class="w"> </span><span class="s2">"Move to the new yield curve"</span>
 chartbook<span class="w"> </span>snapshot
 </pre></div>
 </div>
-<p>The diff of <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code> in git shows the upstream commit and the hashes that changed.</p>
+<p>The second line says that your own dataframes were meant to change. Leave it out if <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code> did not say that they had.</p>
+<p>The diff of <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code> in git shows the upstream commit and the hashes that changed. For a table, that includes the hash of its display file (a <code class="docutils literal notranslate"><span class="pre">.tex</span></code>, say): one drawn again over the same data is an update too.</p>
+<p>To go back to the version you had, take the lockfile from the commit before the update, and build again:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>git<span class="w"> </span>checkout<span class="w"> </span>HEAD~1<span class="w"> </span>--<span class="w"> </span>chartbook.lock
+chartbook<span class="w"> </span>run
+</pre></div>
+</div>
+<p>To stay on one snapshot whatever comes after it, name its commit in <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;backofficedev/us_treasury_curve&quot;</span> <span class="pre">=</span> <span class="pre">{</span> <span class="pre">commit</span> <span class="pre">=</span> <span class="pre">&quot;b5dd3e8&quot;</span> <span class="pre">}</span></code>, and run <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">inputs</span> <span class="pre">--update</span></code> once.</p>
+<p>A dataset that is a folder has one hash there, and the number of its files. Where the store has both snapshots, <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">inputs</span> <span class="pre">--update</span></code> says how many of them changed and names the first few. For all of them, compare <code class="docutils literal notranslate"><span class="pre">files</span></code> in the two snapshots’ records, <code class="docutils literal notranslate"><span class="pre">_chartbook/snapshot.json</span></code> in each snapshot’s folder of the store.</p>
 <p>Each downstream asset page in the catalog records the pinned upstream inputs, commit, and content hash it was built from:</p>
 <img alt="A model page showing the pinned upstream dataframe, commit, and verified content hash" class="align-center only-light cb-screenshot" src="../_images/tutorial-model-light.png" />
 <img alt="A model page showing the pinned upstream dataframe, commit, and verified content hash" class="align-center only-dark cb-screenshot" src="../_images/tutorial-model-dark.png" />
@@ -424,17 +442,19 @@ chartbook<span class="w"> </span>snapshot
 <h2>Cloning without a shared store<a class="headerlink" href="#cloning-without-a-shared-store" title="Link to this heading">¶</a></h2>
 <p>If a teammate clones <code class="docutils literal notranslate"><span class="pre">treasury-rate-forecasts</span></code> on a machine without your store, <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code> stops and prints what to build first, in order:</p>
 <div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>chartbook<span class="w"> </span>run
-<span class="go">backofficedev/treasury_rate_forecasts cannot be built yet: 1 pipeline it reads is not in the store at /Users/you/.chartbook/store.</span>
-<span class="go">Build it first, with the commands below, one at a time. They end with a snapshot, which is what this one reads.</span>
+<span class="go">Error: backofficedev/treasury_rate_forecasts cannot be built yet: 1 pipeline it reads is not in the store at ~/.chartbook/store.</span>
+<span class="go">Build it first, one command at a time:</span>
 
-<span class="go">1. backofficedev/us_treasury_curve at b3500e4    ../us-treasury-curve (a clone of https://github.com/backofficedev/us-treasury-curve)</span>
+<span class="go">1. backofficedev/us_treasury_curve at b5dd3e8    ../us-treasury-curve (a clone of https://github.com/backofficedev/us-treasury-curve)</span>
 <span class="go">     chartbook run --snapshot --project-dir /Users/you/us-treasury-curve</span>
 
 <span class="go">Then here again:</span>
 <span class="go">     chartbook run --project-dir /Users/you/treasury-rate-forecasts</span>
-<span class="go">Where a store is shared, nothing has to be built: point CHARTBOOK_STORE at the one that has it, or wait for its sync to finish.</span>
+<span class="go">If a store that you share has it, wait for its sync, or add that store:</span>
+<span class="go">     chartbook store add NAME FOLDER</span>
 </pre></div>
 </div>
+<p>The lines also bring a commit that is on no branch any more, as after a squash merge or a rebase: they fetch it by its hash. Where nobody pushed the commit, the list says to ask whoever made the snapshot. They were told as they made it: in a store that other people use, <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span></code> says when its commit is not pushed yet.</p>
 <p>For a dependency that names its folder (<code class="docutils literal notranslate"><span class="pre">path</span> <span class="pre">=</span> <span class="pre">&quot;../us-treasury-curve&quot;</span></code>) and is not in <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code> yet, <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span> <span class="pre">--upstream</span></code> does these steps for you.</p>
 </section>
 <section id="check-that-your-own-data-is-the-same">
@@ -446,23 +466,22 @@ chartbook<span class="w"> </span>snapshot
 <p><strong>You, once.</strong> Build, and commit the lockfile:</p>
 <div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>chartbook<span class="w"> </span>run
 <span class="go">acme/us_treasury_curve: build</span>
-<span class="go">Locked 1 output(s) in chartbook.lock:</span>
-<span class="go">  fed_yield_curve: 100 rows, through 2026-04-10</span>
-<span class="go">Commit chartbook.lock so others can verify their pulls.</span>
+<span class="go">Locked 1 output in chartbook.lock: fed_yield_curve (100 rows, through 2026-04-10)</span>
 </pre></div>
 </div>
 <p><strong>Your coauthor.</strong> She clones the project and builds with her own account. The run checks her data against yours:</p>
 <div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>chartbook<span class="w"> </span>run
-<span class="go">Verified against chartbook.lock:</span>
+<span class="go">1 output matches chartbook.lock:</span>
 <span class="go">  ✓ fed_yield_curve: rows match through 2026-04-10 (+22 newer rows through 2026-05-02)</span>
 </pre></div>
 </div>
 <p>Newer rows are fine: the ones you both have are the same. (To tell newer rows from changed ones, ChartBook needs the dataframe’s <code class="docutils literal notranslate"><span class="pre">date_col</span></code> in <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code>.) If an old value has changed, the run says so and still finishes:</p>
 <div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>chartbook<span class="w"> </span>run
-<span class="go">Verified against chartbook.lock:</span>
-<span class="go">  ✗ fed_yield_curve: the rows of 2026-01-01 to 2026-04-10 differ; 22 newer rows through 2026-05-02</span>
-<span class="go">Warning: 1 output(s) differ from or could not be verified against chartbook.lock.</span>
-<span class="go">  If this change is intended, run `chartbook lock outputs --update` to update chartbook.lock.</span>
+<span class="go">Warning: The output does not match chartbook.lock:</span>
+<span class="go">  ✗ fed_yield_curve: some rows between 2026-01-01 and 2026-04-10 differ; 22 newer rows through 2026-05-02</span>
+<span class="go">Built acme/us_treasury_curve.</span>
+<span class="go">If the data was meant to change:</span>
+<span class="go">  chartbook lock outputs --update</span>
 </pre></div>
 </div>
 <p>What to do then:</p>
@@ -490,18 +509,61 @@ chartbook<span class="w"> </span>snapshot
 <p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code> only warns, so that a long build is never lost. <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span></code> and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span> <span class="pre">--frozen</span></code> stop on a difference.</p>
 <p>Only dataframes are locked. A chart or a model often comes out as different bytes from the same data. To lock one that does not, or a plain file, write <code class="docutils literal notranslate"><span class="pre">lock_output</span> <span class="pre">=</span> <span class="pre">true</span></code> in its entry.</p>
 </section>
+<section id="when-a-build-leaves-an-output-behind">
+<span id="older-than-its-data"></span><h2>When a build leaves an output behind<a class="headerlink" href="#when-a-build-leaves-an-output-behind" title="Link to this heading">¶</a></h2>
+<p>A build tool leaves alone what it finds up to date. When it is wrong, because a script was renamed or a file is missing from its list, the data is new and the chart is of the old data. Where the chart names its data in <code class="docutils literal notranslate"><span class="pre">depends_on</span></code>, <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code> says so:</p>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>chartbook<span class="w"> </span>run
+<span class="go">Built acme/prices.</span>
+<span class="go">Warning: chart/prices is older than its data: dataframe/prices changed, and ./_output/prices.html was not written again.</span>
+<span class="go">If the build writes this file, delete it, so that it does so again. If not, add it to the build, or make it again by hand.</span>
+<span class="go">If it is right as it is, say so in chartbook.toml: take data that it does not use out of `depends_on`, or mark it `keep = true`, to be left while the data changes. Then:</span>
+<span class="go">  chartbook run</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code> still finishes. <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span> <span class="pre">--check</span></code> and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">audit</span></code> fail and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span></code> makes no snapshot until the output is written again. A second run, a commit or <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">outputs</span> <span class="pre">--update</span></code> does not change that.</p>
+<p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span> <span class="pre">--as-is</span></code> takes the files all the same, as it does after a build that failed, or files built another way. The snapshot then keeps the reason it would have been refused, for whoever reads it later. <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">ls</span> <span class="pre">versions</span></code>, <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lineage</span></code> and the catalog show it under that snapshot:</p>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>chartbook<span class="w"> </span>ls<span class="w"> </span>versions
+<span class="go">acme/prices   53b1a54   2026-12-29 17:48 UTC</span>
+<span class="go">    Taken with --as-is: chart/prices is older than its data: dataframe/prices changed, and ./_output/prices.html was not written again.</span>
+<span class="go">acme/prices   9c3105e   2026-12-28 09:15 UTC</span>
+</pre></div>
+</div>
+<p>A snapshot made before 0.9.0 did not record this, so nothing is said of it.</p>
+<ul class="simple">
+<li><p><strong>What counts as a change</strong> is a dataframe with other rows, or a pin that moved. The same rows written again are no change. A chart of <code class="docutils literal notranslate"><span class="pre">dataframe/clean</span></code> is held against <code class="docutils literal notranslate"><span class="pre">clean</span></code>, and not against the raw data below it.</p></li>
+<li><p><strong>What counts as written</strong> is the file written again, with other bytes or the same. To open it, or to sync it, does not count. A script that writes its chart only where it differs leaves it older each time the data changes: have it always write. If you looked and the chart is right this once, <code class="docutils literal notranslate"><span class="pre">touch</span></code> it and type <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code>.</p></li>
+<li><p><strong>What a chart does not use</strong> does not belong in its <code class="docutils literal notranslate"><span class="pre">depends_on</span></code>. A chart of monthly data that names the daily data too is older after each day.</p></li>
+<li><p><strong>What ChartBook cannot know, it does not say:</strong> the first build in a clone, data that git or <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">restore</span></code> put there, a build that reads a linked folder, or a plain <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code> where <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code> locks no outputs (<code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span> <span class="pre">--snapshot</span></code> does say it there).</p></li>
+<li><p><strong>An output with <code class="docutils literal notranslate"><span class="pre">keep</span> <span class="pre">=</span> <span class="pre">true</span></code></strong> is left on purpose, and is not named (<a class="reference internal" href="keeping-costly-outputs.html"><span class="doc">Protect Costly Outputs</span></a>). So mark a chart that you draw by hand once a month, or a model that you train once a week, of data that is pulled each day.</p></li>
+<li><p><strong>The source of a paper</strong> (<code class="docutils literal notranslate"><span class="pre">.tex</span></code>, <code class="docutils literal notranslate"><span class="pre">.qmd</span></code>, <code class="docutils literal notranslate"><span class="pre">.md</span></code> and the like, under <code class="docutils literal notranslate"><span class="pre">[files]</span></code> and in git) is prose, as a note is, and is not named. The PDF made from it is.</p></li>
+</ul>
+</section>
+<section id="when-a-project-needs-a-later-chartbook">
+<h2>When a project needs a later ChartBook<a class="headerlink" href="#when-a-project-needs-a-later-chartbook" title="Link to this heading">¶</a></h2>
+<p>If a coworker’s ChartBook is later than yours, a project or its <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code> may need that one. Your command then stops, and its last line is the one to type, such as <code class="docutils literal notranslate"><span class="pre">Upgrade:</span> <span class="pre">uv</span> <span class="pre">tool</span> <span class="pre">upgrade</span> <span class="pre">chartbook-cli</span></code>. The <code class="docutils literal notranslate"><span class="pre">chartbook</span></code> in each project stays as it is pinned there (<a class="reference internal" href="../reference/configuration.html#update-notice"><span class="std std-ref">more</span></a>).</p>
+</section>
 <section id="when-git-cannot-merge-chartbook-lock">
 <h2>When git cannot merge <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code><a class="headerlink" href="#when-git-cannot-merge-chartbook-lock" title="Link to this heading">¶</a></h2>
-<p>If you and a coauthor both changed the lockfile, git leaves a conflict in it. Do not edit it by hand. Take one side, and let ChartBook write the rest:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>git<span class="w"> </span>checkout<span class="w"> </span>--ours<span class="w"> </span>chartbook.lock<span class="w">     </span><span class="c1"># or --theirs</span>
+<p>If you and a coauthor both changed the lockfile, git leaves a conflict in it. Do not edit it by hand. Take one side (<code class="docutils literal notranslate"><span class="pre">--ours</span></code> or <code class="docutils literal notranslate"><span class="pre">--theirs</span></code>), and let ChartBook write the rest:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>git<span class="w"> </span>checkout<span class="w"> </span>--ours<span class="w"> </span>chartbook.lock
 chartbook<span class="w"> </span>lock<span class="w"> </span>inputs
 chartbook<span class="w"> </span>run
-chartbook<span class="w"> </span>lock<span class="w"> </span>outputs
+chartbook<span class="w"> </span>lock<span class="w"> </span>outputs<span class="w"> </span>--update
 git<span class="w"> </span>add<span class="w"> </span>chartbook.lock
 </pre></div>
 </div>
-<p>Resolve any conflicts in your code first, since <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code> builds from it. What the other side had updated is dropped: <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">inputs</span> <span class="pre">--update</span></code> takes it again.</p>
-<p>git may also join the two files with no conflict, where each of you updated a different dependency. Nobody has built with both updates yet, so type <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code> and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">outputs</span></code> all the same.</p>
+<p>Resolve any conflicts in your code first, since <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code> builds from it.</p>
+<p>The side you take is a whole file. <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">inputs</span></code> adds what only the other side had moved, and says so:</p>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>chartbook<span class="w"> </span>lock<span class="w"> </span>inputs
+<span class="go">backofficedev/us_macro_indicators: 5 already pinned</span>
+<span class="go">  From the other side of the merge, which alone changed it: now at 83f3a52.</span>
+<span class="go">backofficedev/us_treasury_curve: 6 already pinned</span>
+<span class="go">Wrote chartbook.lock.</span>
+</pre></div>
+</div>
+<p>A dependency that you both moved to different snapshots stays as the side you took has it. The answer names the commit of the other side, and the two lines that take that one.</p>
+<p>Until you type <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">inputs</span></code>, <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">--check</span></code> and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span> <span class="pre">--check</span></code> fail, and name each dependency that only the other side had moved. Once the lockfile is added to git, the older pin may be the one you want, so they go on to say it and no longer fail.</p>
+<p>git may also join the two files with no conflict, where each of you updated a different dependency. Nobody has built with both updates yet, so type <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code> and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">outputs</span> <span class="pre">--update</span></code> all the same.</p>
 </section>
 <section id="when-the-build-changes-uv-lock">
 <h2>When the build changes <code class="docutils literal notranslate"><span class="pre">uv.lock</span></code><a class="headerlink" href="#when-the-build-changes-uv-lock" title="Link to this heading">¶</a></h2>
@@ -628,6 +690,7 @@ chartbook<span class="w"> </span>run
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/sites.html">How the Build Works</a></li>
@@ -637,6 +700,7 @@ chartbook<span class="w"> </span>run
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
@@ -666,6 +730,8 @@ chartbook<span class="w"> </span>run
 <li><a class="reference internal" href="#update-on-your-schedule">4. Update on your schedule</a></li>
 <li><a class="reference internal" href="#cloning-without-a-shared-store">Cloning without a shared store</a></li>
 <li><a class="reference internal" href="#check-that-your-own-data-is-the-same">Check that your own data is the same</a></li>
+<li><a class="reference internal" href="#when-a-build-leaves-an-output-behind">When a build leaves an output behind</a></li>
+<li><a class="reference internal" href="#when-a-project-needs-a-later-chartbook">When a project needs a later ChartBook</a></li>
 <li><a class="reference internal" href="#when-git-cannot-merge-chartbook-lock">When git cannot merge <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code></a></li>
 <li><a class="reference internal" href="#when-the-build-changes-uv-lock">When the build changes <code class="docutils literal notranslate"><span class="pre">uv.lock</span></code></a></li>
 <li><a class="reference internal" href="#working-on-two-pipelines-at-once">Working on two pipelines at once</a></li>
@@ -786,6 +852,8 @@ chartbook<span class="w"> </span>run
 <li><a class="reference internal" href="#update-on-your-schedule">4. Update on your schedule</a></li>
 <li><a class="reference internal" href="#cloning-without-a-shared-store">Cloning without a shared store</a></li>
 <li><a class="reference internal" href="#check-that-your-own-data-is-the-same">Check that your own data is the same</a></li>
+<li><a class="reference internal" href="#when-a-build-leaves-an-output-behind">When a build leaves an output behind</a></li>
+<li><a class="reference internal" href="#when-a-project-needs-a-later-chartbook">When a project needs a later ChartBook</a></li>
 <li><a class="reference internal" href="#when-git-cannot-merge-chartbook-lock">When git cannot merge <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code></a></li>
 <li><a class="reference internal" href="#when-the-build-changes-uv-lock">When the build changes <code class="docutils literal notranslate"><span class="pre">uv.lock</span></code></a></li>
 <li><a class="reference internal" href="#working-on-two-pipelines-at-once">Working on two pipelines at once</a></li>
@@ -840,6 +908,7 @@ chartbook<span class="w"> </span>run
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/sites.html">How the Build Works</a></li>
@@ -849,6 +918,7 @@ chartbook<span class="w"> </span>run
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
@@ -878,7 +948,7 @@ chartbook<span class="w"> </span>run
 
 
 
-  <script src="../_static/documentation_options.js?v=15de0ebe"></script>
+  <script src="../_static/documentation_options.js?v=e8ae31f8"></script>
   <script src="../_static/doctools.js?v=c73fddf3"></script>
   <script src="../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../_static/clipboard.min.js?v=a7894cd8"></script>

@@ -19,6 +19,14 @@
   - ```{autodoc2-docstring} chartbook.check.Problem
     :summary:
     ```
+* - {py:obj}`Reading <chartbook.check.Reading>`
+  - ```{autodoc2-docstring} chartbook.check.Reading
+    :summary:
+    ```
+* - {py:obj}`WrongNumber <chartbook.check.WrongNumber>`
+  - ```{autodoc2-docstring} chartbook.check.WrongNumber
+    :summary:
+    ```
 ````
 
 ### Functions
@@ -27,8 +35,24 @@
 :class: autosummary longtable
 :align: left
 
+* - {py:obj}`as_listed <chartbook.check.as_listed>`
+  - ```{autodoc2-docstring} chartbook.check.as_listed
+    :summary:
+    ```
+* - {py:obj}`as_read <chartbook.check.as_read>`
+  - ```{autodoc2-docstring} chartbook.check.as_read
+    :summary:
+    ```
+* - {py:obj}`broken_links <chartbook.check.broken_links>`
+  - ```{autodoc2-docstring} chartbook.check.broken_links
+    :summary:
+    ```
 * - {py:obj}`check_build_tool <chartbook.check.check_build_tool>`
   - ```{autodoc2-docstring} chartbook.check.check_build_tool
+    :summary:
+    ```
+* - {py:obj}`check_built_since_pins <chartbook.check.check_built_since_pins>`
+  - ```{autodoc2-docstring} chartbook.check.check_built_since_pins
     :summary:
     ```
 * - {py:obj}`check_claims <chartbook.check.check_claims>`
@@ -83,6 +107,10 @@
   - ```{autodoc2-docstring} chartbook.check.check_model_staleness
     :summary:
     ```
+* - {py:obj}`check_older_than_data <chartbook.check.check_older_than_data>`
+  - ```{autodoc2-docstring} chartbook.check.check_older_than_data
+    :summary:
+    ```
 * - {py:obj}`check_output_locks <chartbook.check.check_output_locks>`
   - ```{autodoc2-docstring} chartbook.check.check_output_locks
     :summary:
@@ -119,6 +147,10 @@
   - ```{autodoc2-docstring} chartbook.check.check_sources
     :summary:
     ```
+* - {py:obj}`check_tables_are_read <chartbook.check.check_tables_are_read>`
+  - ```{autodoc2-docstring} chartbook.check.check_tables_are_read
+    :summary:
+    ```
 * - {py:obj}`display_path <chartbook.check.display_path>`
   - ```{autodoc2-docstring} chartbook.check.display_path
     :summary:
@@ -143,6 +175,10 @@
   - ```{autodoc2-docstring} chartbook.check.parse_expiration
     :summary:
     ```
+* - {py:obj}`placed <chartbook.check.placed>`
+  - ```{autodoc2-docstring} chartbook.check.placed
+    :summary:
+    ```
 * - {py:obj}`read_policy <chartbook.check.read_policy>`
   - ```{autodoc2-docstring} chartbook.check.read_policy
     :summary:
@@ -151,8 +187,48 @@
   - ```{autodoc2-docstring} chartbook.check.run_checks
     :summary:
     ```
+* - {py:obj}`shown_file <chartbook.check.shown_file>`
+  - ```{autodoc2-docstring} chartbook.check.shown_file
+    :summary:
+    ```
 * - {py:obj}`site_text_refused <chartbook.check.site_text_refused>`
   - ```{autodoc2-docstring} chartbook.check.site_text_refused
+    :summary:
+    ```
+* - {py:obj}`site_writer <chartbook.check.site_writer>`
+  - ```{autodoc2-docstring} chartbook.check.site_writer
+    :summary:
+    ```
+* - {py:obj}`tex_problem <chartbook.check.tex_problem>`
+  - ```{autodoc2-docstring} chartbook.check.tex_problem
+    :summary:
+    ```
+* - {py:obj}`warn_of_chart_scripts <chartbook.check.warn_of_chart_scripts>`
+  - ```{autodoc2-docstring} chartbook.check.warn_of_chart_scripts
+    :summary:
+    ```
+* - {py:obj}`warn_of_files_declared_twice <chartbook.check.warn_of_files_declared_twice>`
+  - ```{autodoc2-docstring} chartbook.check.warn_of_files_declared_twice
+    :summary:
+    ```
+* - {py:obj}`warn_of_picture_files <chartbook.check.warn_of_picture_files>`
+  - ```{autodoc2-docstring} chartbook.check.warn_of_picture_files
+    :summary:
+    ```
+* - {py:obj}`warn_of_tags_alike <chartbook.check.warn_of_tags_alike>`
+  - ```{autodoc2-docstring} chartbook.check.warn_of_tags_alike
+    :summary:
+    ```
+* - {py:obj}`warn_of_unread_endings <chartbook.check.warn_of_unread_endings>`
+  - ```{autodoc2-docstring} chartbook.check.warn_of_unread_endings
+    :summary:
+    ```
+* - {py:obj}`without_repeats <chartbook.check.without_repeats>`
+  - ```{autodoc2-docstring} chartbook.check.without_repeats
+    :summary:
+    ```
+* - {py:obj}`wrong_numbers <chartbook.check.wrong_numbers>`
+  - ```{autodoc2-docstring} chartbook.check.wrong_numbers
     :summary:
     ```
 ````
@@ -163,12 +239,24 @@
 :class: autosummary longtable
 :align: left
 
+* - {py:obj}`COMPARED_FROM_THE_STORE <chartbook.check.COMPARED_FROM_THE_STORE>`
+  - ```{autodoc2-docstring} chartbook.check.COMPARED_FROM_THE_STORE
+    :summary:
+    ```
 * - {py:obj}`DEFAULT_WITHIN_DAYS <chartbook.check.DEFAULT_WITHIN_DAYS>`
   - ```{autodoc2-docstring} chartbook.check.DEFAULT_WITHIN_DAYS
     :summary:
     ```
+* - {py:obj}`LINKS_NAMED <chartbook.check.LINKS_NAMED>`
+  - ```{autodoc2-docstring} chartbook.check.LINKS_NAMED
+    :summary:
+    ```
 * - {py:obj}`NOT_BUILT_YET <chartbook.check.NOT_BUILT_YET>`
   - ```{autodoc2-docstring} chartbook.check.NOT_BUILT_YET
+    :summary:
+    ```
+* - {py:obj}`NOT_COMPARED <chartbook.check.NOT_COMPARED>`
+  - ```{autodoc2-docstring} chartbook.check.NOT_COMPARED
     :summary:
     ```
 * - {py:obj}`NO_EXPIRATION_VALUES <chartbook.check.NO_EXPIRATION_VALUES>`
@@ -191,6 +279,16 @@
 
 ### API
 
+````{py:data} COMPARED_FROM_THE_STORE
+:canonical: chartbook.check.COMPARED_FROM_THE_STORE
+:value: >
+   'Until then, a number that the text cites from it is checked only where the store has its value.'
+
+```{autodoc2-docstring} chartbook.check.COMPARED_FROM_THE_STORE
+```
+
+````
+
 ````{py:data} DEFAULT_WITHIN_DAYS
 :canonical: chartbook.check.DEFAULT_WITHIN_DAYS
 :value: >
@@ -201,12 +299,32 @@
 
 ````
 
+````{py:data} LINKS_NAMED
+:canonical: chartbook.check.LINKS_NAMED
+:value: >
+   3
+
+```{autodoc2-docstring} chartbook.check.LINKS_NAMED
+```
+
+````
+
 ````{py:data} NOT_BUILT_YET
 :canonical: chartbook.check.NOT_BUILT_YET
 :value: >
    'not built yet'
 
 ```{autodoc2-docstring} chartbook.check.NOT_BUILT_YET
+```
+
+````
+
+````{py:data} NOT_COMPARED
+:canonical: chartbook.check.NOT_COMPARED
+:value: >
+   'Until then, no number that the text cites from it is checked.'
+
+```{autodoc2-docstring} chartbook.check.NOT_COMPARED
 ```
 
 ````
@@ -236,6 +354,50 @@
 
 ```{autodoc2-docstring} chartbook.check.Problem
 ```
+
+````{py:attribute} again
+:canonical: chartbook.check.Problem.again
+:type: typing.Any
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.check.Problem.again
+```
+
+````
+
+````{py:attribute} cited
+:canonical: chartbook.check.Problem.cited
+:type: typing.Optional[str]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.check.Problem.cited
+```
+
+````
+
+````{py:attribute} expected
+:canonical: chartbook.check.Problem.expected
+:type: typing.Optional[str]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.check.Problem.expected
+```
+
+````
+
+````{py:attribute} fault
+:canonical: chartbook.check.Problem.fault
+:type: typing.Optional[str]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.check.Problem.fault
+```
+
+````
 
 ````{py:attribute} field
 :canonical: chartbook.check.Problem.field
@@ -267,6 +429,25 @@
 
 ````
 
+````{py:method} in_order() -> tuple
+:canonical: chartbook.check.Problem.in_order
+
+```{autodoc2-docstring} chartbook.check.Problem.in_order
+```
+
+````
+
+````{py:attribute} line
+:canonical: chartbook.check.Problem.line
+:type: typing.Optional[int]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.check.Problem.line
+```
+
+````
+
 ````{py:attribute} message
 :canonical: chartbook.check.Problem.message
 :type: str
@@ -274,6 +455,72 @@
    None
 
 ```{autodoc2-docstring} chartbook.check.Problem.message
+```
+
+````
+
+````{py:attribute} position
+:canonical: chartbook.check.Problem.position
+:type: typing.Optional[int]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.check.Problem.position
+```
+
+````
+
+````{py:attribute} read
+:canonical: chartbook.check.Problem.read
+:type: typing.Optional[str]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.check.Problem.read
+```
+
+````
+
+````{py:attribute} ref
+:canonical: chartbook.check.Problem.ref
+:type: typing.Optional[str]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.check.Problem.ref
+```
+
+````
+
+````{py:attribute} snippet
+:canonical: chartbook.check.Problem.snippet
+:type: typing.Optional[str]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.check.Problem.snippet
+```
+
+````
+
+````{py:attribute} stored_unit
+:canonical: chartbook.check.Problem.stored_unit
+:type: typing.Optional[str]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.check.Problem.stored_unit
+```
+
+````
+
+````{py:attribute} stored_value
+:canonical: chartbook.check.Problem.stored_value
+:type: typing.Any
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.check.Problem.stored_value
 ```
 
 ````
@@ -289,7 +536,116 @@
 
 ````
 
+````{py:attribute} text_line
+:canonical: chartbook.check.Problem.text_line
+:type: typing.Optional[int]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.check.Problem.text_line
+```
+
+````
+
+````{py:method} told() -> str
+:canonical: chartbook.check.Problem.told
+
+```{autodoc2-docstring} chartbook.check.Problem.told
+```
+
+````
+
 `````
+
+`````{py:class} Reading
+:canonical: chartbook.check.Reading
+
+```{autodoc2-docstring} chartbook.check.Reading
+```
+
+````{py:attribute} cited
+:canonical: chartbook.check.Reading.cited
+:type: list
+:value: >
+   '_listed(...)'
+
+```{autodoc2-docstring} chartbook.check.Reading.cited
+```
+
+````
+
+````{py:attribute} not_compared
+:canonical: chartbook.check.Reading.not_compared
+:type: list
+:value: >
+   '_listed(...)'
+
+```{autodoc2-docstring} chartbook.check.Reading.not_compared
+```
+
+````
+
+````{py:attribute} pages
+:canonical: chartbook.check.Reading.pages
+:type: list
+:value: >
+   '_listed(...)'
+
+```{autodoc2-docstring} chartbook.check.Reading.pages
+```
+
+````
+
+````{py:attribute} tex_files
+:canonical: chartbook.check.Reading.tex_files
+:type: list
+:value: >
+   '_listed(...)'
+
+```{autodoc2-docstring} chartbook.check.Reading.tex_files
+```
+
+````
+
+````{py:attribute} tex_results
+:canonical: chartbook.check.Reading.tex_results
+:type: list
+:value: >
+   '_listed(...)'
+
+```{autodoc2-docstring} chartbook.check.Reading.tex_results
+```
+
+````
+
+````{py:attribute} unread
+:canonical: chartbook.check.Reading.unread
+:type: list
+:value: >
+   '_listed(...)'
+
+```{autodoc2-docstring} chartbook.check.Reading.unread
+```
+
+````
+
+`````
+
+````{py:exception} Recommended(file, table: str, field: str)
+:canonical: chartbook.check.Recommended
+
+Bases: {py:obj}`UserWarning`
+
+```{autodoc2-docstring} chartbook.check.Recommended
+```
+
+```{rubric} Initialization
+```
+
+```{autodoc2-docstring} chartbook.check.Recommended.__init__
+```
+
+````
 
 ````{py:data} SITE_TEXT_KEYS
 :canonical: chartbook.check.SITE_TEXT_KEYS
@@ -301,6 +657,53 @@
 
 ````
 
+````{py:exception} UnreadInputs(said: str, each: list)
+:canonical: chartbook.check.UnreadInputs
+
+Bases: {py:obj}`UserWarning`
+
+```{autodoc2-docstring} chartbook.check.UnreadInputs
+```
+
+```{rubric} Initialization
+```
+
+```{autodoc2-docstring} chartbook.check.UnreadInputs.__init__
+```
+
+````
+
+````{py:class} WrongNumber
+:canonical: chartbook.check.WrongNumber
+
+Bases: {py:obj}`chartbook.check.Problem`
+
+```{autodoc2-docstring} chartbook.check.WrongNumber
+```
+
+````
+
+````{py:function} as_listed(problems: list) -> list
+:canonical: chartbook.check.as_listed
+
+```{autodoc2-docstring} chartbook.check.as_listed
+```
+````
+
+````{py:function} as_read(problems: list, relative_to: typing.Optional[pathlib.Path] = None) -> list[str]
+:canonical: chartbook.check.as_read
+
+```{autodoc2-docstring} chartbook.check.as_read
+```
+````
+
+````{py:function} broken_links(manifest: dict, base_dir: pathlib.Path) -> list[str]
+:canonical: chartbook.check.broken_links
+
+```{autodoc2-docstring} chartbook.check.broken_links
+```
+````
+
 ````{py:function} check_build_tool(manifest: dict, base_dir: pathlib.Path) -> list[chartbook.check.Problem]
 :canonical: chartbook.check.check_build_tool
 
@@ -308,7 +711,14 @@
 ```
 ````
 
-````{py:function} check_claims(manifest: dict, base_dir: pathlib.Path, *, allow_untracked: bool = False, tex_warnings: bool = True) -> list[chartbook.check.Problem]
+````{py:function} check_built_since_pins(manifest: dict, base_dir: typing.Union[str, pathlib.Path]) -> list[chartbook.check.Problem]
+:canonical: chartbook.check.check_built_since_pins
+
+```{autodoc2-docstring} chartbook.check.check_built_since_pins
+```
+````
+
+````{py:function} check_claims(manifest: dict, base_dir: pathlib.Path, *, allow_untracked: bool = False, tex_warnings: bool = True, tex: bool = True, reading: typing.Optional[chartbook.check.Reading] = None, built: bool = False) -> list[chartbook.check.Problem]
 :canonical: chartbook.check.check_claims
 
 ```{autodoc2-docstring} chartbook.check.check_claims
@@ -409,6 +819,13 @@
 ```
 ````
 
+````{py:function} check_older_than_data(manifest: dict, base_dir: typing.Union[str, pathlib.Path]) -> list[chartbook.check.Problem]
+:canonical: chartbook.check.check_older_than_data
+
+```{autodoc2-docstring} chartbook.check.check_older_than_data
+```
+````
+
 ````{py:function} check_output_locks(manifest: dict, base_dir: typing.Union[str, pathlib.Path], *, allow_untracked: bool = False) -> list[chartbook.check.Problem]
 :canonical: chartbook.check.check_output_locks
 
@@ -472,6 +889,13 @@
 ```
 ````
 
+````{py:function} check_tables_are_read(manifest: dict, base_dir: pathlib.Path, skip_outputs: bool = False) -> list[chartbook.check.Problem]
+:canonical: chartbook.check.check_tables_are_read
+
+```{autodoc2-docstring} chartbook.check.check_tables_are_read
+```
+````
+
 ````{py:function} display_path(path: pathlib.Path, relative_to: typing.Optional[pathlib.Path] = None) -> pathlib.Path
 :canonical: chartbook.check.display_path
 
@@ -514,6 +938,13 @@
 ```
 ````
 
+````{py:function} placed(problems: list) -> list
+:canonical: chartbook.check.placed
+
+```{autodoc2-docstring} chartbook.check.placed
+```
+````
+
 ````{py:function} read_policy(path: typing.Union[str, pathlib.Path]) -> tuple[dict, bool]
 :canonical: chartbook.check.read_policy
 
@@ -528,9 +959,79 @@
 ```
 ````
 
+````{py:function} shown_file(path: pathlib.Path, relative_to: typing.Optional[pathlib.Path] = None) -> str
+:canonical: chartbook.check.shown_file
+
+```{autodoc2-docstring} chartbook.check.shown_file
+```
+````
+
 ````{py:function} site_text_refused(project: dict) -> list
 :canonical: chartbook.check.site_text_refused
 
 ```{autodoc2-docstring} chartbook.check.site_text_refused
+```
+````
+
+````{py:function} site_writer() -> str
+:canonical: chartbook.check.site_writer
+
+```{autodoc2-docstring} chartbook.check.site_writer
+```
+````
+
+````{py:function} tex_problem(result) -> chartbook.check.Problem
+:canonical: chartbook.check.tex_problem
+
+```{autodoc2-docstring} chartbook.check.tex_problem
+```
+````
+
+````{py:function} warn_of_chart_scripts(manifest: dict, base_dir: pathlib.Path) -> None
+:canonical: chartbook.check.warn_of_chart_scripts
+
+```{autodoc2-docstring} chartbook.check.warn_of_chart_scripts
+```
+````
+
+````{py:function} warn_of_files_declared_twice(manifest: dict, base_dir: pathlib.Path) -> None
+:canonical: chartbook.check.warn_of_files_declared_twice
+
+```{autodoc2-docstring} chartbook.check.warn_of_files_declared_twice
+```
+````
+
+````{py:function} warn_of_picture_files(manifest: dict, base_dir: pathlib.Path) -> None
+:canonical: chartbook.check.warn_of_picture_files
+
+```{autodoc2-docstring} chartbook.check.warn_of_picture_files
+```
+````
+
+````{py:function} warn_of_tags_alike(manifest: dict, base_dir: pathlib.Path) -> None
+:canonical: chartbook.check.warn_of_tags_alike
+
+```{autodoc2-docstring} chartbook.check.warn_of_tags_alike
+```
+````
+
+````{py:function} warn_of_unread_endings(manifest: dict, base_dir: pathlib.Path) -> None
+:canonical: chartbook.check.warn_of_unread_endings
+
+```{autodoc2-docstring} chartbook.check.warn_of_unread_endings
+```
+````
+
+````{py:function} without_repeats(problems: list) -> list
+:canonical: chartbook.check.without_repeats
+
+```{autodoc2-docstring} chartbook.check.without_repeats
+```
+````
+
+````{py:function} wrong_numbers(manifest: dict, base_dir: typing.Union[str, pathlib.Path], *, tex: bool = False, unlisted: typing.Optional[list] = None, uncompared: typing.Optional[list] = None) -> list[chartbook.check.WrongNumber]
+:canonical: chartbook.check.wrong_numbers
+
+```{autodoc2-docstring} chartbook.check.wrong_numbers
 ```
 ````

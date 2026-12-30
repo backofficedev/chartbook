@@ -155,7 +155,7 @@
 
 ````
 
-````{py:exception} ProjectExistsError(folder: pathlib.Path)
+````{py:exception} ProjectExistsError(folder: pathlib.Path, asked: bool = True)
 :canonical: chartbook.scaffold.ProjectExistsError
 
 Bases: {py:obj}`chartbook.scaffold.ScaffoldError`

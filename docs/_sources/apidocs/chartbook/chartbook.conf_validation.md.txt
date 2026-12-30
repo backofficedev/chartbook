@@ -188,7 +188,7 @@ Bases: {py:obj}`ValueError`
 
 ````
 
-````{py:method} from_manifest(manifest: dict, pipeline_theme: str) -> chartbook.conf_validation.SiteConfig
+````{py:method} from_manifest(manifest: dict, pipeline_theme: str, writer: str = 'sphinx') -> chartbook.conf_validation.SiteConfig
 :canonical: chartbook.conf_validation.SiteConfig.from_manifest
 :classmethod:
 
@@ -219,6 +219,17 @@ Bases: {py:obj}`ValueError`
 
 ````
 
+````{py:attribute} writer
+:canonical: chartbook.conf_validation.SiteConfig.writer
+:type: str
+:value: >
+   'sphinx'
+
+```{autodoc2-docstring} chartbook.conf_validation.SiteConfig.writer
+```
+
+````
+
 `````
 
 ````{py:function} built_nothing(manifest: dict, missing_files: list) -> bool
@@ -235,7 +246,7 @@ Bases: {py:obj}`ValueError`
 ```
 ````
 
-````{py:function} validate_conf_py_values(manifest: dict, pipeline_theme: str) -> chartbook.conf_validation.SiteConfig
+````{py:function} validate_conf_py_values(manifest: dict, pipeline_theme: str, writer: str = 'sphinx') -> chartbook.conf_validation.SiteConfig
 :canonical: chartbook.conf_validation.validate_conf_py_values
 
 ```{autodoc2-docstring} chartbook.conf_validation.validate_conf_py_values

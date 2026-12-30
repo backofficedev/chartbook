@@ -26,7 +26,7 @@
     <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=75810a84" />
     <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="../../_static/pygments_dark.css?v=a5519fdd" />
     <link rel="stylesheet" type="text/css" href="../../_static/styles/output.css?v=f62a8d1b" />
-    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
+    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
     <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
@@ -377,34 +377,43 @@ Sphinx pages list the rows; both writers give a link to a value (a claim’s
 <td><p>Any value as text (<code class="docutils literal notranslate"><span class="pre">cellText</span></code>): a scalar as written, a list in brackets, an estimate its value, any other table its JSON.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook.writers.values.fmt_num" title="chartbook.writers.values.fmt_num"><code class="xref py py-obj docutils literal notranslate"><span class="pre">fmt_num</span></code></a></p></td>
-<td><p>A number as a values view writes it (<code class="docutils literal notranslate"><span class="pre">fmtNum</span></code>): an integer with commas, a tiny one to four figures.</p></td>
+<td><p>A number as a values view writes it (<code class="docutils literal notranslate"><span class="pre">fmtNum</span></code>): a tiny one to four figures.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.writers.values.is_estimate" title="chartbook.writers.values.is_estimate"><code class="xref py py-obj docutils literal notranslate"><span class="pre">is_estimate</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.writers.values.fmt_score" title="chartbook.writers.values.fmt_score"><code class="xref py py-obj docutils literal notranslate"><span class="pre">fmt_score</span></code></a></p></td>
+<td><p>A model’s score as every page writes it (<code class="docutils literal notranslate"><span class="pre">fmtScore</span></code>): to four decimals, and to four figures where those say less.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.writers.values.is_estimate" title="chartbook.writers.values.is_estimate"><code class="xref py py-obj docutils literal notranslate"><span class="pre">is_estimate</span></code></a></p></td>
 <td><p>Whether a value is an estimate: a table with a <code class="docutils literal notranslate"><span class="pre">value</span></code>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.writers.values.is_vector" title="chartbook.writers.values.is_vector"><code class="xref py py-obj docutils literal notranslate"><span class="pre">is_vector</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.writers.values.is_vector" title="chartbook.writers.values.is_vector"><code class="xref py py-obj docutils literal notranslate"><span class="pre">is_vector</span></code></a></p></td>
 <td><p>Whether a value is a vector: a table with <code class="docutils literal notranslate"><span class="pre">values</span></code>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.writers.values.key_columns" title="chartbook.writers.values.key_columns"><code class="xref py py-obj docutils literal notranslate"><span class="pre">key_columns</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.writers.values.key_columns" title="chartbook.writers.values.key_columns"><code class="xref py py-obj docutils literal notranslate"><span class="pre">key_columns</span></code></a></p></td>
 <td><p>A keyed table’s key columns: <code class="docutils literal notranslate"><span class="pre">key_cols</span></code>, else <code class="docutils literal notranslate"><span class="pre">key_col</span></code> as a list of one.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.writers.values.leaves" title="chartbook.writers.values.leaves"><code class="xref py py-obj docutils literal notranslate"><span class="pre">leaves</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.writers.values.leaves" title="chartbook.writers.values.leaves"><code class="xref py py-obj docutils literal notranslate"><span class="pre">leaves</span></code></a></p></td>
 <td><p>Each <code class="docutils literal notranslate"><span class="pre">part</span> <span class="pre">=</span> <span class="pre">value</span></code> of <em>values</em>: a group (a non-empty table that is neither an estimate nor a vector) flattened by <code class="docutils literal notranslate"><span class="pre">/</span></code>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.writers.values.part_title" title="chartbook.writers.values.part_title"><code class="xref py py-obj docutils literal notranslate"><span class="pre">part_title</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.writers.values.part_title" title="chartbook.writers.values.part_title"><code class="xref py py-obj docutils literal notranslate"><span class="pre">part_title</span></code></a></p></td>
 <td><p>A link’s title for a value: <code class="docutils literal notranslate"><span class="pre">ols/beta</span> <span class="pre">=</span> <span class="pre">0.4213</span> <span class="pre">decimal</span> <span class="pre">·</span> <span class="pre">SE</span> <span class="pre">0.08</span> <span class="pre">(sha256:…)</span></code>; None when the part names nothing there.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.writers.values.part_value" title="chartbook.writers.values.part_value"><code class="xref py py-obj docutils literal notranslate"><span class="pre">part_value</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.writers.values.part_value" title="chartbook.writers.values.part_value"><code class="xref py py-obj docutils literal notranslate"><span class="pre">part_value</span></code></a></p></td>
 <td><p>What a <code class="docutils literal notranslate"><span class="pre">#part</span></code> of a claim or table names, in words: <code class="docutils literal notranslate"><span class="pre">0.4213</span> <span class="pre">decimal</span> <span class="pre">·</span> <span class="pre">SE</span> <span class="pre">0.08</span></code>; None when it names nothing there.</p></td>
 </tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.writers.values.row_cells" title="chartbook.writers.values.row_cells"><code class="xref py py-obj docutils literal notranslate"><span class="pre">row_cells</span></code></a></p></td>
+<td><p>A keyed table’s row as text, a cell for each of <em>columns</em>: an amount grouped where its column has a unit, a key never.</p></td>
+</tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.writers.values.row_key" title="chartbook.writers.values.row_key"><code class="xref py py-obj docutils literal notranslate"><span class="pre">row_key</span></code></a></p></td>
-<td><p>A row’s part: its key columns’ values joined by <code class="docutils literal notranslate"><span class="pre">/</span></code> (<code class="docutils literal notranslate"><span class="pre">full/1</span></code>).</p></td>
+<td><p>A row’s part: its key columns’ values joined by <code class="docutils literal notranslate"><span class="pre">/</span></code> (<code class="docutils literal notranslate"><span class="pre">full/1</span></code>), each number whole, as a link names it.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook.writers.values.short_text" title="chartbook.writers.values.short_text"><code class="xref py py-obj docutils literal notranslate"><span class="pre">short_text</span></code></a></p></td>
 <td><p>A leaf in one line (<code class="docutils literal notranslate"><span class="pre">shortText</span></code>): <code class="docutils literal notranslate"><span class="pre">value</span> <span class="pre">unit</span></code>, and an estimate’s details after it.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.writers.values.value_row" title="chartbook.writers.values.value_row"><code class="xref py py-obj docutils literal notranslate"><span class="pre">value_row</span></code></a></p></td>
 <td><p>A leaf as a row of a values view (<code class="docutils literal notranslate"><span class="pre">valueRow</span></code>): its part, value as text, unit, and details (SE, CI, p, n, bounds).</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.writers.values.without_noise" title="chartbook.writers.values.without_noise"><code class="xref py py-obj docutils literal notranslate"><span class="pre">without_noise</span></code></a></p></td>
+<td><p>A number without the noise of binary arithmetic (<code class="docutils literal notranslate"><span class="pre">withoutNoise</span></code>): 310.4 for a stored 310.40000000000003, as every message and <code class="docutils literal notranslate"><span class="pre">\cbval</span></code> give it. A whole one has none.</p></td>
 </tr>
 </tbody>
 </table>
@@ -419,8 +428,16 @@ Sphinx pages list the rows; both writers give a link to a value (a claim’s
 
 <dl class="py function">
 <dt class="sig sig-object py" id="chartbook.writers.values.fmt_num">
-<span class="sig-prename descclassname"><span class="pre">chartbook.writers.values.</span></span><span class="sig-name descname"><span class="pre">fmt_num</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">v</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><span class="pre">Any</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/writers/values.html#fmt_num"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.writers.values.fmt_num" title="Link to this definition">¶</a></dt>
-<dd><p>A number as a values view writes it (<code class="docutils literal notranslate"><span class="pre">fmtNum</span></code>): an integer with commas, a tiny one to four figures.</p>
+<span class="sig-prename descclassname"><span class="pre">chartbook.writers.values.</span></span><span class="sig-name descname"><span class="pre">fmt_num</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">v</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><span class="pre">Any</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">counted</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/writers/values.html#fmt_num"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.writers.values.fmt_num" title="Link to this definition">¶</a></dt>
+<dd><p>A number as a values view writes it (<code class="docutils literal notranslate"><span class="pre">fmtNum</span></code>): a tiny one to four figures.</p>
+<p>A whole one has its thousands grouped only where it is <em>counted</em>, or
+has a unit: a year or a ZIP code is no amount.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.writers.values.fmt_score">
+<span class="sig-prename descclassname"><span class="pre">chartbook.writers.values.</span></span><span class="sig-name descname"><span class="pre">fmt_score</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">v</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><span class="pre">Any</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/writers/values.html#fmt_score"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.writers.values.fmt_score" title="Link to this definition">¶</a></dt>
+<dd><p>A model’s score as every page writes it (<code class="docutils literal notranslate"><span class="pre">fmtScore</span></code>): to four decimals, and to four figures where those say less.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -460,9 +477,15 @@ Sphinx pages list the rows; both writers give a link to a value (a claim’s
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="chartbook.writers.values.row_cells">
+<span class="sig-prename descclassname"><span class="pre">chartbook.writers.values.</span></span><span class="sig-name descname"><span class="pre">row_cells</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">row</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">columns</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">table</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/writers/values.html#row_cells"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.writers.values.row_cells" title="Link to this definition">¶</a></dt>
+<dd><p>A keyed table’s row as text, a cell for each of <em>columns</em>: an amount grouped where its column has a unit, a key never.</p>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="chartbook.writers.values.row_key">
 <span class="sig-prename descclassname"><span class="pre">chartbook.writers.values.</span></span><span class="sig-name descname"><span class="pre">row_key</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">row</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">key_cols</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/writers/values.html#row_key"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.writers.values.row_key" title="Link to this definition">¶</a></dt>
-<dd><p>A row’s part: its key columns’ values joined by <code class="docutils literal notranslate"><span class="pre">/</span></code> (<code class="docutils literal notranslate"><span class="pre">full/1</span></code>).</p>
+<dd><p>A row’s part: its key columns’ values joined by <code class="docutils literal notranslate"><span class="pre">/</span></code> (<code class="docutils literal notranslate"><span class="pre">full/1</span></code>), each number whole, as a link names it.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -475,6 +498,12 @@ Sphinx pages list the rows; both writers give a link to a value (a claim’s
 <dt class="sig sig-object py" id="chartbook.writers.values.value_row">
 <span class="sig-prename descclassname"><span class="pre">chartbook.writers.values.</span></span><span class="sig-name descname"><span class="pre">value_row</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">part</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">v</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><span class="pre">Any</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/writers/values.html#value_row"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.writers.values.value_row" title="Link to this definition">¶</a></dt>
 <dd><p>A leaf as a row of a values view (<code class="docutils literal notranslate"><span class="pre">valueRow</span></code>): its part, value as text, unit, and details (SE, CI, p, n, bounds).</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.writers.values.without_noise">
+<span class="sig-prename descclassname"><span class="pre">chartbook.writers.values.</span></span><span class="sig-name descname"><span class="pre">without_noise</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">v</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><span class="pre">Any</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><span class="pre">Any</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/writers/values.html#without_noise"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.writers.values.without_noise" title="Link to this definition">¶</a></dt>
+<dd><p>A number without the noise of binary arithmetic (<code class="docutils literal notranslate"><span class="pre">withoutNoise</span></code>): 310.4 for a stored 310.40000000000003, as every message and <code class="docutils literal notranslate"><span class="pre">\cbval</span></code> give it. A whole one has none.</p>
 </dd></dl>
 
 </section>
@@ -578,6 +607,7 @@ Sphinx pages list the rows; both writers give a link to a value (a claim’s
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
@@ -596,7 +626,10 @@ Sphinx pages list the rows; both writers give a link to a value (a claim’s
 <li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.units.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.unlinked.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.unlinked</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.reviewed.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviewed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
@@ -631,9 +664,12 @@ Sphinx pages list the rows; both writers give a link to a value (a claim’s
 <li class="toctree-l2"><a class="reference internal" href="chartbook.missing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.missing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.gitcache.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.gitcache</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.replacing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.replacing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.jsonfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.jsonfile</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.looking.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.looking</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
@@ -659,6 +695,7 @@ Sphinx pages list the rows; both writers give a link to a value (a claim’s
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -687,15 +724,18 @@ Sphinx pages list the rows; both writers give a link to a value (a claim’s
 <li><a class="reference internal" href="#api">API</a><ul>
 <li><a class="reference internal" href="#chartbook.writers.values.cell_text"><code class="docutils literal notranslate"><span class="pre">cell_text()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.values.fmt_num"><code class="docutils literal notranslate"><span class="pre">fmt_num()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.values.fmt_score"><code class="docutils literal notranslate"><span class="pre">fmt_score()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.values.is_estimate"><code class="docutils literal notranslate"><span class="pre">is_estimate()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.values.is_vector"><code class="docutils literal notranslate"><span class="pre">is_vector()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.values.key_columns"><code class="docutils literal notranslate"><span class="pre">key_columns()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.values.leaves"><code class="docutils literal notranslate"><span class="pre">leaves()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.values.part_title"><code class="docutils literal notranslate"><span class="pre">part_title()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.values.part_value"><code class="docutils literal notranslate"><span class="pre">part_value()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.values.row_cells"><code class="docutils literal notranslate"><span class="pre">row_cells()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.values.row_key"><code class="docutils literal notranslate"><span class="pre">row_key()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.values.short_text"><code class="docutils literal notranslate"><span class="pre">short_text()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.values.value_row"><code class="docutils literal notranslate"><span class="pre">value_row()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.values.without_noise"><code class="docutils literal notranslate"><span class="pre">without_noise()</span></code></a></li>
 </ul>
 </li>
 </ul>
@@ -815,15 +855,18 @@ Sphinx pages list the rows; both writers give a link to a value (a claim’s
 <li><a class="reference internal" href="#api">API</a><ul>
 <li><a class="reference internal" href="#chartbook.writers.values.cell_text"><code class="docutils literal notranslate"><span class="pre">cell_text()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.values.fmt_num"><code class="docutils literal notranslate"><span class="pre">fmt_num()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.values.fmt_score"><code class="docutils literal notranslate"><span class="pre">fmt_score()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.values.is_estimate"><code class="docutils literal notranslate"><span class="pre">is_estimate()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.values.is_vector"><code class="docutils literal notranslate"><span class="pre">is_vector()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.values.key_columns"><code class="docutils literal notranslate"><span class="pre">key_columns()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.values.leaves"><code class="docutils literal notranslate"><span class="pre">leaves()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.values.part_title"><code class="docutils literal notranslate"><span class="pre">part_title()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.values.part_value"><code class="docutils literal notranslate"><span class="pre">part_value()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.values.row_cells"><code class="docutils literal notranslate"><span class="pre">row_cells()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.values.row_key"><code class="docutils literal notranslate"><span class="pre">row_key()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.values.short_text"><code class="docutils literal notranslate"><span class="pre">short_text()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.values.value_row"><code class="docutils literal notranslate"><span class="pre">value_row()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.values.without_noise"><code class="docutils literal notranslate"><span class="pre">without_noise()</span></code></a></li>
 </ul>
 </li>
 </ul>
@@ -878,6 +921,7 @@ Sphinx pages list the rows; both writers give a link to a value (a claim’s
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
@@ -896,7 +940,10 @@ Sphinx pages list the rows; both writers give a link to a value (a claim’s
 <li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.units.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.unlinked.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.unlinked</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.reviewed.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviewed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
@@ -931,9 +978,12 @@ Sphinx pages list the rows; both writers give a link to a value (a claim’s
 <li class="toctree-l2"><a class="reference internal" href="chartbook.missing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.missing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.gitcache.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.gitcache</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.replacing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.replacing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.jsonfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.jsonfile</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.looking.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.looking</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
@@ -959,6 +1009,7 @@ Sphinx pages list the rows; both writers give a link to a value (a claim’s
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -988,7 +1039,7 @@ Sphinx pages list the rows; both writers give a link to a value (a claim’s
 
 
 
-  <script src="../../_static/documentation_options.js?v=15de0ebe"></script>
+  <script src="../../_static/documentation_options.js?v=e8ae31f8"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

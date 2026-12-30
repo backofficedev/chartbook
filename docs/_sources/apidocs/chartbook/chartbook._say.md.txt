@@ -1,0 +1,382 @@
+---
+orphan: true
+---
+
+# {py:mod}`chartbook._say`
+
+```{py:module} chartbook._say
+```
+
+```{autodoc2-docstring} chartbook._say
+:allowtitles:
+```
+
+## Module Contents
+
+### Classes
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`AsOne <chartbook._say.AsOne>`
+  - ```{autodoc2-docstring} chartbook._say.AsOne
+    :summary:
+    ```
+````
+
+### Functions
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`a_few <chartbook._say.a_few>`
+  - ```{autodoc2-docstring} chartbook._say.a_few
+    :summary:
+    ```
+* - {py:obj}`advice_once <chartbook._say.advice_once>`
+  - ```{autodoc2-docstring} chartbook._say.advice_once
+    :summary:
+    ```
+* - {py:obj}`bad <chartbook._say.bad>`
+  - ```{autodoc2-docstring} chartbook._say.bad
+    :summary:
+    ```
+* - {py:obj}`bold <chartbook._say.bold>`
+  - ```{autodoc2-docstring} chartbook._say.bold
+    :summary:
+    ```
+* - {py:obj}`columns <chartbook._say.columns>`
+  - ```{autodoc2-docstring} chartbook._say.columns
+    :summary:
+    ```
+* - {py:obj}`count <chartbook._say.count>`
+  - ```{autodoc2-docstring} chartbook._say.count
+    :summary:
+    ```
+* - {py:obj}`cut <chartbook._say.cut>`
+  - ```{autodoc2-docstring} chartbook._say.cut
+    :summary:
+    ```
+* - {py:obj}`dim <chartbook._say.dim>`
+  - ```{autodoc2-docstring} chartbook._say.dim
+    :summary:
+    ```
+* - {py:obj}`error <chartbook._say.error>`
+  - ```{autodoc2-docstring} chartbook._say.error
+    :summary:
+    ```
+* - {py:obj}`first <chartbook._say.first>`
+  - ```{autodoc2-docstring} chartbook._say.first
+    :summary:
+    ```
+* - {py:obj}`folded <chartbook._say.folded>`
+  - ```{autodoc2-docstring} chartbook._say.folded
+    :summary:
+    ```
+* - {py:obj}`good <chartbook._say.good>`
+  - ```{autodoc2-docstring} chartbook._say.good
+    :summary:
+    ```
+* - {py:obj}`in_parts <chartbook._say.in_parts>`
+  - ```{autodoc2-docstring} chartbook._say.in_parts
+    :summary:
+    ```
+* - {py:obj}`line <chartbook._say.line>`
+  - ```{autodoc2-docstring} chartbook._say.line
+    :summary:
+    ```
+* - {py:obj}`near <chartbook._say.near>`
+  - ```{autodoc2-docstring} chartbook._say.near
+    :summary:
+    ```
+* - {py:obj}`note <chartbook._say.note>`
+  - ```{autodoc2-docstring} chartbook._say.note
+    :summary:
+    ```
+* - {py:obj}`paths_near <chartbook._say.paths_near>`
+  - ```{autodoc2-docstring} chartbook._say.paths_near
+    :summary:
+    ```
+* - {py:obj}`plain <chartbook._say.plain>`
+  - ```{autodoc2-docstring} chartbook._say.plain
+    :summary:
+    ```
+* - {py:obj}`printable <chartbook._say.printable>`
+  - ```{autodoc2-docstring} chartbook._say.printable
+    :summary:
+    ```
+* - {py:obj}`rows <chartbook._say.rows>`
+  - ```{autodoc2-docstring} chartbook._say.rows
+    :summary:
+    ```
+* - {py:obj}`short <chartbook._say.short>`
+  - ```{autodoc2-docstring} chartbook._say.short
+    :summary:
+    ```
+* - {py:obj}`short_hashes <chartbook._say.short_hashes>`
+  - ```{autodoc2-docstring} chartbook._say.short_hashes
+    :summary:
+    ```
+* - {py:obj}`size <chartbook._say.size>`
+  - ```{autodoc2-docstring} chartbook._say.size
+    :summary:
+    ```
+* - {py:obj}`then <chartbook._say.then>`
+  - ```{autodoc2-docstring} chartbook._say.then
+    :summary:
+    ```
+* - {py:obj}`to_type <chartbook._say.to_type>`
+  - ```{autodoc2-docstring} chartbook._say.to_type
+    :summary:
+    ```
+* - {py:obj}`warning <chartbook._say.warning>`
+  - ```{autodoc2-docstring} chartbook._say.warning
+    :summary:
+    ```
+* - {py:obj}`when <chartbook._say.when>`
+  - ```{autodoc2-docstring} chartbook._say.when
+    :summary:
+    ```
+````
+
+### Data
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`WIDEST <chartbook._say.WIDEST>`
+  - ```{autodoc2-docstring} chartbook._say.WIDEST
+    :summary:
+    ```
+````
+
+### API
+
+`````{py:class} AsOne()
+:canonical: chartbook._say.AsOne
+
+Bases: {py:obj}`str`
+
+```{autodoc2-docstring} chartbook._say.AsOne
+```
+
+```{rubric} Initialization
+```
+
+```{autodoc2-docstring} chartbook._say.AsOne.__init__
+```
+
+````{py:attribute} each
+:canonical: chartbook._say.AsOne.each
+:type: list
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook._say.AsOne.each
+```
+
+````
+
+`````
+
+````{py:data} WIDEST
+:canonical: chartbook._say.WIDEST
+:value: >
+   100
+
+```{autodoc2-docstring} chartbook._say.WIDEST
+```
+
+````
+
+````{py:function} a_few(names: typing.Iterable, most: int = 4) -> str
+:canonical: chartbook._say.a_few
+
+```{autodoc2-docstring} chartbook._say.a_few
+```
+````
+
+````{py:function} advice_once(problems: typing.Iterable[str]) -> list[str]
+:canonical: chartbook._say.advice_once
+
+```{autodoc2-docstring} chartbook._say.advice_once
+```
+````
+
+````{py:function} bad(word: str) -> str
+:canonical: chartbook._say.bad
+
+```{autodoc2-docstring} chartbook._say.bad
+```
+````
+
+````{py:function} bold(text: str) -> str
+:canonical: chartbook._say.bold
+
+```{autodoc2-docstring} chartbook._say.bold
+```
+````
+
+````{py:function} columns(err: bool = False, widest: int = WIDEST) -> typing.Optional[int]
+:canonical: chartbook._say.columns
+
+```{autodoc2-docstring} chartbook._say.columns
+```
+````
+
+````{py:function} count(number: int, what: str, many: str = '') -> str
+:canonical: chartbook._say.count
+
+```{autodoc2-docstring} chartbook._say.count
+```
+````
+
+````{py:function} cut(text: str, room: int) -> str
+:canonical: chartbook._say.cut
+
+```{autodoc2-docstring} chartbook._say.cut
+```
+````
+
+````{py:function} dim(text: str) -> str
+:canonical: chartbook._say.dim
+
+```{autodoc2-docstring} chartbook._say.dim
+```
+````
+
+````{py:function} error(said: str) -> None
+:canonical: chartbook._say.error
+
+```{autodoc2-docstring} chartbook._say.error
+```
+````
+
+````{py:function} first(lines: typing.Iterable[str], most: int = 10) -> list[str]
+:canonical: chartbook._say.first
+
+```{autodoc2-docstring} chartbook._say.first
+```
+````
+
+````{py:function} folded(text: str, wide: typing.Optional[int], first: int = 0) -> str
+:canonical: chartbook._say.folded
+
+```{autodoc2-docstring} chartbook._say.folded
+```
+````
+
+````{py:function} good(word: str) -> str
+:canonical: chartbook._say.good
+
+```{autodoc2-docstring} chartbook._say.good
+```
+````
+
+````{py:function} in_parts(said: str) -> str
+:canonical: chartbook._say.in_parts
+
+```{autodoc2-docstring} chartbook._say.in_parts
+```
+````
+
+````{py:function} line(said: str = '', err: bool = False) -> None
+:canonical: chartbook._say.line
+
+```{autodoc2-docstring} chartbook._say.line
+```
+````
+
+````{py:function} near(path: typing.Union[str, os.PathLike[str]]) -> str
+:canonical: chartbook._say.near
+
+```{autodoc2-docstring} chartbook._say.near
+```
+````
+
+````{py:function} note(said: str) -> None
+:canonical: chartbook._say.note
+
+```{autodoc2-docstring} chartbook._say.note
+```
+````
+
+````{py:function} paths_near(said: str) -> str
+:canonical: chartbook._say.paths_near
+
+```{autodoc2-docstring} chartbook._say.paths_near
+```
+````
+
+````{py:function} plain(text) -> str
+:canonical: chartbook._say.plain
+
+```{autodoc2-docstring} chartbook._say.plain
+```
+````
+
+````{py:function} printable(text) -> str
+:canonical: chartbook._say.printable
+
+```{autodoc2-docstring} chartbook._say.printable
+```
+````
+
+````{py:function} rows(table: typing.Iterable, indent: int = 2, *, faint: typing.Iterable = (), titles: typing.Optional[int] = None) -> list
+:canonical: chartbook._say.rows
+
+```{autodoc2-docstring} chartbook._say.rows
+```
+````
+
+````{py:function} short(of) -> str
+:canonical: chartbook._say.short
+
+```{autodoc2-docstring} chartbook._say.short
+```
+````
+
+````{py:function} short_hashes(said: str) -> str
+:canonical: chartbook._say.short_hashes
+
+```{autodoc2-docstring} chartbook._say.short_hashes
+```
+````
+
+````{py:function} size(number: float) -> str
+:canonical: chartbook._say.size
+
+```{autodoc2-docstring} chartbook._say.size
+```
+````
+
+````{py:function} then(why: str, *commands: str) -> str
+:canonical: chartbook._say.then
+
+```{autodoc2-docstring} chartbook._say.then
+```
+````
+
+````{py:function} to_type(why: str, *commands: str, err: bool = False) -> None
+:canonical: chartbook._say.to_type
+
+```{autodoc2-docstring} chartbook._say.to_type
+```
+````
+
+````{py:function} warning(said: str) -> None
+:canonical: chartbook._say.warning
+
+```{autodoc2-docstring} chartbook._say.warning
+```
+````
+
+````{py:function} when(made_at: typing.Optional[str]) -> str
+:canonical: chartbook._say.when
+
+```{autodoc2-docstring} chartbook._say.when
+```
+````

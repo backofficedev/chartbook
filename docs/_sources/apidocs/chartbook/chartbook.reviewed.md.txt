@@ -1,0 +1,199 @@
+# {py:mod}`chartbook.reviewed`
+
+```{py:module} chartbook.reviewed
+```
+
+```{autodoc2-docstring} chartbook.reviewed
+:allowtitles:
+```
+
+## Module Contents
+
+### Classes
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`Change <chartbook.reviewed.Change>`
+  - ```{autodoc2-docstring} chartbook.reviewed.Change
+    :summary:
+    ```
+````
+
+### Functions
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`changes <chartbook.reviewed.changes>`
+  - ```{autodoc2-docstring} chartbook.reviewed.changes
+    :summary:
+    ```
+* - {py:obj}`data_of <chartbook.reviewed.data_of>`
+  - ```{autodoc2-docstring} chartbook.reviewed.data_of
+    :summary:
+    ```
+* - {py:obj}`definition_kept <chartbook.reviewed.definition_kept>`
+  - ```{autodoc2-docstring} chartbook.reviewed.definition_kept
+    :summary:
+    ```
+* - {py:obj}`numbers_or_file <chartbook.reviewed.numbers_or_file>`
+  - ```{autodoc2-docstring} chartbook.reviewed.numbers_or_file
+    :summary:
+    ```
+* - {py:obj}`read <chartbook.reviewed.read>`
+  - ```{autodoc2-docstring} chartbook.reviewed.read
+    :summary:
+    ```
+* - {py:obj}`text_of <chartbook.reviewed.text_of>`
+  - ```{autodoc2-docstring} chartbook.reviewed.text_of
+    :summary:
+    ```
+* - {py:obj}`to_keep <chartbook.reviewed.to_keep>`
+  - ```{autodoc2-docstring} chartbook.reviewed.to_keep
+    :summary:
+    ```
+* - {py:obj}`values_of <chartbook.reviewed.values_of>`
+  - ```{autodoc2-docstring} chartbook.reviewed.values_of
+    :summary:
+    ```
+* - {py:obj}`what_changed <chartbook.reviewed.what_changed>`
+  - ```{autodoc2-docstring} chartbook.reviewed.what_changed
+    :summary:
+    ```
+````
+
+### Data
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`KEPT_KEYS <chartbook.reviewed.KEPT_KEYS>`
+  - ```{autodoc2-docstring} chartbook.reviewed.KEPT_KEYS
+    :summary:
+    ```
+* - {py:obj}`NAMED <chartbook.reviewed.NAMED>`
+  - ```{autodoc2-docstring} chartbook.reviewed.NAMED
+    :summary:
+    ```
+````
+
+### API
+
+`````{py:class} Change
+:canonical: chartbook.reviewed.Change
+
+Bases: {py:obj}`typing.NamedTuple`
+
+```{autodoc2-docstring} chartbook.reviewed.Change
+```
+
+````{py:attribute} named
+:canonical: chartbook.reviewed.Change.named
+:type: bool
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.reviewed.Change.named
+```
+
+````
+
+````{py:attribute} why
+:canonical: chartbook.reviewed.Change.why
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.reviewed.Change.why
+```
+
+````
+
+`````
+
+````{py:data} KEPT_KEYS
+:canonical: chartbook.reviewed.KEPT_KEYS
+:value: >
+   ()
+
+```{autodoc2-docstring} chartbook.reviewed.KEPT_KEYS
+```
+
+````
+
+````{py:data} NAMED
+:canonical: chartbook.reviewed.NAMED
+:value: >
+   3
+
+```{autodoc2-docstring} chartbook.reviewed.NAMED
+```
+
+````
+
+````{py:function} changes(then: typing.Mapping[str, typing.Any], now: typing.Mapping[str, typing.Any], same: typing.Callable[[typing.Any, typing.Any], bool], shown: typing.Callable[[typing.Any], str]) -> list[str]
+:canonical: chartbook.reviewed.changes
+
+```{autodoc2-docstring} chartbook.reviewed.changes
+```
+````
+
+````{py:function} data_of(record: typing.Optional[typing.Mapping[str, typing.Any]]) -> typing.Optional[dict[str, typing.Any]]
+:canonical: chartbook.reviewed.data_of
+
+```{autodoc2-docstring} chartbook.reviewed.data_of
+```
+````
+
+````{py:function} definition_kept(definition: typing.Optional[typing.Mapping[str, typing.Any]]) -> typing.Optional[dict[str, typing.Any]]
+:canonical: chartbook.reviewed.definition_kept
+
+```{autodoc2-docstring} chartbook.reviewed.definition_kept
+```
+````
+
+````{py:function} numbers_or_file(kind: typing.Any) -> str
+:canonical: chartbook.reviewed.numbers_or_file
+
+```{autodoc2-docstring} chartbook.reviewed.numbers_or_file
+```
+````
+
+````{py:function} read(item: typing.Mapping[str, typing.Any]) -> dict[str, dict]
+:canonical: chartbook.reviewed.read
+
+```{autodoc2-docstring} chartbook.reviewed.read
+```
+````
+
+````{py:function} text_of(record: typing.Optional[typing.Mapping[str, typing.Any]]) -> typing.Optional[dict[str, str]]
+:canonical: chartbook.reviewed.text_of
+
+```{autodoc2-docstring} chartbook.reviewed.text_of
+```
+````
+
+````{py:function} to_keep(record: typing.Mapping[str, typing.Any], scope: str, definition: typing.Optional[typing.Mapping[str, typing.Any]]) -> list[tuple[str, dict]]
+:canonical: chartbook.reviewed.to_keep
+
+```{autodoc2-docstring} chartbook.reviewed.to_keep
+```
+````
+
+````{py:function} values_of(record: typing.Optional[typing.Mapping[str, typing.Any]]) -> typing.Optional[dict[str, typing.Any]]
+:canonical: chartbook.reviewed.values_of
+
+```{autodoc2-docstring} chartbook.reviewed.values_of
+```
+````
+
+````{py:function} what_changed(review: typing.Mapping[str, typing.Any], target: typing.Mapping[str, typing.Any], definition: typing.Optional[typing.Mapping[str, typing.Any]] = None) -> chartbook.reviewed.Change
+:canonical: chartbook.reviewed.what_changed
+
+```{autodoc2-docstring} chartbook.reviewed.what_changed
+```
+````

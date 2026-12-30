@@ -26,7 +26,7 @@
     <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=75810a84" />
     <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="../../_static/pygments_dark.css?v=a5519fdd" />
     <link rel="stylesheet" type="text/css" href="../../_static/styles/output.css?v=f62a8d1b" />
-    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
+    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
     <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
@@ -404,26 +404,32 @@ JSON file.</p>
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.writers.react.drawable_widget" title="chartbook.writers.react.drawable_widget"><code class="xref py py-obj docutils literal notranslate"><span class="pre">drawable_widget</span></code></a></p></td>
 <td><p>Whether a saved model, and its view when it has one, are of a module the page draws.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.writers.react.figure_from_html" title="chartbook.writers.react.figure_from_html"><code class="xref py py-obj docutils literal notranslate"><span class="pre">figure_from_html</span></code></a></p></td>
-<td><p>The figure (<code class="docutils literal notranslate"><span class="pre">data</span></code> and <code class="docutils literal notranslate"><span class="pre">layout</span></code>) a Plotly HTML file draws; None if there is none, or it cannot be read.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.writers.react.draws_with_blocked_scripts" title="chartbook.writers.react.draws_with_blocked_scripts"><code class="xref py py-obj docutils literal notranslate"><span class="pre">draws_with_blocked_scripts</span></code></a></p></td>
+<td><p>Whether an HTML chart needs scripts that a stored chart’s frame does not run: those from the web, or from another file.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.writers.react.glue_plain_text" title="chartbook.writers.react.glue_plain_text"><code class="xref py py-obj docutils literal notranslate"><span class="pre">glue_plain_text</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.writers.react.figure_from_html" title="chartbook.writers.react.figure_from_html"><code class="xref py py-obj docutils literal notranslate"><span class="pre">figure_from_html</span></code></a></p></td>
+<td><p>The figure (<code class="docutils literal notranslate"><span class="pre">data</span></code>, <code class="docutils literal notranslate"><span class="pre">layout</span></code>, and the <code class="docutils literal notranslate"><span class="pre">frames</span></code> of an animation) a Plotly HTML file draws; None if there is none, or it cannot be read.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.writers.react.glue_plain_text" title="chartbook.writers.react.glue_plain_text"><code class="xref py py-obj docutils literal notranslate"><span class="pre">glue_plain_text</span></code></a></p></td>
 <td><p>A glued value’s text as myst-nb pastes it: read as a Python literal, then formatted by <em>spec</em>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.writers.react.glue_reference" title="chartbook.writers.react.glue_reference"><code class="xref py py-obj docutils literal notranslate"><span class="pre">glue_reference</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.writers.react.glue_reference" title="chartbook.writers.react.glue_reference"><code class="xref py py-obj docutils literal notranslate"><span class="pre">glue_reference</span></code></a></p></td>
 <td><p>The name and format spec a glue role names, as the shell reads them (<code class="docutils literal notranslate"><span class="pre">glued</span></code> in <code class="docutils literal notranslate"><span class="pre">web/src/sitePages.ts</span></code>).</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.writers.react.glued" title="chartbook.writers.react.glued"><code class="xref py py-obj docutils literal notranslate"><span class="pre">glued</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.writers.react.glued" title="chartbook.writers.react.glued"><code class="xref py py-obj docutils literal notranslate"><span class="pre">glued</span></code></a></p></td>
 <td><p>The name and value of an output that glues one (myst-nb’s <code class="docutils literal notranslate"><span class="pre">glue(name,</span> <span class="pre">value)</span></code>), else <code class="docutils literal notranslate"><span class="pre">(None,</span> <span class="pre">None)</span></code>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.writers.react.is_installed" title="chartbook.writers.react.is_installed"><code class="xref py py-obj docutils literal notranslate"><span class="pre">is_installed</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.writers.react.is_installed" title="chartbook.writers.react.is_installed"><code class="xref py py-obj docutils literal notranslate"><span class="pre">is_installed</span></code></a></p></td>
 <td><p>Whether the shell is here: a wheel has it; a development checkout has it once <code class="docutils literal notranslate"><span class="pre">npm</span> <span class="pre">run</span> <span class="pre">build</span></code> has run in <code class="docutils literal notranslate"><span class="pre">web/</span></code>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.writers.react.link_spans" title="chartbook.writers.react.link_spans"><code class="xref py py-obj docutils literal notranslate"><span class="pre">link_spans</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.writers.react.link_spans" title="chartbook.writers.react.link_spans"><code class="xref py py-obj docutils literal notranslate"><span class="pre">link_spans</span></code></a></p></td>
 <td><p>Where each link and picture of a write-up is, as (start, end, the link as written); none from a comment or from code.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.writers.react.link_targets" title="chartbook.writers.react.link_targets"><code class="xref py py-obj docutils literal notranslate"><span class="pre">link_targets</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.writers.react.link_targets" title="chartbook.writers.react.link_targets"><code class="xref py py-obj docutils literal notranslate"><span class="pre">link_targets</span></code></a></p></td>
 <td><p>Every link and picture a write-up names, as written, each once; none from a comment or from code.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.writers.react.model_versions" title="chartbook.writers.react.model_versions"><code class="xref py py-obj docutils literal notranslate"><span class="pre">model_versions</span></code></a></p></td>
+<td><p>A model’s versions, newest first, for the table its page promises: name, when and by which commit, labels, scores.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.writers.react.notebook_cells" title="chartbook.writers.react.notebook_cells"><code class="xref py py-obj docutils literal notranslate"><span class="pre">notebook_cells</span></code></a></p></td>
 <td><p>A notebook’s cells as its page draws them (<code class="docutils literal notranslate"><span class="pre">notebook_page</span></code>, without the widgets’ saved state).</p></td>
@@ -468,13 +474,19 @@ JSON file.</p>
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook.writers.react.DATA_FILE" title="chartbook.writers.react.DATA_FILE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DATA_FILE</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.writers.react.GLUE_PREFIX" title="chartbook.writers.react.GLUE_PREFIX"><code class="xref py py-obj docutils literal notranslate"><span class="pre">GLUE_PREFIX</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.writers.react.FORMER_LOGO_SHA256" title="chartbook.writers.react.FORMER_LOGO_SHA256"><code class="xref py py-obj docutils literal notranslate"><span class="pre">FORMER_LOGO_SHA256</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.writers.react.LINKED_FILES_DIR" title="chartbook.writers.react.LINKED_FILES_DIR"><code class="xref py py-obj docutils literal notranslate"><span class="pre">LINKED_FILES_DIR</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.writers.react.GLUE_PREFIX" title="chartbook.writers.react.GLUE_PREFIX"><code class="xref py py-obj docutils literal notranslate"><span class="pre">GLUE_PREFIX</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.writers.react.MAX_DATA_BYTES" title="chartbook.writers.react.MAX_DATA_BYTES"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MAX_DATA_BYTES</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.writers.react.LINKED_FILES_DIR" title="chartbook.writers.react.LINKED_FILES_DIR"><code class="xref py py-obj docutils literal notranslate"><span class="pre">LINKED_FILES_DIR</span></code></a></p></td>
+<td></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.writers.react.MAX_DATA_BYTES" title="chartbook.writers.react.MAX_DATA_BYTES"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MAX_DATA_BYTES</span></code></a></p></td>
+<td></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.writers.react.MAX_FILES_LISTED" title="chartbook.writers.react.MAX_FILES_LISTED"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MAX_FILES_LISTED</span></code></a></p></td>
 <td></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook.writers.react.MAX_WIDGET_BYTES" title="chartbook.writers.react.MAX_WIDGET_BYTES"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MAX_WIDGET_BYTES</span></code></a></p></td>
@@ -504,13 +516,16 @@ JSON file.</p>
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook.writers.react.SHELL_FILES" title="chartbook.writers.react.SHELL_FILES"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SHELL_FILES</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.writers.react.UNTRUSTED_POLICY" title="chartbook.writers.react.UNTRUSTED_POLICY"><code class="xref py py-obj docutils literal notranslate"><span class="pre">UNTRUSTED_POLICY</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.writers.react.STAMP_FILE" title="chartbook.writers.react.STAMP_FILE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">STAMP_FILE</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.writers.react.WIDGET_STATE" title="chartbook.writers.react.WIDGET_STATE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">WIDGET_STATE</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.writers.react.UNTRUSTED_POLICY" title="chartbook.writers.react.UNTRUSTED_POLICY"><code class="xref py py-obj docutils literal notranslate"><span class="pre">UNTRUSTED_POLICY</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.writers.react.WIDGET_VIEW" title="chartbook.writers.react.WIDGET_VIEW"><code class="xref py py-obj docutils literal notranslate"><span class="pre">WIDGET_VIEW</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.writers.react.WIDGET_STATE" title="chartbook.writers.react.WIDGET_STATE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">WIDGET_STATE</span></code></a></p></td>
+<td></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.writers.react.WIDGET_VIEW" title="chartbook.writers.react.WIDGET_VIEW"><code class="xref py py-obj docutils literal notranslate"><span class="pre">WIDGET_VIEW</span></code></a></p></td>
 <td></td>
 </tr>
 </tbody>
@@ -543,6 +558,12 @@ JSON file.</p>
 </dd></dl>
 
 <dl class="py data">
+<dt class="sig sig-object py" id="chartbook.writers.react.FORMER_LOGO_SHA256">
+<span class="sig-prename descclassname"><span class="pre">chartbook.writers.react.</span></span><span class="sig-name descname"><span class="pre">FORMER_LOGO_SHA256</span></span><a class="headerlink" href="#chartbook.writers.react.FORMER_LOGO_SHA256" title="Link to this definition">¶</a></dt>
+<dd><p>‘feabcdb9eef3175b215d7271e967541a9e6f1e2d8bfba0daa9a304457a83912b’</p>
+</dd></dl>
+
+<dl class="py data">
 <dt class="sig sig-object py" id="chartbook.writers.react.GLUE_PREFIX">
 <span class="sig-prename descclassname"><span class="pre">chartbook.writers.react.</span></span><span class="sig-name descname"><span class="pre">GLUE_PREFIX</span></span><a class="headerlink" href="#chartbook.writers.react.GLUE_PREFIX" title="Link to this definition">¶</a></dt>
 <dd><p>‘application/papermill.record/’</p>
@@ -558,6 +579,12 @@ JSON file.</p>
 <dt class="sig sig-object py" id="chartbook.writers.react.MAX_DATA_BYTES">
 <span class="sig-prename descclassname"><span class="pre">chartbook.writers.react.</span></span><span class="sig-name descname"><span class="pre">MAX_DATA_BYTES</span></span><a class="headerlink" href="#chartbook.writers.react.MAX_DATA_BYTES" title="Link to this definition">¶</a></dt>
 <dd><p>None</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="chartbook.writers.react.MAX_FILES_LISTED">
+<span class="sig-prename descclassname"><span class="pre">chartbook.writers.react.</span></span><span class="sig-name descname"><span class="pre">MAX_FILES_LISTED</span></span><a class="headerlink" href="#chartbook.writers.react.MAX_FILES_LISTED" title="Link to this definition">¶</a></dt>
+<dd><p>50</p>
 </dd></dl>
 
 <dl class="py data">
@@ -611,6 +638,18 @@ JSON file.</p>
 <dt class="sig sig-object py" id="chartbook.writers.react.ReactWriter.THEME_TEMPLATES_IN_SITE">
 <span class="sig-name descname"><span class="pre">THEME_TEMPLATES_IN_SITE</span></span><a class="headerlink" href="#chartbook.writers.react.ReactWriter.THEME_TEMPLATES_IN_SITE" title="Link to this definition">¶</a></dt>
 <dd><p>False</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.writers.react.ReactWriter.WORDS_AS_WRITTEN">
+<span class="sig-name descname"><span class="pre">WORDS_AS_WRITTEN</span></span><a class="headerlink" href="#chartbook.writers.react.ReactWriter.WORDS_AS_WRITTEN" title="Link to this definition">¶</a></dt>
+<dd><p>True</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.writers.react.ReactWriter.before">
+<span class="sig-name descname"><span class="pre">before</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#chartbook.writers.react.ReactWriter.before" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
 </dd></dl>
 
 <dl class="py method">
@@ -704,6 +743,12 @@ own site), where a chart from the store is read.</p>
 </dd></dl>
 
 <dl class="py data">
+<dt class="sig sig-object py" id="chartbook.writers.react.STAMP_FILE">
+<span class="sig-prename descclassname"><span class="pre">chartbook.writers.react.</span></span><span class="sig-name descname"><span class="pre">STAMP_FILE</span></span><a class="headerlink" href="#chartbook.writers.react.STAMP_FILE" title="Link to this definition">¶</a></dt>
+<dd><p>‘stamp.js’</p>
+</dd></dl>
+
+<dl class="py data">
 <dt class="sig sig-object py" id="chartbook.writers.react.UNTRUSTED_POLICY">
 <span class="sig-prename descclassname"><span class="pre">chartbook.writers.react.</span></span><span class="sig-name descname"><span class="pre">UNTRUSTED_POLICY</span></span><a class="headerlink" href="#chartbook.writers.react.UNTRUSTED_POLICY" title="Link to this definition">¶</a></dt>
 <dd><p>“img-src ‘self’ data: blob: file:; media-src ‘self’ data: blob: file:”</p>
@@ -731,6 +776,11 @@ own site), where a chart from the store is read.</p>
 <dt class="sig sig-object py" id="chartbook.writers.react.describe_frame">
 <span class="sig-prename descclassname"><span class="pre">chartbook.writers.react.</span></span><span class="sig-name descname"><span class="pre">describe_frame</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">date_col</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/writers/react.html#describe_frame"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.writers.react.describe_frame" title="Link to this definition">¶</a></dt>
 <dd><p>What a dataframe’s page shows of its data: the newest rows, and where each column has values in time.</p>
+<p>The file is never held whole: a small file can hold very many rows, and
+one of 18 MB took 1.6 GB to describe. Each question is asked of the
+file by itself, and reads the columns it is about. One that is known to
+be small is read once, and each question is asked of what was read: with
+a read for each, a site of 120 dataframes took twice as long to build.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -742,9 +792,15 @@ writes them into an error’s HTML, and a name such as <code class="docutils lit
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="chartbook.writers.react.draws_with_blocked_scripts">
+<span class="sig-prename descclassname"><span class="pre">chartbook.writers.react.</span></span><span class="sig-name descname"><span class="pre">draws_with_blocked_scripts</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">html</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/writers/react.html#draws_with_blocked_scripts"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.writers.react.draws_with_blocked_scripts" title="Link to this definition">¶</a></dt>
+<dd><p>Whether an HTML chart needs scripts that a stored chart’s frame does not run: those from the web, or from another file.</p>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="chartbook.writers.react.figure_from_html">
 <span class="sig-prename descclassname"><span class="pre">chartbook.writers.react.</span></span><span class="sig-name descname"><span class="pre">figure_from_html</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">html</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/writers/react.html#figure_from_html"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.writers.react.figure_from_html" title="Link to this definition">¶</a></dt>
-<dd><p>The figure (<code class="docutils literal notranslate"><span class="pre">data</span></code> and <code class="docutils literal notranslate"><span class="pre">layout</span></code>) a Plotly HTML file draws; None if there is none, or it cannot be read.</p>
+<dd><p>The figure (<code class="docutils literal notranslate"><span class="pre">data</span></code>, <code class="docutils literal notranslate"><span class="pre">layout</span></code>, and the <code class="docutils literal notranslate"><span class="pre">frames</span></code> of an animation) a Plotly HTML file draws; None if there is none, or it cannot be read.</p>
 <p>The file is anyone’s who can write to a store, in a catalog: whatever it
 holds, this returns a figure whose traces are objects, or None.</p>
 </dd></dl>
@@ -792,6 +848,19 @@ another glue role or directive, names it.</p>
 <dt class="sig sig-object py" id="chartbook.writers.react.link_targets">
 <span class="sig-prename descclassname"><span class="pre">chartbook.writers.react.</span></span><span class="sig-name descname"><span class="pre">link_targets</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">text</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/writers/react.html#link_targets"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.writers.react.link_targets" title="Link to this definition">¶</a></dt>
 <dd><p>Every link and picture a write-up names, as written, each once; none from a comment or from code.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.writers.react.model_versions">
+<span class="sig-prename descclassname"><span class="pre">chartbook.writers.react.</span></span><span class="sig-name descname"><span class="pre">model_versions</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">record</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">snapshots</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/writers/react.html#model_versions"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.writers.react.model_versions" title="Link to this definition">¶</a></dt>
+<dd><p>A model’s versions, newest first, for the table its page promises: name, when and by which commit, labels, scores.</p>
+<p>From what the index has: the record’s own <code class="docutils literal notranslate"><span class="pre">versions</span></code>, or in a catalog
+those of its newest snapshot’s record. A snapshot’s index is written
+before the snapshot is, so the version it makes is not in it: such a one
+is taken from the content hash of the first snapshot in <em>snapshots</em> (the
+view’s, newest first) that has it. The labels are the newest
+<code class="docutils literal notranslate"><span class="pre">[models.X.aliases]</span></code>, by the rule :func:<code class="docutils literal notranslate"><span class="pre">chartbook.models.versions_in</span></code>
+applies: each is the start of a content hash.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -962,6 +1031,7 @@ a model the notebook did not save.</p>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
@@ -980,7 +1050,10 @@ a model the notebook did not save.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.units.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.unlinked.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.unlinked</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.reviewed.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviewed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
@@ -1015,9 +1088,12 @@ a model the notebook did not save.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.missing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.missing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.gitcache.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.gitcache</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.replacing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.replacing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.jsonfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.jsonfile</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.looking.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.looking</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
@@ -1043,6 +1119,7 @@ a model the notebook did not save.</p>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -1075,9 +1152,11 @@ a model the notebook did not save.</p>
 <li><a class="reference internal" href="#chartbook.writers.react.BRAND_PICTURES"><code class="docutils literal notranslate"><span class="pre">BRAND_PICTURES</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.BUILTIN_WIDGET_MODULES"><code class="docutils literal notranslate"><span class="pre">BUILTIN_WIDGET_MODULES</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.DATA_FILE"><code class="docutils literal notranslate"><span class="pre">DATA_FILE</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.FORMER_LOGO_SHA256"><code class="docutils literal notranslate"><span class="pre">FORMER_LOGO_SHA256</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.GLUE_PREFIX"><code class="docutils literal notranslate"><span class="pre">GLUE_PREFIX</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.LINKED_FILES_DIR"><code class="docutils literal notranslate"><span class="pre">LINKED_FILES_DIR</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.MAX_DATA_BYTES"><code class="docutils literal notranslate"><span class="pre">MAX_DATA_BYTES</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.MAX_FILES_LISTED"><code class="docutils literal notranslate"><span class="pre">MAX_FILES_LISTED</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.MAX_WIDGET_BYTES"><code class="docutils literal notranslate"><span class="pre">MAX_WIDGET_BYTES</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.MAX_WIDGET_DEPTH"><code class="docutils literal notranslate"><span class="pre">MAX_WIDGET_DEPTH</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.MAX_WIDGET_OUTPUTS"><code class="docutils literal notranslate"><span class="pre">MAX_WIDGET_OUTPUTS</span></code></a></li>
@@ -1087,6 +1166,8 @@ a model the notebook did not save.</p>
 <li><a class="reference internal" href="#chartbook.writers.react.ReactWriter"><code class="docutils literal notranslate"><span class="pre">ReactWriter</span></code></a><ul>
 <li><a class="reference internal" href="#chartbook.writers.react.ReactWriter.MAX_MD_TABLE_BYTES"><code class="docutils literal notranslate"><span class="pre">ReactWriter.MAX_MD_TABLE_BYTES</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.ReactWriter.THEME_TEMPLATES_IN_SITE"><code class="docutils literal notranslate"><span class="pre">ReactWriter.THEME_TEMPLATES_IN_SITE</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.ReactWriter.WORDS_AS_WRITTEN"><code class="docutils literal notranslate"><span class="pre">ReactWriter.WORDS_AS_WRITTEN</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.ReactWriter.before"><code class="docutils literal notranslate"><span class="pre">ReactWriter.before</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.ReactWriter.key"><code class="docutils literal notranslate"><span class="pre">ReactWriter.key()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.ReactWriter.manifest"><code class="docutils literal notranslate"><span class="pre">ReactWriter.manifest</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.ReactWriter.memory_file"><code class="docutils literal notranslate"><span class="pre">ReactWriter.memory_file</span></code></a></li>
@@ -1102,12 +1183,14 @@ a model the notebook did not save.</p>
 <li><a class="reference internal" href="#chartbook.writers.react.SEARCH_TEXT_CHARS"><code class="docutils literal notranslate"><span class="pre">SEARCH_TEXT_CHARS</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.SHELL_DIR"><code class="docutils literal notranslate"><span class="pre">SHELL_DIR</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.SHELL_FILES"><code class="docutils literal notranslate"><span class="pre">SHELL_FILES</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.STAMP_FILE"><code class="docutils literal notranslate"><span class="pre">STAMP_FILE</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.UNTRUSTED_POLICY"><code class="docutils literal notranslate"><span class="pre">UNTRUSTED_POLICY</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.WIDGET_STATE"><code class="docutils literal notranslate"><span class="pre">WIDGET_STATE</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.WIDGET_VIEW"><code class="docutils literal notranslate"><span class="pre">WIDGET_VIEW</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.as_the_page_reads"><code class="docutils literal notranslate"><span class="pre">as_the_page_reads()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.describe_frame"><code class="docutils literal notranslate"><span class="pre">describe_frame()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.drawable_widget"><code class="docutils literal notranslate"><span class="pre">drawable_widget()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.draws_with_blocked_scripts"><code class="docutils literal notranslate"><span class="pre">draws_with_blocked_scripts()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.figure_from_html"><code class="docutils literal notranslate"><span class="pre">figure_from_html()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.glue_plain_text"><code class="docutils literal notranslate"><span class="pre">glue_plain_text()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.glue_reference"><code class="docutils literal notranslate"><span class="pre">glue_reference()</span></code></a></li>
@@ -1115,6 +1198,7 @@ a model the notebook did not save.</p>
 <li><a class="reference internal" href="#chartbook.writers.react.is_installed"><code class="docutils literal notranslate"><span class="pre">is_installed()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.link_spans"><code class="docutils literal notranslate"><span class="pre">link_spans()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.link_targets"><code class="docutils literal notranslate"><span class="pre">link_targets()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.model_versions"><code class="docutils literal notranslate"><span class="pre">model_versions()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.notebook_cells"><code class="docutils literal notranslate"><span class="pre">notebook_cells()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.notebook_page"><code class="docutils literal notranslate"><span class="pre">notebook_page()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.paired_view"><code class="docutils literal notranslate"><span class="pre">paired_view()</span></code></a></li>
@@ -1246,9 +1330,11 @@ a model the notebook did not save.</p>
 <li><a class="reference internal" href="#chartbook.writers.react.BRAND_PICTURES"><code class="docutils literal notranslate"><span class="pre">BRAND_PICTURES</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.BUILTIN_WIDGET_MODULES"><code class="docutils literal notranslate"><span class="pre">BUILTIN_WIDGET_MODULES</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.DATA_FILE"><code class="docutils literal notranslate"><span class="pre">DATA_FILE</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.FORMER_LOGO_SHA256"><code class="docutils literal notranslate"><span class="pre">FORMER_LOGO_SHA256</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.GLUE_PREFIX"><code class="docutils literal notranslate"><span class="pre">GLUE_PREFIX</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.LINKED_FILES_DIR"><code class="docutils literal notranslate"><span class="pre">LINKED_FILES_DIR</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.MAX_DATA_BYTES"><code class="docutils literal notranslate"><span class="pre">MAX_DATA_BYTES</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.MAX_FILES_LISTED"><code class="docutils literal notranslate"><span class="pre">MAX_FILES_LISTED</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.MAX_WIDGET_BYTES"><code class="docutils literal notranslate"><span class="pre">MAX_WIDGET_BYTES</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.MAX_WIDGET_DEPTH"><code class="docutils literal notranslate"><span class="pre">MAX_WIDGET_DEPTH</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.MAX_WIDGET_OUTPUTS"><code class="docutils literal notranslate"><span class="pre">MAX_WIDGET_OUTPUTS</span></code></a></li>
@@ -1258,6 +1344,8 @@ a model the notebook did not save.</p>
 <li><a class="reference internal" href="#chartbook.writers.react.ReactWriter"><code class="docutils literal notranslate"><span class="pre">ReactWriter</span></code></a><ul>
 <li><a class="reference internal" href="#chartbook.writers.react.ReactWriter.MAX_MD_TABLE_BYTES"><code class="docutils literal notranslate"><span class="pre">ReactWriter.MAX_MD_TABLE_BYTES</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.ReactWriter.THEME_TEMPLATES_IN_SITE"><code class="docutils literal notranslate"><span class="pre">ReactWriter.THEME_TEMPLATES_IN_SITE</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.ReactWriter.WORDS_AS_WRITTEN"><code class="docutils literal notranslate"><span class="pre">ReactWriter.WORDS_AS_WRITTEN</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.ReactWriter.before"><code class="docutils literal notranslate"><span class="pre">ReactWriter.before</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.ReactWriter.key"><code class="docutils literal notranslate"><span class="pre">ReactWriter.key()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.ReactWriter.manifest"><code class="docutils literal notranslate"><span class="pre">ReactWriter.manifest</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.ReactWriter.memory_file"><code class="docutils literal notranslate"><span class="pre">ReactWriter.memory_file</span></code></a></li>
@@ -1273,12 +1361,14 @@ a model the notebook did not save.</p>
 <li><a class="reference internal" href="#chartbook.writers.react.SEARCH_TEXT_CHARS"><code class="docutils literal notranslate"><span class="pre">SEARCH_TEXT_CHARS</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.SHELL_DIR"><code class="docutils literal notranslate"><span class="pre">SHELL_DIR</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.SHELL_FILES"><code class="docutils literal notranslate"><span class="pre">SHELL_FILES</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.STAMP_FILE"><code class="docutils literal notranslate"><span class="pre">STAMP_FILE</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.UNTRUSTED_POLICY"><code class="docutils literal notranslate"><span class="pre">UNTRUSTED_POLICY</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.WIDGET_STATE"><code class="docutils literal notranslate"><span class="pre">WIDGET_STATE</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.WIDGET_VIEW"><code class="docutils literal notranslate"><span class="pre">WIDGET_VIEW</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.as_the_page_reads"><code class="docutils literal notranslate"><span class="pre">as_the_page_reads()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.describe_frame"><code class="docutils literal notranslate"><span class="pre">describe_frame()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.drawable_widget"><code class="docutils literal notranslate"><span class="pre">drawable_widget()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.draws_with_blocked_scripts"><code class="docutils literal notranslate"><span class="pre">draws_with_blocked_scripts()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.figure_from_html"><code class="docutils literal notranslate"><span class="pre">figure_from_html()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.glue_plain_text"><code class="docutils literal notranslate"><span class="pre">glue_plain_text()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.glue_reference"><code class="docutils literal notranslate"><span class="pre">glue_reference()</span></code></a></li>
@@ -1286,6 +1376,7 @@ a model the notebook did not save.</p>
 <li><a class="reference internal" href="#chartbook.writers.react.is_installed"><code class="docutils literal notranslate"><span class="pre">is_installed()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.link_spans"><code class="docutils literal notranslate"><span class="pre">link_spans()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.link_targets"><code class="docutils literal notranslate"><span class="pre">link_targets()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.writers.react.model_versions"><code class="docutils literal notranslate"><span class="pre">model_versions()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.notebook_cells"><code class="docutils literal notranslate"><span class="pre">notebook_cells()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.notebook_page"><code class="docutils literal notranslate"><span class="pre">notebook_page()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.writers.react.paired_view"><code class="docutils literal notranslate"><span class="pre">paired_view()</span></code></a></li>
@@ -1348,6 +1439,7 @@ a model the notebook did not save.</p>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
@@ -1366,7 +1458,10 @@ a model the notebook did not save.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.units.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.unlinked.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.unlinked</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.reviewed.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviewed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
@@ -1401,9 +1496,12 @@ a model the notebook did not save.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.missing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.missing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.gitcache.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.gitcache</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.replacing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.replacing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.jsonfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.jsonfile</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.looking.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.looking</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
@@ -1429,6 +1527,7 @@ a model the notebook did not save.</p>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -1458,7 +1557,7 @@ a model the notebook did not save.</p>
 
 
 
-  <script src="../../_static/documentation_options.js?v=15de0ebe"></script>
+  <script src="../../_static/documentation_options.js?v=e8ae31f8"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

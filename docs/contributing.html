@@ -26,7 +26,7 @@
     <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=75810a84" />
     <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="_static/pygments_dark.css?v=a5519fdd" />
     <link rel="stylesheet" type="text/css" href="_static/styles/output.css?v=f62a8d1b" />
-    <link rel="stylesheet" type="text/css" href="_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
+    <link rel="stylesheet" type="text/css" href="_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="_static/sphinx-design.min.css?v=95c83b7e" />
     <link rel="stylesheet" type="text/css" href="_static/custom.css?v=1f5d58e1" />
@@ -385,10 +385,11 @@
 </ul>
 </li>
 <li><p><strong>Run Tests</strong></p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>pytest<span class="w"> </span>-q<span class="w"> </span>-n<span class="w"> </span><span class="m">8</span><span class="w">   </span><span class="c1"># the suite on eight cores: some ten minutes, where one process takes an hour or two</span>
-uv<span class="w"> </span>run<span class="w"> </span>pytest<span class="w"> </span>tests/test_x.py<span class="w"> </span>-q<span class="w">   </span><span class="c1"># one file</span>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>pytest<span class="w"> </span>-q<span class="w"> </span>-n<span class="w"> </span><span class="m">8</span>
+uv<span class="w"> </span>run<span class="w"> </span>pytest<span class="w"> </span>tests/test_x.py<span class="w"> </span>-q
 </pre></div>
 </div>
+<p>The first is the whole suite on eight cores, some ten minutes, where one process takes an hour or two. The second is one file.</p>
 </li>
 <li><p><strong>Format Code</strong></p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>hatch<span class="w"> </span>fmt
@@ -465,7 +466,7 @@ git<span class="w"> </span>commit<span class="w"> </span>-m<span class="w"> </sp
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">normalize_*</span></code></p></td>
 <td><p>Standardizing data format</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">normalize_tags()</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">normalize_review_value()</span></code></p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">create_*</span></code></p></td>
 <td><p>Creating new objects/files</p></td>
@@ -496,6 +497,42 @@ git<span class="w"> </span>commit<span class="w"> </span>-m<span class="w"> </sp
 <li><p><strong>Be specific and descriptive</strong>: Names should clearly indicate what the function does</p></li>
 </ol>
 </section>
+<section id="what-a-command-prints">
+<h3>What a command prints<a class="headerlink" href="#what-a-command-prints" title="Link to this heading">¶</a></h3>
+<p>It is read by somebody at a terminal who wants to go on with something else.</p>
+<ul class="simple">
+<li><p>What the command was asked for goes to standard output. What it has to say about it, as a note, a warning or progress, goes to standard error.</p></li>
+<li><p>Say the outcome first, and one idea a line. Fit 80 columns where you can.</p></li>
+<li><p>Leave out what nobody would miss: what was already so, what the person typed themselves, how ChartBook did it.</p></li>
+<li><p>A command to type is alone on its line, and works as it is typed. Do not make the reader choose between two where ChartBook can see which one is theirs.</p></li>
+<li><p>An error is what is wrong, in one sentence, and then what to do. Details belong in the docs, or behind an option.</p></li>
+<li><p>A warning is for what the person can do something about, and is said once. Many of one kind are one warning, with a list.</p></li>
+<li><p>At most one notice that nobody asked for, at the end of a command. A reminder that is said calls <code class="docutils literal notranslate"><span class="pre">_newer.not_now()</span></code>, and the notice of a later version waits for another command.</p></li>
+<li><p>Colour is for a terminal, never with <code class="docutils literal notranslate"><span class="pre">NO_COLOR</span></code> or <code class="docutils literal notranslate"><span class="pre">TERM=dumb</span></code>, and never the only sign of anything.</p></li>
+</ul>
+<p><code class="docutils literal notranslate"><span class="pre">chartbook._say</span></code> makes these: <code class="docutils literal notranslate"><span class="pre">error</span></code>, <code class="docutils literal notranslate"><span class="pre">warning</span></code> and <code class="docutils literal notranslate"><span class="pre">note</span></code>; <code class="docutils literal notranslate"><span class="pre">to_type</span></code> for a command to copy; <code class="docutils literal notranslate"><span class="pre">rows</span></code> for a list whose columns line up; <code class="docutils literal notranslate"><span class="pre">good</span></code> and <code class="docutils literal notranslate"><span class="pre">bad</span></code> for the word an outcome begins with; and <code class="docutils literal notranslate"><span class="pre">count</span></code>, <code class="docutils literal notranslate"><span class="pre">when</span></code>, <code class="docutils literal notranslate"><span class="pre">size</span></code>, <code class="docutils literal notranslate"><span class="pre">short</span></code> and <code class="docutils literal notranslate"><span class="pre">near</span></code> for a number of things, a time, a size, a hash and a path. Use them, and a new command looks like the others:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">click</span><span class="o">.</span><span class="n">echo</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">_say</span><span class="o">.</span><span class="n">good</span><span class="p">(</span><span class="s1">'Exported'</span><span class="p">)</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">_say</span><span class="o">.</span><span class="n">count</span><span class="p">(</span><span class="mi">3</span><span class="p">,</span><span class="w"> </span><span class="s1">'snapshot'</span><span class="p">)</span><span class="si">}</span><span class="s2">, </span><span class="si">{</span><span class="n">_say</span><span class="o">.</span><span class="n">size</span><span class="p">(</span><span class="mi">12_900</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<span class="n">_say</span><span class="o">.</span><span class="n">to_type</span><span class="p">(</span><span class="s2">"To take it in, where it arrives:"</span><span class="p">,</span> <span class="s2">"chartbook store import snapshots"</span><span class="p">)</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">tests/test_every_command_reads_well.py</span></code> runs every command and its commonest refusals, and holds these rules. A new command needs a line in its table, with how many lines it may print. Raise a number there only when each line is worth reading.</p>
+<p>What is said of versions has one form, from <code class="docutils literal notranslate"><span class="pre">chartbook._installs.install_line</span></code>, which knows how this ChartBook was installed:</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>Error: this project needs ChartBook 0.10 or later, and this is 0.9.0.
+Upgrade: uv tool upgrade chartbook-cli
+</pre></div>
+</div>
+<p>To say more about such an error, use <code class="docutils literal notranslate"><span class="pre">chartbook.utils.and_also</span></code>: it puts your sentence before the line to type, and not after it.</p>
+</section>
+<section id="what-a-command-answers-in-json">
+<h3>What a command answers in JSON<a class="headerlink" href="#what-a-command-answers-in-json" title="Link to this heading">¶</a></h3>
+<p><strong>Every command prints for a person by default, and answers in JSON with <code class="docutils literal notranslate"><span class="pre">--json</span></code></strong> (<a class="reference internal" href="reference/json.html"><span class="doc">Machine-readable output</span></a>).</p>
+<ul class="simple">
+<li><p>The groups in <code class="docutils literal notranslate"><span class="pre">cli.py</span></code> put the option on, so a new command has it. What it found, it says beside what it prints: <code class="docutils literal notranslate"><span class="pre">if</span> <span class="pre">_answer:</span> <span class="pre">_answer.give(path=path)</span></code>.</p></li>
+<li><p>Write its keys down in <code class="docutils literal notranslate"><span class="pre">src/chartbook/_answer_shapes.py</span></code>, and run <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">python</span> <span class="pre">-m</span> <span class="pre">chartbook._answer_shapes</span></code>, which writes them into the reference page. Where the same thing has a key already, use that one.</p></li>
+<li><p>The form of the answer is told in full in <a class="reference internal" href="reference/json.html"><span class="doc">Machine-readable output</span></a> only. Another page has a line, and a link to it.</p></li>
+<li><p>A question has an option that answers it, since nothing is asked with <code class="docutils literal notranslate"><span class="pre">--json</span></code>.</p></li>
+</ul>
+</section>
 </section>
 <section id="testing">
 <h2>Testing<a class="headerlink" href="#testing" title="Link to this heading">¶</a></h2>
@@ -506,14 +543,148 @@ git<span class="w"> </span>commit<span class="w"> </span>-m<span class="w"> </sp
 </ul>
 <section id="running-tests-locally">
 <h3>Running Tests Locally<a class="headerlink" href="#running-tests-locally" title="Link to this heading">¶</a></h3>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>doit<span class="w"> </span><span class="nb">test</span><span class="w">          </span><span class="c1"># the suite on the default Python, on every processor (hatch test --parallel -v; JUnit report in _build/test-results/junit.xml)</span>
-uv<span class="w"> </span>run<span class="w"> </span>doit<span class="w"> </span>test_all<span class="w">      </span><span class="c1"># the matrix: Python 3.10 to 3.13, and Sphinx 7 and 8 on 3.13, each in parallel (hatch test --all --parallel)</span>
-uv<span class="w"> </span>run<span class="w"> </span>pytest<span class="w"> </span>-q<span class="w"> </span>-n<span class="w"> </span><span class="m">8</span><span class="w">     </span><span class="c1"># the suite in the uv environment itself, on eight cores (pytest-xdist; `-n logical` takes every processor, as CI does)</span>
-uv<span class="w"> </span>run<span class="w"> </span>pytest<span class="w"> </span>-q<span class="w">          </span><span class="c1"># the same in one process: an hour or two of tests, by the machine</span>
-uv<span class="w"> </span>run<span class="w"> </span>hatch<span class="w"> </span><span class="nb">test</span><span class="w"> </span>--cover<span class="w"> </span><span class="c1"># with coverage</span>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>pytest<span class="w"> </span>-q<span class="w"> </span>-n<span class="w"> </span><span class="m">8</span>
 </pre></div>
 </div>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Command</p></th>
+<th class="head"><p>What it runs</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">doit</span> <span class="pre">test</span></code></p></td>
+<td><p>the suite on the default Python, on every processor (<code class="docutils literal notranslate"><span class="pre">hatch</span> <span class="pre">test</span> <span class="pre">--parallel</span> <span class="pre">-v</span></code>; JUnit report in <code class="docutils literal notranslate"><span class="pre">_build/test-results/junit.xml</span></code>)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">doit</span> <span class="pre">test_all</span></code></p></td>
+<td><p>the matrix: Python 3.10 to 3.15, and Sphinx 7 and 8 on 3.13, each in parallel (<code class="docutils literal notranslate"><span class="pre">hatch</span> <span class="pre">test</span> <span class="pre">--all</span> <span class="pre">--parallel</span></code>)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">pytest</span> <span class="pre">-q</span> <span class="pre">-n</span> <span class="pre">8</span></code></p></td>
+<td><p>the suite in the uv environment itself, on eight cores (pytest-xdist; <code class="docutils literal notranslate"><span class="pre">-n</span> <span class="pre">logical</span></code> takes every processor, as CI does)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">pytest</span> <span class="pre">-q</span></code></p></td>
+<td><p>the same in one process: an hour or two of tests, by the machine</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">hatch</span> <span class="pre">test</span> <span class="pre">--cover</span></code></p></td>
+<td><p>the suite with coverage</p></td>
+</tr>
+</tbody>
+</table>
 <p>The matrix is hatch’s: <code class="docutils literal notranslate"><span class="pre">[tool.hatch.envs.hatch-test]</span></code> in <code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code> defines the six environments, which hatch builds in its own environment folder (its data directory, or wherever <code class="docutils literal notranslate"><span class="pre">[dirs.env]</span> <span class="pre">virtual</span></code> in hatch’s config says; <code class="docutils literal notranslate"><span class="pre">.hatch/</span></code> is git-ignored for that), resolving their dependencies itself. uv owns <code class="docutils literal notranslate"><span class="pre">.venv</span></code> and <code class="docutils literal notranslate"><span class="pre">uv.lock</span></code>, and the <code class="docutils literal notranslate"><span class="pre">dev</span></code> group carries hatch, so <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">doit</span></code> reaches both. The matrix needs the Python versions; hatch downloads any it does not find on the path. A test keeps the <code class="docutils literal notranslate"><span class="pre">dev</span></code> group a superset of what the matrix environments get, so <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">pytest</span></code> and <code class="docutils literal notranslate"><span class="pre">hatch</span> <span class="pre">test</span></code> see the same packages.</p>
+</section>
+<section id="what-stops-a-bug-from-coming-back">
+<h3>What stops a bug from coming back<a class="headerlink" href="#what-stops-a-bug-from-coming-back" title="Link to this heading">¶</a></h3>
+<p>CI runs these on every pull request, besides the suite on each Python and on Windows. Each stands for bugs that ChartBook has had.</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Check</p></th>
+<th class="head"><p>What it holds</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">ruff</span> <span class="pre">check</span></code></p></td>
+<td><p>undefined names, a file opened with no encoding, a loop variable read too late, the clock asked with no time zone, any exception caught with no reason given: the short list in <code class="docutils literal notranslate"><span class="pre">[tool.ruff.lint]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">uvx</span> <span class="pre">ty&#64;1.5.0</span> <span class="pre">check</span></code></p></td>
+<td><p>a name read where it may have no value yet, an import of a name that is not there, and a call with too few or too many arguments. Only the kinds in <code class="docutils literal notranslate"><span class="pre">[tool.ty.rules]</span></code>, which are held at none</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">tests/test_source_rules.py</span></code></p></td>
+<td><p>rules no linter has: a column is read by its own name, git is never asked with a hook’s <code class="docutils literal notranslate"><span class="pre">GIT_DIR</span></code> nor without saying whose folder it reads, JSON and the files of a store are read by the readers in <code class="docutils literal notranslate"><span class="pre">chartbook.jsonfile</span></code>, every <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">…</span></code> in a message, a page or a text for assistants is a command that exists, with options it has, and what is put into one is quoted; a message names a project’s file with forward slashes on every system; no list or map of five things or more is written twice; a pattern of a whole text ends in <code class="docutils literal notranslate"><span class="pre">\Z</span></code>, not <code class="docutils literal notranslate"><span class="pre">$</span></code>; and a store that is away is not passed over without a reason; a variable of the environment is stripped wherever it is read, and one that says yes or no is read by <code class="docutils literal notranslate"><span class="pre">config.says_yes</span></code>; a file that is written beside another, to be moved over it, has a name no other command can have at that moment and is removed where the write fails; nothing shipped names a folder of its author’s; and a new project’s <code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code> and <code class="docutils literal notranslate"><span class="pre">requirements.txt</span></code> name no exact version</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">tests/test_every_reader_agrees.py</span></code></p></td>
+<td><p>every way to read a table gives the same names, types and values: <code class="docutils literal notranslate"><span class="pre">data.load</span></code> in each format, <code class="docutils literal notranslate"><span class="pre">data.sql</span></code>, a path given to polars, from the project and from a snapshot, for each file format. One list has the types (<code class="docutils literal notranslate"><span class="pre">TYPES</span></code>), one the names, one the readers and one the few right differences, each with its reason (<code class="docutils literal notranslate"><span class="pre">RIGHTLY_OTHERWISE</span></code>); a format, a reader or a polars type that is in none fails the suite</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">tests/test_names_to_paths.py</span></code></p></td>
+<td><p>two names never have one file, folder or page, and each path made from a name is one that Windows takes. A function that makes a path from a name fails the suite until it is in <code class="docutils literal notranslate"><span class="pre">MAKERS</span></code>, or in <code class="docutils literal notranslate"><span class="pre">NO_NAME</span></code> with a reason</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">TZ</span></code> in two CI jobs</p></td>
+<td><p>the suite passes a day ahead of UTC and a day behind it</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">tests/test_every_command_is_fast.py</span></code></p></td>
+<td><p>a budget for every command: the files it opens or looks at, how often it asks git or starts another program, how each of these grows with the store (and <code class="docutils literal notranslate"><span class="pre">store</span> <span class="pre">gc</span></code> with what it clears), the heavy packages it imports, and a time limit well above what it takes</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">tests/test_every_command_behaves.py</span></code></p></td>
+<td><p>a damaged file ends in a message that names it (every command but <code class="docutils literal notranslate"><span class="pre">catalog</span> <span class="pre">build</span></code>), folders may have odd names, a command that reads changes no file, and one run again with nothing changed writes nothing. And what a stranger may have written: no command runs code from a folder that nobody trusted, no site is built through a link out of one, no odd value in a snapshot’s record ends in a traceback or reaches the terminal, and a pipe in place of a store’s file is not waited on</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">tests/test_every_command_in_json.py</span></code></p></td>
+<td><p>every command answers with <code class="docutils literal notranslate"><span class="pre">--json</span></code> in one document of one form: where it works, refuses, is given a wrong option or finds something wrong, while everything around it prints; with the exit code it has without it. <code class="docutils literal notranslate"><span class="pre">tests/conftest.py</span></code> holds every answer that any other test prints to the same keys. An answer that a page shows is compared with what the command prints</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">tests/test_every_command_changes_only_what_it_may.py</span></code></p></td>
+<td><p>every command changes only what its line in <code class="docutils literal notranslate"><span class="pre">tests/every_command.py</span></code> says; a reading one changes nothing, one typed again writes nothing, a file kept to its owner stays so, and none of 550 mistyped or refused ones changes a byte of the project, the stores or the settings</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">tests/test_every_command_with_a_store_away.py</span></code></p></td>
+<td><p>one of two stores is gone, empty, half synced, read-only or something else: every command that uses it names it, loses nothing, makes nothing in its place and moves no pin back</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">tests/test_every_command_stopped_at_a_write.py</span></code></p></td>
+<td><p>a command that writes, stopped at its writes by Ctrl-C, a full disk or a kill, leaves each file whole or absent, and finishes when it is typed again</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">tests/test_every_command_beside_another.py</span></code></p></td>
+<td><p>two commands that write, one held at a write while the other runs, end as if one had come after the other</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">tests/test_every_command_with_a_broken_file.py</span></code></p></td>
+<td><p>every kind of file that a command opens, made empty, cut short, nested too deep, a folder, not to be read, or given a value of a wrong type at any key: no traceback, the file is named, and nothing is changed. All JSON is read through <code class="docutils literal notranslate"><span class="pre">chartbook.jsonfile</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">tests/test_every_command_it_names_works.py</span></code></p></td>
+<td><p>each <code class="docutils literal notranslate"><span class="pre">chartbook</span></code> command that a message tells a person to type, in seven states that make commands say what to do: it exists with those words, says the folder when it was asked about a project elsewhere, says the store where there are several, and is not the one just refused. And no line that a command says has <code class="docutils literal notranslate"><span class="pre">None</span></code>, <code class="docutils literal notranslate"><span class="pre">,,</span></code> or a <code class="docutils literal notranslate"><span class="pre">{name}</span></code> that was not filled in</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">tests/test_every_command_by_another_path.py</span></code></p></td>
+<td><p>every command gives the same answer for the same folder by another spelling: with <code class="docutils literal notranslate"><span class="pre">..</span></code> in it, as <code class="docutils literal notranslate"><span class="pre">.</span></code>, through a link, in other capitals, and a <code class="docutils literal notranslate"><span class="pre">CHARTBOOK_STORE</span></code> that is relative. In a folder whose name has <code class="docutils literal notranslate"><span class="pre">[</span> <span class="pre">]</span></code>, a quote, <code class="docutils literal notranslate"><span class="pre">%</span></code>, <code class="docutils literal notranslate"><span class="pre">#</span></code>, <code class="docutils literal notranslate"><span class="pre">{</span> <span class="pre">}</span></code> and an accent it does the same as in a plain one. From a folder inside a project it works, or names the project’s folder</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">tests/test_every_command_grows_evenly.py</span></code></p></td>
+<td><p>twice the assets is about twice the work in every command: what each function calls is counted, not timed, in projects of 10, 20 and 40 dataframes and charts and half as many of each other kind, and none looks through every asset again for each. A new command fails until it is typed there or is in <code class="docutils literal notranslate"><span class="pre">NOT_HERE</span></code> with the reason</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">tests/test_every_change_makes_a_snapshot.py</span></code></p></td>
+<td><p>each file that a build made, whatever kind of asset names it, is changed alone: <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span></code> makes a snapshot with the new bytes, and typed again makes none</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">tests/test_messages_about_versions.py</span></code></p></td>
+<td><p>every command that meets a manifest, a lockfile, a store or a snapshot of a later ChartBook says it in one sentence and one command that is alone on its line, however ChartBook was installed</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">tests/test_newer.py</span></code></p></td>
+<td><p>the notice of a later ChartBook: once a day, to a person at a terminal, and in no other case; no command waits for the network, and no test asks PyPI</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">tests/test_sites_in_a_browser.py</span></code></p></td>
+<td><p>each kind of page of a React site, opened in Chrome from the disk, is drawn, with nothing on the console, nothing fetched from elsewhere and nothing pushed off a phone’s screen. It needs the shell and Playwright, and skips itself without them: <code class="docutils literal notranslate"><span class="pre">cd</span> <span class="pre">web</span> <span class="pre">&amp;&amp;</span> <span class="pre">npm</span> <span class="pre">ci</span> <span class="pre">&amp;&amp;</span> <span class="pre">npm</span> <span class="pre">run</span> <span class="pre">build</span></code>, then <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">--with</span> <span class="pre">playwright</span> <span class="pre">pytest</span> <span class="pre">tests/test_sites_in_a_browser.py</span></code>. CI requires it</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">tests/test_sphinx_and_mkdocs_in_a_browser.py</span></code></p></td>
+<td><p>the same of every page of a Sphinx and of an MkDocs site, each also at a phone’s width and as it prints, with a chart, frame or picture that shows nothing counted as a fault. It takes about a minute, needs Playwright and both site tools (<code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">--with</span> <span class="pre">playwright</span> <span class="pre">pytest</span> <span class="pre">…</span></code>), and CI requires it too</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">web/test/own.test.ts</span></code></p></td>
+<td><p>the shell reads a name that comes from the data with <code class="docutils literal notranslate"><span class="pre">own(map,</span> <span class="pre">name)</span></code>: a column named <code class="docutils literal notranslate"><span class="pre">constructor</span></code> once stopped its page</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">tests/conftest.py</span></code></p></td>
+<td><p>of every site that a test builds in its own process: a React site has every file its pages name, and each link, picture, script and anchor of a Sphinx or an MkDocs page leads somewhere (<code class="docutils literal notranslate"><span class="pre">tests/links_of_a_site.py</span></code>). A test with a dead link on purpose says so: <code class="docutils literal notranslate"><span class="pre">&#64;pytest.mark.a_dead_link(&quot;what</span> <span class="pre">is</span> <span class="pre">in</span> <span class="pre">it&quot;)</span></code>. No line of these pages has a word of a program’s own: <code class="docutils literal notranslate"><span class="pre">None</span></code>, <code class="docutils literal notranslate"><span class="pre">undefined</span></code>, a template that was not filled, a comma with nothing after it</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">tests/test_every_number_a_page_links_is_checked.py</span></code></p></td>
+<td><p>a number that a page shows as linked to a claim’s value is one that <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span> <span class="pre">--check</span></code> and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">audit</span></code> hold to it: some 70 ways to write the link, in every place that can hold a text, each with a wrong number. A new way or place needs a line in <code class="docutils literal notranslate"><span class="pre">WAYS</span></code> or <code class="docutils literal notranslate"><span class="pre">_places</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">tests/test_every_option_does_something.py</span></code></p></td>
+<td><p>every option of every command is typed, ends in words and not in a traceback, and changes what the command says or writes, or is in <code class="docutils literal notranslate"><span class="pre">THE_SAME</span></code> with the reason. A new option fails until it has a line in <code class="docutils literal notranslate"><span class="pre">TYPED</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">tests/test_links_of_a_site.py</span></code></p></td>
+<td><p>every kind of page of a pipeline’s site links to every other, by its file and by <code class="docutils literal notranslate"><span class="pre">cb:</span></code>, and the reader gets there</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">tests/test_sites_hold_any_text.py</span></code></p></td>
+<td><p>text that means something to Markdown, HTML, YAML or TeX, in every field of every kind of asset, is shown as written and leaves each page’s headings, tables and lists as they were, on every kind of site. The fields come from the manifest’s own lists (<code class="docutils literal notranslate"><span class="pre">tests/sites.py</span></code>), so a new one is tried too</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">tests/test_a_site_built_again.py</span></code></p></td>
+<td><p>a site built again after a change is, byte for byte, the one built from nothing, and one built again with no change writes nothing. Every file that a page is made of is changed in turn</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">tests/test_a_site_of_an_untrusted_folder.py</span></code></p></td>
+<td><p>from a folder that is somebody else’s, a site has nothing from outside it: by a link, by a field, or by what a text asks for. What a snapshot says runs nothing on a catalog’s own pages</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">tests/test_a_report_with_files_beside_it.py</span></code></p></td>
+<td><p>an HTML report with a folder of pictures and styles beside it is whole on every site and in what <code class="docutils literal notranslate"><span class="pre">publish</span></code> stages</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">tests/installed/check.py</span></code></p></td>
+<td><p>the two packages as people install them; and someone still on the last release (the template’s <code class="docutils literal notranslate"><span class="pre">_chartbook_version</span></code>) reads what this version pinned and snapshotted, and this version what that one made; and a release after this one, which is this one with a later number: the tool or a project is brought to it before the other, the tool says that there is one, and each line that is then said is typed as it is</p></td>
+</tr>
+</tbody>
+</table>
+<p>A new command fails the suite until it has a line in <code class="docutils literal notranslate"><span class="pre">BUDGETS</span></code>, one in <code class="docutils literal notranslate"><span class="pre">LINES</span></code> of <code class="docutils literal notranslate"><span class="pre">tests/test_every_command_in_json.py</span></code>, and its keys in <code class="docutils literal notranslate"><span class="pre">src/chartbook/_answer_shapes.py</span></code>. It is then in <code class="docutils literal notranslate"><span class="pre">tests/test_every_command_behaves.py</span></code> too, but not in its check of a command run twice, which has a list of its own: <code class="docutils literal notranslate"><span class="pre">AGAIN</span></code>. The counts are what catches a slow command, as they are the same on every computer; the time limit is for a cost they miss, such as what polars and DuckDB read by themselves. If a budget stops you, look at what the command opens before you raise the number, and give the reason in the pull request.</p>
+<p>The seven that begin with <code class="docutils literal notranslate"><span class="pre">test_every_command_</span></code> and use <code class="docutils literal notranslate"><span class="pre">tests/every_command.py</span></code> type every command on one small computer: three stores, four projects, a home. A new command fails until it has a <code class="docutils literal notranslate"><span class="pre">Line</span></code> in <code class="docutils literal notranslate"><span class="pre">COMMANDS</span></code> there, with the places it may change, and a command that writes fails until it is in a pair of <code class="docutils literal notranslate"><span class="pre">test_every_command_beside_another.py</span></code>. The files that are broken are found by what the commands open. To be fast they try a share of the cases, the same ones each time. Before you change how ChartBook writes or reads its files, try them all, which takes many minutes: set <code class="docutils literal notranslate"><span class="pre">CHARTBOOK_EVERY_WRITE=1</span></code>, <code class="docutils literal notranslate"><span class="pre">CHARTBOOK_EVERY_STATE=1</span></code> and <code class="docutils literal notranslate"><span class="pre">CHARTBOOK_EVERY_FAULT=1</span></code>. The share of <code class="docutils literal notranslate"><span class="pre">test_every_command_with_a_broken_file.py</span></code> moves when a command gets a line, so CI also tries every file broken in every way with every command that opens it, in the job <code class="docutils literal notranslate"><span class="pre">every-fault</span></code>: <code class="docutils literal notranslate"><span class="pre">CHARTBOOK_EVERY_FAULT=1</span> <span class="pre">uv</span> <span class="pre">run</span> <span class="pre">pytest</span> <span class="pre">-n</span> <span class="pre">logical</span> <span class="pre">tests/test_every_command_with_a_broken_file.py</span> <span class="pre">-k</span> <span class="pre">&quot;not</span> <span class="pre">a_value_of_a_wrong_type&quot;</span></code>.</p>
+<p>Whether one of ChartBook’s own files is there (the catalog, the settings, the trust record, a store’s <code class="docutils literal notranslate"><span class="pre">store.json</span></code>) is asked with <code class="docutils literal notranslate"><span class="pre">chartbook.jsonfile.is_file</span></code>, which says no only where nothing is there and raises, naming the file, for a folder or a dead link in its place; <code class="docutils literal notranslate"><span class="pre">tests/test_source_rules.py</span></code> refuses <code class="docutils literal notranslate"><span class="pre">.is_file()</span></code> and <code class="docutils literal notranslate"><span class="pre">.exists()</span></code> on them.</p>
+<p>A test whose build line only a POSIX shell reads (<code class="docutils literal notranslate"><span class="pre">$(…)</span></code>, <code class="docutils literal notranslate"><span class="pre">'…'</span></code>, <code class="docutils literal notranslate"><span class="pre">;</span></code>) says so with <code class="docutils literal notranslate"><span class="pre">&#64;pytest.mark.posix</span></code>, and is skipped on Windows. Without the mark it fails on every system, and not on Windows alone. In CI a test that is skipped because a library is missing fails: only LaTeX and, outside the browser job, Playwright may be missing there.</p>
+<p>When you fix a bug, ask which of these would have found it. A rule that covers every command is worth more than a test of the one that broke.</p>
 </section>
 </section>
 <section id="documentation">
@@ -525,26 +696,34 @@ uv<span class="w"> </span>run<span class="w"> </span>hatch<span class="w"> </spa
 </ul>
 <section id="building-documentation">
 <h3>Building Documentation<a class="headerlink" href="#building-documentation" title="Link to this heading">¶</a></h3>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>doit<span class="w"> </span>sphinx<span class="w">        </span><span class="c1"># the notebooks, then the site into ./docs (for GitHub Pages)</span>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>doit<span class="w"> </span>sphinx
 </pre></div>
 </div>
+<p>That runs the notebooks, then builds the site into <code class="docutils literal notranslate"><span class="pre">./docs</span></code> (for GitHub Pages).</p>
 </section>
 </section>
 <section id="building-a-release">
 <h2>Building a release<a class="headerlink" href="#building-a-release" title="Link to this heading">¶</a></h2>
-<p>The project template goes into the wheel and the sdist by <code class="docutils literal notranslate"><span class="pre">hatch_build.py</span></code>: the files git tracks in <code class="docutils literal notranslate"><span class="pre">template/</span></code>, and the commit they are at, which <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">init</span></code> writes into a new project’s <code class="docutils literal notranslate"><span class="pre">.cruft.json</span></code>. Build a release from a clean checkout, with git at hand:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>build<span class="w">                  </span><span class="c1"># or: uv run doit build_package, which builds the docs first</span>
+<p>The project template goes into the wheel and the sdist by <code class="docutils literal notranslate"><span class="pre">hatch_build.py</span></code>: the files git tracks in <code class="docutils literal notranslate"><span class="pre">template/</span></code>, and the commit they are at, which <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">init</span></code> writes into a new project’s <code class="docutils literal notranslate"><span class="pre">.cruft.json</span></code>. Build a release from a clean checkout, with git and <a class="reference external" href="https://nodejs.org/">Node</a> 24 or later at hand:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>build
+uv<span class="w"> </span>build<span class="w"> </span>--package<span class="w"> </span>chartbook-cli
 </pre></div>
 </div>
+<p>Without Node the first one warns, still ends in “Successfully built”, and leaves out the app that draws a site. So look before you publish: <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">zipfile</span> <span class="pre">-l</span> <span class="pre">dist/chartbook-0.9.0-py3-none-any.whl</span></code> lists <code class="docutils literal notranslate"><span class="pre">chartbook/web/index.html</span></code>.</p>
+<p>The first builds <code class="docutils literal notranslate"><span class="pre">chartbook</span></code>, and the second the tool, from <code class="docutils literal notranslate"><span class="pre">packages/chartbook-cli</span></code>. <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">doit</span> <span class="pre">build_package</span></code> builds both, after the docs.</p>
+<p>There are two packages, always at one version. All the code is in <code class="docutils literal notranslate"><span class="pre">chartbook</span></code>, with the few requirements a project’s environment gets: a new one there goes into every project that uses ChartBook, so think twice. <code class="docutils literal notranslate"><span class="pre">chartbook-cli</span></code> has what only the command needs. A module that a project’s script can import may use a library of the tool’s only inside the function that needs it, and says what to install where it is missing (<code class="docutils literal notranslate"><span class="pre">formats.need_duckdb</span></code>). <code class="docutils literal notranslate"><span class="pre">tests/installed/check.py</span> <span class="pre">DIST</span></code> installs both from their wheels, as people do.</p>
 <p>A build that cannot record the commit stops and says what to do: a folder whose <code class="docutils literal notranslate"><span class="pre">.git</span></code> git cannot read (git not installed, or a folder git does not trust), a copy with neither a <code class="docutils literal notranslate"><span class="pre">.git</span></code> nor an sdist’s <code class="docutils literal notranslate"><span class="pre">PKG-INFO</span></code> (a source zip), a <code class="docutils literal notranslate"><span class="pre">template/</span></code> with changes git has not committed, or an sdist that records no commit. An editable install skips the hook, and <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">chartbook</span></code> from PyPI runs no build, so only a build of the package itself meets this.</p>
-<p>Between releases, <code class="docutils literal notranslate"><span class="pre">main</span></code> carries a development version: right after <code class="docutils literal notranslate"><span class="pre">0.7.0</span></code> is released, <code class="docutils literal notranslate"><span class="pre">src/chartbook/__about__.py</span></code> says <code class="docutils literal notranslate"><span class="pre">0.7.1.dev0</span></code>. An install from <code class="docutils literal notranslate"><span class="pre">main</span></code> then never reads as the release, and <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">-U</span> <span class="pre">chartbook</span></code> replaces it with the release when that comes out (a development version is older than its release). The skill’s <code class="docutils literal notranslate"><span class="pre">chartbook-version</span></code> in <code class="docutils literal notranslate"><span class="pre">src/chartbook/skills/SKILL.md</span></code> (and its two copies) follows it. The template’s <code class="docutils literal notranslate"><span class="pre">_chartbook_version</span></code> in <code class="docutils literal notranslate"><span class="pre">template/cookiecutter.json</span></code> stays at the last release, <code class="docutils literal notranslate"><span class="pre">0.7.0</span></code>: it is the floor a new project asks for, and a development version is on no index, so a project made from <code class="docutils literal notranslate"><span class="pre">main</span></code>, or moved to it by <code class="docutils literal notranslate"><span class="pre">cruft</span> <span class="pre">update</span></code>, could not be installed.</p>
-<p>A release sets all of them to its own version (<code class="docutils literal notranslate"><span class="pre">0.8.0</span></code>), and tests keep them in step: the skill’s equal to the package’s, and the template’s equal to it at a release and an earlier release in between. Where <code class="docutils literal notranslate"><span class="pre">SINCE</span></code> in <code class="docutils literal notranslate"><span class="pre">src/chartbook/lock.py</span></code> names a development version (<code class="docutils literal notranslate"><span class="pre">0.8.0.dev0</span></code>), the release sets it to the final one (<code class="docutils literal notranslate"><span class="pre">0.8.0</span></code>); a test stops a release that did not. Once the release is published, <code class="docutils literal notranslate"><span class="pre">main</span></code> moves on to the next development version (<code class="docutils literal notranslate"><span class="pre">0.8.1.dev0</span></code>).</p>
+<p>Between releases, <code class="docutils literal notranslate"><span class="pre">main</span></code> carries a development version: right after <code class="docutils literal notranslate"><span class="pre">0.7.0</span></code> is released, <code class="docutils literal notranslate"><span class="pre">src/chartbook/__about__.py</span></code> says <code class="docutils literal notranslate"><span class="pre">0.7.1.dev0</span></code>. An install from <code class="docutils literal notranslate"><span class="pre">main</span></code> then never reads as the release, and <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">-U</span> <span class="pre">chartbook-cli</span></code> replaces it with the release when that comes out (a development version is older than its release). The skill’s <code class="docutils literal notranslate"><span class="pre">chartbook-version</span></code> in <code class="docutils literal notranslate"><span class="pre">src/chartbook/skills/SKILL.md</span></code> (and its two copies) follows it. The template’s <code class="docutils literal notranslate"><span class="pre">_chartbook_version</span></code> in <code class="docutils literal notranslate"><span class="pre">template/cookiecutter.json</span></code> stays at the last release, <code class="docutils literal notranslate"><span class="pre">0.7.0</span></code>: it is the floor a new project asks for, and a development version is on no index, so a project made from <code class="docutils literal notranslate"><span class="pre">main</span></code>, or moved to it by <code class="docutils literal notranslate"><span class="pre">cruft</span> <span class="pre">update</span></code>, could not be installed.</p>
+<p>A release sets all of them to its own version (<code class="docutils literal notranslate"><span class="pre">0.8.0</span></code>), with the three places in <code class="docutils literal notranslate"><span class="pre">packages/chartbook-cli</span></code> that say it, and tests keep them in step: those and the skill’s equal to the package’s, and the template’s equal to it at a release and an earlier release in between. Where <code class="docutils literal notranslate"><span class="pre">SINCE</span></code> in <code class="docutils literal notranslate"><span class="pre">src/chartbook/lock.py</span></code> names a development version (<code class="docutils literal notranslate"><span class="pre">0.8.0.dev0</span></code>), the release sets it to the final one (<code class="docutils literal notranslate"><span class="pre">0.8.0</span></code>); a test stops a release that did not. Once the release is published, <code class="docutils literal notranslate"><span class="pre">main</span></code> moves on to the next development version (<code class="docutils literal notranslate"><span class="pre">0.8.1.dev0</span></code>). When a breaking change is merged after that, the next release is no patch release, and the development version says so (<code class="docutils literal notranslate"><span class="pre">0.9.0.dev0</span></code>).</p>
 <p>Publishing is by hand, never a doit task: after the tag, from the clean checkout at that commit,</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>build
-uv<span class="w"> </span>publish<span class="w"> </span>dist/chartbook-0.8.0.tar.gz<span class="w"> </span>dist/chartbook-0.8.0-py3-none-any.whl<span class="w">    </span><span class="c1"># PyPI; the token from UV_PUBLISH_TOKEN, or --token</span>
+uv<span class="w"> </span>build<span class="w"> </span>--package<span class="w"> </span>chartbook-cli
+uv<span class="w"> </span>publish<span class="w"> </span>dist/chartbook-0.9.0.tar.gz<span class="w"> </span>dist/chartbook-0.9.0-py3-none-any.whl
+uv<span class="w"> </span>publish<span class="w"> </span>dist/chartbook_cli-0.9.0.tar.gz<span class="w"> </span>dist/chartbook_cli-0.9.0-py3-none-any.whl
 </pre></div>
 </div>
-<p>Name the two files. <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">publish</span></code> alone uploads everything in <code class="docutils literal notranslate"><span class="pre">dist/</span></code>, which keeps the builds of before, development versions among them, and PyPI never takes a version number twice.</p>
+<p>That is PyPI, with the token from <code class="docutils literal notranslate"><span class="pre">UV_PUBLISH_TOKEN</span></code> or <code class="docutils literal notranslate"><span class="pre">--token</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">chartbook</span></code> goes first, since <code class="docutils literal notranslate"><span class="pre">chartbook-cli</span></code> asks for exactly that version of it. Name the files. <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">publish</span></code> alone uploads everything in <code class="docutils literal notranslate"><span class="pre">dist/</span></code>, which keeps the builds of before, development versions among them, and PyPI never takes a version number twice.</p>
 </section>
 <section id="questions">
 <h2>Questions?<a class="headerlink" href="#questions" title="Link to this heading">¶</a></h2>
@@ -642,6 +821,7 @@ uv<span class="w"> </span>publish<span class="w"> </span>dist/chartbook-0.8.0.ta
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/sites.html">How the Build Works</a></li>
@@ -651,6 +831,7 @@ uv<span class="w"> </span>publish<span class="w"> </span>dist/chartbook-0.8.0.ta
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="changelog.html">Changelog</a></li>
@@ -681,10 +862,13 @@ uv<span class="w"> </span>publish<span class="w"> </span>dist/chartbook-0.8.0.ta
 <li><a class="reference internal" href="#code-style">Code Style</a><ul>
 <li><a class="reference internal" href="#function-naming-conventions">Function Naming Conventions</a></li>
 <li><a class="reference internal" href="#naming-principles">Naming Principles</a></li>
+<li><a class="reference internal" href="#what-a-command-prints">What a command prints</a></li>
+<li><a class="reference internal" href="#what-a-command-answers-in-json">What a command answers in JSON</a></li>
 </ul>
 </li>
 <li><a class="reference internal" href="#testing">Testing</a><ul>
 <li><a class="reference internal" href="#running-tests-locally">Running Tests Locally</a></li>
+<li><a class="reference internal" href="#what-stops-a-bug-from-coming-back">What stops a bug from coming back</a></li>
 </ul>
 </li>
 <li><a class="reference internal" href="#documentation">Documentation</a><ul>
@@ -810,10 +994,13 @@ uv<span class="w"> </span>publish<span class="w"> </span>dist/chartbook-0.8.0.ta
 <li><a class="reference internal" href="#code-style">Code Style</a><ul>
 <li><a class="reference internal" href="#function-naming-conventions">Function Naming Conventions</a></li>
 <li><a class="reference internal" href="#naming-principles">Naming Principles</a></li>
+<li><a class="reference internal" href="#what-a-command-prints">What a command prints</a></li>
+<li><a class="reference internal" href="#what-a-command-answers-in-json">What a command answers in JSON</a></li>
 </ul>
 </li>
 <li><a class="reference internal" href="#testing">Testing</a><ul>
 <li><a class="reference internal" href="#running-tests-locally">Running Tests Locally</a></li>
+<li><a class="reference internal" href="#what-stops-a-bug-from-coming-back">What stops a bug from coming back</a></li>
 </ul>
 </li>
 <li><a class="reference internal" href="#documentation">Documentation</a><ul>
@@ -872,6 +1059,7 @@ uv<span class="w"> </span>publish<span class="w"> </span>dist/chartbook-0.8.0.ta
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/sites.html">How the Build Works</a></li>
@@ -881,6 +1069,7 @@ uv<span class="w"> </span>publish<span class="w"> </span>dist/chartbook-0.8.0.ta
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="changelog.html">Changelog</a></li>
@@ -910,7 +1099,7 @@ uv<span class="w"> </span>publish<span class="w"> </span>dist/chartbook-0.8.0.ta
 
 
 
-  <script src="_static/documentation_options.js?v=15de0ebe"></script>
+  <script src="_static/documentation_options.js?v=e8ae31f8"></script>
   <script src="_static/doctools.js?v=c73fddf3"></script>
   <script src="_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="_static/clipboard.min.js?v=a7894cd8"></script>

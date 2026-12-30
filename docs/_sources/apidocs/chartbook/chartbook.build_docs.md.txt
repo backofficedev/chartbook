@@ -55,6 +55,10 @@
   - ```{autodoc2-docstring} chartbook.build_docs.site_theme_dirs
     :summary:
     ```
+* - {py:obj}`warn_of_wrong_links <chartbook.build_docs.warn_of_wrong_links>`
+  - ```{autodoc2-docstring} chartbook.build_docs.warn_of_wrong_links
+    :summary:
+    ```
 ````
 
 ### Data
@@ -238,7 +242,7 @@
 
 ````
 
-````{py:function} generate_docs(output_dir: pathlib.Path, project_dir: pathlib.Path, publish_dir: pathlib.Path = Path('./_output/to_be_published/'), _docs_dir: pathlib.Path = Path('./_docs'), keep_build_dirs: bool = False, temp_docs_src_dir: pathlib.Path = Path('_docs_src'), should_remove_existing: bool = False, size_threshold: float = 50, strict: typing.Optional[bool] = None, strip_mathjax2: bool = True, incremental: bool = False, after_build: bool = False, all_versions: bool = False)
+````{py:function} generate_docs(output_dir: pathlib.Path, project_dir: pathlib.Path, _docs_dir: pathlib.Path = Path('./_docs'), keep_build_dirs: bool = False, temp_docs_src_dir: pathlib.Path = Path('_docs_src'), should_remove_existing: bool = False, size_threshold: float = 50, strict: typing.Optional[bool] = None, strip_mathjax2: bool = True, incremental: bool = False, after_build: bool = False, all_versions: bool = False)
 :canonical: chartbook.build_docs.generate_docs
 
 ```{autodoc2-docstring} chartbook.build_docs.generate_docs
@@ -259,7 +263,7 @@
 ```
 ````
 
-````{py:function} run_build_markdown(project_dir: pathlib.Path, pipeline_theme: str = 'catalog', publish_dir: pathlib.Path = Path('./_output/to_be_published/'), _docs_dir: pathlib.Path = Path('./_docs'), docs_src_dir: pathlib.Path = Path('_docs_src'), size_threshold: float = 50, skip_pipelines: set[str] | None = None, reuse_pipelines: set[str] | None = None, code_times: dict[str, str] | None = None, hash_cache=None, built_index: dict | None = None)
+````{py:function} run_build_markdown(project_dir: pathlib.Path, pipeline_theme: str = 'catalog', _docs_dir: pathlib.Path = Path('./_docs'), docs_src_dir: pathlib.Path = Path('_docs_src'), size_threshold: float = 50, skip_pipelines: set[str] | None = None, reuse_pipelines: set[str] | None = None, code_times: dict[str, str] | None = None, hash_cache=None, built_index: dict | None = None)
 :canonical: chartbook.build_docs.run_build_markdown
 
 ```{autodoc2-docstring} chartbook.build_docs.run_build_markdown
@@ -284,5 +288,12 @@
 :canonical: chartbook.build_docs.site_theme_dirs
 
 ```{autodoc2-docstring} chartbook.build_docs.site_theme_dirs
+```
+````
+
+````{py:function} warn_of_wrong_links(manifest: dict, project_dir: pathlib.Path, broken: bool = True, *, tex: bool = False) -> None
+:canonical: chartbook.build_docs.warn_of_wrong_links
+
+```{autodoc2-docstring} chartbook.build_docs.warn_of_wrong_links
 ```
 ````

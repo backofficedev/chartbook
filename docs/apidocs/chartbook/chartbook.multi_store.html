@@ -26,7 +26,7 @@
     <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=75810a84" />
     <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="../../_static/pygments_dark.css?v=a5519fdd" />
     <link rel="stylesheet" type="text/css" href="../../_static/styles/output.css?v=f62a8d1b" />
-    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
+    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
     <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
@@ -375,14 +375,32 @@
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.multi_store.away_said" title="chartbook.multi_store.away_said"><code class="xref py py-obj docutils literal notranslate"><span class="pre">away_said</span></code></a></p></td>
 <td><p>A store that is away (:attr:<code class="docutils literal notranslate"><span class="pre">NamedStore.away</span></code>), as a warning or a refusal says it: unreachable, and, for the catalog’s first store whose folder is missing, that the folder is not there.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.multi_store.every_pin_is_shown" title="chartbook.multi_store.every_pin_is_shown"><code class="xref py py-obj docutils literal notranslate"><span class="pre">every_pin_is_shown</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.multi_store.emptied" title="chartbook.multi_store.emptied"><code class="xref py py-obj docutils literal notranslate"><span class="pre">emptied</span></code></a></p></td>
+<td><p>Whether a store’s folder is there with nothing of a store in it, where this machine has seen one: a mount point, or a folder that somebody emptied.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.multi_store.every_pin_is_shown" title="chartbook.multi_store.every_pin_is_shown"><code class="xref py py-obj docutils literal notranslate"><span class="pre">every_pin_is_shown</span></code></a></p></td>
 <td><p>Whether each of these pins is shown now by a store that can be read: each object held, and each snapshot there by its commit and its time.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.multi_store.forget_seen" title="chartbook.multi_store.forget_seen"><code class="xref py py-obj docutils literal notranslate"><span class="pre">forget_seen</span></code></a></p></td>
+<td><p>Forget that a store was seen in a folder (:func:<code class="docutils literal notranslate"><span class="pre">_remember</span></code>): one added to the catalog again may be started from nothing.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.multi_store.lets_go_of_note" title="chartbook.multi_store.lets_go_of_note"><code class="xref py py-obj docutils literal notranslate"><span class="pre">lets_go_of_note</span></code></a></p></td>
 <td><p>Whether the note a store holds of a lockfile may be removed, now that the store shows none of what the lockfile pins.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.multi_store.only_shown_by_read_only" title="chartbook.multi_store.only_shown_by_read_only"><code class="xref py py-obj docutils literal notranslate"><span class="pre">only_shown_by_read_only</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.multi_store.named_and_not_there" title="chartbook.multi_store.named_and_not_there"><code class="xref py py-obj docutils literal notranslate"><span class="pre">named_and_not_there</span></code></a></p></td>
+<td><p>Whether a store’s folder is not there, and is not ChartBook’s own place for a store (<code class="docutils literal notranslate"><span class="pre">~/.chartbook/store</span></code>), so that somebody named it.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.multi_store.newest_may_be_away" title="chartbook.multi_store.newest_may_be_away"><code class="xref py py-obj docutils literal notranslate"><span class="pre">newest_may_be_away</span></code></a></p></td>
+<td><p>Whether the newest version of what a pipeline made may be in a store that is away: why it cannot be told, or an empty text, and whether that stops a restore of the newest one at hand.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.multi_store.note_where_a_snapshot_went" title="chartbook.multi_store.note_where_a_snapshot_went"><code class="xref py py-obj docutils literal notranslate"><span class="pre">note_where_a_snapshot_went</span></code></a></p></td>
+<td><p>Note, once, that a snapshot of the pipeline in a folder is in a store’s folder, <em>root</em>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.multi_store.only_shown_by_read_only" title="chartbook.multi_store.only_shown_by_read_only"><code class="xref py py-obj docutils literal notranslate"><span class="pre">only_shown_by_read_only</span></code></a></p></td>
 <td><p>The read-only stores of a catalog that hold an object of <em>hashes</em> which no store that may be written holds: whose owners no note tells.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.multi_store.refuse_a_missing_catalog" title="chartbook.multi_store.refuse_a_missing_catalog"><code class="xref py py-obj docutils literal notranslate"><span class="pre">refuse_a_missing_catalog</span></code></a></p></td>
+<td><p>Stop where a store stands in for a catalog that the settings name and that is not there (<code class="docutils literal notranslate"><span class="pre">missing_catalog</span></code>), before it is asked which snapshots there are.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.multi_store.seen_and_missing" title="chartbook.multi_store.seen_and_missing"><code class="xref py py-obj docutils literal notranslate"><span class="pre">seen_and_missing</span></code></a></p></td>
 <td><p>Whether a store’s folder is missing where this machine has seen a store (:func:<code class="docutils literal notranslate"><span class="pre">_remember</span></code>): its drive is not mounted, or its sync has not started, and a write would make it anew at that path.</p></td>
@@ -393,10 +411,19 @@
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.multi_store.shows_a_pin" title="chartbook.multi_store.shows_a_pin"><code class="xref py py-obj docutils literal notranslate"><span class="pre">shows_a_pin</span></code></a></p></td>
 <td><p>Whether a store shows one of these pins now: it holds one of the objects, or a snapshot at one of the commits.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.multi_store.why_unread" title="chartbook.multi_store.why_unread"><code class="xref py py-obj docutils literal notranslate"><span class="pre">why_unread</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.multi_store.stores_away_said" title="chartbook.multi_store.stores_away_said"><code class="xref py py-obj docutils literal notranslate"><span class="pre">stores_away_said</span></code></a></p></td>
+<td><p>Why what a store does not hold cannot be told, as it, or one of a catalog’s, is away: it does not answer, or its folder is missing where this machine has seen it, or where the catalog sends <em>pipeline</em> to it. Empty otherwise.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.multi_store.went_to_and_is_empty" title="chartbook.multi_store.went_to_and_is_empty"><code class="xref py py-obj docutils literal notranslate"><span class="pre">went_to_and_is_empty</span></code></a></p></td>
+<td><p>Of a store’s folders, or a catalog’s stores’, one that is there with nothing of a store in it and that a snapshot of the pipeline in <em>directory</em> went to (:func:<code class="docutils literal notranslate"><span class="pre">note_where_a_snapshot_went</span></code>); None where there is none.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.multi_store.why_not_looked_at" title="chartbook.multi_store.why_not_looked_at"><code class="xref py py-obj docutils literal notranslate"><span class="pre">why_not_looked_at</span></code></a></p></td>
+<td><p>What the system says where it cannot be told whether a store’s folder is there (a folder above it that may not be opened, a share that does not answer); empty where it can.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.multi_store.why_unread" title="chartbook.multi_store.why_unread"><code class="xref py py-obj docutils literal notranslate"><span class="pre">why_unread</span></code></a></p></td>
 <td><p>Why the notes of a store of the catalog cannot be read now, for what must not go on without them (<code class="docutils literal notranslate"><span class="pre">store</span> <span class="pre">gc</span></code>); empty where they can, or it is a store yet to be made.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.multi_store.with_dependencies" title="chartbook.multi_store.with_dependencies"><code class="xref py py-obj docutils literal notranslate"><span class="pre">with_dependencies</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.multi_store.with_dependencies" title="chartbook.multi_store.with_dependencies"><code class="xref py py-obj docutils literal notranslate"><span class="pre">with_dependencies</span></code></a></p></td>
 <td><p>Add portable dependency publishing locations as read-only sources.</p></td>
 </tr>
 </tbody>
@@ -406,10 +433,19 @@
 <h3>Data<a class="headerlink" href="#data" title="Link to this heading">¶</a></h3>
 <table class="autosummary longtable docutils align-left">
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.multi_store.selected_store" title="chartbook.multi_store.selected_store"><code class="xref py py-obj docutils literal notranslate"><span class="pre">selected_store</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.multi_store.MOST_WENT_TO" title="chartbook.multi_store.MOST_WENT_TO"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MOST_WENT_TO</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.multi_store.settings_warnings" title="chartbook.multi_store.settings_warnings"><code class="xref py py-obj docutils literal notranslate"><span class="pre">settings_warnings</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.multi_store.STORE_KEYS" title="chartbook.multi_store.STORE_KEYS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">STORE_KEYS</span></code></a></p></td>
+<td></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.multi_store.WENT_TO_FILE" title="chartbook.multi_store.WENT_TO_FILE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">WENT_TO_FILE</span></code></a></p></td>
+<td></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.multi_store.selected_store" title="chartbook.multi_store.selected_store"><code class="xref py py-obj docutils literal notranslate"><span class="pre">selected_store</span></code></a></p></td>
+<td></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.multi_store.settings_warnings" title="chartbook.multi_store.settings_warnings"><code class="xref py py-obj docutils literal notranslate"><span class="pre">settings_warnings</span></code></a></p></td>
 <td></td>
 </tr>
 </tbody>
@@ -417,6 +453,12 @@
 </section>
 <section id="api">
 <h3>API<a class="headerlink" href="#api" title="Link to this heading">¶</a></h3>
+<dl class="py data">
+<dt class="sig sig-object py" id="chartbook.multi_store.MOST_WENT_TO">
+<span class="sig-prename descclassname"><span class="pre">chartbook.multi_store.</span></span><span class="sig-name descname"><span class="pre">MOST_WENT_TO</span></span><a class="headerlink" href="#chartbook.multi_store.MOST_WENT_TO" title="Link to this definition">¶</a></dt>
+<dd><p>8</p>
+</dd></dl>
+
 <dl class="py class">
 <dt class="sig sig-object py" id="chartbook.multi_store.NamedStore">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">chartbook.multi_store.</span></span><span class="sig-name descname"><span class="pre">NamedStore</span></span><a class="reference internal" href="../../_modules/chartbook/multi_store.html#NamedStore"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.multi_store.NamedStore" title="Link to this definition">¶</a></dt>
@@ -495,6 +537,12 @@ pipeline to, is made by the first snapshot written to it.</p>
 
 </dd></dl>
 
+<dl class="py data">
+<dt class="sig sig-object py" id="chartbook.multi_store.STORE_KEYS">
+<span class="sig-prename descclassname"><span class="pre">chartbook.multi_store.</span></span><span class="sig-name descname"><span class="pre">STORE_KEYS</span></span><a class="headerlink" href="#chartbook.multi_store.STORE_KEYS" title="Link to this definition">¶</a></dt>
+<dd><p>(‘url’, ‘read_only’, ‘pipelines’)</p>
+</dd></dl>
+
 <dl class="py class">
 <dt class="sig sig-object py" id="chartbook.multi_store.Stores">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">chartbook.multi_store.</span></span><span class="sig-name descname"><span class="pre">Stores</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">entries</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">catalog</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/chartbook/multi_store.html#Stores"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.multi_store.Stores" title="Link to this definition">¶</a></dt>
@@ -540,8 +588,17 @@ itself is validated (used when editing <code class="docutils literal notranslate
 
 <dl class="py method">
 <dt class="sig sig-object py" id="chartbook.multi_store.Stores.files">
-<span class="sig-name descname"><span class="pre">files</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">content_hash</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pipeline</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">snapshot</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/chartbook/multi_store.html#Stores.files"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.multi_store.Stores.files" title="Link to this definition">¶</a></dt>
-<dd></dd></dl>
+<span class="sig-name descname"><span class="pre">files</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">content_hash</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pipeline</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">snapshot</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">wrong</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/chartbook/multi_store.html#Stores.files"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.multi_store.Stores.files" title="Link to this definition">¶</a></dt>
+<dd><p>An asset’s files, from the first store that has it whole.</p>
+<dl class="myst field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>wrong</strong> – Asked of each store before it is read, and whether it is
+one of several with no record of the bytes: why the asset is not
+whole there, or None (:func:<code class="docutils literal notranslate"><span class="pre">chartbook.snapshot.files_where_whole</span></code>).
+One store having it whole says nothing of another’s copy.</p>
+</dd>
+</dl>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="chartbook.multi_store.Stores.files_of">
@@ -585,7 +642,7 @@ itself is validated (used when editing <code class="docutils literal notranslate
 
 <dl class="py method">
 <dt class="sig sig-object py" id="chartbook.multi_store.Stores.listing">
-<span class="sig-name descname"><span class="pre">listing</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">content_hash</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">single</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/chartbook/multi_store.html#Stores.listing"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.multi_store.Stores.listing" title="Link to this definition">¶</a></dt>
+<span class="sig-name descname"><span class="pre">listing</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">content_hash</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">single</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pipeline</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/chartbook/multi_store.html#Stores.listing"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.multi_store.Stores.listing" title="Link to this definition">¶</a></dt>
 <dd></dd></dl>
 
 <dl class="py method">
@@ -640,7 +697,7 @@ each such store (:func:<code class="docutils literal notranslate"><span class="p
 <dd><p>Stop where the settings name a catalog that is not there: what is written, or listed, would be another store’s.</p>
 <dl class="myst field-list simple">
 <dt class="field-odd">Raises<span class="colon">:</span></dt>
-<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><strong>ValueError</strong></a> – Naming the catalog and what to do.</p>
+<dd class="field-odd"><p><a class="reference internal" href="chartbook.store.html#chartbook.store.CatalogNotThereError" title="chartbook.store.CatalogNotThereError"><strong>CatalogNotThereError</strong></a> – Naming the catalog and what to do.</p>
 </dd>
 </dl>
 </dd></dl>
@@ -671,6 +728,11 @@ each such store (:func:<code class="docutils literal notranslate"><span class="p
 <dd></dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="chartbook.multi_store.Stores.snapshot_files_in_any_case">
+<span class="sig-name descname"><span class="pre">snapshot_files_in_any_case</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">commit</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/chartbook/multi_store.html#Stores.snapshot_files_in_any_case"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.multi_store.Stores.snapshot_files_in_any_case" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="chartbook.multi_store.Stores.snapshots">
 <span class="sig-name descname"><span class="pre">snapshots</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">pipeline</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/chartbook/multi_store.html#Stores.snapshots"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.multi_store.Stores.snapshots" title="Link to this definition">¶</a></dt>
 <dd></dd></dl>
@@ -688,10 +750,22 @@ each such store (:func:<code class="docutils literal notranslate"><span class="p
 
 </dd></dl>
 
+<dl class="py data">
+<dt class="sig sig-object py" id="chartbook.multi_store.WENT_TO_FILE">
+<span class="sig-prename descclassname"><span class="pre">chartbook.multi_store.</span></span><span class="sig-name descname"><span class="pre">WENT_TO_FILE</span></span><a class="headerlink" href="#chartbook.multi_store.WENT_TO_FILE" title="Link to this definition">¶</a></dt>
+<dd><p>‘snapshots-went-to.json’</p>
+</dd></dl>
+
 <dl class="py function">
 <dt class="sig sig-object py" id="chartbook.multi_store.away_said">
 <span class="sig-prename descclassname"><span class="pre">chartbook.multi_store.</span></span><span class="sig-name descname"><span class="pre">away_said</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">entry</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/multi_store.html#away_said"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.multi_store.away_said" title="Link to this definition">¶</a></dt>
 <dd><p>A store that is away (:attr:<code class="docutils literal notranslate"><span class="pre">NamedStore.away</span></code>), as a warning or a refusal says it: unreachable, and, for the catalog’s first store whose folder is missing, that the folder is not there.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.multi_store.emptied">
+<span class="sig-prename descclassname"><span class="pre">chartbook.multi_store.</span></span><span class="sig-name descname"><span class="pre">emptied</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">store</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/multi_store.html#emptied"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.multi_store.emptied" title="Link to this definition">¶</a></dt>
+<dd><p>Whether a store’s folder is there with nothing of a store in it, where this machine has seen one: a mount point, or a folder that somebody emptied.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -708,6 +782,14 @@ a pin that a store which may only be read shows is kept there by no
 note of this lockfile, and the writable store whose copy has not
 arrived yet would let its note go, and <code class="docutils literal notranslate"><span class="pre">store</span> <span class="pre">gc</span></code> there remove that
 copy.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.multi_store.forget_seen">
+<span class="sig-prename descclassname"><span class="pre">chartbook.multi_store.</span></span><span class="sig-name descname"><span class="pre">forget_seen</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">root</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/multi_store.html#forget_seen"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.multi_store.forget_seen" title="Link to this definition">¶</a></dt>
+<dd><p>Forget that a store was seen in a folder (:func:<code class="docutils literal notranslate"><span class="pre">_remember</span></code>): one added to the catalog again may be started from nothing.</p>
+<p>By the folder’s own path too, where <em>root</em> goes through a link: a
+catalog’s stores are noted by it (:meth:<code class="docutils literal notranslate"><span class="pre">Stores.configured</span></code>).</p>
 </dd></dl>
 
 <dl class="py function">
@@ -745,10 +827,62 @@ once its note had gone.</p>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="chartbook.multi_store.named_and_not_there">
+<span class="sig-prename descclassname"><span class="pre">chartbook.multi_store.</span></span><span class="sig-name descname"><span class="pre">named_and_not_there</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">store</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/multi_store.html#named_and_not_there"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.multi_store.named_and_not_there" title="Link to this definition">¶</a></dt>
+<dd><p>Whether a store’s folder is not there, and is not ChartBook’s own place for a store (<code class="docutils literal notranslate"><span class="pre">~/.chartbook/store</span></code>), so that somebody named it.</p>
+<p>A name with a slip in it and a drive that is not mounted look like a
+store yet to be made. A person who starts one has a folder to make; one
+who was told nothing had a costly output made again. Nobody has to name
+ChartBook’s own place: with nothing at all there, no snapshot was made.
+A link there that leads nowhere is somebody’s, to a store that is away.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.multi_store.newest_may_be_away">
+<span class="sig-prename descclassname"><span class="pre">chartbook.multi_store.</span></span><span class="sig-name descname"><span class="pre">newest_may_be_away</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">store</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pipeline</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/multi_store.html#newest_may_be_away"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.multi_store.newest_may_be_away" title="Link to this definition">¶</a></dt>
+<dd><p>Whether the newest version of what a pipeline made may be in a store that is away: why it cannot be told, or an empty text, and whether that stops a restore of the newest one at hand.</p>
+<p>It does where the catalog sends the pipeline to that store, and one it
+sends it elsewhere from is not asked. Where the catalog sends it nowhere,
+<code class="docutils literal notranslate"><span class="pre">--store</span></code> may have put a snapshot in any: that is said, and no more.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.multi_store.note_where_a_snapshot_went">
+<span class="sig-prename descclassname"><span class="pre">chartbook.multi_store.</span></span><span class="sig-name descname"><span class="pre">note_where_a_snapshot_went</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">directory</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">root</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/multi_store.html#note_where_a_snapshot_went"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.multi_store.note_where_a_snapshot_went" title="Link to this definition">¶</a></dt>
+<dd><p>Note, once, that a snapshot of the pipeline in a folder is in a store’s folder, <em>root</em>.</p>
+<p>What tells a store that is away from a new one, where its folder is
+there and empty: the place a drive is mounted at stays when the drive
+goes, and a costly output that the store has was made again without a
+word. A store that the catalog or the settings name is told by the
+note of the store itself (:func:<code class="docutils literal notranslate"><span class="pre">_remember</span></code>). One that only
+<code class="docutils literal notranslate"><span class="pre">CHARTBOOK_STORE</span></code> names has no such note, as a scratch store named
+once would then be taken for one that is away whenever its folder is
+made anew, for every project. This note is of the project: a new,
+empty store stops nothing for a project that made no snapshot there.</p>
+<p>In the cache, which may be cleared: the folder is then taken for a new
+store, as before. A folder that is gone is forgotten when the note is
+next written. Never an error.</p>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="chartbook.multi_store.only_shown_by_read_only">
 <span class="sig-prename descclassname"><span class="pre">chartbook.multi_store.</span></span><span class="sig-name descname"><span class="pre">only_shown_by_read_only</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">store</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">hashes</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/multi_store.html#only_shown_by_read_only"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.multi_store.only_shown_by_read_only" title="Link to this definition">¶</a></dt>
 <dd><p>The read-only stores of a catalog that hold an object of <em>hashes</em> which no store that may be written holds: whose owners no note tells.</p>
 <p>A store that cannot be read just now is passed over: this is for a line that nothing depends on.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.multi_store.refuse_a_missing_catalog">
+<span class="sig-prename descclassname"><span class="pre">chartbook.multi_store.</span></span><span class="sig-name descname"><span class="pre">refuse_a_missing_catalog</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">store</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/multi_store.html#refuse_a_missing_catalog"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.multi_store.refuse_a_missing_catalog" title="Link to this definition">¶</a></dt>
+<dd><p>Stop where a store stands in for a catalog that the settings name and that is not there (<code class="docutils literal notranslate"><span class="pre">missing_catalog</span></code>), before it is asked which snapshots there are.</p>
+<p>What a pin names is found by its hash, and is the same bytes in any
+store: that is read as ever. Which snapshot is the newest, or what there
+is, only the stores that the catalog lists can say.</p>
+<dl class="myst field-list simple">
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference internal" href="chartbook.store.html#chartbook.store.CatalogNotThereError" title="chartbook.store.CatalogNotThereError"><strong>CatalogNotThereError</strong></a> – Naming the catalog and what to do.</p>
+</dd>
+</dl>
 </dd></dl>
 
 <dl class="py function">
@@ -783,6 +917,51 @@ once its note had gone.</p>
 that has not finished, a file held open), or one that has not arrived,
 shows nothing: so “shows none of them” never says that the store holds
 none of them.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.multi_store.stores_away_said">
+<span class="sig-prename descclassname"><span class="pre">chartbook.multi_store.</span></span><span class="sig-name descname"><span class="pre">stores_away_said</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">store</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pipeline</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">what</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'whether</span> <span class="pre">a</span> <span class="pre">snapshot</span> <span class="pre">holds</span> <span class="pre">it'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">folder</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/multi_store.html#stores_away_said"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.multi_store.stores_away_said" title="Link to this definition">¶</a></dt>
+<dd><p>Why what a store does not hold cannot be told, as it, or one of a catalog’s, is away: it does not answer, or its folder is missing where this machine has seen it, or where the catalog sends <em>pipeline</em> to it. Empty otherwise.</p>
+<p>With its drive not mounted, a store reads as one that holds nothing:
+a costly output it has was made again, with no word. One that a
+catalog lists for others and this machine never had (a coauthor’s drive) says
+nothing: it would stop every first build of such an output.</p>
+<p>The one store that is written to, which <code class="docutils literal notranslate"><span class="pre">CHARTBOOK_STORE</span></code>, the settings or the
+catalog’s first line names, says so also where this machine has never
+seen it (:func:<code class="docutils literal notranslate"><span class="pre">named_and_not_there</span></code>). And so does a store that stands in
+for the catalog that the settings name, where that is not there.</p>
+<p>And so does a store whose folder is there with nothing of a store in
+it, where a snapshot of the pipeline in <em>folder</em> went to it from this
+machine (:func:<code class="docutils literal notranslate"><span class="pre">note_where_a_snapshot_went</span></code>): the place a drive is
+mounted at, while the drive is away. Whoever names that store:
+<code class="docutils literal notranslate"><span class="pre">CHARTBOOK_STORE</span></code> too, which this machine notes no store of.</p>
+<dl class="myst field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>what</strong> – What cannot be told, as the sentence begins.</p></li>
+<li><p><strong>folder</strong> – The folder of the pipeline that asks, where it is known.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The sentence, with what to type about it
+(:class:<code class="docutils literal notranslate"><span class="pre">chartbook.snapshot.CannotTell</span></code>); or an empty text.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.multi_store.went_to_and_is_empty">
+<span class="sig-prename descclassname"><span class="pre">chartbook.multi_store.</span></span><span class="sig-name descname"><span class="pre">went_to_and_is_empty</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">store</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">directory</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/multi_store.html#went_to_and_is_empty"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.multi_store.went_to_and_is_empty" title="Link to this definition">¶</a></dt>
+<dd><p>Of a store’s folders, or a catalog’s stores’, one that is there with nothing of a store in it and that a snapshot of the pipeline in <em>directory</em> went to (:func:<code class="docutils literal notranslate"><span class="pre">note_where_a_snapshot_went</span></code>); None where there is none.</p>
+<p>The note is read only where such a folder is: a store with its
+<code class="docutils literal notranslate"><span class="pre">store.json</span></code> costs one look at that file, as it does already.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.multi_store.why_not_looked_at">
+<span class="sig-prename descclassname"><span class="pre">chartbook.multi_store.</span></span><span class="sig-name descname"><span class="pre">why_not_looked_at</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">store</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/multi_store.html#why_not_looked_at"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.multi_store.why_not_looked_at" title="Link to this definition">¶</a></dt>
+<dd><p>What the system says where it cannot be told whether a store’s folder is there (a folder above it that may not be opened, a share that does not answer); empty where it can.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -910,6 +1089,7 @@ it was cut short: saying so, and what to do.</p>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
@@ -928,7 +1108,10 @@ it was cut short: saying so, and what to do.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.units.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.unlinked.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.unlinked</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.reviewed.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviewed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
@@ -963,9 +1146,12 @@ it was cut short: saying so, and what to do.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.missing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.missing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.gitcache.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.gitcache</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.replacing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.replacing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.jsonfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.jsonfile</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.looking.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.looking</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
@@ -991,6 +1177,7 @@ it was cut short: saying so, and what to do.</p>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -1019,6 +1206,7 @@ it was cut short: saying so, and what to do.</p>
 <li><a class="reference internal" href="#functions">Functions</a></li>
 <li><a class="reference internal" href="#data">Data</a></li>
 <li><a class="reference internal" href="#api">API</a><ul>
+<li><a class="reference internal" href="#chartbook.multi_store.MOST_WENT_TO"><code class="docutils literal notranslate"><span class="pre">MOST_WENT_TO</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.multi_store.NamedStore"><code class="docutils literal notranslate"><span class="pre">NamedStore</span></code></a><ul>
 <li><a class="reference internal" href="#chartbook.multi_store.NamedStore.away"><code class="docutils literal notranslate"><span class="pre">NamedStore.away</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.multi_store.NamedStore.create"><code class="docutils literal notranslate"><span class="pre">NamedStore.create</span></code></a></li>
@@ -1032,6 +1220,7 @@ it was cut short: saying so, and what to do.</p>
 <li><a class="reference internal" href="#chartbook.multi_store.NamedStore.url"><code class="docutils literal notranslate"><span class="pre">NamedStore.url</span></code></a></li>
 </ul>
 </li>
+<li><a class="reference internal" href="#chartbook.multi_store.STORE_KEYS"><code class="docutils literal notranslate"><span class="pre">STORE_KEYS</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.multi_store.Stores"><code class="docutils literal notranslate"><span class="pre">Stores</span></code></a><ul>
 <li><a class="reference internal" href="#chartbook.multi_store.Stores.age_of"><code class="docutils literal notranslate"><span class="pre">Stores.age_of()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.multi_store.Stores.all_snapshot_files"><code class="docutils literal notranslate"><span class="pre">Stores.all_snapshot_files()</span></code></a></li>
@@ -1062,20 +1251,31 @@ it was cut short: saying so, and what to do.</p>
 <li><a class="reference internal" href="#chartbook.multi_store.Stores.snapshot_commit_prefixes"><code class="docutils literal notranslate"><span class="pre">Stores.snapshot_commit_prefixes()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.multi_store.Stores.snapshot_commits"><code class="docutils literal notranslate"><span class="pre">Stores.snapshot_commits()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.multi_store.Stores.snapshot_files"><code class="docutils literal notranslate"><span class="pre">Stores.snapshot_files()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.multi_store.Stores.snapshot_files_in_any_case"><code class="docutils literal notranslate"><span class="pre">Stores.snapshot_files_in_any_case()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.multi_store.Stores.snapshots"><code class="docutils literal notranslate"><span class="pre">Stores.snapshots()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.multi_store.Stores.verify"><code class="docutils literal notranslate"><span class="pre">Stores.verify()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.multi_store.Stores.writable_stores"><code class="docutils literal notranslate"><span class="pre">Stores.writable_stores()</span></code></a></li>
 </ul>
 </li>
+<li><a class="reference internal" href="#chartbook.multi_store.WENT_TO_FILE"><code class="docutils literal notranslate"><span class="pre">WENT_TO_FILE</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.multi_store.away_said"><code class="docutils literal notranslate"><span class="pre">away_said()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.multi_store.emptied"><code class="docutils literal notranslate"><span class="pre">emptied()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.multi_store.every_pin_is_shown"><code class="docutils literal notranslate"><span class="pre">every_pin_is_shown()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.multi_store.forget_seen"><code class="docutils literal notranslate"><span class="pre">forget_seen()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.multi_store.lets_go_of_note"><code class="docutils literal notranslate"><span class="pre">lets_go_of_note()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.multi_store.named_and_not_there"><code class="docutils literal notranslate"><span class="pre">named_and_not_there()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.multi_store.newest_may_be_away"><code class="docutils literal notranslate"><span class="pre">newest_may_be_away()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.multi_store.note_where_a_snapshot_went"><code class="docutils literal notranslate"><span class="pre">note_where_a_snapshot_went()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.multi_store.only_shown_by_read_only"><code class="docutils literal notranslate"><span class="pre">only_shown_by_read_only()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.multi_store.refuse_a_missing_catalog"><code class="docutils literal notranslate"><span class="pre">refuse_a_missing_catalog()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.multi_store.seen_and_missing"><code class="docutils literal notranslate"><span class="pre">seen_and_missing()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.multi_store.seen_and_missing_said"><code class="docutils literal notranslate"><span class="pre">seen_and_missing_said()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.multi_store.selected_store"><code class="docutils literal notranslate"><span class="pre">selected_store</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.multi_store.settings_warnings"><code class="docutils literal notranslate"><span class="pre">settings_warnings</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.multi_store.shows_a_pin"><code class="docutils literal notranslate"><span class="pre">shows_a_pin()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.multi_store.stores_away_said"><code class="docutils literal notranslate"><span class="pre">stores_away_said()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.multi_store.went_to_and_is_empty"><code class="docutils literal notranslate"><span class="pre">went_to_and_is_empty()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.multi_store.why_not_looked_at"><code class="docutils literal notranslate"><span class="pre">why_not_looked_at()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.multi_store.why_unread"><code class="docutils literal notranslate"><span class="pre">why_unread()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.multi_store.with_dependencies"><code class="docutils literal notranslate"><span class="pre">with_dependencies()</span></code></a></li>
 </ul>
@@ -1197,6 +1397,7 @@ it was cut short: saying so, and what to do.</p>
 <li><a class="reference internal" href="#functions">Functions</a></li>
 <li><a class="reference internal" href="#data">Data</a></li>
 <li><a class="reference internal" href="#api">API</a><ul>
+<li><a class="reference internal" href="#chartbook.multi_store.MOST_WENT_TO"><code class="docutils literal notranslate"><span class="pre">MOST_WENT_TO</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.multi_store.NamedStore"><code class="docutils literal notranslate"><span class="pre">NamedStore</span></code></a><ul>
 <li><a class="reference internal" href="#chartbook.multi_store.NamedStore.away"><code class="docutils literal notranslate"><span class="pre">NamedStore.away</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.multi_store.NamedStore.create"><code class="docutils literal notranslate"><span class="pre">NamedStore.create</span></code></a></li>
@@ -1210,6 +1411,7 @@ it was cut short: saying so, and what to do.</p>
 <li><a class="reference internal" href="#chartbook.multi_store.NamedStore.url"><code class="docutils literal notranslate"><span class="pre">NamedStore.url</span></code></a></li>
 </ul>
 </li>
+<li><a class="reference internal" href="#chartbook.multi_store.STORE_KEYS"><code class="docutils literal notranslate"><span class="pre">STORE_KEYS</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.multi_store.Stores"><code class="docutils literal notranslate"><span class="pre">Stores</span></code></a><ul>
 <li><a class="reference internal" href="#chartbook.multi_store.Stores.age_of"><code class="docutils literal notranslate"><span class="pre">Stores.age_of()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.multi_store.Stores.all_snapshot_files"><code class="docutils literal notranslate"><span class="pre">Stores.all_snapshot_files()</span></code></a></li>
@@ -1240,20 +1442,31 @@ it was cut short: saying so, and what to do.</p>
 <li><a class="reference internal" href="#chartbook.multi_store.Stores.snapshot_commit_prefixes"><code class="docutils literal notranslate"><span class="pre">Stores.snapshot_commit_prefixes()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.multi_store.Stores.snapshot_commits"><code class="docutils literal notranslate"><span class="pre">Stores.snapshot_commits()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.multi_store.Stores.snapshot_files"><code class="docutils literal notranslate"><span class="pre">Stores.snapshot_files()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.multi_store.Stores.snapshot_files_in_any_case"><code class="docutils literal notranslate"><span class="pre">Stores.snapshot_files_in_any_case()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.multi_store.Stores.snapshots"><code class="docutils literal notranslate"><span class="pre">Stores.snapshots()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.multi_store.Stores.verify"><code class="docutils literal notranslate"><span class="pre">Stores.verify()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.multi_store.Stores.writable_stores"><code class="docutils literal notranslate"><span class="pre">Stores.writable_stores()</span></code></a></li>
 </ul>
 </li>
+<li><a class="reference internal" href="#chartbook.multi_store.WENT_TO_FILE"><code class="docutils literal notranslate"><span class="pre">WENT_TO_FILE</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.multi_store.away_said"><code class="docutils literal notranslate"><span class="pre">away_said()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.multi_store.emptied"><code class="docutils literal notranslate"><span class="pre">emptied()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.multi_store.every_pin_is_shown"><code class="docutils literal notranslate"><span class="pre">every_pin_is_shown()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.multi_store.forget_seen"><code class="docutils literal notranslate"><span class="pre">forget_seen()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.multi_store.lets_go_of_note"><code class="docutils literal notranslate"><span class="pre">lets_go_of_note()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.multi_store.named_and_not_there"><code class="docutils literal notranslate"><span class="pre">named_and_not_there()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.multi_store.newest_may_be_away"><code class="docutils literal notranslate"><span class="pre">newest_may_be_away()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.multi_store.note_where_a_snapshot_went"><code class="docutils literal notranslate"><span class="pre">note_where_a_snapshot_went()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.multi_store.only_shown_by_read_only"><code class="docutils literal notranslate"><span class="pre">only_shown_by_read_only()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.multi_store.refuse_a_missing_catalog"><code class="docutils literal notranslate"><span class="pre">refuse_a_missing_catalog()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.multi_store.seen_and_missing"><code class="docutils literal notranslate"><span class="pre">seen_and_missing()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.multi_store.seen_and_missing_said"><code class="docutils literal notranslate"><span class="pre">seen_and_missing_said()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.multi_store.selected_store"><code class="docutils literal notranslate"><span class="pre">selected_store</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.multi_store.settings_warnings"><code class="docutils literal notranslate"><span class="pre">settings_warnings</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.multi_store.shows_a_pin"><code class="docutils literal notranslate"><span class="pre">shows_a_pin()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.multi_store.stores_away_said"><code class="docutils literal notranslate"><span class="pre">stores_away_said()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.multi_store.went_to_and_is_empty"><code class="docutils literal notranslate"><span class="pre">went_to_and_is_empty()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.multi_store.why_not_looked_at"><code class="docutils literal notranslate"><span class="pre">why_not_looked_at()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.multi_store.why_unread"><code class="docutils literal notranslate"><span class="pre">why_unread()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.multi_store.with_dependencies"><code class="docutils literal notranslate"><span class="pre">with_dependencies()</span></code></a></li>
 </ul>
@@ -1310,6 +1523,7 @@ it was cut short: saying so, and what to do.</p>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
@@ -1328,7 +1542,10 @@ it was cut short: saying so, and what to do.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.units.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.unlinked.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.unlinked</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.reviewed.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviewed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
@@ -1363,9 +1580,12 @@ it was cut short: saying so, and what to do.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.missing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.missing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.gitcache.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.gitcache</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.replacing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.replacing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.jsonfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.jsonfile</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.looking.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.looking</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
@@ -1391,6 +1611,7 @@ it was cut short: saying so, and what to do.</p>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -1420,7 +1641,7 @@ it was cut short: saying so, and what to do.</p>
 
 
 
-  <script src="../../_static/documentation_options.js?v=15de0ebe"></script>
+  <script src="../../_static/documentation_options.js?v=e8ae31f8"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

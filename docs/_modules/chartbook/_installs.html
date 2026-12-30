@@ -1,0 +1,1107 @@
+
+<!doctype html>
+<html
+  lang="en"
+  data-content_root="../../"
+  class="scroll-smooth [--header-height:calc(var(--spacing)*18)] [--header-padding:calc(var(--spacing)*12)]"
+  id="top"
+  
+>
+  <head>
+    <title>chartbook._installs &mdash; ChartBook Documentation</title>
+
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta
+  name="generator"
+  content="Sphinx 9.2.0, Clarity Theme for Sphinx 2.1.0 (https://readcraft.io/sphinx-clarity-theme/)"
+/>
+
+
+
+
+
+<script src="../../_static/scripts/dark-mode.js"></script>
+    <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=75810a84" />
+    <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="../../_static/pygments_dark.css?v=a5519fdd" />
+    <link rel="stylesheet" type="text/css" href="../../_static/styles/output.css?v=f62a8d1b" />
+    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
+    <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
+    <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
+    <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
+
+
+  <link rel="icon" href="../../_static/logo.png" />
+
+    
+
+    
+<meta property="og:type" content="website">
+<meta property="og:title" content="chartbook._installs · ChartBook">
+<meta property="og:description" content="Package management for data science projects. Lock the versions, trace the lineage and catalog every dataset, chart and model, for you and your coding agents.">
+<meta property="og:image" content="https://backofficedev.github.io/chartbook/_static/social-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="description" content="Package management for data science projects. Lock the versions, trace the lineage and catalog every dataset, chart and model, for you and your coding agents.">
+  </head>
+
+  <body >
+    
+  <!-- ============================================================== -->
+  <!-- Primary drawer before markup -->
+  <!-- ============================================================== -->
+  <div class="drawer">
+    <input id="primary-drawer" type="checkbox" class="drawer-toggle" />
+    <div class="drawer-content">
+      <!-- ========================================================== -->
+      <!-- Secondary drawer before markup -->
+      <!-- ========================================================== -->
+      <div class="drawer drawer-end">
+        <input id="secondary-drawer" type="checkbox" class="drawer-toggle" />
+        <div class="drawer-content">
+          <!-- ====================================================== -->
+          <!-- Page content -->
+          <!-- ====================================================== -->
+          <div class="bg-base-100 divide-base-200 divide-y">
+            
+<!-- Header -->
+<header id="main-header" class="bg-base-100 sticky top-0 z-50">
+  <!-- Announcement banner -->
+
+<!-- .Announcement banner -->
+
+  <div
+    class="container mx-auto flex h-[var(--header-height)] items-center px-4 md:px-0"
+  >
+    <!-- Left side -->
+    <div class="min-w-0 flex-1">
+      <div class="flex items-center gap-1 overflow-hidden md:gap-4">
+        <div class="min-w-0">
+<a
+  href="../../index.html"
+  class="header-branding flex items-center gap-4"
+>
+  
+  
+    
+    
+    
+    <img
+      src="../../_static/logo-light.png"
+      class="header-branding__logo h-8 dark:hidden"
+      alt="Logo of chartbook"
+    />
+    <img
+      src="../../_static/logo-dark.png"
+      class="header-branding__logo h-8  hidden dark:block"
+      alt="Logo of chartbook"
+    />
+  
+
+  
+</a></div>
+        <div class="flex-shrink-0">
+          <!-- #Version select -->
+
+<!-- .#Version select -->
+        </div>
+      </div>
+    </div>
+
+    <!-- Right side -->
+    <div class="flex min-w-0 flex-1 items-center justify-end">
+      
+        <!-- #Header menu (desktop) -->
+        <div class="header-menu header-menu--desktop">
+          <div class="hidden lg:block">
+            
+            
+            <ul
+              class="menu menu-horizontal gap-2 text-[var(--btn-fg)] [&_li]:self-center [&_li>a]:px-2 [&_li>a]:py-3"
+            >
+              
+    <li>
+      
+      
+        <a
+          href="../../getting-started.html"
+          class="flex items-center gap-1 "
+          
+        >Quickstart
+        </a>
+      
+    </li>
+    <li>
+      
+      
+        <a
+          href="../../guide/agents.html"
+          class="flex items-center gap-1 "
+          
+        >AI Agents
+        </a>
+      
+    </li>
+    <li>
+      
+      
+        <a
+          href="../../reference/cli.html"
+          class="flex items-center gap-1 "
+          
+        >CLI
+        </a>
+      
+    </li>
+    <li>
+      
+      <div class="tooltip tooltip-bottom" data-tip="View ChartBook on GitHub">
+      
+      
+        <a
+          href="https://github.com/backofficedev/chartbook"
+          class="flex items-center gap-1 btn btn-primary"
+          role="button"
+        >GitHub
+        </a>
+      </div>
+    </li>
+            </ul>
+          </div>
+        </div>
+      
+      <!-- .#Header menu (desktop) -->
+
+      <!-- #Search button -->
+      <div class="tooltip tooltip-bottom" data-tip="Search">
+        <button
+          class="btn btn-ghost btn-secondary"
+          onclick="searchModal.showModal()"
+        >
+          <span class="icon-[prime--search] text-2xl"></span>
+        </button>
+      </div>
+      <!-- .#Search button -->
+
+      
+<!-- #Language select -->
+
+<!-- .#Language select -->
+      
+<!-- #Mode select -->
+<div class="mode-select hidden md:block">
+  <div class="tooltip tooltip-bottom" data-tip="Light/dark mode">
+    <button class="btn btn-ghost btn-secondary">
+      <label class="swap swap-rotate">
+        <!-- this hidden checkbox controls the state -->
+        <input type="checkbox" onclick="toggleMode()" />
+        <!-- light mode icon -->
+        <span class="icon-[prime--sun] swap-on text-2xl"></span>
+        <!-- dark mode icon -->
+        <span class="icon-[prime--moon] swap-off text-2xl"></span>
+      </label>
+    </button>
+  </div>
+</div>
+<!-- .#Mode select -->
+
+      <!-- #Header menu (mobile) -->
+      
+        <div class="header-menu header-menu--mobile">
+          <details class="dropdown dropdown-left lg:hidden">
+            <summary class="btn btn-secondary aspect-square" aria-label="Menu">
+              <span class="icon-[prime--bars]"></span>
+              <span class="sr-only">Menu</span>
+            </summary>
+            <!-- `[&_li>a.btn]:justify-start` - If a content of <li> is the button, it should be aligned to the start (left) -->
+            <ul
+              class="menu dropdown-content bg-base-100 rounded-box dark:border-base-200 z-1 w-52 p-2 shadow-sm dark:border [&_li>a.btn]:justify-start"
+            >
+              
+    <li>
+      
+      
+        <a
+          href="../../getting-started.html"
+          class="flex items-center gap-1 "
+          
+        >Quickstart
+        </a>
+      
+    </li>
+    <li>
+      
+      
+        <a
+          href="../../guide/agents.html"
+          class="flex items-center gap-1 "
+          
+        >AI Agents
+        </a>
+      
+    </li>
+    <li>
+      
+      
+        <a
+          href="../../reference/cli.html"
+          class="flex items-center gap-1 "
+          
+        >CLI
+        </a>
+      
+    </li>
+    <li>
+      
+      <div class="tooltip tooltip-bottom" data-tip="View ChartBook on GitHub">
+      
+      
+        <a
+          href="https://github.com/backofficedev/chartbook"
+          class="flex items-center gap-1 btn btn-primary"
+          role="button"
+        >GitHub
+        </a>
+      </div>
+    </li>
+            </ul>
+          </details>
+        </div>
+      
+      <!-- .#Header menu (mobile) -->
+    </div>
+  </div>
+</header>
+            
+<!-- #Sidebar toggles (mobile) -->
+<nav class="p-4 lg:hidden">
+  <div class="container mx-auto flex items-center justify-between text-sm">
+    <!-- Left side -->
+    <div>
+      
+        <button
+          class="btn btn-secondary btn-sm text-secondary-content/80 font-normal"
+        >
+          <label
+            for="primary-drawer"
+            class="flex cursor-pointer items-center gap-1"
+          >
+            <span class="icon-[prime--align-left] text-xl"></span>
+            Table of Contents
+          </label>
+        </button>
+      
+    </div>
+    <!-- .Left side -->
+    <!-- Right side -->
+    <div>
+      
+    </div>
+    <!-- .Right side -->
+  </div>
+</nav>
+<!-- .#Sidebar toggles (mobile) -->
+
+            <main class="p-4 lg:pt-[var(--header-padding)]">
+              <div class="container mx-auto lg:flex lg:items-start">
+                <article class="lg:order-2 lg:w-8/12 lg:flex-none lg:px-12">
+                  
+<!-- #Breadcrumb -->
+<nav class="flex flex-wrap items-center gap-1 text-sm">
+  
+  <a
+    href="../../index.html"
+    class="text-secondary-content/80 hover:text-accent-content hover:underline"
+  >
+    ChartBook Documentation
+  </a>
+
+  
+    <span
+      class="icon-[prime--arrow-right] text-secondary-content/50"
+    ></span>
+    <a
+      class="text-secondary-content/80 hover:text-accent-content hover:underline"
+      href="../index.html"
+      >Module code</a
+    >
+
+  
+  <span
+    class="icon-[prime--arrow-right] text-secondary-content/50"
+  ></span>
+  <span class="text-secondary-content/80">chartbook._installs</span>
+</nav>
+<!-- .#Breadcrumb -->
+
+                  
+                  <main role="main">
+  <h1>Source code for chartbook._installs</h1><div class="highlight"><pre>
+<span></span><span class="sd">"""What to type to install or upgrade ChartBook, in this environment, by whatever installed it here.</span>
+
+<span class="sd">There are two packages, and three ways to have them: in a project's or</span>
+<span class="sd">another environment (``pip``, ``uv add``), or as a tool of its own</span>
+<span class="sd">(``uv tool``, ``pipx``). A line that names the wrong package or the wrong way</span>
+<span class="sd">fails, or puts a second ChartBook beside the first. And ``uv tool install``</span>
+<span class="sd">installs what it is asked for and nothing else: a line that names one extra</span>
+<span class="sd">would take out the others. So a line is made from what the installer wrote</span>
+<span class="sd">down of this environment.</span>
+<span class="sd">"""</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">shutil</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">sys</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">NamedTuple</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">urllib.parse</span><span class="w"> </span><span class="kn">import</span> <span class="n">parse_qsl</span><span class="p">,</span> <span class="n">urlsplit</span><span class="p">,</span> <span class="n">urlunsplit</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">jsonfile</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">chartbook._launcher</span><span class="w"> </span><span class="kn">import</span> <span class="n">TOOL_PACKAGE</span><span class="p">,</span> <span class="n">_same_folder</span><span class="p">,</span> <span class="n">has_tool</span><span class="p">,</span> <span class="n">tool_places</span>
+
+<span class="n">_WINDOWS</span> <span class="o">=</span> <span class="n">sys</span><span class="o">.</span><span class="n">platform</span> <span class="o">==</span> <span class="s2">"win32"</span>
+
+<span class="c1">#: The extras that both packages have, or the tool alone: what a tool installed as `chartbook` may have had</span>
+<span class="n">_TOOL_EXTRAS</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">({</span><span class="s2">"s3"</span><span class="p">,</span> <span class="s2">"databricks"</span><span class="p">,</span> <span class="s2">"sphinx"</span><span class="p">,</span> <span class="s2">"mkdocs"</span><span class="p">})</span>
+
+
+<div class="viewcode-block" id="package">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook._installs.html#chartbook._installs.package">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">package</span><span class="p">(</span><span class="n">extra</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The package that put ChartBook in this environment, the tool's or the client's alone; for an extra only the client has, the client."""</span>
+    <span class="k">return</span> <span class="n">TOOL_PACKAGE</span> <span class="k">if</span> <span class="n">has_tool</span><span class="p">()</span> <span class="ow">and</span> <span class="n">extra</span> <span class="o">!=</span> <span class="s2">"sql"</span> <span class="k">else</span> <span class="s2">"chartbook"</span></div>
+
+
+
+<div class="viewcode-block" id="installer">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook._installs.html#chartbook._installs.installer">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">installer</span><span class="p">(</span><span class="n">environment</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""What made an environment for the ``chartbook`` command: ``uv``, ``pipx``, or nothing did.</span>
+
+<span class="sd">    :param environment: Its folder; this one by default, which may also be ``uvx``'s.</span>
+<span class="sd">    """</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook._surroundings</span><span class="w"> </span><span class="kn">import</span> <span class="n">_made_for_the_command</span>
+
+    <span class="n">folder</span> <span class="o">=</span> <span class="n">environment</span> <span class="ow">or</span> <span class="n">sys</span><span class="o">.</span><span class="n">prefix</span>
+    <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">isfile</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">folder</span><span class="p">,</span> <span class="s2">"pipx_metadata.json"</span><span class="p">)):</span>
+        <span class="k">return</span> <span class="s2">"pipx"</span>
+    <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">isfile</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">folder</span><span class="p">,</span> <span class="s2">"uv-receipt.toml"</span><span class="p">)):</span>
+        <span class="k">return</span> <span class="s2">"uv"</span>
+    <span class="k">return</span> <span class="s2">"uv"</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">environment</span> <span class="ow">and</span> <span class="n">_made_for_the_command</span><span class="p">()</span> <span class="k">else</span> <span class="s2">""</span></div>
+
+
+
+<div class="viewcode-block" id="is_a_tool">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook._installs.html#chartbook._installs.is_a_tool">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">is_a_tool</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether uv or pipx keeps this environment as an installed tool, which ``uvx`` does not."""</span>
+    <span class="k">return</span> <span class="nb">any</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">isfile</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">sys</span><span class="o">.</span><span class="n">prefix</span><span class="p">,</span> <span class="n">name</span><span class="p">))</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"uv-receipt.toml"</span><span class="p">,</span> <span class="s2">"pipx_metadata.json"</span><span class="p">))</span></div>
+
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">_Asked</span><span class="p">(</span><span class="n">NamedTuple</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""What an installer was asked for, as it wrote it down."""</span>
+
+    <span class="n">package</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>  <span class="c1">#: ``chartbook-cli``, or the ``chartbook`` of before 0.9; empty where it is not known</span>
+    <span class="n">extras</span><span class="p">:</span> <span class="nb">frozenset</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">()</span>
+    <span class="n">version</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>  <span class="c1">#: The specifier, where one was named</span>
+    <span class="n">others</span><span class="p">:</span> <span class="nb">tuple</span> <span class="o">=</span> <span class="p">()</span>  <span class="c1">#: The options that name the other packages: ``--with "pytest&gt;=8"``; of pipx, what it injected, by name</span>
+    <span class="n">place</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>  <span class="c1">#: Whether it came from a file, a folder or a repository that was named, which an upgrade looks in again</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_asked_for</span><span class="p">(</span><span class="n">environment</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">_Asked</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""What an environment, this one by default, was asked to have."""</span>
+    <span class="n">folder</span> <span class="o">=</span> <span class="n">environment</span> <span class="ow">or</span> <span class="n">sys</span><span class="o">.</span><span class="n">prefix</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">installer</span><span class="p">(</span><span class="n">environment</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"pipx"</span><span class="p">:</span>
+            <span class="kn">from</span><span class="w"> </span><span class="nn">packaging.requirements</span><span class="w"> </span><span class="kn">import</span> <span class="n">InvalidRequirement</span><span class="p">,</span> <span class="n">Requirement</span>
+
+            <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">folder</span><span class="p">,</span> <span class="s2">"pipx_metadata.json"</span><span class="p">),</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">)</span> <span class="k">as</span> <span class="n">file</span><span class="p">:</span>
+                <span class="n">kept</span> <span class="o">=</span> <span class="n">jsonfile</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">file</span><span class="p">)</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="n">main</span> <span class="o">=</span> <span class="n">Requirement</span><span class="p">(</span><span class="n">kept</span><span class="p">[</span><span class="s2">"main_package"</span><span class="p">][</span><span class="s2">"package_or_url"</span><span class="p">])</span>
+            <span class="k">except</span> <span class="n">InvalidRequirement</span><span class="p">:</span>  <span class="c1"># the path of a file, or an address</span>
+                <span class="k">return</span> <span class="n">_Asked</span><span class="p">(</span><span class="n">place</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+            <span class="n">injected</span> <span class="o">=</span> <span class="n">kept</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"injected_packages"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{}</span>
+            <span class="n">others</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">_as_typed</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">injected</span><span class="p">[</span><span class="n">name</span><span class="p">]</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"package_or_url"</span><span class="p">)</span> <span class="ow">or</span> <span class="n">name</span><span class="p">))</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">injected</span><span class="p">))</span>
+            <span class="k">return</span> <span class="n">_Asked</span><span class="p">(</span><span class="n">main</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> <span class="nb">frozenset</span><span class="p">(</span><span class="n">main</span><span class="o">.</span><span class="n">extras</span><span class="p">),</span> <span class="nb">str</span><span class="p">(</span><span class="n">main</span><span class="o">.</span><span class="n">specifier</span><span class="p">),</span> <span class="n">others</span><span class="p">,</span> <span class="nb">bool</span><span class="p">(</span><span class="n">main</span><span class="o">.</span><span class="n">url</span><span class="p">))</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">tomlfile</span>
+
+        <span class="n">requirements</span> <span class="o">=</span> <span class="n">tomlfile</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">folder</span><span class="p">,</span> <span class="s2">"uv-receipt.toml"</span><span class="p">))[</span><span class="s2">"tool"</span><span class="p">][</span><span class="s2">"requirements"</span><span class="p">]</span>
+        <span class="n">named</span> <span class="o">=</span> <span class="p">{</span><span class="n">one</span><span class="p">[</span><span class="s2">"name"</span><span class="p">]:</span> <span class="n">one</span> <span class="k">for</span> <span class="n">one</span> <span class="ow">in</span> <span class="n">requirements</span><span class="p">}</span>
+        <span class="n">name</span> <span class="o">=</span> <span class="nb">next</span><span class="p">((</span><span class="n">name</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="p">(</span><span class="n">TOOL_PACKAGE</span><span class="p">,</span> <span class="s2">"chartbook"</span><span class="p">)</span> <span class="k">if</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">named</span><span class="p">),</span> <span class="s2">""</span><span class="p">)</span>
+        <span class="n">main</span> <span class="o">=</span> <span class="n">named</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="p">{})</span>
+        <span class="c1"># `chartbook` beside the tool is no other package: the tool brings it, at its own version</span>
+        <span class="n">others</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">_with</span><span class="p">(</span><span class="n">one</span><span class="p">)</span> <span class="k">for</span> <span class="n">one</span> <span class="ow">in</span> <span class="n">requirements</span> <span class="k">if</span> <span class="n">one</span><span class="p">[</span><span class="s2">"name"</span><span class="p">]</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="n">TOOL_PACKAGE</span><span class="p">,</span> <span class="s2">"chartbook"</span><span class="p">))</span>
+        <span class="k">return</span> <span class="n">_Asked</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="nb">frozenset</span><span class="p">(</span><span class="n">main</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"extras"</span><span class="p">,</span> <span class="p">())),</span> <span class="n">main</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"specifier"</span><span class="p">,</span> <span class="s2">""</span><span class="p">),</span> <span class="n">others</span><span class="p">,</span> <span class="nb">bool</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="n">main</span><span class="p">)</span> <span class="o">-</span> <span class="p">{</span><span class="s2">"name"</span><span class="p">,</span> <span class="s2">"extras"</span><span class="p">,</span> <span class="s2">"specifier"</span><span class="p">,</span> <span class="s2">"marker"</span><span class="p">}))</span>
+    <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - uvx keeps no receipt, and a form not known here is no reason to say nothing</span>
+        <span class="k">return</span> <span class="n">_Asked</span><span class="p">()</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_with</span><span class="p">(</span><span class="n">one</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The option that asks ``uv tool install`` for one more package, from where uv's receipt says it came.</span>
+
+<span class="sd">    Never its name alone where it came from anywhere but the package index:</span>
+<span class="sd">    under that name the index may have nothing, or somebody else's package.</span>
+<span class="sd">    """</span>
+    <span class="n">extras</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"[</span><span class="si">{</span><span class="s1">','</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">one</span><span class="p">[</span><span class="s1">'extras'</span><span class="p">])</span><span class="si">}</span><span class="s2">]"</span> <span class="k">if</span> <span class="n">one</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"extras"</span><span class="p">)</span> <span class="k">else</span> <span class="s2">""</span>
+    <span class="n">name</span> <span class="o">=</span> <span class="n">one</span><span class="p">[</span><span class="s2">"name"</span><span class="p">]</span> <span class="o">+</span> <span class="n">extras</span>
+    <span class="k">if</span> <span class="n">one</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"editable"</span><span class="p">):</span>
+        <span class="k">return</span> <span class="sa">f</span><span class="s2">"--with-editable </span><span class="si">{</span><span class="n">_as_typed</span><span class="p">(</span><span class="n">one</span><span class="p">[</span><span class="s1">'editable'</span><span class="p">]</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">extras</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
+    <span class="n">place</span> <span class="o">=</span> <span class="n">one</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"path"</span><span class="p">)</span> <span class="ow">or</span> <span class="n">one</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"directory"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">place</span><span class="p">:</span>
+        <span class="k">return</span> <span class="sa">f</span><span class="s2">"--with </span><span class="si">{</span><span class="n">_as_typed</span><span class="p">(</span><span class="n">place</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">extras</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
+    <span class="n">within</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"#subdirectory=</span><span class="si">{</span><span class="n">one</span><span class="p">[</span><span class="s1">'subdirectory'</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">one</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"subdirectory"</span><span class="p">)</span> <span class="k">else</span> <span class="s2">""</span>
+    <span class="k">if</span> <span class="n">one</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"git"</span><span class="p">):</span>
+        <span class="c1"># As uv has it, https://host/it?subdirectory=a&amp;rev=v1#&lt;commit&gt;; as it is typed, git+https://host/it@v1#subdirectory=a</span>
+        <span class="n">url</span> <span class="o">=</span> <span class="n">urlsplit</span><span class="p">(</span><span class="n">one</span><span class="p">[</span><span class="s2">"git"</span><span class="p">])</span>
+        <span class="n">asked</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">parse_qsl</span><span class="p">(</span><span class="n">url</span><span class="o">.</span><span class="n">query</span><span class="p">))</span>
+        <span class="n">at</span> <span class="o">=</span> <span class="nb">next</span><span class="p">((</span><span class="sa">f</span><span class="s2">"@</span><span class="si">{</span><span class="n">asked</span><span class="p">[</span><span class="n">key</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span> <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"rev"</span><span class="p">,</span> <span class="s2">"tag"</span><span class="p">,</span> <span class="s2">"branch"</span><span class="p">)</span> <span class="k">if</span> <span class="n">asked</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">key</span><span class="p">)),</span> <span class="s2">""</span><span class="p">)</span>
+        <span class="n">within</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"#subdirectory=</span><span class="si">{</span><span class="n">asked</span><span class="p">[</span><span class="s1">'subdirectory'</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">asked</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"subdirectory"</span><span class="p">)</span> <span class="k">else</span> <span class="n">within</span>
+        <span class="n">plain</span> <span class="o">=</span> <span class="n">urlunsplit</span><span class="p">((</span><span class="n">url</span><span class="o">.</span><span class="n">scheme</span><span class="p">,</span> <span class="n">url</span><span class="o">.</span><span class="n">netloc</span><span class="p">,</span> <span class="n">url</span><span class="o">.</span><span class="n">path</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="s2">""</span><span class="p">))</span>
+        <span class="k">return</span> <span class="sa">f</span><span class="s2">"--with </span><span class="si">{</span><span class="n">_as_typed</span><span class="p">(</span><span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s1"> @ git+</span><span class="si">{</span><span class="n">plain</span><span class="si">}{</span><span class="n">at</span><span class="si">}{</span><span class="n">within</span><span class="si">}</span><span class="s1">'</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
+    <span class="k">if</span> <span class="n">one</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"url"</span><span class="p">):</span>
+        <span class="k">return</span> <span class="sa">f</span><span class="s2">"--with </span><span class="si">{</span><span class="n">_as_typed</span><span class="p">(</span><span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s1"> @ '</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">one</span><span class="p">[</span><span class="s1">'url'</span><span class="p">]</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">within</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
+    <span class="k">if</span> <span class="nb">set</span><span class="p">(</span><span class="n">one</span><span class="p">)</span> <span class="o">-</span> <span class="p">{</span><span class="s2">"name"</span><span class="p">,</span> <span class="s2">"extras"</span><span class="p">,</span> <span class="s2">"specifier"</span><span class="p">,</span> <span class="s2">"marker"</span><span class="p">}:</span>
+        <span class="k">return</span> <span class="sa">f</span><span class="s1">'--with "</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s1"> @ (where you had it from)"'</span>
+    <span class="k">return</span> <span class="sa">f</span><span class="s2">"--with </span><span class="si">{</span><span class="n">_as_typed</span><span class="p">(</span><span class="n">name</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">one</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'specifier'</span><span class="p">,</span><span class="w"> </span><span class="s1">''</span><span class="p">))</span><span class="si">}</span><span class="s2">"</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_as_typed</span><span class="p">(</span><span class="n">requirement</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">windows</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="n">_WINDOWS</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""A requirement, or a path, as a shell takes it whole: double quotes do in every one.</span>
+
+<span class="sd">    One with a backslash is always in them on Windows: Git Bash takes a bare</span>
+<span class="sd">    one for an escape, and ``--project C:\\work\\one`` reached uv as</span>
+<span class="sd">    ``C:workone``, which it passed over, to change the project it stood in.</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="n">windows</span> <span class="ow">and</span> <span class="s2">"</span><span class="se">\\</span><span class="s2">"</span> <span class="ow">in</span> <span class="n">requirement</span><span class="p">:</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.missing</span><span class="w"> </span><span class="kn">import</span> <span class="n">_quoted</span>
+        <span class="k">except</span> <span class="ne">ImportError</span><span class="p">:</span>  <span class="c1"># a tool that has lost packages says how to put it in again</span>
+            <span class="k">return</span> <span class="sa">f</span><span class="s1">'"</span><span class="si">{</span><span class="n">requirement</span><span class="si">}</span><span class="s1">"'</span>
+        <span class="k">return</span> <span class="n">_quoted</span><span class="p">(</span><span class="n">requirement</span><span class="p">,</span> <span class="n">windows</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">batch</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">requirement</span> <span class="k">if</span> <span class="n">re</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[\w./</span><span class="se">\\</span><span class="s2">:-]+"</span><span class="p">,</span> <span class="n">requirement</span><span class="p">)</span> <span class="k">else</span> <span class="sa">f</span><span class="s1">'"</span><span class="si">{</span><span class="n">requirement</span><span class="si">}</span><span class="s1">"'</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_requirement</span><span class="p">(</span><span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">extras</span><span class="o">=</span><span class="p">(),</span> <span class="n">version</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+    <span class="k">return</span> <span class="n">_as_typed</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">}{</span><span class="s1">'['</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="s1">','</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">sorted</span><span class="p">(</span><span class="n">extras</span><span class="p">))</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="s1">']'</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">extras</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">''</span><span class="si">}{</span><span class="n">version</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+
+
+<div class="viewcode-block" id="install_line">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook._installs.html#chartbook._installs.install_line">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">install_line</span><span class="p">(</span><span class="n">extra</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span> <span class="n">version</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span> <span class="n">upgrade</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span> <span class="n">again</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span> <span class="n">to</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The one command that puts ChartBook in this environment with an extra, or at a version, and keeps what else it was asked to have.</span>
+
+<span class="sd">    It works as it is typed, where the person is: what installed this</span>
+<span class="sd">    ChartBook can be seen, so nobody is asked to choose.</span>
+
+<span class="sd">    :param extra: An extra to have: ``sphinx``.</span>
+<span class="sd">    :param version: A specifier to meet: ``&gt;=0.9``.</span>
+<span class="sd">    :param upgrade: Whether a later one than is here is wanted.</span>
+<span class="sd">    :param again: Whether what is here is to be put in anew, since something of it is missing.</span>
+<span class="sd">    :param to: A later release that there is, for what cannot be upgraded without naming one.</span>
+<span class="sd">    """</span>
+    <span class="n">name</span><span class="p">,</span> <span class="n">by</span> <span class="o">=</span> <span class="n">package</span><span class="p">(</span><span class="n">extra</span><span class="p">),</span> <span class="n">installer</span><span class="p">()</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">by</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">line_in</span><span class="p">(</span><span class="n">sys</span><span class="o">.</span><span class="n">prefix</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="p">{</span><span class="n">extra</span><span class="p">}</span> <span class="o">-</span> <span class="p">{</span><span class="s2">""</span><span class="p">},</span> <span class="n">version</span><span class="p">,</span> <span class="n">upgrade</span><span class="p">,</span> <span class="n">again</span><span class="p">,</span> <span class="n">to</span><span class="p">)</span>
+    <span class="n">asked</span> <span class="o">=</span> <span class="n">_asked_for</span><span class="p">()</span>
+    <span class="k">if</span> <span class="n">upgrade</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">extra</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">asked</span><span class="o">.</span><span class="n">place</span> <span class="ow">and</span> <span class="n">_only_a_floor</span><span class="p">(</span><span class="n">asked</span><span class="o">.</span><span class="n">version</span><span class="p">)</span> <span class="ow">and</span> <span class="n">_only_a_floor</span><span class="p">(</span><span class="n">version</span><span class="p">)</span> <span class="ow">and</span> <span class="n">is_a_tool</span><span class="p">():</span>
+        <span class="k">return</span> <span class="sa">f</span><span class="s2">"uv tool upgrade </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">by</span> <span class="o">==</span> <span class="s2">"uv"</span> <span class="k">else</span> <span class="sa">f</span><span class="s2">"pipx upgrade </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span>
+    <span class="c1"># An upgrade past a version, or a file, that was named when it was installed: that is not named again</span>
+    <span class="n">version</span> <span class="o">=</span> <span class="s2">""</span> <span class="k">if</span> <span class="n">upgrade</span> <span class="ow">and</span> <span class="n">_only_a_floor</span><span class="p">(</span><span class="n">version</span><span class="p">)</span> <span class="k">else</span> <span class="n">version</span>
+    <span class="k">return</span> <span class="n">_tool_line</span><span class="p">(</span><span class="n">by</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">asked</span><span class="p">,</span> <span class="n">extra</span><span class="p">,</span> <span class="n">version</span><span class="p">,</span> <span class="s2">"--reinstall "</span> <span class="k">if</span> <span class="n">again</span> <span class="k">else</span> <span class="s2">"--upgrade "</span> <span class="k">if</span> <span class="n">upgrade</span> <span class="k">else</span> <span class="s2">""</span><span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="line_in">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook._installs.html#chartbook._installs.line_in">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">line_in</span><span class="p">(</span>
+    <span class="n">environment</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"chartbook"</span><span class="p">,</span> <span class="n">extras</span><span class="o">=</span><span class="p">(),</span> <span class="n">version</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span> <span class="n">upgrade</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span> <span class="n">again</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span> <span class="n">to</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The command that puts a package of ChartBook's in an environment that is no tool's own: a project's, or conda's base.</span>
+
+<span class="sd">    In a uv project it is ``uv add``, which writes it down for everybody who</span>
+<span class="sd">    has the project, and moves one that is kept at a version too: so it</span>
+<span class="sd">    names a version where a later one is wanted.</span>
+<span class="sd">    """</span>
+    <span class="n">project</span> <span class="o">=</span> <span class="n">uv_project</span><span class="p">(</span><span class="n">environment</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">project</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">_pip_line</span><span class="p">(</span><span class="n">environment</span><span class="p">,</span> <span class="n">_requirement</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">extras</span><span class="p">,</span> <span class="n">version</span><span class="p">),</span> <span class="s2">"--reinstall"</span> <span class="k">if</span> <span class="n">again</span> <span class="k">else</span> <span class="s2">"-U"</span> <span class="k">if</span> <span class="n">upgrade</span> <span class="k">else</span> <span class="s2">""</span><span class="p">)</span>
+    <span class="n">there</span><span class="p">,</span> <span class="n">where</span> <span class="o">=</span> <span class="s2">""</span> <span class="k">if</span> <span class="n">_is_within</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">getcwd</span><span class="p">(),</span> <span class="n">project</span><span class="p">)</span> <span class="k">else</span> <span class="sa">f</span><span class="s2">"--project </span><span class="si">{</span><span class="n">_as_typed</span><span class="p">(</span><span class="n">project</span><span class="p">)</span><span class="si">}</span><span class="s2"> "</span><span class="p">,</span> <span class="s2">""</span>
+    <span class="k">if</span> <span class="n">there</span> <span class="ow">and</span> <span class="n">_WINDOWS</span><span class="p">:</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.missing</span><span class="w"> </span><span class="kn">import</span> <span class="n">NOT_TEXT</span>
+
+        <span class="k">if</span> <span class="n">NOT_TEXT</span> <span class="ow">in</span> <span class="n">there</span><span class="p">:</span>
+            <span class="c1"># An earlier uv passes over a project that is not there, and changes the one it is typed in: no command is given</span>
+            <span class="n">there</span><span class="p">,</span> <span class="n">where</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"in </span><span class="si">{</span><span class="n">project</span><span class="si">}</span><span class="s2">, type: "</span>
+    <span class="k">if</span> <span class="n">again</span><span class="p">:</span>
+        <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2">uv sync </span><span class="si">{</span><span class="n">there</span><span class="si">}</span><span class="s2">--reinstall-package </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span>
+    <span class="k">if</span> <span class="n">upgrade</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">version</span><span class="p">:</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.__about__</span><span class="w"> </span><span class="kn">import</span> <span class="n">__version__</span>
+
+        <span class="n">version</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"&gt;=</span><span class="si">{</span><span class="n">to</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">to</span> <span class="k">else</span> <span class="sa">f</span><span class="s2">"&gt;</span><span class="si">{</span><span class="n">__version__</span><span class="si">}</span><span class="s2">"</span>
+    <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2">uv add </span><span class="si">{</span><span class="n">there</span><span class="si">}{</span><span class="n">_kept_in</span><span class="p">(</span><span class="n">project</span><span class="p">,</span><span class="w"> </span><span class="n">name</span><span class="p">)</span><span class="si">}{</span><span class="n">_requirement</span><span class="p">(</span><span class="n">name</span><span class="p">,</span><span class="w"> </span><span class="n">extras</span><span class="p">,</span><span class="w"> </span><span class="n">version</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span></div>
+
+
+
+<div class="viewcode-block" id="uv_project">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook._installs.html#chartbook._installs.uv_project">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">uv_project</span><span class="p">(</span><span class="n">environment</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The folder of the uv project whose own environment this is: the one above its ``.venv``, with a ``uv.lock`` or a ``[tool.uv]``; else empty."""</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">tomlfile</span>
+
+    <span class="n">folder</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">dirname</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">abspath</span><span class="p">(</span><span class="n">environment</span><span class="p">))</span>
+    <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">basename</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">abspath</span><span class="p">(</span><span class="n">environment</span><span class="p">))</span> <span class="o">!=</span> <span class="s2">".venv"</span><span class="p">:</span>
+        <span class="k">return</span> <span class="s2">""</span>
+    <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">isfile</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">folder</span><span class="p">,</span> <span class="s2">"uv.lock"</span><span class="p">)):</span>
+        <span class="k">return</span> <span class="n">folder</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">said</span> <span class="o">=</span> <span class="n">tomlfile</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">folder</span><span class="p">,</span> <span class="s2">"pyproject.toml"</span><span class="p">))</span>
+        <span class="k">return</span> <span class="n">folder</span> <span class="k">if</span> <span class="s2">"project"</span> <span class="ow">in</span> <span class="n">said</span> <span class="ow">and</span> <span class="s2">"uv"</span> <span class="ow">in</span> <span class="n">said</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"tool"</span><span class="p">,</span> <span class="p">{})</span> <span class="k">else</span> <span class="s2">""</span>
+    <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">,</span> <span class="ne">TypeError</span><span class="p">):</span>
+        <span class="k">return</span> <span class="s2">""</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_kept_in</span><span class="p">(</span><span class="n">project</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The option that has ``uv add`` change a package where the project lists it, and not list it a second time."""</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">packaging.requirements</span><span class="w"> </span><span class="kn">import</span> <span class="n">Requirement</span>
+
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">tomlfile</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">lists</span><span class="p">(</span><span class="n">requirements</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+        <span class="k">return</span> <span class="nb">any</span><span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">one</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="n">Requirement</span><span class="p">(</span><span class="n">one</span><span class="p">)</span><span class="o">.</span><span class="n">name</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"_"</span><span class="p">,</span> <span class="s2">"-"</span><span class="p">)</span> <span class="o">==</span> <span class="n">name</span> <span class="k">for</span> <span class="n">one</span> <span class="ow">in</span> <span class="n">requirements</span><span class="p">)</span>
+
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">said</span> <span class="o">=</span> <span class="n">tomlfile</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">project</span><span class="p">,</span> <span class="s2">"pyproject.toml"</span><span class="p">))</span>
+        <span class="k">if</span> <span class="n">lists</span><span class="p">(</span><span class="n">said</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"project"</span><span class="p">,</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"dependencies"</span><span class="p">,</span> <span class="p">())):</span>
+            <span class="k">return</span> <span class="s2">""</span>
+        <span class="k">for</span> <span class="n">group</span><span class="p">,</span> <span class="n">listed</span> <span class="ow">in</span> <span class="n">said</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"dependency-groups"</span><span class="p">,</span> <span class="p">{})</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+            <span class="k">if</span> <span class="n">lists</span><span class="p">(</span><span class="n">listed</span><span class="p">):</span>
+                <span class="k">return</span> <span class="s2">"--dev "</span> <span class="k">if</span> <span class="n">group</span> <span class="o">==</span> <span class="s2">"dev"</span> <span class="k">else</span> <span class="sa">f</span><span class="s2">"--group </span><span class="si">{</span><span class="n">group</span><span class="si">}</span><span class="s2"> "</span>
+        <span class="k">for</span> <span class="n">extra</span><span class="p">,</span> <span class="n">listed</span> <span class="ow">in</span> <span class="n">said</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"project"</span><span class="p">,</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"optional-dependencies"</span><span class="p">,</span> <span class="p">{})</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+            <span class="k">if</span> <span class="n">lists</span><span class="p">(</span><span class="n">listed</span><span class="p">):</span>
+                <span class="k">return</span> <span class="sa">f</span><span class="s2">"--optional </span><span class="si">{</span><span class="n">extra</span><span class="si">}</span><span class="s2"> "</span>
+    <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - a file that uv will say more of</span>
+        <span class="k">pass</span>
+    <span class="k">return</span> <span class="s2">""</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_pip_line</span><span class="p">(</span><span class="n">environment</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">wanted</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">how</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The command that has pip, or uv's, install something in an environment, whichever one a shell would take it for.</span>
+
+<span class="sd">    ``pip`` alone only where the first one that the shell finds is that</span>
+<span class="sd">    environment's: the tool may be in conda's base and a project's own</span>
+<span class="sd">    environment active. What a build has on its ``PATH`` is not what the</span>
+<span class="sd">    person's shell has, so there the environment is named too. On Windows</span>
+<span class="sd">    that is by uv's own option where there is a uv, whoever made the</span>
+<span class="sd">    environment: its shells take a quoted folder, and not all of them the</span>
+<span class="sd">    path of a program (:func:`_started_by_path`).</span>
+<span class="sd">    """</span>
+    <span class="n">how</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">how</span><span class="si">}</span><span class="s2"> "</span> <span class="k">if</span> <span class="n">how</span> <span class="k">else</span> <span class="s2">""</span>
+    <span class="n">python</span> <span class="o">=</span> <span class="n">_python_in</span><span class="p">(</span><span class="n">environment</span><span class="p">)</span>
+    <span class="n">its_own</span> <span class="o">=</span> <span class="ow">not</span> <span class="n">python</span> <span class="ow">or</span> <span class="n">_its_pip_is_first</span><span class="p">(</span><span class="n">environment</span><span class="p">)</span>
+    <span class="n">anyway</span> <span class="o">=</span> <span class="s2">"--break-system-packages "</span> <span class="k">if</span> <span class="n">_is_the_systems</span><span class="p">(</span><span class="n">environment</span><span class="p">)</span> <span class="k">else</span> <span class="s2">""</span>
+    <span class="k">if</span> <span class="n">_uv_is_here</span><span class="p">()</span> <span class="ow">and</span> <span class="p">(</span><span class="n">_made_by_uv</span><span class="p">(</span><span class="n">environment</span><span class="p">)</span> <span class="ow">or</span> <span class="n">_WINDOWS</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">its_own</span><span class="p">):</span>
+        <span class="n">there</span> <span class="o">=</span> <span class="s2">""</span> <span class="k">if</span> <span class="n">_is_active</span><span class="p">(</span><span class="n">environment</span><span class="p">)</span> <span class="k">else</span> <span class="sa">f</span><span class="s2">"--python </span><span class="si">{</span><span class="n">_from_here</span><span class="p">(</span><span class="n">environment</span><span class="p">)</span><span class="si">}</span><span class="s2"> "</span>
+        <span class="k">if</span> <span class="n">there</span> <span class="ow">and</span> <span class="n">_WINDOWS</span><span class="p">:</span>
+            <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.missing</span><span class="w"> </span><span class="kn">import</span> <span class="n">NOT_TEXT</span>
+
+            <span class="k">if</span> <span class="n">NOT_TEXT</span> <span class="ow">in</span> <span class="n">there</span><span class="p">:</span>
+                <span class="k">return</span> <span class="n">_while_active</span><span class="p">(</span><span class="n">environment</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"uv pip install </span><span class="si">{</span><span class="n">anyway</span><span class="si">}{</span><span class="n">how</span><span class="si">}{</span><span class="n">wanted</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="sa">f</span><span class="s2">"uv pip install </span><span class="si">{</span><span class="n">there</span><span class="si">}{</span><span class="n">anyway</span><span class="si">}{</span><span class="n">how</span><span class="si">}{</span><span class="n">wanted</span><span class="si">}</span><span class="s2">"</span>
+    <span class="n">rest</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"install </span><span class="si">{</span><span class="n">anyway</span><span class="si">}{</span><span class="n">how</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s1">'--reinstall'</span><span class="p">,</span><span class="w"> </span><span class="s1">'--force-reinstall'</span><span class="p">)</span><span class="si">}{</span><span class="n">wanted</span><span class="si">}</span><span class="s2">"</span>
+    <span class="k">return</span> <span class="sa">f</span><span class="s2">"pip </span><span class="si">{</span><span class="n">rest</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">its_own</span> <span class="k">else</span> <span class="n">_started_by_path</span><span class="p">(</span><span class="n">python</span><span class="p">,</span> <span class="n">environment</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"python -m pip </span><span class="si">{</span><span class="n">rest</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_started_by_path</span><span class="p">(</span><span class="n">program</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">environment</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">line</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">windows</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="n">_WINDOWS</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""A command that starts a program of an environment by its path, as it is typed from here.</span>
+
+<span class="sd">    On Windows no quotes will do for a program: PowerShell takes a path in</span>
+<span class="sd">    them for text, and Git Bash reads a bare backslash as an escape. Two</span>
+<span class="sd">    backslashes are one to each of its shells, ``cmd.exe`` too. A path that</span>
+<span class="sd">    has a space or a sign in it is no command in all three: what is said then</span>
+<span class="sd">    is :func:`_while_active`.</span>
+
+<span class="sd">    :param line: The command as it is typed where the environment is active, which begins with the program's name.</span>
+<span class="sd">    """</span>
+    <span class="n">shown</span> <span class="o">=</span> <span class="n">_near</span><span class="p">(</span><span class="n">program</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">windows</span><span class="p">:</span>
+        <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">_as_typed</span><span class="p">(</span><span class="n">shown</span><span class="p">,</span><span class="w"> </span><span class="n">windows</span><span class="p">)</span><span class="si">}{</span><span class="n">line</span><span class="p">[</span><span class="nb">len</span><span class="p">(</span><span class="n">line</span><span class="o">.</span><span class="n">split</span><span class="p">()[</span><span class="mi">0</span><span class="p">]):]</span><span class="si">}</span><span class="s2">"</span>
+    <span class="k">if</span> <span class="n">re</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="sa">r</span><span class="s2">"(?!</span><span class="se">\\\\</span><span class="s2">)[\w.</span><span class="se">\\</span><span class="s2">:~-]+"</span><span class="p">,</span> <span class="n">shown</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">shown</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"</span><span class="se">\\</span><span class="s2">"</span><span class="p">,</span> <span class="s2">"</span><span class="se">\\\\</span><span class="s2">"</span><span class="p">)</span> <span class="o">+</span> <span class="n">line</span><span class="p">[</span><span class="nb">len</span><span class="p">(</span><span class="n">line</span><span class="o">.</span><span class="n">split</span><span class="p">()[</span><span class="mi">0</span><span class="p">]):]</span>
+    <span class="k">return</span> <span class="n">_while_active</span><span class="p">(</span><span class="n">environment</span><span class="p">,</span> <span class="n">line</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_while_active</span><span class="p">(</span><span class="n">environment</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">line</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""What is said for a command that no spelling makes right in each shell of Windows, in words that run nothing if they are pasted."""</span>
+    <span class="k">return</span> <span class="sa">f</span><span class="s2">"with </span><span class="si">{</span><span class="n">_near</span><span class="p">(</span><span class="n">environment</span><span class="p">)</span><span class="si">}</span><span class="s2"> active, type: </span><span class="si">{</span><span class="n">line</span><span class="si">}</span><span class="s2">"</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_is_the_systems</span><span class="p">(</span><span class="n">environment</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether pip installs nothing in an environment unless it is told to (PEP 668), as in the Python of Debian or Homebrew.</span>
+
+<span class="sd">    ChartBook is there because somebody told it to: a line that does not</span>
+<span class="sd">    ends in an error, and an environment of its own would be a second one.</span>
+<span class="sd">    """</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">glob</span><span class="w"> </span><span class="kn">import</span> <span class="n">escape</span><span class="p">,</span> <span class="n">glob</span>
+
+    <span class="n">marks</span> <span class="o">=</span> <span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="s2">"lib"</span><span class="p">,</span> <span class="s2">"python3*"</span><span class="p">,</span> <span class="s2">"EXTERNALLY-MANAGED"</span><span class="p">),</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="s2">"Lib"</span><span class="p">,</span> <span class="s2">"EXTERNALLY-MANAGED"</span><span class="p">))</span>
+    <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">isfile</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">environment</span><span class="p">,</span> <span class="s2">"pyvenv.cfg"</span><span class="p">)):</span>
+        <span class="k">return</span> <span class="kc">False</span>
+    <span class="k">if</span> <span class="n">_same_folder</span><span class="p">(</span><span class="n">environment</span><span class="p">,</span> <span class="n">sys</span><span class="o">.</span><span class="n">prefix</span><span class="p">):</span>  <span class="c1"># one folder may have two Pythons, as /usr has</span>
+        <span class="n">marks</span> <span class="o">=</span> <span class="p">(</span><span class="n">marks</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"3*"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">sys</span><span class="o">.</span><span class="n">version_info</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="si">}</span><span class="s2">.</span><span class="si">{</span><span class="n">sys</span><span class="o">.</span><span class="n">version_info</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span><span class="p">),</span> <span class="n">marks</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span>
+    <span class="k">return</span> <span class="nb">any</span><span class="p">(</span><span class="n">glob</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">escape</span><span class="p">(</span><span class="n">environment</span><span class="p">),</span> <span class="n">mark</span><span class="p">))</span> <span class="k">for</span> <span class="n">mark</span> <span class="ow">in</span> <span class="n">marks</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_python_in</span><span class="p">(</span><span class="n">environment</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The Python of an environment; empty where it has none."""</span>
+    <span class="k">if</span> <span class="n">_same_folder</span><span class="p">(</span><span class="n">environment</span><span class="p">,</span> <span class="n">sys</span><span class="o">.</span><span class="n">prefix</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">sys</span><span class="o">.</span><span class="n">executable</span>
+    <span class="n">places</span> <span class="o">=</span> <span class="p">[</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">environment</span><span class="p">,</span> <span class="o">*</span><span class="n">place</span><span class="p">)</span> <span class="k">for</span> <span class="n">place</span> <span class="ow">in</span> <span class="p">((</span><span class="s2">"bin"</span><span class="p">,</span> <span class="s2">"python"</span><span class="p">),</span> <span class="p">(</span><span class="s2">"Scripts"</span><span class="p">,</span> <span class="s2">"python.exe"</span><span class="p">),</span> <span class="p">(</span><span class="s2">"python.exe"</span><span class="p">,))]</span>
+    <span class="k">return</span> <span class="nb">next</span><span class="p">((</span><span class="n">place</span> <span class="k">for</span> <span class="n">place</span> <span class="ow">in</span> <span class="n">places</span> <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="n">place</span><span class="p">)),</span> <span class="s2">""</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_uv_is_here</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether there is a uv to type: on the ``PATH``, or the one that started this (which sets ``UV``)."""</span>
+    <span class="k">return</span> <span class="nb">bool</span><span class="p">(</span><span class="n">shutil</span><span class="o">.</span><span class="n">which</span><span class="p">(</span><span class="s2">"uv"</span><span class="p">)</span> <span class="ow">or</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"UV"</span><span class="p">))</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_is_not_the_shells</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether the variables here are not those of the person's shell: ``chartbook run`` and ``uv run`` make an environment active for what they start."""</span>
+    <span class="k">return</span> <span class="nb">bool</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"CHARTBOOK_RUN_DIR"</span><span class="p">)</span> <span class="ow">or</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"UV_RUN_RECURSION_DEPTH"</span><span class="p">))</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_is_active</span><span class="p">(</span><span class="n">environment</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook._surroundings</span><span class="w"> </span><span class="kn">import</span> <span class="n">_named</span>
+
+    <span class="n">active</span> <span class="o">=</span> <span class="n">_named</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="p">,</span> <span class="s2">"VIRTUAL_ENV"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="nb">bool</span><span class="p">(</span><span class="n">active</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">_is_not_the_shells</span><span class="p">()</span> <span class="ow">and</span> <span class="n">_same_folder</span><span class="p">(</span><span class="n">active</span><span class="p">,</span> <span class="n">environment</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_its_pip_is_first</span><span class="p">(</span><span class="n">environment</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+    <span class="n">pip</span> <span class="o">=</span> <span class="n">shutil</span><span class="o">.</span><span class="n">which</span><span class="p">(</span><span class="s2">"pip"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">pip</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">_is_not_the_shells</span><span class="p">()</span> <span class="ow">and</span> <span class="n">_same_folder</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">dirname</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">dirname</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">abspath</span><span class="p">(</span><span class="n">pip</span><span class="p">))),</span> <span class="n">environment</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_is_within</span><span class="p">(</span><span class="n">folder</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">project</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+    <span class="n">folder</span><span class="p">,</span> <span class="n">project</span> <span class="o">=</span> <span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">normcase</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">realpath</span><span class="p">(</span><span class="n">one</span><span class="p">))</span> <span class="k">for</span> <span class="n">one</span> <span class="ow">in</span> <span class="p">(</span><span class="n">folder</span><span class="p">,</span> <span class="n">project</span><span class="p">))</span>
+    <span class="k">return</span> <span class="n">folder</span> <span class="o">==</span> <span class="n">project</span> <span class="ow">or</span> <span class="n">folder</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">project</span><span class="p">,</span> <span class="s2">""</span><span class="p">))</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_near</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""A path from the folder the person is in, where it is within that; else in full."""</span>
+    <span class="n">path</span><span class="p">,</span> <span class="n">here</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">abspath</span><span class="p">(</span><span class="n">path</span><span class="p">),</span> <span class="n">os</span><span class="o">.</span><span class="n">getcwd</span><span class="p">()</span>
+    <span class="k">return</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">relpath</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">here</span><span class="p">)</span> <span class="k">if</span> <span class="n">_is_within</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">dirname</span><span class="p">(</span><span class="n">path</span><span class="p">),</span> <span class="n">here</span><span class="p">)</span> <span class="k">else</span> <span class="n">path</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_from_here</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">""":func:`_near`, as it is typed."""</span>
+    <span class="k">return</span> <span class="n">_as_typed</span><span class="p">(</span><span class="n">_near</span><span class="p">(</span><span class="n">path</span><span class="p">))</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_only_a_floor</span><span class="p">(</span><span class="n">version</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether a specifier asks for no more than a later release, which is what an upgrade gives."""</span>
+    <span class="k">return</span> <span class="nb">all</span><span class="p">(</span><span class="n">one</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"&gt;"</span><span class="p">)</span> <span class="k">for</span> <span class="n">one</span> <span class="ow">in</span> <span class="n">version</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">","</span><span class="p">))</span> <span class="k">if</span> <span class="n">version</span> <span class="k">else</span> <span class="kc">True</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_tool_line</span><span class="p">(</span><span class="n">by</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">asked</span><span class="p">:</span> <span class="n">_Asked</span><span class="p">,</span> <span class="n">extra</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span> <span class="n">version</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span> <span class="n">how</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The line that has uv or pipx install a tool, with all that it was asked to have."""</span>
+    <span class="n">wanted</span> <span class="o">=</span> <span class="n">_requirement</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="p">(</span><span class="n">asked</span><span class="o">.</span><span class="n">extras</span> <span class="o">|</span> <span class="p">{</span><span class="n">extra</span><span class="p">})</span> <span class="o">-</span> <span class="p">{</span><span class="s2">""</span><span class="p">},</span> <span class="n">version</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">by</span> <span class="o">==</span> <span class="s2">"pipx"</span><span class="p">:</span>
+        <span class="k">return</span> <span class="sa">f</span><span class="s2">"pipx install --force </span><span class="si">{</span><span class="n">wanted</span><span class="si">}</span><span class="s2">"</span>  <span class="c1"># which is also how pipx changes the version, or the extras, of what it has</span>
+    <span class="k">return</span> <span class="sa">f</span><span class="s2">"uv tool install </span><span class="si">{</span><span class="n">how</span><span class="si">}{</span><span class="s1">''</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="n">one</span><span class="si">}</span><span class="s1"> '</span><span class="w"> </span><span class="k">for</span><span class="w"> </span><span class="n">one</span><span class="w"> </span><span class="ow">in</span><span class="w"> </span><span class="n">asked</span><span class="o">.</span><span class="n">others</span><span class="p">)</span><span class="si">}{</span><span class="n">wanted</span><span class="si">}</span><span class="s2">"</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_made_by_uv</span><span class="p">(</span><span class="n">environment</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether ``uv venv`` or ``uv sync`` made an environment, which then has no pip: the one a shell finds is another's."""</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">environment</span> <span class="ow">or</span> <span class="n">sys</span><span class="o">.</span><span class="n">prefix</span><span class="p">,</span> <span class="s2">"pyvenv.cfg"</span><span class="p">),</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">errors</span><span class="o">=</span><span class="s2">"replace"</span><span class="p">)</span> <span class="k">as</span> <span class="n">file</span><span class="p">:</span>
+            <span class="k">return</span> <span class="nb">any</span><span class="p">(</span><span class="n">line</span><span class="o">.</span><span class="n">partition</span><span class="p">(</span><span class="s2">"="</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="o">==</span> <span class="s2">"uv"</span> <span class="k">for</span> <span class="n">line</span> <span class="ow">in</span> <span class="n">file</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">False</span>
+
+
+<div class="viewcode-block" id="lines_to_mend">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook._installs.html#chartbook._installs.lines_to_mend">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">lines_to_mend</span><span class="p">(</span><span class="n">environment</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""What puts the tool in *environment* in again, whole, with what it was asked to have; a line for each installer where none can be told."""</span>
+    <span class="n">asked</span><span class="p">,</span> <span class="n">by</span> <span class="o">=</span> <span class="n">_asked_for</span><span class="p">(</span><span class="n">environment</span><span class="p">),</span> <span class="n">installer</span><span class="p">(</span><span class="n">environment</span><span class="p">)</span> <span class="ow">or</span> <span class="n">_installer_by_place</span><span class="p">(</span><span class="n">environment</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">by</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">[</span><span class="n">_tool_line</span><span class="p">(</span><span class="n">by</span><span class="p">,</span> <span class="n">TOOL_PACKAGE</span><span class="p">,</span> <span class="n">asked</span><span class="p">,</span> <span class="n">version</span><span class="o">=</span><span class="n">asked</span><span class="o">.</span><span class="n">version</span> <span class="k">if</span> <span class="n">asked</span><span class="o">.</span><span class="n">package</span> <span class="o">==</span> <span class="n">TOOL_PACKAGE</span> <span class="k">else</span> <span class="s2">""</span><span class="p">,</span> <span class="n">how</span><span class="o">=</span><span class="s2">"--reinstall "</span><span class="p">)]</span>
+    <span class="k">if</span> <span class="n">_python_in</span><span class="p">(</span><span class="n">environment</span><span class="p">):</span>
+        <span class="k">return</span> <span class="p">[</span><span class="n">line_in</span><span class="p">(</span><span class="n">environment</span><span class="p">,</span> <span class="n">TOOL_PACKAGE</span><span class="p">,</span> <span class="n">again</span><span class="o">=</span><span class="kc">True</span><span class="p">)]</span>  <span class="c1"># the person's own, as conda's base</span>
+    <span class="k">return</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"uv tool install --reinstall </span><span class="si">{</span><span class="n">TOOL_PACKAGE</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"pipx reinstall </span><span class="si">{</span><span class="n">TOOL_PACKAGE</span><span class="si">}</span><span class="s2">"</span><span class="p">]</span></div>
+
+
+
+<div class="viewcode-block" id="line_to_put_in_a_new_one">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook._installs.html#chartbook._installs.line_to_put_in_a_new_one">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">line_to_put_in_a_new_one</span><span class="p">(</span><span class="n">environment</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The command that puts the tool in an environment of the person's own once they have made that again; empty for one that an installer makes again itself."""</span>
+    <span class="k">return</span> <span class="s2">""</span> <span class="k">if</span> <span class="n">installer</span><span class="p">(</span><span class="n">environment</span><span class="p">)</span> <span class="ow">or</span> <span class="n">_installer_by_place</span><span class="p">(</span><span class="n">environment</span><span class="p">)</span> <span class="ow">or</span> <span class="n">uv_project</span><span class="p">(</span><span class="n">environment</span><span class="p">)</span> <span class="k">else</span> <span class="n">line_in</span><span class="p">(</span><span class="n">environment</span><span class="p">,</span> <span class="n">TOOL_PACKAGE</span><span class="p">)</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_installer_by_place</span><span class="p">(</span><span class="n">environment</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""uv or pipx, for an environment with no receipt that is where one of them keeps the tool."""</span>
+    <span class="n">places</span> <span class="o">=</span> <span class="n">tool_places</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="p">,</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">expanduser</span><span class="p">(</span><span class="s2">"~"</span><span class="p">))[:</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>  <span class="c1"># the last is ChartBook's own folder</span>
+    <span class="n">found</span> <span class="o">=</span> <span class="nb">next</span><span class="p">((</span><span class="n">place</span> <span class="k">for</span> <span class="n">place</span> <span class="ow">in</span> <span class="n">places</span> <span class="k">if</span> <span class="n">_same_folder</span><span class="p">(</span><span class="n">place</span><span class="p">,</span> <span class="n">environment</span><span class="p">)),</span> <span class="s2">""</span><span class="p">)</span>
+    <span class="k">return</span> <span class="s2">""</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">found</span> <span class="k">else</span> <span class="s2">"pipx"</span> <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">basename</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">dirname</span><span class="p">(</span><span class="n">found</span><span class="p">))</span> <span class="o">==</span> <span class="s2">"venvs"</span> <span class="k">else</span> <span class="s2">"uv"</span>
+
+
+<div class="viewcode-block" id="install_said">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook._installs.html#chartbook._installs.install_said">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">install_said</span><span class="p">(</span><span class="n">extra</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span> <span class="n">version</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span> <span class="n">upgrade</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">""":func:`install_line` in a sentence."""</span>
+    <span class="k">return</span> <span class="sa">f</span><span class="s2">"`</span><span class="si">{</span><span class="n">install_line</span><span class="p">(</span><span class="n">extra</span><span class="p">,</span><span class="w"> </span><span class="n">version</span><span class="p">,</span><span class="w"> </span><span class="n">upgrade</span><span class="p">)</span><span class="si">}</span><span class="s2">`"</span></div>
+
+
+
+<div class="viewcode-block" id="add_said">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook._installs.html#chartbook._installs.add_said">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">add_said</span><span class="p">(</span><span class="o">*</span><span class="n">packages</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""What adds other packages to this environment, a project's, with what made it."""</span>
+    <span class="n">named</span> <span class="o">=</span> <span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">packages</span><span class="p">)</span>
+    <span class="k">return</span> <span class="sa">f</span><span class="s2">"`uv add </span><span class="si">{</span><span class="n">named</span><span class="si">}</span><span class="s2">`"</span> <span class="k">if</span> <span class="n">uv_project</span><span class="p">(</span><span class="n">sys</span><span class="o">.</span><span class="n">prefix</span><span class="p">)</span> <span class="k">else</span> <span class="sa">f</span><span class="s2">"`</span><span class="si">{</span><span class="n">_pip_line</span><span class="p">(</span><span class="n">sys</span><span class="o">.</span><span class="n">prefix</span><span class="p">,</span><span class="w"> </span><span class="n">named</span><span class="p">)</span><span class="si">}</span><span class="s2">`"</span></div>
+
+
+
+<div class="viewcode-block" id="upgrade_said">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook._installs.html#chartbook._installs.upgrade_said">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">upgrade_said</span><span class="p">(</span><span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""What brings a package that ChartBook uses up to date in this environment: the tool's, by what installed it, or a project's."""</span>
+    <span class="k">if</span> <span class="n">installer</span><span class="p">()</span> <span class="o">==</span> <span class="s2">"pipx"</span><span class="p">:</span>
+        <span class="c1"># Its `upgrade` brings the tool alone up to date, and leaves a package that the tool still admits as it is</span>
+        <span class="k">return</span> <span class="sa">f</span><span class="s2">"`pipx reinstall </span><span class="si">{</span><span class="n">package</span><span class="p">()</span><span class="si">}</span><span class="s2">`"</span>
+    <span class="k">if</span> <span class="n">installer</span><span class="p">():</span>
+        <span class="k">return</span> <span class="sa">f</span><span class="s2">"`</span><span class="si">{</span><span class="n">install_line</span><span class="p">(</span><span class="n">upgrade</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span><span class="si">}</span><span class="s2">`"</span>
+    <span class="k">return</span> <span class="sa">f</span><span class="s2">"`uv sync --upgrade-package </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">`"</span> <span class="k">if</span> <span class="n">uv_project</span><span class="p">(</span><span class="n">sys</span><span class="o">.</span><span class="n">prefix</span><span class="p">)</span> <span class="k">else</span> <span class="sa">f</span><span class="s2">"`</span><span class="si">{</span><span class="n">_pip_line</span><span class="p">(</span><span class="n">sys</span><span class="o">.</span><span class="n">prefix</span><span class="p">,</span><span class="w"> </span><span class="n">name</span><span class="p">,</span><span class="w"> </span><span class="s1">'-U'</span><span class="p">)</span><span class="si">}</span><span class="s2">`"</span></div>
+
+
+
+<div class="viewcode-block" id="line_to_the_tool">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook._installs.html#chartbook._installs.line_to_the_tool">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">line_to_the_tool</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""What installs the tool on a computer that has none: once for every project, by uv or by pipx, and else by pip in this environment, a client's."""</span>
+    <span class="k">if</span> <span class="n">_uv_is_here</span><span class="p">():</span>
+        <span class="k">return</span> <span class="sa">f</span><span class="s2">"uv tool install </span><span class="si">{</span><span class="n">TOOL_PACKAGE</span><span class="si">}</span><span class="s2">"</span>
+    <span class="k">if</span> <span class="n">shutil</span><span class="o">.</span><span class="n">which</span><span class="p">(</span><span class="s2">"pipx"</span><span class="p">):</span>
+        <span class="k">return</span> <span class="sa">f</span><span class="s2">"pipx install </span><span class="si">{</span><span class="n">TOOL_PACKAGE</span><span class="si">}</span><span class="s2">"</span>
+    <span class="k">return</span> <span class="n">line_in</span><span class="p">(</span><span class="n">sys</span><span class="o">.</span><span class="n">prefix</span><span class="p">,</span> <span class="n">TOOL_PACKAGE</span><span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="lines_to_the_tool">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook._installs.html#chartbook._installs.lines_to_the_tool">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">lines_to_the_tool</span><span class="p">(</span><span class="n">environment</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""For a client installed as a tool, which ``chartbook`` was until 0.9: what puts the tool in its place.</span>
+
+<span class="sd">    The old one is taken out first. Both have a ``chartbook`` command: uv</span>
+<span class="sd">    does not install a second, and one that is forced in goes when the</span>
+<span class="sd">    first is taken out. A tool that has lost packages, and so looks like a</span>
+<span class="sd">    client, is put in again.</span>
+
+<span class="sd">    :param environment: The environment it was installed in; this one by default.</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">environment</span> <span class="ow">and</span> <span class="n">is_a_broken_tool</span><span class="p">():</span>
+        <span class="k">return</span> <span class="n">lines_to_mend</span><span class="p">(</span><span class="n">sys</span><span class="o">.</span><span class="n">prefix</span><span class="p">)</span>
+    <span class="n">by</span><span class="p">,</span> <span class="n">asked</span> <span class="o">=</span> <span class="n">installer</span><span class="p">(</span><span class="n">environment</span><span class="p">),</span> <span class="n">_asked_for</span><span class="p">(</span><span class="n">environment</span><span class="p">)</span>
+    <span class="n">asked</span> <span class="o">=</span> <span class="n">asked</span><span class="o">.</span><span class="n">_replace</span><span class="p">(</span><span class="n">extras</span><span class="o">=</span><span class="n">asked</span><span class="o">.</span><span class="n">extras</span> <span class="o">&amp;</span> <span class="n">_TOOL_EXTRAS</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">by</span> <span class="o">==</span> <span class="s2">"pipx"</span><span class="p">:</span>
+        <span class="n">injected</span> <span class="o">=</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"pipx inject </span><span class="si">{</span><span class="n">TOOL_PACKAGE</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="s1">' '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">asked</span><span class="o">.</span><span class="n">others</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">]</span> <span class="k">if</span> <span class="n">asked</span><span class="o">.</span><span class="n">others</span> <span class="k">else</span> <span class="p">[]</span>
+        <span class="k">return</span> <span class="p">[</span><span class="s2">"pipx uninstall chartbook"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"pipx install </span><span class="si">{</span><span class="n">_requirement</span><span class="p">(</span><span class="n">TOOL_PACKAGE</span><span class="p">,</span><span class="w"> </span><span class="n">asked</span><span class="o">.</span><span class="n">extras</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="o">*</span><span class="n">injected</span><span class="p">]</span>
+    <span class="k">return</span> <span class="p">[</span><span class="s2">"uv tool uninstall chartbook"</span><span class="p">,</span> <span class="n">_tool_line</span><span class="p">(</span><span class="n">by</span><span class="p">,</span> <span class="n">TOOL_PACKAGE</span><span class="p">,</span> <span class="n">asked</span><span class="p">)]</span></div>
+
+
+
+<div class="viewcode-block" id="is_a_broken_tool">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook._installs.html#chartbook._installs.is_a_broken_tool">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">is_a_broken_tool</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether this environment was installed as the tool, and has only the client left."""</span>
+    <span class="k">return</span> <span class="n">is_a_tool</span><span class="p">()</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">has_tool</span><span class="p">()</span> <span class="ow">and</span> <span class="n">_asked_for</span><span class="p">()</span><span class="o">.</span><span class="n">package</span> <span class="o">==</span> <span class="n">TOOL_PACKAGE</span></div>
+
+</pre></div>
+</main>
+
+                  
+<!-- #Article navigation -->
+<nav class="clear-both py-8">
+  <ul class="text-secondary-content flex justify-between gap-4">
+    <li class="flex flex-col gap-1">
+      
+    </li>
+    <li class="flex flex-col gap-1 lg:items-end">
+      
+    </li>
+  </ul>
+</nav>
+<!-- .#Article navigation -->
+                  
+<!-- #Article footer -->
+<footer
+  class="article-footer border-base-200 text-secondary-content/80 my-4 border-t pt-8 text-sm"
+>
+  <div class="flex flex-col justify-between gap-4 lg:flex-row">
+    <div class="article-footer__left">
+      
+      
+    </div>
+    <div class="article-footer__right flex items-center gap-2">
+      
+        
+        
+
+      
+    </div>
+  </div>
+</footer>
+<!-- .#Article footer -->
+                </article>
+
+                <!-- #Primary drawer (desktop) -->
+                <nav
+                  class="lg:sticky lg:top-[calc(var(--header-height)+var(--announcement-height,0px)+var(--header-padding))] lg:h-[calc(100vh-var(--header-height)-var(--announcement-height,0px)-calc(var(--header-padding)*2))] lg:overflow-y-auto scrollbar-overlay hidden lg:order-1 lg:block lg:w-2/12 lg:flex-none"
+                >
+                  
+<div class="global-toc">
+  <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Project</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
+</ul>
+
+</div>
+                </nav>
+                <!-- .#Primary drawer (desktop) -->
+
+                <!-- #Secondary drawer (desktop) -->
+                <aside
+                  class="lg:sticky lg:top-[calc(var(--header-height)+var(--announcement-height,0px)+var(--header-padding))] lg:h-[calc(100vh-var(--header-height)-var(--announcement-height,0px)-calc(var(--header-padding)*2))] lg:overflow-y-auto scrollbar-overlay hidden lg:order-3 lg:block lg:w-2/12 lg:flex-none"
+                >
+                  
+
+                </aside>
+                <!-- .#Secondary drawer (desktop) -->
+              </div>
+            </main>
+
+            
+<footer class="p-4">
+  <div
+    class="text-secondary-content container mx-auto flex h-8 items-center justify-center text-center text-sm"
+  >
+    <div>
+        Copyright &copy;
+        2026, Jeremiah Bejarano.
+      <br class="lg:hidden" />
+      Made with
+      <a
+        href="https://www.sphinx-doc.org"
+        class="hover:text-accent-content underline"
+        >Sphinx</a
+      >
+      and
+      <a
+        href="https://readcraft.io/sphinx-clarity-theme/?utm_source=sphinx_clarity_theme"
+        class="hover:text-accent-content underline"
+        >Clarity Theme for Sphinx </a
+      >.
+    </div>
+  </div>
+</footer>
+          </div>
+
+          
+<!-- #Scroll to top -->
+<div id="scroll-to-top" class="toast toast-end">
+  <a
+    class="btn btn-secondary btn-sm"
+    href="#top"
+    aria-label="Scroll to top"
+  >
+    Back to top
+    <span class="icon-[prime--arrow-up] text-base"></span>
+  </a>
+</div>
+<!-- .#Scroll to top -->
+          
+<!-- #Search dialog -->
+<dialog id="searchModal" class="modal">
+  <div class="modal-box absolute top-8 lg:top-16">
+    <search>
+      <form action="../../search.html" method="get">
+        <label class="input input-xl w-full">
+          <span class="icon-[prime--search] text-4xl"></span>
+          <input
+            type="search"
+            class="grow"
+            placeholder="Search the docs"
+            name="q"
+            placeholder="Search the documentation"
+            aria-label="Search the documentation"
+          />
+          <kbd class="kbd kbd-lg p-4">Enter</kbd>
+        </label>
+      </form>
+    </search>
+    <p class="mt-4 text-sm">
+      Press <kbd class="kbd">Enter</kbd> to search. Press
+      <kbd class="kbd">Esc</kbd> or click outside to close.
+    </p>
+  </div>
+  <form method="dialog" class="modal-backdrop">
+    <button>close</button>
+  </form>
+</dialog>
+<!-- .#Search dialog -->
+
+          <!-- ====================================================== -->
+          <!-- .Page content -->
+          <!-- ====================================================== -->
+
+          <!-- ====================================================== -->
+          <!-- Secondary drawer after markup -->
+          <!-- ====================================================== -->
+        </div>
+        <div class="drawer-side">
+          <label
+            for="secondary-drawer"
+            class="drawer-overlay"
+            aria-label="Close secondary sidebar"
+          ></label>
+          
+          <div
+            class="bg-base-100 text-base-content mt-[calc(var(--header-height)+var(--announcement-height,0px))] min-h-full w-80 overflow-y-auto p-4"
+          >
+            <!-- ==================================================== -->
+            <!-- Secondary drawer (mobile) content -->
+            <!-- ==================================================== -->
+            <div class="text-xs">
+</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ========================================================== -->
+      <!-- Primary drawer after markup -->
+      <!-- ========================================================== -->
+    </div>
+
+    <div class="drawer-side">
+      <label
+        for="primary-drawer"
+        aria-label="Close primary sidebar"
+        class="drawer-overlay"
+      ></label>
+      
+      <div
+        class="bg-base-100 text-base-content mt-[calc(var(--header-height)+var(--announcement-height,0px))] min-h-full w-80 overflow-y-auto p-4"
+      >
+        <!-- ===================================================== -->
+        <!-- Primary drawer (mobile) content -->
+        <!-- ===================================================== -->
+        <div class="text-xs">
+<div class="global-toc">
+  <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Project</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
+</ul>
+
+</div></div>
+      </div>
+    </div>
+  </div>
+
+
+    
+    <script
+  defer
+  src="../../_static/scripts/scroll-to-top.js"
+></script>
+
+<script>
+  window.ScrollspyConfig = {
+    rootMargin: "-120px 0px -60% 0px",
+  };
+</script>
+<script defer src="../../_static/scripts/scrollspy.js"></script>
+
+
+
+
+  <script src="../../_static/documentation_options.js?v=e8ae31f8"></script>
+  <script src="../../_static/doctools.js?v=c73fddf3"></script>
+  <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
+  <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
+  <script src="../../_static/copybutton.js?v=f281be69"></script>
+  <script src="../../_static/design-tabs.js?v=f930bc37"></script>
+    </body>
+</html>

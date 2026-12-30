@@ -26,7 +26,7 @@
     <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=75810a84" />
     <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="../../_static/pygments_dark.css?v=a5519fdd" />
     <link rel="stylesheet" type="text/css" href="../../_static/styles/output.css?v=f62a8d1b" />
-    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
+    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
     <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
@@ -426,7 +426,7 @@ Nothing is written in the project or in the store.</p>
 <td><p>A snapshot’s file beside a pin’s record of rows: the same rows up to the pin’s last date, or where not.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook.standins.said" title="chartbook.standins.said"><code class="xref py py-obj docutils literal notranslate"><span class="pre">said</span></code></a></p></td>
-<td><p>Where a table’s rows are not a pin’s, in one line: <code class="docutils literal notranslate"><span class="pre">the</span> <span class="pre">rows</span> <span class="pre">of</span> <span class="pre">2024-01-02</span> <span class="pre">to</span> <span class="pre">2024-12-31</span> <span class="pre">differ</span></code>.</p></td>
+<td><p>Where a table’s rows are not a pin’s, in one line: <code class="docutils literal notranslate"><span class="pre">some</span> <span class="pre">rows</span> <span class="pre">between</span> <span class="pre">2024-01-02</span> <span class="pre">and</span> <span class="pre">2024-12-31</span> <span class="pre">differ</span></code>.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.standins.since" title="chartbook.standins.since"><code class="xref py py-obj docutils literal notranslate"><span class="pre">since</span></code></a></p></td>
 <td><p>What a dataframe’s rows are beside an earlier record of them, in a few words; None where they are the same file, or there is nothing to tell them by.</p></td>
@@ -439,6 +439,9 @@ Nothing is written in the project or in the store.</p>
 <table class="autosummary longtable docutils align-left">
 <tbody>
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.standins.REMEMBERED_AS" title="chartbook.standins.REMEMBERED_AS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">REMEMBERED_AS</span></code></a></p></td>
+<td></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.standins.UNREAD" title="chartbook.standins.UNREAD"><code class="xref py py-obj docutils literal notranslate"><span class="pre">UNREAD</span></code></a></p></td>
 <td></td>
 </tr>
 </tbody>
@@ -626,12 +629,24 @@ newer: How many rows the stand-in has after it.</p>
 <dd><p>None</p>
 </dd></dl>
 
+<dl class="py property">
+<dt class="sig sig-object py" id="chartbook.standins.OutputCheck.unread">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">unread</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><a class="headerlink" href="#chartbook.standins.OutputCheck.unread" title="Link to this definition">¶</a></dt>
+<dd><p>Whether what is on disk can no longer be read as a table: damage, and no change of the data to accept.</p>
+</dd></dl>
+
 </dd></dl>
 
 <dl class="py data">
 <dt class="sig sig-object py" id="chartbook.standins.REMEMBERED_AS">
 <span class="sig-prename descclassname"><span class="pre">chartbook.standins.</span></span><span class="sig-name descname"><span class="pre">REMEMBERED_AS</span></span><a class="headerlink" href="#chartbook.standins.REMEMBERED_AS" title="Link to this definition">¶</a></dt>
-<dd><p>‘chartbook/rows-met/v2’</p>
+<dd><p>‘chartbook/rows-met/v3’</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="chartbook.standins.UNREAD">
+<span class="sig-prename descclassname"><span class="pre">chartbook.standins.</span></span><span class="sig-name descname"><span class="pre">UNREAD</span></span><a class="headerlink" href="#chartbook.standins.UNREAD" title="Link to this definition">¶</a></dt>
+<dd><p>‘cannot read file as a table’</p>
 </dd></dl>
 
 <dl class="py class">
@@ -744,6 +759,10 @@ raw Parquet dtypes or <code class="docutils literal notranslate"><span class="pr
 <li><p><strong>folder</strong> – The folder of a <code class="docutils literal notranslate"><span class="pre">path</span></code> dependency (:func:<code class="docutils literal notranslate"><span class="pre">candidates</span></code>).</p></li>
 </ul>
 </dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ModuleNotFoundError" title="(in Python v3.15)"><strong>ModuleNotFoundError</strong></a> – If a library is missing that a build of yours
+is checked with, and no other one is known to stand in without it.</p>
+</dd>
 </dl>
 </dd></dl>
 
@@ -790,6 +809,9 @@ or None once the files there are no longer the ones put
 <dd class="field-even"><ul class="simple">
 <li><p><a class="reference internal" href="chartbook.rowhash.html#chartbook.rowhash.NotHashed" title="chartbook.rowhash.NotHashed"><strong>chartbook.rowhash.NotHashed</strong></a> – If the table’s rows cannot be hashed.</p></li>
 <li><p><strong>_NotRead</strong> – If the table would have to be read, and may not be.</p></li>
+<li><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ModuleNotFoundError" title="(in Python v3.15)"><strong>ModuleNotFoundError</strong></a> – If the table would have to be read, and
+this environment does not have what hashes its rows. It is never
+taken for the same rows unchecked, nor said to differ.</p></li>
 </ul>
 </dd>
 </dl>
@@ -797,13 +819,23 @@ or None once the files there are no longer the ones put
 
 <dl class="py function">
 <dt class="sig sig-object py" id="chartbook.standins.said">
-<span class="sig-prename descclassname"><span class="pre">chartbook.standins.</span></span><span class="sig-name descname"><span class="pre">said</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">compared</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="chartbook.rowhash.html#chartbook.rowhash.Compared" title="chartbook.rowhash.Compared"><span class="pre">chartbook.rowhash.Compared</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">record</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Mapping" title="(in Python v3.15)"><span class="pre">Mapping</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">than</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'the</span> <span class="pre">pin'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">yours</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">&quot;your</span> <span class="pre">build's</span> <span class="pre">table&quot;</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/standins.html#said"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.standins.said" title="Link to this definition">¶</a></dt>
-<dd><p>Where a table’s rows are not a pin’s, in one line: <code class="docutils literal notranslate"><span class="pre">the</span> <span class="pre">rows</span> <span class="pre">of</span> <span class="pre">2024-01-02</span> <span class="pre">to</span> <span class="pre">2024-12-31</span> <span class="pre">differ</span></code>.</p>
+<span class="sig-prename descclassname"><span class="pre">chartbook.standins.</span></span><span class="sig-name descname"><span class="pre">said</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">compared</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="chartbook.rowhash.html#chartbook.rowhash.Compared" title="chartbook.rowhash.Compared"><span class="pre">chartbook.rowhash.Compared</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">record</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Mapping" title="(in Python v3.15)"><span class="pre">Mapping</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">than</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'the</span> <span class="pre">pin'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">yours</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">&quot;your</span> <span class="pre">build's</span> <span class="pre">table&quot;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">earlier</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/standins.html#said"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.standins.said" title="Link to this definition">¶</a></dt>
+<dd><p>Where a table’s rows are not a pin’s, in one line: <code class="docutils literal notranslate"><span class="pre">some</span> <span class="pre">rows</span> <span class="pre">between</span> <span class="pre">2024-01-02</span> <span class="pre">and</span> <span class="pre">2024-12-31</span> <span class="pre">differ</span></code>.</p>
+<p>Some, since a hash is of a whole period: that one of its rows differs
+is what is known, and not how many.</p>
 <dl class="myst field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>than</strong> – What the table is beside: the pin, or an earlier record of it.</p></li>
 <li><p><strong>yours</strong> – What the table is called: your build’s, or <code class="docutils literal notranslate"><span class="pre">it</span></code>.</p></li>
+<li><p><strong>earlier</strong> – <p>Whether the table is the earlier of the two, held beside
+the record of the later one (a table that ends sooner than it did,</p>
+<dl class="myst field-list simple">
+<dt class="field-odd">func<span class="colon">:</span></dt>
+<dd class="field-odd"><p><code class="docutils literal notranslate"><span class="pre">_since</span></code>): a row it has more of is one the later one lacks.</p>
+</dd>
+</dl>
+</p></li>
 </ul>
 </dd>
 </dl>
@@ -814,7 +846,7 @@ or None once the files there are no longer the ones put
 <span class="sig-prename descclassname"><span class="pre">chartbook.standins.</span></span><span class="sig-name descname"><span class="pre">since</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">before</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Mapping" title="(in Python v3.15)"><span class="pre">Mapping</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">after</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Mapping" title="(in Python v3.15)"><span class="pre">Mapping</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">taken</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">store</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">read</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">at_hand</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/standins.html#since"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.standins.since" title="Link to this definition">¶</a></dt>
 <dd><p>What a dataframe’s rows are beside an earlier record of them, in a few words; None where they are the same file, or there is nothing to tell them by.</p>
 <p><code class="docutils literal notranslate"><span class="pre">24</span> <span class="pre">new</span> <span class="pre">rows,</span> <span class="pre">through</span> <span class="pre">2026-11-11;</span> <span class="pre">earlier</span> <span class="pre">rows</span> <span class="pre">unchanged</span></code>, or
-<code class="docutils literal notranslate"><span class="pre">earlier</span> <span class="pre">rows</span> <span class="pre">changed:</span> <span class="pre">the</span> <span class="pre">rows</span> <span class="pre">of</span> <span class="pre">2025-09-26</span> <span class="pre">to</span> <span class="pre">2025-12-31</span> <span class="pre">differ;</span> <span class="pre">24</span> <span class="pre">new</span> <span class="pre">rows,</span> <span class="pre">through</span> <span class="pre">2026-11-11</span></code>. For a pin that moves (<code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">inputs</span> <span class="pre">--update</span></code>), beside the pin it had; and for a snapshot (<code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span></code>), beside the snapshot before it. The earlier record’s
+<code class="docutils literal notranslate"><span class="pre">earlier</span> <span class="pre">rows</span> <span class="pre">changed:</span> <span class="pre">some</span> <span class="pre">rows</span> <span class="pre">between</span> <span class="pre">2025-09-26</span> <span class="pre">and</span> <span class="pre">2025-12-31</span> <span class="pre">differ;</span> <span class="pre">24</span> <span class="pre">new</span> <span class="pre">rows,</span> <span class="pre">through</span> <span class="pre">2026-11-11</span></code>. For a pin that moves (<code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">inputs</span> <span class="pre">--update</span></code>), beside the pin it had; and for a snapshot (<code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span></code>), beside the snapshot before it. The earlier record’s
 periods are what is compared, up to its last date, as a check
 compares them (:func:<code class="docutils literal notranslate"><span class="pre">rows_compared</span></code>): what the two records already
 show to be the same is not read, and two records of a table with no
@@ -940,6 +972,7 @@ read there, and not in the store (:func:<code class="docutils literal notranslat
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
@@ -958,7 +991,10 @@ read there, and not in the store (:func:<code class="docutils literal notranslat
 <li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.units.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.unlinked.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.unlinked</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.reviewed.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviewed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
@@ -993,9 +1029,12 @@ read there, and not in the store (:func:<code class="docutils literal notranslat
 <li class="toctree-l2"><a class="reference internal" href="chartbook.missing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.missing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.gitcache.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.gitcache</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.replacing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.replacing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.jsonfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.jsonfile</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.looking.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.looking</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
@@ -1021,6 +1060,7 @@ read there, and not in the store (:func:<code class="docutils literal notranslat
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -1081,9 +1121,11 @@ read there, and not in the store (:func:<code class="docutils literal notranslat
 <li><a class="reference internal" href="#chartbook.standins.OutputCheck.name"><code class="docutils literal notranslate"><span class="pre">OutputCheck.name</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.standins.OutputCheck.newer"><code class="docutils literal notranslate"><span class="pre">OutputCheck.newer</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.standins.OutputCheck.status"><code class="docutils literal notranslate"><span class="pre">OutputCheck.status</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.standins.OutputCheck.unread"><code class="docutils literal notranslate"><span class="pre">OutputCheck.unread</span></code></a></li>
 </ul>
 </li>
 <li><a class="reference internal" href="#chartbook.standins.REMEMBERED_AS"><code class="docutils literal notranslate"><span class="pre">REMEMBERED_AS</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.standins.UNREAD"><code class="docutils literal notranslate"><span class="pre">UNREAD</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.standins.Unmet"><code class="docutils literal notranslate"><span class="pre">Unmet</span></code></a><ul>
 <li><a class="reference internal" href="#chartbook.standins.Unmet.asset"><code class="docutils literal notranslate"><span class="pre">Unmet.asset</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.standins.Unmet.index_column"><code class="docutils literal notranslate"><span class="pre">Unmet.index_column</span></code></a></li>
@@ -1252,9 +1294,11 @@ read there, and not in the store (:func:<code class="docutils literal notranslat
 <li><a class="reference internal" href="#chartbook.standins.OutputCheck.name"><code class="docutils literal notranslate"><span class="pre">OutputCheck.name</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.standins.OutputCheck.newer"><code class="docutils literal notranslate"><span class="pre">OutputCheck.newer</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.standins.OutputCheck.status"><code class="docutils literal notranslate"><span class="pre">OutputCheck.status</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.standins.OutputCheck.unread"><code class="docutils literal notranslate"><span class="pre">OutputCheck.unread</span></code></a></li>
 </ul>
 </li>
 <li><a class="reference internal" href="#chartbook.standins.REMEMBERED_AS"><code class="docutils literal notranslate"><span class="pre">REMEMBERED_AS</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.standins.UNREAD"><code class="docutils literal notranslate"><span class="pre">UNREAD</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.standins.Unmet"><code class="docutils literal notranslate"><span class="pre">Unmet</span></code></a><ul>
 <li><a class="reference internal" href="#chartbook.standins.Unmet.asset"><code class="docutils literal notranslate"><span class="pre">Unmet.asset</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.standins.Unmet.index_column"><code class="docutils literal notranslate"><span class="pre">Unmet.index_column</span></code></a></li>
@@ -1326,6 +1370,7 @@ read there, and not in the store (:func:<code class="docutils literal notranslat
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
@@ -1344,7 +1389,10 @@ read there, and not in the store (:func:<code class="docutils literal notranslat
 <li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.units.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.unlinked.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.unlinked</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.reviewed.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviewed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
@@ -1379,9 +1427,12 @@ read there, and not in the store (:func:<code class="docutils literal notranslat
 <li class="toctree-l2"><a class="reference internal" href="chartbook.missing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.missing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.gitcache.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.gitcache</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.replacing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.replacing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.jsonfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.jsonfile</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.looking.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.looking</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
@@ -1407,6 +1458,7 @@ read there, and not in the store (:func:<code class="docutils literal notranslat
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -1436,7 +1488,7 @@ read there, and not in the store (:func:<code class="docutils literal notranslat
 
 
 
-  <script src="../../_static/documentation_options.js?v=15de0ebe"></script>
+  <script src="../../_static/documentation_options.js?v=e8ae31f8"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

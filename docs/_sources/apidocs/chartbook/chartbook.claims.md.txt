@@ -71,6 +71,11 @@
     :parser: rst
     :summary:
     ```
+* - {py:obj}`UncheckedTex <chartbook.claims.UncheckedTex>`
+  - ```{autodoc2-docstring} chartbook.claims.UncheckedTex
+    :parser: rst
+    :summary:
+    ```
 ````
 
 ### Functions
@@ -79,6 +84,16 @@
 :class: autosummary longtable
 :align: left
 
+* - {py:obj}`as_its_file <chartbook.claims.as_its_file>`
+  - ```{autodoc2-docstring} chartbook.claims.as_its_file
+    :parser: rst
+    :summary:
+    ```
+* - {py:obj}`cbcheck_key <chartbook.claims.cbcheck_key>`
+  - ```{autodoc2-docstring} chartbook.claims.cbcheck_key
+    :parser: rst
+    :summary:
+    ```
 * - {py:obj}`check_tex_files <chartbook.claims.check_tex_files>`
   - ```{autodoc2-docstring} chartbook.claims.check_tex_files
     :parser: rst
@@ -109,6 +124,26 @@
     :parser: rst
     :summary:
     ```
+* - {py:obj}`not_latex_said <chartbook.claims.not_latex_said>`
+  - ```{autodoc2-docstring} chartbook.claims.not_latex_said
+    :parser: rst
+    :summary:
+    ```
+* - {py:obj}`not_latex_source <chartbook.claims.not_latex_source>`
+  - ```{autodoc2-docstring} chartbook.claims.not_latex_source
+    :parser: rst
+    :summary:
+    ```
+* - {py:obj}`notes_said <chartbook.claims.notes_said>`
+  - ```{autodoc2-docstring} chartbook.claims.notes_said
+    :parser: rst
+    :summary:
+    ```
+* - {py:obj}`number_in <chartbook.claims.number_in>`
+  - ```{autodoc2-docstring} chartbook.claims.number_in
+    :parser: rst
+    :summary:
+    ```
 * - {py:obj}`parse_csv_payload <chartbook.claims.parse_csv_payload>`
   - ```{autodoc2-docstring} chartbook.claims.parse_csv_payload
     :parser: rst
@@ -126,6 +161,16 @@
     ```
 * - {py:obj}`path <chartbook.claims.path>`
   - ```{autodoc2-docstring} chartbook.claims.path
+    :parser: rst
+    :summary:
+    ```
+* - {py:obj}`read_data_file <chartbook.claims.read_data_file>`
+  - ```{autodoc2-docstring} chartbook.claims.read_data_file
+    :parser: rst
+    :summary:
+    ```
+* - {py:obj}`read_tex <chartbook.claims.read_tex>`
+  - ```{autodoc2-docstring} chartbook.claims.read_tex
     :parser: rst
     :summary:
     ```
@@ -149,8 +194,23 @@
     :parser: rst
     :summary:
     ```
+* - {py:obj}`tex_macros <chartbook.claims.tex_macros>`
+  - ```{autodoc2-docstring} chartbook.claims.tex_macros
+    :parser: rst
+    :summary:
+    ```
+* - {py:obj}`tex_prose <chartbook.claims.tex_prose>`
+  - ```{autodoc2-docstring} chartbook.claims.tex_prose
+    :parser: rst
+    :summary:
+    ```
 * - {py:obj}`tex_scan_paths <chartbook.claims.tex_scan_paths>`
   - ```{autodoc2-docstring} chartbook.claims.tex_scan_paths
+    :parser: rst
+    :summary:
+    ```
+* - {py:obj}`unchecked_tex <chartbook.claims.unchecked_tex>`
+  - ```{autodoc2-docstring} chartbook.claims.unchecked_tex
     :parser: rst
     :summary:
     ```
@@ -182,6 +242,16 @@
 :class: autosummary longtable
 :align: left
 
+* - {py:obj}`CBVAL_AT <chartbook.claims.CBVAL_AT>`
+  - ```{autodoc2-docstring} chartbook.claims.CBVAL_AT
+    :parser: rst
+    :summary:
+    ```
+* - {py:obj}`CB_MACROS <chartbook.claims.CB_MACROS>`
+  - ```{autodoc2-docstring} chartbook.claims.CB_MACROS
+    :parser: rst
+    :summary:
+    ```
 * - {py:obj}`CSV_BYTES_WARNING <chartbook.claims.CSV_BYTES_WARNING>`
   - ```{autodoc2-docstring} chartbook.claims.CSV_BYTES_WARNING
     :parser: rst
@@ -215,6 +285,28 @@
 ````
 
 ### API
+
+````{py:data} CBVAL_AT
+:canonical: chartbook.claims.CBVAL_AT
+:value: >
+   'compile(...)'
+
+```{autodoc2-docstring} chartbook.claims.CBVAL_AT
+:parser: rst
+```
+
+````
+
+````{py:data} CB_MACROS
+:canonical: chartbook.claims.CB_MACROS
+:value: >
+   ('cbcheck', 'cbval', 'cbvallink', 'cbtable', 'cbchart', 'cbchecklink', 'cbclaimsappendix')
+
+```{autodoc2-docstring} chartbook.claims.CB_MACROS
+:parser: rst
+```
+
+````
 
 ````{py:data} CSV_BYTES_WARNING
 :canonical: chartbook.claims.CSV_BYTES_WARNING
@@ -937,6 +1029,17 @@ Bases: {py:obj}`ValueError`
 :parser: rst
 ```
 
+````{py:attribute} after
+:canonical: chartbook.claims.TexCheckHit.after
+:type: str
+:value: <Multiline-String>
+
+```{autodoc2-docstring} chartbook.claims.TexCheckHit.after
+:parser: rst
+```
+
+````
+
 ````{py:attribute} file
 :canonical: chartbook.claims.TexCheckHit.file
 :type: pathlib.Path
@@ -956,6 +1059,30 @@ Bases: {py:obj}`ValueError`
    None
 
 ```{autodoc2-docstring} chartbook.claims.TexCheckHit.line
+:parser: rst
+```
+
+````
+
+````{py:attribute} no_such_input
+:canonical: chartbook.claims.TexCheckHit.no_such_input
+:type: bool
+:value: >
+   False
+
+```{autodoc2-docstring} chartbook.claims.TexCheckHit.no_such_input
+:parser: rst
+```
+
+````
+
+````{py:attribute} not_latex
+:canonical: chartbook.claims.TexCheckHit.not_latex
+:type: bool
+:value: >
+   False
+
+```{autodoc2-docstring} chartbook.claims.TexCheckHit.not_latex
 :parser: rst
 ```
 
@@ -1025,6 +1152,30 @@ Bases: {py:obj}`ValueError`
    None
 
 ```{autodoc2-docstring} chartbook.claims.TexCheckResult.content_hash
+:parser: rst
+```
+
+````
+
+````{py:attribute} expected
+:canonical: chartbook.claims.TexCheckResult.expected
+:type: typing.Optional[str]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.claims.TexCheckResult.expected
+:parser: rst
+```
+
+````
+
+````{py:attribute} fault
+:canonical: chartbook.claims.TexCheckResult.fault
+:type: typing.Optional[str]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.claims.TexCheckResult.fault
 :parser: rst
 ```
 
@@ -1306,6 +1457,17 @@ Bases: {py:obj}`ValueError`
 :parser: rst
 ```
 
+````{py:attribute} cause
+:canonical: chartbook.claims.TexNote.cause
+:type: str
+:value: <Multiline-String>
+
+```{autodoc2-docstring} chartbook.claims.TexNote.cause
+:parser: rst
+```
+
+````
+
 ````{py:attribute} file
 :canonical: chartbook.claims.TexNote.file
 :type: pathlib.Path
@@ -1342,6 +1504,17 @@ Bases: {py:obj}`ValueError`
 
 ````
 
+````{py:attribute} shown
+:canonical: chartbook.claims.TexNote.shown
+:type: str
+:value: <Multiline-String>
+
+```{autodoc2-docstring} chartbook.claims.TexNote.shown
+:parser: rst
+```
+
+````
+
 ````{py:attribute} target
 :canonical: chartbook.claims.TexNote.target
 :type: typing.Optional[pathlib.Path]
@@ -1354,9 +1527,136 @@ Bases: {py:obj}`ValueError`
 
 ````
 
+````{py:property} unwritten
+:canonical: chartbook.claims.TexNote.unwritten
+:type: bool
+
+```{autodoc2-docstring} chartbook.claims.TexNote.unwritten
+:parser: rst
+```
+
+````
+
+````{py:attribute} written
+:canonical: chartbook.claims.TexNote.written
+:type: str
+:value: <Multiline-String>
+
+```{autodoc2-docstring} chartbook.claims.TexNote.written
+:parser: rst
+```
+
+````
+
 `````
 
-````{py:function} check_tex_files(tex_paths: collections.abc.Sequence[typing.Union[str, pathlib.Path]], project_dir: typing.Union[str, pathlib.Path], *, follow_inputs: bool = True, notes: typing.Optional[list] = None) -> list[chartbook.claims.TexCheckResult]
+`````{py:class} UncheckedTex
+:canonical: chartbook.claims.UncheckedTex
+
+```{autodoc2-docstring} chartbook.claims.UncheckedTex
+:parser: rst
+```
+
+````{py:attribute} add
+:canonical: chartbook.claims.UncheckedTex.add
+:type: tuple[pathlib.Path, ...]
+:value: >
+   ()
+
+```{autodoc2-docstring} chartbook.claims.UncheckedTex.add
+:parser: rst
+```
+
+````
+
+````{py:attribute} count
+:canonical: chartbook.claims.UncheckedTex.count
+:type: int
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.claims.UncheckedTex.count
+:parser: rst
+```
+
+````
+
+````{py:attribute} elsewhere
+:canonical: chartbook.claims.UncheckedTex.elsewhere
+:type: int
+:value: >
+   0
+
+```{autodoc2-docstring} chartbook.claims.UncheckedTex.elsewhere
+:parser: rst
+```
+
+````
+
+````{py:attribute} file
+:canonical: chartbook.claims.UncheckedTex.file
+:type: pathlib.Path
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.claims.UncheckedTex.file
+:parser: rst
+```
+
+````
+
+````{py:attribute} line
+:canonical: chartbook.claims.UncheckedTex.line
+:type: int
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.claims.UncheckedTex.line
+:parser: rst
+```
+
+````
+
+````{py:attribute} macros
+:canonical: chartbook.claims.UncheckedTex.macros
+:type: tuple[str, ...]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.claims.UncheckedTex.macros
+:parser: rst
+```
+
+````
+
+````{py:method} said(base_dir: pathlib.Path, patterns: collections.abc.Sequence[str] = ()) -> str
+:canonical: chartbook.claims.UncheckedTex.said
+
+```{autodoc2-docstring} chartbook.claims.UncheckedTex.said
+:parser: rst
+```
+
+````
+
+`````
+
+````{py:function} as_its_file(rendered: str, path: typing.Union[str, pathlib.Path]) -> str
+:canonical: chartbook.claims.as_its_file
+
+```{autodoc2-docstring} chartbook.claims.as_its_file
+:parser: rst
+```
+````
+
+````{py:function} cbcheck_key(hit: chartbook.claims.TexCheckHit) -> tuple
+:canonical: chartbook.claims.cbcheck_key
+
+```{autodoc2-docstring} chartbook.claims.cbcheck_key
+:parser: rst
+```
+````
+
+````{py:function} check_tex_files(tex_paths: collections.abc.Sequence[typing.Union[str, pathlib.Path]], project_dir: typing.Union[str, pathlib.Path], *, follow_inputs: bool = True, notes: typing.Optional[list] = None, read: typing.Optional[list] = None) -> list[chartbook.claims.TexCheckResult]
 :canonical: chartbook.claims.check_tex_files
 
 ```{autodoc2-docstring} chartbook.claims.check_tex_files
@@ -1364,7 +1664,7 @@ Bases: {py:obj}`ValueError`
 ```
 ````
 
-````{py:function} check_tex_macros(tex_paths: collections.abc.Sequence[typing.Union[str, pathlib.Path]], project_dir: typing.Union[str, pathlib.Path], manifest: collections.abc.Mapping[str, typing.Any], *, follow_inputs: bool = True) -> list[chartbook.claims.TexMacroProblem]
+````{py:function} check_tex_macros(tex_paths: collections.abc.Sequence[typing.Union[str, pathlib.Path]], project_dir: typing.Union[str, pathlib.Path], manifest: collections.abc.Mapping[str, typing.Any], *, follow_inputs: bool = True, stale: typing.Optional[list] = None, seen: typing.Optional[list] = None, cited: typing.Optional[set] = None) -> list[chartbook.claims.TexMacroProblem]
 :canonical: chartbook.claims.check_tex_macros
 
 ```{autodoc2-docstring} chartbook.claims.check_tex_macros
@@ -1404,6 +1704,38 @@ Bases: {py:obj}`ValueError`
 ```
 ````
 
+````{py:function} not_latex_said(name: str, kind: str) -> str
+:canonical: chartbook.claims.not_latex_said
+
+```{autodoc2-docstring} chartbook.claims.not_latex_said
+:parser: rst
+```
+````
+
+````{py:function} not_latex_source(path: pathlib.Path, head: typing.Optional[bytes] = None) -> typing.Optional[str]
+:canonical: chartbook.claims.not_latex_source
+
+```{autodoc2-docstring} chartbook.claims.not_latex_source
+:parser: rst
+```
+````
+
+````{py:function} notes_said(notes: collections.abc.Sequence[chartbook.claims.TexNote], base_dir: typing.Union[str, pathlib.Path], *, builds: bool, built: bool = False) -> list[tuple[str, list[str]]]
+:canonical: chartbook.claims.notes_said
+
+```{autodoc2-docstring} chartbook.claims.notes_said
+:parser: rst
+```
+````
+
+````{py:function} number_in(text: str) -> typing.Optional[typing.Union[int, float]]
+:canonical: chartbook.claims.number_in
+
+```{autodoc2-docstring} chartbook.claims.number_in
+:parser: rst
+```
+````
+
 ````{py:function} parse_csv_payload(source: typing.Union[str, pathlib.Path, bytes], key_col: typing.Union[str, collections.abc.Sequence[str]], *, units_map: typing.Optional[collections.abc.Mapping[str, str]] = None, bounds_map: typing.Optional[collections.abc.Mapping[str, typing.Any]] = None, where: str = 'claim table', warn_size: bool = True) -> chartbook.claims.ClaimTable
 :canonical: chartbook.claims.parse_csv_payload
 
@@ -1432,6 +1764,22 @@ Bases: {py:obj}`ValueError`
 :canonical: chartbook.claims.path
 
 ```{autodoc2-docstring} chartbook.claims.path
+:parser: rst
+```
+````
+
+````{py:function} read_data_file(path: typing.Union[str, pathlib.Path]) -> dict
+:canonical: chartbook.claims.read_data_file
+
+```{autodoc2-docstring} chartbook.claims.read_data_file
+:parser: rst
+```
+````
+
+````{py:function} read_tex(tex_path: pathlib.Path, raw: typing.Optional[bytes] = None) -> tuple[str, typing.Optional[str]]
+:canonical: chartbook.claims.read_tex
+
+```{autodoc2-docstring} chartbook.claims.read_tex
 :parser: rst
 ```
 ````
@@ -1468,10 +1816,34 @@ Bases: {py:obj}`ValueError`
 ```
 ````
 
+````{py:function} tex_macros(tex_paths: collections.abc.Sequence[typing.Union[str, pathlib.Path]], project_dir: typing.Union[str, pathlib.Path]) -> list[tuple[pathlib.Path, int, str, str]]
+:canonical: chartbook.claims.tex_macros
+
+```{autodoc2-docstring} chartbook.claims.tex_macros
+:parser: rst
+```
+````
+
+````{py:function} tex_prose(text: str) -> str
+:canonical: chartbook.claims.tex_prose
+
+```{autodoc2-docstring} chartbook.claims.tex_prose
+:parser: rst
+```
+````
+
 ````{py:function} tex_scan_paths(manifest: collections.abc.Mapping[str, typing.Any], base_dir: typing.Union[str, pathlib.Path], *, source: typing.Optional[str] = None) -> list[pathlib.Path]
 :canonical: chartbook.claims.tex_scan_paths
 
 ```{autodoc2-docstring} chartbook.claims.tex_scan_paths
+:parser: rst
+```
+````
+
+````{py:function} unchecked_tex(tracked: collections.abc.Sequence[str], base_dir: typing.Union[str, pathlib.Path], read: collections.abc.Sequence[pathlib.Path], cited: collections.abc.Collection[tuple] = ()) -> list[chartbook.claims.UncheckedTex]
+:canonical: chartbook.claims.unchecked_tex
+
+```{autodoc2-docstring} chartbook.claims.unchecked_tex
 :parser: rst
 ```
 ````

@@ -71,6 +71,14 @@
   - ```{autodoc2-docstring} chartbook.hashing.declared_among
     :summary:
     ```
+* - {py:obj}`definition_now <chartbook.hashing.definition_now>`
+  - ```{autodoc2-docstring} chartbook.hashing.definition_now
+    :summary:
+    ```
+* - {py:obj}`definition_reviewed <chartbook.hashing.definition_reviewed>`
+  - ```{autodoc2-docstring} chartbook.hashing.definition_reviewed
+    :summary:
+    ```
 * - {py:obj}`directory_files <chartbook.hashing.directory_files>`
   - ```{autodoc2-docstring} chartbook.hashing.directory_files
     :summary:
@@ -147,12 +155,28 @@
   - ```{autodoc2-docstring} chartbook.hashing.lfs_pointer
     :summary:
     ```
+* - {py:obj}`not_there <chartbook.hashing.not_there>`
+  - ```{autodoc2-docstring} chartbook.hashing.not_there
+    :summary:
+    ```
 * - {py:obj}`parts_below <chartbook.hashing.parts_below>`
   - ```{autodoc2-docstring} chartbook.hashing.parts_below
     :summary:
     ```
+* - {py:obj}`reads_markdown <chartbook.hashing.reads_markdown>`
+  - ```{autodoc2-docstring} chartbook.hashing.reads_markdown
+    :summary:
+    ```
 * - {py:obj}`real_path <chartbook.hashing.real_path>`
   - ```{autodoc2-docstring} chartbook.hashing.real_path
+    :summary:
+    ```
+* - {py:obj}`spec_hash_as_typed <chartbook.hashing.spec_hash_as_typed>`
+  - ```{autodoc2-docstring} chartbook.hashing.spec_hash_as_typed
+    :summary:
+    ```
+* - {py:obj}`spec_hash_of_definition <chartbook.hashing.spec_hash_of_definition>`
+  - ```{autodoc2-docstring} chartbook.hashing.spec_hash_of_definition
     :summary:
     ```
 * - {py:obj}`split_glob <chartbook.hashing.split_glob>`
@@ -435,6 +459,22 @@
 
 ````
 
+````{py:exception} LinkToNothing(path: typing.Union[str, pathlib.Path], leads_to: str)
+:canonical: chartbook.hashing.LinkToNothing
+
+Bases: {py:obj}`FileNotFoundError`
+
+```{autodoc2-docstring} chartbook.hashing.LinkToNothing
+```
+
+```{rubric} Initialization
+```
+
+```{autodoc2-docstring} chartbook.hashing.LinkToNothing.__init__
+```
+
+````
+
 `````{py:class} PathFiles
 :canonical: chartbook.hashing.PathFiles
 
@@ -542,7 +582,21 @@
 ```
 ````
 
-````{py:function} directory_files(directory: typing.Union[str, pathlib.Path]) -> list[pathlib.Path]
+````{py:function} definition_now(kind: str, entry: dict, base_dir: typing.Optional[typing.Union[str, pathlib.Path]] = None) -> typing.Optional[dict]
+:canonical: chartbook.hashing.definition_now
+
+```{autodoc2-docstring} chartbook.hashing.definition_now
+```
+````
+
+````{py:function} definition_reviewed(definition: dict, *, claim: bool = False) -> dict
+:canonical: chartbook.hashing.definition_reviewed
+
+```{autodoc2-docstring} chartbook.hashing.definition_reviewed
+```
+````
+
+````{py:function} directory_files(directory: typing.Union[str, pathlib.Path], unlisted: typing.Optional[list] = None) -> list[pathlib.Path]
 :canonical: chartbook.hashing.directory_files
 
 ```{autodoc2-docstring} chartbook.hashing.directory_files
@@ -598,7 +652,7 @@
 ```
 ````
 
-````{py:function} hash_claim(entry: dict, base_dir: typing.Optional[typing.Union[str, pathlib.Path]] = None, *, body_text: typing.Optional[str] = None, docs_text: typing.Optional[str] = None, payload_bytes: typing.Optional[bytes] = None) -> tuple[str, chartbook.hashing.ContentHash]
+````{py:function} hash_claim(entry: dict, base_dir: typing.Optional[typing.Union[str, pathlib.Path]] = None, *, body_text: typing.Optional[str] = None, docs_text: typing.Optional[str] = None, payload_bytes: typing.Optional[bytes] = None, reviewed: bool = True) -> tuple[str, chartbook.hashing.ContentHash]
 :canonical: chartbook.hashing.hash_claim
 
 ```{autodoc2-docstring} chartbook.hashing.hash_claim
@@ -640,7 +694,7 @@
 ```
 ````
 
-````{py:function} hash_table(entry: dict, base_dir: typing.Optional[typing.Union[str, pathlib.Path]] = None, *, docs_text: typing.Optional[str] = None, payload_bytes: typing.Optional[bytes] = None) -> tuple[str, chartbook.hashing.ContentHash]
+````{py:function} hash_table(entry: dict, base_dir: typing.Optional[typing.Union[str, pathlib.Path]] = None, *, docs_text: typing.Optional[str] = None, payload_bytes: typing.Optional[bytes] = None, reviewed: bool = True) -> tuple[str, chartbook.hashing.ContentHash]
 :canonical: chartbook.hashing.hash_table
 
 ```{autodoc2-docstring} chartbook.hashing.hash_table
@@ -675,6 +729,13 @@
 ```
 ````
 
+````{py:function} not_there(path: typing.Union[str, pathlib.Path], error: OSError) -> OSError
+:canonical: chartbook.hashing.not_there
+
+```{autodoc2-docstring} chartbook.hashing.not_there
+```
+````
+
 ````{py:function} parts_below(path: typing.Union[str, pathlib.PurePath], folder: typing.Union[str, pathlib.PurePath]) -> typing.Optional[tuple[str, ...]]
 :canonical: chartbook.hashing.parts_below
 
@@ -682,10 +743,31 @@
 ```
 ````
 
+````{py:function} reads_markdown() -> bool
+:canonical: chartbook.hashing.reads_markdown
+
+```{autodoc2-docstring} chartbook.hashing.reads_markdown
+```
+````
+
 ````{py:function} real_path(path: typing.Union[str, pathlib.Path], folders: dict) -> str
 :canonical: chartbook.hashing.real_path
 
 ```{autodoc2-docstring} chartbook.hashing.real_path
+```
+````
+
+````{py:function} spec_hash_as_typed(kind: str, entry: dict, base_dir: typing.Optional[typing.Union[str, pathlib.Path]] = None) -> typing.Optional[str]
+:canonical: chartbook.hashing.spec_hash_as_typed
+
+```{autodoc2-docstring} chartbook.hashing.spec_hash_as_typed
+```
+````
+
+````{py:function} spec_hash_of_definition(definition: bytes, *, claim: bool = False) -> str
+:canonical: chartbook.hashing.spec_hash_of_definition
+
+```{autodoc2-docstring} chartbook.hashing.spec_hash_of_definition
 ```
 ````
 

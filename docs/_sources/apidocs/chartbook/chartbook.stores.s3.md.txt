@@ -237,7 +237,7 @@ Bases: {py:obj}`chartbook.store.Store`
 
 ````
 
-````{py:method} listing(content_hash: str, single: bool)
+````{py:method} listing(content_hash: str, single: bool, pipeline: typing.Optional[str] = None)
 :canonical: chartbook.stores.s3.S3Store.listing
 
 ````

@@ -1,0 +1,248 @@
+---
+orphan: true
+---
+
+# {py:mod}`chartbook._answers`
+
+```{py:module} chartbook._answers
+```
+
+```{autodoc2-docstring} chartbook._answers
+:allowtitles:
+```
+
+## Module Contents
+
+### Classes
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`Answer <chartbook._answers.Answer>`
+  - ```{autodoc2-docstring} chartbook._answers.Answer
+    :summary:
+    ```
+````
+
+### Functions
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`asked <chartbook._answers.asked>`
+  - ```{autodoc2-docstring} chartbook._answers.asked
+    :summary:
+    ```
+* - {py:obj}`command_of <chartbook._answers.command_of>`
+  - ```{autodoc2-docstring} chartbook._answers.command_of
+    :summary:
+    ```
+* - {py:obj}`deliver <chartbook._answers.deliver>`
+  - ```{autodoc2-docstring} chartbook._answers.deliver
+    :summary:
+    ```
+* - {py:obj}`document <chartbook._answers.document>`
+  - ```{autodoc2-docstring} chartbook._answers.document
+    :summary:
+    ```
+* - {py:obj}`plain <chartbook._answers.plain>`
+  - ```{autodoc2-docstring} chartbook._answers.plain
+    :summary:
+    ```
+* - {py:obj}`refuse <chartbook._answers.refuse>`
+  - ```{autodoc2-docstring} chartbook._answers.refuse
+    :summary:
+    ```
+* - {py:obj}`run <chartbook._answers.run>`
+  - ```{autodoc2-docstring} chartbook._answers.run
+    :summary:
+    ```
+* - {py:obj}`write <chartbook._answers.write>`
+  - ```{autodoc2-docstring} chartbook._answers.write
+    :summary:
+    ```
+````
+
+### Data
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`FLAG <chartbook._answers.FLAG>`
+  - ```{autodoc2-docstring} chartbook._answers.FLAG
+    :summary:
+    ```
+* - {py:obj}`SCHEMA <chartbook._answers.SCHEMA>`
+  - ```{autodoc2-docstring} chartbook._answers.SCHEMA
+    :summary:
+    ```
+````
+
+### API
+
+`````{py:class} Answer()
+:canonical: chartbook._answers.Answer
+
+Bases: {py:obj}`chartbook._answer_results.Results`
+
+```{autodoc2-docstring} chartbook._answers.Answer
+```
+
+```{rubric} Initialization
+```
+
+```{autodoc2-docstring} chartbook._answers.Answer.__init__
+```
+
+````{py:method} add(**found) -> None
+:canonical: chartbook._answers.Answer.add
+
+```{autodoc2-docstring} chartbook._answers.Answer.add
+```
+
+````
+
+````{py:method} error() -> typing.Optional[tuple]
+:canonical: chartbook._answers.Answer.error
+
+```{autodoc2-docstring} chartbook._answers.Answer.error
+```
+
+````
+
+````{py:method} errors_before() -> list
+:canonical: chartbook._answers.Answer.errors_before
+
+```{autodoc2-docstring} chartbook._answers.Answer.errors_before
+```
+
+````
+
+````{py:method} fail(*lines: str) -> None
+:canonical: chartbook._answers.Answer.fail
+
+```{autodoc2-docstring} chartbook._answers.Answer.fail
+```
+
+````
+
+````{py:method} give(**found) -> None
+:canonical: chartbook._answers.Answer.give
+
+```{autodoc2-docstring} chartbook._answers.Answer.give
+```
+
+````
+
+````{py:method} heard(text: str) -> None
+:canonical: chartbook._answers.Answer.heard
+
+```{autodoc2-docstring} chartbook._answers.Answer.heard
+```
+
+````
+
+````{py:method} taken() -> typing.Optional[dict]
+:canonical: chartbook._answers.Answer.taken
+
+```{autodoc2-docstring} chartbook._answers.Answer.taken
+```
+
+````
+
+````{py:method} warn(said) -> None
+:canonical: chartbook._answers.Answer.warn
+
+```{autodoc2-docstring} chartbook._answers.Answer.warn
+```
+
+````
+
+````{py:method} warnings(printed: str = '') -> list
+:canonical: chartbook._answers.Answer.warnings
+
+```{autodoc2-docstring} chartbook._answers.Answer.warnings
+```
+
+````
+
+`````
+
+````{py:data} FLAG
+:canonical: chartbook._answers.FLAG
+:value: >
+   '--json'
+
+```{autodoc2-docstring} chartbook._answers.FLAG
+```
+
+````
+
+````{py:data} SCHEMA
+:canonical: chartbook._answers.SCHEMA
+:value: >
+   'chartbook/cli/v1'
+
+```{autodoc2-docstring} chartbook._answers.SCHEMA
+```
+
+````
+
+````{py:function} asked(arguments: list) -> bool
+:canonical: chartbook._answers.asked
+
+```{autodoc2-docstring} chartbook._answers.asked
+```
+````
+
+````{py:function} command_of(main: click.Group, arguments: list) -> typing.Optional[str]
+:canonical: chartbook._answers.command_of
+
+```{autodoc2-docstring} chartbook._answers.command_of
+```
+````
+
+````{py:function} deliver(said: dict, stream) -> bool
+:canonical: chartbook._answers.deliver
+
+```{autodoc2-docstring} chartbook._answers.deliver
+```
+````
+
+````{py:function} document(command: typing.Optional[str], *, result: typing.Optional[dict] = None, error: typing.Optional[tuple] = None, code: typing.Optional[str] = None, ok: bool = False, warnings=(), beside: typing.Optional[dict] = None) -> dict
+:canonical: chartbook._answers.document
+
+```{autodoc2-docstring} chartbook._answers.document
+```
+````
+
+````{py:function} plain(value)
+:canonical: chartbook._answers.plain
+
+```{autodoc2-docstring} chartbook._answers.plain
+```
+````
+
+````{py:function} refuse(said: str, arguments: list) -> None
+:canonical: chartbook._answers.refuse
+
+```{autodoc2-docstring} chartbook._answers.refuse
+```
+````
+
+````{py:function} run(main: click.Group, call: typing.Callable, arguments: list, begin: typing.Callable[[typing.Optional[chartbook._answers.Answer]], None], own_process: bool) -> int
+:canonical: chartbook._answers.run
+
+```{autodoc2-docstring} chartbook._answers.run
+```
+````
+
+````{py:function} write(said: dict, stream) -> None
+:canonical: chartbook._answers.write
+
+```{autodoc2-docstring} chartbook._answers.write
+```
+````

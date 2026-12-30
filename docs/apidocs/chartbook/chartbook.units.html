@@ -26,7 +26,7 @@
     <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=75810a84" />
     <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="../../_static/pygments_dark.css?v=a5519fdd" />
     <link rel="stylesheet" type="text/css" href="../../_static/styles/output.css?v=f62a8d1b" />
-    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
+    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
     <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
@@ -376,13 +376,16 @@ accounting parentheses <code class="docutils literal notranslate"><span class="p
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.units.MatchResult" title="chartbook.units.MatchResult"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MatchResult</span></code></a></p></td>
 <td><p>Result of comparing a prose label against a stored claim value.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.units.ParsedDate" title="chartbook.units.ParsedDate"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ParsedDate</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.units.OtherUnitAfter" title="chartbook.units.OtherUnitAfter"><code class="xref py py-obj docutils literal notranslate"><span class="pre">OtherUnitAfter</span></code></a></p></td>
+<td><p>A cited number whose text goes on in another unit than the number’s: <code class="docutils literal notranslate"><span class="pre">[341.2](#hy)</span> <span class="pre">percent</span></code> for a stored 341.2 bps.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.units.ParsedDate" title="chartbook.units.ParsedDate"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ParsedDate</span></code></a></p></td>
 <td><p>A date parsed from prose with its explicit granularity.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.units.ParsedLabel" title="chartbook.units.ParsedLabel"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ParsedLabel</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.units.ParsedLabel" title="chartbook.units.ParsedLabel"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ParsedLabel</span></code></a></p></td>
 <td><p>Classification of a link label pointing at a claim <code class="docutils literal notranslate"><span class="pre">#part</span></code>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.units.UnitSpec" title="chartbook.units.UnitSpec"><code class="xref py py-obj docutils literal notranslate"><span class="pre">UnitSpec</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.units.UnitSpec" title="chartbook.units.UnitSpec"><code class="xref py py-obj docutils literal notranslate"><span class="pre">UnitSpec</span></code></a></p></td>
 <td><p>Canonical parsed representation of a dimensional unit.</p></td>
 </tr>
 </tbody>
@@ -392,23 +395,35 @@ accounting parentheses <code class="docutils literal notranslate"><span class="p
 <h3>Functions<a class="headerlink" href="#functions" title="Link to this heading">¶</a></h3>
 <table class="autosummary longtable docutils align-left">
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.units.check_bounds" title="chartbook.units.check_bounds"><code class="xref py py-obj docutils literal notranslate"><span class="pre">check_bounds</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.units.as_stored" title="chartbook.units.as_stored"><code class="xref py py-obj docutils literal notranslate"><span class="pre">as_stored</span></code></a></p></td>
+<td><p>A stored value as a message shows it: a float in its shortest honest form, anything else as it is.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.units.check_bounds" title="chartbook.units.check_bounds"><code class="xref py py-obj docutils literal notranslate"><span class="pre">check_bounds</span></code></a></p></td>
 <td><p>Check a single numeric value against optional <code class="docutils literal notranslate"><span class="pre">bounds</span></code> and <code class="docutils literal notranslate"><span class="pre">range_spec</span></code>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.units.check_prose_match" title="chartbook.units.check_prose_match"><code class="xref py py-obj docutils literal notranslate"><span class="pre">check_prose_match</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.units.check_prose_match" title="chartbook.units.check_prose_match"><code class="xref py py-obj docutils literal notranslate"><span class="pre">check_prose_match</span></code></a></p></td>
 <td><p>Verify a prose link label against a stored claim value, unit, and optional query params.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.units.convert" title="chartbook.units.convert"><code class="xref py py-obj docutils literal notranslate"><span class="pre">convert</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.units.convert" title="chartbook.units.convert"><code class="xref py py-obj docutils literal notranslate"><span class="pre">convert</span></code></a></p></td>
 <td><p>Convert <em>value</em> from <em>from_unit</em> to <em>to_unit</em> using exact rational arithmetic.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.units.parse_prose_value" title="chartbook.units.parse_prose_value"><code class="xref py py-obj docutils literal notranslate"><span class="pre">parse_prose_value</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.units.held_to_the_value" title="chartbook.units.held_to_the_value"><code class="xref py py-obj docutils literal notranslate"><span class="pre">held_to_the_value</span></code></a></p></td>
+<td><p>Whether a link’s text is held to the stored value it names: every text but words alone.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.units.other_unit_after" title="chartbook.units.other_unit_after"><code class="xref py py-obj docutils literal notranslate"><span class="pre">other_unit_after</span></code></a></p></td>
+<td><p>Whether the unit typed right after a citation, at <em>end</em> of <em>text</em>, is another than the number’s; None where it is not, or none is typed.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.units.parse_prose_value" title="chartbook.units.parse_prose_value"><code class="xref py py-obj docutils literal notranslate"><span class="pre">parse_prose_value</span></code></a></p></td>
 <td><p>Classify and parse a prose link label targeting a claim <code class="docutils literal notranslate"><span class="pre">#part</span></code>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.units.parse_unit" title="chartbook.units.parse_unit"><code class="xref py py-obj docutils literal notranslate"><span class="pre">parse_unit</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.units.parse_unit" title="chartbook.units.parse_unit"><code class="xref py py-obj docutils literal notranslate"><span class="pre">parse_unit</span></code></a></p></td>
 <td><p>Parse a unit string into a canonical :class:<code class="docutils literal notranslate"><span class="pre">UnitSpec</span></code>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.units.strip_tex_decorations" title="chartbook.units.strip_tex_decorations"><code class="xref py py-obj docutils literal notranslate"><span class="pre">strip_tex_decorations</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.units.strip_tex_decorations" title="chartbook.units.strip_tex_decorations"><code class="xref py py-obj docutils literal notranslate"><span class="pre">strip_tex_decorations</span></code></a></p></td>
 <td><p><em>raw</em> with the significance stars, daggers and note marks after its number taken off, and whether stars were.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.units.unit_words_after" title="chartbook.units.unit_words_after"><code class="xref py py-obj docutils literal notranslate"><span class="pre">unit_words_after</span></code></a></p></td>
+<td><p>The unit typed right after a number that ends at <em>end</em> of <em>text</em>: <code class="docutils literal notranslate"><span class="pre">percent</span></code>, <code class="docutils literal notranslate"><span class="pre">%</span></code>, <code class="docutils literal notranslate"><span class="pre">billion</span></code>; “” for none.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.units.validate_bounds_spec" title="chartbook.units.validate_bounds_spec"><code class="xref py py-obj docutils literal notranslate"><span class="pre">validate_bounds_spec</span></code></a></p></td>
 <td><p>Validate manifest-time <code class="docutils literal notranslate"><span class="pre">bounds</span></code> and <code class="docutils literal notranslate"><span class="pre">range</span></code> declarations and unit compatibility.</p></td>
@@ -420,19 +435,22 @@ accounting parentheses <code class="docutils literal notranslate"><span class="p
 <h3>Data<a class="headerlink" href="#data" title="Link to this heading">¶</a></h3>
 <table class="autosummary longtable docutils align-left">
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.units.MAX_DECIMAL_EXPONENT" title="chartbook.units.MAX_DECIMAL_EXPONENT"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MAX_DECIMAL_EXPONENT</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.units.FAULTS" title="chartbook.units.FAULTS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">FAULTS</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.units.MAX_DECORATED" title="chartbook.units.MAX_DECORATED"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MAX_DECORATED</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.units.MAX_DECIMAL_EXPONENT" title="chartbook.units.MAX_DECIMAL_EXPONENT"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MAX_DECIMAL_EXPONENT</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.units.MAX_VALUE_CHARS" title="chartbook.units.MAX_VALUE_CHARS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MAX_VALUE_CHARS</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.units.MAX_DECORATED" title="chartbook.units.MAX_DECORATED"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MAX_DECORATED</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.units.PERIODS" title="chartbook.units.PERIODS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">PERIODS</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.units.MAX_VALUE_CHARS" title="chartbook.units.MAX_VALUE_CHARS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MAX_VALUE_CHARS</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.units.VALID_BOUNDS" title="chartbook.units.VALID_BOUNDS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">VALID_BOUNDS</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.units.PERIODS" title="chartbook.units.PERIODS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">PERIODS</span></code></a></p></td>
+<td></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.units.VALID_BOUNDS" title="chartbook.units.VALID_BOUNDS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">VALID_BOUNDS</span></code></a></p></td>
 <td></td>
 </tr>
 </tbody>
@@ -440,6 +458,12 @@ accounting parentheses <code class="docutils literal notranslate"><span class="p
 </section>
 <section id="api">
 <h3>API<a class="headerlink" href="#api" title="Link to this heading">¶</a></h3>
+<dl class="py data">
+<dt class="sig sig-object py" id="chartbook.units.FAULTS">
+<span class="sig-prename descclassname"><span class="pre">chartbook.units.</span></span><span class="sig-name descname"><span class="pre">FAULTS</span></span><a class="headerlink" href="#chartbook.units.FAULTS" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
 <dl class="py data">
 <dt class="sig sig-object py" id="chartbook.units.MAX_DECIMAL_EXPONENT">
 <span class="sig-prename descclassname"><span class="pre">chartbook.units.</span></span><span class="sig-name descname"><span class="pre">MAX_DECIMAL_EXPONENT</span></span><a class="headerlink" href="#chartbook.units.MAX_DECIMAL_EXPONENT" title="Link to this definition">¶</a></dt>
@@ -469,6 +493,18 @@ accounting parentheses <code class="docutils literal notranslate"><span class="p
 </dd></dl>
 
 <dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.units.MatchResult.expected_written">
+<span class="sig-name descname"><span class="pre">expected_written</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#chartbook.units.MatchResult.expected_written" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.units.MatchResult.fault">
+<span class="sig-name descname"><span class="pre">fault</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#chartbook.units.MatchResult.fault" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py attribute">
 <dt class="sig sig-object py" id="chartbook.units.MatchResult.message">
 <span class="sig-name descname"><span class="pre">message</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">&lt;Multiline-String&gt;</span></span><a class="headerlink" href="#chartbook.units.MatchResult.message" title="Link to this definition">¶</a></dt>
 <dd></dd></dl>
@@ -483,6 +519,42 @@ accounting parentheses <code class="docutils literal notranslate"><span class="p
 <dt class="sig sig-object py" id="chartbook.units.MatchResult.warnings">
 <span class="sig-name descname"><span class="pre">warnings</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#chartbook.units.MatchResult.warnings" title="Link to this definition">¶</a></dt>
 <dd><p>()</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="chartbook.units.OtherUnitAfter">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">chartbook.units.</span></span><span class="sig-name descname"><span class="pre">OtherUnitAfter</span></span><a class="reference internal" href="../../_modules/chartbook/units.html#OtherUnitAfter"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.units.OtherUnitAfter" title="Link to this definition">¶</a></dt>
+<dd><p>A cited number whose text goes on in another unit than the number’s: <code class="docutils literal notranslate"><span class="pre">[341.2](#hy)</span> <span class="pre">percent</span></code> for a stored 341.2 bps.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.units.OtherUnitAfter.as_unit">
+<span class="sig-name descname"><span class="pre">as_unit</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><a class="headerlink" href="#chartbook.units.OtherUnitAfter.as_unit" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="chartbook.units.OtherUnitAfter.message">
+<span class="sig-name descname"><span class="pre">message</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">link</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/units.html#OtherUnitAfter.message"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.units.OtherUnitAfter.message" title="Link to this definition">¶</a></dt>
+<dd><p>The clause, and what to do: <em>link</em> is the citation with the number and the <code class="docutils literal notranslate"><span class="pre">?as=</span></code> that make the words right.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.units.OtherUnitAfter.number">
+<span class="sig-name descname"><span class="pre">number</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#chartbook.units.OtherUnitAfter.number" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.units.OtherUnitAfter.said">
+<span class="sig-name descname"><span class="pre">said</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><a class="headerlink" href="#chartbook.units.OtherUnitAfter.said" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.units.OtherUnitAfter.word">
+<span class="sig-name descname"><span class="pre">word</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#chartbook.units.OtherUnitAfter.word" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
 </dd></dl>
 
 </dd></dl>
@@ -668,6 +740,21 @@ accounting parentheses <code class="docutils literal notranslate"><span class="p
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="chartbook.units.as_stored">
+<span class="sig-prename descclassname"><span class="pre">chartbook.units.</span></span><span class="sig-name descname"><span class="pre">as_stored</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">value</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><span class="pre">Any</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/units.html#as_stored"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.units.as_stored" title="Link to this definition">¶</a></dt>
+<dd><p>A stored value as a message shows it: a float in its shortest honest form, anything else as it is.</p>
+<p>A value that a script computed can carry the noise of binary
+arithmetic: <code class="docutils literal notranslate"><span class="pre">0.1</span> <span class="pre">+</span> <span class="pre">0.2</span></code> is stored as <code class="docutils literal notranslate"><span class="pre">0.30000000000000004</span></code>, and
+<code class="docutils literal notranslate"><span class="pre">3.5746000000000007</span></code> is 3.5746. A message shows <code class="docutils literal notranslate"><span class="pre">0.3</span></code> and
+<code class="docutils literal notranslate"><span class="pre">3.5746</span></code>: the float rounded to 12 significant digits, where that
+changes it by less than one part in ten million million. Real digits
+are never dropped: a float that fifteen digits or fewer write exactly
+(<code class="docutils literal notranslate"><span class="pre">1.00000000000001</span></code>) is shown whole, and so is one whose digits
+past the twelfth are no noise (<code class="docutils literal notranslate"><span class="pre">0.3333333333333333</span></code>). Each number of
+a vector is shown so.</p>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="chartbook.units.check_bounds">
 <span class="sig-prename descclassname"><span class="pre">chartbook.units.</span></span><span class="sig-name descname"><span class="pre">check_bounds</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">value</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/decimal.html#decimal.Decimal" title="(in Python v3.15)"><span class="pre">decimal.Decimal</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/fractions.html#fractions.Fraction" title="(in Python v3.15)"><span class="pre">fractions.Fraction</span></a><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">unit</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="#chartbook.units.UnitSpec" title="chartbook.units.UnitSpec"><span class="pre">chartbook.units.UnitSpec</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">bounds</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">range_spec</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><span class="pre">Any</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/units.html#check_bounds"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.units.check_bounds" title="Link to this definition">¶</a></dt>
 <dd><p>Check a single numeric value against optional <code class="docutils literal notranslate"><span class="pre">bounds</span></code> and <code class="docutils literal notranslate"><span class="pre">range_spec</span></code>.</p>
@@ -679,6 +766,9 @@ accounting parentheses <code class="docutils literal notranslate"><span class="p
 <span class="sig-prename descclassname"><span class="pre">chartbook.units.</span></span><span class="sig-name descname"><span class="pre">check_prose_match</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">stored_value</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><span class="pre">Any</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">label</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">stored_unit</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="#chartbook.units.UnitSpec" title="chartbook.units.UnitSpec"><span class="pre">chartbook.units.UnitSpec</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">query</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">latex</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#chartbook.units.MatchResult" title="chartbook.units.MatchResult"><span class="pre">chartbook.units.MatchResult</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/units.html#check_prose_match"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.units.check_prose_match" title="Link to this definition">¶</a></dt>
 <dd><p>Verify a prose link label against a stored claim value, unit, and optional query params.</p>
 <p>Supported <em>query</em> keys: <code class="docutils literal notranslate"><span class="pre">as</span></code>, <code class="docutils literal notranslate"><span class="pre">tol</span></code>, <code class="docutils literal notranslate"><span class="pre">scale</span></code>.</p>
+<p>Where it does not hold, the result says what is wrong in a word
+(<code class="docutils literal notranslate"><span class="pre">fault</span></code>) and, where a number or a date put in place of the written
+one would be right, the label as it should read (<code class="docutils literal notranslate"><span class="pre">expected_written</span></code>).</p>
 </dd></dl>
 
 <dl class="py function">
@@ -695,6 +785,31 @@ dimension of a per-period stored unit. Explicit <code class="docutils literal no
 </dd>
 <dt class="field-even">Raises<span class="colon">:</span></dt>
 <dd class="field-even"><p><a class="reference internal" href="#chartbook.units.UnitError" title="chartbook.units.UnitError"><strong>UnitError</strong></a> – On incompatible dimensions, currencies, periods, or custom units.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.units.held_to_the_value">
+<span class="sig-prename descclassname"><span class="pre">chartbook.units.</span></span><span class="sig-name descname"><span class="pre">held_to_the_value</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">parsed</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#chartbook.units.ParsedLabel" title="chartbook.units.ParsedLabel"><span class="pre">chartbook.units.ParsedLabel</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/units.html#held_to_the_value"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.units.held_to_the_value" title="Link to this definition">¶</a></dt>
+<dd><p>Whether a link’s text is held to the stored value it names: every text but words alone.</p>
+<p>A number or a date is compared with the stored one; a text of digits
+and letters (<code class="docutils literal notranslate"><span class="pre">AR(1)</span></code>, a CUSIP) must be the stored text itself.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.units.other_unit_after">
+<span class="sig-prename descclassname"><span class="pre">chartbook.units.</span></span><span class="sig-name descname"><span class="pre">other_unit_after</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">stored_value</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><span class="pre">Any</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">label</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">text</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">end</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">stored_unit</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="#chartbook.units.UnitSpec" title="chartbook.units.UnitSpec"><span class="pre">chartbook.units.UnitSpec</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">query</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">latex</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#chartbook.units.OtherUnitAfter" title="chartbook.units.OtherUnitAfter"><span class="pre">chartbook.units.OtherUnitAfter</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/units.html#other_unit_after"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.units.other_unit_after" title="Link to this definition">¶</a></dt>
+<dd><p>Whether the unit typed right after a citation, at <em>end</em> of <em>text</em>, is another than the number’s; None where it is not, or none is typed.</p>
+<p>A number with no unit in its label is held to the stored one as it is,
+and its reader takes its unit from the words after it: once the stored
+unit goes from percent to basis points, <code class="docutils literal notranslate"><span class="pre">[341.2](#hy)</span> <span class="pre">percent</span></code> has
+the stored number and says a hundred times too much. Only what converts
+is compared (percent, percentage points and basis points; thousands to
+trillions), and a unit that is a label of the project’s own never is.</p>
+<dl class="myst field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>label</strong> – The number as written; None for the stored one itself, as <code class="docutils literal notranslate"><span class="pre">\cbval</span></code> prints it.</p>
 </dd>
 </dl>
 </dd></dl>
@@ -735,6 +850,12 @@ anything else (<code class="docutils literal notranslate"><span class="pre">GBP/
 <dd><p><em>raw</em> with the significance stars, daggers and note marks after its number taken off, and whether stars were.</p>
 <p>Taken off one at a time from the end, as many as there are:
 <code class="docutils literal notranslate"><span class="pre">-0.421\sym{***}</span></code>, <code class="docutils literal notranslate"><span class="pre">0.421$^{***}$</span></code>, <code class="docutils literal notranslate"><span class="pre">0.421\tnote{a}</span></code>, <code class="docutils literal notranslate"><span class="pre">0.421**</span></code>.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.units.unit_words_after">
+<span class="sig-prename descclassname"><span class="pre">chartbook.units.</span></span><span class="sig-name descname"><span class="pre">unit_words_after</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">text</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">end</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">latex</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/units.html#unit_words_after"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.units.unit_words_after" title="Link to this definition">¶</a></dt>
+<dd><p>The unit typed right after a number that ends at <em>end</em> of <em>text</em>: <code class="docutils literal notranslate"><span class="pre">percent</span></code>, <code class="docutils literal notranslate"><span class="pre">%</span></code>, <code class="docutils literal notranslate"><span class="pre">billion</span></code>; “” for none.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -844,6 +965,7 @@ anything else (<code class="docutils literal notranslate"><span class="pre">GBP/
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
@@ -862,7 +984,10 @@ anything else (<code class="docutils literal notranslate"><span class="pre">GBP/
 <li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
 <li class="toctree-l2 current"><a class="current reference internal" href="#"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.unlinked.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.unlinked</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.reviewed.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviewed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
@@ -897,9 +1022,12 @@ anything else (<code class="docutils literal notranslate"><span class="pre">GBP/
 <li class="toctree-l2"><a class="reference internal" href="chartbook.missing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.missing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.gitcache.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.gitcache</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.replacing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.replacing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.jsonfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.jsonfile</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.looking.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.looking</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
@@ -925,6 +1053,7 @@ anything else (<code class="docutils literal notranslate"><span class="pre">GBP/
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -953,14 +1082,25 @@ anything else (<code class="docutils literal notranslate"><span class="pre">GBP/
 <li><a class="reference internal" href="#functions">Functions</a></li>
 <li><a class="reference internal" href="#data">Data</a></li>
 <li><a class="reference internal" href="#api">API</a><ul>
+<li><a class="reference internal" href="#chartbook.units.FAULTS"><code class="docutils literal notranslate"><span class="pre">FAULTS</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.units.MAX_DECIMAL_EXPONENT"><code class="docutils literal notranslate"><span class="pre">MAX_DECIMAL_EXPONENT</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.units.MAX_DECORATED"><code class="docutils literal notranslate"><span class="pre">MAX_DECORATED</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.units.MAX_VALUE_CHARS"><code class="docutils literal notranslate"><span class="pre">MAX_VALUE_CHARS</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.units.MatchResult"><code class="docutils literal notranslate"><span class="pre">MatchResult</span></code></a><ul>
 <li><a class="reference internal" href="#chartbook.units.MatchResult.expected_display"><code class="docutils literal notranslate"><span class="pre">MatchResult.expected_display</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.units.MatchResult.expected_written"><code class="docutils literal notranslate"><span class="pre">MatchResult.expected_written</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.units.MatchResult.fault"><code class="docutils literal notranslate"><span class="pre">MatchResult.fault</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.units.MatchResult.message"><code class="docutils literal notranslate"><span class="pre">MatchResult.message</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.units.MatchResult.ok"><code class="docutils literal notranslate"><span class="pre">MatchResult.ok</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.units.MatchResult.warnings"><code class="docutils literal notranslate"><span class="pre">MatchResult.warnings</span></code></a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#chartbook.units.OtherUnitAfter"><code class="docutils literal notranslate"><span class="pre">OtherUnitAfter</span></code></a><ul>
+<li><a class="reference internal" href="#chartbook.units.OtherUnitAfter.as_unit"><code class="docutils literal notranslate"><span class="pre">OtherUnitAfter.as_unit</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.units.OtherUnitAfter.message"><code class="docutils literal notranslate"><span class="pre">OtherUnitAfter.message()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.units.OtherUnitAfter.number"><code class="docutils literal notranslate"><span class="pre">OtherUnitAfter.number</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.units.OtherUnitAfter.said"><code class="docutils literal notranslate"><span class="pre">OtherUnitAfter.said</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.units.OtherUnitAfter.word"><code class="docutils literal notranslate"><span class="pre">OtherUnitAfter.word</span></code></a></li>
 </ul>
 </li>
 <li><a class="reference internal" href="#chartbook.units.PERIODS"><code class="docutils literal notranslate"><span class="pre">PERIODS</span></code></a></li>
@@ -999,12 +1139,16 @@ anything else (<code class="docutils literal notranslate"><span class="pre">GBP/
 </ul>
 </li>
 <li><a class="reference internal" href="#chartbook.units.VALID_BOUNDS"><code class="docutils literal notranslate"><span class="pre">VALID_BOUNDS</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.units.as_stored"><code class="docutils literal notranslate"><span class="pre">as_stored()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.units.check_bounds"><code class="docutils literal notranslate"><span class="pre">check_bounds()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.units.check_prose_match"><code class="docutils literal notranslate"><span class="pre">check_prose_match()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.units.convert"><code class="docutils literal notranslate"><span class="pre">convert()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.units.held_to_the_value"><code class="docutils literal notranslate"><span class="pre">held_to_the_value()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.units.other_unit_after"><code class="docutils literal notranslate"><span class="pre">other_unit_after()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.units.parse_prose_value"><code class="docutils literal notranslate"><span class="pre">parse_prose_value()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.units.parse_unit"><code class="docutils literal notranslate"><span class="pre">parse_unit()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.units.strip_tex_decorations"><code class="docutils literal notranslate"><span class="pre">strip_tex_decorations()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.units.unit_words_after"><code class="docutils literal notranslate"><span class="pre">unit_words_after()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.units.validate_bounds_spec"><code class="docutils literal notranslate"><span class="pre">validate_bounds_spec()</span></code></a></li>
 </ul>
 </li>
@@ -1125,14 +1269,25 @@ anything else (<code class="docutils literal notranslate"><span class="pre">GBP/
 <li><a class="reference internal" href="#functions">Functions</a></li>
 <li><a class="reference internal" href="#data">Data</a></li>
 <li><a class="reference internal" href="#api">API</a><ul>
+<li><a class="reference internal" href="#chartbook.units.FAULTS"><code class="docutils literal notranslate"><span class="pre">FAULTS</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.units.MAX_DECIMAL_EXPONENT"><code class="docutils literal notranslate"><span class="pre">MAX_DECIMAL_EXPONENT</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.units.MAX_DECORATED"><code class="docutils literal notranslate"><span class="pre">MAX_DECORATED</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.units.MAX_VALUE_CHARS"><code class="docutils literal notranslate"><span class="pre">MAX_VALUE_CHARS</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.units.MatchResult"><code class="docutils literal notranslate"><span class="pre">MatchResult</span></code></a><ul>
 <li><a class="reference internal" href="#chartbook.units.MatchResult.expected_display"><code class="docutils literal notranslate"><span class="pre">MatchResult.expected_display</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.units.MatchResult.expected_written"><code class="docutils literal notranslate"><span class="pre">MatchResult.expected_written</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.units.MatchResult.fault"><code class="docutils literal notranslate"><span class="pre">MatchResult.fault</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.units.MatchResult.message"><code class="docutils literal notranslate"><span class="pre">MatchResult.message</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.units.MatchResult.ok"><code class="docutils literal notranslate"><span class="pre">MatchResult.ok</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.units.MatchResult.warnings"><code class="docutils literal notranslate"><span class="pre">MatchResult.warnings</span></code></a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#chartbook.units.OtherUnitAfter"><code class="docutils literal notranslate"><span class="pre">OtherUnitAfter</span></code></a><ul>
+<li><a class="reference internal" href="#chartbook.units.OtherUnitAfter.as_unit"><code class="docutils literal notranslate"><span class="pre">OtherUnitAfter.as_unit</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.units.OtherUnitAfter.message"><code class="docutils literal notranslate"><span class="pre">OtherUnitAfter.message()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.units.OtherUnitAfter.number"><code class="docutils literal notranslate"><span class="pre">OtherUnitAfter.number</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.units.OtherUnitAfter.said"><code class="docutils literal notranslate"><span class="pre">OtherUnitAfter.said</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.units.OtherUnitAfter.word"><code class="docutils literal notranslate"><span class="pre">OtherUnitAfter.word</span></code></a></li>
 </ul>
 </li>
 <li><a class="reference internal" href="#chartbook.units.PERIODS"><code class="docutils literal notranslate"><span class="pre">PERIODS</span></code></a></li>
@@ -1171,12 +1326,16 @@ anything else (<code class="docutils literal notranslate"><span class="pre">GBP/
 </ul>
 </li>
 <li><a class="reference internal" href="#chartbook.units.VALID_BOUNDS"><code class="docutils literal notranslate"><span class="pre">VALID_BOUNDS</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.units.as_stored"><code class="docutils literal notranslate"><span class="pre">as_stored()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.units.check_bounds"><code class="docutils literal notranslate"><span class="pre">check_bounds()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.units.check_prose_match"><code class="docutils literal notranslate"><span class="pre">check_prose_match()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.units.convert"><code class="docutils literal notranslate"><span class="pre">convert()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.units.held_to_the_value"><code class="docutils literal notranslate"><span class="pre">held_to_the_value()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.units.other_unit_after"><code class="docutils literal notranslate"><span class="pre">other_unit_after()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.units.parse_prose_value"><code class="docutils literal notranslate"><span class="pre">parse_prose_value()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.units.parse_unit"><code class="docutils literal notranslate"><span class="pre">parse_unit()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.units.strip_tex_decorations"><code class="docutils literal notranslate"><span class="pre">strip_tex_decorations()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.units.unit_words_after"><code class="docutils literal notranslate"><span class="pre">unit_words_after()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.units.validate_bounds_spec"><code class="docutils literal notranslate"><span class="pre">validate_bounds_spec()</span></code></a></li>
 </ul>
 </li>
@@ -1232,6 +1391,7 @@ anything else (<code class="docutils literal notranslate"><span class="pre">GBP/
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
@@ -1250,7 +1410,10 @@ anything else (<code class="docutils literal notranslate"><span class="pre">GBP/
 <li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
 <li class="toctree-l2 current"><a class="current reference internal" href="#"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.unlinked.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.unlinked</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.reviewed.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviewed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
@@ -1285,9 +1448,12 @@ anything else (<code class="docutils literal notranslate"><span class="pre">GBP/
 <li class="toctree-l2"><a class="reference internal" href="chartbook.missing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.missing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.gitcache.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.gitcache</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.replacing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.replacing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.jsonfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.jsonfile</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.looking.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.looking</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
@@ -1313,6 +1479,7 @@ anything else (<code class="docutils literal notranslate"><span class="pre">GBP/
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -1342,7 +1509,7 @@ anything else (<code class="docutils literal notranslate"><span class="pre">GBP/
 
 
 
-  <script src="../../_static/documentation_options.js?v=15de0ebe"></script>
+  <script src="../../_static/documentation_options.js?v=e8ae31f8"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

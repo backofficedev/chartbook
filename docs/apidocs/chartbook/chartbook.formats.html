@@ -26,7 +26,7 @@
     <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=75810a84" />
     <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="../../_static/pygments_dark.css?v=a5519fdd" />
     <link rel="stylesheet" type="text/css" href="../../_static/styles/output.css?v=f62a8d1b" />
-    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
+    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
     <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
@@ -419,26 +419,38 @@ into it: they keep bytes, whatever the bytes are.</p>
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook.formats.has_text" title="chartbook.formats.has_text"><code class="xref py py-obj docutils literal notranslate"><span class="pre">has_text</span></code></a></p></td>
 <td><p>Whether a file has text to stand for it in SQL (:func:<code class="docutils literal notranslate"><span class="pre">sql</span></code>), though <code class="docutils literal notranslate"><span class="pre">data.sql()</span></code> may hand DuckDB what polars reads.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.formats.kept" title="chartbook.formats.kept"><code class="xref py py-obj docutils literal notranslate"><span class="pre">kept</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.formats.is_another_programs" title="chartbook.formats.is_another_programs"><code class="xref py py-obj docutils literal notranslate"><span class="pre">is_another_programs</span></code></a></p></td>
+<td><p>Whether nothing says that what is at a dataframe’s path is a table ChartBook reads, so that not to read it is no damage.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.formats.kept" title="chartbook.formats.kept"><code class="xref py py-obj docutils literal notranslate"><span class="pre">kept</span></code></a></p></td>
 <td><p>How a pin is read, from its record’s location: what :func:<code class="docutils literal notranslate"><span class="pre">declared</span></code> kept, else what its path’s ending says.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.formats.reading" title="chartbook.formats.reading"><code class="xref py py-obj docutils literal notranslate"><span class="pre">reading</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.formats.need_duckdb" title="chartbook.formats.need_duckdb"><code class="xref py py-obj docutils literal notranslate"><span class="pre">need_duckdb</span></code></a></p></td>
+<td><p>Say plainly that DuckDB is not installed, or what its frames come through, for what needs it.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.formats.need_pandas" title="chartbook.formats.need_pandas"><code class="xref py py-obj docutils literal notranslate"><span class="pre">need_pandas</span></code></a></p></td>
+<td><p>Say plainly that pandas is not installed, for a read asked for as pandas.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.formats.reading" title="chartbook.formats.reading"><code class="xref py py-obj docutils literal notranslate"><span class="pre">reading</span></code></a></p></td>
 <td><p>How a dataframe’s file is read, from its path and what its entry says.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.formats.reading_of" title="chartbook.formats.reading_of"><code class="xref py py-obj docutils literal notranslate"><span class="pre">reading_of</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.formats.reading_of" title="chartbook.formats.reading_of"><code class="xref py py-obj docutils literal notranslate"><span class="pre">reading_of</span></code></a></p></td>
 <td><p>How a file location is read (:class:<code class="docutils literal notranslate"><span class="pre">chartbook.resolve.FileLocation</span></code>).</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.formats.scan" title="chartbook.formats.scan"><code class="xref py py-obj docutils literal notranslate"><span class="pre">scan</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.formats.scan" title="chartbook.formats.scan"><code class="xref py py-obj docutils literal notranslate"><span class="pre">scan</span></code></a></p></td>
 <td><p>A dataframe’s file as a polars LazyFrame, read as its format is.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.formats.scan_location" title="chartbook.formats.scan_location"><code class="xref py py-obj docutils literal notranslate"><span class="pre">scan_location</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.formats.scan_location" title="chartbook.formats.scan_location"><code class="xref py py-obj docutils literal notranslate"><span class="pre">scan_location</span></code></a></p></td>
 <td><p>A file location as a polars LazyFrame (:func:<code class="docutils literal notranslate"><span class="pre">scan</span></code>).</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.formats.sql" title="chartbook.formats.sql"><code class="xref py py-obj docutils literal notranslate"><span class="pre">sql</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.formats.sql" title="chartbook.formats.sql"><code class="xref py py-obj docutils literal notranslate"><span class="pre">sql</span></code></a></p></td>
 <td><p>A file as DuckDB reads it in SQL: <code class="docutils literal notranslate"><span class="pre">read_parquet('…')</span></code>, <code class="docutils literal notranslate"><span class="pre">read_csv('…',</span> <span class="pre">…)</span></code> or <code class="docutils literal notranslate"><span class="pre">read_json('…',</span> <span class="pre">…)</span></code>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.formats.to_pandas" title="chartbook.formats.to_pandas"><code class="xref py py-obj docutils literal notranslate"><span class="pre">to_pandas</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.formats.to_pandas" title="chartbook.formats.to_pandas"><code class="xref py py-obj docutils literal notranslate"><span class="pre">to_pandas</span></code></a></p></td>
 <td><p>A file location as a pandas DataFrame.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.formats.unread" title="chartbook.formats.unread"><code class="xref py py-obj docutils literal notranslate"><span class="pre">unread</span></code></a></p></td>
+<td><p>What to say of a dataframe’s path whose ending is another program’s; None for any other, or where <em>format</em> is given.</p></td>
 </tr>
 </tbody>
 </table>
@@ -465,7 +477,10 @@ into it: they keep bytes, whatever the bytes are.</p>
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook.formats.TYPES" title="chartbook.formats.TYPES"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TYPES</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.formats.pl" title="chartbook.formats.pl"><code class="xref py py-obj docutils literal notranslate"><span class="pre">pl</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.formats.UNREAD_ENDINGS" title="chartbook.formats.UNREAD_ENDINGS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">UNREAD_ENDINGS</span></code></a></p></td>
+<td></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.formats.pl" title="chartbook.formats.pl"><code class="xref py py-obj docutils literal notranslate"><span class="pre">pl</span></code></a></p></td>
 <td></td>
 </tr>
 </tbody>
@@ -536,6 +551,12 @@ parquet).</p>
 <dl class="py data">
 <dt class="sig sig-object py" id="chartbook.formats.TYPES">
 <span class="sig-prename descclassname"><span class="pre">chartbook.formats.</span></span><span class="sig-name descname"><span class="pre">TYPES</span></span><a class="headerlink" href="#chartbook.formats.TYPES" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="chartbook.formats.UNREAD_ENDINGS">
+<span class="sig-prename descclassname"><span class="pre">chartbook.formats.</span></span><span class="sig-name descname"><span class="pre">UNREAD_ENDINGS</span></span><a class="headerlink" href="#chartbook.formats.UNREAD_ENDINGS" title="Link to this definition">¶</a></dt>
 <dd><p>None</p>
 </dd></dl>
 
@@ -642,12 +663,65 @@ engine keeps one view of it and not one a call.</p>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="chartbook.formats.is_another_programs">
+<span class="sig-prename descclassname"><span class="pre">chartbook.formats.</span></span><span class="sig-name descname"><span class="pre">is_another_programs</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">read</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#chartbook.formats.Reading" title="chartbook.formats.Reading"><span class="pre">chartbook.formats.Reading</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">files</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Iterable" title="(in Python v3.15)"><span class="pre">Iterable</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/formats.html#is_another_programs"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.formats.is_another_programs" title="Link to this definition">¶</a></dt>
+<dd><p>Whether nothing says that what is at a dataframe’s path is a table ChartBook reads, so that not to read it is no damage.</p>
+<p>A map (<code class="docutils literal notranslate"><span class="pre">.geojson</span></code>), a database (<code class="docutils literal notranslate"><span class="pre">.sqlite</span></code>), an archive (<code class="docutils literal notranslate"><span class="pre">.zip</span></code>):
+its ending is none of :data:<code class="docutils literal notranslate"><span class="pre">ENDINGS</span></code>, its entry has no <code class="docutils literal notranslate"><span class="pre">format</span></code>, and
+it does not begin or end as parquet does. So for a folder that holds
+such files alone.</p>
+<dl class="myst field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>files</strong> – The files that a read opens (:func:<code class="docutils literal notranslate"><span class="pre">files_of</span></code>), or all that are there where it opens none.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="chartbook.formats.kept">
 <span class="sig-prename descclassname"><span class="pre">chartbook.formats.</span></span><span class="sig-name descname"><span class="pre">kept</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">location</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/formats.html#kept"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.formats.kept" title="Link to this definition">¶</a></dt>
 <dd><p>How a pin is read, from its record’s location: what :func:<code class="docutils literal notranslate"><span class="pre">declared</span></code> kept, else what its path’s ending says.</p>
 <p>The store holds a folder under a name of its own, with no ending, so a
 folder declared as <code class="docutils literal notranslate"><span class="pre">prices.csv</span></code> is read as CSV by the ending of the
 path its record keeps.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.formats.need_duckdb">
+<span class="sig-prename descclassname"><span class="pre">chartbook.formats.</span></span><span class="sig-name descname"><span class="pre">need_duckdb</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">what</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">frames</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/formats.html#need_duckdb"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.formats.need_duckdb" title="Link to this definition">¶</a></dt>
+<dd><p>Say plainly that DuckDB is not installed, or what its frames come through, for what needs it.</p>
+<dl class="myst field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>what</strong> – What needs it, to begin the message: <code class="docutils literal notranslate"><span class="pre">data.sql()</span></code>.</p></li>
+<li><p><strong>frames</strong> – Whether a frame is made of what DuckDB gives, which takes
+pyarrow and a polars of :data:<code class="docutils literal notranslate"><span class="pre">_POLARS_FOR_DUCKDB</span></code> or later; a raw
+connection takes neither.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><ul class="simple">
+<li><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ModuleNotFoundError" title="(in Python v3.15)"><strong>ModuleNotFoundError</strong></a> – If this environment does not have DuckDB, or pyarrow.</p></li>
+<li><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ImportError" title="(in Python v3.15)"><strong>ImportError</strong></a> – If its polars is an earlier one.</p></li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.formats.need_pandas">
+<span class="sig-prename descclassname"><span class="pre">chartbook.formats.</span></span><span class="sig-name descname"><span class="pre">need_pandas</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/formats.html#need_pandas"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.formats.need_pandas" title="Link to this definition">¶</a></dt>
+<dd><p>Say plainly that pandas is not installed, for a read asked for as pandas.</p>
+<p>ChartBook does not bring pandas with it: a read as pandas uses the
+pandas of the environment it runs in, at the version that project chose.
+One that is there and fails to import raises its own error.</p>
+<p>pyarrow is asked for too: polars hands a table over to pandas through
+it, and pandas does not bring it.</p>
+<dl class="myst field-list simple">
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ModuleNotFoundError" title="(in Python v3.15)"><strong>ModuleNotFoundError</strong></a> – If this environment has no pandas, or no pyarrow.</p>
+</dd>
+</dl>
 </dd></dl>
 
 <dl class="py data">
@@ -779,6 +853,12 @@ are collected from :func:<code class="docutils literal notranslate"><span class=
 one, which keeps an index.</p>
 </dd></dl>
 
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.formats.unread">
+<span class="sig-prename descclassname"><span class="pre">chartbook.formats.</span></span><span class="sig-name descname"><span class="pre">unread</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">format</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/formats.html#unread"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.formats.unread" title="Link to this definition">¶</a></dt>
+<dd><p>What to say of a dataframe’s path whose ending is another program’s; None for any other, or where <em>format</em> is given.</p>
+</dd></dl>
+
 </section>
 </section>
 </section>
@@ -880,6 +960,7 @@ one, which keeps an index.</p>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
@@ -898,7 +979,10 @@ one, which keeps an index.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.units.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.unlinked.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.unlinked</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.reviewed.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviewed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
@@ -933,9 +1017,12 @@ one, which keeps an index.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.missing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.missing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.gitcache.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.gitcache</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.replacing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.replacing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.jsonfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.jsonfile</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.looking.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.looking</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
@@ -961,6 +1048,7 @@ one, which keeps an index.</p>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -1001,6 +1089,7 @@ one, which keeps an index.</p>
 </li>
 <li><a class="reference internal" href="#chartbook.formats.SAMPLE_ROWS"><code class="docutils literal notranslate"><span class="pre">SAMPLE_ROWS</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.formats.TYPES"><code class="docutils literal notranslate"><span class="pre">TYPES</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.formats.UNREAD_ENDINGS"><code class="docutils literal notranslate"><span class="pre">UNREAD_ENDINGS</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.formats.arrow_dataset"><code class="docutils literal notranslate"><span class="pre">arrow_dataset()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.formats.check_entry"><code class="docutils literal notranslate"><span class="pre">check_entry()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.formats.declared"><code class="docutils literal notranslate"><span class="pre">declared()</span></code></a></li>
@@ -1011,7 +1100,10 @@ one, which keeps an index.</p>
 <li><a class="reference internal" href="#chartbook.formats.handed"><code class="docutils literal notranslate"><span class="pre">handed()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.formats.handed_name"><code class="docutils literal notranslate"><span class="pre">handed_name()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.formats.has_text"><code class="docutils literal notranslate"><span class="pre">has_text()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.formats.is_another_programs"><code class="docutils literal notranslate"><span class="pre">is_another_programs()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.formats.kept"><code class="docutils literal notranslate"><span class="pre">kept()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.formats.need_duckdb"><code class="docutils literal notranslate"><span class="pre">need_duckdb()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.formats.need_pandas"><code class="docutils literal notranslate"><span class="pre">need_pandas()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.formats.pl"><code class="docutils literal notranslate"><span class="pre">pl</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.formats.reading"><code class="docutils literal notranslate"><span class="pre">reading()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.formats.reading_of"><code class="docutils literal notranslate"><span class="pre">reading_of()</span></code></a></li>
@@ -1019,6 +1111,7 @@ one, which keeps an index.</p>
 <li><a class="reference internal" href="#chartbook.formats.scan_location"><code class="docutils literal notranslate"><span class="pre">scan_location()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.formats.sql"><code class="docutils literal notranslate"><span class="pre">sql()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.formats.to_pandas"><code class="docutils literal notranslate"><span class="pre">to_pandas()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.formats.unread"><code class="docutils literal notranslate"><span class="pre">unread()</span></code></a></li>
 </ul>
 </li>
 </ul>
@@ -1150,6 +1243,7 @@ one, which keeps an index.</p>
 </li>
 <li><a class="reference internal" href="#chartbook.formats.SAMPLE_ROWS"><code class="docutils literal notranslate"><span class="pre">SAMPLE_ROWS</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.formats.TYPES"><code class="docutils literal notranslate"><span class="pre">TYPES</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.formats.UNREAD_ENDINGS"><code class="docutils literal notranslate"><span class="pre">UNREAD_ENDINGS</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.formats.arrow_dataset"><code class="docutils literal notranslate"><span class="pre">arrow_dataset()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.formats.check_entry"><code class="docutils literal notranslate"><span class="pre">check_entry()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.formats.declared"><code class="docutils literal notranslate"><span class="pre">declared()</span></code></a></li>
@@ -1160,7 +1254,10 @@ one, which keeps an index.</p>
 <li><a class="reference internal" href="#chartbook.formats.handed"><code class="docutils literal notranslate"><span class="pre">handed()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.formats.handed_name"><code class="docutils literal notranslate"><span class="pre">handed_name()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.formats.has_text"><code class="docutils literal notranslate"><span class="pre">has_text()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.formats.is_another_programs"><code class="docutils literal notranslate"><span class="pre">is_another_programs()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.formats.kept"><code class="docutils literal notranslate"><span class="pre">kept()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.formats.need_duckdb"><code class="docutils literal notranslate"><span class="pre">need_duckdb()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.formats.need_pandas"><code class="docutils literal notranslate"><span class="pre">need_pandas()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.formats.pl"><code class="docutils literal notranslate"><span class="pre">pl</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.formats.reading"><code class="docutils literal notranslate"><span class="pre">reading()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.formats.reading_of"><code class="docutils literal notranslate"><span class="pre">reading_of()</span></code></a></li>
@@ -1168,6 +1265,7 @@ one, which keeps an index.</p>
 <li><a class="reference internal" href="#chartbook.formats.scan_location"><code class="docutils literal notranslate"><span class="pre">scan_location()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.formats.sql"><code class="docutils literal notranslate"><span class="pre">sql()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.formats.to_pandas"><code class="docutils literal notranslate"><span class="pre">to_pandas()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.formats.unread"><code class="docutils literal notranslate"><span class="pre">unread()</span></code></a></li>
 </ul>
 </li>
 </ul>
@@ -1222,6 +1320,7 @@ one, which keeps an index.</p>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
@@ -1240,7 +1339,10 @@ one, which keeps an index.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.units.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.unlinked.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.unlinked</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.reviewed.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviewed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
@@ -1275,9 +1377,12 @@ one, which keeps an index.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.missing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.missing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.gitcache.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.gitcache</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.replacing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.replacing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.jsonfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.jsonfile</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.looking.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.looking</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
@@ -1303,6 +1408,7 @@ one, which keeps an index.</p>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -1332,7 +1438,7 @@ one, which keeps an index.</p>
 
 
 
-  <script src="../../_static/documentation_options.js?v=15de0ebe"></script>
+  <script src="../../_static/documentation_options.js?v=e8ae31f8"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

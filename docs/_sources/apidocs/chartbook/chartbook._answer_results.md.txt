@@ -1,0 +1,595 @@
+---
+orphan: true
+---
+
+# {py:mod}`chartbook._answer_results`
+
+```{py:module} chartbook._answer_results
+```
+
+```{autodoc2-docstring} chartbook._answer_results
+:allowtitles:
+```
+
+## Module Contents
+
+### Classes
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`Results <chartbook._answer_results.Results>`
+  - ```{autodoc2-docstring} chartbook._answer_results.Results
+    :summary:
+    ```
+````
+
+### Functions
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`asset_id <chartbook._answer_results.asset_id>`
+  - ```{autodoc2-docstring} chartbook._answer_results.asset_id
+    :summary:
+    ```
+* - {py:obj}`audited_asset <chartbook._answer_results.audited_asset>`
+  - ```{autodoc2-docstring} chartbook._answer_results.audited_asset
+    :summary:
+    ```
+* - {py:obj}`is_you <chartbook._answer_results.is_you>`
+  - ```{autodoc2-docstring} chartbook._answer_results.is_you
+    :summary:
+    ```
+* - {py:obj}`kept_line <chartbook._answer_results.kept_line>`
+  - ```{autodoc2-docstring} chartbook._answer_results.kept_line
+    :summary:
+    ```
+* - {py:obj}`lineage_node <chartbook._answer_results.lineage_node>`
+  - ```{autodoc2-docstring} chartbook._answer_results.lineage_node
+    :summary:
+    ```
+* - {py:obj}`listed_asset <chartbook._answer_results.listed_asset>`
+  - ```{autodoc2-docstring} chartbook._answer_results.listed_asset
+    :summary:
+    ```
+* - {py:obj}`made_snapshot <chartbook._answer_results.made_snapshot>`
+  - ```{autodoc2-docstring} chartbook._answer_results.made_snapshot
+    :summary:
+    ```
+* - {py:obj}`older_outputs <chartbook._answer_results.older_outputs>`
+  - ```{autodoc2-docstring} chartbook._answer_results.older_outputs
+    :summary:
+    ```
+* - {py:obj}`output_events <chartbook._answer_results.output_events>`
+  - ```{autodoc2-docstring} chartbook._answer_results.output_events
+    :summary:
+    ```
+* - {py:obj}`output_locks <chartbook._answer_results.output_locks>`
+  - ```{autodoc2-docstring} chartbook._answer_results.output_locks
+    :summary:
+    ```
+* - {py:obj}`owner_of <chartbook._answer_results.owner_of>`
+  - ```{autodoc2-docstring} chartbook._answer_results.owner_of
+    :summary:
+    ```
+* - {py:obj}`pinned_snapshots <chartbook._answer_results.pinned_snapshots>`
+  - ```{autodoc2-docstring} chartbook._answer_results.pinned_snapshots
+    :summary:
+    ```
+* - {py:obj}`pins <chartbook._answer_results.pins>`
+  - ```{autodoc2-docstring} chartbook._answer_results.pins
+    :summary:
+    ```
+* - {py:obj}`pipeline_of <chartbook._answer_results.pipeline_of>`
+  - ```{autodoc2-docstring} chartbook._answer_results.pipeline_of
+    :summary:
+    ```
+* - {py:obj}`problem <chartbook._answer_results.problem>`
+  - ```{autodoc2-docstring} chartbook._answer_results.problem
+    :summary:
+    ```
+* - {py:obj}`read_asset <chartbook._answer_results.read_asset>`
+  - ```{autodoc2-docstring} chartbook._answer_results.read_asset
+    :summary:
+    ```
+* - {py:obj}`read_dataframe <chartbook._answer_results.read_dataframe>`
+  - ```{autodoc2-docstring} chartbook._answer_results.read_dataframe
+    :summary:
+    ```
+* - {py:obj}`review_line <chartbook._answer_results.review_line>`
+  - ```{autodoc2-docstring} chartbook._answer_results.review_line
+    :summary:
+    ```
+* - {py:obj}`reviewed <chartbook._answer_results.reviewed>`
+  - ```{autodoc2-docstring} chartbook._answer_results.reviewed
+    :summary:
+    ```
+* - {py:obj}`snapshot_line <chartbook._answer_results.snapshot_line>`
+  - ```{autodoc2-docstring} chartbook._answer_results.snapshot_line
+    :summary:
+    ```
+* - {py:obj}`to_build <chartbook._answer_results.to_build>`
+  - ```{autodoc2-docstring} chartbook._answer_results.to_build
+    :summary:
+    ```
+* - {py:obj}`verified_outputs <chartbook._answer_results.verified_outputs>`
+  - ```{autodoc2-docstring} chartbook._answer_results.verified_outputs
+    :summary:
+    ```
+* - {py:obj}`versions_apart <chartbook._answer_results.versions_apart>`
+  - ```{autodoc2-docstring} chartbook._answer_results.versions_apart
+    :summary:
+    ```
+````
+
+### API
+
+`````{py:class} Results
+:canonical: chartbook._answer_results.Results
+
+```{autodoc2-docstring} chartbook._answer_results.Results
+```
+
+````{py:method} audited(found: dict, moved_by) -> None
+:canonical: chartbook._answer_results.Results.audited
+
+```{autodoc2-docstring} chartbook._answer_results.Results.audited
+```
+
+````
+
+````{py:method} check_failed(report, listed_by: str) -> None
+:canonical: chartbook._answer_results.Results.check_failed
+
+```{autodoc2-docstring} chartbook._answer_results.Results.check_failed
+```
+
+````
+
+````{py:method} checked(manifest, problems: list, not_built: list) -> None
+:canonical: chartbook._answer_results.Results.checked
+
+```{autodoc2-docstring} chartbook._answer_results.Results.checked
+```
+
+````
+
+````{py:method} citations(results: list, macros: list, appendices, read=(), nothing: typing.Optional[str] = None, refused: bool = False) -> None
+:canonical: chartbook._answer_results.Results.citations
+
+```{autodoc2-docstring} chartbook._answer_results.Results.citations
+```
+
+````
+
+````{py:method} cleared(rows: list, entries: list, plans: list, own_size, **found) -> None
+:canonical: chartbook._answer_results.Results.cleared
+
+```{autodoc2-docstring} chartbook._answer_results.Results.cleared
+```
+
+````
+
+````{py:method} copied(done, **found) -> None
+:canonical: chartbook._answer_results.Results.copied
+
+```{autodoc2-docstring} chartbook._answer_results.Results.copied
+```
+
+````
+
+````{py:method} give(**found) -> None
+:canonical: chartbook._answer_results.Results.give
+:abstractmethod:
+
+```{autodoc2-docstring} chartbook._answer_results.Results.give
+```
+
+````
+
+````{py:method} held(about: dict, snapshots: list, unreadable: list) -> None
+:canonical: chartbook._answer_results.Results.held
+
+```{autodoc2-docstring} chartbook._answer_results.Results.held
+```
+
+````
+
+````{py:method} impact(found: dict, base) -> None
+:canonical: chartbook._answer_results.Results.impact
+
+```{autodoc2-docstring} chartbook._answer_results.Results.impact
+```
+
+````
+
+````{py:method} index_diff(found: dict) -> None
+:canonical: chartbook._answer_results.Results.index_diff
+
+```{autodoc2-docstring} chartbook._answer_results.Results.index_diff
+```
+
+````
+
+````{py:method} lineage(found, rehashed: bool, moved_by) -> None
+:canonical: chartbook._answer_results.Results.lineage
+
+```{autodoc2-docstring} chartbook._answer_results.Results.lineage
+```
+
+````
+
+````{py:method} listed(catalog, records: typing.Iterable[dict], kind: typing.Optional[str] = None, **found) -> None
+:canonical: chartbook._answer_results.Results.listed
+
+```{autodoc2-docstring} chartbook._answer_results.Results.listed
+```
+
+````
+
+````{py:method} lock_checked(folder, inputs, outputs, inputs_failed: bool, outputs_failed: bool, loop=None) -> None
+:canonical: chartbook._answer_results.Results.lock_checked
+
+```{autodoc2-docstring} chartbook._answer_results.Results.lock_checked
+```
+
+````
+
+````{py:method} locked(folder, report) -> None
+:canonical: chartbook._answer_results.Results.locked
+
+```{autodoc2-docstring} chartbook._answer_results.Results.locked
+```
+
+````
+
+````{py:method} migrated(the_store, *, needed: bool, moved: bool, pipeline_count=None, snapshot_count=None, missing=(), kept=None) -> None
+:canonical: chartbook._answer_results.Results.migrated
+
+```{autodoc2-docstring} chartbook._answer_results.Results.migrated
+```
+
+````
+
+````{py:method} not_added(pipeline: str, manifest) -> None
+:canonical: chartbook._answer_results.Results.not_added
+
+```{autodoc2-docstring} chartbook._answer_results.Results.not_added
+```
+
+````
+
+````{py:method} not_in_store(said: list, listing) -> None
+:canonical: chartbook._answer_results.Results.not_in_store
+
+```{autodoc2-docstring} chartbook._answer_results.Results.not_in_store
+```
+
+````
+
+````{py:method} one_value(kind: str, ref: str, pipeline: typing.Optional[str], found: dict, source) -> None
+:canonical: chartbook._answer_results.Results.one_value
+
+```{autodoc2-docstring} chartbook._answer_results.Results.one_value
+```
+
+````
+
+````{py:method} pinned(report, listing, build_first=()) -> None
+:canonical: chartbook._answer_results.Results.pinned
+
+```{autodoc2-docstring} chartbook._answer_results.Results.pinned
+```
+
+````
+
+````{py:method} ran(report, pinned: list, to_see: typing.Optional[dict] = None) -> None
+:canonical: chartbook._answer_results.Results.ran
+
+```{autodoc2-docstring} chartbook._answer_results.Results.ran
+```
+
+````
+
+````{py:method} restored(folder, report) -> None
+:canonical: chartbook._answer_results.Results.restored
+
+```{autodoc2-docstring} chartbook._answer_results.Results.restored
+```
+
+````
+
+````{py:method} reviews(pipeline: str, assets: list, problems: list) -> None
+:canonical: chartbook._answer_results.Results.reviews
+
+```{autodoc2-docstring} chartbook._answer_results.Results.reviews
+```
+
+````
+
+````{py:method} searched(query: str, found: dict, shown: list) -> None
+:canonical: chartbook._answer_results.Results.searched
+
+```{autodoc2-docstring} chartbook._answer_results.Results.searched
+```
+
+````
+
+````{py:method} snapshotted(report) -> None
+:canonical: chartbook._answer_results.Results.snapshotted
+
+```{autodoc2-docstring} chartbook._answer_results.Results.snapshotted
+```
+
+````
+
+````{py:method} staged(pipeline: str, folder, count: int, summary: dict, in_a_source: list, reviews: list, dead: list) -> None
+:canonical: chartbook._answer_results.Results.staged
+
+```{autodoc2-docstring} chartbook._answer_results.Results.staged
+```
+
+````
+
+````{py:method} store_not_there(name: str, folder) -> None
+:canonical: chartbook._answer_results.Results.store_not_there
+
+```{autodoc2-docstring} chartbook._answer_results.Results.store_not_there
+```
+
+````
+
+````{py:method} stores(stores, catalog) -> None
+:canonical: chartbook._answer_results.Results.stores
+
+```{autodoc2-docstring} chartbook._answer_results.Results.stores
+```
+
+````
+
+````{py:method} stores_info(entry, **found) -> dict
+:canonical: chartbook._answer_results.Results.stores_info
+
+```{autodoc2-docstring} chartbook._answer_results.Results.stores_info
+```
+
+````
+
+````{py:method} trusted(path, everything: bool, ci_folder, pipelines: list, repositories: list) -> None
+:canonical: chartbook._answer_results.Results.trusted
+
+```{autodoc2-docstring} chartbook._answer_results.Results.trusted
+```
+
+````
+
+````{py:method} unlinked(report) -> None
+:canonical: chartbook._answer_results.Results.unlinked
+
+```{autodoc2-docstring} chartbook._answer_results.Results.unlinked
+```
+
+````
+
+````{py:method} upgraded(plan, diff: str, written: bool, undecided) -> None
+:canonical: chartbook._answer_results.Results.upgraded
+
+```{autodoc2-docstring} chartbook._answer_results.Results.upgraded
+```
+
+````
+
+````{py:method} valued(kind: str, found: dict, pipeline: typing.Optional[str]) -> None
+:canonical: chartbook._answer_results.Results.valued
+
+```{autodoc2-docstring} chartbook._answer_results.Results.valued
+```
+
+````
+
+````{py:method} verified(the_store, total: int, problems: list) -> None
+:canonical: chartbook._answer_results.Results.verified
+
+```{autodoc2-docstring} chartbook._answer_results.Results.verified
+```
+
+````
+
+````{py:method} verified_store(entry, *, skipped: typing.Optional[str] = None) -> dict
+:canonical: chartbook._answer_results.Results.verified_store
+
+```{autodoc2-docstring} chartbook._answer_results.Results.verified_store
+```
+
+````
+
+````{py:method} versions(stores, catalog, found) -> None
+:canonical: chartbook._answer_results.Results.versions
+
+```{autodoc2-docstring} chartbook._answer_results.Results.versions
+```
+
+````
+
+````{py:method} warn(said: typing.Iterable[str]) -> None
+:canonical: chartbook._answer_results.Results.warn
+:abstractmethod:
+
+```{autodoc2-docstring} chartbook._answer_results.Results.warn
+```
+
+````
+
+````{py:method} wrote(kind: str, name: str, pipeline: typing.Optional[str], path, changed: bool) -> None
+:canonical: chartbook._answer_results.Results.wrote
+
+```{autodoc2-docstring} chartbook._answer_results.Results.wrote
+```
+
+````
+
+`````
+
+````{py:function} asset_id(text, pipeline: str = '', kind: typing.Optional[str] = None) -> str
+:canonical: chartbook._answer_results.asset_id
+
+```{autodoc2-docstring} chartbook._answer_results.asset_id
+```
+````
+
+````{py:function} audited_asset(found: dict) -> dict
+:canonical: chartbook._answer_results.audited_asset
+
+```{autodoc2-docstring} chartbook._answer_results.audited_asset
+```
+````
+
+````{py:function} is_you(owner: typing.Optional[str]) -> bool
+:canonical: chartbook._answer_results.is_you
+
+```{autodoc2-docstring} chartbook._answer_results.is_you
+```
+````
+
+````{py:function} kept_line(record, store: typing.Optional[str], own_bytes: int, elsewhere: int, lacking) -> dict
+:canonical: chartbook._answer_results.kept_line
+
+```{autodoc2-docstring} chartbook._answer_results.kept_line
+```
+````
+
+````{py:function} lineage_node(found: dict) -> dict
+:canonical: chartbook._answer_results.lineage_node
+
+```{autodoc2-docstring} chartbook._answer_results.lineage_node
+```
+````
+
+````{py:function} listed_asset(record: dict) -> dict
+:canonical: chartbook._answer_results.listed_asset
+
+```{autodoc2-docstring} chartbook._answer_results.listed_asset
+```
+````
+
+````{py:function} made_snapshot(report) -> dict
+:canonical: chartbook._answer_results.made_snapshot
+
+```{autodoc2-docstring} chartbook._answer_results.made_snapshot
+```
+````
+
+````{py:function} older_outputs(pipeline: str, found) -> list
+:canonical: chartbook._answer_results.older_outputs
+
+```{autodoc2-docstring} chartbook._answer_results.older_outputs
+```
+````
+
+````{py:function} output_events(folder, events: typing.Iterable, pipeline: typing.Optional[str] = None) -> list
+:canonical: chartbook._answer_results.output_events
+
+```{autodoc2-docstring} chartbook._answer_results.output_events
+```
+````
+
+````{py:function} output_locks(pipeline: str, found: typing.Optional[dict]) -> typing.Optional[dict]
+:canonical: chartbook._answer_results.output_locks
+
+```{autodoc2-docstring} chartbook._answer_results.output_locks
+```
+````
+
+````{py:function} owner_of(the_store) -> typing.Optional[str]
+:canonical: chartbook._answer_results.owner_of
+
+```{autodoc2-docstring} chartbook._answer_results.owner_of
+```
+````
+
+````{py:function} pinned_snapshots(lockfile) -> dict
+:canonical: chartbook._answer_results.pinned_snapshots
+
+```{autodoc2-docstring} chartbook._answer_results.pinned_snapshots
+```
+````
+
+````{py:function} pins(report, listing, build_first=()) -> dict
+:canonical: chartbook._answer_results.pins
+
+```{autodoc2-docstring} chartbook._answer_results.pins
+```
+````
+
+````{py:function} pipeline_of(folder) -> str
+:canonical: chartbook._answer_results.pipeline_of
+
+```{autodoc2-docstring} chartbook._answer_results.pipeline_of
+```
+````
+
+````{py:function} problem(one) -> dict
+:canonical: chartbook._answer_results.problem
+
+```{autodoc2-docstring} chartbook._answer_results.problem
+```
+````
+
+````{py:function} read_asset(record: dict) -> dict
+:canonical: chartbook._answer_results.read_asset
+
+```{autodoc2-docstring} chartbook._answer_results.read_asset
+```
+````
+
+````{py:function} read_dataframe(record: dict) -> dict
+:canonical: chartbook._answer_results.read_dataframe
+
+```{autodoc2-docstring} chartbook._answer_results.read_dataframe
+```
+````
+
+````{py:function} review_line(one: dict) -> dict
+:canonical: chartbook._answer_results.review_line
+
+```{autodoc2-docstring} chartbook._answer_results.review_line
+```
+````
+
+````{py:function} reviewed(found: dict) -> dict
+:canonical: chartbook._answer_results.reviewed
+
+```{autodoc2-docstring} chartbook._answer_results.reviewed
+```
+````
+
+````{py:function} snapshot_line(taken, store: typing.Optional[str] = None) -> dict
+:canonical: chartbook._answer_results.snapshot_line
+
+```{autodoc2-docstring} chartbook._answer_results.snapshot_line
+```
+````
+
+````{py:function} to_build(listing) -> list
+:canonical: chartbook._answer_results.to_build
+
+```{autodoc2-docstring} chartbook._answer_results.to_build
+```
+````
+
+````{py:function} verified_outputs(folder, report, failed: bool) -> dict
+:canonical: chartbook._answer_results.verified_outputs
+
+```{autodoc2-docstring} chartbook._answer_results.verified_outputs
+```
+````
+
+````{py:function} versions_apart(one, moved_by) -> dict
+:canonical: chartbook._answer_results.versions_apart
+
+```{autodoc2-docstring} chartbook._answer_results.versions_apart
+```
+````

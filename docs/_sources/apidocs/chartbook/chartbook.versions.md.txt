@@ -254,7 +254,7 @@
 
 ````
 
-````{py:function} add_to_site(index: dict, html_dir: pathlib.Path, store=None, echo=print, rendered_by_moment: dict | None = None, react: bool = False) -> list[chartbook.versions.Rendered]
+````{py:function} add_to_site(index: dict, html_dir: pathlib.Path, store=None, echo=print, rendered_by_moment: dict | None = None, react: bool = False, show_reviews: bool = True) -> list[chartbook.versions.Rendered]
 :canonical: chartbook.versions.add_to_site
 
 ```{autodoc2-docstring} chartbook.versions.add_to_site
@@ -296,14 +296,14 @@
 ```
 ````
 
-````{py:function} render(taken, store=None, timeout: float = BUILD_TIMEOUT) -> chartbook.versions.Rendered
+````{py:function} render(taken, store: typing.Optional[chartbook.store.Store] = None, timeout: float = BUILD_TIMEOUT, show_reviews: bool = True) -> chartbook.versions.Rendered
 :canonical: chartbook.versions.render
 
 ```{autodoc2-docstring} chartbook.versions.render
 ```
 ````
 
-````{py:function} render_listed(index: dict, store=None, echo=print, into=(), progress=None, all_versions: bool = False) -> dict
+````{py:function} render_listed(index: dict, store=None, echo=print, into=(), progress=None, all_versions: bool = False, show_reviews: bool = True) -> dict
 :canonical: chartbook.versions.render_listed
 
 ```{autodoc2-docstring} chartbook.versions.render_listed

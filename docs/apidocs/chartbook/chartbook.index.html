@@ -26,7 +26,7 @@
     <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=75810a84" />
     <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="../../_static/pygments_dark.css?v=a5519fdd" />
     <link rel="stylesheet" type="text/css" href="../../_static/styles/output.css?v=f62a8d1b" />
-    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
+    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
     <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
@@ -392,11 +392,22 @@ index.write_index(index.published(idx), "docs/index.json")
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook.index.build_index" title="chartbook.index.build_index"><code class="xref py py-obj docutils literal notranslate"><span class="pre">build_index</span></code></a></p></td>
 <td><p>Build the index for a loaded manifest, pipeline or catalog.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.index.code_changed_at" title="chartbook.index.code_changed_at"><code class="xref py py-obj docutils literal notranslate"><span class="pre">code_changed_at</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.index.build_site_index" title="chartbook.index.build_site_index"><code class="xref py py-obj docutils literal notranslate"><span class="pre">build_site_index</span></code></a></p></td>
+<td><dl class="myst field-list simple">
+<dt class="field-odd">func<span class="colon">:</span></dt>
+<dd class="field-odd"><p><code class="docutils literal notranslate"><span class="pre">build_index</span></code> as a site shows it: without the reviews the site is not to show (:func:<code class="docutils literal notranslate"><span class="pre">chartbook.reviews.shown_on_sites</span></code>).</p>
+</dd>
+</dl>
+</td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.index.code_changed_at" title="chartbook.index.code_changed_at"><code class="xref py py-obj docutils literal notranslate"><span class="pre">code_changed_at</span></code></a></p></td>
 <td><p>When the pipeline’s code last changed, as a docs build worked it out, in UTC.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.index.dtype_name" title="chartbook.index.dtype_name"><code class="xref py py-obj docutils literal notranslate"><span class="pre">dtype_name</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.index.dtype_name" title="chartbook.index.dtype_name"><code class="xref py py-obj docutils literal notranslate"><span class="pre">dtype_name</span></code></a></p></td>
 <td><p>Name a column’s type the way the index writes it.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.index.is_published" title="chartbook.index.is_published"><code class="xref py py-obj docutils literal notranslate"><span class="pre">is_published</span></code></a></p></td>
+<td><p>Whether the published index at <em>path</em> is this one in all but the time it was made.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.index.pipeline_records" title="chartbook.index.pipeline_records"><code class="xref py py-obj docutils literal notranslate"><span class="pre">pipeline_records</span></code></a></p></td>
 <td><p>The records for one pipeline: itself, then its assets.</p></td>
@@ -461,7 +472,7 @@ index.write_index(index.published(idx), "docs/index.json")
 <dl class="py data">
 <dt class="sig sig-object py" id="chartbook.index.ASSET_KINDS">
 <span class="sig-prename descclassname"><span class="pre">chartbook.index.</span></span><span class="sig-name descname"><span class="pre">ASSET_KINDS</span></span><a class="headerlink" href="#chartbook.index.ASSET_KINDS" title="Link to this definition">¶</a></dt>
-<dd><p>(‘dataframe’, ‘chart’, ‘table’, ‘notebook’, ‘note’, ‘model’, ‘file’, ‘claim’)</p>
+<dd><p>None</p>
 </dd></dl>
 
 <dl class="py data">
@@ -544,6 +555,16 @@ it through :func:<code class="docutils literal notranslate"><span class="pre">pu
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="chartbook.index.build_site_index">
+<span class="sig-prename descclassname"><span class="pre">chartbook.index.</span></span><span class="sig-name descname"><span class="pre">build_site_index</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">manifest</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">options</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/index.html#build_site_index"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.index.build_site_index" title="Link to this definition">¶</a></dt>
+<dd><dl class="myst field-list simple">
+<dt class="field-odd">Func<span class="colon">:</span></dt>
+<dd class="field-odd"><p><code class="docutils literal notranslate"><span class="pre">build_index</span></code> as a site shows it: without the reviews the site is not to show (:func:<code class="docutils literal notranslate"><span class="pre">chartbook.reviews.shown_on_sites</span></code>).</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="chartbook.index.code_changed_at">
 <span class="sig-prename descclassname"><span class="pre">chartbook.index.</span></span><span class="sig-name descname"><span class="pre">code_changed_at</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">pipeline_manifest</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/index.html#code_changed_at"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.index.code_changed_at" title="Link to this definition">¶</a></dt>
 <dd><p>When the pipeline’s code last changed, as a docs build worked it out, in UTC.</p>
@@ -565,6 +586,12 @@ brackets: <code class="docutils literal notranslate"><span class="pre">float64</
 <code class="docutils literal notranslate"><span class="pre">datetime[ns]</span></code>, <code class="docutils literal notranslate"><span class="pre">datetime[us,</span> <span class="pre">UTC]</span></code>, <code class="docutils literal notranslate"><span class="pre">duration[ms]</span></code>,
 <code class="docutils literal notranslate"><span class="pre">decimal[10,2]</span></code>, <code class="docutils literal notranslate"><span class="pre">list[int64]</span></code>, <code class="docutils literal notranslate"><span class="pre">categorical</span></code>, <code class="docutils literal notranslate"><span class="pre">struct</span></code>. Polars
 is what <code class="docutils literal notranslate"><span class="pre">data.load()</span></code> returns, so this is the type a reader gets.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.index.is_published">
+<span class="sig-prename descclassname"><span class="pre">chartbook.index.</span></span><span class="sig-name descname"><span class="pre">is_published</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">index</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/index.html#is_published"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.index.is_published" title="Link to this definition">¶</a></dt>
+<dd><p>Whether the published index at <em>path</em> is this one in all but the time it was made.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -772,6 +799,7 @@ that finds nothing different then touches nothing, and
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
@@ -790,7 +818,10 @@ that finds nothing different then touches nothing, and
 <li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.units.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.unlinked.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.unlinked</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.reviewed.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviewed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
@@ -825,9 +856,12 @@ that finds nothing different then touches nothing, and
 <li class="toctree-l2"><a class="reference internal" href="chartbook.missing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.missing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.gitcache.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.gitcache</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.replacing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.replacing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.jsonfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.jsonfile</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.looking.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.looking</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
@@ -853,6 +887,7 @@ that finds nothing different then touches nothing, and
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -890,8 +925,10 @@ that finds nothing different then touches nothing, and
 <li><a class="reference internal" href="#chartbook.index.SCHEMAS_DIR"><code class="docutils literal notranslate"><span class="pre">SCHEMAS_DIR</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.index.apply_code_times"><code class="docutils literal notranslate"><span class="pre">apply_code_times()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.index.build_index"><code class="docutils literal notranslate"><span class="pre">build_index()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.index.build_site_index"><code class="docutils literal notranslate"><span class="pre">build_site_index()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.index.code_changed_at"><code class="docutils literal notranslate"><span class="pre">code_changed_at()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.index.dtype_name"><code class="docutils literal notranslate"><span class="pre">dtype_name()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.index.is_published"><code class="docutils literal notranslate"><span class="pre">is_published()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.index.pipeline_records"><code class="docutils literal notranslate"><span class="pre">pipeline_records()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.index.published"><code class="docutils literal notranslate"><span class="pre">published()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.index.published_view"><code class="docutils literal notranslate"><span class="pre">published_view()</span></code></a></li>
@@ -1028,8 +1065,10 @@ that finds nothing different then touches nothing, and
 <li><a class="reference internal" href="#chartbook.index.SCHEMAS_DIR"><code class="docutils literal notranslate"><span class="pre">SCHEMAS_DIR</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.index.apply_code_times"><code class="docutils literal notranslate"><span class="pre">apply_code_times()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.index.build_index"><code class="docutils literal notranslate"><span class="pre">build_index()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.index.build_site_index"><code class="docutils literal notranslate"><span class="pre">build_site_index()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.index.code_changed_at"><code class="docutils literal notranslate"><span class="pre">code_changed_at()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.index.dtype_name"><code class="docutils literal notranslate"><span class="pre">dtype_name()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.index.is_published"><code class="docutils literal notranslate"><span class="pre">is_published()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.index.pipeline_records"><code class="docutils literal notranslate"><span class="pre">pipeline_records()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.index.published"><code class="docutils literal notranslate"><span class="pre">published()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.index.published_view"><code class="docutils literal notranslate"><span class="pre">published_view()</span></code></a></li>
@@ -1092,6 +1131,7 @@ that finds nothing different then touches nothing, and
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
@@ -1110,7 +1150,10 @@ that finds nothing different then touches nothing, and
 <li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.units.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.unlinked.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.unlinked</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.reviewed.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviewed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
@@ -1145,9 +1188,12 @@ that finds nothing different then touches nothing, and
 <li class="toctree-l2"><a class="reference internal" href="chartbook.missing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.missing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.gitcache.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.gitcache</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.replacing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.replacing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.jsonfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.jsonfile</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.looking.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.looking</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
@@ -1173,6 +1219,7 @@ that finds nothing different then touches nothing, and
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -1202,7 +1249,7 @@ that finds nothing different then touches nothing, and
 
 
 
-  <script src="../../_static/documentation_options.js?v=15de0ebe"></script>
+  <script src="../../_static/documentation_options.js?v=e8ae31f8"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

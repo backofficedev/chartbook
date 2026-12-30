@@ -87,6 +87,10 @@
   - ```{autodoc2-docstring} chartbook.standins.REMEMBERED_AS
     :summary:
     ```
+* - {py:obj}`UNREAD <chartbook.standins.UNREAD>`
+  - ```{autodoc2-docstring} chartbook.standins.UNREAD
+    :summary:
+    ```
 ````
 
 ### API
@@ -385,14 +389,33 @@
 
 ````
 
+````{py:property} unread
+:canonical: chartbook.standins.OutputCheck.unread
+:type: bool
+
+```{autodoc2-docstring} chartbook.standins.OutputCheck.unread
+```
+
+````
+
 `````
 
 ````{py:data} REMEMBERED_AS
 :canonical: chartbook.standins.REMEMBERED_AS
 :value: >
-   'chartbook/rows-met/v2'
+   'chartbook/rows-met/v3'
 
 ```{autodoc2-docstring} chartbook.standins.REMEMBERED_AS
+```
+
+````
+
+````{py:data} UNREAD
+:canonical: chartbook.standins.UNREAD
+:value: >
+   'cannot read file as a table'
+
+```{autodoc2-docstring} chartbook.standins.UNREAD
 ```
 
 ````
@@ -509,7 +532,7 @@
 ```
 ````
 
-````{py:function} said(compared: chartbook.rowhash.Compared, record: typing.Mapping, than: str = 'the pin', yours: str = "your build's table") -> str
+````{py:function} said(compared: chartbook.rowhash.Compared, record: typing.Mapping, than: str = 'the pin', yours: str = "your build's table", earlier: bool = False) -> str
 :canonical: chartbook.standins.said
 
 ```{autodoc2-docstring} chartbook.standins.said

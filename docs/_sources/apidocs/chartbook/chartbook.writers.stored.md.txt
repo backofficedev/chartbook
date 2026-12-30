@@ -27,6 +27,10 @@
   - ```{autodoc2-docstring} chartbook.writers.stored.inert_markdown
     :summary:
     ```
+* - {py:obj}`without_front_matter <chartbook.writers.stored.without_front_matter>`
+  - ```{autodoc2-docstring} chartbook.writers.stored.without_front_matter
+    :summary:
+    ```
 ````
 
 ### Data
@@ -95,9 +99,16 @@
 ```
 ````
 
-````{py:function} inert_markdown(text: object, *, resolve_cb=None, resolve_cb_embed=None) -> str
+````{py:function} inert_markdown(text: object, *, resolve_cb=None, resolve_cb_embed=None, as_written: bool = False) -> str
 :canonical: chartbook.writers.stored.inert_markdown
 
 ```{autodoc2-docstring} chartbook.writers.stored.inert_markdown
+```
+````
+
+````{py:function} without_front_matter(text: str) -> str
+:canonical: chartbook.writers.stored.without_front_matter
+
+```{autodoc2-docstring} chartbook.writers.stored.without_front_matter
 ```
 ````

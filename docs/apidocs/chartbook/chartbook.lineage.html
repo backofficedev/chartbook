@@ -26,7 +26,7 @@
     <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=75810a84" />
     <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="../../_static/pygments_dark.css?v=a5519fdd" />
     <link rel="stylesheet" type="text/css" href="../../_static/styles/output.css?v=f62a8d1b" />
-    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
+    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
     <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
@@ -389,16 +389,19 @@ cycle is found as soon as it is declared.</p>
 <h3>Classes<a class="headerlink" href="#classes" title="Link to this heading">¶</a></h3>
 <table class="autosummary longtable docutils align-left">
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.lineage.Cycle" title="chartbook.lineage.Cycle"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Cycle</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.lineage.Apart" title="chartbook.lineage.Apart"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Apart</span></code></a></p></td>
+<td><p>One pipeline that a lineage reads at several versions (:meth:<code class="docutils literal notranslate"><span class="pre">Lineage.apart</span></code>).</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.lineage.Cycle" title="chartbook.lineage.Cycle"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Cycle</span></code></a></p></td>
 <td><p>A cycle :func:<code class="docutils literal notranslate"><span class="pre">cycle</span></code> found, and how the pipeline it started from reaches it.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.lineage.Edge" title="chartbook.lineage.Edge"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Edge</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.lineage.Edge" title="chartbook.lineage.Edge"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Edge</span></code></a></p></td>
 <td><p>One pipeline depending on another, as met on the way to and round a cycle.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.lineage.Lineage" title="chartbook.lineage.Lineage"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Lineage</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.lineage.Lineage" title="chartbook.lineage.Lineage"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Lineage</span></code></a></p></td>
 <td><p>What :func:<code class="docutils literal notranslate"><span class="pre">walk</span></code> found.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.lineage.Node" title="chartbook.lineage.Node"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Node</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.lineage.Node" title="chartbook.lineage.Node"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Node</span></code></a></p></td>
 <td><p>One pipeline in the lineage: the folder it starts from, or a snapshot upstream.</p></td>
 </tr>
 </tbody>
@@ -444,6 +447,53 @@ cycle is found as soon as it is declared.</p>
 </section>
 <section id="api">
 <h3>API<a class="headerlink" href="#api" title="Link to this heading">¶</a></h3>
+<dl class="py class">
+<dt class="sig sig-object py" id="chartbook.lineage.Apart">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">chartbook.lineage.</span></span><span class="sig-name descname"><span class="pre">Apart</span></span><a class="reference internal" href="../../_modules/chartbook/lineage.html#Apart"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.lineage.Apart" title="Link to this definition">¶</a></dt>
+<dd><p>One pipeline that a lineage reads at several versions (:meth:<code class="docutils literal notranslate"><span class="pre">Lineage.apart</span></code>).</p>
+<p>Attributes:
+pipeline: Its ID.
+versions: For each version, from the earliest made to the latest,
+who reads it: the node that does, the dependency of the pipeline
+asked about that leads there, and the node that is read.
+root: The pipeline asked about.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.lineage.Apart.pipeline">
+<span class="sig-name descname"><span class="pre">pipeline</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><a class="headerlink" href="#chartbook.lineage.Apart.pipeline" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.lineage.Apart.root">
+<span class="sig-name descname"><span class="pre">root</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#chartbook.lineage.Node" title="chartbook.lineage.Node"><span class="pre">chartbook.lineage.Node</span></a></span><a class="headerlink" href="#chartbook.lineage.Apart.root" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="chartbook.lineage.Apart.said">
+<span class="sig-name descname"><span class="pre">said</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">by_what</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">''</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/lineage.html#Apart.said"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.lineage.Apart.said" title="Link to this definition">¶</a></dt>
+<dd><p>That it is so, naming who reads which: one sentence, and what may be wrong with it.</p>
+<dl class="myst field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>by_what</strong> – What is made from both, where that is known.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.lineage.Apart.versions">
+<span class="sig-name descname"><span class="pre">versions</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a></span><a class="headerlink" href="#chartbook.lineage.Apart.versions" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="chartbook.lineage.Apart.way">
+<span class="sig-name descname"><span class="pre">way</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/lineage.html#Apart.way"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.lineage.Apart.way" title="Link to this definition">¶</a></dt>
+<dd><p>What brings the versions together: words, and the dependencies to move here once that is done.</p>
+</dd></dl>
+
+</dd></dl>
+
 <dl class="py class">
 <dt class="sig sig-object py" id="chartbook.lineage.Cycle">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">chartbook.lineage.</span></span><span class="sig-name descname"><span class="pre">Cycle</span></span><a class="reference internal" href="../../_modules/chartbook/lineage.html#Cycle"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.lineage.Cycle" title="Link to this definition">¶</a></dt>
@@ -527,6 +577,22 @@ or the snapshot whose record lists it among its inputs.</p>
 root: The pipeline the walk started from, with everything upstream.
 snapshots: How many snapshots were walked.
 rehashed: How many objects were hashed again (with <code class="docutils literal notranslate"><span class="pre">rehash</span></code>).</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="chartbook.lineage.Lineage.apart">
+<span class="sig-name descname"><span class="pre">apart</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">through</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Iterable" title="(in Python v3.15)"><span class="pre">Iterable</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#chartbook.lineage.Apart" title="chartbook.lineage.Apart"><span class="pre">chartbook.lineage.Apart</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/lineage.html#Lineage.apart"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.lineage.Lineage.apart" title="Link to this definition">¶</a></dt>
+<dd><p>Each pipeline that this lineage reads at two versions or more, whose data are not the same.</p>
+<p>A report may read one pipeline at one commit while another of its
+dependencies was built on an earlier one. Each pin holds, so it is
+no gap; what the report compares may still not be of one state of
+the data.</p>
+<dl class="myst field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>through</strong> – Only the dependencies of this pipeline that something
+in it is made from, each by its ID; all of them by default.</p>
+</dd>
+</dl>
+</dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="chartbook.lineage.Lineage.gaps">
 <span class="sig-name descname"><span class="pre">gaps</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#chartbook.lineage.Node" title="chartbook.lineage.Node"><span class="pre">chartbook.lineage.Node</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/lineage.html#Lineage.gaps"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.lineage.Lineage.gaps" title="Link to this definition">¶</a></dt>
@@ -646,6 +712,18 @@ by the same bytes or by the same rows
 <dt class="sig sig-object py" id="chartbook.lineage.Node.made_at">
 <span class="sig-name descname"><span class="pre">made_at</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">&lt;Multiline-String&gt;</span></span><a class="headerlink" href="#chartbook.lineage.Node.made_at" title="Link to this definition">¶</a></dt>
 <dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.lineage.Node.named_at">
+<span class="sig-name descname"><span class="pre">named_at</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><a class="headerlink" href="#chartbook.lineage.Node.named_at" title="Link to this definition">¶</a></dt>
+<dd><p>‘field(…)’</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.lineage.Node.of_displays">
+<span class="sig-name descname"><span class="pre">of_displays</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#chartbook.lineage.Node.of_displays" title="Link to this definition">¶</a></dt>
+<dd><p>‘field(…)’</p>
+</dd></dl>
 
 <dl class="py attribute">
 <dt class="sig sig-object py" id="chartbook.lineage.Node.pipeline">
@@ -792,8 +870,9 @@ never an error that stops the walk.</p>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>project_dir</strong> – The pipeline’s folder.</p></li>
 <li><p><strong>store</strong> – The store; this user’s by default.</p></li>
-<li><p><strong>rehash</strong> – Also hash every asset of every snapshot again, and every
-model version a label pinned, which reads all their bytes.</p></li>
+<li><p><strong>rehash</strong> – Also hash every asset of every snapshot again, with its
+display file and preview, and every model version a label pinned,
+which reads all their bytes.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Raises<span class="colon">:</span></dt>
@@ -903,6 +982,7 @@ model version a label pinned, which reads all their bytes.</p></li>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
@@ -921,7 +1001,10 @@ model version a label pinned, which reads all their bytes.</p></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.units.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.unlinked.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.unlinked</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.reviewed.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviewed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
@@ -956,9 +1039,12 @@ model version a label pinned, which reads all their bytes.</p></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.missing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.missing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.gitcache.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.gitcache</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.replacing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.replacing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.jsonfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.jsonfile</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.looking.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.looking</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
@@ -984,6 +1070,7 @@ model version a label pinned, which reads all their bytes.</p></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -1012,6 +1099,14 @@ model version a label pinned, which reads all their bytes.</p></li>
 <li><a class="reference internal" href="#functions">Functions</a></li>
 <li><a class="reference internal" href="#data">Data</a></li>
 <li><a class="reference internal" href="#api">API</a><ul>
+<li><a class="reference internal" href="#chartbook.lineage.Apart"><code class="docutils literal notranslate"><span class="pre">Apart</span></code></a><ul>
+<li><a class="reference internal" href="#chartbook.lineage.Apart.pipeline"><code class="docutils literal notranslate"><span class="pre">Apart.pipeline</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.lineage.Apart.root"><code class="docutils literal notranslate"><span class="pre">Apart.root</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.lineage.Apart.said"><code class="docutils literal notranslate"><span class="pre">Apart.said()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.lineage.Apart.versions"><code class="docutils literal notranslate"><span class="pre">Apart.versions</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.lineage.Apart.way"><code class="docutils literal notranslate"><span class="pre">Apart.way()</span></code></a></li>
+</ul>
+</li>
 <li><a class="reference internal" href="#chartbook.lineage.Cycle"><code class="docutils literal notranslate"><span class="pre">Cycle</span></code></a><ul>
 <li><a class="reference internal" href="#chartbook.lineage.Cycle.edges"><code class="docutils literal notranslate"><span class="pre">Cycle.edges</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lineage.Cycle.two_places"><code class="docutils literal notranslate"><span class="pre">Cycle.two_places</span></code></a></li>
@@ -1027,6 +1122,7 @@ model version a label pinned, which reads all their bytes.</p></li>
 </ul>
 </li>
 <li><a class="reference internal" href="#chartbook.lineage.Lineage"><code class="docutils literal notranslate"><span class="pre">Lineage</span></code></a><ul>
+<li><a class="reference internal" href="#chartbook.lineage.Lineage.apart"><code class="docutils literal notranslate"><span class="pre">Lineage.apart()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lineage.Lineage.gaps"><code class="docutils literal notranslate"><span class="pre">Lineage.gaps()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lineage.Lineage.rehashed"><code class="docutils literal notranslate"><span class="pre">Lineage.rehashed</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lineage.Lineage.root"><code class="docutils literal notranslate"><span class="pre">Lineage.root</span></code></a></li>
@@ -1045,6 +1141,8 @@ model version a label pinned, which reads all their bytes.</p></li>
 <li><a class="reference internal" href="#chartbook.lineage.Node.kind"><code class="docutils literal notranslate"><span class="pre">Node.kind</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lineage.Node.label"><code class="docutils literal notranslate"><span class="pre">Node.label</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lineage.Node.made_at"><code class="docutils literal notranslate"><span class="pre">Node.made_at</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.lineage.Node.named_at"><code class="docutils literal notranslate"><span class="pre">Node.named_at</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.lineage.Node.of_displays"><code class="docutils literal notranslate"><span class="pre">Node.of_displays</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lineage.Node.pipeline"><code class="docutils literal notranslate"><span class="pre">Node.pipeline</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lineage.Node.seen"><code class="docutils literal notranslate"><span class="pre">Node.seen</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lineage.Node.stands_in"><code class="docutils literal notranslate"><span class="pre">Node.stands_in</span></code></a></li>
@@ -1177,6 +1275,14 @@ model version a label pinned, which reads all their bytes.</p></li>
 <li><a class="reference internal" href="#functions">Functions</a></li>
 <li><a class="reference internal" href="#data">Data</a></li>
 <li><a class="reference internal" href="#api">API</a><ul>
+<li><a class="reference internal" href="#chartbook.lineage.Apart"><code class="docutils literal notranslate"><span class="pre">Apart</span></code></a><ul>
+<li><a class="reference internal" href="#chartbook.lineage.Apart.pipeline"><code class="docutils literal notranslate"><span class="pre">Apart.pipeline</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.lineage.Apart.root"><code class="docutils literal notranslate"><span class="pre">Apart.root</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.lineage.Apart.said"><code class="docutils literal notranslate"><span class="pre">Apart.said()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.lineage.Apart.versions"><code class="docutils literal notranslate"><span class="pre">Apart.versions</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.lineage.Apart.way"><code class="docutils literal notranslate"><span class="pre">Apart.way()</span></code></a></li>
+</ul>
+</li>
 <li><a class="reference internal" href="#chartbook.lineage.Cycle"><code class="docutils literal notranslate"><span class="pre">Cycle</span></code></a><ul>
 <li><a class="reference internal" href="#chartbook.lineage.Cycle.edges"><code class="docutils literal notranslate"><span class="pre">Cycle.edges</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lineage.Cycle.two_places"><code class="docutils literal notranslate"><span class="pre">Cycle.two_places</span></code></a></li>
@@ -1192,6 +1298,7 @@ model version a label pinned, which reads all their bytes.</p></li>
 </ul>
 </li>
 <li><a class="reference internal" href="#chartbook.lineage.Lineage"><code class="docutils literal notranslate"><span class="pre">Lineage</span></code></a><ul>
+<li><a class="reference internal" href="#chartbook.lineage.Lineage.apart"><code class="docutils literal notranslate"><span class="pre">Lineage.apart()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lineage.Lineage.gaps"><code class="docutils literal notranslate"><span class="pre">Lineage.gaps()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lineage.Lineage.rehashed"><code class="docutils literal notranslate"><span class="pre">Lineage.rehashed</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lineage.Lineage.root"><code class="docutils literal notranslate"><span class="pre">Lineage.root</span></code></a></li>
@@ -1210,6 +1317,8 @@ model version a label pinned, which reads all their bytes.</p></li>
 <li><a class="reference internal" href="#chartbook.lineage.Node.kind"><code class="docutils literal notranslate"><span class="pre">Node.kind</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lineage.Node.label"><code class="docutils literal notranslate"><span class="pre">Node.label</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lineage.Node.made_at"><code class="docutils literal notranslate"><span class="pre">Node.made_at</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.lineage.Node.named_at"><code class="docutils literal notranslate"><span class="pre">Node.named_at</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.lineage.Node.of_displays"><code class="docutils literal notranslate"><span class="pre">Node.of_displays</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lineage.Node.pipeline"><code class="docutils literal notranslate"><span class="pre">Node.pipeline</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lineage.Node.seen"><code class="docutils literal notranslate"><span class="pre">Node.seen</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.lineage.Node.stands_in"><code class="docutils literal notranslate"><span class="pre">Node.stands_in</span></code></a></li>
@@ -1277,6 +1386,7 @@ model version a label pinned, which reads all their bytes.</p></li>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
@@ -1295,7 +1405,10 @@ model version a label pinned, which reads all their bytes.</p></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.units.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.unlinked.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.unlinked</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.reviewed.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviewed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
@@ -1330,9 +1443,12 @@ model version a label pinned, which reads all their bytes.</p></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.missing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.missing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.gitcache.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.gitcache</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.replacing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.replacing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.jsonfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.jsonfile</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.looking.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.looking</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
@@ -1358,6 +1474,7 @@ model version a label pinned, which reads all their bytes.</p></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -1387,7 +1504,7 @@ model version a label pinned, which reads all their bytes.</p></li>
 
 
 
-  <script src="../../_static/documentation_options.js?v=15de0ebe"></script>
+  <script src="../../_static/documentation_options.js?v=e8ae31f8"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

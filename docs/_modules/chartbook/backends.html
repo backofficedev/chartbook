@@ -25,7 +25,7 @@
     <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=75810a84" />
     <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="../../_static/pygments_dark.css?v=a5519fdd" />
     <link rel="stylesheet" type="text/css" href="../../_static/styles/output.css?v=f62a8d1b" />
-    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
+    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
     <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
@@ -365,7 +365,7 @@
 <span class="sd">and runs any SQL that mentions them, and reads those files too, so a</span>
 <span class="sd">query can join a table of one source with a file of this pipeline.</span>
 <span class="sd">``databricks`` is a SQL warehouse (:mod:`chartbook.backends.databricks`),</span>
-<span class="sd">whose driver ``pip install chartbook[databricks]`` installs. A source's</span>
+<span class="sd">whose driver ``pip install "chartbook[databricks]"`` installs. A source's</span>
 <span class="sd">backend is found by its name: ``duckdb`` here, any other in the entry-point</span>
 <span class="sd">group ``chartbook.backends``, as a kind of store is in ``chartbook.stores``.</span>
 <span class="sd">What a backend does for ChartBook is :class:`Backend`. A manifest that</span>
@@ -415,8 +415,8 @@
 <span class="c1">#: as ``[sources.x] backend`` says, whose value is a :class:`Backend` class.</span>
 <span class="n">BACKEND_PLUGIN_GROUP</span> <span class="o">=</span> <span class="s2">"chartbook.backends"</span>
 
-<span class="c1">#: What installs the driver of each backend ChartBook brings, for a message.</span>
-<span class="n">EXTRAS</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"databricks"</span><span class="p">:</span> <span class="s1">'pip install "chartbook[databricks]"'</span><span class="p">}</span>
+<span class="c1">#: The extra that brings the driver of each backend ChartBook has, for a message.</span>
+<span class="n">EXTRAS</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"databricks"</span><span class="p">:</span> <span class="s2">"databricks"</span><span class="p">}</span>
 
 <span class="c1">#: Where a machine keeps what a manifest may not: ``[&lt;source&gt;] url = "…"``.</span>
 <span class="n">SOURCES_FILE</span> <span class="o">=</span> <span class="s2">"sources.toml"</span>
@@ -462,7 +462,7 @@
 
     <span class="k">if</span> <span class="n">untrusted_source</span><span class="p">():</span>
         <span class="k">return</span> <span class="kc">None</span>
-    <span class="n">from_environment</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">source_env_var</span><span class="p">(</span><span class="n">name</span><span class="p">))</span>
+    <span class="n">from_environment</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">source_env_var</span><span class="p">(</span><span class="n">name</span><span class="p">),</span> <span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
     <span class="k">if</span> <span class="n">from_environment</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">from_environment</span>
     <span class="n">settings</span> <span class="o">=</span> <span class="n">get_global_config_dir</span><span class="p">()</span> <span class="o">/</span> <span class="n">SOURCES_FILE</span>
@@ -552,9 +552,11 @@
 <span class="w">    </span><span class="sd">"""For a backend ChartBook brings and this install does not list: an install made before it did."""</span>
     <span class="k">if</span> <span class="n">name</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">EXTRAS</span><span class="p">:</span>
         <span class="k">return</span> <span class="s2">""</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook._installs</span><span class="w"> </span><span class="kn">import</span> <span class="n">install_line</span>
+
     <span class="k">return</span> <span class="p">(</span>
         <span class="sa">f</span><span class="s2">" ChartBook brings </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">: an install made before it did lacks its entry point, and "</span>
-        <span class="sa">f</span><span class="s2">"reinstalling ChartBook (</span><span class="si">{</span><span class="n">EXTRAS</span><span class="p">[</span><span class="n">name</span><span class="p">]</span><span class="si">}</span><span class="s2">) adds it."</span>
+        <span class="sa">f</span><span class="s2">"reinstalling ChartBook (</span><span class="si">{</span><span class="n">install_line</span><span class="p">(</span><span class="n">EXTRAS</span><span class="p">[</span><span class="n">name</span><span class="p">])</span><span class="si">}</span><span class="s2">) adds it."</span>
     <span class="p">)</span>
 
 
@@ -611,15 +613,15 @@
     <span class="n">parts</span> <span class="o">=</span> <span class="n">urlsplit</span><span class="p">(</span><span class="n">url</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">parts</span><span class="o">.</span><span class="n">netloc</span><span class="p">:</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
-            <span class="sa">f</span><span class="s2">"the url has a host or a user, and a "</span>
-            <span class="sa">f</span><span class="s2">"DuckDB file has neither. Write duckdb:///./file.duckdb, with "</span>
-            <span class="sa">f</span><span class="s2">"three slashes, for a file beside the manifest."</span>
+            <span class="s2">"the url has a host or a user, and a "</span>
+            <span class="s2">"DuckDB file has neither. Write duckdb:///./file.duckdb, with "</span>
+            <span class="s2">"three slashes, for a file beside the manifest."</span>
         <span class="p">)</span>
     <span class="k">if</span> <span class="n">parts</span><span class="o">.</span><span class="n">query</span> <span class="ow">or</span> <span class="n">parts</span><span class="o">.</span><span class="n">fragment</span><span class="p">:</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
-            <span class="sa">f</span><span class="s2">"the url has connection options after the file. ChartBook "</span>
-            <span class="sa">f</span><span class="s2">"passes none to the engine: a DuckDB file is opened read-only, "</span>
-            <span class="sa">f</span><span class="s2">"and that is all. Name the file alone."</span>
+            <span class="s2">"the url has connection options after the file. ChartBook "</span>
+            <span class="s2">"passes none to the engine: a DuckDB file is opened read-only, "</span>
+            <span class="s2">"and that is all. Name the file alone."</span>
         <span class="p">)</span>
     <span class="n">rest</span> <span class="o">=</span> <span class="n">parts</span><span class="o">.</span><span class="n">path</span>
     <span class="k">if</span> <span class="n">rest</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"/"</span><span class="p">):</span>
@@ -671,13 +673,16 @@
 
 <span class="sd">    :returns: ``"code"``, ``"string"``, ``"identifier"``, ``"line_comment"``</span>
 <span class="sd">        or ``"block_comment"``; and, for a line comment, the index of its</span>
-<span class="sd">        ``--`` (None otherwise).</span>
+<span class="sd">        ``--``, and for code that ends in ``/* … */`` comments, that of the</span>
+<span class="sd">        first of them (None otherwise).</span>
 <span class="sd">    """</span>
     <span class="n">state</span><span class="p">,</span> <span class="n">began</span><span class="p">,</span> <span class="n">closer</span><span class="p">,</span> <span class="n">escapes</span> <span class="o">=</span> <span class="s2">"code"</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="kc">False</span>
     <span class="n">i</span> <span class="o">=</span> <span class="mi">0</span>
     <span class="k">while</span> <span class="n">i</span> <span class="o">&lt;</span> <span class="nb">len</span><span class="p">(</span><span class="n">sql</span><span class="p">):</span>
         <span class="n">c</span> <span class="o">=</span> <span class="n">sql</span><span class="p">[</span><span class="n">i</span><span class="p">]</span>
         <span class="k">if</span> <span class="n">state</span> <span class="o">==</span> <span class="s2">"code"</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">began</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">c</span><span class="o">.</span><span class="n">isspace</span><span class="p">()</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">sql</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"/*"</span><span class="p">,</span> <span class="n">i</span><span class="p">):</span>
+                <span class="n">began</span> <span class="o">=</span> <span class="kc">None</span>  <span class="c1"># code after a comment</span>
             <span class="k">if</span> <span class="n">c</span> <span class="o">==</span> <span class="s2">"'"</span><span class="p">:</span>
                 <span class="n">state</span><span class="p">,</span> <span class="n">closer</span><span class="p">,</span> <span class="n">escapes</span> <span class="o">=</span> <span class="s2">"string"</span><span class="p">,</span> <span class="s2">"'"</span><span class="p">,</span> <span class="kc">False</span>
             <span class="k">elif</span> <span class="n">c</span> <span class="ow">in</span> <span class="s2">"eE"</span> <span class="ow">and</span> <span class="n">sql</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"'"</span><span class="p">,</span> <span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="p">(</span><span class="n">i</span> <span class="ow">and</span> <span class="p">(</span><span class="n">sql</span><span class="p">[</span><span class="n">i</span> <span class="o">-</span> <span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">isalnum</span><span class="p">()</span> <span class="ow">or</span> <span class="n">sql</span><span class="p">[</span><span class="n">i</span> <span class="o">-</span> <span class="mi">1</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"_"</span><span class="p">)):</span>
@@ -692,7 +697,7 @@
                 <span class="n">state</span><span class="p">,</span> <span class="n">began</span> <span class="o">=</span> <span class="s2">"line_comment"</span><span class="p">,</span> <span class="n">i</span>
                 <span class="n">i</span> <span class="o">+=</span> <span class="mi">1</span>
             <span class="k">elif</span> <span class="n">sql</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"/*"</span><span class="p">,</span> <span class="n">i</span><span class="p">):</span>
-                <span class="n">state</span> <span class="o">=</span> <span class="s2">"block_comment"</span>
+                <span class="n">state</span><span class="p">,</span> <span class="n">began</span> <span class="o">=</span> <span class="s2">"block_comment"</span><span class="p">,</span> <span class="n">i</span> <span class="k">if</span> <span class="n">began</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">began</span>
                 <span class="n">i</span> <span class="o">+=</span> <span class="mi">1</span>
         <span class="k">elif</span> <span class="n">state</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"string"</span><span class="p">,</span> <span class="s2">"identifier"</span><span class="p">):</span>
             <span class="k">if</span> <span class="n">escapes</span> <span class="ow">and</span> <span class="n">c</span> <span class="o">==</span> <span class="s2">"</span><span class="se">\\</span><span class="s2">"</span><span class="p">:</span>
@@ -722,9 +727,10 @@
 <span class="sd">    one is left there, so that a query that ends with ``;``, with a ``--``</span>
 <span class="sd">    comment, or with both (``select … from t; -- note``) still stands where</span>
 <span class="sd">    a table would: a semicolon that is the last character; and a ``--``</span>
-<span class="sd">    comment that runs to the end, when its ``--`` is outside every string</span>
-<span class="sd">    (``'…'``, ``E'…'``, ``$$…$$``), quoted identifier (``"…"``, `` `…` ``)</span>
-<span class="sd">    and block comment, as :func:`_ends_in` reads them. Nothing else</span>
+<span class="sd">    comment that runs to the end, or a ``/* … */`` one between the semicolon</span>
+<span class="sd">    and the end, when it is outside every string (``'…'``, ``E'…'``,</span>
+<span class="sd">    ``$$…$$``), quoted identifier (``"…"``, `` `…` ``) and block comment, as</span>
+<span class="sd">    :func:`_ends_in` reads them. Nothing else</span>
 <span class="sd">    changes: a ``;`` or a ``--`` inside quotes stays, and a comment after a</span>
 <span class="sd">    quote the scanner takes as left open stays too, which the engine reads</span>
 <span class="sd">    as the comment it is. The parenthesis closes on a new line.</span>
@@ -734,7 +740,7 @@
         <span class="k">while</span> <span class="n">text</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="s2">";"</span><span class="p">):</span>
             <span class="n">text</span> <span class="o">=</span> <span class="n">text</span><span class="p">[:</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">rstrip</span><span class="p">()</span>
         <span class="n">state</span><span class="p">,</span> <span class="n">began</span> <span class="o">=</span> <span class="n">_ends_in</span><span class="p">(</span><span class="n">text</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">state</span> <span class="o">!=</span> <span class="s2">"line_comment"</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">began</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">state</span> <span class="o">==</span> <span class="s2">"block_comment"</span> <span class="ow">or</span> <span class="n">state</span> <span class="o">==</span> <span class="s2">"code"</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">text</span><span class="p">[:</span><span class="n">began</span><span class="p">]</span><span class="o">.</span><span class="n">rstrip</span><span class="p">()</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="s2">";"</span><span class="p">):</span>
             <span class="k">break</span>
         <span class="n">text</span> <span class="o">=</span> <span class="n">text</span><span class="p">[:</span><span class="n">began</span><span class="p">]</span><span class="o">.</span><span class="n">rstrip</span><span class="p">()</span>
     <span class="k">return</span> <span class="sa">f</span><span class="s2">"(</span><span class="se">\n</span><span class="si">{</span><span class="n">text</span><span class="si">}</span><span class="se">\n</span><span class="s2">)"</span></div>
@@ -1025,8 +1031,9 @@
 
 <span class="sd">        Nothing put into any source's connection is visible in it.</span>
 <span class="sd">        """</span>
-        <span class="kn">import</span><span class="w"> </span><span class="nn">duckdb</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.formats</span><span class="w"> </span><span class="kn">import</span> <span class="n">need_duckdb</span>
 
+        <span class="n">need_duckdb</span><span class="p">(</span><span class="s2">"data.sql()"</span><span class="p">)</span>
         <span class="k">return</span> <span class="bp">cls</span><span class="p">(</span><span class="n">MEMORY_URL</span><span class="p">,</span> <span class="n">connection</span><span class="o">=</span><span class="n">duckdb_connection</span><span class="p">(</span><span class="s2">":memory:"</span><span class="p">))</span></div>
 
 
@@ -1040,7 +1047,11 @@
 <span class="sd">            anyone who can write the store may have written: such a build</span>
 <span class="sd">            runs no table and no query (a query can read any file of the</span>
 <span class="sd">            machine), and says so on the page.</span>
+<span class="sd">        :raises ModuleNotFoundError: If this environment has no DuckDB, saying what to add.</span>
 <span class="sd">        """</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.formats</span><span class="w"> </span><span class="kn">import</span> <span class="n">need_duckdb</span>
+
+        <span class="n">need_duckdb</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_said</span><span class="p">(),</span> <span class="n">frames</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
         <span class="kn">import</span><span class="w"> </span><span class="nn">duckdb</span>
 
         <span class="n">refuse_in_an_untrusted_build</span><span class="p">()</span>
@@ -1075,6 +1086,10 @@
         <span class="k">return</span> <span class="n">ParquetBackend</span><span class="o">.</span><span class="n">ref</span><span class="p">(</span><span class="n">location</span><span class="p">)</span></div>
 
 
+    <span class="k">def</span><span class="w"> </span><span class="nf">_said</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""What needs DuckDB, where there is none: the source by its name."""</span>
+        <span class="k">return</span> <span class="sa">f</span><span class="s2">"The source </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">source</span><span class="si">!r}</span><span class="s2">, a DuckDB one,"</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">source</span> <span class="k">else</span> <span class="s2">"A DuckDB source"</span>
+
     <span class="k">def</span><span class="w"> </span><span class="nf">_owns_connection</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_connection</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">duckdb_path</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">url</span><span class="p">,</span> <span class="n">Path</span><span class="o">.</span><span class="n">cwd</span><span class="p">())</span> <span class="o">!=</span> <span class="s2">":memory:"</span>
 
@@ -1098,7 +1113,11 @@
 <span class="sd">            until it is collected.</span>
 <span class="sd">        :raises chartbook.backends.BackendError: If DuckDB refuses the query. The message is</span>
 <span class="sd">            DuckDB's own; the SQL is the user's.</span>
+<span class="sd">        :raises ModuleNotFoundError: If this environment has no DuckDB, or no pyarrow, saying what to add.</span>
 <span class="sd">        """</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.formats</span><span class="w"> </span><span class="kn">import</span> <span class="n">need_duckdb</span>
+
+        <span class="n">need_duckdb</span><span class="p">(</span><span class="s2">"data.sql()"</span> <span class="k">if</span> <span class="n">one_read</span> <span class="k">else</span> <span class="bp">self</span><span class="o">.</span><span class="n">_said</span><span class="p">())</span>
         <span class="kn">import</span><span class="w"> </span><span class="nn">duckdb</span>
 
         <span class="n">connection</span> <span class="o">=</span> <span class="kc">None</span>
@@ -1114,7 +1133,17 @@
                 <span class="k">raise</span>
             <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">table</span> <span class="ow">in</span> <span class="p">(</span><span class="n">arrow</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
                 <span class="n">connection</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">table</span><span class="p">)</span>
-            <span class="k">return</span> <span class="n">connection</span><span class="o">.</span><span class="n">sql</span><span class="p">(</span><span class="n">query</span><span class="p">)</span><span class="o">.</span><span class="n">pl</span><span class="p">(</span><span class="n">lazy</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+            <span class="n">relation</span> <span class="o">=</span> <span class="n">connection</span><span class="o">.</span><span class="n">sql</span><span class="p">(</span><span class="n">query</span><span class="p">)</span>
+            <span class="n">intervals</span> <span class="o">=</span> <span class="p">[</span><span class="n">name</span> <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">kind</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">relation</span><span class="o">.</span><span class="n">columns</span><span class="p">,</span> <span class="n">relation</span><span class="o">.</span><span class="n">types</span><span class="p">)</span> <span class="k">if</span> <span class="nb">str</span><span class="p">(</span><span class="n">kind</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"INTERVAL"</span><span class="p">]</span>
+            <span class="k">if</span> <span class="n">intervals</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"POLARS_IMPORT_INTERVAL_AS_STRUCT"</span><span class="p">):</span>
+                <span class="c1"># Said here: polars panics on one as it collects, which no `except Exception` of a script takes</span>
+                <span class="k">if</span> <span class="n">owned</span><span class="p">:</span>
+                    <span class="n">connection</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
+                <span class="k">raise</span> <span class="n">BackendError</span><span class="p">(</span>
+                    <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">map</span><span class="p">(</span><span class="nb">repr</span><span class="p">,</span><span class="w"> </span><span class="n">intervals</span><span class="p">))</span><span class="si">}</span><span class="s2">: a length of time (INTERVAL), which polars does not take from DuckDB. "</span>
+                    <span class="sa">f</span><span class="s2">"Give it as a number in the query, `epoch(x)` for seconds or `epoch_us(x)` for microseconds."</span>
+                <span class="p">)</span>
+            <span class="k">return</span> <span class="n">relation</span><span class="o">.</span><span class="n">pl</span><span class="p">(</span><span class="n">lazy</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
         <span class="k">except</span> <span class="n">duckdb</span><span class="o">.</span><span class="n">Error</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
             <span class="k">if</span> <span class="n">owned</span> <span class="ow">and</span> <span class="n">connection</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
                 <span class="n">connection</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
@@ -1125,6 +1154,9 @@
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.backends.html#chartbook.backends.DuckDBBackend.describe">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">describe</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">location</span><span class="p">:</span> <span class="s2">"Location"</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">],</span> <span class="nb">int</span><span class="p">]:</span>
 <span class="w">        </span><span class="sd">"""A dataframe's columns, with DuckDB's type names, and its row count."""</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.formats</span><span class="w"> </span><span class="kn">import</span> <span class="n">need_duckdb</span>
+
+        <span class="n">need_duckdb</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_said</span><span class="p">(),</span> <span class="n">frames</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
         <span class="kn">import</span><span class="w"> </span><span class="nn">duckdb</span>
 
         <span class="n">connection</span> <span class="o">=</span> <span class="kc">None</span>
@@ -1150,6 +1182,9 @@
 <span class="sd">        ``try_cast(col as timestamp)``: a date or timestamp column is itself,</span>
 <span class="sd">        a text column is parsed where it can be, and anything else is null.</span>
 <span class="sd">        """</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.formats</span><span class="w"> </span><span class="kn">import</span> <span class="n">need_duckdb</span>
+
+        <span class="n">need_duckdb</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_said</span><span class="p">(),</span> <span class="n">frames</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
         <span class="kn">import</span><span class="w"> </span><span class="nn">duckdb</span>
 
         <span class="n">name</span> <span class="o">=</span> <span class="s1">'"'</span> <span class="o">+</span> <span class="n">column</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s1">'"'</span><span class="p">,</span> <span class="s1">'""'</span><span class="p">)</span> <span class="o">+</span> <span class="s1">'"'</span>
@@ -1273,6 +1308,7 @@
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
@@ -1282,6 +1318,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -1441,6 +1478,7 @@
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
@@ -1450,6 +1488,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -1479,7 +1518,7 @@
 
 
 
-  <script src="../../_static/documentation_options.js?v=4a32d9e0"></script>
+  <script src="../../_static/documentation_options.js?v=e8ae31f8"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

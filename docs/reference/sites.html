@@ -26,7 +26,7 @@
     <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=75810a84" />
     <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="../_static/pygments_dark.css?v=a5519fdd" />
     <link rel="stylesheet" type="text/css" href="../_static/styles/output.css?v=f62a8d1b" />
-    <link rel="stylesheet" type="text/css" href="../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
+    <link rel="stylesheet" type="text/css" href="../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../_static/sphinx-design.min.css?v=95c83b7e" />
     <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=1f5d58e1" />
@@ -363,6 +363,8 @@ index and the write-ups the index names, and nothing else.</p></li>
 written beside the site. It is your own site, so it also has the assets marked <code class="docutils literal notranslate"><span class="pre">publish</span> <span class="pre">=</span> <span class="pre">false</span></code>;
 <a class="reference internal" href="../guide/catalogs-and-data.html"><span class="doc">Share With Your Team</span></a> says how to make one without them.</p></li>
 </ol>
+<p>The site shows what is on disk. Where the last <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code> failed or was stopped, or left an output
+older than its data (<a class="reference internal" href="../guide/depending-on-pipelines.html#older-than-its-data"><span class="std std-ref">more</span></a>), or the pins moved and nothing was built since, a warning after <code class="docutils literal notranslate"><span class="pre">Built</span> <span class="pre">the</span> <span class="pre">site</span></code> says so.</p>
 <p>Before the three steps comes one question: whose folder this is. A folder you did not make is
 rendered as a version from a store is, no query run and no script run, until <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">trust</span></code> says
 it is yours. A project <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">init</span></code> made is trusted already.</p>
@@ -399,8 +401,22 @@ builds.</p>
 <p>The writer reads the index and the files the index names, and nothing else: no manifest, no folder
 walk, no git. <code class="docutils literal notranslate"><span class="pre">[site]</span> <span class="pre">writer</span></code> in the settings chooses the React shell (the default), Sphinx or
 MkDocs, the same for every site one builds (<a class="reference internal" href="configuration.html"><span class="doc">Configuration Guide</span></a>). The React site has no page
-files: its pages are drawn in the browser from what the writer took from the index. For Sphinx and
-MkDocs there is one page per record:</p>
+files: its pages are drawn in the browser from what the writer took from the index. An asset’s page
+is at <code class="docutils literal notranslate"><span class="pre">index.html#/p/{pipeline}/{kind}/{name}</span></code>, with the kind as a reference writes it (<code class="docutils literal notranslate"><span class="pre">chart</span></code>,
+<code class="docutils literal notranslate"><span class="pre">dataframe</span></code>, <code class="docutils literal notranslate"><span class="pre">table</span></code>, <code class="docutils literal notranslate"><span class="pre">claim</span></code>, <code class="docutils literal notranslate"><span class="pre">model</span></code>, <code class="docutils literal notranslate"><span class="pre">note</span></code>, <code class="docutils literal notranslate"><span class="pre">notebook</span></code>, <code class="docutils literal notranslate"><span class="pre">file</span></code>); the site’s own links say <code class="docutils literal notranslate"><span class="pre">data</span></code>
+for a dataframe. The page lists what the asset names in <code class="docutils literal notranslate"><span class="pre">depends_on</span></code>, what names it (“Used by”), and
+the notes, write-ups and tables whose text links to it or checks a number against it (“Cited by”).
+The line under a chart names the <code class="docutils literal notranslate"><span class="pre">sources</span></code> of everything it is made from, through models and tables
+too, each once; on a pipeline’s own site, data of another pipeline is named by that pipeline.
+Under the title of a claim, table, model, chart or dataframe a badge says how its reviews stand:
+<code class="docutils literal notranslate"><span class="pre">Reviewed</span></code>, <code class="docutils literal notranslate"><span class="pre">Review</span> <span class="pre">out</span> <span class="pre">of</span> <span class="pre">date</span></code>, <code class="docutils literal notranslate"><span class="pre">Not</span> <span class="pre">approved</span></code> or <code class="docutils literal notranslate"><span class="pre">Not</span> <span class="pre">reviewed</span></code>. The writer decides which, by the
+rule that marks a line of <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">audit</span></code> (<code class="docutils literal notranslate"><span class="pre">✓</span></code>, <code class="docutils literal notranslate"><span class="pre">!</span></code>, <code class="docutils literal notranslate"><span class="pre">!</span></code>, <code class="docutils literal notranslate"><span class="pre">·</span></code>), and writes it into the page’s data
+as <code class="docutils literal notranslate"><span class="pre">review</span></code>; the shell only shows it. A review that a later one by the same reviewer replaced is
+listed under “Earlier” and is not counted. A note’s page counts the numbers it cites by how the
+reviews of their claims and tables stand, in one line under its title that leads to the list of
+them; a number of a pipeline that records no review is counted, and said as that. A pipeline’s page counts its claims and tables the same way. There is no badge where <code class="docutils literal notranslate"><span class="pre">show_reviews</span> <span class="pre">=</span> <span class="pre">false</span></code>, nor on
+the pages of a pipeline that records no review of anything; in a catalog that is decided pipeline by
+pipeline. For Sphinx and MkDocs there is one page per record:</p>
 <table class="docutils align-default">
 <thead>
 <tr class="row-odd"><th class="head"><p>Record</p></th>
@@ -434,7 +450,11 @@ MkDocs there is one page per record:</p>
 <p><code class="docutils literal notranslate"><span class="pre">{pipeline}</span></code> is the ID with <code class="docutils literal notranslate"><span class="pre">/</span></code> written <code class="docutils literal notranslate"><span class="pre">--</span></code>. Everything generated lives under <code class="docutils literal notranslate"><span class="pre">cb/</span></code>, so your own
 site pages never collide with it. The build also copies the files the pages need: a chart’s HTML
 into <code class="docutils literal notranslate"><span class="pre">_static/</span></code>, a notebook into <code class="docutils literal notranslate"><span class="pre">cb/notebooks/</span></code>, a dataframe’s file for download when
-<code class="docutils literal notranslate"><span class="pre">enable_data_download</span> <span class="pre">=</span> <span class="pre">true</span></code>.</p>
+<code class="docutils literal notranslate"><span class="pre">enable_data_download</span> <span class="pre">=</span> <span class="pre">true</span></code>. A React site also copies a files asset that is one document (a PDF,
+a Word or PowerPoint file, up to 40 MB) into <code class="docutils literal notranslate"><span class="pre">_static/{pipeline}/files/</span></code>, and its page opens
+or downloads it; a catalog links the copy in the newest snapshot’s own site under <code class="docutils literal notranslate"><span class="pre">versions/</span></code>, which
+is laid out from the store with the snapshot’s documents and without its data. The link is relative,
+so it works in a site opened from the disk and in one that is served.</p>
 <p>With Sphinx and MkDocs, each page is rendered from Jinja2 templates. To change one, put a file of the same name in the
 pipeline’s root: <code class="docutils literal notranslate"><span class="pre">freshness.md</span></code> (the “Data updated …” line), <code class="docutils literal notranslate"><span class="pre">chart_entry_top.md</span></code> and
 <code class="docutils literal notranslate"><span class="pre">chart_entry_bottom.md</span></code>, the manifest tables (<code class="docutils literal notranslate"><span class="pre">dataframe_manifest.md</span></code>, <code class="docutils literal notranslate"><span class="pre">pipeline_manifest.md</span></code>,
@@ -447,13 +467,14 @@ which writes a <code class="docutils literal notranslate"><span class="pre">|</s
 <section id="build-react-sphinx-or-mkdocs">
 <h2>3. Build: React, Sphinx, or MkDocs<a class="headerlink" href="#build-react-sphinx-or-mkdocs" title="Link to this heading">¶</a></h2>
 <p>By default (<code class="docutils literal notranslate"><span class="pre">writer</span> <span class="pre">=</span> <span class="pre">&quot;react&quot;</span></code>), ChartBook bundles the React shell into <code class="docutils literal notranslate"><span class="pre">./docs</span></code> alongside <code class="docutils literal notranslate"><span class="pre">docs/index.json</span></code> and <code class="docutils literal notranslate"><span class="pre">docs/llms.txt</span></code>—no Sphinx or MkDocs installation is needed.</p>
-<p>When <code class="docutils literal notranslate"><span class="pre">[site]</span> <span class="pre">writer</span></code> is set to <code class="docutils literal notranslate"><span class="pre">&quot;sphinx&quot;</span></code> (with <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">&quot;chartbook[sphinx]&quot;</span></code>), ChartBook renders <code class="docutils literal notranslate"><span class="pre">conf.py</span></code> from the packaged theme and runs <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">sphinx</span> <span class="pre">-M</span> <span class="pre">html</span> <span class="pre">_docs</span> <span class="pre">_docs/_build</span></code> with the Python that is running ChartBook, then copies the HTML to <code class="docutils literal notranslate"><span class="pre">./docs</span></code> with a <code class="docutils literal notranslate"><span class="pre">.nojekyll</span></code> file for GitHub Pages. <code class="docutils literal notranslate"><span class="pre">_docs/</span></code> and <code class="docutils literal notranslate"><span class="pre">_docs_src/</span></code> are deleted afterwards unless <code class="docutils literal notranslate"><span class="pre">--keep-build-dirs</span></code> keeps them, which is what you want when a build fails.</p>
-<p>The three folders are the build’s own: it replaces the site and empties the other two. It leaves
-a file named <code class="docutils literal notranslate"><span class="pre">.chartbook-built</span></code> in each, and a build that finds one of them holding files that
-ChartBook did not write stops before it changes anything and names the folder. A folder of any
-earlier version is known by what only a build leaves there (Sphinx’s <code class="docutils literal notranslate"><span class="pre">.buildinfo</span></code> in a site, the
-theme’s page templates in a working folder), never by <code class="docutils literal notranslate"><span class="pre">conf.py</span></code> or <code class="docutils literal notranslate"><span class="pre">index.md</span></code>, which a hand-written
-folder has too. <code class="docutils literal notranslate"><span class="pre">.git</span></code>, <code class="docutils literal notranslate"><span class="pre">.gitkeep</span></code>, <code class="docutils literal notranslate"><span class="pre">.gitignore</span></code>, <code class="docutils literal notranslate"><span class="pre">.gitattributes</span></code> and <code class="docutils literal notranslate"><span class="pre">CNAME</span></code> at the top of the
+<p>When <code class="docutils literal notranslate"><span class="pre">[site]</span> <span class="pre">writer</span></code> is set to <code class="docutils literal notranslate"><span class="pre">&quot;sphinx&quot;</span></code> (with <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">tool</span> <span class="pre">install</span> <span class="pre">&quot;chartbook-cli[sphinx]&quot;</span></code>), ChartBook renders <code class="docutils literal notranslate"><span class="pre">conf.py</span></code> from the packaged theme and runs <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">sphinx</span> <span class="pre">-M</span> <span class="pre">html</span> <span class="pre">_docs</span> <span class="pre">_docs/_build</span></code> with the Python that is running ChartBook, then copies the HTML to <code class="docutils literal notranslate"><span class="pre">./docs</span></code> with a <code class="docutils literal notranslate"><span class="pre">.nojekyll</span></code> file for GitHub Pages. <code class="docutils literal notranslate"><span class="pre">_docs/</span></code> and <code class="docutils literal notranslate"><span class="pre">_docs_src/</span></code> are deleted afterwards unless <code class="docutils literal notranslate"><span class="pre">--keep-build-dirs</span></code> keeps them, which is what you want when a build fails.</p>
+<p><code class="docutils literal notranslate"><span class="pre">_docs/</span></code> and <code class="docutils literal notranslate"><span class="pre">_docs_src/</span></code> are the build’s own, and it empties them. In <code class="docutils literal notranslate"><span class="pre">docs/</span></code> it replaces what it
+wrote and nothing else: <code class="docutils literal notranslate"><span class="pre">docs/.chartbook-files</span></code> lists that. A file of yours there is kept, and the
+build names it. If a page needs the name of a file of yours, yours becomes <code class="docutils literal notranslate"><span class="pre">NAME.yours</span></code>.</p>
+<p>The build asks before it replaces a site that has no such list, as one made by ChartBook 0.8 or
+earlier, and a site of another project. <code class="docutils literal notranslate"><span class="pre">-f</span></code> answers yes, for a script. A folder that holds
+anything but a ChartBook site is refused, and nothing in it changes. <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">catalog</span> <span class="pre">build</span></code> never
+asks. <code class="docutils literal notranslate"><span class="pre">.git</span></code>, <code class="docutils literal notranslate"><span class="pre">.gitkeep</span></code>, <code class="docutils literal notranslate"><span class="pre">.gitignore</span></code>, <code class="docutils literal notranslate"><span class="pre">.gitattributes</span></code> and <code class="docutils literal notranslate"><span class="pre">CNAME</span></code> at the top of the
 site’s folder are yours, and every build leaves them there.</p>
 </section>
 <section id="incremental-builds-and-watch-mode">
@@ -463,6 +484,12 @@ whose files have not changed is not rewritten, a page whose content did not chan
 and Sphinx re-renders only what changed. Deleting <code class="docutils literal notranslate"><span class="pre">_docs/</span></code> is always safe, and a clean build is
 never wrong. <code class="docutils literal notranslate"><span class="pre">--watch</span></code> is the incremental build in a loop; open the site with <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">docs</span> <span class="pre">open</span></code>
 and refresh.</p>
+<p>A page of a React site that is open when the site is built again takes the new build by itself: as
+you move to another page it reads <code class="docutils literal notranslate"><span class="pre">stamp.js</span></code>, one line beside <code class="docutils literal notranslate"><span class="pre">site.js</span></code> that says when the site was
+made, and loads again where that time is no longer its own. This holds for <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">docs</span> <span class="pre">build</span></code>
+and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">catalog</span> <span class="pre">build</span></code>, on a site opened from a disk and on one that is served. A build that
+changed nothing keeps the time, and no page loads again. The page you are looking at is not
+redrawn until you move; refresh it to see it at once.</p>
 </section>
 <section id="debugging">
 <h2>Debugging<a class="headerlink" href="#debugging" title="Link to this heading">¶</a></h2>
@@ -471,7 +498,8 @@ and refresh.</p>
 the template is; if the record is wrong, the manifest or the file is.</p></li>
 <li><p><strong>A dataframe page shows an error instead of a glimpse.</strong> The file the record locates is missing
 or not of its format, or the database could not be opened; the page says which.</p></li>
-<li><p><strong>A chart does not show.</strong> Check <code class="docutils literal notranslate"><span class="pre">_static/{pipeline}/{name}.html</span></code> and the iframe’s <code class="docutils literal notranslate"><span class="pre">src</span></code> in the
+<li><p><strong>A chart does not show.</strong> <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span> <span class="pre">--check</span></code> names a chart whose file, or a file it loads,
+is not there. With Sphinx or MkDocs, check <code class="docutils literal notranslate"><span class="pre">_static/{pipeline}/{name}.html</span></code> and the iframe’s <code class="docutils literal notranslate"><span class="pre">src</span></code> in the
 chart’s page.</p></li>
 <li><p><strong>A template override has no effect.</strong> It must be in the root of the pipeline whose pages it
 should change, under the template’s own name.</p></li>
@@ -578,6 +606,7 @@ should change, under the template’s own name.</p></li>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1 current"><a class="current reference internal" href="#">How the Build Works</a></li>
@@ -587,6 +616,7 @@ should change, under the template’s own name.</p></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
@@ -780,6 +810,7 @@ should change, under the template’s own name.</p></li>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1 current"><a class="current reference internal" href="#">How the Build Works</a></li>
@@ -789,6 +820,7 @@ should change, under the template’s own name.</p></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
@@ -818,7 +850,7 @@ should change, under the template’s own name.</p></li>
 
 
 
-  <script src="../_static/documentation_options.js?v=15de0ebe"></script>
+  <script src="../_static/documentation_options.js?v=e8ae31f8"></script>
   <script src="../_static/doctools.js?v=c73fddf3"></script>
   <script src="../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../_static/clipboard.min.js?v=a7894cd8"></script>

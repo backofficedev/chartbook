@@ -26,7 +26,7 @@
     <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=75810a84" />
     <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="../../_static/pygments_dark.css?v=a5519fdd" />
     <link rel="stylesheet" type="text/css" href="../../_static/styles/output.css?v=f62a8d1b" />
-    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
+    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
     <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
@@ -410,26 +410,32 @@ registry parse, and are refused as not yet supported.</p>
 <h3>Functions<a class="headerlink" href="#functions" title="Link to this heading">¶</a></h3>
 <table class="autosummary longtable docutils align-left">
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.assets.files" title="chartbook.assets.files"><code class="xref py py-obj docutils literal notranslate"><span class="pre">files</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.assets.claim_lines" title="chartbook.assets.claim_lines"><code class="xref py py-obj docutils literal notranslate"><span class="pre">claim_lines</span></code></a></p></td>
+<td><p>What a claim states and the values it is held to, as Markdown lines; none of what is not there.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.assets.files" title="chartbook.assets.files"><code class="xref py py-obj docutils literal notranslate"><span class="pre">files</span></code></a></p></td>
 <td><p>Get the files of an asset: the file, a folder’s files, or a glob’s matches, sorted.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.assets.gathered" title="chartbook.assets.gathered"><code class="xref py py-obj docutils literal notranslate"><span class="pre">gathered</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.assets.gathered" title="chartbook.assets.gathered"><code class="xref py py-obj docutils literal notranslate"><span class="pre">gathered</span></code></a></p></td>
 <td><p>Lay an asset’s files out together in a temporary folder, for a loader that needs one; the folder goes when the block ends.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.assets.get_docs" title="chartbook.assets.get_docs"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_docs</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.assets.get_docs" title="chartbook.assets.get_docs"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_docs</span></code></a></p></td>
 <td><p>Get the write-up of a cataloged pipeline’s asset as text, or its README.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.assets.get_docs_page" title="chartbook.assets.get_docs_page"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_docs_page</span></code></a></p></td>
-<td><p>What <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">get-docs</span></code> prints: a dataframe’s whole page, or another asset’s write-up.</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.assets.get_docs_page" title="chartbook.assets.get_docs_page"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_docs_page</span></code></a></p></td>
+<td><p>What <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">get-docs</span></code> prints: an asset’s page in Markdown, or a pipeline’s README.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.assets.get_docs_path" title="chartbook.assets.get_docs_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_docs_path</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.assets.get_docs_path" title="chartbook.assets.get_docs_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_docs_path</span></code></a></p></td>
 <td><p>Get the path to the write-up of a cataloged pipeline’s asset, or to its README.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.assets.index" title="chartbook.assets.index"><code class="xref py py-obj docutils literal notranslate"><span class="pre">index</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.assets.index" title="chartbook.assets.index"><code class="xref py py-obj docutils literal notranslate"><span class="pre">index</span></code></a></p></td>
 <td><p>Get a table of an asset’s files, one row per file, to choose from before opening any.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.assets.path" title="chartbook.assets.path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">path</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.assets.path" title="chartbook.assets.path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">path</span></code></a></p></td>
 <td><p>Get the path of an asset: this pipeline’s own, or a pinned copy of another’s.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.assets.precision_said" title="chartbook.assets.precision_said"><code class="xref py py-obj docutils literal notranslate"><span class="pre">precision_said</span></code></a></p></td>
+<td><p>What a value, as index.json holds it, has beside it, in brackets behind it: `` (se=0.15, ci=[4.7, 5.3], p=0.001, n=600)``; empty for none.</p></td>
 </tr>
 </tbody>
 </table>
@@ -468,6 +474,12 @@ registry parse, and are refused as not yet supported.</p>
 <dt class="sig sig-object py" id="chartbook.assets.WRITE_UP_LIMIT">
 <span class="sig-prename descclassname"><span class="pre">chartbook.assets.</span></span><span class="sig-name descname"><span class="pre">WRITE_UP_LIMIT</span></span><a class="headerlink" href="#chartbook.assets.WRITE_UP_LIMIT" title="Link to this definition">¶</a></dt>
 <dd><p>None</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.assets.claim_lines">
+<span class="sig-prename descclassname"><span class="pre">chartbook.assets.</span></span><span class="sig-name descname"><span class="pre">claim_lines</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">body</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">values</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/assets.html#claim_lines"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.assets.claim_lines" title="Link to this definition">¶</a></dt>
+<dd><p>What a claim states and the values it is held to, as Markdown lines; none of what is not there.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -585,18 +597,18 @@ a note’s own text; with no asset, the pipeline’s README:</p>
 <dl class="py function">
 <dt class="sig sig-object py" id="chartbook.assets.get_docs_page">
 <span class="sig-prename descclassname"><span class="pre">chartbook.assets.</span></span><span class="sig-name descname"><span class="pre">get_docs_page</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">pipeline</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">asset</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="chartbook.refs.html#chartbook.refs.AssetRef" title="chartbook.refs.AssetRef"><span class="pre">chartbook.refs.AssetRef</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">catalog_path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/assets.html#get_docs_page"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.assets.get_docs_page" title="Link to this definition">¶</a></dt>
-<dd><p>What <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">get-docs</span></code> prints: a dataframe’s whole page, or another asset’s write-up.</p>
-<p>A dataframe’s page is in Markdown, from what its newest snapshot’s index
-recorded of it: its name, ID and description; its sources, providers
-and license; how it is pulled; its rows and the span of its dates; the
-snapshot it is from; then its write-up, and a table of its columns and
-their types:</p>
+<dd><p>What <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">get-docs</span></code> prints: an asset’s page in Markdown, or a pipeline’s README.</p>
+<p>The page begins with what its newest snapshot’s index recorded of the
+asset: its name, description, ID and tags, and the snapshot it is from;
+then comes its write-up. A dataframe’s has its sources, providers and
+license too, how it is pulled, its rows and the span of its dates, and
+a table of its columns and their types; a claim’s its statement and its
+values; a notebook’s the path of its file, as it has no write-up:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="nb">print</span><span class="p">(</span><span class="n">assets</span><span class="o">.</span><span class="n">get_docs_page</span><span class="p">(</span><span class="s2">"yield_curve"</span><span class="p">,</span> <span class="s2">"dataframe/repo_public"</span><span class="p">))</span>
 </pre></div>
 </div>
-<p>Any other asset, and the README with no asset, is its write-up, as
-<a class="reference internal" href="#chartbook.assets.get_docs" title="chartbook.assets.get_docs"><code class="xref py py-func docutils literal notranslate"><span class="pre">get_docs()</span></code></a> gives it. So is a dataframe whose snapshot’s index
-has no record of it.</p>
+<p>With no asset it is the README, as <a class="reference internal" href="#chartbook.assets.get_docs" title="chartbook.assets.get_docs"><code class="xref py py-func docutils literal notranslate"><span class="pre">get_docs()</span></code></a> gives it. An asset
+whose snapshot’s index has no record of it is its write-up alone.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -608,8 +620,9 @@ has no record of it.</p>
 <dt class="field-even">Raises<span class="colon">:</span></dt>
 <dd class="field-even"><ul class="simple">
 <li><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#KeyError" title="(in Python v3.15)"><strong>KeyError</strong></a> – If the pipeline or the asset is not there, or an
-asset other than a dataframe has no write-up.</p></li>
-<li><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><strong>ValueError</strong></a> – If the asset is a notebook, which has no write-up.</p></li>
+asset with no record in the index has no write-up.</p></li>
+<li><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><strong>ValueError</strong></a> – If the asset is a notebook with no record in the
+index.</p></li>
 </ul>
 </dd>
 </dl>
@@ -776,6 +789,12 @@ syntax that is reserved and not yet supported, or the entry has no
 </dl>
 </dd></dl>
 
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.assets.precision_said">
+<span class="sig-prename descclassname"><span class="pre">chartbook.assets.</span></span><span class="sig-name descname"><span class="pre">precision_said</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">item</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/assets.html#precision_said"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.assets.precision_said" title="Link to this definition">¶</a></dt>
+<dd><p>What a value, as index.json holds it, has beside it, in brackets behind it: `` (se=0.15, ci=[4.7, 5.3], p=0.001, n=600)``; empty for none.</p>
+</dd></dl>
+
 </section>
 </section>
 </section>
@@ -877,6 +896,7 @@ syntax that is reserved and not yet supported, or the entry has no
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
@@ -895,7 +915,10 @@ syntax that is reserved and not yet supported, or the entry has no
 <li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.units.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.unlinked.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.unlinked</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.reviewed.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviewed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
@@ -930,9 +953,12 @@ syntax that is reserved and not yet supported, or the entry has no
 <li class="toctree-l2"><a class="reference internal" href="chartbook.missing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.missing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.gitcache.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.gitcache</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.replacing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.replacing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.jsonfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.jsonfile</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.looking.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.looking</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
@@ -958,6 +984,7 @@ syntax that is reserved and not yet supported, or the entry has no
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -988,6 +1015,7 @@ syntax that is reserved and not yet supported, or the entry has no
 <li><a class="reference internal" href="#chartbook.assets.INDEX_COLUMNS"><code class="docutils literal notranslate"><span class="pre">INDEX_COLUMNS</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.assets.WRITE_UP_KINDS"><code class="docutils literal notranslate"><span class="pre">WRITE_UP_KINDS</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.assets.WRITE_UP_LIMIT"><code class="docutils literal notranslate"><span class="pre">WRITE_UP_LIMIT</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.assets.claim_lines"><code class="docutils literal notranslate"><span class="pre">claim_lines()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.assets.files"><code class="docutils literal notranslate"><span class="pre">files()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.assets.gathered"><code class="docutils literal notranslate"><span class="pre">gathered()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.assets.get_docs"><code class="docutils literal notranslate"><span class="pre">get_docs()</span></code></a></li>
@@ -995,6 +1023,7 @@ syntax that is reserved and not yet supported, or the entry has no
 <li><a class="reference internal" href="#chartbook.assets.get_docs_path"><code class="docutils literal notranslate"><span class="pre">get_docs_path()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.assets.index"><code class="docutils literal notranslate"><span class="pre">index()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.assets.path"><code class="docutils literal notranslate"><span class="pre">path()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.assets.precision_said"><code class="docutils literal notranslate"><span class="pre">precision_said()</span></code></a></li>
 </ul>
 </li>
 </ul>
@@ -1116,6 +1145,7 @@ syntax that is reserved and not yet supported, or the entry has no
 <li><a class="reference internal" href="#chartbook.assets.INDEX_COLUMNS"><code class="docutils literal notranslate"><span class="pre">INDEX_COLUMNS</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.assets.WRITE_UP_KINDS"><code class="docutils literal notranslate"><span class="pre">WRITE_UP_KINDS</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.assets.WRITE_UP_LIMIT"><code class="docutils literal notranslate"><span class="pre">WRITE_UP_LIMIT</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.assets.claim_lines"><code class="docutils literal notranslate"><span class="pre">claim_lines()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.assets.files"><code class="docutils literal notranslate"><span class="pre">files()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.assets.gathered"><code class="docutils literal notranslate"><span class="pre">gathered()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.assets.get_docs"><code class="docutils literal notranslate"><span class="pre">get_docs()</span></code></a></li>
@@ -1123,6 +1153,7 @@ syntax that is reserved and not yet supported, or the entry has no
 <li><a class="reference internal" href="#chartbook.assets.get_docs_path"><code class="docutils literal notranslate"><span class="pre">get_docs_path()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.assets.index"><code class="docutils literal notranslate"><span class="pre">index()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.assets.path"><code class="docutils literal notranslate"><span class="pre">path()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.assets.precision_said"><code class="docutils literal notranslate"><span class="pre">precision_said()</span></code></a></li>
 </ul>
 </li>
 </ul>
@@ -1177,6 +1208,7 @@ syntax that is reserved and not yet supported, or the entry has no
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
@@ -1195,7 +1227,10 @@ syntax that is reserved and not yet supported, or the entry has no
 <li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.units.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.unlinked.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.unlinked</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.reviewed.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviewed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
@@ -1230,9 +1265,12 @@ syntax that is reserved and not yet supported, or the entry has no
 <li class="toctree-l2"><a class="reference internal" href="chartbook.missing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.missing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.gitcache.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.gitcache</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.replacing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.replacing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.jsonfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.jsonfile</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.looking.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.looking</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
@@ -1258,6 +1296,7 @@ syntax that is reserved and not yet supported, or the entry has no
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -1287,7 +1326,7 @@ syntax that is reserved and not yet supported, or the entry has no
 
 
 
-  <script src="../../_static/documentation_options.js?v=15de0ebe"></script>
+  <script src="../../_static/documentation_options.js?v=e8ae31f8"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

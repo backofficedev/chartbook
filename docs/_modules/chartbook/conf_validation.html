@@ -25,7 +25,7 @@
     <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=75810a84" />
     <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="../../_static/pygments_dark.css?v=a5519fdd" />
     <link rel="stylesheet" type="text/css" href="../../_static/styles/output.css?v=f62a8d1b" />
-    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
+    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
     <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
@@ -353,7 +353,9 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">datetime</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">ClassVar</span>
 
+<span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">looking</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">ValidationError</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.refs</span><span class="w"> </span><span class="kn">import</span> <span class="n">KIND_TABLES</span>
 
 
 <div class="viewcode-block" id="SiteConfig">
@@ -370,12 +372,16 @@
 <span class="sd">        author: Author name (alphanumeric, spaces, basic punctuation).</span>
 <span class="sd">        copyright: Copyright text (alphanumeric, spaces, basic punctuation).</span>
 <span class="sd">        sphinx_theme: Sphinx theme name (must be from allowed list).</span>
+<span class="sd">        writer: The site writer the values are for. ``react`` writes no</span>
+<span class="sd">            conf.py: it keeps the values as data and shows them as text, so</span>
+<span class="sd">            any character that prints is allowed.</span>
 <span class="sd">    """</span>
 
     <span class="n">title</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">author</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">copyright</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">sphinx_theme</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">writer</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"sphinx"</span>
 
     <span class="c1"># Maps SiteConfig attribute -&gt; the chartbook.toml key it comes from,</span>
     <span class="c1"># used in validation error messages.</span>
@@ -400,7 +406,7 @@
     <span class="c1"># \s takes in a line break, which ends the Python string the value is</span>
     <span class="c1"># rendered into: _validate_text_field refuses one before this is asked.</span>
     <span class="n">SAFE_TEXT_PATTERN</span><span class="p">:</span> <span class="n">ClassVar</span><span class="p">[</span><span class="n">re</span><span class="o">.</span><span class="n">Pattern</span><span class="p">]</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span>
-        <span class="sa">r</span><span class="s2">"^[a-zA-Z0-9\s\-_.,!?&amp;:'\u00C0-\u00FF]+$"</span>
+        <span class="sa">r</span><span class="s2">"^[a-zA-Z0-9\s\-_.,!?&amp;:'\u00C0-\u00FF]+\Z"</span>
     <span class="p">)</span>
 
     <span class="c1"># What a value may hold besides what the pattern takes: the copyright</span>
@@ -498,6 +504,17 @@
         <span class="k">if</span> <span class="ow">not</span> <span class="n">value</span><span class="o">.</span><span class="n">strip</span><span class="p">():</span>
             <span class="k">return</span>
 
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">writer</span> <span class="o">==</span> <span class="s2">"react"</span><span class="p">:</span>
+            <span class="n">hidden</span> <span class="o">=</span> <span class="nb">next</span><span class="p">((</span><span class="n">c</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">value</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">c</span><span class="o">.</span><span class="n">isprintable</span><span class="p">()),</span> <span class="s2">""</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">hidden</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="n">ValidationError</span><span class="p">(</span>
+                    <span class="n">message</span><span class="o">=</span><span class="s2">"Field contains invalid characters"</span><span class="p">,</span>
+                    <span class="n">field_name</span><span class="o">=</span><span class="n">toml_key</span><span class="p">,</span>
+                    <span class="n">invalid_value</span><span class="o">=</span><span class="n">value</span><span class="p">,</span>
+                    <span class="n">hint</span><span class="o">=</span><span class="sa">f</span><span class="s2">"It holds a character that does not show, </span><span class="si">{</span><span class="n">hidden</span><span class="si">!r}</span><span class="s2">: take it out."</span><span class="p">,</span>
+                <span class="p">)</span>
+            <span class="k">return</span>
+
         <span class="n">unsafe</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">first_unsafe</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">unsafe</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">ValidationError</span><span class="p">(</span>
@@ -506,9 +523,10 @@
                 <span class="n">invalid_value</span><span class="o">=</span><span class="n">value</span><span class="p">,</span>
                 <span class="n">hint</span><span class="o">=</span><span class="p">(</span>
                     <span class="s2">"Letters of any script (é, ñ, ü, ř, Ł, 金), digits, spaces, the punctuation -_.,!?&amp;:' "</span>
-                    <span class="s2">"and the copyright sign © are allowed: the value is written into the site's configuration. "</span>
+                    <span class="sa">f</span><span class="s2">"and the copyright sign © are allowed: the </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">writer</span><span class="si">}</span><span class="s2"> writer writes the value into its site's configuration. "</span>
                     <span class="sa">f</span><span class="s2">"The first character that is not is </span><span class="si">{</span><span class="n">unsafe</span><span class="si">!r}</span><span class="s2">: take it out, or write it another way "</span>
-                    <span class="s2">"(a hyphen for brackets or parentheses, say)."</span>
+                    <span class="s2">"(a hyphen for brackets or parentheses, say). The react writer, the default, takes any character "</span>
+                    <span class="s2">"(CHARTBOOK_SITE_WRITER, or writer under [site] in ~/.chartbook/settings.toml)."</span>
                 <span class="p">),</span>
             <span class="p">)</span>
 
@@ -530,13 +548,15 @@
 <div class="viewcode-block" id="SiteConfig.from_manifest">
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.conf_validation.html#chartbook.conf_validation.SiteConfig.from_manifest">[docs]</a>
     <span class="nd">@classmethod</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">from_manifest</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">manifest</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">pipeline_theme</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">SiteConfig</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">from_manifest</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">manifest</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">pipeline_theme</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">writer</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"sphinx"</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">SiteConfig</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Create a validated SiteConfig from manifest dictionary.</span>
 
 <span class="sd">        :param manifest: The manifest dictionary from chartbook.toml.</span>
 <span class="sd">        :type manifest: dict</span>
 <span class="sd">        :param pipeline_theme: Either "catalog" or "pipeline".</span>
 <span class="sd">        :type pipeline_theme: str</span>
+<span class="sd">        :param writer: The site writer the values are for.</span>
+<span class="sd">        :type writer: str</span>
 <span class="sd">        :returns: Validated SiteConfig instance.</span>
 <span class="sd">        :rtype: SiteConfig</span>
 <span class="sd">        :raises ValidationError: If any value fails validation.</span>
@@ -560,8 +580,9 @@
         <span class="k">return</span> <span class="bp">cls</span><span class="p">(</span>
             <span class="n">title</span><span class="o">=</span><span class="n">project</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"name"</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">"chartbook"</span><span class="p">,</span>
             <span class="n">author</span><span class="o">=</span><span class="n">project</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"maintainer"</span><span class="p">,</span> <span class="s2">""</span><span class="p">),</span>
-            <span class="n">copyright</span><span class="o">=</span><span class="n">project</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"copyright"</span><span class="p">)</span> <span class="ow">or</span> <span class="nb">str</span><span class="p">(</span><span class="n">datetime</span><span class="o">.</span><span class="n">now</span><span class="p">()</span><span class="o">.</span><span class="n">year</span><span class="p">),</span>
+            <span class="n">copyright</span><span class="o">=</span><span class="n">project</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"copyright"</span><span class="p">)</span> <span class="ow">or</span> <span class="nb">str</span><span class="p">(</span><span class="n">datetime</span><span class="o">.</span><span class="n">now</span><span class="p">()</span><span class="o">.</span><span class="n">year</span><span class="p">),</span>  <span class="c1"># noqa: DTZ005 - the year it is here</span>
             <span class="n">sphinx_theme</span><span class="o">=</span><span class="n">sphinx_theme</span><span class="p">,</span>
+            <span class="n">writer</span><span class="o">=</span><span class="n">writer</span><span class="p">,</span>
         <span class="p">)</span></div>
 </div>
 
@@ -569,7 +590,7 @@
 
 <div class="viewcode-block" id="validate_conf_py_values">
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.conf_validation.html#chartbook.conf_validation.validate_conf_py_values">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">validate_conf_py_values</span><span class="p">(</span><span class="n">manifest</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">pipeline_theme</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">SiteConfig</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">validate_conf_py_values</span><span class="p">(</span><span class="n">manifest</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">pipeline_theme</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">writer</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"sphinx"</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">SiteConfig</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Validate configuration values intended for conf.py template.</span>
 
 <span class="sd">    This is the main entry point for validation. It ensures all values</span>
@@ -579,16 +600,17 @@
 <span class="sd">    :type manifest: dict</span>
 <span class="sd">    :param pipeline_theme: Either "catalog" or "pipeline".</span>
 <span class="sd">    :type pipeline_theme: str</span>
+<span class="sd">    :param writer: The site writer the values are for: ``react`` puts none in a</span>
+<span class="sd">        conf.py, and takes any one line of printed characters.</span>
+<span class="sd">    :type writer: str</span>
 <span class="sd">    :returns: Validated SiteConfig instance with all values safe for templating.</span>
 <span class="sd">    :rtype: SiteConfig</span>
 <span class="sd">    :raises ValidationError: If any value fails security validation.</span>
 <span class="sd">    """</span>
-    <span class="k">return</span> <span class="n">SiteConfig</span><span class="o">.</span><span class="n">from_manifest</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">pipeline_theme</span><span class="p">)</span></div>
+    <span class="k">return</span> <span class="n">SiteConfig</span><span class="o">.</span><span class="n">from_manifest</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">pipeline_theme</span><span class="p">,</span> <span class="n">writer</span><span class="p">)</span></div>
 
 
 
-<span class="c1">#: The manifest's tables of assets, each entry of which may say ``publish = false``</span>
-<span class="n">_ASSET_TABLES</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"dataframes"</span><span class="p">,</span> <span class="s2">"charts"</span><span class="p">,</span> <span class="s2">"tables"</span><span class="p">,</span> <span class="s2">"models"</span><span class="p">,</span> <span class="s2">"notebooks"</span><span class="p">,</span> <span class="s2">"notes"</span><span class="p">,</span> <span class="s2">"files"</span><span class="p">,</span> <span class="s2">"claims"</span><span class="p">)</span>
 <span class="c1">#: Kinds of missing file that are things a pipeline *builds*: data, rendered</span>
 <span class="c1">#: charts, executed notebooks, trained models with their scores, and the</span>
 <span class="c1">#: files of a files asset. They are normally git-ignored, so on a fresh</span>
@@ -608,15 +630,17 @@
 <span class="sd">    all is not either. When *allow_empty_dir* is True (``docs build``), an</span>
 <span class="sd">    existing empty directory still renders its page instead of failing the</span>
 <span class="sd">    site build.</span>
+
+<span class="sd">    :raises OSError: If the place cannot be looked at: that is not "not built yet".</span>
 <span class="sd">    """</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 
     <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.hashing</span><span class="w"> </span><span class="kn">import</span> <span class="n">find_files</span>
 
     <span class="n">path</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
-    <span class="k">if</span> <span class="n">path</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>
+    <span class="k">if</span> <span class="n">looking</span><span class="o">.</span><span class="n">is_file</span><span class="p">(</span><span class="n">path</span><span class="p">):</span>
         <span class="k">return</span> <span class="kc">True</span>
-    <span class="k">if</span> <span class="ow">not</span> <span class="n">path</span><span class="o">.</span><span class="n">is_dir</span><span class="p">():</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">looking</span><span class="o">.</span><span class="n">is_dir</span><span class="p">(</span><span class="n">path</span><span class="p">):</span>
         <span class="k">return</span> <span class="kc">False</span>
     <span class="k">if</span> <span class="n">allow_empty_dir</span><span class="p">:</span>
         <span class="k">return</span> <span class="kc">True</span>
@@ -708,7 +732,7 @@
             <span class="c1"># and it is on no page. Asked for, one private note took the pipeline's whole site out of every catalog</span>
             <span class="n">pipeline_manifest</span> <span class="o">=</span> <span class="p">{</span>
                 <span class="n">key</span><span class="p">:</span> <span class="p">{</span><span class="n">name</span><span class="p">:</span> <span class="n">entry</span> <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">entry</span> <span class="ow">in</span> <span class="n">value</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">entry</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="ow">and</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"publish"</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">False</span><span class="p">)}</span>
-                <span class="k">if</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">_ASSET_TABLES</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="n">value</span>
+                <span class="k">if</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">KIND_TABLES</span><span class="o">.</span><span class="n">values</span><span class="p">()</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="n">value</span>
                 <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">pipeline_manifest</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
             <span class="p">}</span>
 
@@ -1094,6 +1118,7 @@
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
@@ -1103,6 +1128,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -1262,6 +1288,7 @@
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
@@ -1271,6 +1298,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -1300,7 +1328,7 @@
 
 
 
-  <script src="../../_static/documentation_options.js?v=4a32d9e0"></script>
+  <script src="../../_static/documentation_options.js?v=e8ae31f8"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

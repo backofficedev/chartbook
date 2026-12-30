@@ -1,0 +1,953 @@
+
+<!doctype html>
+<html
+  lang="en"
+  data-content_root="../../"
+  class="scroll-smooth [--header-height:calc(var(--spacing)*18)] [--header-padding:calc(var(--spacing)*12)]"
+  id="top"
+  
+>
+  <head>
+    <title>chartbook._surroundings &mdash; ChartBook Documentation</title>
+
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta
+  name="generator"
+  content="Sphinx 9.2.0, Clarity Theme for Sphinx 2.1.0 (https://readcraft.io/sphinx-clarity-theme/)"
+/>
+
+
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+
+
+
+<script src="../../_static/scripts/dark-mode.js"></script>
+    <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=75810a84" />
+    <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="../../_static/pygments_dark.css?v=a5519fdd" />
+    <link rel="stylesheet" type="text/css" href="../../_static/styles/output.css?v=f62a8d1b" />
+    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
+    <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
+    <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
+    <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
+
+
+  <link rel="icon" href="../../_static/logo.png" />
+
+    
+
+    
+<meta property="og:type" content="website">
+<meta property="og:title" content="chartbook._surroundings · ChartBook">
+<meta property="og:description" content="Package management for data science projects. Lock the versions, trace the lineage and catalog every dataset, chart and model, for you and your coding agents.">
+<meta property="og:image" content="https://backofficedev.github.io/chartbook/_static/social-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="description" content="Package management for data science projects. Lock the versions, trace the lineage and catalog every dataset, chart and model, for you and your coding agents.">
+  </head>
+
+  <body >
+    
+  <!-- ============================================================== -->
+  <!-- Primary drawer before markup -->
+  <!-- ============================================================== -->
+  <div class="drawer">
+    <input id="primary-drawer" type="checkbox" class="drawer-toggle" />
+    <div class="drawer-content">
+      <!-- ========================================================== -->
+      <!-- Secondary drawer before markup -->
+      <!-- ========================================================== -->
+      <div class="drawer drawer-end">
+        <input id="secondary-drawer" type="checkbox" class="drawer-toggle" />
+        <div class="drawer-content">
+          <!-- ====================================================== -->
+          <!-- Page content -->
+          <!-- ====================================================== -->
+          <div class="bg-base-100 divide-base-200 divide-y">
+            
+<!-- Header -->
+<header id="main-header" class="bg-base-100 sticky top-0 z-50">
+  <!-- Announcement banner -->
+
+<!-- .Announcement banner -->
+
+  <div
+    class="container mx-auto flex h-[var(--header-height)] items-center px-4 md:px-0"
+  >
+    <!-- Left side -->
+    <div class="min-w-0 flex-1">
+      <div class="flex items-center gap-1 overflow-hidden md:gap-4">
+        <div class="min-w-0">
+<a
+  href="../../index.html"
+  class="header-branding flex items-center gap-4"
+>
+  
+  
+    
+    
+    
+    <img
+      src="../../_static/logo-light.png"
+      class="header-branding__logo h-8 dark:hidden"
+      alt="Logo of chartbook"
+    />
+    <img
+      src="../../_static/logo-dark.png"
+      class="header-branding__logo h-8  hidden dark:block"
+      alt="Logo of chartbook"
+    />
+  
+
+  
+</a></div>
+        <div class="flex-shrink-0">
+          <!-- #Version select -->
+
+<!-- .#Version select -->
+        </div>
+      </div>
+    </div>
+
+    <!-- Right side -->
+    <div class="flex min-w-0 flex-1 items-center justify-end">
+      
+        <!-- #Header menu (desktop) -->
+        <div class="header-menu header-menu--desktop">
+          <div class="hidden lg:block">
+            
+            
+            <ul
+              class="menu menu-horizontal gap-2 text-[var(--btn-fg)] [&_li]:self-center [&_li>a]:px-2 [&_li>a]:py-3"
+            >
+              
+    <li>
+      
+      
+        <a
+          href="../../getting-started.html"
+          class="flex items-center gap-1 "
+          
+        >Quickstart
+        </a>
+      
+    </li>
+    <li>
+      
+      
+        <a
+          href="../../guide/agents.html"
+          class="flex items-center gap-1 "
+          
+        >AI Agents
+        </a>
+      
+    </li>
+    <li>
+      
+      
+        <a
+          href="../../reference/cli.html"
+          class="flex items-center gap-1 "
+          
+        >CLI
+        </a>
+      
+    </li>
+    <li>
+      
+      <div class="tooltip tooltip-bottom" data-tip="View ChartBook on GitHub">
+      
+      
+        <a
+          href="https://github.com/backofficedev/chartbook"
+          class="flex items-center gap-1 btn btn-primary"
+          role="button"
+        >GitHub
+        </a>
+      </div>
+    </li>
+            </ul>
+          </div>
+        </div>
+      
+      <!-- .#Header menu (desktop) -->
+
+      <!-- #Search button -->
+      <div class="tooltip tooltip-bottom" data-tip="Search">
+        <button
+          class="btn btn-ghost btn-secondary"
+          onclick="searchModal.showModal()"
+        >
+          <span class="icon-[prime--search] text-2xl"></span>
+        </button>
+      </div>
+      <!-- .#Search button -->
+
+      
+<!-- #Language select -->
+
+<!-- .#Language select -->
+      
+<!-- #Mode select -->
+<div class="mode-select hidden md:block">
+  <div class="tooltip tooltip-bottom" data-tip="Light/dark mode">
+    <button class="btn btn-ghost btn-secondary">
+      <label class="swap swap-rotate">
+        <!-- this hidden checkbox controls the state -->
+        <input type="checkbox" onclick="toggleMode()" />
+        <!-- light mode icon -->
+        <span class="icon-[prime--sun] swap-on text-2xl"></span>
+        <!-- dark mode icon -->
+        <span class="icon-[prime--moon] swap-off text-2xl"></span>
+      </label>
+    </button>
+  </div>
+</div>
+<!-- .#Mode select -->
+
+      <!-- #Header menu (mobile) -->
+      
+        <div class="header-menu header-menu--mobile">
+          <details class="dropdown dropdown-left lg:hidden">
+            <summary class="btn btn-secondary aspect-square" aria-label="Menu">
+              <span class="icon-[prime--bars]"></span>
+              <span class="sr-only">Menu</span>
+            </summary>
+            <!-- `[&_li>a.btn]:justify-start` - If a content of <li> is the button, it should be aligned to the start (left) -->
+            <ul
+              class="menu dropdown-content bg-base-100 rounded-box dark:border-base-200 z-1 w-52 p-2 shadow-sm dark:border [&_li>a.btn]:justify-start"
+            >
+              
+    <li>
+      
+      
+        <a
+          href="../../getting-started.html"
+          class="flex items-center gap-1 "
+          
+        >Quickstart
+        </a>
+      
+    </li>
+    <li>
+      
+      
+        <a
+          href="../../guide/agents.html"
+          class="flex items-center gap-1 "
+          
+        >AI Agents
+        </a>
+      
+    </li>
+    <li>
+      
+      
+        <a
+          href="../../reference/cli.html"
+          class="flex items-center gap-1 "
+          
+        >CLI
+        </a>
+      
+    </li>
+    <li>
+      
+      <div class="tooltip tooltip-bottom" data-tip="View ChartBook on GitHub">
+      
+      
+        <a
+          href="https://github.com/backofficedev/chartbook"
+          class="flex items-center gap-1 btn btn-primary"
+          role="button"
+        >GitHub
+        </a>
+      </div>
+    </li>
+            </ul>
+          </details>
+        </div>
+      
+      <!-- .#Header menu (mobile) -->
+    </div>
+  </div>
+</header>
+            
+<!-- #Sidebar toggles (mobile) -->
+<nav class="p-4 lg:hidden">
+  <div class="container mx-auto flex items-center justify-between text-sm">
+    <!-- Left side -->
+    <div>
+      
+        <button
+          class="btn btn-secondary btn-sm text-secondary-content/80 font-normal"
+        >
+          <label
+            for="primary-drawer"
+            class="flex cursor-pointer items-center gap-1"
+          >
+            <span class="icon-[prime--align-left] text-xl"></span>
+            Table of Contents
+          </label>
+        </button>
+      
+    </div>
+    <!-- .Left side -->
+    <!-- Right side -->
+    <div>
+      
+        <button
+          class="btn btn-secondary btn-sm text-secondary-content/80 font-normal"
+        >
+          <label
+            for="secondary-drawer"
+            class="flex cursor-pointer items-center gap-1"
+          >
+            This page
+            <span class="icon-[prime--align-right] text-xl"></span>
+          </label>
+        </button>
+      
+    </div>
+    <!-- .Right side -->
+  </div>
+</nav>
+<!-- .#Sidebar toggles (mobile) -->
+
+            <main class="p-4 lg:pt-[var(--header-padding)]">
+              <div class="container mx-auto lg:flex lg:items-start">
+                <article class="lg:order-2 lg:w-8/12 lg:flex-none lg:px-12">
+                  
+<!-- #Breadcrumb -->
+<nav class="flex flex-wrap items-center gap-1 text-sm">
+  
+  <a
+    href="../../index.html"
+    class="text-secondary-content/80 hover:text-accent-content hover:underline"
+  >
+    ChartBook Documentation
+  </a>
+
+  
+
+  
+  <span
+    class="icon-[prime--arrow-right] text-secondary-content/50"
+  ></span>
+  <span class="text-secondary-content/80"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook._surroundings</span></code></span>
+</nav>
+<!-- .#Breadcrumb -->
+
+                  
+                  <main role="main">
+  <section class="tex2jax_ignore mathjax_ignore" id="module-chartbook._surroundings">
+<span id="chartbook-surroundings"></span><h1><a class="reference internal" href="#module-chartbook._surroundings" title="chartbook._surroundings"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook._surroundings</span></code></a><a class="headerlink" href="#module-chartbook._surroundings" title="Link to this heading">¶</a></h1>
+<p>Which environment ChartBook runs in, and which one a project’s code runs in.</p>
+<p>ChartBook may be installed in the project’s own environment, or apart from
+it: <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">tool</span> <span class="pre">install</span></code>, <code class="docutils literal notranslate"><span class="pre">pipx</span></code> and <code class="docutils literal notranslate"><span class="pre">uvx</span></code> each give a command an
+environment of its own. A project’s code never runs in that one. It has
+none of the project’s packages, and may be of another Python.</p>
+<p>So a script that ChartBook starts for a project gets a <code class="docutils literal notranslate"><span class="pre">PATH</span></code> on which
+the project’s own <code class="docutils literal notranslate"><span class="pre">.venv</span></code> is first, unless the person has chosen another
+environment (:func:<code class="docutils literal notranslate"><span class="pre">for_the_project</span></code>), and ChartBook’s own Python last, and :data:<code class="docutils literal notranslate"><span class="pre">TOOL_ENV_VAR</span></code>, which
+names the ChartBook that runs it (:func:<code class="docutils literal notranslate"><span class="pre">for_a_script</span></code>). And where ChartBook
+itself starts a Python for the project, for a test that backs a claim, it asks</p>
+<dl class="myst field-list simple">
+<dt class="field-odd">func<span class="colon">:</span></dt>
+<dd class="field-odd"><p><code class="docutils literal notranslate"><span class="pre">project_python</span></code> which.</p>
+</dd>
+</dl>
+<section id="module-contents">
+<h2>Module Contents<a class="headerlink" href="#module-contents" title="Link to this heading">¶</a></h2>
+<section id="functions">
+<h3>Functions<a class="headerlink" href="#functions" title="Link to this heading">¶</a></h3>
+<table class="autosummary longtable docutils align-left">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook._surroundings.add_it" title="chartbook._surroundings.add_it"><code class="xref py py-obj docutils literal notranslate"><span class="pre">add_it</span></code></a></p></td>
+<td><p>The line that puts the <code class="docutils literal notranslate"><span class="pre">chartbook</span></code> package where a project’s code runs: in its uv project, or in the environment of that Python.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook._surroundings.client_version" title="chartbook._surroundings.client_version"><code class="xref py py-obj docutils literal notranslate"><span class="pre">client_version</span></code></a></p></td>
+<td><p>The version of the <code class="docutils literal notranslate"><span class="pre">chartbook</span></code> package in an environment, or of the tool’s, told by its files; None where it has none, or two.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook._surroundings.for_a_script" title="chartbook._surroundings.for_a_script"><code class="xref py py-obj docutils literal notranslate"><span class="pre">for_a_script</span></code></a></p></td>
+<td><p>The environment variables for a script of the project in <em>directory</em>, from those of this process.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook._surroundings.for_the_project" title="chartbook._surroundings.for_the_project"><code class="xref py py-obj docutils literal notranslate"><span class="pre">for_the_project</span></code></a></p></td>
+<td><p>The project’s own <code class="docutils literal notranslate"><span class="pre">.venv</span></code> and, where the person has chosen another environment, that one.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook._surroundings.in_use" title="chartbook._surroundings.in_use"><code class="xref py py-obj docutils literal notranslate"><span class="pre">in_use</span></code></a></p></td>
+<td><p>The environment a script of the project runs in, where it is the project’s own or one that was chosen; else None.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook._surroundings.is_apart" title="chartbook._surroundings.is_apart"><code class="xref py py-obj docutils literal notranslate"><span class="pre">is_apart</span></code></a></p></td>
+<td><p>Whether ChartBook was installed by itself, outside the environment of the project in <em>directory</em>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook._surroundings.left_unused" title="chartbook._surroundings.left_unused"><code class="xref py py-obj docutils literal notranslate"><span class="pre">left_unused</span></code></a></p></td>
+<td><p>The project’s own <code class="docutils literal notranslate"><span class="pre">.venv</span></code> and the Python its scripts run with, where that is another’s because ChartBook was not installed by itself.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook._surroundings.locked_clients" title="chartbook._surroundings.locked_clients"><code class="xref py py-obj docutils literal notranslate"><span class="pre">locked_clients</span></code></a></p></td>
+<td><p>The versions of <code class="docutils literal notranslate"><span class="pre">chartbook</span></code> in the <code class="docutils literal notranslate"><span class="pre">uv.lock</span></code> beside an environment, which <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span></code> puts there: one, but for a project that has forks; none where it says none.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook._surroundings.makes_its_own" title="chartbook._surroundings.makes_its_own"><code class="xref py py-obj docutils literal notranslate"><span class="pre">makes_its_own</span></code></a></p></td>
+<td><p>Whether a script has <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span></code> or the like in it, which puts a broken environment right.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook._surroundings.names_its_python" title="chartbook._surroundings.names_its_python"><code class="xref py py-obj docutils literal notranslate"><span class="pre">names_its_python</span></code></a></p></td>
+<td><p>Whether a script says itself which environment it runs in, so that the first on <code class="docutils literal notranslate"><span class="pre">PATH</span></code> is not the one it uses.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook._surroundings.needs_a_python" title="chartbook._surroundings.needs_a_python"><code class="xref py py-obj docutils literal notranslate"><span class="pre">needs_a_python</span></code></a></p></td>
+<td><p>Whether a script may use the Python environment it is run in, so that a project’s broken one matters.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook._surroundings.no_client_said" title="chartbook._surroundings.no_client_said"><code class="xref py py-obj docutils literal notranslate"><span class="pre">no_client_said</span></code></a></p></td>
+<td><p>Of a script that failed: that the environment it ran in lacks the <code class="docutils literal notranslate"><span class="pre">chartbook</span></code> package, where the project’s code imports it; else empty.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook._surroundings.passed_over" title="chartbook._surroundings.passed_over"><code class="xref py py-obj docutils literal notranslate"><span class="pre">passed_over</span></code></a></p></td>
+<td><p>The folder above <em>directory</em> whose environment would be the project’s, were that folder trusted to run; None where there is none.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook._surroundings.project_python" title="chartbook._surroundings.project_python"><code class="xref py py-obj docutils literal notranslate"><span class="pre">project_python</span></code></a></p></td>
+<td><p>The Python to run <em>module</em> in, for the project in <em>directory</em>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook._surroundings.tool_command" title="chartbook._surroundings.tool_command"><code class="xref py py-obj docutils literal notranslate"><span class="pre">tool_command</span></code></a></p></td>
+<td><p>The <code class="docutils literal notranslate"><span class="pre">chartbook</span></code> command of the environment that is running, or None where it has none (a source checkout run by module).</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook._surroundings.without_python" title="chartbook._surroundings.without_python"><code class="xref py py-obj docutils literal notranslate"><span class="pre">without_python</span></code></a></p></td>
+<td><p>The project’s <code class="docutils literal notranslate"><span class="pre">.venv</span></code> where it has no Python any more, as after the one it was made from was removed; else None.</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="data">
+<h3>Data<a class="headerlink" href="#data" title="Link to this heading">¶</a></h3>
+<table class="autosummary longtable docutils align-left">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook._surroundings.TOOL_ENV_VAR" title="chartbook._surroundings.TOOL_ENV_VAR"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TOOL_ENV_VAR</span></code></a></p></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="api">
+<h3>API<a class="headerlink" href="#api" title="Link to this heading">¶</a></h3>
+<dl class="py data">
+<dt class="sig sig-object py" id="chartbook._surroundings.TOOL_ENV_VAR">
+<span class="sig-prename descclassname"><span class="pre">chartbook._surroundings.</span></span><span class="sig-name descname"><span class="pre">TOOL_ENV_VAR</span></span><a class="headerlink" href="#chartbook._surroundings.TOOL_ENV_VAR" title="Link to this definition">¶</a></dt>
+<dd><p>‘CHARTBOOK_TOOL’</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook._surroundings.add_it">
+<span class="sig-prename descclassname"><span class="pre">chartbook._surroundings.</span></span><span class="sig-name descname"><span class="pre">add_it</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">directory</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">python</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/_surroundings.html#add_it"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook._surroundings.add_it" title="Link to this definition">¶</a></dt>
+<dd><p>The line that puts the <code class="docutils literal notranslate"><span class="pre">chartbook</span></code> package where a project’s code runs: in its uv project, or in the environment of that Python.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook._surroundings.client_version">
+<span class="sig-prename descclassname"><span class="pre">chartbook._surroundings.</span></span><span class="sig-name descname"><span class="pre">client_version</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">prefix</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">package</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'chartbook'</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/_surroundings.html#client_version"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook._surroundings.client_version" title="Link to this definition">¶</a></dt>
+<dd><p>The version of the <code class="docutils literal notranslate"><span class="pre">chartbook</span></code> package in an environment, or of the tool’s, told by its files; None where it has none, or two.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook._surroundings.for_a_script">
+<span class="sig-prename descclassname"><span class="pre">chartbook._surroundings.</span></span><span class="sig-name descname"><span class="pre">for_a_script</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">environment</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Mapping" title="(in Python v3.15)"><span class="pre">Mapping</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">directory</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/_surroundings.html#for_a_script"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook._surroundings.for_a_script" title="Link to this definition">¶</a></dt>
+<dd><p>The environment variables for a script of the project in <em>directory</em>, from those of this process.</p>
+<p><code class="docutils literal notranslate"><span class="pre">uvx</span></code> puts its environment’s commands first on <code class="docutils literal notranslate"><span class="pre">PATH</span></code>, so a build
+of <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">src/build.py</span></code> ran in ChartBook’s Python. They go last here,
+and are not taken out: a project with no ChartBook of its own still
+finds <code class="docutils literal notranslate"><span class="pre">chartbook</span></code> there. Only the commands of an environment made for
+<code class="docutils literal notranslate"><span class="pre">chartbook</span></code> alone are moved: in any other, conda’s base say, the Python
+beside <code class="docutils literal notranslate"><span class="pre">chartbook</span></code> may be the one the build means.</p>
+<p>The project’s own <code class="docutils literal notranslate"><span class="pre">.venv</span></code> is made active, where it is to be
+(:func:<code class="docutils literal notranslate"><span class="pre">for_the_project</span></code>).</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook._surroundings.for_the_project">
+<span class="sig-prename descclassname"><span class="pre">chartbook._surroundings.</span></span><span class="sig-name descname"><span class="pre">for_the_project</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">directory</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">environment</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Mapping" title="(in Python v3.15)"><span class="pre">Mapping</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/_surroundings.html#for_the_project"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook._surroundings.for_the_project" title="Link to this definition">¶</a></dt>
+<dd><p>The project’s own <code class="docutils literal notranslate"><span class="pre">.venv</span></code> and, where the person has chosen another environment, that one.</p>
+<p>ChartBook installed by itself is typed in any shell, and the project’s
+environment is often not active there: <code class="docutils literal notranslate"><span class="pre">python</span></code> was then not found, or
+was that of conda’s base, or of the project worked on last, whose
+environment built this one without a word. So the project’s scripts run
+in its own <code class="docutils literal notranslate"><span class="pre">.venv</span></code>, as :func:<code class="docutils literal notranslate"><span class="pre">project_python</span></code> runs its tests. One that
+is active, whose Python <code class="docutils literal notranslate"><span class="pre">python</span></code> is, and that is neither conda’s base
+nor another project’s <code class="docutils literal notranslate"><span class="pre">.venv</span></code> was chosen, and stays.</p>
+<dl class="myst field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p><code class="docutils literal notranslate"><span class="pre">(the</span> <span class="pre">.venv,</span> <span class="pre">the</span> <span class="pre">one</span> <span class="pre">chosen</span> <span class="pre">in</span> <span class="pre">its</span> <span class="pre">place)</span></code>; None for the
+first where there is none, where it is in use already, or where
+ChartBook was not installed by itself; None for the second where
+none was chosen.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook._surroundings.in_use">
+<span class="sig-prename descclassname"><span class="pre">chartbook._surroundings.</span></span><span class="sig-name descname"><span class="pre">in_use</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">directory</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">environment</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Mapping" title="(in Python v3.15)"><span class="pre">Mapping</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/_surroundings.html#in_use"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook._surroundings.in_use" title="Link to this definition">¶</a></dt>
+<dd><p>The environment a script of the project runs in, where it is the project’s own or one that was chosen; else None.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook._surroundings.is_apart">
+<span class="sig-prename descclassname"><span class="pre">chartbook._surroundings.</span></span><span class="sig-name descname"><span class="pre">is_apart</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">directory</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">environment</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Mapping" title="(in Python v3.15)"><span class="pre">Mapping</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/_surroundings.html#is_apart"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook._surroundings.is_apart" title="Link to this definition">¶</a></dt>
+<dd><p>Whether ChartBook was installed by itself, outside the environment of the project in <em>directory</em>.</p>
+<p>Only an environment an installer made for the command says so. In any
+other, the Python beside <code class="docutils literal notranslate"><span class="pre">chartbook</span></code> may be the project’s, however the
+person got there: a shared environment such as conda’s base, or one
+used by its full path. A <code class="docutils literal notranslate"><span class="pre">.venv</span></code> in the folder proves nothing: it may be
+one that nobody uses.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook._surroundings.left_unused">
+<span class="sig-prename descclassname"><span class="pre">chartbook._surroundings.</span></span><span class="sig-name descname"><span class="pre">left_unused</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">directory</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">environment</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Mapping" title="(in Python v3.15)"><span class="pre">Mapping</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/_surroundings.html#left_unused"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook._surroundings.left_unused" title="Link to this definition">¶</a></dt>
+<dd><p>The project’s own <code class="docutils literal notranslate"><span class="pre">.venv</span></code> and the Python its scripts run with, where that is another’s because ChartBook was not installed by itself.</p>
+<p><code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">chartbook-cli</span></code> in conda’s base: the Python beside
+<code class="docutils literal notranslate"><span class="pre">chartbook</span></code> may be the one the build means (:func:<code class="docutils literal notranslate"><span class="pre">is_apart</span></code>), so it
+is used, and nothing said that the project’s packages were not.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook._surroundings.locked_clients">
+<span class="sig-prename descclassname"><span class="pre">chartbook._surroundings.</span></span><span class="sig-name descname"><span class="pre">locked_clients</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">prefix</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/_surroundings.html#locked_clients"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook._surroundings.locked_clients" title="Link to this definition">¶</a></dt>
+<dd><p>The versions of <code class="docutils literal notranslate"><span class="pre">chartbook</span></code> in the <code class="docutils literal notranslate"><span class="pre">uv.lock</span></code> beside an environment, which <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span></code> puts there: one, but for a project that has forks; none where it says none.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook._surroundings.makes_its_own">
+<span class="sig-prename descclassname"><span class="pre">chartbook._surroundings.</span></span><span class="sig-name descname"><span class="pre">makes_its_own</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">script</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/_surroundings.html#makes_its_own"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook._surroundings.makes_its_own" title="Link to this definition">¶</a></dt>
+<dd><p>Whether a script has <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span></code> or the like in it, which puts a broken environment right.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook._surroundings.names_its_python">
+<span class="sig-prename descclassname"><span class="pre">chartbook._surroundings.</span></span><span class="sig-name descname"><span class="pre">names_its_python</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">script</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/_surroundings.html#names_its_python"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook._surroundings.names_its_python" title="Link to this definition">¶</a></dt>
+<dd><p>Whether a script says itself which environment it runs in, so that the first on <code class="docutils literal notranslate"><span class="pre">PATH</span></code> is not the one it uses.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook._surroundings.needs_a_python">
+<span class="sig-prename descclassname"><span class="pre">chartbook._surroundings.</span></span><span class="sig-name descname"><span class="pre">needs_a_python</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">script</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/_surroundings.html#needs_a_python"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook._surroundings.needs_a_python" title="Link to this definition">¶</a></dt>
+<dd><p>Whether a script may use the Python environment it is run in, so that a project’s broken one matters.</p>
+<p>It does where it starts Python by its name. Else one with <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span></code> in
+it does not. Any other is taken to, as <code class="docutils literal notranslate"><span class="pre">bash</span> <span class="pre">build.sh</span></code> and <code class="docutils literal notranslate"><span class="pre">just</span></code>
+may, unless each of its commands is known to be of something else: a
+build in the wrong Python writes data that looks right, and one that is
+refused for no reason says how to make the environment again.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook._surroundings.no_client_said">
+<span class="sig-prename descclassname"><span class="pre">chartbook._surroundings.</span></span><span class="sig-name descname"><span class="pre">no_client_said</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">directory</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">environment</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Mapping" title="(in Python v3.15)"><span class="pre">Mapping</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/_surroundings.html#no_client_said"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook._surroundings.no_client_said" title="Link to this definition">¶</a></dt>
+<dd><p>Of a script that failed: that the environment it ran in lacks the <code class="docutils literal notranslate"><span class="pre">chartbook</span></code> package, where the project’s code imports it; else empty.</p>
+<p>The command works, being installed by itself, and the script said
+only “No module named ‘chartbook’”.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook._surroundings.passed_over">
+<span class="sig-prename descclassname"><span class="pre">chartbook._surroundings.</span></span><span class="sig-name descname"><span class="pre">passed_over</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">directory</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/_surroundings.html#passed_over"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook._surroundings.passed_over" title="Link to this definition">¶</a></dt>
+<dd><p>The folder above <em>directory</em> whose environment would be the project’s, were that folder trusted to run; None where there is none.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook._surroundings.project_python">
+<span class="sig-prename descclassname"><span class="pre">chartbook._surroundings.</span></span><span class="sig-name descname"><span class="pre">project_python</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">directory</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">module</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">environment</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Mapping" title="(in Python v3.15)"><span class="pre">Mapping</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/_surroundings.html#project_python"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook._surroundings.project_python" title="Link to this definition">¶</a></dt>
+<dd><p>The Python to run <em>module</em> in, for the project in <em>directory</em>.</p>
+<p>It is the one that is running, unless ChartBook was installed by itself
+(:func:<code class="docutils literal notranslate"><span class="pre">is_apart</span></code>): elsewhere, a test that passed in some other
+environment would say nothing of the one the builds use. Where it was, it
+is, in this order, that of the project’s own environment (<code class="docutils literal notranslate"><span class="pre">.venv</span></code>, or
+pixi’s), of the one the person has active, and, where there is neither,
+the one that is running if it has the module (<code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">tool</span> <span class="pre">install</span> <span class="pre">chartbook</span> <span class="pre">--with</span> <span class="pre">pytest</span></code>), else the first on <code class="docutils literal notranslate"><span class="pre">PATH</span></code>. Conda’s base is active in
+every shell of many computers, which says nothing of this project: it
+comes after the one that is running.</p>
+<p>An interpreter, never <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span></code>: that would lock the project, install
+into it or fetch from the network, where all that was asked for is a
+test; and a test stopped for its time would go on, since what is stopped
+is uv.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook._surroundings.tool_command">
+<span class="sig-prename descclassname"><span class="pre">chartbook._surroundings.</span></span><span class="sig-name descname"><span class="pre">tool_command</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/_surroundings.html#tool_command"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook._surroundings.tool_command" title="Link to this definition">¶</a></dt>
+<dd><p>The <code class="docutils literal notranslate"><span class="pre">chartbook</span></code> command of the environment that is running, or None where it has none (a source checkout run by module).</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook._surroundings.without_python">
+<span class="sig-prename descclassname"><span class="pre">chartbook._surroundings.</span></span><span class="sig-name descname"><span class="pre">without_python</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">directory</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/_surroundings.html#without_python"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook._surroundings.without_python" title="Link to this definition">¶</a></dt>
+<dd><p>The project’s <code class="docutils literal notranslate"><span class="pre">.venv</span></code> where it has no Python any more, as after the one it was made from was removed; else None.</p>
+</dd></dl>
+
+</section>
+</section>
+</section>
+
+</main>
+
+                  
+<!-- #Article navigation -->
+<nav class="clear-both py-8">
+  <ul class="text-secondary-content flex justify-between gap-4">
+    <li class="flex flex-col gap-1">
+      
+    </li>
+    <li class="flex flex-col gap-1 lg:items-end">
+      
+    </li>
+  </ul>
+</nav>
+<!-- .#Article navigation -->
+                  
+<!-- #Article footer -->
+<footer
+  class="article-footer border-base-200 text-secondary-content/80 my-4 border-t pt-8 text-sm"
+>
+  <div class="flex flex-col justify-between gap-4 lg:flex-row">
+    <div class="article-footer__left">
+      
+      
+    </div>
+    <div class="article-footer__right flex items-center gap-2">
+      
+        
+  <a
+    href="../../_sources/apidocs/chartbook/chartbook._surroundings.md.txt"
+    rel="nofollow"
+    class="show-page-source"
+    >Show page source</a
+  >
+        
+<a
+    href="https://github.com/backofficedev/chartbook/edit/main/docs_src/{path}"
+    rel="nofollow"
+    class="edit-page-source"
+    >Edit on GitHub</a
+  >
+
+      
+    </div>
+  </div>
+</footer>
+<!-- .#Article footer -->
+                </article>
+
+                <!-- #Primary drawer (desktop) -->
+                <nav
+                  class="lg:sticky lg:top-[calc(var(--header-height)+var(--announcement-height,0px)+var(--header-padding))] lg:h-[calc(100vh-var(--header-height)-var(--announcement-height,0px)-calc(var(--header-padding)*2))] lg:overflow-y-auto scrollbar-overlay hidden lg:order-1 lg:block lg:w-2/12 lg:flex-none"
+                >
+                  
+<div class="global-toc">
+  <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Project</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
+</ul>
+
+</div>
+                </nav>
+                <!-- .#Primary drawer (desktop) -->
+
+                <!-- #Secondary drawer (desktop) -->
+                <aside
+                  class="lg:sticky lg:top-[calc(var(--header-height)+var(--announcement-height,0px)+var(--header-padding))] lg:h-[calc(100vh-var(--header-height)-var(--announcement-height,0px)-calc(var(--header-padding)*2))] lg:overflow-y-auto scrollbar-overlay hidden lg:order-3 lg:block lg:w-2/12 lg:flex-none"
+                >
+                  
+
+  <div class="local-toc">
+    <p class="local-toc__caption mt-0 mb-4 font-semibold uppercase">
+      On this page
+    </p>
+    <ul>
+<li><a class="reference internal" href="#"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook._surroundings</span></code></a><ul>
+<li><a class="reference internal" href="#module-contents">Module Contents</a><ul>
+<li><a class="reference internal" href="#functions">Functions</a></li>
+<li><a class="reference internal" href="#data">Data</a></li>
+<li><a class="reference internal" href="#api">API</a><ul>
+<li><a class="reference internal" href="#chartbook._surroundings.TOOL_ENV_VAR"><code class="docutils literal notranslate"><span class="pre">TOOL_ENV_VAR</span></code></a></li>
+<li><a class="reference internal" href="#chartbook._surroundings.add_it"><code class="docutils literal notranslate"><span class="pre">add_it()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook._surroundings.client_version"><code class="docutils literal notranslate"><span class="pre">client_version()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook._surroundings.for_a_script"><code class="docutils literal notranslate"><span class="pre">for_a_script()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook._surroundings.for_the_project"><code class="docutils literal notranslate"><span class="pre">for_the_project()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook._surroundings.in_use"><code class="docutils literal notranslate"><span class="pre">in_use()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook._surroundings.is_apart"><code class="docutils literal notranslate"><span class="pre">is_apart()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook._surroundings.left_unused"><code class="docutils literal notranslate"><span class="pre">left_unused()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook._surroundings.locked_clients"><code class="docutils literal notranslate"><span class="pre">locked_clients()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook._surroundings.makes_its_own"><code class="docutils literal notranslate"><span class="pre">makes_its_own()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook._surroundings.names_its_python"><code class="docutils literal notranslate"><span class="pre">names_its_python()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook._surroundings.needs_a_python"><code class="docutils literal notranslate"><span class="pre">needs_a_python()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook._surroundings.no_client_said"><code class="docutils literal notranslate"><span class="pre">no_client_said()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook._surroundings.passed_over"><code class="docutils literal notranslate"><span class="pre">passed_over()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook._surroundings.project_python"><code class="docutils literal notranslate"><span class="pre">project_python()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook._surroundings.tool_command"><code class="docutils literal notranslate"><span class="pre">tool_command()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook._surroundings.without_python"><code class="docutils literal notranslate"><span class="pre">without_python()</span></code></a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+
+  </div>
+
+                </aside>
+                <!-- .#Secondary drawer (desktop) -->
+              </div>
+            </main>
+
+            
+<footer class="p-4">
+  <div
+    class="text-secondary-content container mx-auto flex h-8 items-center justify-center text-center text-sm"
+  >
+    <div>
+        Copyright &copy;
+        2026, Jeremiah Bejarano.
+      <br class="lg:hidden" />
+      Made with
+      <a
+        href="https://www.sphinx-doc.org"
+        class="hover:text-accent-content underline"
+        >Sphinx</a
+      >
+      and
+      <a
+        href="https://readcraft.io/sphinx-clarity-theme/?utm_source=sphinx_clarity_theme"
+        class="hover:text-accent-content underline"
+        >Clarity Theme for Sphinx </a
+      >.
+    </div>
+  </div>
+</footer>
+          </div>
+
+          
+<!-- #Scroll to top -->
+<div id="scroll-to-top" class="toast toast-end">
+  <a
+    class="btn btn-secondary btn-sm"
+    href="#top"
+    aria-label="Scroll to top"
+  >
+    Back to top
+    <span class="icon-[prime--arrow-up] text-base"></span>
+  </a>
+</div>
+<!-- .#Scroll to top -->
+          
+<!-- #Search dialog -->
+<dialog id="searchModal" class="modal">
+  <div class="modal-box absolute top-8 lg:top-16">
+    <search>
+      <form action="../../search.html" method="get">
+        <label class="input input-xl w-full">
+          <span class="icon-[prime--search] text-4xl"></span>
+          <input
+            type="search"
+            class="grow"
+            placeholder="Search the docs"
+            name="q"
+            placeholder="Search the documentation"
+            aria-label="Search the documentation"
+          />
+          <kbd class="kbd kbd-lg p-4">Enter</kbd>
+        </label>
+      </form>
+    </search>
+    <p class="mt-4 text-sm">
+      Press <kbd class="kbd">Enter</kbd> to search. Press
+      <kbd class="kbd">Esc</kbd> or click outside to close.
+    </p>
+  </div>
+  <form method="dialog" class="modal-backdrop">
+    <button>close</button>
+  </form>
+</dialog>
+<!-- .#Search dialog -->
+
+          <!-- ====================================================== -->
+          <!-- .Page content -->
+          <!-- ====================================================== -->
+
+          <!-- ====================================================== -->
+          <!-- Secondary drawer after markup -->
+          <!-- ====================================================== -->
+        </div>
+        <div class="drawer-side">
+          <label
+            for="secondary-drawer"
+            class="drawer-overlay"
+            aria-label="Close secondary sidebar"
+          ></label>
+          
+          <div
+            class="bg-base-100 text-base-content mt-[calc(var(--header-height)+var(--announcement-height,0px))] min-h-full w-80 overflow-y-auto p-4"
+          >
+            <!-- ==================================================== -->
+            <!-- Secondary drawer (mobile) content -->
+            <!-- ==================================================== -->
+            <div class="text-xs">
+
+  <div class="local-toc">
+    <p class="local-toc__caption mt-0 mb-4 font-semibold uppercase">
+      On this page
+    </p>
+    <ul>
+<li><a class="reference internal" href="#"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook._surroundings</span></code></a><ul>
+<li><a class="reference internal" href="#module-contents">Module Contents</a><ul>
+<li><a class="reference internal" href="#functions">Functions</a></li>
+<li><a class="reference internal" href="#data">Data</a></li>
+<li><a class="reference internal" href="#api">API</a><ul>
+<li><a class="reference internal" href="#chartbook._surroundings.TOOL_ENV_VAR"><code class="docutils literal notranslate"><span class="pre">TOOL_ENV_VAR</span></code></a></li>
+<li><a class="reference internal" href="#chartbook._surroundings.add_it"><code class="docutils literal notranslate"><span class="pre">add_it()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook._surroundings.client_version"><code class="docutils literal notranslate"><span class="pre">client_version()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook._surroundings.for_a_script"><code class="docutils literal notranslate"><span class="pre">for_a_script()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook._surroundings.for_the_project"><code class="docutils literal notranslate"><span class="pre">for_the_project()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook._surroundings.in_use"><code class="docutils literal notranslate"><span class="pre">in_use()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook._surroundings.is_apart"><code class="docutils literal notranslate"><span class="pre">is_apart()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook._surroundings.left_unused"><code class="docutils literal notranslate"><span class="pre">left_unused()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook._surroundings.locked_clients"><code class="docutils literal notranslate"><span class="pre">locked_clients()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook._surroundings.makes_its_own"><code class="docutils literal notranslate"><span class="pre">makes_its_own()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook._surroundings.names_its_python"><code class="docutils literal notranslate"><span class="pre">names_its_python()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook._surroundings.needs_a_python"><code class="docutils literal notranslate"><span class="pre">needs_a_python()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook._surroundings.no_client_said"><code class="docutils literal notranslate"><span class="pre">no_client_said()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook._surroundings.passed_over"><code class="docutils literal notranslate"><span class="pre">passed_over()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook._surroundings.project_python"><code class="docutils literal notranslate"><span class="pre">project_python()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook._surroundings.tool_command"><code class="docutils literal notranslate"><span class="pre">tool_command()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook._surroundings.without_python"><code class="docutils literal notranslate"><span class="pre">without_python()</span></code></a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+
+  </div>
+</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ========================================================== -->
+      <!-- Primary drawer after markup -->
+      <!-- ========================================================== -->
+    </div>
+
+    <div class="drawer-side">
+      <label
+        for="primary-drawer"
+        aria-label="Close primary sidebar"
+        class="drawer-overlay"
+      ></label>
+      
+      <div
+        class="bg-base-100 text-base-content mt-[calc(var(--header-height)+var(--announcement-height,0px))] min-h-full w-80 overflow-y-auto p-4"
+      >
+        <!-- ===================================================== -->
+        <!-- Primary drawer (mobile) content -->
+        <!-- ===================================================== -->
+        <div class="text-xs">
+<div class="global-toc">
+  <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Project</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
+</ul>
+
+</div></div>
+      </div>
+    </div>
+  </div>
+
+
+    
+    <script
+  defer
+  src="../../_static/scripts/scroll-to-top.js"
+></script>
+
+<script>
+  window.ScrollspyConfig = {
+    rootMargin: "-120px 0px -60% 0px",
+  };
+</script>
+<script defer src="../../_static/scripts/scrollspy.js"></script>
+
+
+
+
+  <script src="../../_static/documentation_options.js?v=e8ae31f8"></script>
+  <script src="../../_static/doctools.js?v=c73fddf3"></script>
+  <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
+  <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
+  <script src="../../_static/copybutton.js?v=f281be69"></script>
+  <script src="../../_static/design-tabs.js?v=f930bc37"></script>
+    </body>
+</html>

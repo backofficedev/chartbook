@@ -1,0 +1,75 @@
+# {py:mod}`chartbook.looking`
+
+```{py:module} chartbook.looking
+```
+
+```{autodoc2-docstring} chartbook.looking
+:allowtitles:
+```
+
+## Module Contents
+
+### Functions
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`closed_below <chartbook.looking.closed_below>`
+  - ```{autodoc2-docstring} chartbook.looking.closed_below
+    :summary:
+    ```
+* - {py:obj}`exists <chartbook.looking.exists>`
+  - ```{autodoc2-docstring} chartbook.looking.exists
+    :summary:
+    ```
+* - {py:obj}`is_dir <chartbook.looking.is_dir>`
+  - ```{autodoc2-docstring} chartbook.looking.is_dir
+    :summary:
+    ```
+* - {py:obj}`is_file <chartbook.looking.is_file>`
+  - ```{autodoc2-docstring} chartbook.looking.is_file
+    :summary:
+    ```
+* - {py:obj}`refuse_unless_listed <chartbook.looking.refuse_unless_listed>`
+  - ```{autodoc2-docstring} chartbook.looking.refuse_unless_listed
+    :summary:
+    ```
+````
+
+### API
+
+````{py:function} closed_below(folder) -> typing.Optional[OSError]
+:canonical: chartbook.looking.closed_below
+
+```{autodoc2-docstring} chartbook.looking.closed_below
+```
+````
+
+````{py:function} exists(path) -> bool
+:canonical: chartbook.looking.exists
+
+```{autodoc2-docstring} chartbook.looking.exists
+```
+````
+
+````{py:function} is_dir(path) -> bool
+:canonical: chartbook.looking.is_dir
+
+```{autodoc2-docstring} chartbook.looking.is_dir
+```
+````
+
+````{py:function} is_file(path) -> bool
+:canonical: chartbook.looking.is_file
+
+```{autodoc2-docstring} chartbook.looking.is_file
+```
+````
+
+````{py:function} refuse_unless_listed(folder) -> None
+:canonical: chartbook.looking.refuse_unless_listed
+
+```{autodoc2-docstring} chartbook.looking.refuse_unless_listed
+```
+````

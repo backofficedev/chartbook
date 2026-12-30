@@ -35,8 +35,16 @@
   - ```{autodoc2-docstring} chartbook.missing.after_pin
     :summary:
     ```
+* - {py:obj}`by_its_hash <chartbook.missing.by_its_hash>`
+  - ```{autodoc2-docstring} chartbook.missing.by_its_hash
+    :summary:
+    ```
 * - {py:obj}`find <chartbook.missing.find>`
   - ```{autodoc2-docstring} chartbook.missing.find
+    :summary:
+    ```
+* - {py:obj}`make_folder_line <chartbook.missing.make_folder_line>`
+  - ```{autodoc2-docstring} chartbook.missing.make_folder_line
     :summary:
     ```
 * - {py:obj}`said <chartbook.missing.said>`
@@ -55,6 +63,10 @@
 :class: autosummary longtable
 :align: left
 
+* - {py:obj}`ADDRESS_TO_FILL_IN <chartbook.missing.ADDRESS_TO_FILL_IN>`
+  - ```{autodoc2-docstring} chartbook.missing.ADDRESS_TO_FILL_IN
+    :summary:
+    ```
 * - {py:obj}`DEEPEST <chartbook.missing.DEEPEST>`
   - ```{autodoc2-docstring} chartbook.missing.DEEPEST
     :summary:
@@ -65,6 +77,10 @@
     ```
 * - {py:obj}`NOT_AT_THE_TOP <chartbook.missing.NOT_AT_THE_TOP>`
   - ```{autodoc2-docstring} chartbook.missing.NOT_AT_THE_TOP
+    :summary:
+    ```
+* - {py:obj}`NOT_IN_ITS_REPOSITORY <chartbook.missing.NOT_IN_ITS_REPOSITORY>`
+  - ```{autodoc2-docstring} chartbook.missing.NOT_IN_ITS_REPOSITORY
     :summary:
     ```
 * - {py:obj}`NOT_TEXT <chartbook.missing.NOT_TEXT>`
@@ -78,6 +94,16 @@
 ````
 
 ### API
+
+````{py:data} ADDRESS_TO_FILL_IN
+:canonical: chartbook.missing.ADDRESS_TO_FILL_IN
+:value: >
+   'https://github.com/OWNER/NAME'
+
+```{autodoc2-docstring} chartbook.missing.ADDRESS_TO_FILL_IN
+```
+
+````
 
 ````{py:data} DEEPEST
 :canonical: chartbook.missing.DEEPEST
@@ -95,6 +121,17 @@
 ```{autodoc2-docstring} chartbook.missing.Listing
 ```
 
+````{py:attribute} away
+:canonical: chartbook.missing.Listing.away
+:type: list[str]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.missing.Listing.away
+```
+
+````
+
 ````{py:attribute} directory
 :canonical: chartbook.missing.Listing.directory
 :type: pathlib.Path
@@ -102,6 +139,28 @@
    None
 
 ```{autodoc2-docstring} chartbook.missing.Listing.directory
+```
+
+````
+
+````{py:attribute} in_theirs
+:canonical: chartbook.missing.Listing.in_theirs
+:type: list
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.missing.Listing.in_theirs
+```
+
+````
+
+````{py:attribute} in_trash
+:canonical: chartbook.missing.Listing.in_trash
+:type: list
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.missing.Listing.in_trash
 ```
 
 ````
@@ -179,6 +238,16 @@
    'if it is not at the top of its repository, give its folder there to `--project-dir`'
 
 ```{autodoc2-docstring} chartbook.missing.NOT_AT_THE_TOP
+```
+
+````
+
+````{py:data} NOT_IN_ITS_REPOSITORY
+:canonical: chartbook.missing.NOT_IN_ITS_REPOSITORY
+:value: >
+   'its repository does not have the commit'
+
+```{autodoc2-docstring} chartbook.missing.NOT_IN_ITS_REPOSITORY
 ```
 
 ````
@@ -291,6 +360,16 @@ Bases: {py:obj}`Exception`
 
 ````
 
+````{py:attribute} entry
+:canonical: chartbook.missing.Wanted.entry
+:type: str
+:value: <Multiline-String>
+
+```{autodoc2-docstring} chartbook.missing.Wanted.entry
+```
+
+````
+
 ````{py:attribute} expected
 :canonical: chartbook.missing.Wanted.expected
 :type: str
@@ -340,6 +419,17 @@ Bases: {py:obj}`Exception`
 :value: <Multiline-String>
 
 ```{autodoc2-docstring} chartbook.missing.Wanted.not_trusted
+```
+
+````
+
+````{py:attribute} off_the_branches
+:canonical: chartbook.missing.Wanted.off_the_branches
+:type: bool
+:value: >
+   False
+
+```{autodoc2-docstring} chartbook.missing.Wanted.off_the_branches
 ```
 
 ````
@@ -470,10 +560,24 @@ Bases: {py:obj}`Exception`
 ```
 ````
 
+````{py:function} by_its_hash(line: chartbook.missing.Wanted) -> str
+:canonical: chartbook.missing.by_its_hash
+
+```{autodoc2-docstring} chartbook.missing.by_its_hash
+```
+````
+
 ````{py:function} find(project_dir: typing.Union[str, pathlib.Path] = '.', store: typing.Optional[chartbook.store.Store] = None, git_cache: typing.Optional[chartbook.gitcache.GitCache] = None, only: typing.Optional[typing.Iterable[str]] = None, echo: typing.Callable[[str], None] = lambda line: None) -> chartbook.missing.Listing
 :canonical: chartbook.missing.find
 
 ```{autodoc2-docstring} chartbook.missing.find
+```
+````
+
+````{py:function} make_folder_line(folder: typing.Union[str, pathlib.Path]) -> str
+:canonical: chartbook.missing.make_folder_line
+
+```{autodoc2-docstring} chartbook.missing.make_folder_line
 ```
 ````
 

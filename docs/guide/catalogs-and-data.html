@@ -26,7 +26,7 @@
     <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=75810a84" />
     <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="../_static/pygments_dark.css?v=a5519fdd" />
     <link rel="stylesheet" type="text/css" href="../_static/styles/output.css?v=f62a8d1b" />
-    <link rel="stylesheet" type="text/css" href="../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
+    <link rel="stylesheet" type="text/css" href="../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../_static/sphinx-design.min.css?v=95c83b7e" />
     <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=1f5d58e1" />
@@ -359,8 +359,14 @@
 <span class="go">Write snapshots of acme/rates to which stores? (default, team; comma-separated) [default]: team</span>
 </pre></div>
 </div>
-<p>It remembers the answer in your catalog. To choose without the question, name the store: <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span> <span class="pre">--store</span> <span class="pre">team</span></code>.</p>
+<p>It remembers the answer in your catalog. To choose without the question, name the store: <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span> <span class="pre">--store</span> <span class="pre">team</span></code>. That is for the one snapshot, and is not remembered.</p>
 <p>Once the shared folder has synced, your teammates see the snapshot in <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">catalog</span> <span class="pre">open</span></code>, and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">inputs</span> <span class="pre">--update</span></code> moves their projects to it. Add <code class="docutils literal notranslate"><span class="pre">--read-only</span></code> to <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">add</span></code> for a store you only read.</p>
+<p>A script that only reads needs the <code class="docutils literal notranslate"><span class="pre">chartbook</span></code> package and no command. Name the store’s folder in <code class="docutils literal notranslate"><span class="pre">CHARTBOOK_STORE</span></code>, and <code class="docutils literal notranslate"><span class="pre">data.load(&quot;acme/rates:yields&quot;)</span></code> reads the newest snapshot there:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">export</span><span class="w"> </span><span class="nv">CHARTBOOK_STORE</span><span class="o">=</span><span class="s2">"</span><span class="nv">$HOME</span><span class="s2">/Google Drive/chartbook-store-team"</span>
+</pre></div>
+</div>
+<p>In PowerShell that is <code class="docutils literal notranslate"><span class="pre">$env:CHARTBOOK_STORE</span> <span class="pre">=</span> <span class="pre">&quot;...&quot;</span></code>.</p>
+<p>While it is set, that store takes the place of every store in your catalog.</p>
 </section>
 <section id="open-the-team-catalog">
 <h2>2. Open the team catalog<a class="headerlink" href="#open-the-team-catalog" title="Link to this heading">¶</a></h2>
@@ -370,11 +376,11 @@
 <p>ChartBook builds a static, searchable website over every pipeline, dataframe, chart, table, claim, and version in your stores, and opens it in your browser.</p>
 <img alt="ChartBook catalog home page showing cards for charts, dataframes, models, pipelines, and versions" class="align-center only-light cb-screenshot" src="../_images/tutorial-catalog-home-light.png" />
 <img alt="ChartBook catalog home page showing cards for charts, dataframes, models, pipelines, and versions" class="align-center only-dark cb-screenshot" src="../_images/tutorial-catalog-home-dark.png" />
-<p>Click <strong>Versions</strong> on any pipeline page to see every snapshot in the store by commit and timestamp, or open any dataframe to inspect its schema, data dictionary, and copy-paste <code class="docutils literal notranslate"><span class="pre">data.load()</span></code> snippet:</p>
+<p>Click <strong>Snapshots</strong> on any pipeline page to see every snapshot in the store by commit and timestamp, or open any dataframe to inspect its schema, data dictionary, and copy-paste <code class="docutils literal notranslate"><span class="pre">data.load()</span></code> snippet:</p>
 <img alt="Dataframe page showing row count, date coverage, data dictionary, provenance, and Use it / Versions tabs" class="align-center only-light cb-screenshot" src="../_images/guide-dataframe-light.png" />
 <img alt="Dataframe page showing row count, date coverage, data dictionary, provenance, and Use it / Versions tabs" class="align-center only-dark cb-screenshot" src="../_images/guide-dataframe-dark.png" />
-<img alt="Versions tab listing every snapshot of a pipeline in the store by commit and timestamp" class="align-center only-light cb-screenshot" src="../_images/tutorial-versions-light.png" />
-<img alt="Versions tab listing every snapshot of a pipeline in the store by commit and timestamp" class="align-center only-dark cb-screenshot" src="../_images/tutorial-versions-dark.png" />
+<img alt="Snapshots tab listing every snapshot of a pipeline in the store by commit and timestamp" class="align-center only-light cb-screenshot" src="../_images/tutorial-versions-light.png" />
+<img alt="Snapshots tab listing every snapshot of a pipeline in the store by commit and timestamp" class="align-center only-dark cb-screenshot" src="../_images/tutorial-versions-dark.png" />
 </section>
 <section id="share-one-pipeline-outside-the-team">
 <h2>3. Share one pipeline outside the team<a class="headerlink" href="#share-one-pipeline-outside-the-team" title="Link to this heading">¶</a></h2>
@@ -383,12 +389,18 @@
 chartbook<span class="w"> </span>docs<span class="w"> </span>build<span class="w"> </span>--project-dir<span class="w"> </span>~/public-site/acme/rates
 </pre></div>
 </div>
-<p><code class="docutils literal notranslate"><span class="pre">publish</span></code> copies the declared files, the README and the manifest into <code class="docutils literal notranslate"><span class="pre">~/public-site/&lt;pipeline</span> <span class="pre">ID&gt;</span></code>, and leaves out every asset marked <code class="docutils literal notranslate"><span class="pre">publish</span> <span class="pre">=</span> <span class="pre">false</span></code>. <code class="docutils literal notranslate"><span class="pre">docs</span> <span class="pre">build</span></code> then makes the site in the <code class="docutils literal notranslate"><span class="pre">docs/</span></code> folder there: plain HTML that you can host anywhere. Nothing is sent anywhere by either command.</p>
+<p><code class="docutils literal notranslate"><span class="pre">publish</span></code> copies the declared files, the README and the manifest into <code class="docutils literal notranslate"><span class="pre">~/public-site/&lt;pipeline</span> <span class="pre">ID&gt;</span></code>, and leaves out every asset marked <code class="docutils literal notranslate"><span class="pre">publish</span> <span class="pre">=</span> <span class="pre">false</span></code>. <code class="docutils literal notranslate"><span class="pre">docs</span> <span class="pre">build</span></code> then makes the site in the <code class="docutils literal notranslate"><span class="pre">docs/</span></code> folder there: plain HTML that you can host anywhere. Nothing is sent anywhere by either command. The staged folder is a new one to ChartBook, so the first build asks whether you trust it: type <code class="docutils literal notranslate"><span class="pre">y</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">publish</span></code> stops, and stages nothing, where the site would have a hole in it:</p>
+<ul class="simple">
+<li><p><strong>A declared file is not there.</strong> Run <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code> first, then publish.</p></li>
+<li><p><strong>A published page links to an asset with <code class="docutils literal notranslate"><span class="pre">publish</span> <span class="pre">=</span> <span class="pre">false</span></code>.</strong> Take the link out, or publish the asset. <code class="docutils literal notranslate"><span class="pre">--allow-unpublished-links</span></code> stages the page with the link’s words and no link. A page that embeds such an asset is refused all the same.</p></li>
+</ul>
+<p>Reviews are staged and shown, with the names in them. To leave them out, see <a class="reference internal" href="audit-a-result.html"><span class="doc">Audit What a Result Rests On</span></a>.</p>
 <p>To send someone the snapshots themselves, write them into a folder:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>chartbook<span class="w"> </span>store<span class="w"> </span><span class="nb">export</span><span class="w"> </span>acme/rates<span class="w"> </span>--latest<span class="w"> </span>--to<span class="w"> </span>~/for-lee
 </pre></div>
 </div>
-<p>It holds everything the snapshot does, assets marked <code class="docutils literal notranslate"><span class="pre">publish</span> <span class="pre">=</span> <span class="pre">false</span></code> too. The last line says which folder to send. Lee takes it into a store of theirs with <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">import</span> <span class="pre">FOLDER</span></code>. Without <code class="docutils literal notranslate"><span class="pre">--latest</span></code>, every snapshot goes.</p>
+<p>It holds everything the snapshot does, assets marked <code class="docutils literal notranslate"><span class="pre">publish</span> <span class="pre">=</span> <span class="pre">false</span></code> too. It then says which folder to send. Lee takes it into a store of theirs with <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">import</span> <span class="pre">FOLDER</span></code>. Without <code class="docutils literal notranslate"><span class="pre">--latest</span></code>, every snapshot goes.</p>
 <div class="admonition warning">
 <p class="admonition-title">Warning</p>
 <p>Never delete snapshot folders by hand
@@ -420,8 +432,22 @@ Another project may still use an old snapshot. <code class="docutils literal not
 <li><p><strong>How it knows what is in use.</strong> When you run a project that reads a snapshot, the store keeps a note: your git email, the project, and the day. A project that has not been run since you moved to 0.8.0 has no such note yet, so run it once before the first gc.</p></li>
 <li><p><strong>Whose store it is.</strong> A store belongs to whoever made it, which for a shared folder is whoever first runs <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span></code> into it. A store made before 0.8.0 has no owner: <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">own</span> <span class="pre">NAME</span></code> makes it yours (<code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">info</span></code> lists the names). That is a label, not a lock, and it does not change who can open the store. <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">move</span> <span class="pre">PIPELINE</span> <span class="pre">--to</span> <span class="pre">NAME</span></code> takes snapshots only out of a store that is yours or has no owner; with <code class="docutils literal notranslate"><span class="pre">--keep</span></code> it copies them, whoever owns it. When it takes snapshots out, it names the other people’s projects that read them, with <code class="docutils literal notranslate"><span class="pre">--dry-run</span></code> too: they need the new store in their catalog.</p></li>
 <li><p><strong>Someone has moved on.</strong> <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">forget</span> <span class="pre">sam&#64;example.edu</span></code> takes their notes out of your stores. The next gc can then move what only they used.</p></li>
-<li><p><strong>A store you may only read.</strong> ChartBook cannot leave a note there, and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code> says so in one line. Ask the owner to keep the snapshots you use.</p></li>
+<li><p><strong>A store you may only read.</strong> ChartBook cannot leave a note there, so its owner cannot see what you use, and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">gc</span></code> there could clear a snapshot you are pinned to. <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code> says so once for each snapshot, with its name and commit. Ask the owner to keep those.</p></li>
 </ul>
+</section>
+<section id="when-a-store-is-away">
+<h2>5. When a store is away<a class="headerlink" href="#when-a-store-is-away" title="Link to this heading">¶</a></h2>
+<p>A drive that is not mounted, or a shared folder that has not synced, does not stop your work. Reads, <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">ls</span></code> and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">catalog</span> <span class="pre">build</span></code> use the stores that are there, and warn which one is not. What could go wrong without it does stop, and names the store: a snapshot into it, <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">restore</span></code>, <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">gc</span></code>, and a run whose <code class="docutils literal notranslate"><span class="pre">keep</span> <span class="pre">=</span> <span class="pre">true</span></code> output is missing. Connect it and try again.</p>
+<p>An empty folder where a store was counts as a drive that is not mounted. So does a folder that <code class="docutils literal notranslate"><span class="pre">CHARTBOOK_STORE</span></code>, your settings or the first store of your catalog names and that is not there, for <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">restore</span></code> and for a run whose <code class="docutils literal notranslate"><span class="pre">keep</span> <span class="pre">=</span> <span class="pre">true</span></code> output is missing: if you mean a new store, make its folder first, with the line the message prints. With <code class="docutils literal notranslate"><span class="pre">CHARTBOOK_STORE</span></code>, a folder that is there and empty counts as a drive that is not mounted for a project whose snapshots went there, and as a new store for any other. To start a store again from nothing at the same place, or to stop using one that is gone:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>chartbook<span class="w"> </span>store<span class="w"> </span>remove<span class="w"> </span>team
+chartbook<span class="w"> </span>store<span class="w"> </span>add<span class="w"> </span>team<span class="w"> </span><span class="s2">"~/Google Drive/chartbook-store-team"</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">store</span> <span class="pre">remove</span></code> takes the store off your list and deletes nothing in it.</p>
+</section>
+<section id="tidy-what-your-catalog-shows">
+<h2>6. Tidy what your catalog shows<a class="headerlink" href="#tidy-what-your-catalog-shows" title="Link to this heading">¶</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">ls</span> <span class="pre">versions</span></code> lists every snapshot in your stores, and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">ls</span> <span class="pre">stores</span></code> the stores. To hide a pipeline from your own catalog without deleting anything, type <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">catalog</span> <span class="pre">disable</span> <span class="pre">acme/old_rates</span></code>; <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">catalog</span> <span class="pre">enable</span> <span class="pre">acme/old_rates</span></code> shows it again.</p>
 <p>For <code class="docutils literal notranslate"><span class="pre">catalog.toml</span></code>, for sending a pipeline to several stores, and for a store in a synced folder, see <a class="reference internal" href="../reference/configuration.html"><span class="doc">Configuration Guide</span></a>.</p>
 </section>
 <section id="next">
@@ -530,6 +556,7 @@ Another project may still use an old snapshot. <code class="docutils literal not
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/sites.html">How the Build Works</a></li>
@@ -539,6 +566,7 @@ Another project may still use an old snapshot. <code class="docutils literal not
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
@@ -566,6 +594,8 @@ Another project may still use an old snapshot. <code class="docutils literal not
 <li><a class="reference internal" href="#open-the-team-catalog">2. Open the team catalog</a></li>
 <li><a class="reference internal" href="#share-one-pipeline-outside-the-team">3. Share one pipeline outside the team</a></li>
 <li><a class="reference internal" href="#clean-up-old-snapshots">4. Clean up old snapshots</a></li>
+<li><a class="reference internal" href="#when-a-store-is-away">5. When a store is away</a></li>
+<li><a class="reference internal" href="#tidy-what-your-catalog-shows">6. Tidy what your catalog shows</a></li>
 <li><a class="reference internal" href="#next">Next</a></li>
 </ul>
 </li>
@@ -681,6 +711,8 @@ Another project may still use an old snapshot. <code class="docutils literal not
 <li><a class="reference internal" href="#open-the-team-catalog">2. Open the team catalog</a></li>
 <li><a class="reference internal" href="#share-one-pipeline-outside-the-team">3. Share one pipeline outside the team</a></li>
 <li><a class="reference internal" href="#clean-up-old-snapshots">4. Clean up old snapshots</a></li>
+<li><a class="reference internal" href="#when-a-store-is-away">5. When a store is away</a></li>
+<li><a class="reference internal" href="#tidy-what-your-catalog-shows">6. Tidy what your catalog shows</a></li>
 <li><a class="reference internal" href="#next">Next</a></li>
 </ul>
 </li>
@@ -732,6 +764,7 @@ Another project may still use an old snapshot. <code class="docutils literal not
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../reference/sites.html">How the Build Works</a></li>
@@ -741,6 +774,7 @@ Another project may still use an old snapshot. <code class="docutils literal not
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
@@ -770,7 +804,7 @@ Another project may still use an old snapshot. <code class="docutils literal not
 
 
 
-  <script src="../_static/documentation_options.js?v=15de0ebe"></script>
+  <script src="../_static/documentation_options.js?v=e8ae31f8"></script>
   <script src="../_static/doctools.js?v=c73fddf3"></script>
   <script src="../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../_static/clipboard.min.js?v=a7894cd8"></script>

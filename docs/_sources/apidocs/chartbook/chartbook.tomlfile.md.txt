@@ -15,6 +15,10 @@
 :class: autosummary longtable
 :align: left
 
+* - {py:obj}`editable <chartbook.tomlfile.editable>`
+  - ```{autodoc2-docstring} chartbook.tomlfile.editable
+    :summary:
+    ```
 * - {py:obj}`load <chartbook.tomlfile.load>`
   - ```{autodoc2-docstring} chartbook.tomlfile.load
     :summary:
@@ -97,6 +101,13 @@ Bases: {py:obj}`ValueError`
 ```{autodoc2-docstring} chartbook.tomlfile.TOMLDecodeError
 ```
 
+````
+
+````{py:function} editable(text: str)
+:canonical: chartbook.tomlfile.editable
+
+```{autodoc2-docstring} chartbook.tomlfile.editable
+```
 ````
 
 ````{py:function} load(stream: typing.BinaryIO, path: typing.Optional[typing.Union[str, pathlib.Path]] = None) -> dict[str, typing.Any]

@@ -26,7 +26,7 @@
     <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=75810a84" />
     <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="_static/pygments_dark.css?v=a5519fdd" />
     <link rel="stylesheet" type="text/css" href="_static/styles/output.css?v=f62a8d1b" />
-    <link rel="stylesheet" type="text/css" href="_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
+    <link rel="stylesheet" type="text/css" href="_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="_static/sphinx-design.min.css?v=95c83b7e" />
     <link rel="stylesheet" type="text/css" href="_static/custom.css?v=1f5d58e1" />
@@ -350,7 +350,7 @@
 versions, traces the lineage and catalogs it all, so you and your coding agents can find, reuse and
 audit every result.</p>
 </div>
-<div class="cb-hero-install highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>chartbook
+<div class="cb-hero-install highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>tool<span class="w"> </span>install<span class="w"> </span>chartbook-cli
 </pre></div>
 </div>
 <div class="cb-hero-bar">
@@ -636,11 +636,12 @@ src/build_chart.py</label><div class="sd-tab-content docutils">
 <input id="sd-tab-item-2" name="sd-tab-set-0" type="radio">
 <label class="sd-tab-label" for="sd-tab-item-2">
 Terminal</label><div class="sd-tab-content docutils">
-<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>git<span class="w"> </span>init<span class="w">                                   </span><span class="c1"># if the folder is not in git yet</span>
-<span class="gp">$ </span>chartbook<span class="w"> </span>run<span class="w">                              </span><span class="c1"># runs build script &amp; checks outputs</span>
-<span class="gp">$ </span>git<span class="w"> </span>add<span class="w"> </span>-A<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>git<span class="w"> </span>commit<span class="w"> </span>-m<span class="w"> </span><span class="s2">"First build"</span>
-<span class="gp">$ </span>chartbook<span class="w"> </span>snapshot<span class="w">                         </span><span class="c1"># saves verified snapshot to your store</span>
-<span class="gp">$ </span>chartbook<span class="w"> </span>catalog<span class="w"> </span>open<span class="w">                     </span><span class="c1"># opens the catalog in your browser</span>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>git<span class="w"> </span>init
+<span class="gp">$ </span>chartbook<span class="w"> </span>run
+<span class="gp">$ </span>git<span class="w"> </span>add<span class="w"> </span>-A
+<span class="gp">$ </span>git<span class="w"> </span>commit<span class="w"> </span>-m<span class="w"> </span><span class="s2">"First build"</span>
+<span class="gp">$ </span>chartbook<span class="w"> </span>snapshot
+<span class="gp">$ </span>chartbook<span class="w"> </span>catalog<span class="w"> </span>open
 </pre></div>
 </div>
 </div>
@@ -648,7 +649,7 @@ Terminal</label><div class="sd-tab-content docutils">
 <p>Once snapshotted, any other pipeline—or any coding agent—can load that dataset by name, pinned to those exact bytes:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">data</span>
 
-<span class="n">walks</span> <span class="o">=</span> <span class="n">data</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="s2">"my_pipeline:walks"</span><span class="p">)</span>
+<span class="n">walks</span> <span class="o">=</span> <span class="n">data</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="s2">"my_pipeline:walks"</span><span class="p">)</span><span class="o">.</span><span class="n">collect</span><span class="p">()</span>  <span class="c1"># a polars DataFrame; add .to_pandas() for pandas</span>
 </pre></div>
 </div>
 </section>
@@ -791,6 +792,7 @@ Terminal</label><div class="sd-tab-content docutils">
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/sites.html">How the Build Works</a></li>
@@ -800,6 +802,7 @@ Terminal</label><div class="sd-tab-content docutils">
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="changelog.html">Changelog</a></li>
@@ -999,6 +1002,7 @@ Terminal</label><div class="sd-tab-content docutils">
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="reference/sites.html">How the Build Works</a></li>
@@ -1008,6 +1012,7 @@ Terminal</label><div class="sd-tab-content docutils">
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="changelog.html">Changelog</a></li>
@@ -1037,7 +1042,7 @@ Terminal</label><div class="sd-tab-content docutils">
 
 
 
-  <script src="_static/documentation_options.js?v=15de0ebe"></script>
+  <script src="_static/documentation_options.js?v=e8ae31f8"></script>
   <script src="_static/doctools.js?v=c73fddf3"></script>
   <script src="_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="_static/clipboard.min.js?v=a7894cd8"></script>

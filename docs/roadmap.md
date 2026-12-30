@@ -5,7 +5,7 @@ section is a promise; it is where the work is pointed.
 
 ## Now: catalogs of snapshots across several stores
 
-ChartBook is meant to be useful on one laptop with nothing but `pip install chartbook`:
+ChartBook is meant to be useful on one laptop with nothing but `uv tool install chartbook-cli`:
 
 - A pipeline documents its charts, dataframes, notebooks and models in `chartbook.toml`, and
   `chartbook docs build` makes a site of them.
@@ -71,7 +71,7 @@ writes it.
 ## 0.7.0: React sites, units, `cb:` links, claims and tables
 
 Released 2026-12-21, from {design}`plan-0.7.0`. A site is the React site unless your settings say
-otherwise, and Sphinx is an extra: `pip install "chartbook[sphinx]"`. The rest is about numbers and
+otherwise, and Sphinx is an extra (`chartbook-cli[sphinx]` from 0.9.0 on). The rest is about numbers and
 who checked them:
 
 - **Gradual dimensional units ({design}`units-and-types`):** optional unit and bound declarations
@@ -201,7 +201,33 @@ decided or found out first. They are roughly in order of how soon they could sta
   in already: the note `chartbook run` leaves of what it built is plain hashes in ChartBook's own
   folder, and asks git only which files are source.
 
+## Checks to add
+
+These would find more of the bugs ChartBook has had, before a person does. {doc}`contributing` lists the
+checks that are made already.
+
+- The type checker on more kinds. CI holds "possibly unbound" at none (`[tool.ty.rules]`). "`None` used as a value" would have
+  found about ten past bugs, and says some 700 things of today's code, with no bug among the ten read: most are of a
+  dictionary read from a file. Typing what `chartbook.toml` and `chartbook.lock` hold would make it worth asking.
+- The handlers in `_PASS_OVER_A_STORE` (`tests/test_source_rules.py`) pass over a store that is away and do not say why. Each
+  needs a look: say why, or raise.
+- A test that runs commands in a random order against a store, and compares it with a simple model of what it should hold.
+- Two commands that answer one question, asked together. Numbers and reviews have such a test; versions, dates and "what
+  changed" have none, and most errors of this kind were found by a person who read two screens.
+- What a command that writes says it did, held to what it did: "locked 3", "2 snapshots moved". Nothing compares them.
+- A test that says `"some words" not in said` passes for ever once the words are changed. Some 50 lines quote words that nothing
+  says today; most are old mistakes that must not come back, and no rule tells them from the others.
+- An HTML output of a notebook that links a number to a claim is not read by `chartbook run --check`.
+- A number linked in the title of a page leads astray in the list of pages of a Sphinx site.
+
 ## Smaller things, noted so they are not lost
+
+Found by opening the pages of sites in a browser, on 2026-12-27:
+
+- On a Sphinx or an MkDocs site, a README's link to a file of the repository (`[licence](LICENSE)`) goes nowhere. A React
+  site has the file. Such a link could go to the file's page on GitHub, at the commit the site was built from, in every writer.
+- A catalog built with Sphinx or MkDocs does not show a table that is a Markdown file; a React one does.
+- An MkDocs site shows a formula as it is written, `$a_1$`: it draws none.
 
 Found by a review of 0.8.0:
 
@@ -219,7 +245,6 @@ Found by a review of 0.8.0:
 - With no terminal, `chartbook lock outputs` keeps a lock that differs and exits 0. A script has to use
   `chartbook lock --check` to be told. `chartbook lock inputs` keeps a pin whose pipeline has a newer
   snapshot, says so and exits 0, and `lock --check` does not mention it.
-- `chartbook ls` says nothing of a newest snapshot whose record cannot be read.
 - Git LFS files are not fetched for a `git` dependency. They are refused, by name.
 - `chartbook run` does not stop for a `keep = true` chart whose `preview_path` alone is missing, as it does for a
   table's picture, though `chartbook restore` puts it back. `lock_output = true` on a chart locks the chart, not its preview.
@@ -252,3 +277,38 @@ Found by reviews and by the first runs on Windows, and left for a later version:
   makes git trust it, and a list made again before that is typed says to clone once more.
 - `chartbook init` from a source checkout of ChartBook that is on a network share names the
   checkout's own path in its `safe.directory` command, and not the form git writes for a share.
+- Kept outputs: two outputs that swap names are restored swapped; a subfolder of a kept folder
+  that is a link is left out and nothing says so; an older commit's snapshot that is made later
+  counts as the newest; a kept output that is an empty file is built again, where only a missing
+  one stops.
+- The Sphinx and MkDocs sites show neither how an asset's reviews stand nor "Used by"; the React
+  site shows both.
+- `chartbook ls` in a project lists the project's own assets only once it has a snapshot.
+- A snapshot holds no list of what the paper cites, so the owner of an upstream claim cannot see
+  that a paper cites it.
+- `chartbook lineage` prints a gap and exits 0; `chartbook audit` exits 1 for one.
+- A review of a value goes out of date when its number is typed again with another rounding.
+- Search: a link's address is searched in two forms by the site and by the command; an excerpt
+  can show a raw `<a href>`; the command's excerpt keeps Markdown marks that the site removes.
+- An upstream table that nobody reviewed is passed over by the whole audit, where an upstream
+  claim is named.
+- On Windows a run hashes each source file that git tracks three times.
+- A test that builds a catalog and reads a snapshot's site needs the fixture
+  `shell_in_other_processes`; a test without it passes only where a site shell is built.
+- Past editions of a paper that stay in git with their `\cbcheck` citations fail
+  `chartbook run --check`: they are not in `tex_files`, and listed there their numbers would be
+  held to today's values. Until a project can name its finished papers, take their macros out or
+  do not track them. With many such files, each line repeats the whole `tex_files` list.
+- An `\input` that git ignores and no build writes (a `local.tex` of one's own) keeps the check
+  from naming a paper that `tex_files` does not reach. After a run, what a paper reads is known.
+- A paper in the same repository and outside the pipeline's folder is not mentioned, and
+  `tex_files` refuses a path that leaves the folder.
+- `chartbook claims unlinked` compares every typed number with every citation: 14 seconds for
+  1,800 numbers and 3,800 citations.
+- A dependency that a manifest names by a key of its own can be cited by the last part of its ID
+  in LaTeX, and not in a note.
+- `publish = false` holds a file back from every `[files]` entry that has it, and not from an entry
+  of another kind (`[dataframes.x]`) with the same path. A site names the files of a published
+  folder that are kept back, without their contents.
+- `chartbook trust` typed in a folder inside a project trusts that folder, and not the project
+  above it that `chartbook run` would build.

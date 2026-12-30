@@ -25,7 +25,7 @@
     <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=75810a84" />
     <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="../../_static/pygments_dark.css?v=a5519fdd" />
     <link rel="stylesheet" type="text/css" href="../../_static/styles/output.css?v=f62a8d1b" />
-    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
+    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
     <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
@@ -817,6 +817,8 @@
 <span class="sd">    :type project_dir: Optional[Union[str, Path]]</span>
 <span class="sd">    :returns: The loaded dataframe in the requested format.</span>
 <span class="sd">    :rtype: pandas.DataFrame or polars.DataFrame or polars.LazyFrame</span>
+<span class="sd">    :raises ModuleNotFoundError: If *format* is ``"pandas"`` and the</span>
+<span class="sd">        environment has no pandas, which ChartBook does not install.</span>
 <span class="sd">    :raises AssetNotDeclaredError: If the manifest declares no such dataframe.</span>
 <span class="sd">    :raises DependencyNotDeclaredError: If a reference names a pipeline that</span>
 <span class="sd">        ``[dependencies]`` does not declare, in a batch run, or when it has</span>
@@ -882,7 +884,13 @@
                 <span class="s2">"To load through a catalog, data.load() needs both a pipeline "</span>
                 <span class="s2">"and a dataframe: data.load(pipeline=..., dataframe=...)."</span>
             <span class="p">)</span>
-        <span class="n">location</span> <span class="o">=</span> <span class="n">resolve</span><span class="p">(</span><span class="n">dataframe</span><span class="p">,</span> <span class="n">pipeline</span><span class="o">=</span><span class="n">pipeline</span><span class="p">,</span> <span class="n">catalog_path</span><span class="o">=</span><span class="n">catalog_path</span><span class="p">,</span> <span class="n">start_dirs</span><span class="o">=</span><span class="n">start_dirs</span><span class="p">)</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">location</span> <span class="o">=</span> <span class="n">resolve</span><span class="p">(</span><span class="n">dataframe</span><span class="p">,</span> <span class="n">pipeline</span><span class="o">=</span><span class="n">pipeline</span><span class="p">,</span> <span class="n">catalog_path</span><span class="o">=</span><span class="n">catalog_path</span><span class="p">,</span> <span class="n">start_dirs</span><span class="o">=</span><span class="n">start_dirs</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">LookupError</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">ref</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">dataframe</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"polars"</span><span class="p">,</span> <span class="s2">"polars_eager"</span><span class="p">,</span> <span class="s2">"polars-lazyframe"</span><span class="p">,</span> <span class="s2">"pandas"</span><span class="p">):</span>
+                <span class="k">raise</span>
+            <span class="c1"># data.load("yields", "pandas"): it was looked for as a pipeline of that name</span>
+            <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"The format goes by its name: data.load(</span><span class="si">{</span><span class="n">ref</span><span class="si">!r}</span><span class="s2">, format=</span><span class="si">{</span><span class="n">dataframe</span><span class="si">!r}</span><span class="s2">)."</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
     <span class="k">else</span><span class="p">:</span>
         <span class="k">if</span> <span class="n">ref</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span>
@@ -908,6 +916,10 @@
         <span class="n">dataframe</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">asset</span><span class="p">)</span>
     <span class="k">if</span> <span class="nb">format</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"polars"</span><span class="p">,</span> <span class="s2">"polars_eager"</span><span class="p">,</span> <span class="s2">"pandas"</span><span class="p">,</span> <span class="s2">"polars-lazyframe"</span><span class="p">):</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="n">_invalid_format</span><span class="p">(</span><span class="nb">format</span><span class="p">))</span>
+    <span class="k">if</span> <span class="nb">format</span> <span class="o">==</span> <span class="s2">"pandas"</span><span class="p">:</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.formats</span><span class="w"> </span><span class="kn">import</span> <span class="n">need_pandas</span>
+
+        <span class="n">need_pandas</span><span class="p">()</span>
     <span class="k">if</span> <span class="nb">format</span> <span class="o">==</span> <span class="s2">"polars-lazyframe"</span><span class="p">:</span>
         <span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
 
@@ -1334,6 +1346,9 @@
 <span class="sd">    makes; a column beside another whose name differs only by case, which</span>
 <span class="sd">    DuckDB cannot tell apart; times written as INT96, which DuckDB reads</span>
 <span class="sd">    to the microsecond and polars to the nanosecond; and any other format.</span>
+
+<span class="sd">    :raises ModuleNotFoundError: If this environment has no pyarrow, which</span>
+<span class="sd">        says how a parquet file wrote its dates.</span>
 <span class="sd">    """</span>
     <span class="kn">import</span><span class="w"> </span><span class="nn">polars</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pl</span>
 
@@ -1341,8 +1356,13 @@
 
     <span class="k">try</span><span class="p">:</span>
         <span class="n">read</span> <span class="o">=</span> <span class="n">formats</span><span class="o">.</span><span class="n">reading_of</span><span class="p">(</span><span class="n">location</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">read</span><span class="o">.</span><span class="n">format</span> <span class="o">!=</span> <span class="s2">"parquet"</span><span class="p">:</span>
-            <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - as below</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">if</span> <span class="n">read</span><span class="o">.</span><span class="n">format</span> <span class="o">!=</span> <span class="s2">"parquet"</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="c1"># Out here: below, a library that is missing would be taken for a file that SQL has no text for</span>
+    <span class="n">formats</span><span class="o">.</span><span class="n">need_duckdb</span><span class="p">(</span><span class="s2">"SQL over a build of yours that stands in for a pin"</span><span class="p">)</span>
+    <span class="k">try</span><span class="p">:</span>
         <span class="n">files</span> <span class="o">=</span> <span class="n">formats</span><span class="o">.</span><span class="n">files_of</span><span class="p">(</span><span class="n">location</span><span class="o">.</span><span class="n">path</span><span class="p">,</span> <span class="n">read</span><span class="p">,</span> <span class="n">location</span><span class="o">.</span><span class="n">files</span><span class="p">,</span> <span class="n">location</span><span class="o">.</span><span class="n">listed</span><span class="p">,</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">location</span><span class="p">,</span> <span class="s2">"inside"</span><span class="p">,</span> <span class="kc">None</span><span class="p">))</span>
         <span class="kn">import</span><span class="w"> </span><span class="nn">pyarrow.parquet</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pq</span>
 
@@ -1504,14 +1524,13 @@
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
@@ -1519,6 +1538,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -1674,14 +1694,13 @@
 <li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Make a Chart</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/plotting.html">Plotting Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
@@ -1689,6 +1708,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -1718,7 +1738,7 @@
 
 
 
-  <script src="../../_static/documentation_options.js?v=4a32d9e0"></script>
+  <script src="../../_static/documentation_options.js?v=e8ae31f8"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

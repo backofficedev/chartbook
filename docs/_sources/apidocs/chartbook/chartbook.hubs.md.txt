@@ -31,6 +31,10 @@
   - ```{autodoc2-docstring} chartbook.hubs.metadata_present
     :summary:
     ```
+* - {py:obj}`named_in_a_catalog <chartbook.hubs.named_in_a_catalog>`
+  - ```{autodoc2-docstring} chartbook.hubs.named_in_a_catalog
+    :summary:
+    ```
 * - {py:obj}`read_whole <chartbook.hubs.read_whole>`
   - ```{autodoc2-docstring} chartbook.hubs.read_whole
     :summary:
@@ -43,6 +47,14 @@
   - ```{autodoc2-docstring} chartbook.hubs.selected_snapshots
     :summary:
     ```
+* - {py:obj}`to_leave_out <chartbook.hubs.to_leave_out>`
+  - ```{autodoc2-docstring} chartbook.hubs.to_leave_out
+    :summary:
+    ```
+* - {py:obj}`without_several <chartbook.hubs.without_several>`
+  - ```{autodoc2-docstring} chartbook.hubs.without_several
+    :summary:
+    ```
 ````
 
 ### Data
@@ -53,6 +65,10 @@
 
 * - {py:obj}`BIGGEST <chartbook.hubs.BIGGEST>`
   - ```{autodoc2-docstring} chartbook.hubs.BIGGEST
+    :summary:
+    ```
+* - {py:obj}`BIGGEST_VALUE <chartbook.hubs.BIGGEST_VALUE>`
+  - ```{autodoc2-docstring} chartbook.hubs.BIGGEST_VALUE
     :summary:
     ```
 * - {py:obj}`STORED_DEPTH <chartbook.hubs.STORED_DEPTH>`
@@ -81,6 +97,16 @@
    None
 
 ```{autodoc2-docstring} chartbook.hubs.BIGGEST
+```
+
+````
+
+````{py:data} BIGGEST_VALUE
+:canonical: chartbook.hubs.BIGGEST_VALUE
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.hubs.BIGGEST_VALUE
 ```
 
 ````
@@ -115,6 +141,30 @@
 
 ````
 
+`````{py:exception} SeveralProjects(pipeline: str, why: str, projects: list)
+:canonical: chartbook.hubs.SeveralProjects
+
+Bases: {py:obj}`ValueError`
+
+```{autodoc2-docstring} chartbook.hubs.SeveralProjects
+```
+
+```{rubric} Initialization
+```
+
+```{autodoc2-docstring} chartbook.hubs.SeveralProjects.__init__
+```
+
+````{py:method} said(left_out: bool = False, catalog: str = 'catalog.toml', at=None) -> str
+:canonical: chartbook.hubs.SeveralProjects.said
+
+```{autodoc2-docstring} chartbook.hubs.SeveralProjects.said
+```
+
+````
+
+`````
+
 ````{py:data} WRITE_UP_LIMIT
 :canonical: chartbook.hubs.WRITE_UP_LIMIT
 :value: >
@@ -139,7 +189,7 @@
 ```
 ````
 
-````{py:function} kept_for_a_page(value, depth: int = 0)
+````{py:function} kept_for_a_page(value, depth: int = 0, biggest: int = BIGGEST)
 :canonical: chartbook.hubs.kept_for_a_page
 
 ```{autodoc2-docstring} chartbook.hubs.kept_for_a_page
@@ -150,6 +200,13 @@
 :canonical: chartbook.hubs.metadata_present
 
 ```{autodoc2-docstring} chartbook.hubs.metadata_present
+```
+````
+
+````{py:function} named_in_a_catalog(dependencies)
+:canonical: chartbook.hubs.named_in_a_catalog
+
+```{autodoc2-docstring} chartbook.hubs.named_in_a_catalog
 ```
 ````
 
@@ -171,5 +228,19 @@
 :canonical: chartbook.hubs.selected_snapshots
 
 ```{autodoc2-docstring} chartbook.hubs.selected_snapshots
+```
+````
+
+````{py:function} to_leave_out(pipeline: str, catalog=None) -> str
+:canonical: chartbook.hubs.to_leave_out
+
+```{autodoc2-docstring} chartbook.hubs.to_leave_out
+```
+````
+
+````{py:function} without_several(manifest: dict) -> list
+:canonical: chartbook.hubs.without_several
+
+```{autodoc2-docstring} chartbook.hubs.without_several
 ```
 ````

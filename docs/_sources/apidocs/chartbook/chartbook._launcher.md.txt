@@ -1,0 +1,222 @@
+---
+orphan: true
+---
+
+# {py:mod}`chartbook._launcher`
+
+```{py:module} chartbook._launcher
+```
+
+```{autodoc2-docstring} chartbook._launcher
+:allowtitles:
+```
+
+## Module Contents
+
+### Functions
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`command_in <chartbook._launcher.command_in>`
+  - ```{autodoc2-docstring} chartbook._launcher.command_in
+    :summary:
+    ```
+* - {py:obj}`find_tool <chartbook._launcher.find_tool>`
+  - ```{autodoc2-docstring} chartbook._launcher.find_tool
+    :summary:
+    ```
+* - {py:obj}`hand_over <chartbook._launcher.hand_over>`
+  - ```{autodoc2-docstring} chartbook._launcher.hand_over
+    :summary:
+    ```
+* - {py:obj}`has_tool <chartbook._launcher.has_tool>`
+  - ```{autodoc2-docstring} chartbook._launcher.has_tool
+    :summary:
+    ```
+* - {py:obj}`main <chartbook._launcher.main>`
+  - ```{autodoc2-docstring} chartbook._launcher.main
+    :summary:
+    ```
+* - {py:obj}`tool_of_the_shell <chartbook._launcher.tool_of_the_shell>`
+  - ```{autodoc2-docstring} chartbook._launcher.tool_of_the_shell
+    :summary:
+    ```
+* - {py:obj}`tool_places <chartbook._launcher.tool_places>`
+  - ```{autodoc2-docstring} chartbook._launcher.tool_places
+    :summary:
+    ```
+* - {py:obj}`which_tool <chartbook._launcher.which_tool>`
+  - ```{autodoc2-docstring} chartbook._launcher.which_tool
+    :summary:
+    ```
+````
+
+### Data
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`HANDED_OVER_ENV_VAR <chartbook._launcher.HANDED_OVER_ENV_VAR>`
+  - ```{autodoc2-docstring} chartbook._launcher.HANDED_OVER_ENV_VAR
+    :summary:
+    ```
+* - {py:obj}`MOST_STEPS <chartbook._launcher.MOST_STEPS>`
+  - ```{autodoc2-docstring} chartbook._launcher.MOST_STEPS
+    :summary:
+    ```
+* - {py:obj}`NO_TOOL <chartbook._launcher.NO_TOOL>`
+  - ```{autodoc2-docstring} chartbook._launcher.NO_TOOL
+    :summary:
+    ```
+* - {py:obj}`TOOL_ENV_VAR <chartbook._launcher.TOOL_ENV_VAR>`
+  - ```{autodoc2-docstring} chartbook._launcher.TOOL_ENV_VAR
+    :summary:
+    ```
+* - {py:obj}`TOOL_PACKAGE <chartbook._launcher.TOOL_PACKAGE>`
+  - ```{autodoc2-docstring} chartbook._launcher.TOOL_PACKAGE
+    :summary:
+    ```
+````
+
+### API
+
+````{py:data} HANDED_OVER_ENV_VAR
+:canonical: chartbook._launcher.HANDED_OVER_ENV_VAR
+:value: >
+   'CHARTBOOK_HANDED_OVER'
+
+```{autodoc2-docstring} chartbook._launcher.HANDED_OVER_ENV_VAR
+```
+
+````
+
+````{py:data} MOST_STEPS
+:canonical: chartbook._launcher.MOST_STEPS
+:value: >
+   5
+
+```{autodoc2-docstring} chartbook._launcher.MOST_STEPS
+```
+
+````
+
+````{py:data} NO_TOOL
+:canonical: chartbook._launcher.NO_TOOL
+:value: >
+   'The chartbook command is now a package of its own.'
+
+```{autodoc2-docstring} chartbook._launcher.NO_TOOL
+```
+
+````
+
+````{py:exception} NoToolError()
+:canonical: chartbook._launcher.NoToolError
+
+Bases: {py:obj}`Exception`
+
+```{autodoc2-docstring} chartbook._launcher.NoToolError
+```
+
+```{rubric} Initialization
+```
+
+```{autodoc2-docstring} chartbook._launcher.NoToolError.__init__
+```
+
+````
+
+````{py:exception} NotTheToolError()
+:canonical: chartbook._launcher.NotTheToolError
+
+Bases: {py:obj}`Exception`
+
+```{autodoc2-docstring} chartbook._launcher.NotTheToolError
+```
+
+```{rubric} Initialization
+```
+
+```{autodoc2-docstring} chartbook._launcher.NotTheToolError.__init__
+```
+
+````
+
+````{py:data} TOOL_ENV_VAR
+:canonical: chartbook._launcher.TOOL_ENV_VAR
+:value: >
+   'CHARTBOOK_TOOL'
+
+```{autodoc2-docstring} chartbook._launcher.TOOL_ENV_VAR
+```
+
+````
+
+````{py:data} TOOL_PACKAGE
+:canonical: chartbook._launcher.TOOL_PACKAGE
+:value: >
+   'chartbook-cli'
+
+```{autodoc2-docstring} chartbook._launcher.TOOL_PACKAGE
+```
+
+````
+
+````{py:function} command_in(environment: str, platform: str = sys.platform) -> str
+:canonical: chartbook._launcher.command_in
+
+```{autodoc2-docstring} chartbook._launcher.command_in
+```
+````
+
+````{py:function} find_tool(environ: typing.Mapping[str, str], home: str, platform: str = sys.platform, is_file: typing.Callable[[str], bool] = os.path.isfile) -> typing.Optional[str]
+:canonical: chartbook._launcher.find_tool
+
+```{autodoc2-docstring} chartbook._launcher.find_tool
+```
+````
+
+````{py:function} hand_over(command: str, arguments: list, platform: str = sys.platform) -> int
+:canonical: chartbook._launcher.hand_over
+
+```{autodoc2-docstring} chartbook._launcher.hand_over
+```
+````
+
+````{py:function} has_tool() -> bool
+:canonical: chartbook._launcher.has_tool
+
+```{autodoc2-docstring} chartbook._launcher.has_tool
+```
+````
+
+````{py:function} main() -> int
+:canonical: chartbook._launcher.main
+
+```{autodoc2-docstring} chartbook._launcher.main
+```
+````
+
+````{py:function} tool_of_the_shell(environ: typing.Mapping[str, str], platform: str = sys.platform) -> typing.Optional[str]
+:canonical: chartbook._launcher.tool_of_the_shell
+
+```{autodoc2-docstring} chartbook._launcher.tool_of_the_shell
+```
+````
+
+````{py:function} tool_places(environ: typing.Mapping[str, str], home: str, platform: str = sys.platform, package: str = TOOL_PACKAGE) -> list[str]
+:canonical: chartbook._launcher.tool_places
+
+```{autodoc2-docstring} chartbook._launcher.tool_places
+```
+````
+
+````{py:function} which_tool(environ: typing.MutableMapping[str, str] = os.environ) -> typing.Optional[str]
+:canonical: chartbook._launcher.which_tool
+
+```{autodoc2-docstring} chartbook._launcher.which_tool
+```
+````

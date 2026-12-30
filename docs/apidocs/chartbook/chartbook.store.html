@@ -26,7 +26,7 @@
     <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=75810a84" />
     <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="../../_static/pygments_dark.css?v=a5519fdd" />
     <link rel="stylesheet" type="text/css" href="../../_static/styles/output.css?v=f62a8d1b" />
-    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
+    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
     <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
@@ -500,6 +500,9 @@ to what is kept.</p>
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook.store.TrashRunFound" title="chartbook.store.TrashRunFound"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TrashRunFound</span></code></a></p></td>
 <td><p>A run of <code class="docutils literal notranslate"><span class="pre">store</span> <span class="pre">gc</span></code> in the store’s trash, as :meth:<code class="docutils literal notranslate"><span class="pre">FolderStore.trash_runs</span></code> finds it.</p></td>
 </tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.store.WaitingSnapshot" title="chartbook.store.WaitingSnapshot"><code class="xref py py-obj docutils literal notranslate"><span class="pre">WaitingSnapshot</span></code></a></p></td>
+<td><p>A snapshot that has files in a store, and is not read for want of its record or of its own name: being made, on its way in a sync, or left where making it was stopped (:meth:<code class="docutils literal notranslate"><span class="pre">FolderStore.waiting</span></code>).</p></td>
+</tr>
 </tbody>
 </table>
 </section>
@@ -542,11 +545,17 @@ device. Elsewhere they are names like any other.</p></td>
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.store.kept_listing" title="chartbook.store.kept_listing"><code class="xref py py-obj docutils literal notranslate"><span class="pre">kept_listing</span></code></a></p></td>
 <td><p>An asset’s files as a record holds them, each by its path in the asset, sorted as a hash lists them.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.store.link_target" title="chartbook.store.link_target"><code class="xref py py-obj docutils literal notranslate"><span class="pre">link_target</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.store.limits_paths" title="chartbook.store.limits_paths"><code class="xref py py-obj docutils literal notranslate"><span class="pre">limits_paths</span></code></a></p></td>
+<td><p>Whether this machine does not take a path past Windows’ limit: some programs write one all the same (polars, DuckDB), and Python then says that it is not there.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.store.link_target" title="chartbook.store.link_target"><code class="xref py py-obj docutils literal notranslate"><span class="pre">link_target</span></code></a></p></td>
 <td><p>Where a symlink points, as a path is written: on Windows without the <code class="docutils literal notranslate"><span class="pre">\\?\</span></code> that <code class="docutils literal notranslate"><span class="pre">os.readlink</span></code> may give.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.store.long_paths_enabled" title="chartbook.store.long_paths_enabled"><code class="xref py py-obj docutils literal notranslate"><span class="pre">long_paths_enabled</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.store.long_paths_enabled" title="chartbook.store.long_paths_enabled"><code class="xref py py-obj docutils literal notranslate"><span class="pre">long_paths_enabled</span></code></a></p></td>
 <td><p>Whether this machine takes a path past Windows’ limit: any but Windows, or Windows with <code class="docutils literal notranslate"><span class="pre">LongPathsEnabled</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.store.marker_there" title="chartbook.store.marker_there"><code class="xref py py-obj docutils literal notranslate"><span class="pre">marker_there</span></code></a></p></td>
+<td><p>Whether a store’s <code class="docutils literal notranslate"><span class="pre">store.json</span></code> is in a folder, or something that is no file in its place.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook.store.migrate_command" title="chartbook.store.migrate_command"><code class="xref py py-obj docutils literal notranslate"><span class="pre">migrate_command</span></code></a></p></td>
 <td><p>The command that moves <em>store</em> to this version’s layout, as a message prints it, to be pasted.</p></td>
@@ -556,6 +565,12 @@ device. Elsewhere they are names like any other.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook.store.on_disk" title="chartbook.store.on_disk"><code class="xref py py-obj docutils literal notranslate"><span class="pre">on_disk</span></code></a></p></td>
 <td><p>The file at these parts of a path under a folder, as the disk names it.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.store.other_store_said" title="chartbook.store.other_store_said"><code class="xref py py-obj docutils literal notranslate"><span class="pre">other_store_said</span></code></a></p></td>
+<td><p>How a store that has what this computer’s stores lack comes to be read: <code class="docutils literal notranslate"><span class="pre">CHARTBOOK_STORE</span></code> takes the place of every store of the catalog, so it is named only where it is set.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.store.pending_note_name" title="chartbook.store.pending_note_name"><code class="xref py py-obj docutils literal notranslate"><span class="pre">pending_note_name</span></code></a></p></td>
+<td><p>A name for the note of a snapshot that this process is making, which says whose it is: <code class="docutils literal notranslate"><span class="pre">&lt;machine&gt;-&lt;process&gt;-&lt;twelve</span> <span class="pre">at</span> <span class="pre">random&gt;.pending</span></code>.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.store.pipeline_folder" title="chartbook.store.pipeline_folder"><code class="xref py py-obj docutils literal notranslate"><span class="pre">pipeline_folder</span></code></a></p></td>
 <td><p>The name of a pipeline’s folder in a store: its ID with <code class="docutils literal notranslate"><span class="pre">/</span></code> written as <code class="docutils literal notranslate"><span class="pre">+</span></code>.</p></td>
@@ -578,14 +593,20 @@ device. Elsewhere they are names like any other.</p></td>
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.store.record_summary" title="chartbook.store.record_summary"><code class="xref py py-obj docutils literal notranslate"><span class="pre">record_summary</span></code></a></p></td>
 <td><p>The summary of a large record kept in the cache, if it is of the record’s file as it is now; else None.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.store.root_document" title="chartbook.store.root_document"><code class="xref py py-obj docutils literal notranslate"><span class="pre">root_document</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.store.refuse_an_output_too_long" title="chartbook.store.refuse_an_output_too_long"><code class="xref py py-obj docutils literal notranslate"><span class="pre">refuse_an_output_too_long</span></code></a></p></td>
+<td><p>Stop where a built file, or a folder in an output, is there and Windows gives it to no program that asks as most do: the output would be taken without it.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.store.root_document" title="chartbook.store.root_document"><code class="xref py py-obj docutils literal notranslate"><span class="pre">root_document</span></code></a></p></td>
 <td><p>A note, as a store keeps it in a file.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.store.root_name" title="chartbook.store.root_name"><code class="xref py py-obj docutils literal notranslate"><span class="pre">root_name</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.store.root_name" title="chartbook.store.root_name"><code class="xref py py-obj docutils literal notranslate"><span class="pre">root_name</span></code></a></p></td>
 <td><p>The name of a store’s note of one lockfile: a hash of the machine and the lockfile’s path.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.store.snapshot_folder_name" title="chartbook.store.snapshot_folder_name"><code class="xref py py-obj docutils literal notranslate"><span class="pre">snapshot_folder_name</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.store.snapshot_folder_name" title="chartbook.store.snapshot_folder_name"><code class="xref py py-obj docutils literal notranslate"><span class="pre">snapshot_folder_name</span></code></a></p></td>
 <td><p>The name of a snapshot’s folder: when it was made, to the second, <code class="docutils literal notranslate"><span class="pre">_</span></code>, and the first 12 hex digits of its commit.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.store.snapshot_folders" title="chartbook.store.snapshot_folders"><code class="xref py py-obj docutils literal notranslate"><span class="pre">snapshot_folders</span></code></a></p></td>
+<td><p>The folders of a pipeline’s snapshots in a store, newest first, each with the path the store keeps its snapshot at, by a list of its folders alone: no file is looked at.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.store.snapshot_parts" title="chartbook.store.snapshot_parts"><code class="xref py py-obj docutils literal notranslate"><span class="pre">snapshot_parts</span></code></a></p></td>
 <td><p>Every part of a snapshot’s record that names an object the store keeps: each asset’s record, each record’s companions, the index and the documents.</p></td>
@@ -629,13 +650,19 @@ device. Elsewhere they are names like any other.</p></td>
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook.store.what_is_wrong_with" title="chartbook.store.what_is_wrong_with"><code class="xref py py-obj docutils literal notranslate"><span class="pre">what_is_wrong_with</span></code></a></p></td>
 <td><p>The first thing wrong with one asset as a snapshot’s record holds it, reading every byte; None if nothing is.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.store.why_not_read" title="chartbook.store.why_not_read"><code class="xref py py-obj docutils literal notranslate"><span class="pre">why_not_read</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.store.where_said" title="chartbook.store.where_said"><code class="xref py py-obj docutils literal notranslate"><span class="pre">where_said</span></code></a></p></td>
+<td><p>Where a pin was looked for: <code class="docutils literal notranslate"><span class="pre">in</span> <span class="pre">the</span> <span class="pre">store</span> <span class="pre">at</span> <span class="pre">~/.chartbook/store</span></code>, or <code class="docutils literal notranslate"><span class="pre">in</span> <span class="pre">your</span> <span class="pre">stores</span> <span class="pre">(default,</span> <span class="pre">team)</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.store.why_not_read" title="chartbook.store.why_not_read"><code class="xref py py-obj docutils literal notranslate"><span class="pre">why_not_read</span></code></a></p></td>
 <td><p>Why a snapshot’s record is not one the store reads, for the line <code class="docutils literal notranslate"><span class="pre">store</span> <span class="pre">verify</span></code> says of it.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.store.windows_can_name" title="chartbook.store.windows_can_name"><code class="xref py py-obj docutils literal notranslate"><span class="pre">windows_can_name</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.store.windows_can_name" title="chartbook.store.windows_can_name"><code class="xref py py-obj docutils literal notranslate"><span class="pre">windows_can_name</span></code></a></p></td>
 <td><p>Whether Windows can hold a file or folder of this name: none of <code class="docutils literal notranslate"><span class="pre">&lt;&gt;:&quot;|?*\</span></code> or a control character,
 no <code class="docutils literal notranslate"><span class="pre">.</span></code> or space at its end (which Windows drops, so that <code class="docutils literal notranslate"><span class="pre">x.</span></code> opens <code class="docutils literal notranslate"><span class="pre">x</span></code>), and no device name
 (<code class="docutils literal notranslate"><span class="pre">con</span></code>, <code class="docutils literal notranslate"><span class="pre">nul.txt</span></code>).</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.store.without_companions" title="chartbook.store.without_companions"><code class="xref py py-obj docutils literal notranslate"><span class="pre">without_companions</span></code></a></p></td>
+<td><p>A record of its asset’s own object alone: what a read of the asset’s data opens, whatever has become of its display file and preview.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.store.write_readme" title="chartbook.store.write_readme"><code class="xref py py-obj docutils literal notranslate"><span class="pre">write_readme</span></code></a></p></td>
 <td><p>Leave :data:<code class="docutils literal notranslate"><span class="pre">README_FILE</span></code> in a folder of the store if there is none; nothing in the store is ever rewritten.</p></td>
@@ -689,46 +716,52 @@ no <code class="docutils literal notranslate"><span class="pre">.</span></code> 
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook.store.MIGRATE_JOURNAL" title="chartbook.store.MIGRATE_JOURNAL"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MIGRATE_JOURNAL</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.store.OBJECTS_DIR" title="chartbook.store.OBJECTS_DIR"><code class="xref py py-obj docutils literal notranslate"><span class="pre">OBJECTS_DIR</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.store.NOT_AS_PINNED" title="chartbook.store.NOT_AS_PINNED"><code class="xref py py-obj docutils literal notranslate"><span class="pre">NOT_AS_PINNED</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.store.OLD_VIEWS_DIR" title="chartbook.store.OLD_VIEWS_DIR"><code class="xref py py-obj docutils literal notranslate"><span class="pre">OLD_VIEWS_DIR</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.store.OBJECTS_DIR" title="chartbook.store.OBJECTS_DIR"><code class="xref py py-obj docutils literal notranslate"><span class="pre">OBJECTS_DIR</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.store.OLD_VIEWS_REMOVED" title="chartbook.store.OLD_VIEWS_REMOVED"><code class="xref py py-obj docutils literal notranslate"><span class="pre">OLD_VIEWS_REMOVED</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.store.OLD_VIEWS_DIR" title="chartbook.store.OLD_VIEWS_DIR"><code class="xref py py-obj docutils literal notranslate"><span class="pre">OLD_VIEWS_DIR</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.store.ORIGINS_DIR" title="chartbook.store.ORIGINS_DIR"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ORIGINS_DIR</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.store.OLD_VIEWS_REMOVED" title="chartbook.store.OLD_VIEWS_REMOVED"><code class="xref py py-obj docutils literal notranslate"><span class="pre">OLD_VIEWS_REMOVED</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.store.ORIGINS_FILE" title="chartbook.store.ORIGINS_FILE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ORIGINS_FILE</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.store.ORIGINS_DIR" title="chartbook.store.ORIGINS_DIR"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ORIGINS_DIR</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.store.OWN_DIR" title="chartbook.store.OWN_DIR"><code class="xref py py-obj docutils literal notranslate"><span class="pre">OWN_DIR</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.store.ORIGINS_FILE" title="chartbook.store.ORIGINS_FILE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ORIGINS_FILE</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.store.PENDING_FOLDER_SECONDS" title="chartbook.store.PENDING_FOLDER_SECONDS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">PENDING_FOLDER_SECONDS</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.store.OWN_DIR" title="chartbook.store.OWN_DIR"><code class="xref py py-obj docutils literal notranslate"><span class="pre">OWN_DIR</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.store.PENDING_SECONDS" title="chartbook.store.PENDING_SECONDS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">PENDING_SECONDS</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.store.PENDING_FOLDER_SECONDS" title="chartbook.store.PENDING_FOLDER_SECONDS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">PENDING_FOLDER_SECONDS</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.store.PENDING_SUFFIX" title="chartbook.store.PENDING_SUFFIX"><code class="xref py py-obj docutils literal notranslate"><span class="pre">PENDING_SUFFIX</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.store.PENDING_SECONDS" title="chartbook.store.PENDING_SECONDS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">PENDING_SECONDS</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.store.PIPELINES_DIR" title="chartbook.store.PIPELINES_DIR"><code class="xref py py-obj docutils literal notranslate"><span class="pre">PIPELINES_DIR</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.store.PENDING_SUFFIX" title="chartbook.store.PENDING_SUFFIX"><code class="xref py py-obj docutils literal notranslate"><span class="pre">PENDING_SUFFIX</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.store.PIPELINE_README" title="chartbook.store.PIPELINE_README"><code class="xref py py-obj docutils literal notranslate"><span class="pre">PIPELINE_README</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.store.PIPELINES_DIR" title="chartbook.store.PIPELINES_DIR"><code class="xref py py-obj docutils literal notranslate"><span class="pre">PIPELINES_DIR</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.store.PIPELINE_README_OF_0_5" title="chartbook.store.PIPELINE_README_OF_0_5"><code class="xref py py-obj docutils literal notranslate"><span class="pre">PIPELINE_README_OF_0_5</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.store.PIPELINE_README" title="chartbook.store.PIPELINE_README"><code class="xref py py-obj docutils literal notranslate"><span class="pre">PIPELINE_README</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.store.README_FILE" title="chartbook.store.README_FILE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">README_FILE</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.store.PIPELINE_README_OF_0_5" title="chartbook.store.PIPELINE_README_OF_0_5"><code class="xref py py-obj docutils literal notranslate"><span class="pre">PIPELINE_README_OF_0_5</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.store.RECORD_FILE" title="chartbook.store.RECORD_FILE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">RECORD_FILE</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.store.README_FILE" title="chartbook.store.README_FILE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">README_FILE</span></code></a></p></td>
+<td></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.store.RECORD_FILE" title="chartbook.store.RECORD_FILE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">RECORD_FILE</span></code></a></p></td>
+<td></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.store.RECORD_KEYS" title="chartbook.store.RECORD_KEYS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">RECORD_KEYS</span></code></a></p></td>
 <td></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.store.ROOTS_DIR" title="chartbook.store.ROOTS_DIR"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ROOTS_DIR</span></code></a></p></td>
@@ -818,6 +851,15 @@ no <code class="docutils literal notranslate"><span class="pre">.</span></code> 
 </dd></dl>
 
 <dl class="py exception">
+<dt class="sig sig-object py" id="chartbook.store.CatalogNotThereError">
+<span class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">chartbook.store.</span></span><span class="sig-name descname"><span class="pre">CatalogNotThereError</span></span><a class="reference internal" href="../../_modules/chartbook/store.html#CatalogNotThereError"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.store.CatalogNotThereError" title="Link to this definition">¶</a></dt>
+<dd><p>Bases: <a class="reference internal" href="#chartbook.store.StoreUnreachableError" title="chartbook.store.StoreUnreachableError"><code class="xref py py-obj docutils literal notranslate"><span class="pre">chartbook.store.StoreUnreachableError</span></code></a>, <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ValueError</span></code></a></p>
+<p>The settings name a catalog, and it is not there: which stores there are is not known, so nothing is looked for in another (:func:<code class="docutils literal notranslate"><span class="pre">chartbook.config.catalog_not_there_said</span></code>).</p>
+<p class="rubric">Initialization</p>
+<p>Initialize self.  See help(type(self)) for accurate signature.</p>
+</dd></dl>
+
+<dl class="py exception">
 <dt class="sig sig-object py" id="chartbook.store.EarlierLayoutError">
 <span class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">chartbook.store.</span></span><span class="sig-name descname"><span class="pre">EarlierLayoutError</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">store</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><span class="pre">object</span></a></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/chartbook/store.html#EarlierLayoutError"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.store.EarlierLayoutError" title="Link to this definition">¶</a></dt>
 <dd><p>Bases: <a class="reference internal" href="#chartbook.store.StoreError" title="chartbook.store.StoreError"><code class="xref py py-obj docutils literal notranslate"><span class="pre">chartbook.store.StoreError</span></code></a></p>
@@ -877,6 +919,14 @@ removed since it was listed, by another <code class="docutils literal notranslat
 <dt class="sig sig-object py" id="chartbook.store.FolderStore.all_snapshot_files">
 <span class="sig-name descname"><span class="pre">all_snapshot_files</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/store.html#FolderStore.all_snapshot_files"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.store.FolderStore.all_snapshot_files" title="Link to this definition">¶</a></dt>
 <dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="chartbook.store.FolderStore.awaiting">
+<span class="sig-name descname"><span class="pre">awaiting</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">made_now</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#chartbook.store.WaitingSnapshot" title="chartbook.store.WaitingSnapshot"><span class="pre">chartbook.store.WaitingSnapshot</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/store.html#FolderStore.awaiting"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.store.FolderStore.awaiting" title="Link to this definition">¶</a></dt>
+<dd><p>Those of every pipeline, but, without <em>made_now</em>, for one being made now, which is no snapshot yet: for <code class="docutils literal notranslate"><span class="pre">store</span> <span class="pre">verify</span></code>, <code class="docutils literal notranslate"><span class="pre">store</span> <span class="pre">ls</span></code> and a catalog.</p>
+<p>Told by what the last reading of the records (:meth:<code class="docutils literal notranslate"><span class="pre">records</span></code>) passed
+over: no folder is listed again.</p>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="chartbook.store.FolderStore.begin">
@@ -1072,6 +1122,16 @@ read, as :meth:<code class="docutils literal notranslate"><span class="pre">get<
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="chartbook.store.FolderStore.held_for">
+<span class="sig-name descname"><span class="pre">held_for</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="#chartbook.store.WaitingSnapshot" title="chartbook.store.WaitingSnapshot"><span class="pre">chartbook.store.WaitingSnapshot</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/store.html#FolderStore.held_for"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.store.FolderStore.held_for" title="Link to this definition">¶</a></dt>
+<dd><p>For each pipeline that <code class="docutils literal notranslate"><span class="pre">store</span> <span class="pre">gc</span></code> is to leave as it is, by the name of its folder: a snapshot not read that it is left for.</p>
+<p>Only its record says for sure which complete snapshot it builds on.
+One that has its record under a name of a sync’s has all its files,
+most likely, and is held for however old it is; any other until it
+is a leftover (:attr:<code class="docutils literal notranslate"><span class="pre">WaitingSnapshot.left</span></code>).</p>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="chartbook.store.FolderStore.held_hashes">
 <span class="sig-name descname"><span class="pre">held_hashes</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#set" title="(in Python v3.15)"><span class="pre">set</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/store.html#FolderStore.held_hashes"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.store.FolderStore.held_hashes" title="Link to this definition">¶</a></dt>
 <dd></dd></dl>
@@ -1092,6 +1152,12 @@ read, as :meth:<code class="docutils literal notranslate"><span class="pre">get<
 <dt class="sig sig-object py" id="chartbook.store.FolderStore.holes_of">
 <span class="sig-name descname"><span class="pre">holes_of</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">record</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">asked</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/store.html#FolderStore.holes_of"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.store.FolderStore.holes_of" title="Link to this definition">¶</a></dt>
 <dd><p>The files one snapshot’s record names that are not where it says, or are there at another size, by their paths in the pipeline (:meth:<code class="docutils literal notranslate"><span class="pre">Store.holes_of</span></code>).</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="chartbook.store.FolderStore.in_trash">
+<span class="sig-name descname"><span class="pre">in_trash</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">pipeline</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">commit</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/store.html#FolderStore.in_trash"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.store.FolderStore.in_trash" title="Link to this definition">¶</a></dt>
+<dd><p>Whether a snapshot of <em>pipeline</em> at <em>commit</em> is in the trash, by the name of its folder: <code class="docutils literal notranslate"><span class="pre">&lt;time&gt;_&lt;commit,</span> <span class="pre">12</span> <span class="pre">digits&gt;</span></code>.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -1142,7 +1208,7 @@ machine’s: <code class="docutils literal notranslate"><span class="pre">~/.cha
 
 <dl class="py method">
 <dt class="sig sig-object py" id="chartbook.store.FolderStore.listing">
-<span class="sig-name descname"><span class="pre">listing</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">content_hash</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">single</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a><span class="p"><span class="pre">[</span></span><a class="reference internal" href="chartbook.hashing.html#chartbook.hashing.FileEntry" title="chartbook.hashing.FileEntry"><span class="pre">chartbook.hashing.FileEntry</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/store.html#FolderStore.listing"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.store.FolderStore.listing" title="Link to this definition">¶</a></dt>
+<span class="sig-name descname"><span class="pre">listing</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">content_hash</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">single</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">pipeline</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a><span class="p"><span class="pre">[</span></span><a class="reference internal" href="chartbook.hashing.html#chartbook.hashing.FileEntry" title="chartbook.hashing.FileEntry"><span class="pre">chartbook.hashing.FileEntry</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/store.html#FolderStore.listing"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.store.FolderStore.listing" title="Link to this definition">¶</a></dt>
 <dd></dd></dl>
 
 <dl class="py method">
@@ -1386,6 +1452,11 @@ cannot say what it is keeping.</p>
 <dd></dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="chartbook.store.FolderStore.snapshot_files_in_any_case">
+<span class="sig-name descname"><span class="pre">snapshot_files_in_any_case</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">commit</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/store.html#FolderStore.snapshot_files_in_any_case"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.store.FolderStore.snapshot_files_in_any_case" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="chartbook.store.FolderStore.sweep">
 <span class="sig-name descname"><span class="pre">sweep</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">pipeline_path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">older_than</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">PENDING_SECONDS</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">only</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">keep</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Iterable" title="(in Python v3.15)"><span class="pre">Iterable</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dry_run</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/store.html#FolderStore.sweep"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.store.FolderStore.sweep" title="Link to this definition">¶</a></dt>
 <dd><p>Remove what no snapshot of a pipeline uses from its folder.</p>
@@ -1401,8 +1472,9 @@ names. What is not used goes:</p>
 written, once nothing in it has changed for</p>
 <dl class="myst field-list simple">
 <dt class="field-odd">data<span class="colon">:</span></dt>
-<dd class="field-odd"><p><code class="docutils literal notranslate"><span class="pre">PENDING_FOLDER_SECONDS</span></code> and no snapshot being made has noted
-it; at once if <code class="docutils literal notranslate"><span class="pre">store</span> <span class="pre">gc</span></code> cleared it;</p>
+<dd class="field-odd"><p><code class="docutils literal notranslate"><span class="pre">PENDING_FOLDER_SECONDS</span></code>, no snapshot being made has noted
+it, and none on its way may need it (:meth:<code class="docutils literal notranslate"><span class="pre">held_for</span></code>); at once if
+<code class="docutils literal notranslate"><span class="pre">store</span> <span class="pre">gc</span></code> cleared it;</p>
 </dd>
 </dl>
 </li>
@@ -1549,9 +1621,9 @@ taken again, naming it; nothing is then put back.</p></li>
 </dd></dl>
 
 <dl class="py method">
-<dt class="sig sig-object py" id="chartbook.store.FolderStore.unrecorded">
-<span class="sig-name descname"><span class="pre">unrecorded</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">pipeline</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/store.html#FolderStore.unrecorded"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.store.FolderStore.unrecorded" title="Link to this definition">¶</a></dt>
-<dd><p>The folders of a pipeline’s snapshots that hold files and no record: one being made, one a sync is still bringing, one whose making was stopped.</p>
+<dt class="sig sig-object py" id="chartbook.store.FolderStore.until_it_is_read">
+<span class="sig-name descname"><span class="pre">until_it_is_read</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">one</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#chartbook.store.WaitingSnapshot" title="chartbook.store.WaitingSnapshot"><span class="pre">chartbook.store.WaitingSnapshot</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/store.html#FolderStore.until_it_is_read"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.store.FolderStore.until_it_is_read" title="Link to this definition">¶</a></dt>
+<dd><p>What to do about one of :meth:<code class="docutils literal notranslate"><span class="pre">waiting</span></code>, with no full stop at the end. Never to remove a folder: it may be all there is of a snapshot.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -1593,6 +1665,29 @@ a record that names what it gives no place for is not whole. With
 <em>only</em>, no other asset’s files are read. With <em>read</em>, a dictionary
 the caller keeps, a file read for one snapshot is not read again
 for another that names it where it is.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="chartbook.store.FolderStore.waiting">
+<span class="sig-name descname"><span class="pre">waiting</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">pipeline</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">wanted</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Callable" title="(in Python v3.15)"><span class="pre">Callable</span></a><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">lambda</span> <span class="pre">name:</span> <span class="pre">...</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#chartbook.store.WaitingSnapshot" title="chartbook.store.WaitingSnapshot"><span class="pre">chartbook.store.WaitingSnapshot</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/store.html#FolderStore.waiting"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.store.FolderStore.waiting" title="Link to this definition">¶</a></dt>
+<dd><p>The snapshots of a pipeline that have files here and are not read (:class:<code class="docutils literal notranslate"><span class="pre">WaitingSnapshot</span></code>), newest first, by a list of its folders as they are now.</p>
+<dl class="myst field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>wanted</strong> – Asked of the name of a snapshot’s folder.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="chartbook.store.FolderStore.waiting_among">
+<span class="sig-name descname"><span class="pre">waiting_among</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">folders</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Iterable" title="(in Python v3.15)"><span class="pre">Iterable</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#chartbook.store.WaitingSnapshot" title="chartbook.store.WaitingSnapshot"><span class="pre">chartbook.store.WaitingSnapshot</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/store.html#FolderStore.waiting_among"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.store.FolderStore.waiting_among" title="Link to this definition">¶</a></dt>
+<dd><p>Of folders of snapshots, each with the path a store keeps its snapshot at (:func:<code class="docutils literal notranslate"><span class="pre">snapshot_folders</span></code>), the snapshots that have files and are not read.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="chartbook.store.FolderStore.waiting_beside">
+<span class="sig-name descname"><span class="pre">waiting_beside</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">one</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#chartbook.store.WaitingSnapshot" title="chartbook.store.WaitingSnapshot"><span class="pre">chartbook.store.WaitingSnapshot</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#chartbook.store.WaitingSnapshot" title="chartbook.store.WaitingSnapshot"><span class="pre">chartbook.store.WaitingSnapshot</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/store.html#FolderStore.waiting_beside"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.store.FolderStore.waiting_beside" title="Link to this definition">¶</a></dt>
+<dd><p>The other snapshots of its pipeline that are not read.</p>
 </dd></dl>
 
 </dd></dl>
@@ -1925,7 +2020,7 @@ earlier snapshots’ folders: it is read, and nothing builds on it.</p>
 <dl class="py data">
 <dt class="sig sig-object py" id="chartbook.store.LONG_PATHS_REMEDY">
 <span class="sig-prename descclassname"><span class="pre">chartbook.store.</span></span><span class="sig-name descname"><span class="pre">LONG_PATHS_REMEDY</span></span><a class="headerlink" href="#chartbook.store.LONG_PATHS_REMEDY" title="Link to this definition">¶</a></dt>
-<dd><p>‘Either turn long paths on (an administrator sets LongPathsEnabled to 1 under HKLM\SYSTEM\CurrentCont…’</p>
+<dd><p>None</p>
 </dd></dl>
 
 <dl class="py class">
@@ -2023,6 +2118,12 @@ cleared: What :data:<code class="docutils literal notranslate"><span class="pre"
 <dt class="sig sig-object py" id="chartbook.store.MIGRATE_JOURNAL">
 <span class="sig-prename descclassname"><span class="pre">chartbook.store.</span></span><span class="sig-name descname"><span class="pre">MIGRATE_JOURNAL</span></span><a class="headerlink" href="#chartbook.store.MIGRATE_JOURNAL" title="Link to this definition">¶</a></dt>
 <dd><p>‘migrate.jsonl’</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="chartbook.store.NOT_AS_PINNED">
+<span class="sig-prename descclassname"><span class="pre">chartbook.store.</span></span><span class="sig-name descname"><span class="pre">NOT_AS_PINNED</span></span><a class="headerlink" href="#chartbook.store.NOT_AS_PINNED" title="Link to this definition">¶</a></dt>
+<dd><p>‘does not hold the files that were pinned’</p>
 </dd></dl>
 
 <dl class="py data">
@@ -2251,6 +2352,12 @@ moved to another store since, most likely.</p>
 <dt class="sig sig-object py" id="chartbook.store.RECORD_FILE">
 <span class="sig-prename descclassname"><span class="pre">chartbook.store.</span></span><span class="sig-name descname"><span class="pre">RECORD_FILE</span></span><a class="headerlink" href="#chartbook.store.RECORD_FILE" title="Link to this definition">¶</a></dt>
 <dd><p>‘snapshot.json’</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="chartbook.store.RECORD_KEYS">
+<span class="sig-prename descclassname"><span class="pre">chartbook.store.</span></span><span class="sig-name descname"><span class="pre">RECORD_KEYS</span></span><a class="headerlink" href="#chartbook.store.RECORD_KEYS" title="Link to this definition">¶</a></dt>
+<dd><p>‘frozenset(…)’</p>
 </dd></dl>
 
 <dl class="py data">
@@ -2688,7 +2795,12 @@ in the object, <em>every</em> one of them for a directory; see</p>
 can have an object before all of them have arrived, or with a copy
 of one of them that the service made. Asked of every pin and every
 read, so it reads nothing; :meth:<code class="docutils literal notranslate"><span class="pre">verify</span></code> reads every byte. A store
-that cannot tell without reading says None.</p>
+that cannot tell without reading says None. The one exception is
+<em>every</em> with no <em>files</em>, a folder that a lockfile pins by its hash
+alone: where no record here lists its files either, a folder store
+hashes it, once a process. (A bucket checks such an object’s hash
+when it downloads it.) Several stores read as one ask so of a glob
+too, where more than one has its bytes and none lists them.</p>
 </dd>
 <dt class="field-even">Parameters<span class="colon">:</span></dt>
 <dd class="field-even"><p><strong>pipeline</strong> – The pipeline the asset is of. Where each snapshot
@@ -2716,19 +2828,29 @@ told without reading. Reads nothing.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="chartbook.store.Store.listing">
-<span class="sig-name descname"><span class="pre">listing</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">content_hash</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">single</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a><span class="p"><span class="pre">[</span></span><a class="reference internal" href="chartbook.hashing.html#chartbook.hashing.FileEntry" title="chartbook.hashing.FileEntry"><span class="pre">chartbook.hashing.FileEntry</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/store.html#Store.listing"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.store.Store.listing" title="Link to this definition">¶</a></dt>
+<span class="sig-name descname"><span class="pre">listing</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">content_hash</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">single</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">pipeline</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a><span class="p"><span class="pre">[</span></span><a class="reference internal" href="chartbook.hashing.html#chartbook.hashing.FileEntry" title="chartbook.hashing.FileEntry"><span class="pre">chartbook.hashing.FileEntry</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/store.html#Store.listing"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.store.Store.listing" title="Link to this definition">¶</a></dt>
 <dd><p>Each file of an asset, by its path in the asset, with its size and hash, as a snapshot’s record gives them.</p>
 <p>Nothing is read but the records, whose files’ hashes make the
 asset’s (:func:<code class="docutils literal notranslate"><span class="pre">read_kept_record</span></code>). None when no record says: an
 object no pipeline owns, or a store that keeps no records.</p>
 <dl class="myst field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>single</strong> – Whether the asset is one file. The hash of one file
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>single</strong> – Whether the asset is one file. The hash of one file
 and the hash of a listing of several are written alike, and a
 file can hold the very listing of others (a <code class="docutils literal notranslate"><span class="pre">SHA256SUMS</span></code> beside
-them), so only a hold of the shape asked for is taken.</p>
+them), so only a hold of the shape asked for is taken.</p></li>
+<li><p><strong>pipeline</strong> – Only of that pipeline’s own snapshots, which alone
+a read of its asset is handed.</p></li>
+</ul>
 </dd>
 </dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.store.Store.missing_catalog">
+<span class="sig-name descname"><span class="pre">missing_catalog</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#chartbook.store.Store.missing_catalog" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
 </dd></dl>
 
 <dl class="py method">
@@ -2855,6 +2977,12 @@ the system it is on, with that system’s separator all the way
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="chartbook.store.Store.snapshot_files_in_any_case">
+<span class="sig-name descname"><span class="pre">snapshot_files_in_any_case</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">commit</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/store.html#Store.snapshot_files_in_any_case"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.store.Store.snapshot_files_in_any_case" title="Link to this definition">¶</a></dt>
+<dd><p>As :meth:<code class="docutils literal notranslate"><span class="pre">snapshot_files</span></code>, and those of a record name that differs in letter case only, where a store can tell; which of them are the pipeline’s is for the caller to say.</p>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="chartbook.store.Store.tidy">
 <span class="sig-name descname"><span class="pre">tidy</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">dry_run</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">keep</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Iterable" title="(in Python v3.15)"><span class="pre">Iterable</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">()</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/store.html#Store.tidy"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.store.Store.tidy" title="Link to this definition">¶</a></dt>
 <dd><p>Remove what no snapshot uses (a snapshot begun and never written, a sync service’s copies); what was removed, or with <em>dry_run</em> would be, each with its size.</p>
@@ -2882,7 +3010,7 @@ other pipeline’s folder is looked in.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="chartbook.store.Store.verify_snapshot">
-<span class="sig-name descname"><span class="pre">verify_snapshot</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">record</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">content_hashes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Iterable" title="(in Python v3.15)"><span class="pre">Iterable</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">only</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">read</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#chartbook.store.StoreProblem" title="chartbook.store.StoreProblem"><span class="pre">chartbook.store.StoreProblem</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/store.html#Store.verify_snapshot"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.store.Store.verify_snapshot" title="Link to this definition">¶</a></dt>
+<span class="sig-name descname"><span class="pre">verify_snapshot</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">record</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">content_hashes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Iterable" title="(in Python v3.15)"><span class="pre">Iterable</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">only</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">read</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#chartbook.store.StoreProblem" title="chartbook.store.StoreProblem"><span class="pre">chartbook.store.StoreProblem</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/store.html#Store.verify_snapshot"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.store.Store.verify_snapshot" title="Link to this definition">¶</a></dt>
 <dd><p>What is wrong with the snapshot with this record, reading every byte of its own files: empty when it is whole.</p>
 <p>Asked before another store’s copy of the same snapshot is removed
 (<code class="docutils literal notranslate"><span class="pre">store</span> <span class="pre">move</span></code>), and before one is said to be here already
@@ -2934,6 +3062,8 @@ and so is no snapshot (one cleared in a store of ChartBook
 0.5, a complete snapshot that has gone and that increments
 still name). The snapshots that lack the file are then the
 ones whose records name it there, which <code class="docutils literal notranslate"><span class="pre">store</span> <span class="pre">ls</span></code> says.
+Without <em>of_snapshot</em>: the problem is the folder itself, which
+holds files and is not read (:class:<code class="docutils literal notranslate"><span class="pre">WaitingSnapshot</span></code>).
 kept_by: With <em>no_record</em>: the folder names of those snapshots,
 the ones whose records keep the file in that folder, newest
 first.
@@ -3308,6 +3438,77 @@ record: What its :data:<code class="docutils literal notranslate"><span class="p
 <dd><p>260</p>
 </dd></dl>
 
+<dl class="py class">
+<dt class="sig sig-object py" id="chartbook.store.WaitingSnapshot">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">chartbook.store.</span></span><span class="sig-name descname"><span class="pre">WaitingSnapshot</span></span><a class="reference internal" href="../../_modules/chartbook/store.html#WaitingSnapshot"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.store.WaitingSnapshot" title="Link to this definition">¶</a></dt>
+<dd><p>A snapshot that has files in a store, and is not read for want of its record or of its own name: being made, on its way in a sync, or left where making it was stopped (:meth:<code class="docutils literal notranslate"><span class="pre">FolderStore.waiting</span></code>).</p>
+<dl class="py property">
+<dt class="sig sig-object py" id="chartbook.store.WaitingSnapshot.folder">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">folder</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a></span><a class="headerlink" href="#chartbook.store.WaitingSnapshot.folder" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.store.WaitingSnapshot.folders">
+<span class="sig-name descname"><span class="pre">folders</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a></span><a class="headerlink" href="#chartbook.store.WaitingSnapshot.folders" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="chartbook.store.WaitingSnapshot.left">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">left</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><a class="headerlink" href="#chartbook.store.WaitingSnapshot.left" title="Link to this definition">¶</a></dt>
+<dd><p>Whether it is taken for a leftover: nothing in it has changed for a day, as :meth:<code class="docutils literal notranslate"><span class="pre">FolderStore.sweep</span></code> takes it; or the process of this machine that was making it is gone, which is known at once.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.store.WaitingSnapshot.made_now">
+<span class="sig-name descname"><span class="pre">made_now</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><a class="headerlink" href="#chartbook.store.WaitingSnapshot.made_now" title="Link to this definition">¶</a></dt>
+<dd><p>False</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.store.WaitingSnapshot.own">
+<span class="sig-name descname"><span class="pre">own</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a></span><a class="headerlink" href="#chartbook.store.WaitingSnapshot.own" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="chartbook.store.WaitingSnapshot.record_renamed">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">record_renamed</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><a class="headerlink" href="#chartbook.store.WaitingSnapshot.record_renamed" title="Link to this definition">¶</a></dt>
+<dd><p>The name a sync gave the record in its own folder, <code class="docutils literal notranslate"><span class="pre">snapshot</span> <span class="pre">(1).json</span></code>; empty where there is none.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="chartbook.store.WaitingSnapshot.recorded">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">recorded</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><a class="headerlink" href="#chartbook.store.WaitingSnapshot.recorded" title="Link to this definition">¶</a></dt>
+<dd><p>Whether it has its record, under a name of a sync’s or in a folder with one.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="chartbook.store.WaitingSnapshot.renamed">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">renamed</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a></span><a class="headerlink" href="#chartbook.store.WaitingSnapshot.renamed" title="Link to this definition">¶</a></dt>
+<dd><p>Those under a name that a sync gave them, or gave the pipeline’s folder: nothing is read there.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.store.WaitingSnapshot.stopped">
+<span class="sig-name descname"><span class="pre">stopped</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><a class="headerlink" href="#chartbook.store.WaitingSnapshot.stopped" title="Link to this definition">¶</a></dt>
+<dd><p>False</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="chartbook.store.WaitingSnapshot.unlisted">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">unlisted</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><a class="headerlink" href="#chartbook.store.WaitingSnapshot.unlisted" title="Link to this definition">¶</a></dt>
+<dd><p>Whether what is in it cannot be seen.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="chartbook.store.WaitingSnapshot.why">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">why</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><a class="headerlink" href="#chartbook.store.WaitingSnapshot.why" title="Link to this definition">¶</a></dt>
+<dd><p>Why it is not read, to go after the name of :attr:<code class="docutils literal notranslate"><span class="pre">folder</span></code>.</p>
+</dd></dl>
+
+</dd></dl>
+
 <dl class="py function">
 <dt class="sig sig-object py" id="chartbook.store.declared_name">
 <span class="sig-prename descclassname"><span class="pre">chartbook.store.</span></span><span class="sig-name descname"><span class="pre">declared_name</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">declared</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/store.html#declared_name"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.store.declared_name" title="Link to this definition">¶</a></dt>
@@ -3398,6 +3599,12 @@ That copy is not a record the store wrote, and is passed over.</p>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="chartbook.store.limits_paths">
+<span class="sig-prename descclassname"><span class="pre">chartbook.store.</span></span><span class="sig-name descname"><span class="pre">limits_paths</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/store.html#limits_paths"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.store.limits_paths" title="Link to this definition">¶</a></dt>
+<dd><p>Whether this machine does not take a path past Windows’ limit: some programs write one all the same (polars, DuckDB), and Python then says that it is not there.</p>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="chartbook.store.link_target">
 <span class="sig-prename descclassname"><span class="pre">chartbook.store.</span></span><span class="sig-name descname"><span class="pre">link_target</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/store.html#link_target"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.store.link_target" title="Link to this definition">¶</a></dt>
 <dd><p>Where a symlink points, as a path is written: on Windows without the <code class="docutils literal notranslate"><span class="pre">\\?\</span></code> that <code class="docutils literal notranslate"><span class="pre">os.readlink</span></code> may give.</p>
@@ -3408,6 +3615,20 @@ That copy is not a record the store wrote, and is passed over.</p>
 <span class="sig-prename descclassname"><span class="pre">chartbook.store.</span></span><span class="sig-name descname"><span class="pre">long_paths_enabled</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/store.html#long_paths_enabled"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.store.long_paths_enabled" title="Link to this definition">¶</a></dt>
 <dd><p>Whether this machine takes a path past Windows’ limit: any but Windows, or Windows with <code class="docutils literal notranslate"><span class="pre">LongPathsEnabled</span></code>.</p>
 <p>Python itself is long-path aware, so on Windows the setting alone decides.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.store.marker_there">
+<span class="sig-prename descclassname"><span class="pre">chartbook.store.</span></span><span class="sig-name descname"><span class="pre">marker_there</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">root</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/store.html#marker_there"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.store.marker_there" title="Link to this definition">¶</a></dt>
+<dd><p>Whether a store’s <code class="docutils literal notranslate"><span class="pre">store.json</span></code> is in a folder, or something that is no file in its place.</p>
+<p>A folder or a link that leads to no file where <code class="docutils literal notranslate"><span class="pre">store.json</span></code> belongs
+is a store that is there and damaged, which whatever reads it then
+names (:meth:<code class="docutils literal notranslate"><span class="pre">FolderStore._check_layout</span></code>). Taken for a folder with no
+store in it yet, a command passed over the whole store without a word:
+<code class="docutils literal notranslate"><span class="pre">store</span> <span class="pre">gc</span> <span class="pre">--undo</span></code> said the trash was empty, <code class="docutils literal notranslate"><span class="pre">store</span> <span class="pre">forget</span></code> that
+nobody had a note there.</p>
+<p>One look at the path (:func:<code class="docutils literal notranslate"><span class="pre">chartbook.jsonfile.is_file</span></code>). A folder
+that may not be opened says no here, as it did: what lists it says so.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -3440,6 +3661,23 @@ Unicode’s forms (<code class="docutils literal notranslate"><span class="pre">
 and a sync between macOS and Linux may hand a file over in the other:
 where the name as written is not there, a name equal to it under NFC
 is taken. An ASCII name is the same in both, and nothing is looked at.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.store.other_store_said">
+<span class="sig-prename descclassname"><span class="pre">chartbook.store.</span></span><span class="sig-name descname"><span class="pre">other_store_said</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">one</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/store.html#other_store_said"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.store.other_store_said" title="Link to this definition">¶</a></dt>
+<dd><p>How a store that has what this computer’s stores lack comes to be read: <code class="docutils literal notranslate"><span class="pre">CHARTBOOK_STORE</span></code> takes the place of every store of the catalog, so it is named only where it is set.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.store.pending_note_name">
+<span class="sig-prename descclassname"><span class="pre">chartbook.store.</span></span><span class="sig-name descname"><span class="pre">pending_note_name</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/store.html#pending_note_name"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.store.pending_note_name" title="Link to this definition">¶</a></dt>
+<dd><p>A name for the note of a snapshot that this process is making, which says whose it is: <code class="docutils literal notranslate"><span class="pre">&lt;machine&gt;-&lt;process&gt;-&lt;twelve</span> <span class="pre">at</span> <span class="pre">random&gt;.pending</span></code>.</p>
+<p>So that a snapshot whose maker was killed is told at once from one
+that is still being made, on the machine that made it: by the same
+marks as what <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">restore</span></code> is still writing
+(:func:<code class="docutils literal notranslate"><span class="pre">chartbook.snapshot._arriving_name</span></code>). Where the machine has no
+name yet, twelve hex digits at random, which say nothing.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -3535,6 +3773,17 @@ keeps, is read.</p>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="chartbook.store.refuse_an_output_too_long">
+<span class="sig-prename descclassname"><span class="pre">chartbook.store.</span></span><span class="sig-name descname"><span class="pre">refuse_an_output_too_long</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">folder</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/store.html#refuse_an_output_too_long"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.store.refuse_an_output_too_long" title="Link to this definition">¶</a></dt>
+<dd><p>Stop where a built file, or a folder in an output, is there and Windows gives it to no program that asks as most do: the output would be taken without it.</p>
+<dl class="myst field-list simple">
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference internal" href="#chartbook.store.PathTooLongError" title="chartbook.store.PathTooLongError"><strong>PathTooLongError</strong></a> – If its path is too long.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="chartbook.store.root_document">
 <span class="sig-prename descclassname"><span class="pre">chartbook.store.</span></span><span class="sig-name descname"><span class="pre">root_document</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">root</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#chartbook.store.Root" title="chartbook.store.Root"><span class="pre">chartbook.store.Root</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/store.html#root_document"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.store.root_document" title="Link to this definition">¶</a></dt>
 <dd><p>A note, as a store keeps it in a file.</p>
@@ -3561,6 +3810,22 @@ next free second, when another snapshot of the commit has the name.</p>
 </dd>
 <dt class="field-even">Raises<span class="colon">:</span></dt>
 <dd class="field-even"><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><strong>ValueError</strong></a> – If <em>made_at</em> is not a time as a snapshot writes one.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.store.snapshot_folders">
+<span class="sig-prename descclassname"><span class="pre">chartbook.store.</span></span><span class="sig-name descname"><span class="pre">snapshot_folders</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">root</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">trees</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Iterable" title="(in Python v3.15)"><span class="pre">Iterable</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pipeline</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">wanted</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Callable" title="(in Python v3.15)"><span class="pre">Callable</span></a><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">lambda</span> <span class="pre">name:</span> <span class="pre">...</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/store.html#snapshot_folders"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.store.snapshot_folders" title="Link to this definition">¶</a></dt>
+<dd><p>The folders of a pipeline’s snapshots in a store, newest first, each with the path the store keeps its snapshot at, by a list of its folders alone: no file is looked at.</p>
+<p>With those that a sync gave a second name (<code class="docutils literal notranslate"><span class="pre">acme+rates</span> <span class="pre">(1)/</span></code>,
+<code class="docutils literal notranslate"><span class="pre">2026-10-26T182205Z_9b1e22d7a0c4</span> <span class="pre">2/</span></code>), which no reader reads.</p>
+<dl class="myst field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>pipeline</strong> – The name of the pipeline’s folder.</p></li>
+<li><p><strong>wanted</strong> – Asked of the name a snapshot’s folder has, or had before a sync gave it another.</p></li>
+</ul>
 </dd>
 </dl>
 </dd></dl>
@@ -3620,7 +3885,7 @@ the message names the scheme.</p>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="chartbook.store.too_long">
-<span class="sig-prename descclassname"><span class="pre">chartbook.store.</span></span><span class="sig-name descname"><span class="pre">too_long</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">folder</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/store.html#too_long"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.store.too_long" title="Link to this definition">¶</a></dt>
+<span class="sig-prename descclassname"><span class="pre">chartbook.store.</span></span><span class="sig-name descname"><span class="pre">too_long</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">folder</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">remedy</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">LONG_PATHS_REMEDY</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/store.html#too_long"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.store.too_long" title="Link to this definition">¶</a></dt>
 <dd><p>Why a path cannot be written or read on this machine, in a sentence; None when it can.</p>
 <p>Windows refuses a path of :data:<code class="docutils literal notranslate"><span class="pre">WINDOWS_PATH_LIMIT</span></code> characters or more,
 and a folder of :data:<code class="docutils literal notranslate"><span class="pre">WINDOWS_FOLDER_LIMIT</span></code> or more, unless long paths
@@ -3628,7 +3893,10 @@ are turned on, and says only “No such file or directory” (#136). A path
 in the <code class="docutils literal notranslate"><span class="pre">\\?\</span></code> form has no limit.</p>
 <dl class="myst field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>folder</strong> – Whether <em>path</em> is a folder to be made.</p>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>folder</strong> – Whether <em>path</em> is a folder to be made.</p></li>
+<li><p><strong>remedy</strong> – What to do, where <em>path</em> is not in a store.</p></li>
+</ul>
 </dd>
 </dl>
 </dd></dl>
@@ -3712,6 +3980,12 @@ what reading it raised: a file two records name is read once.</p>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="chartbook.store.where_said">
+<span class="sig-prename descclassname"><span class="pre">chartbook.store.</span></span><span class="sig-name descname"><span class="pre">where_said</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">store</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#chartbook.store.Store" title="chartbook.store.Store"><span class="pre">chartbook.store.Store</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/store.html#where_said"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.store.where_said" title="Link to this definition">¶</a></dt>
+<dd><p>Where a pin was looked for: <code class="docutils literal notranslate"><span class="pre">in</span> <span class="pre">the</span> <span class="pre">store</span> <span class="pre">at</span> <span class="pre">~/.chartbook/store</span></code>, or <code class="docutils literal notranslate"><span class="pre">in</span> <span class="pre">your</span> <span class="pre">stores</span> <span class="pre">(default,</span> <span class="pre">team)</span></code>.</p>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="chartbook.store.why_not_read">
 <span class="sig-prename descclassname"><span class="pre">chartbook.store.</span></span><span class="sig-name descname"><span class="pre">why_not_read</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/store.html#why_not_read"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.store.why_not_read" title="Link to this definition">¶</a></dt>
 <dd><p>Why a snapshot’s record is not one the store reads, for the line <code class="docutils literal notranslate"><span class="pre">store</span> <span class="pre">verify</span></code> says of it.</p>
@@ -3729,6 +4003,12 @@ store’s does not, no more is known than that.</p>
 <dd><p>Whether Windows can hold a file or folder of this name: none of <code class="docutils literal notranslate"><span class="pre">&lt;&gt;:&quot;|?*\</span></code> or a control character,
 no <code class="docutils literal notranslate"><span class="pre">.</span></code> or space at its end (which Windows drops, so that <code class="docutils literal notranslate"><span class="pre">x.</span></code> opens <code class="docutils literal notranslate"><span class="pre">x</span></code>), and no device name
 (<code class="docutils literal notranslate"><span class="pre">con</span></code>, <code class="docutils literal notranslate"><span class="pre">nul.txt</span></code>).</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.store.without_companions">
+<span class="sig-prename descclassname"><span class="pre">chartbook.store.</span></span><span class="sig-name descname"><span class="pre">without_companions</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">record</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/store.html#without_companions"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.store.without_companions" title="Link to this definition">¶</a></dt>
+<dd><p>A record of its asset’s own object alone: what a read of the asset’s data opens, whatever has become of its display file and preview.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -3838,6 +4118,7 @@ no <code class="docutils literal notranslate"><span class="pre">.</span></code> 
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
@@ -3856,7 +4137,10 @@ no <code class="docutils literal notranslate"><span class="pre">.</span></code> 
 <li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.units.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.unlinked.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.unlinked</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.reviewed.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviewed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
@@ -3891,9 +4175,12 @@ no <code class="docutils literal notranslate"><span class="pre">.</span></code> 
 <li class="toctree-l2"><a class="reference internal" href="chartbook.missing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.missing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.gitcache.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.gitcache</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.replacing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.replacing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.jsonfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.jsonfile</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.looking.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.looking</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
@@ -3919,6 +4206,7 @@ no <code class="docutils literal notranslate"><span class="pre">.</span></code> 
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -3951,6 +4239,7 @@ no <code class="docutils literal notranslate"><span class="pre">.</span></code> 
 <li><a class="reference internal" href="#chartbook.store.BuiltOnGoneError"><code class="docutils literal notranslate"><span class="pre">BuiltOnGoneError</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.CLEARED_FILE"><code class="docutils literal notranslate"><span class="pre">CLEARED_FILE</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.COMPANIONS"><code class="docutils literal notranslate"><span class="pre">COMPANIONS</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.CatalogNotThereError"><code class="docutils literal notranslate"><span class="pre">CatalogNotThereError</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.EarlierLayoutError"><code class="docutils literal notranslate"><span class="pre">EarlierLayoutError</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.FOLDER_MARK"><code class="docutils literal notranslate"><span class="pre">FOLDER_MARK</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.FOLDER_SCHEMA"><code class="docutils literal notranslate"><span class="pre">FOLDER_SCHEMA</span></code></a></li>
@@ -3958,6 +4247,7 @@ no <code class="docutils literal notranslate"><span class="pre">.</span></code> 
 <li><a class="reference internal" href="#chartbook.store.FolderStore"><code class="docutils literal notranslate"><span class="pre">FolderStore</span></code></a><ul>
 <li><a class="reference internal" href="#chartbook.store.FolderStore.age_of"><code class="docutils literal notranslate"><span class="pre">FolderStore.age_of()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.FolderStore.all_snapshot_files"><code class="docutils literal notranslate"><span class="pre">FolderStore.all_snapshot_files()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.FolderStore.awaiting"><code class="docutils literal notranslate"><span class="pre">FolderStore.awaiting()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.FolderStore.begin"><code class="docutils literal notranslate"><span class="pre">FolderStore.begin()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.FolderStore.builds_on"><code class="docutils literal notranslate"><span class="pre">FolderStore.builds_on()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.FolderStore.check_tidy"><code class="docutils literal notranslate"><span class="pre">FolderStore.check_tidy()</span></code></a></li>
@@ -3973,10 +4263,12 @@ no <code class="docutils literal notranslate"><span class="pre">.</span></code> 
 <li><a class="reference internal" href="#chartbook.store.FolderStore.has"><code class="docutils literal notranslate"><span class="pre">FolderStore.has()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.FolderStore.has_no_marker_yet"><code class="docutils literal notranslate"><span class="pre">FolderStore.has_no_marker_yet()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.FolderStore.hashes"><code class="docutils literal notranslate"><span class="pre">FolderStore.hashes()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.FolderStore.held_for"><code class="docutils literal notranslate"><span class="pre">FolderStore.held_for()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.FolderStore.held_hashes"><code class="docutils literal notranslate"><span class="pre">FolderStore.held_hashes()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.FolderStore.holds_whole"><code class="docutils literal notranslate"><span class="pre">FolderStore.holds_whole()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.FolderStore.holes_left"><code class="docutils literal notranslate"><span class="pre">FolderStore.holes_left()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.FolderStore.holes_of"><code class="docutils literal notranslate"><span class="pre">FolderStore.holes_of()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.FolderStore.in_trash"><code class="docutils literal notranslate"><span class="pre">FolderStore.in_trash()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.FolderStore.incomplete"><code class="docutils literal notranslate"><span class="pre">FolderStore.incomplete()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.FolderStore.increments_path"><code class="docutils literal notranslate"><span class="pre">FolderStore.increments_path()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.FolderStore.is_made"><code class="docutils literal notranslate"><span class="pre">FolderStore.is_made()</span></code></a></li>
@@ -4011,6 +4303,7 @@ no <code class="docutils literal notranslate"><span class="pre">.</span></code> 
 <li><a class="reference internal" href="#chartbook.store.FolderStore.snapshot_commit_prefixes"><code class="docutils literal notranslate"><span class="pre">FolderStore.snapshot_commit_prefixes()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.FolderStore.snapshot_commits"><code class="docutils literal notranslate"><span class="pre">FolderStore.snapshot_commits()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.FolderStore.snapshot_files"><code class="docutils literal notranslate"><span class="pre">FolderStore.snapshot_files()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.FolderStore.snapshot_files_in_any_case"><code class="docutils literal notranslate"><span class="pre">FolderStore.snapshot_files_in_any_case()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.FolderStore.sweep"><code class="docutils literal notranslate"><span class="pre">FolderStore.sweep()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.FolderStore.tidy"><code class="docutils literal notranslate"><span class="pre">FolderStore.tidy()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.FolderStore.tidy_pipeline"><code class="docutils literal notranslate"><span class="pre">FolderStore.tidy_pipeline()</span></code></a></li>
@@ -4020,9 +4313,12 @@ no <code class="docutils literal notranslate"><span class="pre">.</span></code> 
 <li><a class="reference internal" href="#chartbook.store.FolderStore.undo_trash"><code class="docutils literal notranslate"><span class="pre">FolderStore.undo_trash()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.FolderStore.unowned_hashes"><code class="docutils literal notranslate"><span class="pre">FolderStore.unowned_hashes()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.FolderStore.unowned_path"><code class="docutils literal notranslate"><span class="pre">FolderStore.unowned_path()</span></code></a></li>
-<li><a class="reference internal" href="#chartbook.store.FolderStore.unrecorded"><code class="docutils literal notranslate"><span class="pre">FolderStore.unrecorded()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.FolderStore.until_it_is_read"><code class="docutils literal notranslate"><span class="pre">FolderStore.until_it_is_read()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.FolderStore.verify"><code class="docutils literal notranslate"><span class="pre">FolderStore.verify()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.FolderStore.verify_snapshot"><code class="docutils literal notranslate"><span class="pre">FolderStore.verify_snapshot()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.FolderStore.waiting"><code class="docutils literal notranslate"><span class="pre">FolderStore.waiting()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.FolderStore.waiting_among"><code class="docutils literal notranslate"><span class="pre">FolderStore.waiting_among()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.FolderStore.waiting_beside"><code class="docutils literal notranslate"><span class="pre">FolderStore.waiting_beside()</span></code></a></li>
 </ul>
 </li>
 <li><a class="reference internal" href="#chartbook.store.INCREMENTS_DIR"><code class="docutils literal notranslate"><span class="pre">INCREMENTS_DIR</span></code></a></li>
@@ -4097,6 +4393,7 @@ no <code class="docutils literal notranslate"><span class="pre">.</span></code> 
 <li><a class="reference internal" href="#chartbook.store.MARKER_FILE"><code class="docutils literal notranslate"><span class="pre">MARKER_FILE</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.MIGRATE_COMMAND"><code class="docutils literal notranslate"><span class="pre">MIGRATE_COMMAND</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.MIGRATE_JOURNAL"><code class="docutils literal notranslate"><span class="pre">MIGRATE_JOURNAL</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.NOT_AS_PINNED"><code class="docutils literal notranslate"><span class="pre">NOT_AS_PINNED</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.OBJECTS_DIR"><code class="docutils literal notranslate"><span class="pre">OBJECTS_DIR</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.OLD_VIEWS_DIR"><code class="docutils literal notranslate"><span class="pre">OLD_VIEWS_DIR</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.OLD_VIEWS_REMOVED"><code class="docutils literal notranslate"><span class="pre">OLD_VIEWS_REMOVED</span></code></a></li>
@@ -4132,6 +4429,7 @@ no <code class="docutils literal notranslate"><span class="pre">.</span></code> 
 </li>
 <li><a class="reference internal" href="#chartbook.store.README_FILE"><code class="docutils literal notranslate"><span class="pre">README_FILE</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.RECORD_FILE"><code class="docutils literal notranslate"><span class="pre">RECORD_FILE</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.RECORD_KEYS"><code class="docutils literal notranslate"><span class="pre">RECORD_KEYS</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.ROOTS_DIR"><code class="docutils literal notranslate"><span class="pre">ROOTS_DIR</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.ReadOnlyStoreError"><code class="docutils literal notranslate"><span class="pre">ReadOnlyStoreError</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.Root"><code class="docutils literal notranslate"><span class="pre">Root</span></code></a><ul>
@@ -4180,6 +4478,7 @@ no <code class="docutils literal notranslate"><span class="pre">.</span></code> 
 <li><a class="reference internal" href="#chartbook.store.Store.incomplete"><code class="docutils literal notranslate"><span class="pre">Store.incomplete()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.Store.lacks"><code class="docutils literal notranslate"><span class="pre">Store.lacks()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.Store.listing"><code class="docutils literal notranslate"><span class="pre">Store.listing()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.Store.missing_catalog"><code class="docutils literal notranslate"><span class="pre">Store.missing_catalog</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.Store.note_named"><code class="docutils literal notranslate"><span class="pre">Store.note_named()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.Store.note_origin"><code class="docutils literal notranslate"><span class="pre">Store.note_origin()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.Store.origins"><code class="docutils literal notranslate"><span class="pre">Store.origins()</span></code></a></li>
@@ -4200,6 +4499,7 @@ no <code class="docutils literal notranslate"><span class="pre">.</span></code> 
 <li><a class="reference internal" href="#chartbook.store.Store.snapshot_commit_prefixes"><code class="docutils literal notranslate"><span class="pre">Store.snapshot_commit_prefixes()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.Store.snapshot_commits"><code class="docutils literal notranslate"><span class="pre">Store.snapshot_commits()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.Store.snapshot_files"><code class="docutils literal notranslate"><span class="pre">Store.snapshot_files()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.Store.snapshot_files_in_any_case"><code class="docutils literal notranslate"><span class="pre">Store.snapshot_files_in_any_case()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.Store.tidy"><code class="docutils literal notranslate"><span class="pre">Store.tidy()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.Store.tidy_pipeline"><code class="docutils literal notranslate"><span class="pre">Store.tidy_pipeline()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.Store.verify"><code class="docutils literal notranslate"><span class="pre">Store.verify()</span></code></a></li>
@@ -4268,6 +4568,20 @@ no <code class="docutils literal notranslate"><span class="pre">.</span></code> 
 <li><a class="reference internal" href="#chartbook.store.V3_LAYOUT"><code class="docutils literal notranslate"><span class="pre">V3_LAYOUT</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.WINDOWS_FOLDER_LIMIT"><code class="docutils literal notranslate"><span class="pre">WINDOWS_FOLDER_LIMIT</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.WINDOWS_PATH_LIMIT"><code class="docutils literal notranslate"><span class="pre">WINDOWS_PATH_LIMIT</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.WaitingSnapshot"><code class="docutils literal notranslate"><span class="pre">WaitingSnapshot</span></code></a><ul>
+<li><a class="reference internal" href="#chartbook.store.WaitingSnapshot.folder"><code class="docutils literal notranslate"><span class="pre">WaitingSnapshot.folder</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.WaitingSnapshot.folders"><code class="docutils literal notranslate"><span class="pre">WaitingSnapshot.folders</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.WaitingSnapshot.left"><code class="docutils literal notranslate"><span class="pre">WaitingSnapshot.left</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.WaitingSnapshot.made_now"><code class="docutils literal notranslate"><span class="pre">WaitingSnapshot.made_now</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.WaitingSnapshot.own"><code class="docutils literal notranslate"><span class="pre">WaitingSnapshot.own</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.WaitingSnapshot.record_renamed"><code class="docutils literal notranslate"><span class="pre">WaitingSnapshot.record_renamed</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.WaitingSnapshot.recorded"><code class="docutils literal notranslate"><span class="pre">WaitingSnapshot.recorded</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.WaitingSnapshot.renamed"><code class="docutils literal notranslate"><span class="pre">WaitingSnapshot.renamed</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.WaitingSnapshot.stopped"><code class="docutils literal notranslate"><span class="pre">WaitingSnapshot.stopped</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.WaitingSnapshot.unlisted"><code class="docutils literal notranslate"><span class="pre">WaitingSnapshot.unlisted</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.WaitingSnapshot.why"><code class="docutils literal notranslate"><span class="pre">WaitingSnapshot.why</span></code></a></li>
+</ul>
+</li>
 <li><a class="reference internal" href="#chartbook.store.declared_name"><code class="docutils literal notranslate"><span class="pre">declared_name()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.default_store"><code class="docutils literal notranslate"><span class="pre">default_store()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.file_parts"><code class="docutils literal notranslate"><span class="pre">file_parts()</span></code></a></li>
@@ -4279,11 +4593,15 @@ no <code class="docutils literal notranslate"><span class="pre">.</span></code> 
 <li><a class="reference internal" href="#chartbook.store.is_root_name"><code class="docutils literal notranslate"><span class="pre">is_root_name()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.is_snapshot_folder"><code class="docutils literal notranslate"><span class="pre">is_snapshot_folder()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.kept_listing"><code class="docutils literal notranslate"><span class="pre">kept_listing()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.limits_paths"><code class="docutils literal notranslate"><span class="pre">limits_paths()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.link_target"><code class="docutils literal notranslate"><span class="pre">link_target()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.long_paths_enabled"><code class="docutils literal notranslate"><span class="pre">long_paths_enabled()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.marker_there"><code class="docutils literal notranslate"><span class="pre">marker_there()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.migrate_command"><code class="docutils literal notranslate"><span class="pre">migrate_command()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.of_0_5"><code class="docutils literal notranslate"><span class="pre">of_0_5()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.on_disk"><code class="docutils literal notranslate"><span class="pre">on_disk()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.other_store_said"><code class="docutils literal notranslate"><span class="pre">other_store_said()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.pending_note_name"><code class="docutils literal notranslate"><span class="pre">pending_note_name()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.pipeline_folder"><code class="docutils literal notranslate"><span class="pre">pipeline_folder()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.plain_parts"><code class="docutils literal notranslate"><span class="pre">plain_parts()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.prune_summaries"><code class="docutils literal notranslate"><span class="pre">prune_summaries()</span></code></a></li>
@@ -4291,9 +4609,11 @@ no <code class="docutils literal notranslate"><span class="pre">.</span></code> 
 <li><a class="reference internal" href="#chartbook.store.read_root"><code class="docutils literal notranslate"><span class="pre">read_root()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.record_companions"><code class="docutils literal notranslate"><span class="pre">record_companions()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.record_summary"><code class="docutils literal notranslate"><span class="pre">record_summary()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.refuse_an_output_too_long"><code class="docutils literal notranslate"><span class="pre">refuse_an_output_too_long()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.root_document"><code class="docutils literal notranslate"><span class="pre">root_document()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.root_name"><code class="docutils literal notranslate"><span class="pre">root_name()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.snapshot_folder_name"><code class="docutils literal notranslate"><span class="pre">snapshot_folder_name()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.snapshot_folders"><code class="docutils literal notranslate"><span class="pre">snapshot_folders()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.snapshot_parts"><code class="docutils literal notranslate"><span class="pre">snapshot_parts()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.store_for_url"><code class="docutils literal notranslate"><span class="pre">store_for_url()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.summarize_record"><code class="docutils literal notranslate"><span class="pre">summarize_record()</span></code></a></li>
@@ -4308,8 +4628,10 @@ no <code class="docutils literal notranslate"><span class="pre">.</span></code> 
 <li><a class="reference internal" href="#chartbook.store.what_is_wrong"><code class="docutils literal notranslate"><span class="pre">what_is_wrong()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.what_is_wrong_in"><code class="docutils literal notranslate"><span class="pre">what_is_wrong_in()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.what_is_wrong_with"><code class="docutils literal notranslate"><span class="pre">what_is_wrong_with()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.where_said"><code class="docutils literal notranslate"><span class="pre">where_said()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.why_not_read"><code class="docutils literal notranslate"><span class="pre">why_not_read()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.windows_can_name"><code class="docutils literal notranslate"><span class="pre">windows_can_name()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.without_companions"><code class="docutils literal notranslate"><span class="pre">without_companions()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.write_readme"><code class="docutils literal notranslate"><span class="pre">write_readme()</span></code></a></li>
 </ul>
 </li>
@@ -4434,6 +4756,7 @@ no <code class="docutils literal notranslate"><span class="pre">.</span></code> 
 <li><a class="reference internal" href="#chartbook.store.BuiltOnGoneError"><code class="docutils literal notranslate"><span class="pre">BuiltOnGoneError</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.CLEARED_FILE"><code class="docutils literal notranslate"><span class="pre">CLEARED_FILE</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.COMPANIONS"><code class="docutils literal notranslate"><span class="pre">COMPANIONS</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.CatalogNotThereError"><code class="docutils literal notranslate"><span class="pre">CatalogNotThereError</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.EarlierLayoutError"><code class="docutils literal notranslate"><span class="pre">EarlierLayoutError</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.FOLDER_MARK"><code class="docutils literal notranslate"><span class="pre">FOLDER_MARK</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.FOLDER_SCHEMA"><code class="docutils literal notranslate"><span class="pre">FOLDER_SCHEMA</span></code></a></li>
@@ -4441,6 +4764,7 @@ no <code class="docutils literal notranslate"><span class="pre">.</span></code> 
 <li><a class="reference internal" href="#chartbook.store.FolderStore"><code class="docutils literal notranslate"><span class="pre">FolderStore</span></code></a><ul>
 <li><a class="reference internal" href="#chartbook.store.FolderStore.age_of"><code class="docutils literal notranslate"><span class="pre">FolderStore.age_of()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.FolderStore.all_snapshot_files"><code class="docutils literal notranslate"><span class="pre">FolderStore.all_snapshot_files()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.FolderStore.awaiting"><code class="docutils literal notranslate"><span class="pre">FolderStore.awaiting()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.FolderStore.begin"><code class="docutils literal notranslate"><span class="pre">FolderStore.begin()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.FolderStore.builds_on"><code class="docutils literal notranslate"><span class="pre">FolderStore.builds_on()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.FolderStore.check_tidy"><code class="docutils literal notranslate"><span class="pre">FolderStore.check_tidy()</span></code></a></li>
@@ -4456,10 +4780,12 @@ no <code class="docutils literal notranslate"><span class="pre">.</span></code> 
 <li><a class="reference internal" href="#chartbook.store.FolderStore.has"><code class="docutils literal notranslate"><span class="pre">FolderStore.has()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.FolderStore.has_no_marker_yet"><code class="docutils literal notranslate"><span class="pre">FolderStore.has_no_marker_yet()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.FolderStore.hashes"><code class="docutils literal notranslate"><span class="pre">FolderStore.hashes()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.FolderStore.held_for"><code class="docutils literal notranslate"><span class="pre">FolderStore.held_for()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.FolderStore.held_hashes"><code class="docutils literal notranslate"><span class="pre">FolderStore.held_hashes()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.FolderStore.holds_whole"><code class="docutils literal notranslate"><span class="pre">FolderStore.holds_whole()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.FolderStore.holes_left"><code class="docutils literal notranslate"><span class="pre">FolderStore.holes_left()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.FolderStore.holes_of"><code class="docutils literal notranslate"><span class="pre">FolderStore.holes_of()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.FolderStore.in_trash"><code class="docutils literal notranslate"><span class="pre">FolderStore.in_trash()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.FolderStore.incomplete"><code class="docutils literal notranslate"><span class="pre">FolderStore.incomplete()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.FolderStore.increments_path"><code class="docutils literal notranslate"><span class="pre">FolderStore.increments_path()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.FolderStore.is_made"><code class="docutils literal notranslate"><span class="pre">FolderStore.is_made()</span></code></a></li>
@@ -4494,6 +4820,7 @@ no <code class="docutils literal notranslate"><span class="pre">.</span></code> 
 <li><a class="reference internal" href="#chartbook.store.FolderStore.snapshot_commit_prefixes"><code class="docutils literal notranslate"><span class="pre">FolderStore.snapshot_commit_prefixes()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.FolderStore.snapshot_commits"><code class="docutils literal notranslate"><span class="pre">FolderStore.snapshot_commits()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.FolderStore.snapshot_files"><code class="docutils literal notranslate"><span class="pre">FolderStore.snapshot_files()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.FolderStore.snapshot_files_in_any_case"><code class="docutils literal notranslate"><span class="pre">FolderStore.snapshot_files_in_any_case()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.FolderStore.sweep"><code class="docutils literal notranslate"><span class="pre">FolderStore.sweep()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.FolderStore.tidy"><code class="docutils literal notranslate"><span class="pre">FolderStore.tidy()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.FolderStore.tidy_pipeline"><code class="docutils literal notranslate"><span class="pre">FolderStore.tidy_pipeline()</span></code></a></li>
@@ -4503,9 +4830,12 @@ no <code class="docutils literal notranslate"><span class="pre">.</span></code> 
 <li><a class="reference internal" href="#chartbook.store.FolderStore.undo_trash"><code class="docutils literal notranslate"><span class="pre">FolderStore.undo_trash()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.FolderStore.unowned_hashes"><code class="docutils literal notranslate"><span class="pre">FolderStore.unowned_hashes()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.FolderStore.unowned_path"><code class="docutils literal notranslate"><span class="pre">FolderStore.unowned_path()</span></code></a></li>
-<li><a class="reference internal" href="#chartbook.store.FolderStore.unrecorded"><code class="docutils literal notranslate"><span class="pre">FolderStore.unrecorded()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.FolderStore.until_it_is_read"><code class="docutils literal notranslate"><span class="pre">FolderStore.until_it_is_read()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.FolderStore.verify"><code class="docutils literal notranslate"><span class="pre">FolderStore.verify()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.FolderStore.verify_snapshot"><code class="docutils literal notranslate"><span class="pre">FolderStore.verify_snapshot()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.FolderStore.waiting"><code class="docutils literal notranslate"><span class="pre">FolderStore.waiting()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.FolderStore.waiting_among"><code class="docutils literal notranslate"><span class="pre">FolderStore.waiting_among()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.FolderStore.waiting_beside"><code class="docutils literal notranslate"><span class="pre">FolderStore.waiting_beside()</span></code></a></li>
 </ul>
 </li>
 <li><a class="reference internal" href="#chartbook.store.INCREMENTS_DIR"><code class="docutils literal notranslate"><span class="pre">INCREMENTS_DIR</span></code></a></li>
@@ -4580,6 +4910,7 @@ no <code class="docutils literal notranslate"><span class="pre">.</span></code> 
 <li><a class="reference internal" href="#chartbook.store.MARKER_FILE"><code class="docutils literal notranslate"><span class="pre">MARKER_FILE</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.MIGRATE_COMMAND"><code class="docutils literal notranslate"><span class="pre">MIGRATE_COMMAND</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.MIGRATE_JOURNAL"><code class="docutils literal notranslate"><span class="pre">MIGRATE_JOURNAL</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.NOT_AS_PINNED"><code class="docutils literal notranslate"><span class="pre">NOT_AS_PINNED</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.OBJECTS_DIR"><code class="docutils literal notranslate"><span class="pre">OBJECTS_DIR</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.OLD_VIEWS_DIR"><code class="docutils literal notranslate"><span class="pre">OLD_VIEWS_DIR</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.OLD_VIEWS_REMOVED"><code class="docutils literal notranslate"><span class="pre">OLD_VIEWS_REMOVED</span></code></a></li>
@@ -4615,6 +4946,7 @@ no <code class="docutils literal notranslate"><span class="pre">.</span></code> 
 </li>
 <li><a class="reference internal" href="#chartbook.store.README_FILE"><code class="docutils literal notranslate"><span class="pre">README_FILE</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.RECORD_FILE"><code class="docutils literal notranslate"><span class="pre">RECORD_FILE</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.RECORD_KEYS"><code class="docutils literal notranslate"><span class="pre">RECORD_KEYS</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.ROOTS_DIR"><code class="docutils literal notranslate"><span class="pre">ROOTS_DIR</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.ReadOnlyStoreError"><code class="docutils literal notranslate"><span class="pre">ReadOnlyStoreError</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.Root"><code class="docutils literal notranslate"><span class="pre">Root</span></code></a><ul>
@@ -4663,6 +4995,7 @@ no <code class="docutils literal notranslate"><span class="pre">.</span></code> 
 <li><a class="reference internal" href="#chartbook.store.Store.incomplete"><code class="docutils literal notranslate"><span class="pre">Store.incomplete()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.Store.lacks"><code class="docutils literal notranslate"><span class="pre">Store.lacks()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.Store.listing"><code class="docutils literal notranslate"><span class="pre">Store.listing()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.Store.missing_catalog"><code class="docutils literal notranslate"><span class="pre">Store.missing_catalog</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.Store.note_named"><code class="docutils literal notranslate"><span class="pre">Store.note_named()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.Store.note_origin"><code class="docutils literal notranslate"><span class="pre">Store.note_origin()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.Store.origins"><code class="docutils literal notranslate"><span class="pre">Store.origins()</span></code></a></li>
@@ -4683,6 +5016,7 @@ no <code class="docutils literal notranslate"><span class="pre">.</span></code> 
 <li><a class="reference internal" href="#chartbook.store.Store.snapshot_commit_prefixes"><code class="docutils literal notranslate"><span class="pre">Store.snapshot_commit_prefixes()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.Store.snapshot_commits"><code class="docutils literal notranslate"><span class="pre">Store.snapshot_commits()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.Store.snapshot_files"><code class="docutils literal notranslate"><span class="pre">Store.snapshot_files()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.Store.snapshot_files_in_any_case"><code class="docutils literal notranslate"><span class="pre">Store.snapshot_files_in_any_case()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.Store.tidy"><code class="docutils literal notranslate"><span class="pre">Store.tidy()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.Store.tidy_pipeline"><code class="docutils literal notranslate"><span class="pre">Store.tidy_pipeline()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.Store.verify"><code class="docutils literal notranslate"><span class="pre">Store.verify()</span></code></a></li>
@@ -4751,6 +5085,20 @@ no <code class="docutils literal notranslate"><span class="pre">.</span></code> 
 <li><a class="reference internal" href="#chartbook.store.V3_LAYOUT"><code class="docutils literal notranslate"><span class="pre">V3_LAYOUT</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.WINDOWS_FOLDER_LIMIT"><code class="docutils literal notranslate"><span class="pre">WINDOWS_FOLDER_LIMIT</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.WINDOWS_PATH_LIMIT"><code class="docutils literal notranslate"><span class="pre">WINDOWS_PATH_LIMIT</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.WaitingSnapshot"><code class="docutils literal notranslate"><span class="pre">WaitingSnapshot</span></code></a><ul>
+<li><a class="reference internal" href="#chartbook.store.WaitingSnapshot.folder"><code class="docutils literal notranslate"><span class="pre">WaitingSnapshot.folder</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.WaitingSnapshot.folders"><code class="docutils literal notranslate"><span class="pre">WaitingSnapshot.folders</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.WaitingSnapshot.left"><code class="docutils literal notranslate"><span class="pre">WaitingSnapshot.left</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.WaitingSnapshot.made_now"><code class="docutils literal notranslate"><span class="pre">WaitingSnapshot.made_now</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.WaitingSnapshot.own"><code class="docutils literal notranslate"><span class="pre">WaitingSnapshot.own</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.WaitingSnapshot.record_renamed"><code class="docutils literal notranslate"><span class="pre">WaitingSnapshot.record_renamed</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.WaitingSnapshot.recorded"><code class="docutils literal notranslate"><span class="pre">WaitingSnapshot.recorded</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.WaitingSnapshot.renamed"><code class="docutils literal notranslate"><span class="pre">WaitingSnapshot.renamed</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.WaitingSnapshot.stopped"><code class="docutils literal notranslate"><span class="pre">WaitingSnapshot.stopped</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.WaitingSnapshot.unlisted"><code class="docutils literal notranslate"><span class="pre">WaitingSnapshot.unlisted</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.WaitingSnapshot.why"><code class="docutils literal notranslate"><span class="pre">WaitingSnapshot.why</span></code></a></li>
+</ul>
+</li>
 <li><a class="reference internal" href="#chartbook.store.declared_name"><code class="docutils literal notranslate"><span class="pre">declared_name()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.default_store"><code class="docutils literal notranslate"><span class="pre">default_store()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.file_parts"><code class="docutils literal notranslate"><span class="pre">file_parts()</span></code></a></li>
@@ -4762,11 +5110,15 @@ no <code class="docutils literal notranslate"><span class="pre">.</span></code> 
 <li><a class="reference internal" href="#chartbook.store.is_root_name"><code class="docutils literal notranslate"><span class="pre">is_root_name()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.is_snapshot_folder"><code class="docutils literal notranslate"><span class="pre">is_snapshot_folder()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.kept_listing"><code class="docutils literal notranslate"><span class="pre">kept_listing()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.limits_paths"><code class="docutils literal notranslate"><span class="pre">limits_paths()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.link_target"><code class="docutils literal notranslate"><span class="pre">link_target()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.long_paths_enabled"><code class="docutils literal notranslate"><span class="pre">long_paths_enabled()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.marker_there"><code class="docutils literal notranslate"><span class="pre">marker_there()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.migrate_command"><code class="docutils literal notranslate"><span class="pre">migrate_command()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.of_0_5"><code class="docutils literal notranslate"><span class="pre">of_0_5()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.on_disk"><code class="docutils literal notranslate"><span class="pre">on_disk()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.other_store_said"><code class="docutils literal notranslate"><span class="pre">other_store_said()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.pending_note_name"><code class="docutils literal notranslate"><span class="pre">pending_note_name()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.pipeline_folder"><code class="docutils literal notranslate"><span class="pre">pipeline_folder()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.plain_parts"><code class="docutils literal notranslate"><span class="pre">plain_parts()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.prune_summaries"><code class="docutils literal notranslate"><span class="pre">prune_summaries()</span></code></a></li>
@@ -4774,9 +5126,11 @@ no <code class="docutils literal notranslate"><span class="pre">.</span></code> 
 <li><a class="reference internal" href="#chartbook.store.read_root"><code class="docutils literal notranslate"><span class="pre">read_root()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.record_companions"><code class="docutils literal notranslate"><span class="pre">record_companions()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.record_summary"><code class="docutils literal notranslate"><span class="pre">record_summary()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.refuse_an_output_too_long"><code class="docutils literal notranslate"><span class="pre">refuse_an_output_too_long()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.root_document"><code class="docutils literal notranslate"><span class="pre">root_document()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.root_name"><code class="docutils literal notranslate"><span class="pre">root_name()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.snapshot_folder_name"><code class="docutils literal notranslate"><span class="pre">snapshot_folder_name()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.snapshot_folders"><code class="docutils literal notranslate"><span class="pre">snapshot_folders()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.snapshot_parts"><code class="docutils literal notranslate"><span class="pre">snapshot_parts()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.store_for_url"><code class="docutils literal notranslate"><span class="pre">store_for_url()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.summarize_record"><code class="docutils literal notranslate"><span class="pre">summarize_record()</span></code></a></li>
@@ -4791,8 +5145,10 @@ no <code class="docutils literal notranslate"><span class="pre">.</span></code> 
 <li><a class="reference internal" href="#chartbook.store.what_is_wrong"><code class="docutils literal notranslate"><span class="pre">what_is_wrong()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.what_is_wrong_in"><code class="docutils literal notranslate"><span class="pre">what_is_wrong_in()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.what_is_wrong_with"><code class="docutils literal notranslate"><span class="pre">what_is_wrong_with()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.where_said"><code class="docutils literal notranslate"><span class="pre">where_said()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.why_not_read"><code class="docutils literal notranslate"><span class="pre">why_not_read()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.windows_can_name"><code class="docutils literal notranslate"><span class="pre">windows_can_name()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.store.without_companions"><code class="docutils literal notranslate"><span class="pre">without_companions()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.store.write_readme"><code class="docutils literal notranslate"><span class="pre">write_readme()</span></code></a></li>
 </ul>
 </li>
@@ -4848,6 +5204,7 @@ no <code class="docutils literal notranslate"><span class="pre">.</span></code> 
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
@@ -4866,7 +5223,10 @@ no <code class="docutils literal notranslate"><span class="pre">.</span></code> 
 <li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.units.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.unlinked.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.unlinked</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.reviewed.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviewed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
@@ -4901,9 +5261,12 @@ no <code class="docutils literal notranslate"><span class="pre">.</span></code> 
 <li class="toctree-l2"><a class="reference internal" href="chartbook.missing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.missing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.gitcache.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.gitcache</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.replacing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.replacing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.jsonfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.jsonfile</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.looking.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.looking</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
@@ -4929,6 +5292,7 @@ no <code class="docutils literal notranslate"><span class="pre">.</span></code> 
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -4958,7 +5322,7 @@ no <code class="docutils literal notranslate"><span class="pre">.</span></code> 
 
 
 
-  <script src="../../_static/documentation_options.js?v=15de0ebe"></script>
+  <script src="../../_static/documentation_options.js?v=e8ae31f8"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

@@ -26,7 +26,7 @@
     <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=75810a84" />
     <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="../../_static/pygments_dark.css?v=a5519fdd" />
     <link rel="stylesheet" type="text/css" href="../../_static/styles/output.css?v=f62a8d1b" />
-    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
+    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
     <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
@@ -399,14 +399,20 @@ which <em>documentation pages</em> need regenerating once asked to build them.</
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook.incremental.describe_changes" title="chartbook.incremental.describe_changes"><code class="xref py py-obj docutils literal notranslate"><span class="pre">describe_changes</span></code></a></p></td>
 <td><p>Name the files that differ between two snapshots, briefly.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.incremental.give_time_of" title="chartbook.incremental.give_time_of"><code class="xref py py-obj docutils literal notranslate"><span class="pre">give_time_of</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.incremental.files_of_a_person" title="chartbook.incremental.files_of_a_person"><code class="xref py py-obj docutils literal notranslate"><span class="pre">files_of_a_person</span></code></a></p></td>
+<td><p>The files in a site that no build wrote, by their paths in it: none where no list says which are a build’s.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.incremental.give_time_of" title="chartbook.incremental.give_time_of"><code class="xref py py-obj docutils literal notranslate"><span class="pre">give_time_of</span></code></a></p></td>
 <td><p>Give a copy its source’s time of change, by which :func:<code class="docutils literal notranslate"><span class="pre">same_as_copied</span></code> knows it; a disk that refuses costs a reading later.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.incremental.global_fingerprint" title="chartbook.incremental.global_fingerprint"><code class="xref py py-obj docutils literal notranslate"><span class="pre">global_fingerprint</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.incremental.global_fingerprint" title="chartbook.incremental.global_fingerprint"><code class="xref py py-obj docutils literal notranslate"><span class="pre">global_fingerprint</span></code></a></p></td>
 <td><p>Hash what every page depends on, whichever pipeline it belongs to.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.incremental.held" title="chartbook.incremental.held"><code class="xref py py-obj docutils literal notranslate"><span class="pre">held</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.incremental.held" title="chartbook.incremental.held"><code class="xref py py-obj docutils literal notranslate"><span class="pre">held</span></code></a></p></td>
 <td><p>The names of what a folder holds, in order; nothing for a folder that is not there, or holds only what a system leaves.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.incremental.is_an_earlier_builds" title="chartbook.incremental.is_an_earlier_builds"><code class="xref py py-obj docutils literal notranslate"><span class="pre">is_an_earlier_builds</span></code></a></p></td>
+<td><p>Whether a file that a site’s list does not name is by its look a build’s all the same.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook.incremental.known_as" title="chartbook.incremental.known_as"><code class="xref py py-obj docutils literal notranslate"><span class="pre">known_as</span></code></a></p></td>
 <td><p>Which row of :data:<code class="docutils literal notranslate"><span class="pre">EVIDENCE</span></code> says a folder is ChartBook’s own, in that row’s words; empty when none does.</p></td>
@@ -438,11 +444,17 @@ which <em>documentation pages</em> need regenerating once asked to build them.</
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.incremental.prepare_build_tree" title="chartbook.incremental.prepare_build_tree"><code class="xref py py-obj docutils literal notranslate"><span class="pre">prepare_build_tree</span></code></a></p></td>
 <td><p>Make the build tree ready to be synced into.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.incremental.read_state" title="chartbook.incremental.read_state"><code class="xref py py-obj docutils literal notranslate"><span class="pre">read_state</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.incremental.read_site_list" title="chartbook.incremental.read_site_list"><code class="xref py py-obj docutils literal notranslate"><span class="pre">read_site_list</span></code></a></p></td>
+<td><p>The project a site is of, and the files a build wrote in it; None where no build left a list (before 0.9.0).</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.incremental.read_state" title="chartbook.incremental.read_state"><code class="xref py py-obj docutils literal notranslate"><span class="pre">read_state</span></code></a></p></td>
 <td><p>Load the build tree’s state file; None if absent or unreadable.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.incremental.refuse_files_not_chartbooks" title="chartbook.incremental.refuse_files_not_chartbooks"><code class="xref py py-obj docutils literal notranslate"><span class="pre">refuse_files_not_chartbooks</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.incremental.refuse_files_not_chartbooks" title="chartbook.incremental.refuse_files_not_chartbooks"><code class="xref py py-obj docutils literal notranslate"><span class="pre">refuse_files_not_chartbooks</span></code></a></p></td>
 <td><p>Refuse a build whose folders hold files that no ChartBook build wrote, before anything is written or removed.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.incremental.remove_listed" title="chartbook.incremental.remove_listed"><code class="xref py py-obj docutils literal notranslate"><span class="pre">remove_listed</span></code></a></p></td>
+<td><p>Remove what earlier builds wrote in a site that has a list, and the folders that leaves empty; <em>spare</em> and what every build keeps stay.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook.incremental.remove_own" title="chartbook.incremental.remove_own"><code class="xref py py-obj docutils literal notranslate"><span class="pre">remove_own</span></code></a></p></td>
 <td><p>Remove a folder a build made or filled: its :data:<code class="docutils literal notranslate"><span class="pre">OWN_FILE</span></code> last, so that a removal stopped part-way leaves a folder the next build still knows.</p></td>
@@ -453,16 +465,25 @@ which <em>documentation pages</em> need regenerating once asked to build them.</
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook.incremental.same_bytes" title="chartbook.incremental.same_bytes"><code class="xref py py-obj docutils literal notranslate"><span class="pre">same_bytes</span></code></a></p></td>
 <td><p>Whether a copy holds its source’s bytes; one that does is given its time, so the next build need not read it.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.incremental.snapshot_inputs" title="chartbook.incremental.snapshot_inputs"><code class="xref py py-obj docutils literal notranslate"><span class="pre">snapshot_inputs</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.incremental.set_aside" title="chartbook.incremental.set_aside"><code class="xref py py-obj docutils literal notranslate"><span class="pre">set_aside</span></code></a></p></td>
+<td><p>Rename a person’s files that stand where a build is to write, to <code class="docutils literal notranslate"><span class="pre">NAME.yours</span></code>; the pairs of paths, before and after.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.incremental.snapshot_inputs" title="chartbook.incremental.snapshot_inputs"><code class="xref py py-obj docutils literal notranslate"><span class="pre">snapshot_inputs</span></code></a></p></td>
 <td><p>Stat everything a build of this project reads.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.incremental.sync_tree" title="chartbook.incremental.sync_tree"><code class="xref py py-obj docutils literal notranslate"><span class="pre">sync_tree</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.incremental.sync_tree" title="chartbook.incremental.sync_tree"><code class="xref py py-obj docutils literal notranslate"><span class="pre">sync_tree</span></code></a></p></td>
 <td><p>Make <em>destination</em> mirror <em>source</em>, touching only what differs.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.incremental.watch" title="chartbook.incremental.watch"><code class="xref py py-obj docutils literal notranslate"><span class="pre">watch</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.incremental.watch" title="chartbook.incremental.watch"><code class="xref py py-obj docutils literal notranslate"><span class="pre">watch</span></code></a></p></td>
 <td><p>Build, then rebuild whenever the project’s inputs change.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.incremental.write_state" title="chartbook.incremental.write_state"><code class="xref py py-obj docutils literal notranslate"><span class="pre">write_state</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.incremental.why_ask_before_replacing" title="chartbook.incremental.why_ask_before_replacing"><code class="xref py py-obj docutils literal notranslate"><span class="pre">why_ask_before_replacing</span></code></a></p></td>
+<td><p>Why a person is asked before a build replaces a site: it is another project’s, or what in it is theirs is not known. Empty when it is this project’s own.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.incremental.write_site_list" title="chartbook.incremental.write_site_list"><code class="xref py py-obj docutils literal notranslate"><span class="pre">write_site_list</span></code></a></p></td>
+<td><p>Leave :data:<code class="docutils literal notranslate"><span class="pre">SITE_LIST</span></code> in a site: the <em>files</em> a build writes there, by their paths in it.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.incremental.write_state" title="chartbook.incremental.write_state"><code class="xref py py-obj docutils literal notranslate"><span class="pre">write_state</span></code></a></p></td>
 <td><p>Record what the build tree now reflects.</p></td>
 </tr>
 </tbody>
@@ -493,13 +514,16 @@ which <em>documentation pages</em> need regenerating once asked to build them.</
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.incremental.PAGE_SUFFIXES" title="chartbook.incremental.PAGE_SUFFIXES"><code class="xref py py-obj docutils literal notranslate"><span class="pre">PAGE_SUFFIXES</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.incremental.SPHINX_BUILD_DIR" title="chartbook.incremental.SPHINX_BUILD_DIR"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SPHINX_BUILD_DIR</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.incremental.SITE_LIST" title="chartbook.incremental.SITE_LIST"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SITE_LIST</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.incremental.STATE_FILE" title="chartbook.incremental.STATE_FILE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">STATE_FILE</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.incremental.SPHINX_BUILD_DIR" title="chartbook.incremental.SPHINX_BUILD_DIR"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SPHINX_BUILD_DIR</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.incremental.STATE_VERSION" title="chartbook.incremental.STATE_VERSION"><code class="xref py py-obj docutils literal notranslate"><span class="pre">STATE_VERSION</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.incremental.STATE_FILE" title="chartbook.incremental.STATE_FILE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">STATE_FILE</span></code></a></p></td>
+<td></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.incremental.STATE_VERSION" title="chartbook.incremental.STATE_VERSION"><code class="xref py py-obj docutils literal notranslate"><span class="pre">STATE_VERSION</span></code></a></p></td>
 <td></td>
 </tr>
 </tbody>
@@ -622,6 +646,12 @@ previous build recorded it. The build fills in the rest.</p>
 </dd></dl>
 
 <dl class="py data">
+<dt class="sig sig-object py" id="chartbook.incremental.SITE_LIST">
+<span class="sig-prename descclassname"><span class="pre">chartbook.incremental.</span></span><span class="sig-name descname"><span class="pre">SITE_LIST</span></span><a class="headerlink" href="#chartbook.incremental.SITE_LIST" title="Link to this definition">¶</a></dt>
+<dd><p>‘.chartbook-files’</p>
+</dd></dl>
+
+<dl class="py data">
 <dt class="sig sig-object py" id="chartbook.incremental.SPHINX_BUILD_DIR">
 <span class="sig-prename descclassname"><span class="pre">chartbook.incremental.</span></span><span class="sig-name descname"><span class="pre">SPHINX_BUILD_DIR</span></span><a class="headerlink" href="#chartbook.incremental.SPHINX_BUILD_DIR" title="Link to this definition">¶</a></dt>
 <dd><p>‘_build’</p>
@@ -703,6 +733,13 @@ comes before the work.</p>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="chartbook.incremental.files_of_a_person">
+<span class="sig-prename descclassname"><span class="pre">chartbook.incremental.</span></span><span class="sig-name descname"><span class="pre">files_of_a_person</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">site</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/incremental.html#files_of_a_person"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.incremental.files_of_a_person" title="Link to this definition">¶</a></dt>
+<dd><p>The files in a site that no build wrote, by their paths in it: none where no list says which are a build’s.</p>
+<p>What is under :data:<code class="docutils literal notranslate"><span class="pre">KEPT_IN_A_SITE</span></code> is not among them: every build leaves it.</p>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="chartbook.incremental.give_time_of">
 <span class="sig-prename descclassname"><span class="pre">chartbook.incremental.</span></span><span class="sig-name descname"><span class="pre">give_time_of</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">source_file</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">destination_file</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/incremental.html#give_time_of"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.incremental.give_time_of" title="Link to this definition">¶</a></dt>
 <dd><p>Give a copy its source’s time of change, by which :func:<code class="docutils literal notranslate"><span class="pre">same_as_copied</span></code> knows it; a disk that refuses costs a reading later.</p>
@@ -738,6 +775,14 @@ tree.</p>
 <dd class="field-odd"><p><strong>kept</strong> – Names at its top that are no part of the question (:data:<code class="docutils literal notranslate"><span class="pre">KEPT_IN_A_SITE</span></code>).</p>
 </dd>
 </dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.incremental.is_an_earlier_builds">
+<span class="sig-prename descclassname"><span class="pre">chartbook.incremental.</span></span><span class="sig-name descname"><span class="pre">is_an_earlier_builds</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">site</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">file</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/incremental.html#is_an_earlier_builds"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.incremental.is_an_earlier_builds" title="Link to this definition">¶</a></dt>
+<dd><p>Whether a file that a site’s list does not name is by its look a build’s all the same.</p>
+<p><code class="docutils literal notranslate"><span class="pre">git</span> <span class="pre">checkout</span></code> takes the list back and leaves the new pages, and a
+merge may take one side’s list.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -865,6 +910,12 @@ ChartBook build tree is never emptied; that is an error instead.</p>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="chartbook.incremental.read_site_list">
+<span class="sig-prename descclassname"><span class="pre">chartbook.incremental.</span></span><span class="sig-name descname"><span class="pre">read_site_list</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">site</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/incremental.html#read_site_list"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.incremental.read_site_list" title="Link to this definition">¶</a></dt>
+<dd><p>The project a site is of, and the files a build wrote in it; None where no build left a list (before 0.9.0).</p>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="chartbook.incremental.read_state">
 <span class="sig-prename descclassname"><span class="pre">chartbook.incremental.</span></span><span class="sig-name descname"><span class="pre">read_state</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">build_dir</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/incremental.html#read_state"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.incremental.read_state" title="Link to this definition">¶</a></dt>
 <dd><p>Load the build tree’s state file; None if absent or unreadable.</p>
@@ -895,6 +946,12 @@ and a build would remove them.</p>
 the folder, some of what it holds, and what to do.</p>
 </dd>
 </dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.incremental.remove_listed">
+<span class="sig-prename descclassname"><span class="pre">chartbook.incremental.</span></span><span class="sig-name descname"><span class="pre">remove_listed</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">site</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">spare</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Iterable" title="(in Python v3.15)"><span class="pre">Iterable</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/incremental.html#remove_listed"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.incremental.remove_listed" title="Link to this definition">¶</a></dt>
+<dd><p>Remove what earlier builds wrote in a site that has a list, and the folders that leaves empty; <em>spare</em> and what every build keeps stay.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -936,6 +993,17 @@ and is read: newer is not the same.</p>
 <dt class="sig sig-object py" id="chartbook.incremental.same_bytes">
 <span class="sig-prename descclassname"><span class="pre">chartbook.incremental.</span></span><span class="sig-name descname"><span class="pre">same_bytes</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">source_file</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">destination_file</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/incremental.html#same_bytes"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.incremental.same_bytes" title="Link to this definition">¶</a></dt>
 <dd><p>Whether a copy holds its source’s bytes; one that does is given its time, so the next build need not read it.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.incremental.set_aside">
+<span class="sig-prename descclassname"><span class="pre">chartbook.incremental.</span></span><span class="sig-name descname"><span class="pre">set_aside</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">site</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">written</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Iterable" title="(in Python v3.15)"><span class="pre">Iterable</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/incremental.html#set_aside"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.incremental.set_aside" title="Link to this definition">¶</a></dt>
+<dd><p>Rename a person’s files that stand where a build is to write, to <code class="docutils literal notranslate"><span class="pre">NAME.yours</span></code>; the pairs of paths, before and after.</p>
+<p>One whose name a page has, or another case of it where the disk has one
+file for both; and a file or a link where a folder is to be, or the
+reverse. In the folders that a build makes for itself, and where it
+looks like a page of a build, a file of the same name is one that an
+earlier build left, and is written over.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -1016,6 +1084,18 @@ the problem is reported once and the loop waits for it to clear.</p>
 <dd class="field-even"><p>The number of builds run, including the first.</p>
 </dd>
 </dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.incremental.why_ask_before_replacing">
+<span class="sig-prename descclassname"><span class="pre">chartbook.incremental.</span></span><span class="sig-name descname"><span class="pre">why_ask_before_replacing</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">site</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">project_dir</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/incremental.html#why_ask_before_replacing"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.incremental.why_ask_before_replacing" title="Link to this definition">¶</a></dt>
+<dd><p>Why a person is asked before a build replaces a site: it is another project’s, or what in it is theirs is not known. Empty when it is this project’s own.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.incremental.write_site_list">
+<span class="sig-prename descclassname"><span class="pre">chartbook.incremental.</span></span><span class="sig-name descname"><span class="pre">write_site_list</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">site</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">project_dir</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">files</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Iterable" title="(in Python v3.15)"><span class="pre">Iterable</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/incremental.html#write_site_list"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.incremental.write_site_list" title="Link to this definition">¶</a></dt>
+<dd><p>Leave :data:<code class="docutils literal notranslate"><span class="pre">SITE_LIST</span></code> in a site: the <em>files</em> a build writes there, by their paths in it.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -1132,6 +1212,7 @@ interrupted render is run again by the next build.</p>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
@@ -1150,7 +1231,10 @@ interrupted render is run again by the next build.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.units.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.unlinked.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.unlinked</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.reviewed.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviewed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
@@ -1185,9 +1269,12 @@ interrupted render is run again by the next build.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.missing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.missing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.gitcache.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.gitcache</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.replacing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.replacing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.jsonfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.jsonfile</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.looking.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.looking</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
@@ -1213,6 +1300,7 @@ interrupted render is run again by the next build.</p>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -1260,6 +1348,7 @@ interrupted render is run again by the next build.</p>
 <li><a class="reference internal" href="#chartbook.incremental.KEPT_IN_A_TREE"><code class="docutils literal notranslate"><span class="pre">KEPT_IN_A_TREE</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.incremental.OWN_FILE"><code class="docutils literal notranslate"><span class="pre">OWN_FILE</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.incremental.PAGE_SUFFIXES"><code class="docutils literal notranslate"><span class="pre">PAGE_SUFFIXES</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.incremental.SITE_LIST"><code class="docutils literal notranslate"><span class="pre">SITE_LIST</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.incremental.SPHINX_BUILD_DIR"><code class="docutils literal notranslate"><span class="pre">SPHINX_BUILD_DIR</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.incremental.STATE_FILE"><code class="docutils literal notranslate"><span class="pre">STATE_FILE</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.incremental.STATE_VERSION"><code class="docutils literal notranslate"><span class="pre">STATE_VERSION</span></code></a></li>
@@ -1273,9 +1362,11 @@ interrupted render is run again by the next build.</p>
 </li>
 <li><a class="reference internal" href="#chartbook.incremental.check_build_tree"><code class="docutils literal notranslate"><span class="pre">check_build_tree()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.incremental.describe_changes"><code class="docutils literal notranslate"><span class="pre">describe_changes()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.incremental.files_of_a_person"><code class="docutils literal notranslate"><span class="pre">files_of_a_person()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.incremental.give_time_of"><code class="docutils literal notranslate"><span class="pre">give_time_of()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.incremental.global_fingerprint"><code class="docutils literal notranslate"><span class="pre">global_fingerprint()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.incremental.held"><code class="docutils literal notranslate"><span class="pre">held()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.incremental.is_an_earlier_builds"><code class="docutils literal notranslate"><span class="pre">is_an_earlier_builds()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.incremental.known_as"><code class="docutils literal notranslate"><span class="pre">known_as()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.incremental.looks_like_build_tree"><code class="docutils literal notranslate"><span class="pre">looks_like_build_tree()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.incremental.looks_like_site"><code class="docutils literal notranslate"><span class="pre">looks_like_site()</span></code></a></li>
@@ -1286,14 +1377,19 @@ interrupted render is run again by the next build.</p>
 <li><a class="reference internal" href="#chartbook.incremental.pipeline_owned_paths"><code class="docutils literal notranslate"><span class="pre">pipeline_owned_paths()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.incremental.plan_build"><code class="docutils literal notranslate"><span class="pre">plan_build()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.incremental.prepare_build_tree"><code class="docutils literal notranslate"><span class="pre">prepare_build_tree()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.incremental.read_site_list"><code class="docutils literal notranslate"><span class="pre">read_site_list()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.incremental.read_state"><code class="docutils literal notranslate"><span class="pre">read_state()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.incremental.refuse_files_not_chartbooks"><code class="docutils literal notranslate"><span class="pre">refuse_files_not_chartbooks()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.incremental.remove_listed"><code class="docutils literal notranslate"><span class="pre">remove_listed()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.incremental.remove_own"><code class="docutils literal notranslate"><span class="pre">remove_own()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.incremental.same_as_copied"><code class="docutils literal notranslate"><span class="pre">same_as_copied()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.incremental.same_bytes"><code class="docutils literal notranslate"><span class="pre">same_bytes()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.incremental.set_aside"><code class="docutils literal notranslate"><span class="pre">set_aside()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.incremental.snapshot_inputs"><code class="docutils literal notranslate"><span class="pre">snapshot_inputs()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.incremental.sync_tree"><code class="docutils literal notranslate"><span class="pre">sync_tree()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.incremental.watch"><code class="docutils literal notranslate"><span class="pre">watch()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.incremental.why_ask_before_replacing"><code class="docutils literal notranslate"><span class="pre">why_ask_before_replacing()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.incremental.write_site_list"><code class="docutils literal notranslate"><span class="pre">write_site_list()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.incremental.write_state"><code class="docutils literal notranslate"><span class="pre">write_state()</span></code></a></li>
 </ul>
 </li>
@@ -1433,6 +1529,7 @@ interrupted render is run again by the next build.</p>
 <li><a class="reference internal" href="#chartbook.incremental.KEPT_IN_A_TREE"><code class="docutils literal notranslate"><span class="pre">KEPT_IN_A_TREE</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.incremental.OWN_FILE"><code class="docutils literal notranslate"><span class="pre">OWN_FILE</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.incremental.PAGE_SUFFIXES"><code class="docutils literal notranslate"><span class="pre">PAGE_SUFFIXES</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.incremental.SITE_LIST"><code class="docutils literal notranslate"><span class="pre">SITE_LIST</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.incremental.SPHINX_BUILD_DIR"><code class="docutils literal notranslate"><span class="pre">SPHINX_BUILD_DIR</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.incremental.STATE_FILE"><code class="docutils literal notranslate"><span class="pre">STATE_FILE</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.incremental.STATE_VERSION"><code class="docutils literal notranslate"><span class="pre">STATE_VERSION</span></code></a></li>
@@ -1446,9 +1543,11 @@ interrupted render is run again by the next build.</p>
 </li>
 <li><a class="reference internal" href="#chartbook.incremental.check_build_tree"><code class="docutils literal notranslate"><span class="pre">check_build_tree()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.incremental.describe_changes"><code class="docutils literal notranslate"><span class="pre">describe_changes()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.incremental.files_of_a_person"><code class="docutils literal notranslate"><span class="pre">files_of_a_person()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.incremental.give_time_of"><code class="docutils literal notranslate"><span class="pre">give_time_of()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.incremental.global_fingerprint"><code class="docutils literal notranslate"><span class="pre">global_fingerprint()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.incremental.held"><code class="docutils literal notranslate"><span class="pre">held()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.incremental.is_an_earlier_builds"><code class="docutils literal notranslate"><span class="pre">is_an_earlier_builds()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.incremental.known_as"><code class="docutils literal notranslate"><span class="pre">known_as()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.incremental.looks_like_build_tree"><code class="docutils literal notranslate"><span class="pre">looks_like_build_tree()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.incremental.looks_like_site"><code class="docutils literal notranslate"><span class="pre">looks_like_site()</span></code></a></li>
@@ -1459,14 +1558,19 @@ interrupted render is run again by the next build.</p>
 <li><a class="reference internal" href="#chartbook.incremental.pipeline_owned_paths"><code class="docutils literal notranslate"><span class="pre">pipeline_owned_paths()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.incremental.plan_build"><code class="docutils literal notranslate"><span class="pre">plan_build()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.incremental.prepare_build_tree"><code class="docutils literal notranslate"><span class="pre">prepare_build_tree()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.incremental.read_site_list"><code class="docutils literal notranslate"><span class="pre">read_site_list()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.incremental.read_state"><code class="docutils literal notranslate"><span class="pre">read_state()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.incremental.refuse_files_not_chartbooks"><code class="docutils literal notranslate"><span class="pre">refuse_files_not_chartbooks()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.incremental.remove_listed"><code class="docutils literal notranslate"><span class="pre">remove_listed()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.incremental.remove_own"><code class="docutils literal notranslate"><span class="pre">remove_own()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.incremental.same_as_copied"><code class="docutils literal notranslate"><span class="pre">same_as_copied()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.incremental.same_bytes"><code class="docutils literal notranslate"><span class="pre">same_bytes()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.incremental.set_aside"><code class="docutils literal notranslate"><span class="pre">set_aside()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.incremental.snapshot_inputs"><code class="docutils literal notranslate"><span class="pre">snapshot_inputs()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.incremental.sync_tree"><code class="docutils literal notranslate"><span class="pre">sync_tree()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.incremental.watch"><code class="docutils literal notranslate"><span class="pre">watch()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.incremental.why_ask_before_replacing"><code class="docutils literal notranslate"><span class="pre">why_ask_before_replacing()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.incremental.write_site_list"><code class="docutils literal notranslate"><span class="pre">write_site_list()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.incremental.write_state"><code class="docutils literal notranslate"><span class="pre">write_state()</span></code></a></li>
 </ul>
 </li>
@@ -1522,6 +1626,7 @@ interrupted render is run again by the next build.</p>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
@@ -1540,7 +1645,10 @@ interrupted render is run again by the next build.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.units.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.unlinked.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.unlinked</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.reviewed.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviewed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
@@ -1575,9 +1683,12 @@ interrupted render is run again by the next build.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.missing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.missing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.gitcache.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.gitcache</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.replacing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.replacing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.jsonfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.jsonfile</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.looking.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.looking</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
@@ -1603,6 +1714,7 @@ interrupted render is run again by the next build.</p>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -1632,7 +1744,7 @@ interrupted render is run again by the next build.</p>
 
 
 
-  <script src="../../_static/documentation_options.js?v=15de0ebe"></script>
+  <script src="../../_static/documentation_options.js?v=e8ae31f8"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

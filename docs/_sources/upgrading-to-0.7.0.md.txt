@@ -21,9 +21,13 @@ chartbook upgrade --write
 If your `chartbook.toml` has `[notebooks.*]` sections that do not set `publish` or `publishable`, `--write` asks you to choose explicitly—because in 0.7.0, **every asset defaults to `publish = true`** (including notebooks, which previously defaulted to `publishable = false`):
 
 ```bash
-chartbook upgrade --write --private-notebooks   # writes publish = false on each keyless notebook
-# or
-chartbook upgrade --write --publish-notebooks   # writes publish = true on each keyless notebook
+chartbook upgrade --write --private-notebooks
+```
+
+That writes `publish = false` on each notebook without the key. To write `publish = true` instead:
+
+```bash
+chartbook upgrade --write --publish-notebooks
 ```
 
 ## What changed in 0.7.0

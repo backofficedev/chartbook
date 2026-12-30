@@ -31,12 +31,24 @@
 :class: autosummary longtable
 :align: left
 
+* - {py:obj}`metrics_text <chartbook.models.metrics_text>`
+  - ```{autodoc2-docstring} chartbook.models.metrics_text
+    :summary:
+    ```
 * - {py:obj}`path <chartbook.models.path>`
   - ```{autodoc2-docstring} chartbook.models.path
     :summary:
     ```
 * - {py:obj}`read_metrics <chartbook.models.read_metrics>`
   - ```{autodoc2-docstring} chartbook.models.read_metrics
+    :summary:
+    ```
+* - {py:obj}`scores_read <chartbook.models.scores_read>`
+  - ```{autodoc2-docstring} chartbook.models.scores_read
+    :summary:
+    ```
+* - {py:obj}`scores_said <chartbook.models.scores_said>`
+  - ```{autodoc2-docstring} chartbook.models.scores_said
     :summary:
     ```
 * - {py:obj}`staleness <chartbook.models.staleness>`
@@ -220,6 +232,13 @@
 
 `````
 
+````{py:function} metrics_text(metrics: dict) -> str
+:canonical: chartbook.models.metrics_text
+
+```{autodoc2-docstring} chartbook.models.metrics_text
+```
+````
+
 ````{py:function} path(ref: typing.Union[str, chartbook.refs.AssetRef], project_dir: typing.Optional[typing.Union[str, pathlib.Path]] = None) -> pathlib.Path
 :canonical: chartbook.models.path
 
@@ -231,6 +250,20 @@
 :canonical: chartbook.models.read_metrics
 
 ```{autodoc2-docstring} chartbook.models.read_metrics
+```
+````
+
+````{py:function} scores_read(metrics: dict) -> dict
+:canonical: chartbook.models.scores_read
+
+```{autodoc2-docstring} chartbook.models.scores_read
+```
+````
+
+````{py:function} scores_said(metrics: dict) -> dict
+:canonical: chartbook.models.scores_said
+
+```{autodoc2-docstring} chartbook.models.scores_said
 ```
 ````
 

@@ -1,0 +1,451 @@
+# {py:mod}`chartbook.unlinked`
+
+```{py:module} chartbook.unlinked
+```
+
+```{autodoc2-docstring} chartbook.unlinked
+:allowtitles:
+```
+
+## Module Contents
+
+### Classes
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`Cited <chartbook.unlinked.Cited>`
+  - ```{autodoc2-docstring} chartbook.unlinked.Cited
+    :summary:
+    ```
+* - {py:obj}`Report <chartbook.unlinked.Report>`
+  - ```{autodoc2-docstring} chartbook.unlinked.Report
+    :summary:
+    ```
+* - {py:obj}`Typed <chartbook.unlinked.Typed>`
+  - ```{autodoc2-docstring} chartbook.unlinked.Typed
+    :summary:
+    ```
+* - {py:obj}`Unlinked <chartbook.unlinked.Unlinked>`
+  - ```{autodoc2-docstring} chartbook.unlinked.Unlinked
+    :summary:
+    ```
+````
+
+### Functions
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`find <chartbook.unlinked.find>`
+  - ```{autodoc2-docstring} chartbook.unlinked.find
+    :summary:
+    ```
+* - {py:obj}`numbers_in <chartbook.unlinked.numbers_in>`
+  - ```{autodoc2-docstring} chartbook.unlinked.numbers_in
+    :summary:
+    ```
+````
+
+### Data
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`CLOSE <chartbook.unlinked.CLOSE>`
+  - ```{autodoc2-docstring} chartbook.unlinked.CLOSE
+    :summary:
+    ```
+````
+
+### API
+
+````{py:data} CLOSE
+:canonical: chartbook.unlinked.CLOSE
+:value: >
+   'Fraction(...)'
+
+```{autodoc2-docstring} chartbook.unlinked.CLOSE
+```
+
+````
+
+`````{py:class} Cited
+:canonical: chartbook.unlinked.Cited
+
+```{autodoc2-docstring} chartbook.unlinked.Cited
+```
+
+````{py:attribute} file
+:canonical: chartbook.unlinked.Cited.file
+:type: pathlib.Path
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.unlinked.Cited.file
+```
+
+````
+
+````{py:attribute} line
+:canonical: chartbook.unlinked.Cited.line
+:type: typing.Optional[int]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.unlinked.Cited.line
+```
+
+````
+
+````{py:attribute} number
+:canonical: chartbook.unlinked.Cited.number
+:type: chartbook.units.ParsedLabel
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.unlinked.Cited.number
+```
+
+````
+
+````{py:attribute} query
+:canonical: chartbook.unlinked.Cited.query
+:type: typing.Optional[dict]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.unlinked.Cited.query
+```
+
+````
+
+````{py:attribute} ref
+:canonical: chartbook.unlinked.Cited.ref
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.unlinked.Cited.ref
+```
+
+````
+
+````{py:attribute} stored_unit
+:canonical: chartbook.unlinked.Cited.stored_unit
+:type: typing.Optional[str]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.unlinked.Cited.stored_unit
+```
+
+````
+
+````{py:attribute} stored_value
+:canonical: chartbook.unlinked.Cited.stored_value
+:type: typing.Any
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.unlinked.Cited.stored_value
+```
+
+````
+
+````{py:attribute} written
+:canonical: chartbook.unlinked.Cited.written
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.unlinked.Cited.written
+```
+
+````
+
+`````
+
+`````{py:class} Report
+:canonical: chartbook.unlinked.Report
+
+```{autodoc2-docstring} chartbook.unlinked.Report
+```
+
+````{py:attribute} cited
+:canonical: chartbook.unlinked.Report.cited
+:type: int
+:value: >
+   0
+
+```{autodoc2-docstring} chartbook.unlinked.Report.cited
+```
+
+````
+
+````{py:attribute} files
+:canonical: chartbook.unlinked.Report.files
+:type: list
+:value: >
+   '_listed(...)'
+
+```{autodoc2-docstring} chartbook.unlinked.Report.files
+```
+
+````
+
+````{py:attribute} no_value
+:canonical: chartbook.unlinked.Report.no_value
+:type: int
+:value: >
+   0
+
+```{autodoc2-docstring} chartbook.unlinked.Report.no_value
+```
+
+````
+
+````{py:attribute} numbers
+:canonical: chartbook.unlinked.Report.numbers
+:type: list
+:value: >
+   '_listed(...)'
+
+```{autodoc2-docstring} chartbook.unlinked.Report.numbers
+```
+
+````
+
+````{py:attribute} own
+:canonical: chartbook.unlinked.Report.own
+:type: str
+:value: <Multiline-String>
+
+```{autodoc2-docstring} chartbook.unlinked.Report.own
+```
+
+````
+
+````{py:attribute} unread
+:canonical: chartbook.unlinked.Report.unread
+:type: list
+:value: >
+   '_listed(...)'
+
+```{autodoc2-docstring} chartbook.unlinked.Report.unread
+```
+
+````
+
+````{py:attribute} why_no_value
+:canonical: chartbook.unlinked.Report.why_no_value
+:type: list
+:value: >
+   '_listed(...)'
+
+```{autodoc2-docstring} chartbook.unlinked.Report.why_no_value
+```
+
+````
+
+`````
+
+`````{py:class} Typed
+:canonical: chartbook.unlinked.Typed
+
+Bases: {py:obj}`typing.NamedTuple`
+
+```{autodoc2-docstring} chartbook.unlinked.Typed
+```
+
+````{py:attribute} decimals
+:canonical: chartbook.unlinked.Typed.decimals
+:type: int
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.unlinked.Typed.decimals
+```
+
+````
+
+````{py:attribute} end
+:canonical: chartbook.unlinked.Typed.end
+:type: int
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.unlinked.Typed.end
+```
+
+````
+
+````{py:attribute} start
+:canonical: chartbook.unlinked.Typed.start
+:type: int
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.unlinked.Typed.start
+```
+
+````
+
+````{py:attribute} unit
+:canonical: chartbook.unlinked.Typed.unit
+:type: typing.Optional[chartbook.units.UnitSpec]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.unlinked.Typed.unit
+```
+
+````
+
+````{py:attribute} value
+:canonical: chartbook.unlinked.Typed.value
+:type: decimal.Decimal
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.unlinked.Typed.value
+```
+
+````
+
+`````
+
+`````{py:class} Unlinked
+:canonical: chartbook.unlinked.Unlinked
+
+```{autodoc2-docstring} chartbook.unlinked.Unlinked
+```
+
+````{py:attribute} also
+:canonical: chartbook.unlinked.Unlinked.also
+:type: tuple
+:value: >
+   ()
+
+```{autodoc2-docstring} chartbook.unlinked.Unlinked.also
+```
+
+````
+
+````{py:attribute} beside
+:canonical: chartbook.unlinked.Unlinked.beside
+:type: typing.Optional[chartbook.unlinked.Cited]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.unlinked.Unlinked.beside
+```
+
+````
+
+````{py:attribute} field
+:canonical: chartbook.unlinked.Unlinked.field
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.unlinked.Unlinked.field
+```
+
+````
+
+````{py:attribute} file
+:canonical: chartbook.unlinked.Unlinked.file
+:type: pathlib.Path
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.unlinked.Unlinked.file
+```
+
+````
+
+````{py:attribute} line
+:canonical: chartbook.unlinked.Unlinked.line
+:type: typing.Optional[int]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.unlinked.Unlinked.line
+```
+
+````
+
+````{py:attribute} matches
+:canonical: chartbook.unlinked.Unlinked.matches
+:type: bool
+:value: >
+   False
+
+```{autodoc2-docstring} chartbook.unlinked.Unlinked.matches
+```
+
+````
+
+````{py:attribute} position
+:canonical: chartbook.unlinked.Unlinked.position
+:type: typing.Optional[int]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.unlinked.Unlinked.position
+```
+
+````
+
+````{py:attribute} table
+:canonical: chartbook.unlinked.Unlinked.table
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.unlinked.Unlinked.table
+```
+
+````
+
+````{py:attribute} text_line
+:canonical: chartbook.unlinked.Unlinked.text_line
+:type: int
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.unlinked.Unlinked.text_line
+```
+
+````
+
+````{py:attribute} typed
+:canonical: chartbook.unlinked.Unlinked.typed
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.unlinked.Unlinked.typed
+```
+
+````
+
+`````
+
+````{py:function} find(manifest: dict, base_dir: pathlib.Path, *, only: typing.Sequence[pathlib.Path] = (), every: bool = False) -> chartbook.unlinked.Report
+:canonical: chartbook.unlinked.find
+
+```{autodoc2-docstring} chartbook.unlinked.find
+```
+````
+
+````{py:function} numbers_in(prose: str, *, latex: bool = False) -> list
+:canonical: chartbook.unlinked.numbers_in
+
+```{autodoc2-docstring} chartbook.unlinked.numbers_in
+```
+````

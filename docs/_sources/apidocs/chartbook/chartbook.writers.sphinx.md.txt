@@ -112,7 +112,7 @@
 ````{py:data} EXTRA
 :canonical: chartbook.writers.sphinx.EXTRA
 :value: >
-   '"chartbook[sphinx]"'
+   'sphinx'
 
 ```{autodoc2-docstring} chartbook.writers.sphinx.EXTRA
 ```
@@ -238,7 +238,7 @@
 ````{py:attribute} CATALOG_PAGES
 :canonical: chartbook.writers.sphinx.SphinxWriter.CATALOG_PAGES
 :value: >
-   ('index.md', 'cb/dataframes.md', 'cb/models.md', 'cb/files.md', 'cb/pipelines.md', 'cb/diagnostics.m...
+   ('index.md', 'cb/dataframes.md', 'cb/tables.md', 'cb/claims.md', 'cb/models.md', 'cb/files.md', 'cb/...
 
 ```{autodoc2-docstring} chartbook.writers.sphinx.SphinxWriter.CATALOG_PAGES
 ```
@@ -265,12 +265,32 @@
 
 ````
 
+````{py:attribute} LISTS_OF
+:canonical: chartbook.writers.sphinx.SphinxWriter.LISTS_OF
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.writers.sphinx.SphinxWriter.LISTS_OF
+```
+
+````
+
 ````{py:attribute} THEME_TEMPLATES_IN_SITE
 :canonical: chartbook.writers.sphinx.SphinxWriter.THEME_TEMPLATES_IN_SITE
 :value: >
    True
 
 ```{autodoc2-docstring} chartbook.writers.sphinx.SphinxWriter.THEME_TEMPLATES_IN_SITE
+```
+
+````
+
+````{py:attribute} WORDS_AS_WRITTEN
+:canonical: chartbook.writers.sphinx.SphinxWriter.WORDS_AS_WRITTEN
+:value: >
+   False
+
+```{autodoc2-docstring} chartbook.writers.sphinx.SphinxWriter.WORDS_AS_WRITTEN
 ```
 
 ````
@@ -452,6 +472,14 @@
 
 ````
 
+````{py:method} linked_pages(texts: typing.Iterable[str], written_in: pathlib.Path, pipeline: dict, base_dir: pathlib.Path, from_page: str) -> dict
+:canonical: chartbook.writers.sphinx.SphinxWriter.linked_pages
+
+```{autodoc2-docstring} chartbook.writers.sphinx.SphinxWriter.linked_pages
+```
+
+````
+
 ````{py:method} model_page(record_id: str) -> str
 :canonical: chartbook.writers.sphinx.SphinxWriter.model_page
 
@@ -472,6 +500,14 @@
 :canonical: chartbook.writers.sphinx.SphinxWriter.note_page_path
 
 ```{autodoc2-docstring} chartbook.writers.sphinx.SphinxWriter.note_page_path
+```
+
+````
+
+````{py:method} notebook_link(page: str) -> str
+:canonical: chartbook.writers.sphinx.SphinxWriter.notebook_link
+
+```{autodoc2-docstring} chartbook.writers.sphinx.SphinxWriter.notebook_link
 ```
 
 ````

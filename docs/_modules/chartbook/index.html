@@ -25,7 +25,7 @@
     <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=75810a84" />
     <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="../../_static/pygments_dark.css?v=a5519fdd" />
     <link rel="stylesheet" type="text/css" href="../../_static/styles/output.css?v=f62a8d1b" />
-    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
+    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
     <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
@@ -382,7 +382,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Union</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">hashing</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">_say</span><span class="p">,</span> <span class="n">hashing</span><span class="p">,</span> <span class="n">jsonfile</span><span class="p">,</span> <span class="n">looking</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.__about__</span><span class="w"> </span><span class="kn">import</span> <span class="n">__version__</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.identity</span><span class="w"> </span><span class="kn">import</span> <span class="n">ID_COMPONENT_PATTERN</span><span class="p">,</span> <span class="n">strip_url_credentials</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.manifest</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
@@ -390,8 +390,9 @@
     <span class="n">_working_pipeline_ids</span><span class="p">,</span>
     <span class="n">get_pipeline_manifest</span><span class="p">,</span>
 <span class="p">)</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.refs</span><span class="w"> </span><span class="kn">import</span> <span class="n">KIND_TABLES</span><span class="p">,</span> <span class="n">AssetRef</span><span class="p">,</span> <span class="n">parse_asset_ref</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.refs</span><span class="w"> </span><span class="kn">import</span> <span class="n">KIND_TABLES</span><span class="p">,</span> <span class="n">KINDS</span><span class="p">,</span> <span class="n">AssetRef</span><span class="p">,</span> <span class="n">parse_asset_ref</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.resolve</span><span class="w"> </span><span class="kn">import</span> <span class="n">known_as</span><span class="p">,</span> <span class="n">locate_pipeline</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">and_also</span>
 
 <span class="c1">#: The version of the file's envelope.</span>
 <span class="n">SCHEMA</span> <span class="o">=</span> <span class="s2">"chartbook/index/v1"</span>
@@ -407,7 +408,7 @@
 
 <span class="c1">#: The kinds of asset this module writes records for, in the order a</span>
 <span class="c1">#: pipeline's assets are listed.</span>
-<span class="n">ASSET_KINDS</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"dataframe"</span><span class="p">,</span> <span class="s2">"chart"</span><span class="p">,</span> <span class="s2">"table"</span><span class="p">,</span> <span class="s2">"notebook"</span><span class="p">,</span> <span class="s2">"note"</span><span class="p">,</span> <span class="s2">"model"</span><span class="p">,</span> <span class="s2">"file"</span><span class="p">,</span> <span class="s2">"claim"</span><span class="p">)</span>
+<span class="n">ASSET_KINDS</span> <span class="o">=</span> <span class="n">KINDS</span>
 
 <span class="c1">#: The most files a record of a files asset, or of a dataframe of many</span>
 <span class="c1">#: parts, lists; ``file_count`` says how many there are in all.</span>
@@ -612,7 +613,7 @@
         <span class="k">elif</span> <span class="ow">not</span> <span class="n">schema</span><span class="p">[</span><span class="n">date_col</span><span class="p">]</span><span class="o">.</span><span class="n">is_temporal</span><span class="p">():</span>
             <span class="k">return</span> <span class="kc">None</span>
         <span class="n">first</span><span class="p">,</span> <span class="n">last</span> <span class="o">=</span> <span class="p">(</span>
-            <span class="n">frame</span><span class="o">.</span><span class="n">select</span><span class="p">(</span><span class="n">column</span><span class="o">.</span><span class="n">min</span><span class="p">()</span><span class="o">.</span><span class="n">alias</span><span class="p">(</span><span class="s2">"first"</span><span class="p">),</span> <span class="n">column</span><span class="o">.</span><span class="n">max</span><span class="p">()</span><span class="o">.</span><span class="n">alias</span><span class="p">(</span><span class="s2">"last"</span><span class="p">))</span><span class="o">.</span><span class="n">collect</span><span class="p">()</span><span class="o">.</span><span class="n">row</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+            <span class="n">frame</span><span class="o">.</span><span class="n">select</span><span class="p">(</span><span class="n">column</span><span class="o">.</span><span class="n">min</span><span class="p">()</span><span class="o">.</span><span class="n">alias</span><span class="p">(</span><span class="s2">"first"</span><span class="p">),</span> <span class="n">column</span><span class="o">.</span><span class="n">max</span><span class="p">()</span><span class="o">.</span><span class="n">alias</span><span class="p">(</span><span class="s2">"last"</span><span class="p">))</span><span class="o">.</span><span class="n">collect</span><span class="p">(</span><span class="n">engine</span><span class="o">=</span><span class="s2">"streaming"</span><span class="p">)</span><span class="o">.</span><span class="n">row</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
         <span class="p">)</span>
     <span class="k">except</span> <span class="p">(</span><span class="ne">Exception</span><span class="p">,</span> <span class="n">pl</span><span class="o">.</span><span class="n">exceptions</span><span class="o">.</span><span class="n">PanicException</span><span class="p">):</span>  <span class="c1"># noqa: BLE001 - polars raises many types for "not readable", and panics</span>
         <span class="k">return</span> <span class="kc">None</span>
@@ -833,6 +834,7 @@
             <span class="s2">"columns"</span><span class="p">:</span> <span class="n">columns</span><span class="p">,</span>
         <span class="p">},</span>
         <span class="n">sort_keys</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+        <span class="n">allow_nan</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
     <span class="p">)</span>
     <span class="k">return</span> <span class="n">hashing</span><span class="o">.</span><span class="n">format_hash</span><span class="p">(</span><span class="n">hashlib</span><span class="o">.</span><span class="n">sha256</span><span class="p">(</span><span class="n">text</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">))</span><span class="o">.</span><span class="n">hexdigest</span><span class="p">())</span>
 
@@ -1000,7 +1002,7 @@
     <span class="k">try</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">lock</span><span class="o">.</span><span class="n">read_lock</span><span class="p">(</span><span class="n">base_dir</span><span class="p">)</span>
     <span class="k">except</span> <span class="n">lock</span><span class="o">.</span><span class="n">LockError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
-        <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">error</span><span class="si">}</span><span class="s2"> What is pinned is left out of the index."</span><span class="p">,</span> <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
+        <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span><span class="n">and_also</span><span class="p">(</span><span class="n">error</span><span class="p">,</span> <span class="s2">"What is pinned is left out of the index"</span><span class="p">),</span> <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
         <span class="k">return</span> <span class="kc">None</span>
 
 
@@ -1086,6 +1088,28 @@
             <span class="n">record</span><span class="p">[</span><span class="s2">"pinned_hash"</span><span class="p">]</span> <span class="o">=</span> <span class="n">pinned</span><span class="p">[</span><span class="n">key</span><span class="p">]</span>
         <span class="n">records</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">record</span><span class="p">)</span>
     <span class="k">return</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">records</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">record</span><span class="p">:</span> <span class="n">record</span><span class="p">[</span><span class="s2">"id"</span><span class="p">])</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_add_recorded_commits</span><span class="p">(</span><span class="n">dependencies</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">],</span> <span class="n">was</span><span class="p">:</span> <span class="nb">object</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Give each dependency of a version laid out from the store the commit its snapshot recorded.</span>
+
+<span class="sd">    A snapshot holds no ``chartbook.lock``, so the manifest alone would leave</span>
+<span class="sd">    the version's site with nothing to say after "pinned at".</span>
+
+<span class="sd">    :param was: The pipeline's own record in the snapshot's index. Anyone can</span>
+<span class="sd">        write a store, so a commit is taken only where it is written as one.</span>
+<span class="sd">    """</span>
+    <span class="n">recorded</span> <span class="o">=</span> <span class="n">was</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"dependencies"</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">was</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
+    <span class="n">commits</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="n">recorded</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">recorded</span><span class="p">,</span> <span class="nb">list</span><span class="p">)</span> <span class="k">else</span> <span class="p">[]:</span>
+        <span class="n">location</span> <span class="o">=</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"location"</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">entry</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
+        <span class="n">commit</span> <span class="o">=</span> <span class="n">location</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"commit"</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">location</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">commit</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="n">re</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[0-9a-f]</span><span class="si">{40}</span><span class="s2">"</span><span class="p">,</span> <span class="n">commit</span><span class="p">):</span>
+            <span class="n">commits</span><span class="p">[</span><span class="nb">str</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"key"</span><span class="p">)</span> <span class="ow">or</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"id"</span><span class="p">))]</span> <span class="o">=</span> <span class="n">commit</span>
+    <span class="k">for</span> <span class="n">dependency</span> <span class="ow">in</span> <span class="n">dependencies</span><span class="p">:</span>
+        <span class="n">commit</span> <span class="o">=</span> <span class="n">commits</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">dependency</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"key"</span><span class="p">)</span> <span class="ow">or</span> <span class="n">dependency</span><span class="p">[</span><span class="s2">"id"</span><span class="p">])</span>
+        <span class="k">if</span> <span class="n">commit</span> <span class="ow">and</span> <span class="s2">"commit"</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">dependency</span><span class="p">[</span><span class="s2">"location"</span><span class="p">]:</span>
+            <span class="n">dependency</span><span class="p">[</span><span class="s2">"location"</span><span class="p">][</span><span class="s2">"commit"</span><span class="p">]</span> <span class="o">=</span> <span class="n">commit</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_pinned_inputs</span><span class="p">(</span>
@@ -1285,7 +1309,7 @@
         <span class="k">return</span> <span class="p">{}</span>
     <span class="n">saved</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">base_dir</span><span class="p">)</span> <span class="o">/</span> <span class="s2">"_chartbook"</span> <span class="o">/</span> <span class="n">INDEX_FILE</span>
     <span class="k">try</span><span class="p">:</span>
-        <span class="n">stored</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">saved</span><span class="o">.</span><span class="n">read_text</span><span class="p">(</span><span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">))</span>
+        <span class="n">stored</span> <span class="o">=</span> <span class="n">jsonfile</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">saved</span><span class="o">.</span><span class="n">read_text</span><span class="p">(</span><span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">))</span>
     <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">,</span> <span class="ne">TypeError</span><span class="p">):</span>
         <span class="k">return</span> <span class="p">{}</span>
     <span class="n">records</span> <span class="o">=</span> <span class="n">stored</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"records"</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">stored</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
@@ -1459,7 +1483,7 @@
     <span class="k">elif</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"model"</span><span class="p">:</span>
         <span class="n">metrics</span> <span class="o">=</span> <span class="n">_model_metrics</span><span class="p">(</span><span class="n">base_dir</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">entry</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">metrics</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-            <span class="n">record</span><span class="p">[</span><span class="s2">"metrics"</span><span class="p">]</span> <span class="o">=</span> <span class="n">metrics</span>
+            <span class="n">record</span><span class="p">[</span><span class="s2">"metrics"</span><span class="p">]</span> <span class="o">=</span> <span class="n">jsonfile</span><span class="o">.</span><span class="n">in_words</span><span class="p">(</span><span class="n">metrics</span><span class="p">)</span>
         <span class="n">versions</span> <span class="o">=</span> <span class="n">_model_versions</span><span class="p">(</span><span class="n">base_dir</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">entry</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">versions</span><span class="p">:</span>
             <span class="n">record</span><span class="p">[</span><span class="s2">"versions"</span><span class="p">]</span> <span class="o">=</span> <span class="n">versions</span>
@@ -1526,9 +1550,7 @@
             <span class="k">if</span> <span class="n">data_format</span> <span class="o">==</span> <span class="s2">"toml"</span> <span class="ow">and</span> <span class="n">payload_rel</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
                 <span class="n">p</span> <span class="o">=</span> <span class="n">base_dir</span> <span class="o">/</span> <span class="n">payload_rel</span>
                 <span class="k">if</span> <span class="n">p</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>
-                    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">tomlfile</span> <span class="k">as</span> <span class="n">_tomlfile</span>
-
-                    <span class="n">items</span> <span class="o">=</span> <span class="n">claims_mod</span><span class="o">.</span><span class="n">parse_toml_payload</span><span class="p">(</span><span class="n">_tomlfile</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="n">p</span><span class="p">),</span> <span class="n">where</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">p</span><span class="p">))</span>
+                    <span class="n">items</span> <span class="o">=</span> <span class="n">claims_mod</span><span class="o">.</span><span class="n">parse_toml_payload</span><span class="p">(</span><span class="n">claims_mod</span><span class="o">.</span><span class="n">read_data_file</span><span class="p">(</span><span class="n">p</span><span class="p">),</span> <span class="n">where</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">p</span><span class="p">))</span>
                     <span class="n">cdata</span> <span class="o">=</span> <span class="n">claims_mod</span><span class="o">.</span><span class="n">ClaimData</span><span class="p">(</span>
                         <span class="n">ref</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">ref</span><span class="p">),</span> <span class="n">name</span><span class="o">=</span><span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"name"</span><span class="p">,</span> <span class="n">name</span><span class="p">),</span> <span class="n">body</span><span class="o">=</span><span class="n">body_text</span><span class="p">,</span>
                         <span class="n">data_format</span><span class="o">=</span><span class="n">data_format</span><span class="p">,</span> <span class="n">items</span><span class="o">=</span><span class="n">items</span><span class="p">,</span>
@@ -1655,6 +1677,7 @@
 <span class="sd">    its ``preview_path``, if it has one.</span>
 <span class="sd">    """</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">texir</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.units</span><span class="w"> </span><span class="kn">import</span> <span class="n">as_stored</span>
 
     <span class="n">display</span> <span class="o">=</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"path"</span><span class="p">)</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">display</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">display</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="s2">".tex"</span><span class="p">):</span>
@@ -1697,7 +1720,7 @@
                 <span class="n">result</span> <span class="o">=</span> <span class="nb">next</span><span class="p">((</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">ref_results</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">r</span><span class="o">.</span><span class="n">ok</span><span class="p">),</span> <span class="n">ref_results</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
             <span class="k">if</span> <span class="n">result</span><span class="o">.</span><span class="n">resolved_ref</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">result</span><span class="o">.</span><span class="n">stored_value</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
                 <span class="n">unit</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">" </span><span class="si">{</span><span class="n">result</span><span class="o">.</span><span class="n">stored_unit</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">result</span><span class="o">.</span><span class="n">stored_unit</span> <span class="k">else</span> <span class="s2">""</span>
-                <span class="n">said</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">result</span><span class="o">.</span><span class="n">resolved_ref</span><span class="si">}</span><span class="s2"> = </span><span class="si">{</span><span class="n">result</span><span class="o">.</span><span class="n">stored_value</span><span class="si">}{</span><span class="n">unit</span><span class="si">}</span><span class="s2">"</span>
+                <span class="n">said</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">result</span><span class="o">.</span><span class="n">resolved_ref</span><span class="si">}</span><span class="s2"> = </span><span class="si">{</span><span class="n">as_stored</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">stored_value</span><span class="p">)</span><span class="si">}{</span><span class="n">unit</span><span class="si">}</span><span class="s2">"</span>
                 <span class="n">tip</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">said</span><span class="si">}</span><span class="s2"> (checked)"</span> <span class="k">if</span> <span class="n">result</span><span class="o">.</span><span class="n">ok</span> <span class="k">else</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">said</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">result</span><span class="o">.</span><span class="n">message</span><span class="si">}</span><span class="s2">"</span>
             <span class="k">else</span><span class="p">:</span>
                 <span class="n">tip</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">message</span>
@@ -1728,7 +1751,7 @@
     <span class="k">if</span> <span class="ow">not</span> <span class="n">declared</span><span class="p">:</span>
         <span class="k">return</span> <span class="kc">None</span>
     <span class="n">metrics_file</span> <span class="o">=</span> <span class="n">base_dir</span> <span class="o">/</span> <span class="n">declared</span>
-    <span class="k">if</span> <span class="ow">not</span> <span class="n">metrics_file</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">looking</span><span class="o">.</span><span class="n">is_file</span><span class="p">(</span><span class="n">metrics_file</span><span class="p">):</span>
         <span class="k">return</span> <span class="kc">None</span>
     <span class="k">try</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">read_metrics</span><span class="p">(</span><span class="n">metrics_file</span><span class="p">)</span>
@@ -1828,6 +1851,9 @@
         <span class="n">record</span><span class="p">[</span><span class="s2">"dependencies"</span><span class="p">]</span> <span class="o">=</span> <span class="n">_dependency_records</span><span class="p">(</span>
             <span class="n">dependencies</span><span class="p">,</span> <span class="n">known_pipelines</span><span class="p">,</span> <span class="n">locked</span>
         <span class="p">)</span>
+        <span class="n">_add_recorded_commits</span><span class="p">(</span><span class="n">record</span><span class="p">[</span><span class="s2">"dependencies"</span><span class="p">],</span> <span class="n">stored</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">pipeline_id</span><span class="p">))</span>
+    <span class="k">if</span> <span class="n">project</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"show_reviews"</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">False</span><span class="p">:</span>
+        <span class="n">record</span><span class="p">[</span><span class="s2">"show_reviews"</span><span class="p">]</span> <span class="o">=</span> <span class="kc">False</span>  <span class="c1"># said only where they are not to be shown: a catalog reads it from a snapshot</span>
     <span class="n">record</span><span class="p">[</span><span class="s2">"assets"</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span><span class="n">a</span><span class="p">[</span><span class="s2">"id"</span><span class="p">]</span> <span class="k">for</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">assets</span> <span class="k">if</span> <span class="n">a</span><span class="p">[</span><span class="s2">"kind"</span><span class="p">]</span> <span class="o">!=</span> <span class="s2">"Series"</span><span class="p">]</span>
     <span class="n">record</span><span class="p">[</span><span class="s2">"docs"</span><span class="p">]</span> <span class="o">=</span> <span class="n">_docs</span><span class="p">({</span><span class="s2">"docs_path"</span><span class="p">:</span> <span class="n">project</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"readme"</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">"./README.md"</span><span class="p">},</span> <span class="n">base_dir</span><span class="p">,</span> <span class="n">cache</span><span class="p">)</span>
     <span class="n">site</span> <span class="o">=</span> <span class="n">_site_pages</span><span class="p">(</span><span class="n">project</span><span class="p">,</span> <span class="n">base_dir</span><span class="p">)</span>
@@ -1870,8 +1896,8 @@
 <span class="sd">    the records have no ``snapshots``.</span>
 <span class="sd">    """</span>
     <span class="n">pipelines</span> <span class="o">=</span> <span class="p">[</span><span class="n">record</span> <span class="k">for</span> <span class="n">record</span> <span class="ow">in</span> <span class="n">records</span> <span class="k">if</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"kind"</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"Pipeline"</span><span class="p">]</span>
-    <span class="k">if</span> <span class="ow">not</span> <span class="n">pipelines</span><span class="p">:</span>
-        <span class="k">return</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">pipelines</span> <span class="ow">and</span> <span class="n">store</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span>  <span class="c1"># with stores of its own, a catalog may have no pipeline because no record in them can be read, which is said</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">snapshot</span> <span class="k">as</span> <span class="n">snapshots</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">StoreError</span><span class="p">,</span> <span class="n">StoreNotAvailableError</span><span class="p">,</span> <span class="n">default_store</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.versions</span><span class="w"> </span><span class="kn">import</span> <span class="n">name_of</span>
@@ -1885,11 +1911,15 @@
         <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span><span class="sa">f</span><span class="s2">"The snapshots in the store are not in the index: </span><span class="si">{</span><span class="n">error</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">stacklevel</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span>
         <span class="k">return</span>
     <span class="k">if</span> <span class="n">unreadable</span><span class="p">:</span>
+        <span class="n">lines</span><span class="p">,</span> <span class="n">advice</span> <span class="o">=</span> <span class="n">snapshots</span><span class="o">.</span><span class="n">unread_said</span><span class="p">(</span><span class="n">unreadable</span><span class="p">)</span>
+        <span class="n">listed</span> <span class="o">=</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  </span><span class="si">{</span><span class="n">line</span><span class="si">}</span><span class="s2">"</span> <span class="k">for</span> <span class="n">line</span> <span class="ow">in</span> <span class="n">_say</span><span class="o">.</span><span class="n">first</span><span class="p">(</span><span class="n">lines</span><span class="p">))</span>
         <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span>
-            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">unreadable</span><span class="p">)</span><span class="si">}</span><span class="s2"> snapshot record(s) in the store cannot be read and are not shown, "</span>
-            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">unreadable</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2"> first: </span><span class="si">{</span><span class="n">unreadable</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">1</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">_say</span><span class="o">.</span><span class="n">count</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">unreadable</span><span class="p">),</span><span class="w"> </span><span class="s1">'snapshot record'</span><span class="p">)</span><span class="si">}</span><span class="s2"> in the store cannot be read, and </span><span class="si">{</span><span class="s1">'is'</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="nb">len</span><span class="p">(</span><span class="n">unreadable</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">'are'</span><span class="si">}</span><span class="s2"> not shown:</span><span class="se">\n</span><span class="si">{</span><span class="n">listed</span><span class="si">}</span><span class="s2">"</span>
+            <span class="o">+</span> <span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="se">\n</span><span class="si">{</span><span class="n">advice</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">advice</span> <span class="k">else</span> <span class="s2">""</span><span class="p">),</span>
             <span class="n">stacklevel</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span>
         <span class="p">)</span>
+    <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">why</span> <span class="ow">in</span> <span class="n">snapshots</span><span class="o">.</span><span class="n">not_read_yet</span><span class="p">(</span><span class="n">store</span><span class="p">):</span>
+        <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span><span class="sa">f</span><span class="s2">"a snapshot in the store is not shown: </span><span class="si">{</span><span class="n">why</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">stacklevel</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span>
     <span class="n">by_pipeline</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">list</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
     <span class="k">for</span> <span class="n">taken</span> <span class="ow">in</span> <span class="n">found</span><span class="p">:</span>
         <span class="n">by_pipeline</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="n">taken</span><span class="o">.</span><span class="n">pipeline</span><span class="p">,</span> <span class="p">[])</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">taken</span><span class="p">)</span>
@@ -1903,6 +1933,8 @@
                 <span class="n">entry</span><span class="p">[</span><span class="s2">"store"</span><span class="p">]</span> <span class="o">=</span> <span class="n">store</span><span class="o">.</span><span class="n">name_of</span><span class="p">(</span><span class="n">taken</span><span class="o">.</span><span class="n">path</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">taken</span><span class="o">.</span><span class="n">built_by_run</span><span class="p">:</span>
                 <span class="n">entry</span><span class="p">[</span><span class="s2">"built_by_run"</span><span class="p">]</span> <span class="o">=</span> <span class="kc">True</span>
+            <span class="k">if</span> <span class="n">taken</span><span class="o">.</span><span class="n">let_through</span><span class="p">:</span>
+                <span class="n">entry</span><span class="p">[</span><span class="s2">"let_through"</span><span class="p">]</span> <span class="o">=</span> <span class="n">taken</span><span class="o">.</span><span class="n">let_through</span>
             <span class="k">if</span> <span class="n">taken</span><span class="o">.</span><span class="n">tags</span><span class="p">:</span>
                 <span class="n">entry</span><span class="p">[</span><span class="s2">"tags"</span><span class="p">]</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">taken</span><span class="o">.</span><span class="n">tags</span><span class="p">)</span>
             <span class="n">listed</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">entry</span><span class="p">)</span>
@@ -1981,10 +2013,14 @@
 <span class="sd">    model's pipeline that held the model's bytes; failing that, the newest</span>
 <span class="sd">    snapshot holding those bytes made no later than that one. ``trained_from``</span>
 <span class="sd">    is keyed as ``inputs`` are, by the input's ID in this build.</span>
+
+<span class="sd">    A snapshot's index is made before the snapshot is in the store, so that of</span>
+<span class="sd">    the first snapshot to hold a model's bytes has no ``trained_with``: it is</span>
+<span class="sd">    read here from that snapshot, which recorded it.</span>
 <span class="sd">    """</span>
     <span class="n">by_id</span> <span class="o">=</span> <span class="p">{</span><span class="n">record</span><span class="p">[</span><span class="s2">"id"</span><span class="p">]:</span> <span class="n">record</span> <span class="k">for</span> <span class="n">record</span> <span class="ow">in</span> <span class="n">records</span><span class="p">}</span>
     <span class="k">for</span> <span class="n">record</span> <span class="ow">in</span> <span class="n">records</span><span class="p">:</span>
-        <span class="k">if</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"kind"</span><span class="p">)</span> <span class="o">!=</span> <span class="s2">"Model"</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"trained_with"</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"kind"</span><span class="p">)</span> <span class="o">!=</span> <span class="s2">"Model"</span><span class="p">:</span>
             <span class="k">continue</span>
         <span class="n">pipeline_id</span> <span class="o">=</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"pipeline"</span><span class="p">)</span>
         <span class="n">pipeline</span> <span class="o">=</span> <span class="n">by_id</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">pipeline_id</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{}</span>
@@ -2002,6 +2038,12 @@
             <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">t</span><span class="p">:</span> <span class="n">t</span><span class="o">.</span><span class="n">made_at</span><span class="p">,</span>
             <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
         <span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"trained_with"</span><span class="p">):</span>
+            <span class="n">then</span> <span class="o">=</span> <span class="p">(</span><span class="n">held</span><span class="o">.</span><span class="n">assets</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">local_model</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"trained_on"</span><span class="p">)</span> <span class="k">if</span> <span class="n">held</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="kc">None</span>
+            <span class="n">then</span> <span class="o">=</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">v</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">then</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="nb">str</span><span class="p">)}</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">then</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="p">{}</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">then</span><span class="p">:</span>
+                <span class="k">continue</span>
+            <span class="n">record</span><span class="p">[</span><span class="s2">"trained_with"</span><span class="p">]</span> <span class="o">=</span> <span class="n">then</span>
         <span class="n">pins_then</span> <span class="o">=</span> <span class="p">{</span>
             <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"id"</span><span class="p">):</span> <span class="p">((</span><span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"location"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"commit"</span><span class="p">),</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"snapshot"</span><span class="p">))</span>
             <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="p">(</span><span class="n">held</span><span class="o">.</span><span class="n">inputs</span> <span class="k">if</span> <span class="n">held</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="p">[])</span>
@@ -2041,15 +2083,10 @@
     <span class="n">resolved</span> <span class="o">=</span> <span class="n">project</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"_resolved_site_dir"</span><span class="p">)</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">resolved</span><span class="p">:</span>
         <span class="k">return</span> <span class="kc">None</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.sitefiles</span><span class="w"> </span><span class="kn">import</span> <span class="n">_a_site_page</span><span class="p">,</span> <span class="n">built_sites</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.sitefiles</span><span class="w"> </span><span class="kn">import</span> <span class="n">site_pages</span>
 
     <span class="n">folder</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">resolved</span><span class="p">)</span>
-    <span class="n">built</span> <span class="o">=</span> <span class="n">built_sites</span><span class="p">(</span><span class="n">folder</span><span class="p">)</span>  <span class="c1"># a site built in the folder is no page of it (sitefiles.copy_site_pages)</span>
-    <span class="n">pages</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span>
-        <span class="n">page</span><span class="o">.</span><span class="n">relative_to</span><span class="p">(</span><span class="n">folder</span><span class="p">)</span><span class="o">.</span><span class="n">as_posix</span><span class="p">()</span>
-        <span class="k">for</span> <span class="n">page</span> <span class="ow">in</span> <span class="n">folder</span><span class="o">.</span><span class="n">rglob</span><span class="p">(</span><span class="s2">"*.md"</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">page</span><span class="o">.</span><span class="n">is_file</span><span class="p">()</span> <span class="ow">and</span> <span class="n">_a_site_page</span><span class="p">(</span><span class="n">page</span><span class="o">.</span><span class="n">relative_to</span><span class="p">(</span><span class="n">folder</span><span class="p">))</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">any</span><span class="p">(</span><span class="n">page</span><span class="o">.</span><span class="n">is_relative_to</span><span class="p">(</span><span class="n">site</span><span class="p">)</span> <span class="k">for</span> <span class="n">site</span> <span class="ow">in</span> <span class="n">built</span><span class="p">)</span>
-    <span class="p">)</span>
+    <span class="n">pages</span> <span class="o">=</span> <span class="n">site_pages</span><span class="p">(</span><span class="n">folder</span><span class="p">)</span>
     <span class="k">try</span><span class="p">:</span>
         <span class="n">shown</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">relpath</span><span class="p">(</span><span class="n">folder</span><span class="p">,</span> <span class="n">base_dir</span><span class="p">))</span><span class="o">.</span><span class="n">as_posix</span><span class="p">()</span>
     <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>  <span class="c1"># on another drive (Windows), where no relative path reaches it</span>
@@ -2187,6 +2224,7 @@
         <span class="n">_add_snapshots</span><span class="p">(</span><span class="n">records</span><span class="p">,</span> <span class="n">manifest</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"stores"</span><span class="p">),</span> <span class="n">manifest</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"pipeline_notes"</span><span class="p">))</span>
         <span class="n">_describe_from_the_store</span><span class="p">(</span><span class="n">records</span><span class="p">,</span> <span class="n">manifest</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"stores"</span><span class="p">))</span>
 
+    <span class="n">by_id</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="p">{}</span>
     <span class="k">if</span> <span class="n">project</span><span class="p">[</span><span class="s2">"type"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"pipeline"</span><span class="p">:</span>
         <span class="c1"># A version laid out from the store: each asset keeps the time its</span>
         <span class="c1"># file was written, which this folder's copies do not have</span>
@@ -2205,7 +2243,8 @@
     <span class="n">unpublished_ids</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
     <span class="k">if</span> <span class="n">project</span><span class="p">[</span><span class="s2">"type"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"catalog"</span> <span class="ow">and</span> <span class="n">manifest</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"stores"</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
         <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.hubs</span><span class="w"> </span><span class="kn">import</span> <span class="n">enrich</span>
-        <span class="n">stores_info</span> <span class="o">=</span> <span class="n">enrich</span><span class="p">(</span><span class="n">records</span><span class="p">,</span> <span class="n">manifest</span><span class="p">[</span><span class="s2">"stores"</span><span class="p">],</span> <span class="n">manifest</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"pipeline_notes"</span><span class="p">),</span> <span class="n">unpublished_out</span><span class="o">=</span><span class="n">unpublished_ids</span><span class="p">)</span>
+        <span class="k">with</span> <span class="n">manifest</span><span class="p">[</span><span class="s2">"stores"</span><span class="p">]</span><span class="o">.</span><span class="n">reading</span><span class="p">():</span>  <span class="c1"># it asks the stores for each asset of each snapshot</span>
+            <span class="n">stores_info</span> <span class="o">=</span> <span class="n">enrich</span><span class="p">(</span><span class="n">records</span><span class="p">,</span> <span class="n">manifest</span><span class="p">[</span><span class="s2">"stores"</span><span class="p">],</span> <span class="n">manifest</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"pipeline_notes"</span><span class="p">),</span> <span class="n">unpublished_out</span><span class="o">=</span><span class="n">unpublished_ids</span><span class="p">)</span>
         <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">snapshot</span> <span class="k">as</span> <span class="n">snapshots</span>
         <span class="n">found</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">snapshots</span><span class="o">.</span><span class="n">readable_snapshots</span><span class="p">(</span><span class="n">manifest</span><span class="p">[</span><span class="s2">"stores"</span><span class="p">])</span>
         <span class="n">by_pipeline</span> <span class="o">=</span> <span class="p">{}</span>
@@ -2233,14 +2272,18 @@
         <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">rec</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="ow">and</span> <span class="n">rec</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"kind"</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"Review"</span> <span class="ow">and</span> <span class="n">rec</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"scope"</span><span class="p">)</span> <span class="o">!=</span> <span class="n">reviews_mod</span><span class="o">.</span><span class="n">PIPELINE_SCOPE</span><span class="p">:</span>
             <span class="n">target</span> <span class="o">=</span> <span class="n">all_by_id</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">rec</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"asset"</span><span class="p">,</span> <span class="s2">""</span><span class="p">))</span>
             <span class="k">if</span> <span class="n">target</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-                <span class="n">cur</span><span class="p">,</span> <span class="n">st</span> <span class="o">=</span> <span class="n">reviews_mod</span><span class="o">.</span><span class="n">evaluate_review_freshness</span><span class="p">(</span>
-                    <span class="n">rec</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"scope"</span><span class="p">,</span> <span class="s2">"value"</span><span class="p">),</span>
-                    <span class="n">rec</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"target_hash"</span><span class="p">,</span> <span class="s2">""</span><span class="p">),</span>
-                    <span class="n">target</span><span class="p">,</span>
-                    <span class="n">rec</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"spec_hash"</span><span class="p">)</span> <span class="ow">or</span> <span class="n">rec</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"definition_hash"</span><span class="p">),</span>
-                <span class="p">)</span>
-                <span class="n">rec</span><span class="p">[</span><span class="s2">"current"</span><span class="p">]</span> <span class="o">=</span> <span class="n">cur</span>
-                <span class="n">rec</span><span class="p">[</span><span class="s2">"status"</span><span class="p">]</span> <span class="o">=</span> <span class="n">st</span>
+                <span class="n">kept</span> <span class="o">=</span> <span class="n">by_id</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">rec</span><span class="p">[</span><span class="s2">"asset"</span><span class="p">],</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"spec_hash"</span><span class="p">)</span>
+                <span class="k">if</span> <span class="n">rec</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"hashed_before"</span><span class="p">)</span> <span class="ow">and</span> <span class="n">kept</span><span class="p">:</span>
+                    <span class="c1"># A snapshot made before 0.9.0 is held to the hashes of its own record, as the catalog</span>
+                    <span class="c1"># reads it: nobody can record a review again in it, and nothing reviewed has changed</span>
+                    <span class="n">target</span> <span class="o">=</span> <span class="p">{</span><span class="o">**</span><span class="n">target</span><span class="p">,</span> <span class="s2">"spec_hash"</span><span class="p">:</span> <span class="n">kept</span><span class="p">}</span>
+                <span class="n">now</span> <span class="o">=</span> <span class="n">reviews_mod</span><span class="o">.</span><span class="n">judged_again</span><span class="p">(</span><span class="n">rec</span><span class="p">,</span> <span class="n">target</span><span class="p">)</span>
+                <span class="n">rec</span><span class="p">[</span><span class="s2">"current"</span><span class="p">],</span> <span class="n">rec</span><span class="p">[</span><span class="s2">"status"</span><span class="p">]</span> <span class="o">=</span> <span class="n">now</span><span class="p">[</span><span class="s2">"current"</span><span class="p">],</span> <span class="n">now</span><span class="p">[</span><span class="s2">"status"</span><span class="p">]</span>
+                <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"why"</span><span class="p">,</span> <span class="s2">"hashed_before"</span><span class="p">):</span>
+                    <span class="k">if</span> <span class="n">now</span><span class="p">[</span><span class="n">key</span><span class="p">]:</span>
+                        <span class="n">rec</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="n">now</span><span class="p">[</span><span class="n">key</span><span class="p">]</span>
+                    <span class="k">else</span><span class="p">:</span>
+                        <span class="n">rec</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
 
     <span class="n">crosslinks</span><span class="o">.</span><span class="n">populate_backlinks</span><span class="p">(</span><span class="n">records</span><span class="p">,</span> <span class="n">unpublished_ids</span><span class="o">=</span><span class="n">unpublished_ids</span> <span class="k">if</span> <span class="n">published_only</span> <span class="k">else</span> <span class="kc">None</span><span class="p">)</span>
     <span class="n">moment</span> <span class="o">=</span> <span class="n">generated_at</span> <span class="ow">or</span> <span class="n">datetime</span><span class="o">.</span><span class="n">now</span><span class="p">(</span><span class="n">timezone</span><span class="o">.</span><span class="n">utc</span><span class="p">)</span>
@@ -2255,6 +2298,16 @@
     <span class="k">if</span> <span class="n">published_only</span> <span class="ow">and</span> <span class="n">unpublished_ids</span><span class="p">:</span>
         <span class="n">result</span><span class="p">[</span><span class="s2">"unpublished_ids"</span><span class="p">]</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">unpublished_ids</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">result</span></div>
+
+
+
+<div class="viewcode-block" id="build_site_index">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.index.html#chartbook.index.build_site_index">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">build_site_index</span><span class="p">(</span><span class="n">manifest</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="o">**</span><span class="n">options</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">""":func:`build_index` as a site shows it: without the reviews the site is not to show (:func:`chartbook.reviews.shown_on_sites`)."""</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.reviews</span><span class="w"> </span><span class="kn">import</span> <span class="n">hide_from_site</span>
+
+    <span class="k">return</span> <span class="n">hide_from_site</span><span class="p">(</span><span class="n">build_index</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="o">**</span><span class="n">options</span><span class="p">),</span> <span class="n">manifest</span><span class="p">)</span></div>
 
 
 
@@ -2370,7 +2423,7 @@
     <span class="k">for</span> <span class="n">record</span> <span class="ow">in</span> <span class="n">public</span><span class="p">[</span><span class="s2">"records"</span><span class="p">]:</span>
         <span class="c1"># What a catalog's page of an asset is made of, the stored record and its write-up's text:</span>
         <span class="c1"># the published index says of an asset what its own record says, and the snapshot's index has the rest</span>
-        <span class="n">record</span> <span class="o">=</span> <span class="n">_without</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="s2">"stored"</span><span class="p">,</span> <span class="s2">"write_up"</span><span class="p">,</span> <span class="s2">"_notebook_text"</span><span class="p">,</span> <span class="s2">"_notebook_pictures"</span><span class="p">)</span>
+        <span class="n">record</span> <span class="o">=</span> <span class="n">_without</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="s2">"stored"</span><span class="p">,</span> <span class="s2">"write_up"</span><span class="p">,</span> <span class="s2">"_notebook_text"</span><span class="p">,</span> <span class="s2">"_notebook_too_large"</span><span class="p">,</span> <span class="s2">"_notebook_pictures"</span><span class="p">,</span> <span class="s2">"_pinned"</span><span class="p">)</span>
         <span class="n">records</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">record</span><span class="p">)</span>
         <span class="k">if</span> <span class="s2">"stores"</span> <span class="ow">in</span> <span class="n">record</span><span class="p">:</span>
             <span class="n">record</span><span class="p">[</span><span class="s2">"stores"</span><span class="p">]</span> <span class="o">=</span> <span class="n">_public_store_entries</span><span class="p">(</span><span class="n">record</span><span class="p">[</span><span class="s2">"stores"</span><span class="p">])</span>
@@ -2430,7 +2483,9 @@
         <span class="k">for</span> <span class="n">linked</span> <span class="ow">in</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"links"</span><span class="p">,</span> <span class="p">[]):</span>
             <span class="n">linked</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"path"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
         <span class="n">record</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"_notebook_text"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+        <span class="n">record</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"_notebook_too_large"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
         <span class="n">record</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"_notebook_pictures"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+        <span class="n">record</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"_pinned"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
         <span class="n">location</span> <span class="o">=</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"location"</span><span class="p">)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">location</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
             <span class="k">continue</span>
@@ -2470,9 +2525,17 @@
         <span class="k">return</span> <span class="n">path</span>
     <span class="n">path</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="s2">"w"</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">newline</span><span class="o">=</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
-        <span class="n">json</span><span class="o">.</span><span class="n">dump</span><span class="p">(</span><span class="n">index</span><span class="p">,</span> <span class="n">f</span><span class="p">,</span> <span class="n">indent</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">ensure_ascii</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="nb">str</span><span class="p">)</span>
+        <span class="n">jsonfile</span><span class="o">.</span><span class="n">dump</span><span class="p">(</span><span class="n">index</span><span class="p">,</span> <span class="n">f</span><span class="p">,</span> <span class="n">indent</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">ensure_ascii</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="nb">str</span><span class="p">)</span>
         <span class="n">f</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">path</span></div>
+
+
+
+<div class="viewcode-block" id="is_published">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.index.html#chartbook.index.is_published">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">is_published</span><span class="p">(</span><span class="n">index</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">path</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether the published index at *path* is this one in all but the time it was made."""</span>
+    <span class="k">return</span> <span class="n">_same_but_for_time</span><span class="p">(</span><span class="n">published</span><span class="p">(</span><span class="n">index</span><span class="p">),</span> <span class="n">path</span><span class="p">)</span></div>
 
 
 
@@ -2480,7 +2543,7 @@
 <span class="w">    </span><span class="sd">"""Whether a file already holds an index, ignoring when it was generated."""</span>
     <span class="k">try</span><span class="p">:</span>
         <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
-            <span class="n">existing</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">f</span><span class="p">)</span>
+            <span class="n">existing</span> <span class="o">=</span> <span class="n">jsonfile</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">f</span><span class="p">)</span>
     <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">):</span>
         <span class="k">return</span> <span class="kc">False</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">existing</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
@@ -2490,7 +2553,7 @@
         <span class="k">return</span> <span class="p">{</span><span class="n">key</span><span class="p">:</span> <span class="n">item</span> <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">item</span> <span class="ow">in</span> <span class="n">value</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">key</span> <span class="o">!=</span> <span class="s2">"generated_at"</span><span class="p">}</span>
 
     <span class="c1"># Through JSON, so that the comparison is of what would be written</span>
-    <span class="k">return</span> <span class="n">timeless</span><span class="p">(</span><span class="n">existing</span><span class="p">)</span> <span class="o">==</span> <span class="n">timeless</span><span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">index</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="nb">str</span><span class="p">)))</span>
+    <span class="k">return</span> <span class="n">timeless</span><span class="p">(</span><span class="n">existing</span><span class="p">)</span> <span class="o">==</span> <span class="n">timeless</span><span class="p">(</span><span class="n">jsonfile</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">jsonfile</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">index</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="nb">str</span><span class="p">)))</span>
 </pre></div>
 </main>
 
@@ -2555,6 +2618,7 @@
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
@@ -2564,6 +2628,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -2723,6 +2788,7 @@
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
@@ -2732,6 +2798,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -2761,7 +2828,7 @@
 
 
 
-  <script src="../../_static/documentation_options.js?v=4a32d9e0"></script>
+  <script src="../../_static/documentation_options.js?v=e8ae31f8"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

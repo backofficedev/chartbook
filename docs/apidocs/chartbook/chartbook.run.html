@@ -26,7 +26,7 @@
     <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=75810a84" />
     <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="../../_static/pygments_dark.css?v=a5519fdd" />
     <link rel="stylesheet" type="text/css" href="../../_static/styles/output.css?v=f62a8d1b" />
-    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
+    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
     <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
@@ -429,25 +429,28 @@ is never built from the outside in.</p>
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook.run.kept_missing" title="chartbook.run.kept_missing"><code class="xref py py-obj docutils literal notranslate"><span class="pre">kept_missing</span></code></a></p></td>
 <td><p>The assets a pipeline marks <code class="docutils literal notranslate"><span class="pre">keep</span> <span class="pre">=</span> <span class="pre">true</span></code> that are not on disk while a snapshot in the store holds them.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.run.only_read_said" title="chartbook.run.only_read_said"><code class="xref py py-obj docutils literal notranslate"><span class="pre">only_read_said</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.run.lfs_pointers" title="chartbook.run.lfs_pointers"><code class="xref py py-obj docutils literal notranslate"><span class="pre">lfs_pointers</span></code></a></p></td>
+<td><p>Of what a build is to write, what is on disk as the pointer git leaves in place of a file kept in Git LFS and not fetched: no snapshot can be made of it. As :func:<code class="docutils literal notranslate"><span class="pre">unwritten</span></code> gives them.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.run.only_read_said" title="chartbook.run.only_read_said"><code class="xref py py-obj docutils literal notranslate"><span class="pre">only_read_said</span></code></a></p></td>
 <td><p>A store’s refusal of a snapshot because it may only be read, with the way out where there is one: what a run that is asked for a snapshot says before it builds.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.run.plan" title="chartbook.run.plan"><code class="xref py py-obj docutils literal notranslate"><span class="pre">plan</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.run.plan" title="chartbook.run.plan"><code class="xref py py-obj docutils literal notranslate"><span class="pre">plan</span></code></a></p></td>
 <td><p>Say which pipelines a run is about, in order.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.run.run" title="chartbook.run.run"><code class="xref py py-obj docutils literal notranslate"><span class="pre">run</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.run.run" title="chartbook.run.run"><code class="xref py py-obj docutils literal notranslate"><span class="pre">run</span></code></a></p></td>
 <td><p>Run a script in a pipeline, or in every pipeline of a catalog.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.run.running" title="chartbook.run.running"><code class="xref py py-obj docutils literal notranslate"><span class="pre">running</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.run.running" title="chartbook.run.running"><code class="xref py py-obj docutils literal notranslate"><span class="pre">running</span></code></a></p></td>
 <td><p>Whether this process is inside that script of that pipeline.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.run.unwritten" title="chartbook.run.unwritten"><code class="xref py py-obj docutils literal notranslate"><span class="pre">unwritten</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.run.unwritten" title="chartbook.run.unwritten"><code class="xref py py-obj docutils literal notranslate"><span class="pre">unwritten</span></code></a></p></td>
 <td><p>What a pipeline’s manifest declares with a path that a build is to write, and that is not there: each as <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">path</span></code> names it, with its path as declared.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.run.way_out_said" title="chartbook.run.way_out_said"><code class="xref py py-obj docutils literal notranslate"><span class="pre">way_out_said</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.run.way_out_said" title="chartbook.run.way_out_said"><code class="xref py py-obj docutils literal notranslate"><span class="pre">way_out_said</span></code></a></p></td>
 <td><p>How to send a pipeline to a store that can be written, where the catalog’s first store refused its snapshot because it may only be read: one sentence, or nothing where there is no such way.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.run.what_a_build_writes" title="chartbook.run.what_a_build_writes"><code class="xref py py-obj docutils literal notranslate"><span class="pre">what_a_build_writes</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.run.what_a_build_writes" title="chartbook.run.what_a_build_writes"><code class="xref py py-obj docutils literal notranslate"><span class="pre">what_a_build_writes</span></code></a></p></td>
 <td><p>What a pipeline’s manifest declares with a path that a build is to write: each as <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">path</span></code> names it, its path as declared, and its files that are there.</p></td>
 </tr>
 </tbody>
@@ -483,10 +486,42 @@ is never built from the outside in.</p>
 <dd><p>None</p>
 </dd></dl>
 
+<dl class="py exception">
+<dt class="sig sig-object py" id="chartbook.run.KeptStop">
+<span class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">chartbook.run.</span></span><span class="sig-name descname"><span class="pre">KeptStop</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">said</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">ways</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Iterable" title="(in Python v3.15)"><span class="pre">Iterable</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">remake</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">''</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/chartbook/run.html#KeptStop"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.run.KeptStop" title="Link to this definition">¶</a></dt>
+<dd><p>Bases: <a class="reference internal" href="chartbook.snapshot.html#chartbook.snapshot.SnapshotError" title="chartbook.snapshot.SnapshotError"><code class="xref py py-obj docutils literal notranslate"><span class="pre">chartbook.snapshot.SnapshotError</span></code></a></p>
+<p>What stops a build where a kept asset is not on disk, and a snapshot has it that cannot be read now, or may have it.</p>
+<p>Attributes:
+ways: Lines a person may type about it, each with the words that
+say what it is for (:class:<code class="docutils literal notranslate"><span class="pre">chartbook.snapshot.CannotTell</span></code>).
+remake: The words before the line that builds all the same, where
+“which makes it again” would not be so.</p>
+<p class="rubric">Initialization</p>
+<p>Initialize self.  See help(type(self)) for accurate signature.</p>
+</dd></dl>
+
 <dl class="py data">
 <dt class="sig sig-object py" id="chartbook.run.NOT_IN_STORE">
 <span class="sig-prename descclassname"><span class="pre">chartbook.run.</span></span><span class="sig-name descname"><span class="pre">NOT_IN_STORE</span></span><a class="headerlink" href="#chartbook.run.NOT_IN_STORE" title="Link to this definition">¶</a></dt>
 <dd><p>‘what it reads is not in your store’</p>
+</dd></dl>
+
+<dl class="py exception">
+<dt class="sig sig-object py" id="chartbook.run.NoScriptError">
+<span class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">chartbook.run.</span></span><span class="sig-name descname"><span class="pre">NoScriptError</span></span><a class="reference internal" href="../../_modules/chartbook/run.html#NoScriptError"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.run.NoScriptError" title="Link to this definition">¶</a></dt>
+<dd><p>Bases: <a class="reference internal" href="#chartbook.run.RunError" title="chartbook.run.RunError"><code class="xref py py-obj docutils literal notranslate"><span class="pre">chartbook.run.RunError</span></code></a></p>
+<p>Raised when the pipelines to run have no script of the name.</p>
+<p class="rubric">Initialization</p>
+<p>Initialize self.  See help(type(self)) for accurate signature.</p>
+</dd></dl>
+
+<dl class="py exception">
+<dt class="sig sig-object py" id="chartbook.run.NotTrustedError">
+<span class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">chartbook.run.</span></span><span class="sig-name descname"><span class="pre">NotTrustedError</span></span><a class="reference internal" href="../../_modules/chartbook/run.html#NotTrustedError"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.run.NotTrustedError" title="Link to this definition">¶</a></dt>
+<dd><p>Bases: <a class="reference internal" href="#chartbook.run.RunError" title="chartbook.run.RunError"><code class="xref py py-obj docutils literal notranslate"><span class="pre">chartbook.run.RunError</span></code></a></p>
+<p>Raised when a pipeline to run is in a folder that is not trusted to run.</p>
+<p class="rubric">Initialization</p>
+<p>Initialize self.  See help(type(self)) for accurate signature.</p>
 </dd></dl>
 
 <dl class="py data">
@@ -526,6 +561,8 @@ ran: The pipelines it was run in, in order.
 skipped: The pipelines it was not run in, each with why.
 failed: The pipeline in which it failed, if it did.
 exit_code: 0, or the exit code of what failed.
+script_failed: Whether it was the script itself that failed.
+not_as_it_says: What the check after the build found, each problem.
 reason: What went wrong, when it was not the script itself.
 snapshots: The snapshot made of each pipeline after its build, as
 :class:<code class="docutils literal notranslate"><span class="pre">chartbook.snapshot.SnapshotReport</span></code>.
@@ -550,6 +587,10 @@ by <code class="docutils literal notranslate"><span class="pre">chartbook.links.
 such build made, with why a snapshot of it is refused
 (:func:<code class="docutils literal notranslate"><span class="pre">chartbook.built.linked</span></code>). <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code> ends by
 saying so, and what to do.
+older: By ID, the outputs of each that its build left as they were
+though data they are made from changed
+(:class:<code class="docutils literal notranslate"><span class="pre">chartbook.older.Older</span></code>). A snapshot is refused for
+them, and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code> says which and what to do.
 not_in_store: Where the pipeline asked for could not be pinned for
 want of pipelines to build: what it reads that is not in the
 store, each after everything it reads
@@ -568,8 +609,32 @@ store, each after everything it reads
 </dd></dl>
 
 <dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.run.RunReport.kept_otherwise">
+<span class="sig-name descname"><span class="pre">kept_otherwise</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span><a class="headerlink" href="#chartbook.run.RunReport.kept_otherwise" title="Link to this definition">¶</a></dt>
+<dd><p>‘field(…)’</p>
+</dd></dl>
+
+<dl class="py attribute">
 <dt class="sig sig-object py" id="chartbook.run.RunReport.linked">
 <span class="sig-name descname"><span class="pre">linked</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span><a class="headerlink" href="#chartbook.run.RunReport.linked" title="Link to this definition">¶</a></dt>
+<dd><p>‘field(…)’</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.run.RunReport.manifests">
+<span class="sig-name descname"><span class="pre">manifests</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span><a class="headerlink" href="#chartbook.run.RunReport.manifests" title="Link to this definition">¶</a></dt>
+<dd><p>‘field(…)’</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.run.RunReport.not_as_it_says">
+<span class="sig-name descname"><span class="pre">not_as_it_says</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a></span><a class="headerlink" href="#chartbook.run.RunReport.not_as_it_says" title="Link to this definition">¶</a></dt>
+<dd><p>‘field(…)’</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.run.RunReport.not_as_locked">
+<span class="sig-name descname"><span class="pre">not_as_locked</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#chartbook.run.RunReport.not_as_locked" title="Link to this definition">¶</a></dt>
 <dd><p>‘field(…)’</p>
 </dd></dl>
 
@@ -588,6 +653,12 @@ store, each after everything it reads
 <dl class="py attribute">
 <dt class="sig sig-object py" id="chartbook.run.RunReport.not_noted">
 <span class="sig-name descname"><span class="pre">not_noted</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#chartbook.run.RunReport.not_noted" title="Link to this definition">¶</a></dt>
+<dd><p>‘field(…)’</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.run.RunReport.older">
+<span class="sig-name descname"><span class="pre">older</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span><a class="headerlink" href="#chartbook.run.RunReport.older" title="Link to this definition">¶</a></dt>
 <dd><p>‘field(…)’</p>
 </dd></dl>
 
@@ -621,6 +692,12 @@ store, each after everything it reads
 </dd></dl>
 
 <dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.run.RunReport.script_failed">
+<span class="sig-name descname"><span class="pre">script_failed</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><a class="headerlink" href="#chartbook.run.RunReport.script_failed" title="Link to this definition">¶</a></dt>
+<dd><p>False</p>
+</dd></dl>
+
+<dl class="py attribute">
 <dt class="sig sig-object py" id="chartbook.run.RunReport.skipped">
 <span class="sig-name descname"><span class="pre">skipped</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#chartbook.run.Step" title="chartbook.run.Step"><span class="pre">chartbook.run.Step</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#chartbook.run.RunReport.skipped" title="Link to this definition">¶</a></dt>
 <dd><p>‘field(…)’</p>
@@ -630,6 +707,12 @@ store, each after everything it reads
 <dt class="sig sig-object py" id="chartbook.run.RunReport.snapshots">
 <span class="sig-name descname"><span class="pre">snapshots</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a></span><a class="headerlink" href="#chartbook.run.RunReport.snapshots" title="Link to this definition">¶</a></dt>
 <dd><p>‘field(…)’</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.run.RunReport.steps">
+<span class="sig-name descname"><span class="pre">steps</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span><a class="headerlink" href="#chartbook.run.RunReport.steps" title="Link to this definition">¶</a></dt>
+<dd><p>1</p>
 </dd></dl>
 
 <dl class="py attribute">
@@ -798,11 +881,13 @@ a store quotes a folder, so that the command can be pasted.</p>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="chartbook.run.kept_missing">
-<span class="sig-prename descclassname"><span class="pre">chartbook.run.</span></span><span class="sig-name descname"><span class="pre">kept_missing</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">directory</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">store</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference internal" href="chartbook.store.html#chartbook.store.Store" title="chartbook.store.Store"><span class="pre">chartbook.store.Store</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/run.html#kept_missing"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.run.kept_missing" title="Link to this definition">¶</a></dt>
+<span class="sig-prename descclassname"><span class="pre">chartbook.run.</span></span><span class="sig-name descname"><span class="pre">kept_missing</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">directory</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">store</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference internal" href="chartbook.store.html#chartbook.store.Store" title="chartbook.store.Store"><span class="pre">chartbook.store.Store</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">nowhere</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">in_part</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/run.html#kept_missing"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.run.kept_missing" title="Link to this definition">¶</a></dt>
 <dd><p>The assets a pipeline marks <code class="docutils literal notranslate"><span class="pre">keep</span> <span class="pre">=</span> <span class="pre">true</span></code> that are not on disk while a snapshot in the store holds them.</p>
 <p>Not on disk too is a folder, or a glob, where a <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">restore</span></code>
 was cut short, or is running now (:func:<code class="docutils literal notranslate"><span class="pre">kept_cut_short</span></code>): some of its
-files may be there, and are not the asset.</p>
+files may be there, and are not the asset. And one that has lost some
+of its files (:func:<code class="docutils literal notranslate"><span class="pre">chartbook.snapshot.files_gone</span></code>): a build that
+finds them missing makes those again, at their price.</p>
 <p>For each: its reference within the pipeline, its path as declared, and
 the newest snapshot of the pipeline holding its bytes, in the store and
 whole (:func:<code class="docutils literal notranslate"><span class="pre">chartbook.snapshot.newest_holder</span></code>). This is the one
@@ -811,14 +896,30 @@ instead (<code class="docutils literal notranslate"><span class="pre">docs_src/d
 to be made, and nothing is said of it. A pipeline that is not in git
 has no snapshots, and a shallow clone sees only the commits it has.</p>
 <dl class="myst field-list simple">
-<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
+<li><p><strong>nowhere</strong> – A list that the name of each one not on disk that no
+snapshot found here holds is added to.</p></li>
+<li><p><strong>in_part</strong> – A table that each one which lost only some of its files
+is added to, by its name, with those files
+(:class:<code class="docutils literal notranslate"><span class="pre">chartbook.snapshot.Gone</span></code>).</p></li>
+</ul>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><ul class="simple">
 <li><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><strong>ValueError</strong></a> – If the manifest cannot be read.</p></li>
 <li><p><a class="reference internal" href="chartbook.snapshot.html#chartbook.snapshot.SnapshotError" title="chartbook.snapshot.SnapshotError"><strong>chartbook.snapshot.SnapshotError</strong></a> – If whether the store has one
-cannot be told, as a snapshot’s record cannot be read.</p></li>
+cannot be told, as a snapshot’s record cannot be read; or if a
+snapshot holds it and its bytes are not in the store, or not whole.</p></li>
 </ul>
 </dd>
 </dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.run.lfs_pointers">
+<span class="sig-prename descclassname"><span class="pre">chartbook.run.</span></span><span class="sig-name descname"><span class="pre">lfs_pointers</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">directory</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/run.html#lfs_pointers"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.run.lfs_pointers" title="Link to this definition">¶</a></dt>
+<dd><p>Of what a build is to write, what is on disk as the pointer git leaves in place of a file kept in Git LFS and not fetched: no snapshot can be made of it. As :func:<code class="docutils literal notranslate"><span class="pre">unwritten</span></code> gives them.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -983,6 +1084,7 @@ pipeline anywhere in it is one this process is already inside.</p>
 <dt class="sig sig-object py" id="chartbook.run.unwritten">
 <span class="sig-prename descclassname"><span class="pre">chartbook.run.</span></span><span class="sig-name descname"><span class="pre">unwritten</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">directory</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/run.html#unwritten"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.run.unwritten" title="Link to this definition">¶</a></dt>
 <dd><p>What a pipeline’s manifest declares with a path that a build is to write, and that is not there: each as <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">path</span></code> names it, with its path as declared.</p>
+<p>One that is there as a Git LFS pointer is not (:func:<code class="docutils literal notranslate"><span class="pre">lfs_pointers</span></code>).</p>
 <dl class="myst field-list simple">
 <dt class="field-odd">Raises<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -1127,6 +1229,7 @@ note is prose kept in git, which no build writes: neither is.</p>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
@@ -1145,7 +1248,10 @@ note is prose kept in git, which no build writes: neither is.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.units.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.unlinked.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.unlinked</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.reviewed.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviewed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
@@ -1180,9 +1286,12 @@ note is prose kept in git, which no build writes: neither is.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.missing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.missing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.gitcache.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.gitcache</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.replacing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.replacing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.jsonfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.jsonfile</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.looking.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.looking</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
 <li class="toctree-l2 current"><a class="current reference internal" href="#"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
@@ -1208,6 +1317,7 @@ note is prose kept in git, which no build writes: neither is.</p>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -1237,7 +1347,10 @@ note is prose kept in git, which no build writes: neither is.</p>
 <li><a class="reference internal" href="#data">Data</a></li>
 <li><a class="reference internal" href="#api">API</a><ul>
 <li><a class="reference internal" href="#chartbook.run.BUILD_TOOL_FILES"><code class="docutils literal notranslate"><span class="pre">BUILD_TOOL_FILES</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.run.KeptStop"><code class="docutils literal notranslate"><span class="pre">KeptStop</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.run.NOT_IN_STORE"><code class="docutils literal notranslate"><span class="pre">NOT_IN_STORE</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.run.NoScriptError"><code class="docutils literal notranslate"><span class="pre">NoScriptError</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.run.NotTrustedError"><code class="docutils literal notranslate"><span class="pre">NotTrustedError</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.run.RUN_DIR_ENV_VAR"><code class="docutils literal notranslate"><span class="pre">RUN_DIR_ENV_VAR</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.run.RUN_SCRIPT_ENV_VAR"><code class="docutils literal notranslate"><span class="pre">RUN_SCRIPT_ENV_VAR</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.run.RUN_STACK_ENV_VAR"><code class="docutils literal notranslate"><span class="pre">RUN_STACK_ENV_VAR</span></code></a></li>
@@ -1245,17 +1358,24 @@ note is prose kept in git, which no build writes: neither is.</p>
 <li><a class="reference internal" href="#chartbook.run.RunReport"><code class="docutils literal notranslate"><span class="pre">RunReport</span></code></a><ul>
 <li><a class="reference internal" href="#chartbook.run.RunReport.exit_code"><code class="docutils literal notranslate"><span class="pre">RunReport.exit_code</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.run.RunReport.failed"><code class="docutils literal notranslate"><span class="pre">RunReport.failed</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.run.RunReport.kept_otherwise"><code class="docutils literal notranslate"><span class="pre">RunReport.kept_otherwise</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.run.RunReport.linked"><code class="docutils literal notranslate"><span class="pre">RunReport.linked</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.run.RunReport.manifests"><code class="docutils literal notranslate"><span class="pre">RunReport.manifests</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.run.RunReport.not_as_it_says"><code class="docutils literal notranslate"><span class="pre">RunReport.not_as_it_says</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.run.RunReport.not_as_locked"><code class="docutils literal notranslate"><span class="pre">RunReport.not_as_locked</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.run.RunReport.not_in_git"><code class="docutils literal notranslate"><span class="pre">RunReport.not_in_git</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.run.RunReport.not_in_store"><code class="docutils literal notranslate"><span class="pre">RunReport.not_in_store</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.run.RunReport.not_noted"><code class="docutils literal notranslate"><span class="pre">RunReport.not_noted</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.run.RunReport.older"><code class="docutils literal notranslate"><span class="pre">RunReport.older</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.run.RunReport.output_locks"><code class="docutils literal notranslate"><span class="pre">RunReport.output_locks</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.run.RunReport.output_verify"><code class="docutils literal notranslate"><span class="pre">RunReport.output_verify</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.run.RunReport.ran"><code class="docutils literal notranslate"><span class="pre">RunReport.ran</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.run.RunReport.reason"><code class="docutils literal notranslate"><span class="pre">RunReport.reason</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.run.RunReport.script"><code class="docutils literal notranslate"><span class="pre">RunReport.script</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.run.RunReport.script_failed"><code class="docutils literal notranslate"><span class="pre">RunReport.script_failed</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.run.RunReport.skipped"><code class="docutils literal notranslate"><span class="pre">RunReport.skipped</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.run.RunReport.snapshots"><code class="docutils literal notranslate"><span class="pre">RunReport.snapshots</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.run.RunReport.steps"><code class="docutils literal notranslate"><span class="pre">RunReport.steps</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.run.RunReport.to_snapshot"><code class="docutils literal notranslate"><span class="pre">RunReport.to_snapshot</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.run.RunReport.undeclared"><code class="docutils literal notranslate"><span class="pre">RunReport.undeclared</span></code></a></li>
 </ul>
@@ -1277,6 +1397,7 @@ note is prose kept in git, which no build writes: neither is.</p>
 <li><a class="reference internal" href="#chartbook.run.in_its_folder"><code class="docutils literal notranslate"><span class="pre">in_its_folder()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.run.kept_cut_short"><code class="docutils literal notranslate"><span class="pre">kept_cut_short()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.run.kept_missing"><code class="docutils literal notranslate"><span class="pre">kept_missing()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.run.lfs_pointers"><code class="docutils literal notranslate"><span class="pre">lfs_pointers()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.run.only_read_said"><code class="docutils literal notranslate"><span class="pre">only_read_said()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.run.plan"><code class="docutils literal notranslate"><span class="pre">plan()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.run.run"><code class="docutils literal notranslate"><span class="pre">run()</span></code></a></li>
@@ -1404,7 +1525,10 @@ note is prose kept in git, which no build writes: neither is.</p>
 <li><a class="reference internal" href="#data">Data</a></li>
 <li><a class="reference internal" href="#api">API</a><ul>
 <li><a class="reference internal" href="#chartbook.run.BUILD_TOOL_FILES"><code class="docutils literal notranslate"><span class="pre">BUILD_TOOL_FILES</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.run.KeptStop"><code class="docutils literal notranslate"><span class="pre">KeptStop</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.run.NOT_IN_STORE"><code class="docutils literal notranslate"><span class="pre">NOT_IN_STORE</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.run.NoScriptError"><code class="docutils literal notranslate"><span class="pre">NoScriptError</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.run.NotTrustedError"><code class="docutils literal notranslate"><span class="pre">NotTrustedError</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.run.RUN_DIR_ENV_VAR"><code class="docutils literal notranslate"><span class="pre">RUN_DIR_ENV_VAR</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.run.RUN_SCRIPT_ENV_VAR"><code class="docutils literal notranslate"><span class="pre">RUN_SCRIPT_ENV_VAR</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.run.RUN_STACK_ENV_VAR"><code class="docutils literal notranslate"><span class="pre">RUN_STACK_ENV_VAR</span></code></a></li>
@@ -1412,17 +1536,24 @@ note is prose kept in git, which no build writes: neither is.</p>
 <li><a class="reference internal" href="#chartbook.run.RunReport"><code class="docutils literal notranslate"><span class="pre">RunReport</span></code></a><ul>
 <li><a class="reference internal" href="#chartbook.run.RunReport.exit_code"><code class="docutils literal notranslate"><span class="pre">RunReport.exit_code</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.run.RunReport.failed"><code class="docutils literal notranslate"><span class="pre">RunReport.failed</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.run.RunReport.kept_otherwise"><code class="docutils literal notranslate"><span class="pre">RunReport.kept_otherwise</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.run.RunReport.linked"><code class="docutils literal notranslate"><span class="pre">RunReport.linked</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.run.RunReport.manifests"><code class="docutils literal notranslate"><span class="pre">RunReport.manifests</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.run.RunReport.not_as_it_says"><code class="docutils literal notranslate"><span class="pre">RunReport.not_as_it_says</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.run.RunReport.not_as_locked"><code class="docutils literal notranslate"><span class="pre">RunReport.not_as_locked</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.run.RunReport.not_in_git"><code class="docutils literal notranslate"><span class="pre">RunReport.not_in_git</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.run.RunReport.not_in_store"><code class="docutils literal notranslate"><span class="pre">RunReport.not_in_store</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.run.RunReport.not_noted"><code class="docutils literal notranslate"><span class="pre">RunReport.not_noted</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.run.RunReport.older"><code class="docutils literal notranslate"><span class="pre">RunReport.older</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.run.RunReport.output_locks"><code class="docutils literal notranslate"><span class="pre">RunReport.output_locks</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.run.RunReport.output_verify"><code class="docutils literal notranslate"><span class="pre">RunReport.output_verify</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.run.RunReport.ran"><code class="docutils literal notranslate"><span class="pre">RunReport.ran</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.run.RunReport.reason"><code class="docutils literal notranslate"><span class="pre">RunReport.reason</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.run.RunReport.script"><code class="docutils literal notranslate"><span class="pre">RunReport.script</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.run.RunReport.script_failed"><code class="docutils literal notranslate"><span class="pre">RunReport.script_failed</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.run.RunReport.skipped"><code class="docutils literal notranslate"><span class="pre">RunReport.skipped</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.run.RunReport.snapshots"><code class="docutils literal notranslate"><span class="pre">RunReport.snapshots</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.run.RunReport.steps"><code class="docutils literal notranslate"><span class="pre">RunReport.steps</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.run.RunReport.to_snapshot"><code class="docutils literal notranslate"><span class="pre">RunReport.to_snapshot</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.run.RunReport.undeclared"><code class="docutils literal notranslate"><span class="pre">RunReport.undeclared</span></code></a></li>
 </ul>
@@ -1444,6 +1575,7 @@ note is prose kept in git, which no build writes: neither is.</p>
 <li><a class="reference internal" href="#chartbook.run.in_its_folder"><code class="docutils literal notranslate"><span class="pre">in_its_folder()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.run.kept_cut_short"><code class="docutils literal notranslate"><span class="pre">kept_cut_short()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.run.kept_missing"><code class="docutils literal notranslate"><span class="pre">kept_missing()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.run.lfs_pointers"><code class="docutils literal notranslate"><span class="pre">lfs_pointers()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.run.only_read_said"><code class="docutils literal notranslate"><span class="pre">only_read_said()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.run.plan"><code class="docutils literal notranslate"><span class="pre">plan()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.run.run"><code class="docutils literal notranslate"><span class="pre">run()</span></code></a></li>
@@ -1505,6 +1637,7 @@ note is prose kept in git, which no build writes: neither is.</p>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
@@ -1523,7 +1656,10 @@ note is prose kept in git, which no build writes: neither is.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.factcheck_xlsx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.factcheck_xlsx</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.units.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.units</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.crosslinks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.crosslinks</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.unlinked.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.unlinked</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.reviewed.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviewed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
@@ -1558,9 +1694,12 @@ note is prose kept in git, which no build writes: neither is.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.missing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.missing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.gitcache.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.gitcache</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.replacing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.replacing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.jsonfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.jsonfile</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.looking.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.looking</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
 <li class="toctree-l2 current"><a class="current reference internal" href="#"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
@@ -1586,6 +1725,7 @@ note is prose kept in git, which no build writes: neither is.</p>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
@@ -1615,7 +1755,7 @@ note is prose kept in git, which no build writes: neither is.</p>
 
 
 
-  <script src="../../_static/documentation_options.js?v=15de0ebe"></script>
+  <script src="../../_static/documentation_options.js?v=e8ae31f8"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

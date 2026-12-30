@@ -54,7 +54,7 @@
 ````{py:data} EXTRA
 :canonical: chartbook.writers.mkdocs.EXTRA
 :value: >
-   '"chartbook[mkdocs]"'
+   'mkdocs'
 
 ```{autodoc2-docstring} chartbook.writers.mkdocs.EXTRA
 ```
@@ -72,7 +72,7 @@ Bases: {py:obj}`chartbook.writers.sphinx.SphinxWriter`
 ````{py:attribute} CATALOG_PAGES
 :canonical: chartbook.writers.mkdocs.MkDocsWriter.CATALOG_PAGES
 :value: >
-   ('index.md', 'cb/charts.md', 'cb/dataframes.md', 'cb/models.md', 'cb/files.md', 'cb/pipelines.md', '...
+   ('index.md', 'cb/charts.md', 'cb/dataframes.md', 'cb/tables.md', 'cb/claims.md', 'cb/models.md', 'cb...
 
 ```{autodoc2-docstring} chartbook.writers.mkdocs.MkDocsWriter.CATALOG_PAGES
 ```
@@ -122,6 +122,14 @@ Bases: {py:obj}`chartbook.writers.sphinx.SphinxWriter`
 :canonical: chartbook.writers.mkdocs.MkDocsWriter.config
 
 ```{autodoc2-docstring} chartbook.writers.mkdocs.MkDocsWriter.config
+```
+
+````
+
+````{py:method} notebook_link(page: str) -> str
+:canonical: chartbook.writers.mkdocs.MkDocsWriter.notebook_link
+
+```{autodoc2-docstring} chartbook.writers.mkdocs.MkDocsWriter.notebook_link
 ```
 
 ````

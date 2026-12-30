@@ -1,0 +1,257 @@
+---
+orphan: true
+---
+
+# {py:mod}`chartbook._answer_shapes`
+
+```{py:module} chartbook._answer_shapes
+```
+
+```{autodoc2-docstring} chartbook._answer_shapes
+:allowtitles:
+```
+
+## Module Contents
+
+### Classes
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`Field <chartbook._answer_shapes.Field>`
+  - ```{autodoc2-docstring} chartbook._answer_shapes.Field
+    :summary:
+    ```
+````
+
+### Functions
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`as_page <chartbook._answer_shapes.as_page>`
+  - ```{autodoc2-docstring} chartbook._answer_shapes.as_page
+    :summary:
+    ```
+* - {py:obj}`fields <chartbook._answer_shapes.fields>`
+  - ```{autodoc2-docstring} chartbook._answer_shapes.fields
+    :summary:
+    ```
+* - {py:obj}`variants <chartbook._answer_shapes.variants>`
+  - ```{autodoc2-docstring} chartbook._answer_shapes.variants
+    :summary:
+    ```
+* - {py:obj}`wrong_with <chartbook._answer_shapes.wrong_with>`
+  - ```{autodoc2-docstring} chartbook._answer_shapes.wrong_with
+    :summary:
+    ```
+````
+
+### Data
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`CODES <chartbook._answer_shapes.CODES>`
+  - ```{autodoc2-docstring} chartbook._answer_shapes.CODES
+    :summary:
+    ```
+* - {py:obj}`ERRORS <chartbook._answer_shapes.ERRORS>`
+  - ```{autodoc2-docstring} chartbook._answer_shapes.ERRORS
+    :summary:
+    ```
+* - {py:obj}`FINDS <chartbook._answer_shapes.FINDS>`
+  - ```{autodoc2-docstring} chartbook._answer_shapes.FINDS
+    :summary:
+    ```
+* - {py:obj}`FOR_EVERY_COMMAND <chartbook._answer_shapes.FOR_EVERY_COMMAND>`
+  - ```{autodoc2-docstring} chartbook._answer_shapes.FOR_EVERY_COMMAND
+    :summary:
+    ```
+* - {py:obj}`KEYS <chartbook._answer_shapes.KEYS>`
+  - ```{autodoc2-docstring} chartbook._answer_shapes.KEYS
+    :summary:
+    ```
+* - {py:obj}`OBJECTS <chartbook._answer_shapes.OBJECTS>`
+  - ```{autodoc2-docstring} chartbook._answer_shapes.OBJECTS
+    :summary:
+    ```
+* - {py:obj}`RESULTS <chartbook._answer_shapes.RESULTS>`
+  - ```{autodoc2-docstring} chartbook._answer_shapes.RESULTS
+    :summary:
+    ```
+* - {py:obj}`STATUSES <chartbook._answer_shapes.STATUSES>`
+  - ```{autodoc2-docstring} chartbook._answer_shapes.STATUSES
+    :summary:
+    ```
+* - {py:obj}`TYPES <chartbook._answer_shapes.TYPES>`
+  - ```{autodoc2-docstring} chartbook._answer_shapes.TYPES
+    :summary:
+    ```
+````
+
+### API
+
+````{py:data} CODES
+:canonical: chartbook._answer_shapes.CODES
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook._answer_shapes.CODES
+```
+
+````
+
+````{py:data} ERRORS
+:canonical: chartbook._answer_shapes.ERRORS
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook._answer_shapes.ERRORS
+```
+
+````
+
+````{py:data} FINDS
+:canonical: chartbook._answer_shapes.FINDS
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook._answer_shapes.FINDS
+```
+
+````
+
+````{py:data} FOR_EVERY_COMMAND
+:canonical: chartbook._answer_shapes.FOR_EVERY_COMMAND
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook._answer_shapes.FOR_EVERY_COMMAND
+```
+
+````
+
+`````{py:class} Field
+:canonical: chartbook._answer_shapes.Field
+
+Bases: {py:obj}`typing.NamedTuple`
+
+```{autodoc2-docstring} chartbook._answer_shapes.Field
+```
+
+````{py:attribute} key
+:canonical: chartbook._answer_shapes.Field.key
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook._answer_shapes.Field.key
+```
+
+````
+
+````{py:attribute} null
+:canonical: chartbook._answer_shapes.Field.null
+:type: bool
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook._answer_shapes.Field.null
+```
+
+````
+
+````{py:attribute} of
+:canonical: chartbook._answer_shapes.Field.of
+:type: typing.Optional[str]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook._answer_shapes.Field.of
+```
+
+````
+
+`````
+
+````{py:data} KEYS
+:canonical: chartbook._answer_shapes.KEYS
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook._answer_shapes.KEYS
+```
+
+````
+
+````{py:data} OBJECTS
+:canonical: chartbook._answer_shapes.OBJECTS
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook._answer_shapes.OBJECTS
+```
+
+````
+
+````{py:data} RESULTS
+:canonical: chartbook._answer_shapes.RESULTS
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook._answer_shapes.RESULTS
+```
+
+````
+
+````{py:data} STATUSES
+:canonical: chartbook._answer_shapes.STATUSES
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook._answer_shapes.STATUSES
+```
+
+````
+
+````{py:data} TYPES
+:canonical: chartbook._answer_shapes.TYPES
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook._answer_shapes.TYPES
+```
+
+````
+
+````{py:function} as_page() -> str
+:canonical: chartbook._answer_shapes.as_page
+
+```{autodoc2-docstring} chartbook._answer_shapes.as_page
+```
+````
+
+````{py:function} fields(line: str) -> typing.Iterator[chartbook._answer_shapes.Field]
+:canonical: chartbook._answer_shapes.fields
+
+```{autodoc2-docstring} chartbook._answer_shapes.fields
+```
+````
+
+````{py:function} variants(command: str) -> list
+:canonical: chartbook._answer_shapes.variants
+
+```{autodoc2-docstring} chartbook._answer_shapes.variants
+```
+````
+
+````{py:function} wrong_with(document) -> list
+:canonical: chartbook._answer_shapes.wrong_with
+
+```{autodoc2-docstring} chartbook._answer_shapes.wrong_with
+```
+````

@@ -15,6 +15,10 @@
 :class: autosummary longtable
 :align: left
 
+* - {py:obj}`catalog_not_there_said <chartbook.config.catalog_not_there_said>`
+  - ```{autodoc2-docstring} chartbook.config.catalog_not_there_said
+    :summary:
+    ```
 * - {py:obj}`clone_url_for <chartbook.config.clone_url_for>`
   - ```{autodoc2-docstring} chartbook.config.clone_url_for
     :summary:
@@ -83,6 +87,10 @@
   - ```{autodoc2-docstring} chartbook.config.get_person
     :summary:
     ```
+* - {py:obj}`get_person_name <chartbook.config.get_person_name>`
+  - ```{autodoc2-docstring} chartbook.config.get_person_name
+    :summary:
+    ```
 * - {py:obj}`get_person_said <chartbook.config.get_person_said>`
   - ```{autodoc2-docstring} chartbook.config.get_person_said
     :summary:
@@ -93,6 +101,10 @@
     ```
 * - {py:obj}`get_site_look <chartbook.config.get_site_look>`
   - ```{autodoc2-docstring} chartbook.config.get_site_look
+    :summary:
+    ```
+* - {py:obj}`get_site_show_reviews <chartbook.config.get_site_show_reviews>`
+  - ```{autodoc2-docstring} chartbook.config.get_site_show_reviews
     :summary:
     ```
 * - {py:obj}`get_store_path <chartbook.config.get_store_path>`
@@ -121,6 +133,10 @@
     ```
 * - {py:obj}`make_default_catalog <chartbook.config.make_default_catalog>`
   - ```{autodoc2-docstring} chartbook.config.make_default_catalog
+    :summary:
+    ```
+* - {py:obj}`no_catalog_said <chartbook.config.no_catalog_said>`
+  - ```{autodoc2-docstring} chartbook.config.no_catalog_said
     :summary:
     ```
 * - {py:obj}`published_only_build <chartbook.config.published_only_build>`
@@ -163,6 +179,10 @@
   - ```{autodoc2-docstring} chartbook.config.same_person
     :summary:
     ```
+* - {py:obj}`says_yes <chartbook.config.says_yes>`
+  - ```{autodoc2-docstring} chartbook.config.says_yes
+    :summary:
+    ```
 * - {py:obj}`set_default_catalog_path <chartbook.config.set_default_catalog_path>`
   - ```{autodoc2-docstring} chartbook.config.set_default_catalog_path
     :summary:
@@ -191,12 +211,20 @@
   - ```{autodoc2-docstring} chartbook.config.trust_of
     :summary:
     ```
+* - {py:obj}`trusted_by <chartbook.config.trusted_by>`
+  - ```{autodoc2-docstring} chartbook.config.trusted_by
+    :summary:
+    ```
 * - {py:obj}`untrusted_source <chartbook.config.untrusted_source>`
   - ```{autodoc2-docstring} chartbook.config.untrusted_source
     :summary:
     ```
 * - {py:obj}`without_credentials <chartbook.config.without_credentials>`
   - ```{autodoc2-docstring} chartbook.config.without_credentials
+    :summary:
+    ```
+* - {py:obj}`worktrees_trusted_with <chartbook.config.worktrees_trusted_with>`
+  - ```{autodoc2-docstring} chartbook.config.worktrees_trusted_with
     :summary:
     ```
 * - {py:obj}`write_global_settings <chartbook.config.write_global_settings>`
@@ -453,6 +481,13 @@
 
 ````
 
+````{py:function} catalog_not_there_said(path: typing.Union[str, pathlib.Path]) -> str
+:canonical: chartbook.config.catalog_not_there_said
+
+```{autodoc2-docstring} chartbook.config.catalog_not_there_said
+```
+````
+
 ````{py:function} clone_url_for(pipeline_id: str, host: typing.Optional[str] = None) -> typing.Optional[str]
 :canonical: chartbook.config.clone_url_for
 
@@ -572,6 +607,13 @@
 ```
 ````
 
+````{py:function} get_person_name(folder: typing.Union[str, pathlib.Path, None] = None) -> str
+:canonical: chartbook.config.get_person_name
+
+```{autodoc2-docstring} chartbook.config.get_person_name
+```
+````
+
 ````{py:function} get_person_said() -> str
 :canonical: chartbook.config.get_person_said
 
@@ -590,6 +632,13 @@
 :canonical: chartbook.config.get_site_look
 
 ```{autodoc2-docstring} chartbook.config.get_site_look
+```
+````
+
+````{py:function} get_site_show_reviews() -> bool
+:canonical: chartbook.config.get_site_show_reviews
+
+```{autodoc2-docstring} chartbook.config.get_site_show_reviews
 ```
 ````
 
@@ -639,6 +688,13 @@
 :canonical: chartbook.config.make_default_catalog
 
 ```{autodoc2-docstring} chartbook.config.make_default_catalog
+```
+````
+
+````{py:function} no_catalog_said(error: chartbook.jsonfile.NoFileError) -> str
+:canonical: chartbook.config.no_catalog_said
+
+```{autodoc2-docstring} chartbook.config.no_catalog_said
 ```
 ````
 
@@ -712,6 +768,13 @@
 ```
 ````
 
+````{py:function} says_yes(variable: str) -> bool
+:canonical: chartbook.config.says_yes
+
+```{autodoc2-docstring} chartbook.config.says_yes
+```
+````
+
 ````{py:function} set_default_catalog_path(catalog_path: pathlib.Path) -> None
 :canonical: chartbook.config.set_default_catalog_path
 
@@ -761,6 +824,13 @@
 ```
 ````
 
+````{py:function} trusted_by(folder) -> list[tuple[dict, typing.Optional[pathlib.Path]]]
+:canonical: chartbook.config.trusted_by
+
+```{autodoc2-docstring} chartbook.config.trusted_by
+```
+````
+
 ````{py:function} untrusted_source() -> bool
 :canonical: chartbook.config.untrusted_source
 
@@ -772,6 +842,13 @@
 :canonical: chartbook.config.without_credentials
 
 ```{autodoc2-docstring} chartbook.config.without_credentials
+```
+````
+
+````{py:function} worktrees_trusted_with(folder) -> list[pathlib.Path]
+:canonical: chartbook.config.worktrees_trusted_with
+
+```{autodoc2-docstring} chartbook.config.worktrees_trusted_with
 ```
 ````
 
