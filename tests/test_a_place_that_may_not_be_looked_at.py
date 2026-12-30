@@ -346,3 +346,15 @@ def test_a_read_of_a_pin_says_which_store_could_not_be_looked_in(computer, shut)
         data.load("acme/up:dataframe/returns", project_dir=computer.study)
     assert "default, team could not be reached, and may have it" in str(refused.value), refused.value
     assert "is not in your stores" not in str(refused.value)
+
+
+def test_a_pin_that_is_shown_is_found_whichever_is_asked_first(computer, shut):
+    """`chartbook add` said by chance that the store is read-only, or that it is unreachable: the hashes are a set."""
+    from chartbook.multi_store import shows_a_pin
+
+    store = FolderStore(computer.team)
+    held, nowhere = next(iter(store.held_hashes())), hashing.format_hash("0" * 64)
+    shut(computer.team / "_chartbook")
+    assert shows_a_pin(store, [held, nowhere], ()) and shows_a_pin(store, [nowhere, held], ())
+    with pytest.raises(PermissionError):
+        shows_a_pin(store, [nowhere], ())
