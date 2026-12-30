@@ -11461,6 +11461,7 @@ def _say_which_stores_to_move(entries) -> bool:
     once, which that command says more of.
     """
     from chartbook import migrate, migrate_0_5
+    from chartbook.multi_store import why_not_looked_at
     from chartbook.store import FolderStore, StoreError, migrate_command
 
     to_move, passed = [], []
@@ -11468,8 +11469,11 @@ def _say_which_stores_to_move(entries) -> bool:
         the_store = entry.store
         if not isinstance(the_store, FolderStore):
             continue  # a store that is no folder is not moved by this command
-        if not entry.reachable:
-            passed.append(f"  {entry.name}  {the_store}: its folder is not there (not made yet, or a synced folder that is not mounted)")
+        if entry.gone_from_here:
+            closed = why_not_looked_at(the_store)
+            passed.append(f"  {entry.name}  {the_store}: " + (
+                f"it cannot be opened ({closed})" if closed else "its folder is not there (not made yet, or a synced folder that is not mounted)"
+            ))
             continue
         try:
             wanted = migrate.plan(the_store.root).needed or migrate_0_5.to_move(the_store.root) or the_store.earlier_layout()
@@ -11484,7 +11488,8 @@ def _say_which_stores_to_move(entries) -> bool:
     if not to_move:
         if _answer:
             _answer.migrated(None, needed=False, moved=False)
-        click.echo(f"The catalog names {len(entries)} stores ({names}), and none of them has anything to move: each that is there has the layout of this version already.")
+        none = "none of those that could be looked at" if passed else "none of them"
+        click.echo(f"The catalog names {len(entries)} stores ({names}), and {none} has anything to move: each that is there has the layout of this version already.")
         for line in passed:
             click.echo(line)
         return True

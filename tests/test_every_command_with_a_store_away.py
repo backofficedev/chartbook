@@ -88,6 +88,10 @@ def _not_to_be_read(computer: Computer) -> None:
         os.chmod(folder, 0o000)
 
 
+def _closed(computer: Computer) -> None:
+    os.chmod(computer.team, 0o000)
+
+
 def _removed(path) -> None:
     os.chmod(path, 0o644)
     path.unlink()
@@ -105,11 +109,12 @@ STATES = {
     "files whose record is not there yet": _files_alone,
     "read-only": _read_only,
     "not to be read": _not_to_be_read,
+    "a closed folder": _closed,
 }
 AWAY = list(STATES)[:5]
 SLOW = ("catalog build", "docs build", "snapshot", "run", "init")
 EVERY = bool(os.environ.get("CHARTBOOK_EVERY_STATE"))
-MODES = ("read-only", "not to be read")
+MODES = ("read-only", "not to be read", "a closed folder")
 #: Nothing tells a snapshot whose record is still to come from no snapshot, so none is said to be missing: only that nothing is lost is held to
 NOT_KNOWN = "files whose record is not there yet"
 #: What names each store and then what is in it, or was given the store by name
@@ -181,3 +186,20 @@ def test_what_is_kept_is_not_made_again_nor_given_older(computer, state, args):
     ended = computer.run(Line(args, where="up"))
     assert not ended.crash and "team" in ended.said, f"exit {ended.code}: {ended.crash}{ended.said}"
     assert args == "restore" or (ended.code and not (computer.up / "_data" / "costly.csv").exists()), ended.said
+
+
+@pytest.mark.parametrize("state", [*AWAY, "not to be read", "a closed folder"])
+@pytest.mark.parametrize("args", ["restore", "run"])
+def test_what_only_the_store_away_has_is_not_made_again_nor_said_to_be_in_none(computer, state, args):
+    """With the store's own folder closed, a run made the costly output again, and a restore said that no snapshot holds it."""
+    if state in MODES and (sys.platform == "win32" or os.geteuid() == 0):
+        pytest.skip("a folder's mode stops nobody here")
+    (computer.up / "_data" / "costly.csv").unlink()
+    for record in computer.default.glob("*/*/*/_chartbook/snapshot.json"):
+        if "up" in record.relative_to(computer.default).parts[1]:
+            remove_tree(record.parent.parent)
+    STATES[state](computer)
+    ended = computer.run(Line(args, where="up"))
+    assert not ended.crash and ended.code == 1, ended.crash + ended.said
+    assert "cannot be told while the store 'team'" in ended.said and "no snapshot of this pipeline holds it" not in ended.said, ended.said
+    assert not (computer.up / "_data" / "costly.csv").exists()

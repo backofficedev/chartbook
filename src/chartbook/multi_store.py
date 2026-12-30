@@ -170,6 +170,17 @@ def seen_and_missing(store) -> bool:
     return isinstance(store, FolderStore) and _nothing_of_a_store_in(store.root) and _seen_here(store.root)
 
 
+def closed_and_not_known(store, first: bool = False) -> str:
+    """Why a store that may not be opened cannot be told from one that holds what is looked for: what the system says of it; empty where it can be opened, or where nothing tells that this machine ever had a store there.
+
+    :param first: Whether it is the store that is written to: the first of the
+        catalog, or the only one. A folder that is there and closed is then
+        never taken for a store yet to be made.
+    """
+    why = why_not_looked_at(store)
+    return why if why and (first or _seen_here(store.root)) else ""
+
+
 def emptied(store) -> bool:
     """Whether a store's folder is there with nothing of a store in it, where this machine has seen one: a mount point, or a folder that somebody emptied."""
     return isinstance(store, FolderStore) and os.path.isdir(store.root) and seen_and_missing(store)
@@ -193,7 +204,7 @@ def _nothing_of_a_store_in(root: Path) -> bool:
 def stores_away_said(store, pipeline: str = "", what: str = "whether a snapshot holds it", folder: Optional[Path] = None) -> str:
     """Why what a store does not hold cannot be told, as it, or one of a catalog's, is away: it does not answer, or its folder is missing where this machine has seen it, or where the catalog sends *pipeline* to it. Empty otherwise.
 
-    With its drive not mounted, a store reads as one that holds nothing:
+    With its drive not mounted, or its folder closed to this person, a store reads as one that holds nothing:
     a costly output it has was made again, with no word. One that a
     catalog lists for others and this machine never had (a coauthor's drive) says
     nothing: it would stop every first build of such an output.
@@ -224,13 +235,11 @@ def stores_away_said(store, pipeline: str = "", what: str = "whether a snapshot 
             f"is not mounted, a sync not started), so the stores it lists are not known"
         )
     entries = getattr(store, "entries", None)
-    if entries is None:
-        away = [str(store)] if seen_and_missing(store) else []
-    else:
-        away = [
-            f"{entry.name!r} ({entry.store})" for entry in entries
-            if entry.unavailable or seen_and_missing(entry.store) or (not entry.reachable and pipeline in entry.pipelines)
-        ]
+    asked = [(str(store), store, True, False)] if entries is None else [
+        (f"{entry.name!r} ({entry.store})", entry.store, entry.create, entry.unavailable or (pipeline in entry.pipelines and not entry.reachable))
+        for entry in entries
+    ]
+    away = [said for said, one, first, known in asked if known or seen_and_missing(one) or closed_and_not_known(one, first)]
     if not away:
         first = next((entry.store for entry in entries if entry.create), None) if entries is not None else store
         if not named_and_not_there(first):
@@ -255,7 +264,8 @@ def stores_away_said(store, pipeline: str = "", what: str = "whether a snapshot 
         )
 
     named = f"store{'s' if len(away) > 1 else ''} {' and '.join(without_credentials(one) for one in away)}"
-    return f"{what} cannot be told while the {named} cannot be reached (a drive that is not mounted, a sync not started)"
+    why = {why_not_looked_at(one) or "a drive that is not mounted, a sync not started" for said, one, _, _ in asked if said in away}
+    return f"{what} cannot be told while the {named} cannot be reached ({'; '.join(sorted(why))})"
 
 
 def newest_may_be_away(store, pipeline: str) -> tuple:

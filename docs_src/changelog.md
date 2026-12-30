@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **A store you may not open no longer stops the commands that read your other stores.** With one store's own folder closed to you, `ls`, `search`, `lineage`, `audit`, `catalog build` and most others ended with `Cannot read .../store.json: Permission denied`, even where nothing in that store was asked for. It is now away, as a store on a drive that is not mounted is: a warning names it, and the others are read. `chartbook store gc` still moves nothing while a store is closed.
+  - What such a store has is not taken for lost. `chartbook run` stops where a `keep = true` output is not on disk and may be in the closed store, as it does for a drive that is not mounted, and `chartbook restore` says that it cannot tell, or that there may be a newer version.
+  - `data.load` says which store could not be reached, and no longer that the pinned data is not in your stores, while one is away.
+  - `chartbook store migrate` says of a closed store that it could not be looked at.
 - **A folder that may not be opened gets the same answer on every Python.**
   - `chartbook store migrate --dry-run` said `Nothing to move` on Python 3.14 of a store whose `_chartbook` folder is closed. It names the folder now.
   - `chartbook run`, `add` and `lock inputs` ended with an error on Python 3.13 and earlier where the store's note of your pins could not be written because its folder is closed. They say so in a note, and go on.

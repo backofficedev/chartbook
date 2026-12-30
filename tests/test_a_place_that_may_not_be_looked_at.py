@@ -21,6 +21,7 @@ from chartbook import config, hashing, looking
 from chartbook.cli import main
 from chartbook.store import FolderStore
 from tests.every_command import Line, new_computer
+from tests.fixtures import remove_tree
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32" or os.geteuid() == 0, reason="permission bits")
 
@@ -303,3 +304,45 @@ def test_an_object_that_cannot_be_looked_for_is_not_one_that_is_not_there(comput
     for ask in (store.has, store.files):
         with pytest.raises(PermissionError):
             ask(nowhere)
+
+
+@pytest.mark.parametrize("forgotten", [False, True], ids=["seen here", "with the cache cleared"])
+def test_what_the_first_store_has_is_not_said_to_be_in_none_while_it_is_closed(computer, shut, forgotten):
+    """`chartbook restore` said "no snapshot of this pipeline holds it" and ended well, and a run made it again."""
+    (computer.lone / "_data" / "big.bin").unlink(missing_ok=True)
+    if forgotten:
+        remove_tree(computer.cache / "stores-seen")
+    shut(computer.default)
+    ended = computer.run(Line("restore", where="lone"))
+    assert not ended.crash and ended.code == 1, ended.crash + ended.said
+    assert "cannot be told while the store 'default'" in ended.said and "(Permission denied)" in ended.said.splitlines()[-1], ended.said
+
+
+def test_an_older_version_put_back_is_said_to_be_perhaps_not_the_newest_while_a_store_is_closed(computer, shut):
+    """It was put back with no word of it, where a store whose folder is missing has always been named."""
+    (computer.up / "_data" / "costly.csv").unlink()
+    shut(computer.team)
+    ended = computer.run(Line("restore", where="up"))
+    assert not ended.crash and "There may be a newer version" in ended.said and "'team'" in ended.said, ended.crash + ended.said
+
+
+def test_a_move_of_the_stores_says_of_a_closed_one_that_it_was_not_looked_at(computer, shut):
+    """It said that the folder is not there, and that no store has anything to move."""
+    shut(computer.team)
+    ended = computer.run(Line("store migrate --dry-run"))
+    assert not ended.crash and "it cannot be opened (Permission denied)" in ended.said, ended.crash + ended.said
+    assert "none of those that could be looked at" in ended.said and "not there (" not in ended.said, ended.said
+
+
+def test_a_read_of_a_pin_says_which_store_could_not_be_looked_in(computer, shut):
+    """It said that the pin is not in the stores, though the one that has it was closed."""
+    from chartbook import data
+    from chartbook.errors import AssetNotPinnedError
+
+    shut(computer.team)
+    shut(computer.default)
+    computer.forget_what_was_read()
+    with pytest.warns(UserWarning, match="is unreachable"), pytest.raises(AssetNotPinnedError) as refused:
+        data.load("acme/up:dataframe/returns", project_dir=computer.study)
+    assert "default, team could not be reached, and may have it" in str(refused.value), refused.value
+    assert "is not in your stores" not in str(refused.value)
