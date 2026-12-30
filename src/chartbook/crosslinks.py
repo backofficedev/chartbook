@@ -434,8 +434,15 @@ def _is_cb_or_local(href: str, owner_claim: Optional[str]) -> bool:
     return False
 
 
-def _line_number(text: str, offset: int) -> int:
-    return text.count("\n", 0, offset) + 1
+@functools.lru_cache(maxsize=4)
+def _line_ends(text: str) -> tuple[int, ...]:
+    """The place after each line end of *text*, of the last few texts asked about."""
+    return tuple(m.end() for m in re.finditer("\n", text))
+
+
+def line_number(text: str, offset: int) -> int:
+    """The line of *text*, from 1, that *offset* is on. The line ends are found once for all that is asked of one text: counted for each link, a page of twice as many took four times as long."""
+    return bisect_right(_line_ends(text), offset) + 1
 
 
 #: Addresses of the web and of mail, which no pipeline is named as: ``mailto:claim/x`` is no reference
@@ -496,7 +503,7 @@ def near_links(markdown: str, *, owner_claim: Optional[str] = None) -> list[Near
     blanked = blank_non_prose(markdown)
     links = [
         (found.start, NearLink(label=markdown[found.label_start : found.label_end], raw_href=found.raw_href,
-                               line=_line_number(markdown, found.start), shape=shape, style="html", written=markdown[found.start : found.end]))
+                               line=line_number(markdown, found.start), shape=shape, style="html", written=markdown[found.start : found.end]))
         for found in _anchors_in_html(markdown, blanked)
         if (shape := _shape_of_near_link(found.raw_href, owner_claim)) is not None
     ]
@@ -511,7 +518,7 @@ def near_links(markdown: str, *, owner_claim: Optional[str] = None) -> list[Near
         if html.unescape(raw_href).strip() not in ast_hrefs and raw_href not in ast_hrefs:
             continue
         label = re.sub(r"\\([\[\]\\])", r"\1", markdown[m.start("label") : m.end("label")])
-        links.append((m.start(), NearLink(label=label, raw_href=raw_href, line=_line_number(markdown, m.start()), shape=shape)))
+        links.append((m.start(), NearLink(label=label, raw_href=raw_href, line=line_number(markdown, m.start()), shape=shape)))
     return [link for _at, link in sorted(links, key=lambda one: one[0])]
 
 
@@ -536,7 +543,7 @@ def keys_in_braces(markdown: str) -> list[tuple[int, str]]:
     code = {line for block in MarkdownIt("commonmark").parse(markdown) if block.type == "code_block" and block.map for line in range(block.map[0] + 1, block.map[1] + 1)}
     keys = []
     for m in found:
-        line = _line_number(markdown, m.start())
+        line = line_number(markdown, m.start())
         # A code span is blanked by now: whether one is right before or after the braces is asked of the text itself
         beside_code = "`" in (markdown[m.start() - 1 : m.start()], markdown[m.end() : m.end() + 1])
         word = blanked[blanked.rfind("\n", 0, m.start()) + 1 : m.start() + 1].split()[-1]
@@ -677,7 +684,7 @@ def _html_links(markdown: str, blanked: str, owner_claim: Optional[str], require
         if not _is_cb_or_local(raw_href, owner_claim):
             continue
         common: dict[str, Any] = dict(
-            label=markdown[found.label_start : found.label_end], raw_href=raw_href, line=_line_number(markdown, found.start),
+            label=markdown[found.label_start : found.label_end], raw_href=raw_href, line=line_number(markdown, found.start),
             start=found.start, end=found.end, href_start=found.href_start, href_end=found.href_end,
             style="html", written=markdown[found.start : found.end], label_start=found.label_start, label_end=found.label_end,
         )
@@ -745,7 +752,7 @@ def extract_links(
         label = markdown[m.start("label") : m.end("label")]
         # Unescape backslash-escaped brackets/chars inside label
         label = re.sub(r"\\([\[\]\\])", r"\1", label)
-        line = _line_number(markdown, m.start())
+        line = line_number(markdown, m.start())
         try:
             parsed = parse_cb_href(raw_href, owner_claim=owner_claim, require_kind=require_kind)
             assert parsed is not None
@@ -802,7 +809,7 @@ def extract_links(
         unescaped_href = html.unescape(raw_href).strip()
         if unescaped_href not in ast_hrefs and raw_href not in ast_hrefs:
             continue
-        line = _line_number(markdown, m.start())
+        line = line_number(markdown, m.start())
         try:
             parsed = parse_cb_href(raw_href, owner_claim=owner_claim, require_kind=require_kind)
             assert parsed is not None
@@ -860,7 +867,7 @@ def extract_links(
             if ref_id not in ref_defs:
                 continue
             raw_href, hs, he, named_at = ref_defs[ref_id]
-            line = _line_number(markdown, m.start())
+            line = line_number(markdown, m.start())
             # [label] and [label][] name their definition by their label: what is written there is the label again
             spans = {"label_start": m.start("label"), "label_end": m.end("label")}
             if not given:

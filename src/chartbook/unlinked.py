@@ -238,10 +238,10 @@ class _Near:
 
 def _placed(file: Path, table: str, field: str, text: str, number: Typed) -> tuple:
     """The line of *file* that *number* of *text* is on, the line of the text, and the place on the file's line; None for what is not found."""
-    from chartbook import check
+    from chartbook import check, crosslinks
 
     opens = text.rfind("\n", 0, number.start) + 1
-    text_line = text.count("\n", 0, number.start) + 1
+    text_line = crosslinks.line_number(text, number.start)
     if file.suffix.lower() not in (".toml", ".ipynb"):
         return text_line, text_line, number.start - opens + 1
     # The line is looked for by all that is written on it, and by the number where the file writes the rest in another way (an escaped quote)

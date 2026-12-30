@@ -305,9 +305,15 @@ def test_reading_the_anchors_of_a_long_page_takes_time_in_proportion_to_it(text)
         assert len(found) >= count - 1
         return min(taken)
 
-    small, large = seconds(500), seconds(4000)
+    small, large = seconds(2000), seconds(16000)
     small = max(small, 1 / 64)  # what the clock of a process counts in on Windows, which says 0 of anything shorter
-    assert large < 8 * small * 3 + 0.2, (small, large)  # eight times the page
+    assert large < 8 * small * 2 + 0.1, (small, large)  # eight times the page
+
+
+def test_the_line_of_a_place_is_what_counting_the_line_ends_says():
+    for text in ("", "\n", "one", "one\ntwo\n\nfour", "\r\ntwo\r\n", "\u2028no line end\x0c\nhere\n"):
+        for at in range(len(text) + 1):
+            assert crosslinks.line_number(text, at) == text.count("\n", 0, at) + 1, (text, at)
 
 
 def test_an_html_anchor_leads_where_the_markdown_link_does_on_a_page():
