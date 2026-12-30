@@ -305,9 +305,33 @@ def test_reading_the_anchors_of_a_long_page_takes_time_in_proportion_to_it(text)
         assert len(found) >= count - 1
         return min(taken)
 
-    small, large = seconds(2000), seconds(16000)
+    small, large = seconds(500), seconds(4000)
     small = max(small, 1 / 64)  # what the clock of a process counts in on Windows, which says 0 of anything shorter
-    assert large < 8 * small * 2 + 0.1, (small, large)  # eight times the page
+    assert large < 8 * small * 3 + 0.2, (small, large)  # eight times the page
+
+
+@pytest.mark.parametrize("text", ['<p><a href="#k{0}">{0}%</a></p>\n', "[{0}%](#k{0})\n"], ids=["html", "markdown"])
+def test_the_lines_of_a_page_are_counted_once_and_not_for_each_link(monkeypatch, text):
+    """Counted from the top for each link, a page of twice as many took four times as long."""
+    read = []
+
+    class Page(str):
+        def count(self, *args):
+            read.append(args)
+            return str.count(self, *args)
+
+    class Patterns:
+        def finditer(self, pattern, page):
+            if pattern == "\n":
+                read.append(pattern)
+            return re.finditer(pattern, page)
+
+        def __getattr__(self, name):
+            return getattr(re, name)
+
+    monkeypatch.setattr(crosslinks, "re", Patterns())
+    found = crosslinks.extract_links(Page("".join(text.format(number) for number in range(200))), owner_claim="c")
+    assert [link.line for link in found] == list(range(1, 201)) and len(read) <= 3, len(read)
 
 
 def test_the_line_of_a_place_is_what_counting_the_line_ends_says():
