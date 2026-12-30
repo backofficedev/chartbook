@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -56,14 +57,26 @@ def _files(world: World) -> dict:
         folders[:] = [name for name in folders if name not in (".git", "__pycache__") and here / name != cache]
         for name in names:
             if name != "probe.json":
+                held, day = (here / name).read_bytes(), b""
+                if here.is_relative_to(store) and here.name == "roots":
+                    day = b"".join(LAST_USED.findall(held))
+                    held = LAST_USED.sub(b"", held)
                 found[str((here / name).relative_to(world.root))] = (
-                    hashlib.sha256((here / name).read_bytes()).hexdigest(), (here / name).stat().st_mtime_ns if here.is_relative_to(store) else 0
+                    hashlib.sha256(held).hexdigest(), day, (here / name).stat().st_mtime_ns if here.is_relative_to(store) else 0
                 )
     return found
 
 
+#: The day a store's note of a lockfile was last used: written once a day, by a command that reads too
+LAST_USED = re.compile(rb'"last_used": *"[^"]*"')
+
+
 def _changed(before: dict, after: dict) -> list[str]:
-    return sorted(name for name in before.keys() | after.keys() if before.get(name) != after.get(name))
+    """The files that are others now. Not a note whose day alone is another: the tests may run past midnight."""
+    def same(was, now) -> bool:
+        return was == now or (was is not None and now is not None and was[0] == now[0] and was[1] != now[1])
+
+    return sorted(name for name in before.keys() | after.keys() if not same(before.get(name), after.get(name)))
 
 
 # --- Damaged files ---------------------------------------------------------------
@@ -282,13 +295,35 @@ AGAIN = ["run", "snapshot", "docs build -f", "catalog build", "publish"]  # with
 
 
 class TestWhatIsWritten:
+    def test_a_day_that_turns_is_no_change_and_all_else_is(self, tmp_path):
+        """A note of a lockfile has the day it was last used: these tests failed when they ran past midnight."""
+        world = _world(tmp_path.resolve(), 2)
+        read = next(line for line in READS if line.startswith("data get-path")).split()
+        _measure(world, read)
+        notes = list((Path(world.env["CHARTBOOK_STORE"]) / "_chartbook" / "roots").glob("*.json"))
+        today = [note.read_bytes() for note in notes]
+        assert any(LAST_USED.search(held) for held in today)
+        for note, held in zip(notes, today):
+            note.write_bytes(LAST_USED.sub(b'"last_used": "2026-01-01"', held))
+        yesterday = _files(world)
+        _measure(world, read)
+        after = _files(world)
+        assert after != yesterday and _changed(yesterday, after) == []
+        for note in notes:  # the same words written again are sent to everyone by a synced folder
+            os.utime(note, ns=(1, 1))
+        assert _changed(after, _files(world))
+        for note in notes:
+            note.write_bytes(note.read_bytes().replace(b"2026-", b"2025-").replace(b"{", b'{"other": 1,', 1))
+        assert _changed(yesterday, _files(world))
+
     def test_a_command_that_only_reads_changes_no_file(self, world):
         before, wrong = _files(world), []
         for line in READS:
             _measure(world, line.split())
             after = _files(world)
-            if after != before:
-                wrong.append(f"chartbook {line}: {', '.join(_changed(before, after)[:5])}")
+            changed = _changed(before, after)
+            if changed:
+                wrong.append(f"chartbook {line}: {', '.join(changed[:5])}")
             before = after
         assert not wrong, "\n".join(wrong)
 
