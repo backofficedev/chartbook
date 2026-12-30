@@ -474,26 +474,13 @@ def shows_a_pin(store, hashes, snapshots) -> bool:
     that has not finished, a file held open), or one that has not arrived,
     shows nothing: so "shows none of them" never says that the store holds
     none of them.
-
-    :raises PermissionError: If it shows none, and one could not be looked
-        for. Whichever is asked first: the hashes are a set, in another order
-        in each run.
     """
     from chartbook.store import _snapshot_triple
 
-    refused = None
-    for content_hash in hashes:
-        try:
-            if store.has(content_hash):
-                return True
-        except PermissionError as error:  # of one it has no record of, in a folder that may not be opened: another may be shown
-            refused = refused or error
-    commits = {_snapshot_triple(item)[1] for item in snapshots}
-    if commits and commits & set(store.snapshot_commits()):
+    if any(store.has(content_hash) for content_hash in hashes):
         return True
-    if refused is not None:
-        raise refused
-    return False
+    commits = {_snapshot_triple(item)[1] for item in snapshots}
+    return bool(commits) and bool(commits & set(store.snapshot_commits()))
 
 
 def every_pin_is_shown(among, hashes, snapshots) -> bool:

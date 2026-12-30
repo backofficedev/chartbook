@@ -851,7 +851,7 @@ class TestAudit19NothingMakesAFirstStoreSeenHereAnew:
             listed = _run("store", "ls")
         finally:
             theirs.chmod(0o755)
-        assert "acme/prod" in listed.output and "theirs: not read" in listed.output and "Permission denied" in listed.output, listed.output
+        assert "acme/prod" in listed.output and "theirs: unreachable (Permission denied)" in listed.output, listed.output
 
     def test_a_folder_that_answers_with_another_error_is_away_too(self, tmp_path, monkeypatch):
         """A drive that is not ready, or a mount whose server is gone, does not say "no such file"."""

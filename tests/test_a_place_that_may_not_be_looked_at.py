@@ -260,6 +260,18 @@ def test_a_check_of_every_store_names_the_closed_one_and_fails(computer, shut):
     shut(computer.team)
     ended = computer.run(Line("store verify"))
     assert not ended.crash and ended.code == 1 and "could not be reached: team" in ended.said, ended.crash + ended.said
+    assert "Skipping store team: unreachable (Permission denied)" in ended.said, ended.said
+
+
+@pytest.mark.parametrize("args, says", [
+    ("store ls", "team: unreachable (Permission denied)"), ("store ls --json", "Permission denied"),
+    ("store migrate", "it cannot be opened (Permission denied)"),
+])
+def test_a_list_of_stores_says_why_one_is_not_read(computer, shut, args, says):
+    """`store migrate` said that the folder is not there."""
+    shut(computer.team)
+    ended = computer.run(Line(args))
+    assert not ended.crash and says in ended.said and "is not there" not in ended.said, ended.crash + ended.said
 
 
 def test_nothing_goes_while_a_store_is_closed(computer, shut):
@@ -296,14 +308,24 @@ def test_a_store_whose_state_cannot_be_looked_at_is_not_one_with_nothing_to_move
 
 
 def test_an_object_that_cannot_be_looked_for_is_not_one_that_is_not_there(computer, shut):
-    """Python 3.14 said that the store has no such object."""
+    """Python 3.14 said that the store has no such object. Earlier ones passed over the whole store, whose snapshots can be read."""
     store = FolderStore(computer.team)
     nowhere = hashing.format_hash("0" * 64)
-    assert store.has(nowhere) is False
     shut(computer.team / "_chartbook")
-    for ask in (store.has, store.files):
-        with pytest.raises(PermissionError):
-            ask(nowhere)
+    assert store.has(nowhere) is False
+    with pytest.raises(PermissionError):
+        store.files(nowhere)
+
+
+@pytest.mark.parametrize("args", ["ls versions", "lineage", "search returns", "data get-path --pipeline acme/up --dataframe returns"])
+def test_a_store_whose_snapshots_can_be_read_is_read(computer, shut, args):
+    """A folder of its own that is closed had the store passed over on Python 3.13 and earlier, and what it has newest with it."""
+    open_ = computer.run(Line(args))
+    computer.put_back()
+    shut(computer.team / "_chartbook")
+    ended = computer.run(Line(args))
+    assert not ended.crash and ended.code == 0 and "unreachable" not in ended.said, ended.crash + ended.said
+    assert ended.said == open_.said
 
 
 @pytest.mark.parametrize("forgotten", [False, True], ids=["seen here", "with the cache cleared"])
@@ -346,15 +368,3 @@ def test_a_read_of_a_pin_says_which_store_could_not_be_looked_in(computer, shut)
         data.load("acme/up:dataframe/returns", project_dir=computer.study)
     assert "default, team could not be reached, and may have it" in str(refused.value), refused.value
     assert "is not in your stores" not in str(refused.value)
-
-
-def test_a_pin_that_is_shown_is_found_whichever_is_asked_first(computer, shut):
-    """`chartbook add` said by chance that the store is read-only, or that it is unreachable: the hashes are a set."""
-    from chartbook.multi_store import shows_a_pin
-
-    store = FolderStore(computer.team)
-    held, nowhere = next(iter(store.held_hashes())), hashing.format_hash("0" * 64)
-    shut(computer.team / "_chartbook")
-    assert shows_a_pin(store, [held, nowhere], ()) and shows_a_pin(store, [nowhere, held], ())
-    with pytest.raises(PermissionError):
-        shows_a_pin(store, [nowhere], ())
