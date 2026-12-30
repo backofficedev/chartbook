@@ -4424,7 +4424,9 @@ class FolderStore(Store):
             _exists(_on_disk_where_kept(file, asset.record.folder.parent))
             for asset in held for file in asset.files
         ) or (
-            looking.is_dir(self.unowned_path(content_hash))
+            # False, and no error, where that folder may not be opened: the snapshots of the store can still be read,
+            # and an error here has the whole store passed over (:meth:`chartbook.multi_store.Stores._holding`)
+            os.path.isdir(self.unowned_path(content_hash))
         )
 
     def files(

@@ -307,11 +307,21 @@ def test_a_store_whose_state_cannot_be_looked_at_is_not_one_with_nothing_to_move
 
 
 def test_an_object_that_cannot_be_looked_for_is_not_one_that_is_not_there(computer, shut):
-    """Python 3.14 said that the store has no such object."""
+    """Python 3.14 said that the store has no such object. Earlier ones passed over the whole store, whose snapshots can be read."""
     store = FolderStore(computer.team)
     nowhere = hashing.format_hash("0" * 64)
-    assert store.has(nowhere) is False
     shut(computer.team / "_chartbook")
-    for ask in (store.has, store.files):
-        with pytest.raises(PermissionError):
-            ask(nowhere)
+    assert store.has(nowhere) is False
+    with pytest.raises(PermissionError):
+        store.files(nowhere)
+
+
+@pytest.mark.parametrize("args", ["ls versions", "lineage", "search returns", "data get-path --pipeline acme/up --dataframe returns"])
+def test_a_store_whose_snapshots_can_be_read_is_read(computer, shut, args):
+    """A folder of its own that is closed had the store passed over on Python 3.13 and earlier, and what it has newest with it."""
+    open_ = computer.run(Line(args))
+    computer.put_back()
+    shut(computer.team / "_chartbook")
+    ended = computer.run(Line(args))
+    assert not ended.crash and ended.code == 0 and "unreachable" not in ended.said, ended.crash + ended.said
+    assert ended.said == open_.said
