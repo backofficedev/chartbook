@@ -567,7 +567,7 @@
     <span class="n">found</span> <span class="o">=</span> <span class="n">MigrationPlan</span><span class="p">(</span><span class="n">root</span><span class="p">,</span> <span class="n">layout</span><span class="p">)</span>
     <span class="k">if</span> <span class="p">(</span>
         <span class="n">layout</span> <span class="o">==</span> <span class="n">FOLDER_SCHEMA</span>
-        <span class="ow">or</span> <span class="p">(</span><span class="n">root</span> <span class="o">/</span> <span class="n">OWN_DIR</span> <span class="o">/</span> <span class="s2">"move-to-v3.jsonl"</span><span class="p">)</span><span class="o">.</span><span class="n">is_file</span><span class="p">()</span>
+        <span class="ow">or</span> <span class="n">looking</span><span class="o">.</span><span class="n">is_file</span><span class="p">(</span><span class="n">root</span> <span class="o">/</span> <span class="n">OWN_DIR</span> <span class="o">/</span> <span class="s2">"move-to-v3.jsonl"</span><span class="p">)</span>
         <span class="ow">or</span> <span class="n">_snapshot_folder_in</span><span class="p">(</span><span class="n">root</span><span class="p">,</span> <span class="n">V3_LAYOUT</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
         <span class="ow">or</span> <span class="n">_snapshot_folder_in</span><span class="p">(</span><span class="n">root</span><span class="p">,</span> <span class="n">V3_LAYOUT</span><span class="p">,</span> <span class="n">INCREMENTS_DIR</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
         <span class="ow">or</span> <span class="n">migrate_0_5</span><span class="o">.</span><span class="n">is_moved</span><span class="p">(</span><span class="n">root</span><span class="p">)</span>
@@ -1457,7 +1457,7 @@
 
 
 
-  <script src="../../_static/documentation_options.js?v=e8ae31f8"></script>
+  <script src="../../_static/documentation_options.js?v=997b7ba1"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

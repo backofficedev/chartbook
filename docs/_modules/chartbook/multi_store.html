@@ -350,7 +350,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Optional</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">jsonfile</span><span class="p">,</span> <span class="n">looking</span><span class="p">,</span> <span class="n">tomlfile</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">hashing</span><span class="p">,</span> <span class="n">jsonfile</span><span class="p">,</span> <span class="n">looking</span><span class="p">,</span> <span class="n">tomlfile</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.store</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span><span class="n">FolderStore</span><span class="p">,</span> <span class="n">ObjectNotFoundError</span><span class="p">,</span> <span class="n">ReadOnlyStoreError</span><span class="p">,</span> <span class="n">StoreError</span><span class="p">,</span> <span class="n">StoreNotAvailableError</span><span class="p">,</span>
                             <span class="n">StoreUnreachableError</span><span class="p">,</span> <span class="n">store_for_url</span><span class="p">)</span>
 
@@ -377,7 +377,7 @@
 
     <span class="nd">@property</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">reachable</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">marker_there</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">MARKER_FILE</span><span class="p">,</span> <span class="n">_any_length</span><span class="p">,</span> <span class="n">marker_there</span>
 
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">unavailable</span><span class="p">:</span>
             <span class="k">return</span> <span class="kc">False</span>
@@ -386,7 +386,9 @@
             <span class="k">return</span> <span class="kc">True</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="n">there</span> <span class="o">=</span> <span class="n">looking</span><span class="o">.</span><span class="n">is_dir</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">store</span><span class="o">.</span><span class="n">root</span><span class="p">)</span>
-        <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>  <span class="c1"># a folder above it may not be opened, or its share does not answer: away, as a drive that is not mounted is</span>
+            <span class="k">if</span> <span class="n">there</span><span class="p">:</span>
+                <span class="n">looking</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="n">_any_length</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">store</span><span class="o">.</span><span class="n">root</span><span class="p">,</span> <span class="n">MARKER_FILE</span><span class="p">)))</span>
+        <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>  <span class="c1"># its folder or one above it may not be opened, or its share does not answer: away, as a drive that is not mounted is</span>
             <span class="k">return</span> <span class="kc">False</span>
         <span class="k">if</span> <span class="n">there</span><span class="p">:</span>
             <span class="k">return</span> <span class="ow">not</span> <span class="n">emptied</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">store</span><span class="p">)</span>
@@ -433,13 +435,13 @@
 <div class="viewcode-block" id="why_not_looked_at">
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.multi_store.html#chartbook.multi_store.why_not_looked_at">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">why_not_looked_at</span><span class="p">(</span><span class="n">store</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""What the system says where it cannot be told whether a store's folder is there (a folder above it that may not be opened, a share that does not answer); empty where it can."""</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">marker_there</span>
+<span class="w">    </span><span class="sd">"""What the system says where it cannot be told whether a store is there (its folder or one above it that may not be opened, a share that does not answer); empty where it can."""</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">MARKER_FILE</span><span class="p">,</span> <span class="n">_any_length</span><span class="p">,</span> <span class="n">marker_there</span>
 
     <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">FolderStore</span><span class="p">)</span> <span class="ow">or</span> <span class="n">marker_there</span><span class="p">(</span><span class="n">store</span><span class="o">.</span><span class="n">root</span><span class="p">):</span>
         <span class="k">return</span> <span class="s2">""</span>
     <span class="k">try</span><span class="p">:</span>
-        <span class="n">looking</span><span class="o">.</span><span class="n">is_dir</span><span class="p">(</span><span class="n">store</span><span class="o">.</span><span class="n">root</span><span class="p">)</span>
+        <span class="n">looking</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="n">_any_length</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">store</span><span class="o">.</span><span class="n">root</span><span class="p">,</span> <span class="n">MARKER_FILE</span><span class="p">)))</span>
     <span class="k">except</span> <span class="ne">OSError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">error</span><span class="o">.</span><span class="n">strerror</span> <span class="ow">or</span> <span class="nb">str</span><span class="p">(</span><span class="n">error</span><span class="p">)</span>
     <span class="k">return</span> <span class="s2">""</span></div>
@@ -523,6 +525,20 @@
 
 
 
+<div class="viewcode-block" id="closed_and_not_known">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.multi_store.html#chartbook.multi_store.closed_and_not_known">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">closed_and_not_known</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">first</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Why a store that may not be opened cannot be told from one that holds what is looked for: what the system says of it; empty where it can be opened, or where nothing tells that this machine ever had a store there.</span>
+
+<span class="sd">    :param first: Whether it is the store that is written to: the first of the</span>
+<span class="sd">        catalog, or the only one. A folder that is there and closed is then</span>
+<span class="sd">        never taken for a store yet to be made.</span>
+<span class="sd">    """</span>
+    <span class="n">why</span> <span class="o">=</span> <span class="n">why_not_looked_at</span><span class="p">(</span><span class="n">store</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">why</span> <span class="k">if</span> <span class="n">why</span> <span class="ow">and</span> <span class="p">(</span><span class="n">first</span> <span class="ow">or</span> <span class="n">_seen_here</span><span class="p">(</span><span class="n">store</span><span class="o">.</span><span class="n">root</span><span class="p">))</span> <span class="k">else</span> <span class="s2">""</span></div>
+
+
+
 <div class="viewcode-block" id="emptied">
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.multi_store.html#chartbook.multi_store.emptied">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">emptied</span><span class="p">(</span><span class="n">store</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
@@ -551,7 +567,7 @@
 <span class="k">def</span><span class="w"> </span><span class="nf">stores_away_said</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">pipeline</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span> <span class="n">what</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"whether a snapshot holds it"</span><span class="p">,</span> <span class="n">folder</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Path</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Why what a store does not hold cannot be told, as it, or one of a catalog's, is away: it does not answer, or its folder is missing where this machine has seen it, or where the catalog sends *pipeline* to it. Empty otherwise.</span>
 
-<span class="sd">    With its drive not mounted, a store reads as one that holds nothing:</span>
+<span class="sd">    With its drive not mounted, or its folder closed to this person, a store reads as one that holds nothing:</span>
 <span class="sd">    a costly output it has was made again, with no word. One that a</span>
 <span class="sd">    catalog lists for others and this machine never had (a coauthor's drive) says</span>
 <span class="sd">    nothing: it would stop every first build of such an output.</span>
@@ -582,13 +598,11 @@
             <span class="sa">f</span><span class="s2">"is not mounted, a sync not started), so the stores it lists are not known"</span>
         <span class="p">)</span>
     <span class="n">entries</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="s2">"entries"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
-    <span class="k">if</span> <span class="n">entries</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="n">away</span> <span class="o">=</span> <span class="p">[</span><span class="nb">str</span><span class="p">(</span><span class="n">store</span><span class="p">)]</span> <span class="k">if</span> <span class="n">seen_and_missing</span><span class="p">(</span><span class="n">store</span><span class="p">)</span> <span class="k">else</span> <span class="p">[]</span>
-    <span class="k">else</span><span class="p">:</span>
-        <span class="n">away</span> <span class="o">=</span> <span class="p">[</span>
-            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">entry</span><span class="o">.</span><span class="n">name</span><span class="si">!r}</span><span class="s2"> (</span><span class="si">{</span><span class="n">entry</span><span class="o">.</span><span class="n">store</span><span class="si">}</span><span class="s2">)"</span> <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="n">entries</span>
-            <span class="k">if</span> <span class="n">entry</span><span class="o">.</span><span class="n">unavailable</span> <span class="ow">or</span> <span class="n">seen_and_missing</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">store</span><span class="p">)</span> <span class="ow">or</span> <span class="p">(</span><span class="ow">not</span> <span class="n">entry</span><span class="o">.</span><span class="n">reachable</span> <span class="ow">and</span> <span class="n">pipeline</span> <span class="ow">in</span> <span class="n">entry</span><span class="o">.</span><span class="n">pipelines</span><span class="p">)</span>
-        <span class="p">]</span>
+    <span class="n">asked</span> <span class="o">=</span> <span class="p">[(</span><span class="nb">str</span><span class="p">(</span><span class="n">store</span><span class="p">),</span> <span class="n">store</span><span class="p">,</span> <span class="kc">True</span><span class="p">,</span> <span class="kc">False</span><span class="p">)]</span> <span class="k">if</span> <span class="n">entries</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="p">[</span>
+        <span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">entry</span><span class="o">.</span><span class="n">name</span><span class="si">!r}</span><span class="s2"> (</span><span class="si">{</span><span class="n">entry</span><span class="o">.</span><span class="n">store</span><span class="si">}</span><span class="s2">)"</span><span class="p">,</span> <span class="n">entry</span><span class="o">.</span><span class="n">store</span><span class="p">,</span> <span class="n">entry</span><span class="o">.</span><span class="n">create</span><span class="p">,</span> <span class="n">entry</span><span class="o">.</span><span class="n">unavailable</span> <span class="ow">or</span> <span class="p">(</span><span class="n">pipeline</span> <span class="ow">in</span> <span class="n">entry</span><span class="o">.</span><span class="n">pipelines</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">entry</span><span class="o">.</span><span class="n">reachable</span><span class="p">))</span>
+        <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="n">entries</span>
+    <span class="p">]</span>
+    <span class="n">away</span> <span class="o">=</span> <span class="p">[</span><span class="n">said</span> <span class="k">for</span> <span class="n">said</span><span class="p">,</span> <span class="n">one</span><span class="p">,</span> <span class="n">first</span><span class="p">,</span> <span class="n">known</span> <span class="ow">in</span> <span class="n">asked</span> <span class="k">if</span> <span class="n">known</span> <span class="ow">or</span> <span class="n">seen_and_missing</span><span class="p">(</span><span class="n">one</span><span class="p">)</span> <span class="ow">or</span> <span class="n">closed_and_not_known</span><span class="p">(</span><span class="n">one</span><span class="p">,</span> <span class="n">first</span><span class="p">)]</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">away</span><span class="p">:</span>
         <span class="n">first</span> <span class="o">=</span> <span class="nb">next</span><span class="p">((</span><span class="n">entry</span><span class="o">.</span><span class="n">store</span> <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="n">entries</span> <span class="k">if</span> <span class="n">entry</span><span class="o">.</span><span class="n">create</span><span class="p">),</span> <span class="kc">None</span><span class="p">)</span> <span class="k">if</span> <span class="n">entries</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">store</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">named_and_not_there</span><span class="p">(</span><span class="n">first</span><span class="p">):</span>
@@ -613,7 +627,8 @@
         <span class="p">)</span>
 
     <span class="n">named</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"store</span><span class="si">{</span><span class="s1">'s'</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="nb">len</span><span class="p">(</span><span class="n">away</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">''</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="s1">' and '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">without_credentials</span><span class="p">(</span><span class="n">one</span><span class="p">)</span><span class="w"> </span><span class="k">for</span><span class="w"> </span><span class="n">one</span><span class="w"> </span><span class="ow">in</span><span class="w"> </span><span class="n">away</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
-    <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">what</span><span class="si">}</span><span class="s2"> cannot be told while the </span><span class="si">{</span><span class="n">named</span><span class="si">}</span><span class="s2"> cannot be reached (a drive that is not mounted, a sync not started)"</span></div>
+    <span class="n">why</span> <span class="o">=</span> <span class="p">{</span><span class="n">why_not_looked_at</span><span class="p">(</span><span class="n">one</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">"a drive that is not mounted, a sync not started"</span> <span class="k">for</span> <span class="n">said</span><span class="p">,</span> <span class="n">one</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">_</span> <span class="ow">in</span> <span class="n">asked</span> <span class="k">if</span> <span class="n">said</span> <span class="ow">in</span> <span class="n">away</span><span class="p">}</span>
+    <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">what</span><span class="si">}</span><span class="s2"> cannot be told while the </span><span class="si">{</span><span class="n">named</span><span class="si">}</span><span class="s2"> cannot be reached (</span><span class="si">{</span><span class="s1">'; '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">sorted</span><span class="p">(</span><span class="n">why</span><span class="p">))</span><span class="si">}</span><span class="s2">)"</span></div>
 
 
 
@@ -980,6 +995,7 @@
         <span class="bp">self</span><span class="o">.</span><span class="n">missing_catalog</span> <span class="o">=</span> <span class="kc">None</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">from_settings</span> <span class="o">=</span> <span class="kc">False</span>  <span class="c1">#: whether no catalog lists it: the one store the settings, or CHARTBOOK_STORE, name</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_warned</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_looked_in</span> <span class="o">=</span> <span class="kc">False</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">entries</span><span class="p">:</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"At least one store is required"</span><span class="p">)</span>
 
@@ -1340,8 +1356,28 @@
 <div class="viewcode-block" id="Stores.has">
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.multi_store.html#chartbook.multi_store.Stores.has">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">has</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">content_hash</span><span class="p">,</span> <span class="n">pipeline</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
-        <span class="k">return</span> <span class="nb">next</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_holding</span><span class="p">(</span><span class="n">content_hash</span><span class="p">,</span> <span class="n">pipeline</span><span class="p">),</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span></div>
+        <span class="k">if</span> <span class="nb">next</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_holding</span><span class="p">(</span><span class="n">content_hash</span><span class="p">,</span> <span class="n">pipeline</span><span class="p">),</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="kc">True</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_say_what_was_not_looked_in</span><span class="p">()</span>
+        <span class="k">return</span> <span class="kc">False</span></div>
 
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_say_what_was_not_looked_in</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Warn, once, of each store whose snapshots can be read and whose folder of what no snapshot holds may not be opened (:meth:`chartbook.store.FolderStore.has` says False there): what no store seems to have may be in it."""</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_looked_in</span><span class="p">:</span>
+            <span class="k">return</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_looked_in</span> <span class="o">=</span> <span class="kc">True</span>
+        <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_available</span><span class="p">():</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">store</span><span class="p">,</span> <span class="n">FolderStore</span><span class="p">):</span>
+                <span class="k">continue</span>
+            <span class="n">unowned</span> <span class="o">=</span> <span class="n">entry</span><span class="o">.</span><span class="n">store</span><span class="o">.</span><span class="n">unowned_path</span><span class="p">(</span><span class="n">hashing</span><span class="o">.</span><span class="n">format_hash</span><span class="p">(</span><span class="s2">"0"</span> <span class="o">*</span> <span class="mi">64</span><span class="p">))</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="n">looking</span><span class="o">.</span><span class="n">is_dir</span><span class="p">(</span><span class="n">unowned</span><span class="p">)</span>
+            <span class="k">except</span> <span class="ne">OSError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+                <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span>
+                    <span class="sa">f</span><span class="s2">"Store </span><span class="si">{</span><span class="n">entry</span><span class="o">.</span><span class="n">name</span><span class="si">!r}</span><span class="s2"> was read in part: </span><span class="si">{</span><span class="n">unowned</span><span class="o">.</span><span class="n">parent</span><span class="si">}</span><span class="s2"> cannot be opened (</span><span class="si">{</span><span class="n">error</span><span class="o">.</span><span class="n">strerror</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="n">error</span><span class="si">}</span><span class="s2">), and what "</span>
+                    <span class="sa">f</span><span class="s2">"no snapshot holds is kept there"</span><span class="p">,</span> <span class="n">stacklevel</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span>
+                <span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_holding</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">content_hash</span><span class="p">,</span> <span class="n">pipeline</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
         <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_available</span><span class="p">():</span>
@@ -1439,7 +1475,15 @@
 <div class="viewcode-block" id="Stores.origins">
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.multi_store.html#chartbook.multi_store.Stores.origins">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">origins</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">commit</span><span class="p">,</span> <span class="n">name</span><span class="p">):</span>
-        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_collect</span><span class="p">(</span><span class="s2">"origins"</span><span class="p">,</span> <span class="n">commit</span><span class="p">,</span> <span class="n">name</span><span class="p">)</span></div>
+        <span class="n">found</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_available</span><span class="p">():</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="n">found</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">store</span><span class="o">.</span><span class="n">origins</span><span class="p">(</span><span class="n">commit</span><span class="p">,</span> <span class="n">name</span><span class="p">))</span>
+            <span class="k">except</span> <span class="ne">PermissionError</span><span class="p">:</span>
+                <span class="k">continue</span>  <span class="c1"># its own note of the folders may not be opened: its snapshots can be read, and it is not away</span>
+            <span class="k">except</span> <span class="p">(</span><span class="n">StoreUnreachableError</span><span class="p">,</span> <span class="ne">OSError</span><span class="p">)</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">_unreachable</span><span class="p">(</span><span class="n">entry</span><span class="p">,</span> <span class="n">error</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">found</span></div>
 
 
 <div class="viewcode-block" id="Stores.listing">
@@ -1942,7 +1986,7 @@
 
 
 
-  <script src="../../_static/documentation_options.js?v=e8ae31f8"></script>
+  <script src="../../_static/documentation_options.js?v=997b7ba1"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

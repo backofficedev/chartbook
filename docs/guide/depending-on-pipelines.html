@@ -538,6 +538,17 @@ chartbook<span class="w"> </span>run
 <li><p><strong>The source of a paper</strong> (<code class="docutils literal notranslate"><span class="pre">.tex</span></code>, <code class="docutils literal notranslate"><span class="pre">.qmd</span></code>, <code class="docutils literal notranslate"><span class="pre">.md</span></code> and the like, under <code class="docutils literal notranslate"><span class="pre">[files]</span></code> and in git) is prose, as a note is, and is not named. The PDF made from it is.</p></li>
 </ul>
 </section>
+<section id="when-you-cannot-pull-the-data-here">
+<span id="cannot-pull-here"></span><h2>When you cannot pull the data here<a class="headerlink" href="#when-you-cannot-pull-the-data-here" title="Link to this heading">¶</a></h2>
+<p>Some data can only be pulled in one place, such as a computer with a Bloomberg Terminal. You can still change the code, build, and snapshot elsewhere, from the files of the last pull:</p>
+<ol class="arabic simple">
+<li><p><strong>Let the build do without the pull.</strong> Have the pull step of your build script run only when asked to, for example with <code class="docutils literal notranslate"><span class="pre">BLOOMBERG_TERMINAL_OPEN=1</span></code>. Without it, the step uses the files that are there, and stops with a clear message if one is missing.</p></li>
+<li><p><strong>Build as always:</strong> <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code>, then <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span></code>. Everything after the pull is made again from those files, so the snapshot needs no <code class="docutils literal notranslate"><span class="pre">--as-is</span></code>. If you changed the pull step itself since the last pull, wait: the files are still of the old code, and no command can tell you.</p></li>
+<li><p><strong>Pull again when you are back at the terminal,</strong> then <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code>. Newer rows match the lock if the dataframe has a <code class="docutils literal notranslate"><span class="pre">date_col</span></code>. If old values changed, look at what differs before you type <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">outputs</span> <span class="pre">--update</span></code>.</p></li>
+</ol>
+<p>If the files are not on this computer, <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">restore</span> <span class="pre">dataframe/NAME</span></code> puts a declared output back from a snapshot.</p>
+<p>If the build cannot run here at all, <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">outputs</span> <span class="pre">--as-is</span></code>, a commit of <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code>, and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span> <span class="pre">--as-is</span></code> take the files on disk as they are. Use them only if every output you declare is there, and the code you have committed is the code that made it: the snapshot’s label says so.</p>
+</section>
 <section id="when-a-project-needs-a-later-chartbook">
 <h2>When a project needs a later ChartBook<a class="headerlink" href="#when-a-project-needs-a-later-chartbook" title="Link to this heading">¶</a></h2>
 <p>If a coworker’s ChartBook is later than yours, a project or its <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code> may need that one. Your command then stops, and its last line is the one to type, such as <code class="docutils literal notranslate"><span class="pre">Upgrade:</span> <span class="pre">uv</span> <span class="pre">tool</span> <span class="pre">upgrade</span> <span class="pre">chartbook-cli</span></code>. The <code class="docutils literal notranslate"><span class="pre">chartbook</span></code> in each project stays as it is pinned there (<a class="reference internal" href="../reference/configuration.html#update-notice"><span class="std std-ref">more</span></a>).</p>
@@ -731,6 +742,7 @@ chartbook<span class="w"> </span>run
 <li><a class="reference internal" href="#cloning-without-a-shared-store">Cloning without a shared store</a></li>
 <li><a class="reference internal" href="#check-that-your-own-data-is-the-same">Check that your own data is the same</a></li>
 <li><a class="reference internal" href="#when-a-build-leaves-an-output-behind">When a build leaves an output behind</a></li>
+<li><a class="reference internal" href="#when-you-cannot-pull-the-data-here">When you cannot pull the data here</a></li>
 <li><a class="reference internal" href="#when-a-project-needs-a-later-chartbook">When a project needs a later ChartBook</a></li>
 <li><a class="reference internal" href="#when-git-cannot-merge-chartbook-lock">When git cannot merge <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code></a></li>
 <li><a class="reference internal" href="#when-the-build-changes-uv-lock">When the build changes <code class="docutils literal notranslate"><span class="pre">uv.lock</span></code></a></li>
@@ -853,6 +865,7 @@ chartbook<span class="w"> </span>run
 <li><a class="reference internal" href="#cloning-without-a-shared-store">Cloning without a shared store</a></li>
 <li><a class="reference internal" href="#check-that-your-own-data-is-the-same">Check that your own data is the same</a></li>
 <li><a class="reference internal" href="#when-a-build-leaves-an-output-behind">When a build leaves an output behind</a></li>
+<li><a class="reference internal" href="#when-you-cannot-pull-the-data-here">When you cannot pull the data here</a></li>
 <li><a class="reference internal" href="#when-a-project-needs-a-later-chartbook">When a project needs a later ChartBook</a></li>
 <li><a class="reference internal" href="#when-git-cannot-merge-chartbook-lock">When git cannot merge <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code></a></li>
 <li><a class="reference internal" href="#when-the-build-changes-uv-lock">When the build changes <code class="docutils literal notranslate"><span class="pre">uv.lock</span></code></a></li>
@@ -948,7 +961,7 @@ chartbook<span class="w"> </span>run
 
 
 
-  <script src="../_static/documentation_options.js?v=e8ae31f8"></script>
+  <script src="../_static/documentation_options.js?v=997b7ba1"></script>
   <script src="../_static/doctools.js?v=c73fddf3"></script>
   <script src="../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../_static/clipboard.min.js?v=a7894cd8"></script>

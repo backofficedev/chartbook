@@ -725,7 +725,7 @@
 <span class="w">    </span><span class="sd">"""Whether ``chartbook store migrate`` has something to do in a folder store: one of 0.5, one whose move was cut short, or a moved one with what 0.5 keeps at its top, or with a move's own folder of temporaries still in it."""</span>
     <span class="n">root</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">root</span><span class="p">)</span>
     <span class="n">said</span> <span class="o">=</span> <span class="n">marker_of</span><span class="p">(</span><span class="n">root</span><span class="p">)</span>
-    <span class="k">return</span> <span class="p">(</span><span class="n">root</span> <span class="o">/</span> <span class="n">JOURNAL</span><span class="p">)</span><span class="o">.</span><span class="n">is_file</span><span class="p">()</span> <span class="ow">or</span> <span class="n">said</span> <span class="o">==</span> <span class="n">SCHEMA</span> <span class="ow">or</span> <span class="p">(</span><span class="n">said</span> <span class="o">==</span> <span class="n">FOLDER_SCHEMA</span> <span class="ow">and</span> <span class="p">(</span><span class="nb">bool</span><span class="p">(</span><span class="n">old_left</span><span class="p">(</span><span class="n">root</span><span class="p">))</span> <span class="ow">or</span> <span class="n">temporaries_left</span><span class="p">(</span><span class="n">root</span><span class="p">)))</span></div>
+    <span class="k">return</span> <span class="n">looking</span><span class="o">.</span><span class="n">is_file</span><span class="p">(</span><span class="n">root</span> <span class="o">/</span> <span class="n">JOURNAL</span><span class="p">)</span> <span class="ow">or</span> <span class="n">said</span> <span class="o">==</span> <span class="n">SCHEMA</span> <span class="ow">or</span> <span class="p">(</span><span class="n">said</span> <span class="o">==</span> <span class="n">FOLDER_SCHEMA</span> <span class="ow">and</span> <span class="p">(</span><span class="nb">bool</span><span class="p">(</span><span class="n">old_left</span><span class="p">(</span><span class="n">root</span><span class="p">))</span> <span class="ow">or</span> <span class="n">temporaries_left</span><span class="p">(</span><span class="n">root</span><span class="p">)))</span></div>
 
 
 
@@ -2290,7 +2290,7 @@
 
 
 
-  <script src="../../_static/documentation_options.js?v=e8ae31f8"></script>
+  <script src="../../_static/documentation_options.js?v=997b7ba1"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

@@ -438,43 +438,46 @@ inversion (<code class="docutils literal notranslate"><span class="pre">docs_src
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.crosslinks.label_is_checked" title="chartbook.crosslinks.label_is_checked"><code class="xref py py-obj docutils literal notranslate"><span class="pre">label_is_checked</span></code></a></p></td>
 <td><p>Whether <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span> <span class="pre">--check</span></code> holds what <em>link</em> shows to the stored value it names.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.crosslinks.link_from_href" title="chartbook.crosslinks.link_from_href"><code class="xref py py-obj docutils literal notranslate"><span class="pre">link_from_href</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.crosslinks.line_number" title="chartbook.crosslinks.line_number"><code class="xref py py-obj docutils literal notranslate"><span class="pre">line_number</span></code></a></p></td>
+<td><p>The line of <em>text</em>, from 1, that <em>offset</em> is on. The line ends are found once for all that is asked of one text: counted for each link, a page of twice as many took four times as long.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.crosslinks.link_from_href" title="chartbook.crosslinks.link_from_href"><code class="xref py py-obj docutils literal notranslate"><span class="pre">link_from_href</span></code></a></p></td>
 <td><p>A <code class="docutils literal notranslate"><span class="pre">cb:</span></code> (or a claim’s own <code class="docutils literal notranslate"><span class="pre">#key</span></code>) href as a :class:<code class="docutils literal notranslate"><span class="pre">ProseLink</span></code> a writer resolves; None when it is no such link or is malformed.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.crosslinks.names_a_value" title="chartbook.crosslinks.names_a_value"><code class="xref py py-obj docutils literal notranslate"><span class="pre">names_a_value</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.crosslinks.names_a_value" title="chartbook.crosslinks.names_a_value"><code class="xref py py-obj docutils literal notranslate"><span class="pre">names_a_value</span></code></a></p></td>
 <td><p>Whether <em>link</em> is to one value of a claim or a table: <code class="docutils literal notranslate"><span class="pre">#key</span></code>, <code class="docutils literal notranslate"><span class="pre">cb:claim/x#key</span></code>, <code class="docutils literal notranslate"><span class="pre">cb:table/t#row/column</span></code>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.crosslinks.near_links" title="chartbook.crosslinks.near_links"><code class="xref py py-obj docutils literal notranslate"><span class="pre">near_links</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.crosslinks.near_links" title="chartbook.crosslinks.near_links"><code class="xref py py-obj docutils literal notranslate"><span class="pre">near_links</span></code></a></p></td>
 <td><p>The links of <em>markdown</em>, inline ones and HTML anchors, that are no <code class="docutils literal notranslate"><span class="pre">cb:</span></code> links and read as if one was meant (:class:<code class="docutils literal notranslate"><span class="pre">NearLink</span></code>).</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.crosslinks.parse_cb_href" title="chartbook.crosslinks.parse_cb_href"><code class="xref py py-obj docutils literal notranslate"><span class="pre">parse_cb_href</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.crosslinks.parse_cb_href" title="chartbook.crosslinks.parse_cb_href"><code class="xref py py-obj docutils literal notranslate"><span class="pre">parse_cb_href</span></code></a></p></td>
 <td><p>Parse a <code class="docutils literal notranslate"><span class="pre">cb:&lt;ref&gt;[?&lt;query&gt;]</span></code> (or claim-local <code class="docutils literal notranslate"><span class="pre">#&lt;part&gt;[?&lt;query&gt;]</span></code>) href.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.crosslinks.populate_backlinks" title="chartbook.crosslinks.populate_backlinks"><code class="xref py py-obj docutils literal notranslate"><span class="pre">populate_backlinks</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.crosslinks.populate_backlinks" title="chartbook.crosslinks.populate_backlinks"><code class="xref py py-obj docutils literal notranslate"><span class="pre">populate_backlinks</span></code></a></p></td>
 <td><p>Compute <code class="docutils literal notranslate"><span class="pre">links_out</span></code> and inverted <code class="docutils literal notranslate"><span class="pre">cited_by</span></code> across <em>records</em> in-place.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.crosslinks.prose_alone" title="chartbook.crosslinks.prose_alone"><code class="xref py py-obj docutils literal notranslate"><span class="pre">prose_alone</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.crosslinks.prose_alone" title="chartbook.crosslinks.prose_alone"><code class="xref py py-obj docutils literal notranslate"><span class="pre">prose_alone</span></code></a></p></td>
 <td><p><em>markdown</em>, as long as it was and with its lines where they were, with all but its words blanked.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.crosslinks.prose_of" title="chartbook.crosslinks.prose_of"><code class="xref py py-obj docutils literal notranslate"><span class="pre">prose_of</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.crosslinks.prose_of" title="chartbook.crosslinks.prose_of"><code class="xref py py-obj docutils literal notranslate"><span class="pre">prose_of</span></code></a></p></td>
 <td><p>Every Markdown text of a pipeline that a page of its site shows: what is checked, and what <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">publish</span></code> looks through.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.crosslinks.qualify_ref" title="chartbook.crosslinks.qualify_ref"><code class="xref py py-obj docutils literal notranslate"><span class="pre">qualify_ref</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.crosslinks.qualify_ref" title="chartbook.crosslinks.qualify_ref"><code class="xref py py-obj docutils literal notranslate"><span class="pre">qualify_ref</span></code></a></p></td>
 <td><p>Qualify <em>ref</em> (local or cross-pipeline) into a fully qualified :class:<code class="docutils literal notranslate"><span class="pre">AssetRef</span></code>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.crosslinks.rewrite_embeds" title="chartbook.crosslinks.rewrite_embeds"><code class="xref py py-obj docutils literal notranslate"><span class="pre">rewrite_embeds</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.crosslinks.rewrite_embeds" title="chartbook.crosslinks.rewrite_embeds"><code class="xref py py-obj docutils literal notranslate"><span class="pre">rewrite_embeds</span></code></a></p></td>
 <td><p>Replace each <code class="docutils literal notranslate"><span class="pre">![caption](cb:...)</span></code> in <em>markdown</em> with what <em>render</em> gives for it.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.crosslinks.rewrite_sphinx_links" title="chartbook.crosslinks.rewrite_sphinx_links"><code class="xref py py-obj docutils literal notranslate"><span class="pre">rewrite_sphinx_links</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.crosslinks.rewrite_sphinx_links" title="chartbook.crosslinks.rewrite_sphinx_links"><code class="xref py py-obj docutils literal notranslate"><span class="pre">rewrite_sphinx_links</span></code></a></p></td>
 <td><p>Losslessly rewrite <code class="docutils literal notranslate"><span class="pre">cb:</span></code> links in <em>markdown</em> for Sphinx/MkDocs output.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.crosslinks.text_of" title="chartbook.crosslinks.text_of"><code class="xref py py-obj docutils literal notranslate"><span class="pre">text_of</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.crosslinks.text_of" title="chartbook.crosslinks.text_of"><code class="xref py py-obj docutils literal notranslate"><span class="pre">text_of</span></code></a></p></td>
 <td><p>The text of <em>link</em> as its reader sees it: :func:<code class="docutils literal notranslate"><span class="pre">text_shown</span></code> of a Markdown link’s label, and of an HTML anchor its text without the marks.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.crosslinks.text_shown" title="chartbook.crosslinks.text_shown"><code class="xref py py-obj docutils literal notranslate"><span class="pre">text_shown</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.crosslinks.text_shown" title="chartbook.crosslinks.text_shown"><code class="xref py py-obj docutils literal notranslate"><span class="pre">text_shown</span></code></a></p></td>
 <td><p>A link’s label as its reader sees it: <code class="docutils literal notranslate"><span class="pre">**5.02%**</span></code>, <code class="docutils literal notranslate"><span class="pre">*5.02%*</span></code> and a code span are <code class="docutils literal notranslate"><span class="pre">5.02%</span></code>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.crosslinks.without_checked_text" title="chartbook.crosslinks.without_checked_text"><code class="xref py py-obj docutils literal notranslate"><span class="pre">without_checked_text</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.crosslinks.without_checked_text" title="chartbook.crosslinks.without_checked_text"><code class="xref py py-obj docutils literal notranslate"><span class="pre">without_checked_text</span></code></a></p></td>
 <td><p><em>markdown</em> with the text of each checked link left out: <code class="docutils literal notranslate"><span class="pre">[4.26%](#ten_year)</span></code> is <code class="docutils literal notranslate"><span class="pre">[](#ten_year)</span></code>.</p></td>
 </tr>
 </tbody>
@@ -1007,6 +1010,12 @@ alone (<code class="docutils literal notranslate"><span class="pre">[the</span> 
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="chartbook.crosslinks.line_number">
+<span class="sig-prename descclassname"><span class="pre">chartbook.crosslinks.</span></span><span class="sig-name descname"><span class="pre">line_number</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">text</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">offset</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/crosslinks.html#line_number"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.crosslinks.line_number" title="Link to this definition">¶</a></dt>
+<dd><p>The line of <em>text</em>, from 1, that <em>offset</em> is on. The line ends are found once for all that is asked of one text: counted for each link, a page of twice as many took four times as long.</p>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="chartbook.crosslinks.link_from_href">
 <span class="sig-prename descclassname"><span class="pre">chartbook.crosslinks.</span></span><span class="sig-name descname"><span class="pre">link_from_href</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">href</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">owner_claim</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">require_kind</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#chartbook.crosslinks.ProseLink" title="chartbook.crosslinks.ProseLink"><span class="pre">chartbook.crosslinks.ProseLink</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/crosslinks.html#link_from_href"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.crosslinks.link_from_href" title="Link to this definition">¶</a></dt>
 <dd><p>A <code class="docutils literal notranslate"><span class="pre">cb:</span></code> (or a claim’s own <code class="docutils literal notranslate"><span class="pre">#key</span></code>) href as a :class:<code class="docutils literal notranslate"><span class="pre">ProseLink</span></code> a writer resolves; None when it is no such link or is malformed.</p>
@@ -1452,6 +1461,7 @@ that is no link.</p>
 <li><a class="reference internal" href="#chartbook.crosslinks.is_its_own_label"><code class="docutils literal notranslate"><span class="pre">is_its_own_label()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.crosslinks.keys_in_braces"><code class="docutils literal notranslate"><span class="pre">keys_in_braces()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.crosslinks.label_is_checked"><code class="docutils literal notranslate"><span class="pre">label_is_checked()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.crosslinks.line_number"><code class="docutils literal notranslate"><span class="pre">line_number()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.crosslinks.link_from_href"><code class="docutils literal notranslate"><span class="pre">link_from_href()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.crosslinks.names_a_value"><code class="docutils literal notranslate"><span class="pre">names_a_value()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.crosslinks.near_links"><code class="docutils literal notranslate"><span class="pre">near_links()</span></code></a></li>
@@ -1666,6 +1676,7 @@ that is no link.</p>
 <li><a class="reference internal" href="#chartbook.crosslinks.is_its_own_label"><code class="docutils literal notranslate"><span class="pre">is_its_own_label()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.crosslinks.keys_in_braces"><code class="docutils literal notranslate"><span class="pre">keys_in_braces()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.crosslinks.label_is_checked"><code class="docutils literal notranslate"><span class="pre">label_is_checked()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.crosslinks.line_number"><code class="docutils literal notranslate"><span class="pre">line_number()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.crosslinks.link_from_href"><code class="docutils literal notranslate"><span class="pre">link_from_href()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.crosslinks.names_a_value"><code class="docutils literal notranslate"><span class="pre">names_a_value()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.crosslinks.near_links"><code class="docutils literal notranslate"><span class="pre">near_links()</span></code></a></li>
@@ -1851,7 +1862,7 @@ that is no link.</p>
 
 
 
-  <script src="../../_static/documentation_options.js?v=e8ae31f8"></script>
+  <script src="../../_static/documentation_options.js?v=997b7ba1"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

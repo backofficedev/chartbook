@@ -35,6 +35,10 @@
   - ```{autodoc2-docstring} chartbook.multi_store.away_said
     :summary:
     ```
+* - {py:obj}`closed_and_not_known <chartbook.multi_store.closed_and_not_known>`
+  - ```{autodoc2-docstring} chartbook.multi_store.closed_and_not_known
+    :summary:
+    ```
 * - {py:obj}`emptied <chartbook.multi_store.emptied>`
   - ```{autodoc2-docstring} chartbook.multi_store.emptied
     :summary:
@@ -559,6 +563,13 @@
 :canonical: chartbook.multi_store.away_said
 
 ```{autodoc2-docstring} chartbook.multi_store.away_said
+```
+````
+
+````{py:function} closed_and_not_known(store, first: bool = False) -> str
+:canonical: chartbook.multi_store.closed_and_not_known
+
+```{autodoc2-docstring} chartbook.multi_store.closed_and_not_known
 ```
 ````
 

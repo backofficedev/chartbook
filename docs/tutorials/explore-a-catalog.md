@@ -35,7 +35,7 @@ This tutorial walks through four connected repositories—from raw economic seri
 You need `git` and [uv](https://docs.astral.sh/uv/). Install the `chartbook` command, make a working folder, and clone the four tutorial repositories. Each one's build makes its own environment with uv, so there is nothing else to install. If uv says that its folder is not on your `PATH`, type `uv tool update-shell` and open a new terminal:
 
 ```bash
-uv tool install --python 3.13 chartbook-cli
+uv tool install chartbook-cli
 mkdir chartbook-tutorial
 cd chartbook-tutorial
 git clone https://github.com/backofficedev/us-treasury-curve.git
@@ -44,7 +44,7 @@ git clone https://github.com/backofficedev/us-macro-indicators.git
 git clone https://github.com/backofficedev/us-rates-outlook.git
 ```
 
-If you have `chartbook-cli` already, `uv tool upgrade --python 3.13 chartbook-cli` brings the newest. The Python matters here: `us-treasury-curve` keeps one dataframe in a DuckDB file, and on Python 3.10 ChartBook has an older DuckDB, which cannot read it.
+If you have `chartbook-cli` already, `uv tool upgrade chartbook-cli` brings the newest.
 
 The four builds below take about three minutes together, most of it for the first.
 
@@ -61,7 +61,7 @@ chartbook snapshot
 
 If this is your first snapshot on the machine, ChartBook asks whether to create your catalog over the store at `~/.chartbook/store`. Press **Enter**.
 
-The run also writes `chartbook.lock` and tells you to commit. These tutorial repositories leave that file out of git, so go straight to `chartbook snapshot`. In a project of your own, commit it first.
+The run also writes `chartbook.lock`. These tutorial repositories leave that file out of git, so there is nothing to commit before `chartbook snapshot`. In a project of your own, commit it first.
 
 ## 3. Build and snapshot `treasury-rate-forecasts`
 

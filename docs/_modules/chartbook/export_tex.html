@@ -1,0 +1,1186 @@
+
+<!doctype html>
+<html
+  lang="en"
+  data-content_root="../../"
+  class="scroll-smooth [--header-height:calc(var(--spacing)*18)] [--header-padding:calc(var(--spacing)*12)]"
+  id="top"
+  
+>
+  <head>
+    <title>chartbook.export_tex &mdash; ChartBook Documentation</title>
+
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta
+  name="generator"
+  content="Sphinx 9.2.0, Clarity Theme for Sphinx 2.1.0 (https://readcraft.io/sphinx-clarity-theme/)"
+/>
+
+
+
+
+
+<script src="../../_static/scripts/dark-mode.js"></script>
+    <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=75810a84" />
+    <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="../../_static/pygments_dark.css?v=a5519fdd" />
+    <link rel="stylesheet" type="text/css" href="../../_static/styles/output.css?v=f62a8d1b" />
+    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
+    <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
+    <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
+    <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
+
+
+  <link rel="icon" href="../../_static/logo.png" />
+
+    
+
+    
+<meta property="og:type" content="website">
+<meta property="og:title" content="chartbook.export_tex · ChartBook">
+<meta property="og:description" content="Package management for data science projects. Lock the versions, trace the lineage and catalog every dataset, chart and model, for you and your coding agents.">
+<meta property="og:image" content="https://backofficedev.github.io/chartbook/_static/social-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="description" content="Package management for data science projects. Lock the versions, trace the lineage and catalog every dataset, chart and model, for you and your coding agents.">
+  </head>
+
+  <body >
+    
+  <!-- ============================================================== -->
+  <!-- Primary drawer before markup -->
+  <!-- ============================================================== -->
+  <div class="drawer">
+    <input id="primary-drawer" type="checkbox" class="drawer-toggle" />
+    <div class="drawer-content">
+      <!-- ========================================================== -->
+      <!-- Secondary drawer before markup -->
+      <!-- ========================================================== -->
+      <div class="drawer drawer-end">
+        <input id="secondary-drawer" type="checkbox" class="drawer-toggle" />
+        <div class="drawer-content">
+          <!-- ====================================================== -->
+          <!-- Page content -->
+          <!-- ====================================================== -->
+          <div class="bg-base-100 divide-base-200 divide-y">
+            
+<!-- Header -->
+<header id="main-header" class="bg-base-100 sticky top-0 z-50">
+  <!-- Announcement banner -->
+
+<!-- .Announcement banner -->
+
+  <div
+    class="container mx-auto flex h-[var(--header-height)] items-center px-4 md:px-0"
+  >
+    <!-- Left side -->
+    <div class="min-w-0 flex-1">
+      <div class="flex items-center gap-1 overflow-hidden md:gap-4">
+        <div class="min-w-0">
+<a
+  href="../../index.html"
+  class="header-branding flex items-center gap-4"
+>
+  
+  
+    
+    
+    
+    <img
+      src="../../_static/logo-light.png"
+      class="header-branding__logo h-8 dark:hidden"
+      alt="Logo of chartbook"
+    />
+    <img
+      src="../../_static/logo-dark.png"
+      class="header-branding__logo h-8  hidden dark:block"
+      alt="Logo of chartbook"
+    />
+  
+
+  
+</a></div>
+        <div class="flex-shrink-0">
+          <!-- #Version select -->
+
+<!-- .#Version select -->
+        </div>
+      </div>
+    </div>
+
+    <!-- Right side -->
+    <div class="flex min-w-0 flex-1 items-center justify-end">
+      
+        <!-- #Header menu (desktop) -->
+        <div class="header-menu header-menu--desktop">
+          <div class="hidden lg:block">
+            
+            
+            <ul
+              class="menu menu-horizontal gap-2 text-[var(--btn-fg)] [&_li]:self-center [&_li>a]:px-2 [&_li>a]:py-3"
+            >
+              
+    <li>
+      
+      
+        <a
+          href="../../getting-started.html"
+          class="flex items-center gap-1 "
+          
+        >Quickstart
+        </a>
+      
+    </li>
+    <li>
+      
+      
+        <a
+          href="../../guide/agents.html"
+          class="flex items-center gap-1 "
+          
+        >AI Agents
+        </a>
+      
+    </li>
+    <li>
+      
+      
+        <a
+          href="../../reference/cli.html"
+          class="flex items-center gap-1 "
+          
+        >CLI
+        </a>
+      
+    </li>
+    <li>
+      
+      <div class="tooltip tooltip-bottom" data-tip="View ChartBook on GitHub">
+      
+      
+        <a
+          href="https://github.com/backofficedev/chartbook"
+          class="flex items-center gap-1 btn btn-primary"
+          role="button"
+        >GitHub
+        </a>
+      </div>
+    </li>
+            </ul>
+          </div>
+        </div>
+      
+      <!-- .#Header menu (desktop) -->
+
+      <!-- #Search button -->
+      <div class="tooltip tooltip-bottom" data-tip="Search">
+        <button
+          class="btn btn-ghost btn-secondary"
+          onclick="searchModal.showModal()"
+        >
+          <span class="icon-[prime--search] text-2xl"></span>
+        </button>
+      </div>
+      <!-- .#Search button -->
+
+      
+<!-- #Language select -->
+
+<!-- .#Language select -->
+      
+<!-- #Mode select -->
+<div class="mode-select hidden md:block">
+  <div class="tooltip tooltip-bottom" data-tip="Light/dark mode">
+    <button class="btn btn-ghost btn-secondary">
+      <label class="swap swap-rotate">
+        <!-- this hidden checkbox controls the state -->
+        <input type="checkbox" onclick="toggleMode()" />
+        <!-- light mode icon -->
+        <span class="icon-[prime--sun] swap-on text-2xl"></span>
+        <!-- dark mode icon -->
+        <span class="icon-[prime--moon] swap-off text-2xl"></span>
+      </label>
+    </button>
+  </div>
+</div>
+<!-- .#Mode select -->
+
+      <!-- #Header menu (mobile) -->
+      
+        <div class="header-menu header-menu--mobile">
+          <details class="dropdown dropdown-left lg:hidden">
+            <summary class="btn btn-secondary aspect-square" aria-label="Menu">
+              <span class="icon-[prime--bars]"></span>
+              <span class="sr-only">Menu</span>
+            </summary>
+            <!-- `[&_li>a.btn]:justify-start` - If a content of <li> is the button, it should be aligned to the start (left) -->
+            <ul
+              class="menu dropdown-content bg-base-100 rounded-box dark:border-base-200 z-1 w-52 p-2 shadow-sm dark:border [&_li>a.btn]:justify-start"
+            >
+              
+    <li>
+      
+      
+        <a
+          href="../../getting-started.html"
+          class="flex items-center gap-1 "
+          
+        >Quickstart
+        </a>
+      
+    </li>
+    <li>
+      
+      
+        <a
+          href="../../guide/agents.html"
+          class="flex items-center gap-1 "
+          
+        >AI Agents
+        </a>
+      
+    </li>
+    <li>
+      
+      
+        <a
+          href="../../reference/cli.html"
+          class="flex items-center gap-1 "
+          
+        >CLI
+        </a>
+      
+    </li>
+    <li>
+      
+      <div class="tooltip tooltip-bottom" data-tip="View ChartBook on GitHub">
+      
+      
+        <a
+          href="https://github.com/backofficedev/chartbook"
+          class="flex items-center gap-1 btn btn-primary"
+          role="button"
+        >GitHub
+        </a>
+      </div>
+    </li>
+            </ul>
+          </details>
+        </div>
+      
+      <!-- .#Header menu (mobile) -->
+    </div>
+  </div>
+</header>
+            
+<!-- #Sidebar toggles (mobile) -->
+<nav class="p-4 lg:hidden">
+  <div class="container mx-auto flex items-center justify-between text-sm">
+    <!-- Left side -->
+    <div>
+      
+        <button
+          class="btn btn-secondary btn-sm text-secondary-content/80 font-normal"
+        >
+          <label
+            for="primary-drawer"
+            class="flex cursor-pointer items-center gap-1"
+          >
+            <span class="icon-[prime--align-left] text-xl"></span>
+            Table of Contents
+          </label>
+        </button>
+      
+    </div>
+    <!-- .Left side -->
+    <!-- Right side -->
+    <div>
+      
+    </div>
+    <!-- .Right side -->
+  </div>
+</nav>
+<!-- .#Sidebar toggles (mobile) -->
+
+            <main class="p-4 lg:pt-[var(--header-padding)]">
+              <div class="container mx-auto lg:flex lg:items-start">
+                <article class="lg:order-2 lg:w-8/12 lg:flex-none lg:px-12">
+                  
+<!-- #Breadcrumb -->
+<nav class="flex flex-wrap items-center gap-1 text-sm">
+  
+  <a
+    href="../../index.html"
+    class="text-secondary-content/80 hover:text-accent-content hover:underline"
+  >
+    ChartBook Documentation
+  </a>
+
+  
+    <span
+      class="icon-[prime--arrow-right] text-secondary-content/50"
+    ></span>
+    <a
+      class="text-secondary-content/80 hover:text-accent-content hover:underline"
+      href="../index.html"
+      >Module code</a
+    >
+
+  
+  <span
+    class="icon-[prime--arrow-right] text-secondary-content/50"
+  ></span>
+  <span class="text-secondary-content/80">chartbook.export_tex</span>
+</nav>
+<!-- .#Breadcrumb -->
+
+                  
+                  <main role="main">
+  <h1>Source code for chartbook.export_tex</h1><div class="highlight"><pre>
+<span></span><span class="sd">"""``chartbook export tex``: a pipeline's values and exhibits as LaTeX macros a paper ``\\input``s.</span>
+
+<span class="sd">The file written defines these commands:</span>
+
+<span class="sd">- ``\\cbval{claim/fit}{r2}``: a value, as its raw number or as LaTeX-escaped</span>
+<span class="sd">  text. Purely expandable, so it works inside ``siunitx``'s ``\\num{...}``,</span>
+<span class="sd">  ``tabularx``, ``\\caption``, ``\\footnote`` and ``beamer``. Each argument</span>
+<span class="sd">  is read with ``\\detokenize``, so a ``:`` that ``babel`` makes active, or</span>
+<span class="sd">  a ``_`` that ``\\usepackage{underscore}`` does, names the same value under</span>
+<span class="sd">  pdfLaTeX, XeLaTeX and LuaLaTeX. A name the file does not hold stops the</span>
+<span class="sd">  build with ``\\PackageError``.</span>
+<span class="sd">- ``\\cbcheck{value}{ref}``, inside ``\\cbtable`` alone and only where the</span>
+<span class="sd">  paper has not defined it: the value as written, so a ``.tex`` table that</span>
+<span class="sd">  ``\\cbtable`` includes compiles, and a paper may still define its own</span>
+<span class="sd">  ``\\cbcheck`` after it inputs the export.</span>
+<span class="sd">- ``\\cbtable[opts]{name}`` and ``\\cbchart[opts]{name}``: an exhibit, by a</span>
+<span class="sd">  path relative to the paper: ``\\input`` for a ``.tex`` file,</span>
+<span class="sd">  ``\\includegraphics[opts]`` (from ``graphicx``) for a ``.pdf``, ``.png``,</span>
+<span class="sd">  ``.eps`` or ``.jpg``, its ``preview_path`` where its own file is not one of</span>
+<span class="sd">  those, and a ``\\PackageError`` saying so where neither is. A table of</span>
+<span class="sd">  data alone (a ``.csv`` or ``.toml`` ``path``) has no ``\\cbtable``: its</span>
+<span class="sd">  values are what is exported, and it is said only when the paper cites it.</span>
+
+<span class="sd">Values: every claim and structured table of the pipeline, under</span>
+<span class="sd">``claim/&lt;name&gt;`` and ``table/&lt;name&gt;``, and every one of another pipeline that</span>
+<span class="sd">the paper cites (``\\cbval`` or ``\\cbcheck``) under the name it is cited by,</span>
+<span class="sd">read from the lockfile's pins as ``chartbook.claims.load`` reads them.</span>
+
+<span class="sd">The file needs e-TeX (``\\ifcsname``), as every engine in use has. It</span>
+<span class="sd">changes ``@``'s catcode while it is read and puts it back as it found it.</span>
+<span class="sd">"""</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">contextlib</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">urllib.parse</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">uuid</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Mapping</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span><span class="p">,</span> <span class="n">field</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">date</span><span class="p">,</span> <span class="n">datetime</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">decimal</span><span class="w"> </span><span class="kn">import</span> <span class="n">Decimal</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Iterator</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Union</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">units</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.replacing</span><span class="w"> </span><span class="kn">import</span> <span class="n">replace_when_let</span>
+
+<span class="c1">#: The files LaTeX includes: ``\\input`` the first, ``\\includegraphics`` the rest</span>
+<span class="n">TEX_SUFFIXES</span> <span class="o">=</span> <span class="p">(</span><span class="s2">".tex"</span><span class="p">,)</span>
+<span class="n">GRAPHIC_SUFFIXES</span> <span class="o">=</span> <span class="p">(</span><span class="s2">".pdf"</span><span class="p">,</span> <span class="s2">".png"</span><span class="p">,</span> <span class="s2">".eps"</span><span class="p">,</span> <span class="s2">".jpg"</span><span class="p">,</span> <span class="s2">".jpeg"</span><span class="p">)</span>
+<span class="c1">#: What a path written into a macro cannot hold</span>
+<span class="n">_UNSAFE_PATH</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[%#</span><span class="si">{}</span><span class="se">\\</span><span class="s2">~^&amp;$\s]"</span><span class="p">)</span>
+<span class="n">_CBVAL_RE</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"</span><span class="se">\\</span><span class="s2">cbval(?:link)?\s*\{([^</span><span class="si">{}</span><span class="s2">]*)\}\s*\{([^</span><span class="si">{}</span><span class="s2">]*)\}"</span><span class="p">)</span>
+<span class="n">_CBTABLE_RE</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"</span><span class="se">\\</span><span class="s2">cbtable\s*(?:\[[^\[\]</span><span class="si">{}</span><span class="s2">]*\])?\s*\{([^</span><span class="si">{}</span><span class="s2">]*)\}"</span><span class="p">)</span>
+<span class="c1">#: A table whose own file is one of these is data alone: ``\\cbtable`` has nothing to include for it</span>
+<span class="n">DATA_SUFFIXES</span> <span class="o">=</span> <span class="p">(</span><span class="s2">".csv"</span><span class="p">,</span> <span class="s2">".toml"</span><span class="p">)</span>
+
+
+<div class="viewcode-block" id="ExportReport">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.export_tex.html#chartbook.export_tex.ExportReport">[docs]</a>
+<span class="nd">@dataclass</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">ExportReport</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""What ``chartbook export tex`` wrote, and what it could not."""</span>
+
+    <span class="n">output</span><span class="p">:</span> <span class="n">Path</span>
+    <span class="n">relative_to</span><span class="p">:</span> <span class="n">Path</span>
+    <span class="n">values</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span>
+    <span class="n">exhibits</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span>
+    <span class="n">warnings</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
+    <span class="c1">#: The file held these bytes already, and was left as it was</span>
+    <span class="n">unchanged</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_latex_text</span><span class="p">(</span><span class="n">text</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""*text* as LaTeX writes it: each character LaTeX gives a meaning escaped, ``#`` as ``\\#`` inside a macro body."""</span>
+    <span class="n">out</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="c1"># every line or page break and other control character is a space: one would end TeX's line inside a \def</span>
+    <span class="k">for</span> <span class="n">ch</span> <span class="ow">in</span> <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="s2">" "</span> <span class="k">if</span> <span class="nb">ord</span><span class="p">(</span><span class="n">c</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mi">32</span> <span class="ow">or</span> <span class="n">c</span> <span class="ow">in</span> <span class="s2">"</span><span class="se">\x7f\x85\u2028\u2029</span><span class="s2">"</span> <span class="k">else</span> <span class="n">c</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">text</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"</span><span class="se">\r\n</span><span class="s2">"</span><span class="p">,</span> <span class="s2">" "</span><span class="p">)):</span>
+        <span class="k">if</span> <span class="n">ch</span> <span class="o">==</span> <span class="s2">"</span><span class="se">\\</span><span class="s2">"</span><span class="p">:</span>
+            <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">r</span><span class="s2">"\textbackslash</span><span class="si">{}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">elif</span> <span class="n">ch</span> <span class="ow">in</span> <span class="s2">"&amp;%$#_</span><span class="si">{}</span><span class="s2">"</span><span class="p">:</span>
+            <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"</span><span class="se">\\</span><span class="s2">"</span> <span class="o">+</span> <span class="n">ch</span><span class="p">)</span>
+        <span class="k">elif</span> <span class="n">ch</span> <span class="o">==</span> <span class="s2">"~"</span><span class="p">:</span>
+            <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">r</span><span class="s2">"\textasciitilde</span><span class="si">{}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">elif</span> <span class="n">ch</span> <span class="o">==</span> <span class="s2">"^"</span><span class="p">:</span>
+            <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">r</span><span class="s2">"\textasciicircum</span><span class="si">{}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">ch</span><span class="p">)</span>
+    <span class="k">return</span> <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">out</span><span class="p">)</span>
+
+
+<div class="viewcode-block" id="render_value">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.export_tex.html#chartbook.export_tex.render_value">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">render_value</span><span class="p">(</span><span class="n">value</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""A stored value as ``\\cbval`` gives it: a number as Python writes it, without the noise of binary arithmetic</span>
+<span class="sd">    (``310.4`` for a stored ``310.40000000000003``: a paper prints what stands here), a date in ISO, text escaped; None for a list or nothing."""</span>
+    <span class="k">if</span> <span class="n">value</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="p">(</span><span class="nb">list</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)):</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">bool</span><span class="p">):</span>
+        <span class="k">return</span> <span class="s2">"true"</span> <span class="k">if</span> <span class="n">value</span> <span class="k">else</span> <span class="s2">"false"</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="p">(</span><span class="nb">int</span><span class="p">,</span> <span class="n">Decimal</span><span class="p">)):</span>
+        <span class="k">return</span> <span class="nb">str</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">float</span><span class="p">):</span>
+        <span class="k">return</span> <span class="nb">repr</span><span class="p">(</span><span class="n">units</span><span class="o">.</span><span class="n">_without_noise</span><span class="p">(</span><span class="n">value</span><span class="p">))</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="p">(</span><span class="n">date</span><span class="p">,</span> <span class="n">datetime</span><span class="p">)):</span>
+        <span class="k">return</span> <span class="n">value</span><span class="o">.</span><span class="n">isoformat</span><span class="p">()</span>
+    <span class="k">return</span> <span class="n">_latex_text</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">value</span><span class="p">))</span></div>
+
+
+
+<div class="viewcode-block" id="iter_parts">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.export_tex.html#chartbook.export_tex.iter_parts">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">iter_parts</span><span class="p">(</span><span class="n">data</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Iterator</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]]:</span>
+<span class="w">    </span><span class="sd">"""Every ``#part`` a claim or a table holds a value at, with the value: what ``\\cbval`` can name."""</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.claims</span><span class="w"> </span><span class="kn">import</span> <span class="n">ClaimGroup</span><span class="p">,</span> <span class="n">ClaimValue</span><span class="p">,</span> <span class="n">ClaimVector</span>
+
+    <span class="n">table</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="s2">"table"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">table</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">key_cols</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">table</span><span class="o">.</span><span class="n">key_cols</span> <span class="ow">or</span> <span class="p">[</span><span class="n">table</span><span class="o">.</span><span class="n">key_col</span><span class="p">])</span>
+        <span class="k">for</span> <span class="n">row_key</span> <span class="ow">in</span> <span class="n">table</span><span class="p">:</span>
+            <span class="k">for</span> <span class="n">col</span> <span class="ow">in</span> <span class="n">table</span><span class="o">.</span><span class="n">columns</span><span class="p">:</span>
+                <span class="k">if</span> <span class="n">col</span> <span class="ow">in</span> <span class="n">key_cols</span><span class="p">:</span>
+                    <span class="k">continue</span>
+                <span class="k">yield</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">row_key</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">col</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">table</span><span class="o">.</span><span class="n">get_cell</span><span class="p">(</span><span class="n">row_key</span><span class="p">,</span> <span class="n">col</span><span class="p">)</span><span class="o">.</span><span class="n">value</span>
+        <span class="k">return</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">walk</span><span class="p">(</span><span class="n">prefix</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">item</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Iterator</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]]:</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">item</span><span class="p">,</span> <span class="n">ClaimGroup</span><span class="p">):</span>
+            <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">item</span><span class="p">:</span>
+                <span class="k">yield from</span> <span class="n">walk</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">prefix</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">key</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">item</span><span class="p">[</span><span class="n">key</span><span class="p">])</span>
+        <span class="k">elif</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">item</span><span class="p">,</span> <span class="n">ClaimVector</span><span class="p">):</span>
+            <span class="n">keys</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">item</span><span class="o">.</span><span class="n">values</span><span class="p">)</span> <span class="k">if</span> <span class="n">item</span><span class="o">.</span><span class="n">is_labeled</span> <span class="k">else</span> <span class="p">[</span><span class="nb">str</span><span class="p">(</span><span class="n">i</span><span class="p">)</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">item</span><span class="p">))]</span>
+            <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">keys</span><span class="p">:</span>
+                <span class="k">yield</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">prefix</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">key</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">item</span><span class="p">[</span><span class="n">key</span><span class="p">]</span><span class="o">.</span><span class="n">value</span>
+        <span class="k">elif</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">item</span><span class="p">,</span> <span class="n">ClaimValue</span><span class="p">):</span>
+            <span class="k">yield</span> <span class="n">prefix</span><span class="p">,</span> <span class="n">item</span><span class="o">.</span><span class="n">value</span>
+            <span class="k">for</span> <span class="n">sub</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"se"</span><span class="p">,</span> <span class="s2">"p_value"</span><span class="p">,</span> <span class="s2">"n"</span><span class="p">,</span> <span class="s2">"note"</span><span class="p">):</span>
+                <span class="k">if</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">item</span><span class="p">,</span> <span class="n">sub</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                    <span class="k">yield</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">prefix</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">sub</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">item</span><span class="p">,</span> <span class="n">sub</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">item</span><span class="o">.</span><span class="n">ci</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="k">yield</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">prefix</span><span class="si">}</span><span class="s2">/ci/0"</span><span class="p">,</span> <span class="n">item</span><span class="o">.</span><span class="n">ci</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+                <span class="k">yield</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">prefix</span><span class="si">}</span><span class="s2">/ci/1"</span><span class="p">,</span> <span class="n">item</span><span class="o">.</span><span class="n">ci</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span>
+
+    <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">item</span> <span class="ow">in</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="s2">"items"</span><span class="p">,</span> <span class="p">{})</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+        <span class="k">yield from</span> <span class="n">walk</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">item</span><span class="p">)</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_paper_text</span><span class="p">(</span><span class="n">tex_files</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Path</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Iterator</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Each file's text as TeX reads it: a ``%`` comment (and not ``\\%``) taken out."""</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.texir</span><span class="w"> </span><span class="kn">import</span> <span class="n">_strip_comments</span>
+
+    <span class="k">for</span> <span class="n">path</span> <span class="ow">in</span> <span class="n">tex_files</span><span class="p">:</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">text</span> <span class="o">=</span> <span class="n">path</span><span class="o">.</span><span class="n">read_text</span><span class="p">(</span><span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">errors</span><span class="o">=</span><span class="s2">"replace"</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
+            <span class="k">continue</span>
+        <span class="k">yield</span> <span class="n">_strip_comments</span><span class="p">(</span><span class="n">text</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"</span><span class="se">\r\n</span><span class="s2">"</span><span class="p">,</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"</span><span class="se">\r</span><span class="s2">"</span><span class="p">,</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">))</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_is_an_export</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether *path* is a file ``chartbook export tex`` wrote, under this name or another."""</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="s2">"rb"</span><span class="p">)</span> <span class="k">as</span> <span class="n">file</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">file</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="mi">64</span><span class="p">)</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="sa">b</span><span class="s2">"% Written by `chartbook export tex`"</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">False</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_cited</span><span class="p">(</span><span class="n">tex_files</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Path</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The assets the paper's ``\\cbval`` and ``\\cbcheck`` name, as written, in the order first written."""</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">claims</span> <span class="k">as</span> <span class="n">claims_mod</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.texir</span><span class="w"> </span><span class="kn">import</span> <span class="n">unescape_ref</span>
+
+    <span class="n">written</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="kc">None</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="k">for</span> <span class="n">text</span> <span class="ow">in</span> <span class="n">_paper_text</span><span class="p">(</span><span class="n">tex_files</span><span class="p">):</span>
+        <span class="k">for</span> <span class="n">m</span> <span class="ow">in</span> <span class="n">_CBVAL_RE</span><span class="o">.</span><span class="n">finditer</span><span class="p">(</span><span class="n">text</span><span class="p">):</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">claims_mod</span><span class="o">.</span><span class="n">_TEX_PARAMETER</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="n">m</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">1</span><span class="p">)):</span>  <span class="c1"># in a macro's definition: it names nothing yet</span>
+                <span class="n">written</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="n">unescape_ref</span><span class="p">(</span><span class="n">m</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">1</span><span class="p">)),</span> <span class="kc">None</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">hit</span> <span class="ow">in</span> <span class="n">claims_mod</span><span class="o">.</span><span class="n">scan_tex_cbchecks</span><span class="p">(</span><span class="n">tex_files</span><span class="p">,</span> <span class="n">follow_inputs</span><span class="o">=</span><span class="kc">False</span><span class="p">):</span>  <span class="c1"># already with every file they read in</span>
+        <span class="k">if</span> <span class="n">hit</span><span class="o">.</span><span class="n">raw_ref</span><span class="p">:</span>
+            <span class="n">written</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="n">hit</span><span class="o">.</span><span class="n">raw_ref</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">"#"</span><span class="p">,</span> <span class="mi">1</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">strip</span><span class="p">(),</span> <span class="kc">None</span><span class="p">)</span>
+    <span class="k">return</span> <span class="nb">list</span><span class="p">(</span><span class="n">written</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_cited_tables</span><span class="p">(</span><span class="n">tex_files</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Path</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The names the paper's ``\\cbtable`` gives."""</span>
+    <span class="k">return</span> <span class="p">{</span><span class="n">m</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="k">for</span> <span class="n">text</span> <span class="ow">in</span> <span class="n">_paper_text</span><span class="p">(</span><span class="n">tex_files</span><span class="p">)</span> <span class="k">for</span> <span class="n">m</span> <span class="ow">in</span> <span class="n">_CBTABLE_RE</span><span class="o">.</span><span class="n">finditer</span><span class="p">(</span><span class="n">text</span><span class="p">)}</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_load</span><span class="p">(</span><span class="n">ref_text</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">base</span><span class="p">:</span> <span class="n">Path</span><span class="p">):</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">claims</span> <span class="k">as</span> <span class="n">claims_mod</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">tables</span> <span class="k">as</span> <span class="n">tables_mod</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.refs</span><span class="w"> </span><span class="kn">import</span> <span class="n">parse_asset_ref</span>
+
+    <span class="n">ref</span> <span class="o">=</span> <span class="n">parse_asset_ref</span><span class="p">(</span><span class="n">ref_text</span><span class="p">,</span> <span class="n">require_kind</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">ref</span><span class="o">.</span><span class="n">kind</span> <span class="o">==</span> <span class="s2">"table"</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">tables_mod</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">ref_text</span><span class="p">,</span> <span class="n">project_dir</span><span class="o">=</span><span class="n">base</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">ref</span><span class="o">.</span><span class="n">kind</span> <span class="o">==</span> <span class="s2">"claim"</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">claims_mod</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">ref_text</span><span class="p">,</span> <span class="n">project_dir</span><span class="o">=</span><span class="n">base</span><span class="p">)</span>
+    <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">ref_text</span><span class="si">!r}</span><span class="s2"> names a </span><span class="si">{</span><span class="n">ref</span><span class="o">.</span><span class="n">kind</span><span class="si">}</span><span class="s2">; </span><span class="se">\\</span><span class="s2">cbval reads claims and tables"</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_written_path</span><span class="p">(</span><span class="n">target</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">relative_to</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">bool</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""*target* as the export writes it, with forward slashes: relative to *relative_to*; and whether it had to be absolute.</span>
+
+<span class="sd">    On Windows no relative path leads from one drive to another (a paper on</span>
+<span class="sd">    ``D:``, the pipeline on ``C:``): the absolute path is written then.</span>
+<span class="sd">    """</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">Path</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">relpath</span><span class="p">(</span><span class="n">target</span><span class="p">,</span> <span class="n">relative_to</span><span class="p">))</span><span class="o">.</span><span class="n">as_posix</span><span class="p">(),</span> <span class="kc">False</span>
+    <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">target</span><span class="o">.</span><span class="n">as_posix</span><span class="p">(),</span> <span class="kc">True</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_exhibit</span><span class="p">(</span>
+    <span class="n">entry</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">base</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">relative_to</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">notes</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">list</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]]:</span>
+<span class="w">    </span><span class="sd">"""``(how, path, why not)``: how LaTeX includes an exhibit (``input`` or ``graphic``) and by what path, or why it cannot.</span>
+
+<span class="sd">    A path that could not be made relative to *relative_to* is written</span>
+<span class="sd">    absolute, and said in *notes*.</span>
+<span class="sd">    """</span>
+    <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"path"</span><span class="p">,</span> <span class="s2">"preview_path"</span><span class="p">):</span>
+        <span class="n">rel</span> <span class="o">=</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">rel</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">rel</span><span class="o">.</span><span class="n">strip</span><span class="p">():</span>
+            <span class="k">continue</span>
+        <span class="n">suffix</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">rel</span><span class="p">)</span><span class="o">.</span><span class="n">suffix</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span>
+        <span class="n">how</span> <span class="o">=</span> <span class="s2">"input"</span> <span class="k">if</span> <span class="n">suffix</span> <span class="ow">in</span> <span class="n">TEX_SUFFIXES</span> <span class="k">else</span> <span class="p">(</span><span class="s2">"graphic"</span> <span class="k">if</span> <span class="n">suffix</span> <span class="ow">in</span> <span class="n">GRAPHIC_SUFFIXES</span> <span class="k">else</span> <span class="kc">None</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">how</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">continue</span>
+        <span class="n">written</span><span class="p">,</span> <span class="n">absolute</span> <span class="o">=</span> <span class="n">_written_path</span><span class="p">((</span><span class="n">base</span> <span class="o">/</span> <span class="n">rel</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">(),</span> <span class="n">relative_to</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">_UNSAFE_PATH</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="n">written</span><span class="p">):</span>
+            <span class="k">return</span> <span class="kc">None</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"its path </span><span class="si">{</span><span class="n">written</span><span class="si">!r}</span><span class="s2"> holds a character LaTeX reads as a command"</span>
+        <span class="k">if</span> <span class="n">absolute</span> <span class="ow">and</span> <span class="n">notes</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">notes</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"its file is written as </span><span class="si">{</span><span class="n">written</span><span class="si">}</span><span class="s2">, an absolute path: it is on another drive than </span><span class="si">{</span><span class="n">relative_to</span><span class="si">}</span><span class="s2">, "</span>
+                <span class="s2">"so no relative path leads to it, and the paper compiles only on this machine"</span>
+            <span class="p">)</span>
+        <span class="k">return</span> <span class="n">how</span><span class="p">,</span> <span class="n">written</span><span class="p">,</span> <span class="kc">None</span>
+    <span class="n">shown</span> <span class="o">=</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"path"</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"path"</span><span class="p">),</span> <span class="nb">str</span><span class="p">)</span> <span class="k">else</span> <span class="s2">"(none)"</span>
+    <span class="k">return</span> <span class="kc">None</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"LaTeX cannot include </span><span class="si">{</span><span class="n">shown</span><span class="si">}</span><span class="s2">. Give it a preview_path that is a .pdf, .png, .eps or .jpg file."</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_validate_catalog_url</span><span class="p">(</span><span class="n">catalog_url</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Validate and normalize *catalog_url* to a base ``http(s)://`` URL without trailing slash."""</span>
+    <span class="n">cleaned</span> <span class="o">=</span> <span class="n">catalog_url</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">cleaned</span> <span class="ow">or</span> <span class="nb">any</span><span class="p">(</span><span class="nb">ord</span><span class="p">(</span><span class="n">c</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mi">32</span> <span class="ow">or</span> <span class="nb">ord</span><span class="p">(</span><span class="n">c</span><span class="p">)</span> <span class="o">==</span> <span class="mi">127</span> <span class="ow">or</span> <span class="n">c</span><span class="o">.</span><span class="n">isspace</span><span class="p">()</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">cleaned</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Invalid catalog URL </span><span class="si">{</span><span class="n">catalog_url</span><span class="si">!r}</span><span class="s2">: must be an http:// or https:// URL without whitespace."</span><span class="p">)</span>
+    <span class="n">parsed</span> <span class="o">=</span> <span class="n">urllib</span><span class="o">.</span><span class="n">parse</span><span class="o">.</span><span class="n">urlsplit</span><span class="p">(</span><span class="n">cleaned</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">parsed</span><span class="o">.</span><span class="n">scheme</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"http"</span><span class="p">,</span> <span class="s2">"https"</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">parsed</span><span class="o">.</span><span class="n">netloc</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Invalid catalog URL </span><span class="si">{</span><span class="n">catalog_url</span><span class="si">!r}</span><span class="s2">: must start with http:// or https://."</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">cleaned</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)</span>
+
+
+<div class="viewcode-block" id="catalog_asset_url">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.export_tex.html#chartbook.export_tex.catalog_asset_url">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">catalog_asset_url</span><span class="p">(</span>
+    <span class="n">catalog_url</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">canonical_ref</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">default_kind</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">deps</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Return the React catalog URL for *canonical_ref* under *catalog_url*."""</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.refs</span><span class="w"> </span><span class="kn">import</span> <span class="n">parse_asset_ref</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.writers.sphinx</span><span class="w"> </span><span class="kn">import</span> <span class="n">_REACT_SEGMENT</span><span class="p">,</span> <span class="n">_slug</span>
+
+    <span class="n">base</span> <span class="o">=</span> <span class="n">_validate_catalog_url</span><span class="p">(</span><span class="n">catalog_url</span><span class="p">)</span>
+    <span class="n">ref</span> <span class="o">=</span> <span class="n">parse_asset_ref</span><span class="p">(</span><span class="n">canonical_ref</span><span class="p">,</span> <span class="n">require_kind</span><span class="o">=</span><span class="n">default_kind</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">ref</span><span class="o">.</span><span class="n">pipeline_id</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Canonical reference </span><span class="si">{</span><span class="n">canonical_ref</span><span class="si">!r}</span><span class="s2"> must include a pipeline ID."</span><span class="p">)</span>
+    <span class="n">target_pipe</span> <span class="o">=</span> <span class="n">ref</span><span class="o">.</span><span class="n">pipeline_id</span>
+    <span class="k">if</span> <span class="n">deps</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">deps</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">target_pipe</span><span class="p">),</span> <span class="n">Mapping</span><span class="p">):</span>
+        <span class="n">dep_entry</span> <span class="o">=</span> <span class="n">deps</span><span class="p">[</span><span class="n">target_pipe</span><span class="p">]</span>
+        <span class="n">pinned_from</span> <span class="o">=</span> <span class="n">dep_entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"pinned_from"</span><span class="p">)</span>
+        <span class="n">loc_pipe</span> <span class="o">=</span> <span class="p">(</span><span class="n">dep_entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"location"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"pipeline"</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">dep_entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"location"</span><span class="p">),</span> <span class="n">Mapping</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">pinned_from</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="n">pinned_from</span><span class="p">:</span>
+            <span class="n">target_pipe</span> <span class="o">=</span> <span class="n">pinned_from</span>
+        <span class="k">elif</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">loc_pipe</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="n">loc_pipe</span><span class="p">:</span>
+            <span class="n">target_pipe</span> <span class="o">=</span> <span class="n">loc_pipe</span>
+    <span class="n">kind_key</span> <span class="o">=</span> <span class="p">(</span><span class="n">ref</span><span class="o">.</span><span class="n">kind</span> <span class="ow">or</span> <span class="n">default_kind</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span>
+    <span class="n">seg</span> <span class="o">=</span> <span class="n">_REACT_SEGMENT</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">kind_key</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">seg</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Unsupported asset kind </span><span class="si">{</span><span class="n">kind_key</span><span class="si">!r}</span><span class="s2"> in </span><span class="si">{</span><span class="n">canonical_ref</span><span class="si">!r}</span><span class="s2">."</span><span class="p">)</span>
+    <span class="n">url</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">base</span><span class="si">}</span><span class="s2">/#/p/</span><span class="si">{</span><span class="n">_slug</span><span class="p">(</span><span class="n">target_pipe</span><span class="p">)</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">seg</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">urllib</span><span class="o">.</span><span class="n">parse</span><span class="o">.</span><span class="n">quote</span><span class="p">(</span><span class="n">ref</span><span class="o">.</span><span class="n">name</span><span class="p">,</span><span class="w"> </span><span class="n">safe</span><span class="o">=</span><span class="s1">''</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
+    <span class="k">if</span> <span class="n">ref</span><span class="o">.</span><span class="n">part</span><span class="p">:</span>
+        <span class="n">url</span> <span class="o">+=</span> <span class="sa">f</span><span class="s2">"?part=</span><span class="si">{</span><span class="n">urllib</span><span class="o">.</span><span class="n">parse</span><span class="o">.</span><span class="n">quote</span><span class="p">(</span><span class="n">ref</span><span class="o">.</span><span class="n">part</span><span class="p">,</span><span class="w"> </span><span class="n">safe</span><span class="o">=</span><span class="s1">'/'</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
+    <span class="k">return</span> <span class="n">url</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_tex_url</span><span class="p">(</span><span class="n">url</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Escape ``#`` and ``%`` in *url* for safe storage inside a LaTeX ``\\def`` and use in ``\\href``."""</span>
+    <span class="k">return</span> <span class="n">url</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"</span><span class="se">\\</span><span class="s2">"</span><span class="p">,</span> <span class="sa">r</span><span class="s2">"\textbackslash</span><span class="si">{}</span><span class="s2">"</span><span class="p">)</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"%"</span><span class="p">,</span> <span class="sa">r</span><span class="s2">"\%"</span><span class="p">)</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"#"</span><span class="p">,</span> <span class="sa">r</span><span class="s2">"\#"</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_qualify_for_url</span><span class="p">(</span><span class="n">raw_ref</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">pipeline_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">deps</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="n">known_ids</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.crosslinks</span><span class="w"> </span><span class="kn">import</span> <span class="n">qualify_ref</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.refs</span><span class="w"> </span><span class="kn">import</span> <span class="n">parse_asset_ref</span>
+
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">ref</span> <span class="o">=</span> <span class="n">parse_asset_ref</span><span class="p">(</span><span class="n">raw_ref</span><span class="p">,</span> <span class="n">require_kind</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="n">qref</span><span class="p">,</span> <span class="n">err</span> <span class="o">=</span> <span class="n">qualify_ref</span><span class="p">(</span><span class="n">ref</span><span class="p">,</span> <span class="n">pipeline_id</span><span class="p">,</span> <span class="n">deps</span><span class="p">,</span> <span class="n">known_ids</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">err</span> <span class="ow">or</span> <span class="n">qref</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">qref</span><span class="o">.</span><span class="n">pipeline_id</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">return</span> <span class="nb">str</span><span class="p">(</span><span class="n">qref</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_csname</span><span class="p">(</span><span class="n">prefix</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="n">names</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+    <span class="k">return</span> <span class="sa">r</span><span class="s2">"\csname "</span> <span class="o">+</span> <span class="n">prefix</span> <span class="o">+</span> <span class="s2">"@"</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="sa">r</span><span class="s2">"\detokenize{"</span> <span class="o">+</span> <span class="n">n</span> <span class="o">+</span> <span class="s2">"}"</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">names</span><span class="p">)</span> <span class="o">+</span> <span class="sa">r</span><span class="s2">"\endcsname"</span>
+
+
+<span class="n">HEADER</span> <span class="o">=</span> <span class="sa">r</span><span class="s2">"""% Written by `chartbook export tex`: values and exhibits of </span><span class="si">{pipeline}</span><span class="s2">. Do not edit; export again.</span>
+<span class="s2">% \cbval{{claim/&lt;name&gt;}}{{&lt;part&gt;}} gives a value; \cbtable[&lt;opts&gt;]{{&lt;name&gt;}} and \cbchart[&lt;opts&gt;]{{&lt;name&gt;}}</span>
+<span class="si">% a</span><span class="s2">n exhibit (\includegraphics needs \usepackage{{graphicx}}). Paths are relative to </span><span class="si">{relative_to}</span><span class="s2">.</span>
+<span class="s2">\edef\cbexportrestoreat{{\catcode64=\the\catcode64\relax}}</span>
+<span class="s2">\catcode64=11\relax</span>
+<span class="s2">"""</span>
+
+<span class="n">MACROS</span> <span class="o">=</span> <span class="sa">r</span><span class="s2">"""\newif\ifcbLinks</span>
+<span class="si">{links_flag}</span>
+<span class="s2">\newif\ifcbUnderline</span>
+<span class="si">{underline_flag}</span>
+<span class="s2">% A line under a link, a word at a time, so that a long one still breaks; in a formula, under the whole.</span>
+<span class="s2">% In text it takes no room (\smash): the paper has the same lines and pages with it and without.</span>
+<span class="s2">% Your own look: \renewcommand\cbLinkStyle[1]{{...}} after this file.</span>
+<span class="s2">\protected\def\cb@underword#1{{\leavevmode\begingroup\sbox0{{#1}}%</span>
+<span class="s2">  \rlap{{\smash{{\vrule width\wd0 height-.2ex depth\dimexpr.2ex+.4pt\relax}}}}\box0\endgroup}}</span>
+<span class="s2">\def\cb@underwords#1 #2\cb@end{{%</span>
+<span class="s2">  \if\relax\detokenize{{#1}}\relax\else\cb@underword{{#1}}\fi</span>
+<span class="s2">  \if\relax\detokenize{{#2}}\relax\else\space\cb@underwords#2\cb@end\fi}}</span>
+<span class="s2">\def\cb@ifmath#1$#2\cb@end{{\if\relax\detokenize{{#2}}\relax\expandafter\@secondoftwo\else\expandafter\@firstoftwo\fi}}</span>
+<span class="s2">\def\cb@ifparen#1\(#2\cb@end{{\if\relax\detokenize{{#2}}\relax\expandafter\@secondoftwo\else\expandafter\@firstoftwo\fi}}</span>
+<span class="s2">\protected\def\cb@underline#1{{\ifmmode\underline{{#1}}\else</span>
+<span class="s2">  \cb@ifmath#1$\cb@end{{\cb@underword{{#1}}}}{{\cb@ifparen#1\(\cb@end{{\cb@underword{{#1}}}}{{\cb@underwords#1 \cb@end}}}}\fi}}</span>
+<span class="s2">\newcommand\cbLinkStyle[1]{{\ifcbUnderline\cb@underline{{#1}}\else#1\fi}}</span>
+<span class="s2">\AtBeginDocument{{\ifdefined\pdfstringdefDisableCommands</span>
+<span class="s2">  \pdfstringdefDisableCommands{{\let\cbLinkStyle\@firstofone}}\fi}}</span>
+<span class="s2">\newcommand\cb@href[2]{{%</span>
+<span class="s2">  \ifcbLinks\ifdefined\href\href{{#1}}{{\cbLinkStyle{{#2}}}}\else#2\fi\else#2\fi}}</span>
+<span class="s2">\newcommand\cbval[2]{{%</span>
+<span class="s2">  \ifcsname cb@val@\detokenize{{#1}}@\detokenize{{#2}}\endcsname</span>
+<span class="s2">    \expandafter\@firstoftwo\else\expandafter\@secondoftwo\fi</span>
+<span class="s2">  {{\csname cb@val@\detokenize{{#1}}@\detokenize{{#2}}\endcsname}}%</span>
+<span class="s2">  {{\PackageError{{chartbook}}{{No value \detokenize{{#2}} of \detokenize{{#1}} in the export}}{{Export again with chartbook export tex, or check the name.}}}}}}</span>
+<span class="s2">\newcommand\cbvallink[2]{{%</span>
+<span class="s2">  \ifcsname cb@url@\detokenize{{#1}}@\detokenize{{#2}}\endcsname</span>
+<span class="s2">    \expandafter\cb@href\expandafter{{\csname cb@url@\detokenize{{#1}}@\detokenize{{#2}}\endcsname}}{{\cbval{{#1}}{{#2}}}}%</span>
+<span class="s2">  \else\cbval{{#1}}{{#2}}\fi}}</span>
+<span class="s2">% An address is of a value, whatever the citation asks of it: ?tol=0.01, ?as=bps</span>
+<span class="s2">\def\cb@noquery#1?#2\cb@end{{#1}}</span>
+<span class="s2">\newcommand\cbchecklink[2]{{%</span>
+<span class="s2">  \ifcsname cb@url@\expandafter\cb@noquery\detokenize{{#2}}?\cb@end\endcsname</span>
+<span class="s2">    \expandafter\cb@href\expandafter{{\csname cb@url@\expandafter\cb@noquery\detokenize{{#2}}?\cb@end\endcsname}}{{#1}}%</span>
+<span class="s2">  \else#1\fi}}</span>
+<span class="s2">\AtBeginDocument{{\providecommand\cbcheck[2]{{\cbchecklink{{#1}}{{#2}}}}}}</span>
+<span class="s2">\newcommand\cbtable[2][]{{%</span>
+<span class="s2">  \ifcsname cb@table@\detokenize{{#2}}\endcsname</span>
+<span class="s2">    \expandafter\@firstoftwo\else\expandafter\@secondoftwo\fi</span>
+<span class="s2">  {{\begingroup</span><span class="si">{table_cbcheck}</span><span class="s2">\csname cb@table@\detokenize{{#2}}\endcsname{{#1}}\endgroup}}%</span>
+<span class="s2">  {{\PackageError{{chartbook}}{{No table \detokenize{{#2}} in the export}}{{Export again with chartbook export tex, or check the name.}}}}}}</span>
+<span class="s2">\newcommand\cbchart[2][]{{%</span>
+<span class="s2">  \ifcsname cb@chart@\detokenize{{#2}}\endcsname</span>
+<span class="s2">    \expandafter\@firstoftwo\else\expandafter\@secondoftwo\fi</span>
+<span class="s2">  {{\csname cb@chart@\detokenize{{#2}}\endcsname{{#1}}}}%</span>
+<span class="s2">  {{\PackageError{{chartbook}}{{No chart \detokenize{{#2}} in the export}}{{Export again with chartbook export tex, or check the name.}}}}}}</span>
+<span class="s2">"""</span>
+
+
+<div class="viewcode-block" id="export_tex">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.export_tex.html#chartbook.export_tex.export_tex">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">export_tex</span><span class="p">(</span>
+    <span class="n">project_dir</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">],</span>
+    <span class="n">output</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">],</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">relative_to</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">catalog_url</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">underline_links</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ExportReport</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Write the ``.tex`` file of macros (module docstring) for the pipeline in *project_dir* to *output*.</span>
+
+<span class="sd">    *relative_to* is the folder the paper is compiled from, which exhibit paths</span>
+<span class="sd">    are written against: by default the folder of the first ``[project]</span>
+<span class="sd">    tex_files`` file, else the output's folder.</span>
+
+<span class="sd">    *underline_links* draws a line under each number that is linked to the</span>
+<span class="sd">    catalog at *catalog_url*: a PDF shows a link in no other way than the</span>
+<span class="sd">    colour that the paper gives it. :raises ValueError: Without a *catalog_url*.</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="n">underline_links</span> <span class="ow">and</span> <span class="n">catalog_url</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"--underline-links needs --catalog-url: without it the paper has no link to underline."</span><span class="p">)</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">claims</span> <span class="k">as</span> <span class="n">claims_mod</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.manifest</span><span class="w"> </span><span class="kn">import</span> <span class="n">load_manifest</span>
+
+    <span class="n">base</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">project_dir</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span>
+    <span class="n">norm_catalog</span> <span class="o">=</span> <span class="n">_validate_catalog_url</span><span class="p">(</span><span class="n">catalog_url</span><span class="p">)</span> <span class="k">if</span> <span class="n">catalog_url</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="kc">None</span>
+    <span class="n">manifest</span> <span class="o">=</span> <span class="n">load_manifest</span><span class="p">(</span><span class="n">base</span><span class="p">)</span>
+    <span class="n">pipeline_id</span> <span class="o">=</span> <span class="p">(</span><span class="n">manifest</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"project"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"id"</span><span class="p">)</span> <span class="ow">or</span> <span class="n">base</span><span class="o">.</span><span class="n">name</span>
+    <span class="n">out</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">output</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">out</span><span class="o">.</span><span class="n">is_absolute</span><span class="p">():</span>
+        <span class="n">out</span> <span class="o">=</span> <span class="p">(</span><span class="n">Path</span><span class="o">.</span><span class="n">cwd</span><span class="p">()</span> <span class="o">/</span> <span class="n">out</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span>
+    <span class="n">tex_files</span> <span class="o">=</span> <span class="n">claims_mod</span><span class="o">.</span><span class="n">tex_scan_paths</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">base</span><span class="p">)</span>
+    <span class="c1"># The export itself is no part of the paper: its own comments name \cbval{claim/&lt;name&gt;}</span>
+    <span class="n">scanned</span> <span class="o">=</span> <span class="p">[</span><span class="n">path</span> <span class="k">for</span> <span class="n">path</span> <span class="ow">in</span> <span class="n">tex_files</span> <span class="k">if</span> <span class="n">path</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span> <span class="o">!=</span> <span class="n">out</span><span class="o">.</span><span class="n">resolve</span><span class="p">()]</span>
+    <span class="c1"># And every file the paper reads in: a section's citations need their values too</span>
+    <span class="n">read</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Path</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="n">claims_mod</span><span class="o">.</span><span class="n">scan_tex_cbchecks</span><span class="p">(</span><span class="n">scanned</span><span class="p">,</span> <span class="n">root_dir</span><span class="o">=</span><span class="n">base</span><span class="p">,</span> <span class="n">read</span><span class="o">=</span><span class="n">read</span><span class="p">)</span>
+    <span class="n">scanned</span> <span class="o">=</span> <span class="p">[</span><span class="n">path</span> <span class="k">for</span> <span class="n">path</span> <span class="ow">in</span> <span class="n">read</span> <span class="k">if</span> <span class="n">path</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span> <span class="o">!=</span> <span class="n">out</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">_is_an_export</span><span class="p">(</span><span class="n">path</span><span class="p">)]</span>
+    <span class="n">patterns</span> <span class="o">=</span> <span class="p">(</span><span class="n">manifest</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"project"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"tex_files"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">[]</span>
+    <span class="n">paper_dir</span> <span class="o">=</span> <span class="n">tex_files</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">parent</span> <span class="k">if</span> <span class="n">patterns</span> <span class="ow">and</span> <span class="n">tex_files</span> <span class="k">else</span> <span class="kc">None</span>
+    <span class="n">warnings</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">if</span> <span class="n">relative_to</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">rel_dir</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">relative_to</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span>
+    <span class="k">elif</span> <span class="n">paper_dir</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">rel_dir</span> <span class="o">=</span> <span class="n">paper_dir</span>
+        <span class="k">if</span> <span class="n">out</span><span class="o">.</span><span class="n">parent</span> <span class="o">!=</span> <span class="n">paper_dir</span><span class="p">:</span>
+            <span class="n">warnings</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"exhibit paths are written relative to </span><span class="si">{</span><span class="n">paper_dir</span><span class="si">}</span><span class="s2">, the folder of the first tex_files file, "</span>
+                <span class="sa">f</span><span class="s2">"not to </span><span class="si">{</span><span class="n">out</span><span class="o">.</span><span class="n">parent</span><span class="si">}</span><span class="s2">, where the export is: give --relative-to if the paper is compiled elsewhere"</span>
+            <span class="p">)</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">rel_dir</span> <span class="o">=</span> <span class="n">out</span><span class="o">.</span><span class="n">parent</span>
+    <span class="n">report</span> <span class="o">=</span> <span class="n">ExportReport</span><span class="p">(</span><span class="n">output</span><span class="o">=</span><span class="n">out</span><span class="p">,</span> <span class="n">relative_to</span><span class="o">=</span><span class="n">rel_dir</span><span class="p">,</span> <span class="n">warnings</span><span class="o">=</span><span class="n">warnings</span><span class="p">)</span>
+
+    <span class="n">values</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">],</span> <span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">add</span><span class="p">(</span><span class="n">asset</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">data</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">for</span> <span class="n">part</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">iter_parts</span><span class="p">(</span><span class="n">data</span><span class="p">):</span>
+            <span class="n">text</span> <span class="o">=</span> <span class="n">render_value</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">text</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="n">values</span><span class="o">.</span><span class="n">setdefault</span><span class="p">((</span><span class="n">asset</span><span class="p">,</span> <span class="n">part</span><span class="p">),</span> <span class="n">text</span><span class="p">)</span>
+
+    <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">entry</span> <span class="ow">in</span> <span class="p">(</span><span class="n">manifest</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"claims"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">add</span><span class="p">(</span><span class="sa">f</span><span class="s2">"claim/</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">claims_mod</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="sa">f</span><span class="s2">"claim/</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">project_dir</span><span class="o">=</span><span class="n">base</span><span class="p">))</span>
+        <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">err</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - one unreadable claim is said, and the rest written</span>
+            <span class="n">warnings</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"claim/</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">: not exported: </span><span class="si">{</span><span class="n">err</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">entry</span> <span class="ow">in</span> <span class="p">(</span><span class="n">manifest</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"tables"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+        <span class="k">if</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"_tier"</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
+            <span class="k">continue</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">tables</span> <span class="k">as</span> <span class="n">tables_mod</span>
+
+            <span class="n">add</span><span class="p">(</span><span class="sa">f</span><span class="s2">"table/</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">tables_mod</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="sa">f</span><span class="s2">"table/</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">project_dir</span><span class="o">=</span><span class="n">base</span><span class="p">))</span>
+        <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">err</span><span class="p">:</span>  <span class="c1"># noqa: BLE001</span>
+            <span class="n">warnings</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"table/</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">: not exported: </span><span class="si">{</span><span class="n">err</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">written</span> <span class="ow">in</span> <span class="n">_cited</span><span class="p">(</span><span class="n">scanned</span><span class="p">):</span>
+        <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">asset</span> <span class="o">==</span> <span class="n">written</span> <span class="k">for</span> <span class="n">asset</span><span class="p">,</span> <span class="n">_part</span> <span class="ow">in</span> <span class="n">values</span><span class="p">):</span>
+            <span class="k">continue</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">add</span><span class="p">(</span><span class="n">written</span><span class="p">,</span> <span class="n">_load</span><span class="p">(</span><span class="n">written</span><span class="p">,</span> <span class="n">base</span><span class="p">))</span>
+        <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">err</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - the paper then stops at it, with \PackageError</span>
+            <span class="n">warnings</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">written</span><span class="si">}</span><span class="s2">: cited in the paper and not exported: </span><span class="si">{</span><span class="n">err</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+
+    <span class="n">lines</span> <span class="o">=</span> <span class="p">[</span><span class="n">HEADER</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">pipeline</span><span class="o">=</span><span class="n">pipeline_id</span><span class="p">,</span> <span class="n">relative_to</span><span class="o">=</span><span class="n">rel_dir</span><span class="p">)]</span>
+    <span class="n">url_defs</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="n">deps</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="n">known_ids</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span><span class="n">pipeline_id</span><span class="p">}</span>
+    <span class="k">if</span> <span class="n">norm_catalog</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.reviews</span><span class="w"> </span><span class="kn">import</span> <span class="n">with_pinned_ids</span>
+
+        <span class="n">deps</span> <span class="o">=</span> <span class="n">with_pinned_ids</span><span class="p">(</span><span class="n">manifest</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"dependencies"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{},</span> <span class="n">base</span><span class="p">)</span>
+        <span class="n">known_ids</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">deps</span><span class="p">)</span>
+    <span class="k">for</span> <span class="p">(</span><span class="n">asset</span><span class="p">,</span> <span class="n">part</span><span class="p">),</span> <span class="n">text</span> <span class="ow">in</span> <span class="n">values</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+        <span class="n">lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">r</span><span class="s2">"\expandafter\def"</span> <span class="o">+</span> <span class="n">_csname</span><span class="p">(</span><span class="s2">"cb@val@"</span><span class="p">,</span> <span class="n">asset</span><span class="p">,</span> <span class="n">part</span><span class="p">)</span> <span class="o">+</span> <span class="s2">"{"</span> <span class="o">+</span> <span class="n">text</span> <span class="o">+</span> <span class="s2">"}</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">norm_catalog</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">q</span> <span class="o">=</span> <span class="n">_qualify_for_url</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">asset</span><span class="si">}</span><span class="s2">#</span><span class="si">{</span><span class="n">part</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">pipeline_id</span><span class="p">,</span> <span class="n">deps</span><span class="p">,</span> <span class="n">known_ids</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">q</span><span class="p">:</span>
+                <span class="n">url</span> <span class="o">=</span> <span class="n">_tex_url</span><span class="p">(</span><span class="n">catalog_asset_url</span><span class="p">(</span><span class="n">norm_catalog</span><span class="p">,</span> <span class="n">q</span><span class="p">))</span>
+                <span class="n">url_defs</span><span class="p">[</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">asset</span><span class="si">}</span><span class="s2">@</span><span class="si">{</span><span class="n">part</span><span class="si">}</span><span class="s2">"</span><span class="p">]</span> <span class="o">=</span> <span class="n">url</span>
+                <span class="n">url_defs</span><span class="p">[</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">asset</span><span class="si">}</span><span class="s2">#</span><span class="si">{</span><span class="n">part</span><span class="si">}</span><span class="s2">"</span><span class="p">]</span> <span class="o">=</span> <span class="n">url</span>
+                <span class="n">escaped_ref</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">asset</span><span class="si">}</span><span class="se">\\</span><span class="s2">#</span><span class="si">{</span><span class="n">part</span><span class="si">}</span><span class="s2">"</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"_"</span><span class="p">,</span> <span class="sa">r</span><span class="s2">"\_"</span><span class="p">)</span>
+                <span class="n">url_defs</span><span class="p">[</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">asset</span><span class="si">}</span><span class="se">\\</span><span class="s2">#</span><span class="si">{</span><span class="n">part</span><span class="si">}</span><span class="s2">"</span><span class="p">]</span> <span class="o">=</span> <span class="n">url</span>
+                <span class="n">url_defs</span><span class="p">[</span><span class="n">escaped_ref</span><span class="p">]</span> <span class="o">=</span> <span class="n">url</span>
+    <span class="k">if</span> <span class="n">norm_catalog</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">for</span> <span class="n">hit</span> <span class="ow">in</span> <span class="n">claims_mod</span><span class="o">.</span><span class="n">scan_tex_cbchecks</span><span class="p">(</span><span class="n">scanned</span><span class="p">,</span> <span class="n">follow_inputs</span><span class="o">=</span><span class="kc">False</span><span class="p">):</span>
+            <span class="k">if</span> <span class="n">hit</span><span class="o">.</span><span class="n">raw_ref</span> <span class="ow">and</span> <span class="n">hit</span><span class="o">.</span><span class="n">raw_ref</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">url_defs</span><span class="p">:</span>
+                <span class="n">q</span> <span class="o">=</span> <span class="n">_qualify_for_url</span><span class="p">(</span><span class="n">hit</span><span class="o">.</span><span class="n">raw_ref</span><span class="p">,</span> <span class="n">pipeline_id</span><span class="p">,</span> <span class="n">deps</span><span class="p">,</span> <span class="n">known_ids</span><span class="p">)</span>
+                <span class="k">if</span> <span class="n">q</span><span class="p">:</span>
+                    <span class="n">url</span> <span class="o">=</span> <span class="n">_tex_url</span><span class="p">(</span><span class="n">catalog_asset_url</span><span class="p">(</span><span class="n">norm_catalog</span><span class="p">,</span> <span class="n">q</span><span class="p">))</span>
+                    <span class="n">url_defs</span><span class="p">[</span><span class="n">hit</span><span class="o">.</span><span class="n">raw_ref</span><span class="p">]</span> <span class="o">=</span> <span class="n">url</span>
+                    <span class="k">if</span> <span class="s2">"#"</span> <span class="ow">in</span> <span class="n">hit</span><span class="o">.</span><span class="n">raw_ref</span><span class="p">:</span>
+                        <span class="n">a</span><span class="p">,</span> <span class="n">p</span> <span class="o">=</span> <span class="n">hit</span><span class="o">.</span><span class="n">raw_ref</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">"#"</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
+                        <span class="n">url_defs</span><span class="p">[</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">a</span><span class="si">}</span><span class="se">\\</span><span class="s2">#</span><span class="si">{</span><span class="n">p</span><span class="si">}</span><span class="s2">"</span><span class="p">]</span> <span class="o">=</span> <span class="n">url</span>
+                        <span class="n">url_defs</span><span class="p">[</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">a</span><span class="si">}</span><span class="se">\\</span><span class="s2">#</span><span class="si">{</span><span class="n">p</span><span class="si">}</span><span class="s2">"</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"_"</span><span class="p">,</span> <span class="sa">r</span><span class="s2">"\_"</span><span class="p">)]</span> <span class="o">=</span> <span class="n">url</span>
+        <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">url</span> <span class="ow">in</span> <span class="n">url_defs</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+            <span class="n">lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">r</span><span class="s2">"\expandafter\def"</span> <span class="o">+</span> <span class="n">_csname</span><span class="p">(</span><span class="s2">"cb@url@"</span><span class="p">,</span> <span class="n">key</span><span class="p">)</span> <span class="o">+</span> <span class="s2">"{"</span> <span class="o">+</span> <span class="n">url</span> <span class="o">+</span> <span class="s2">"}</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
+    <span class="n">report</span><span class="o">.</span><span class="n">values</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">values</span><span class="p">)</span>
+
+    <span class="n">cited_tables</span> <span class="o">=</span> <span class="n">_cited_tables</span><span class="p">(</span><span class="n">scanned</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">section</span><span class="p">,</span> <span class="n">prefix</span> <span class="ow">in</span> <span class="p">((</span><span class="s2">"tables"</span><span class="p">,</span> <span class="s2">"cb@table@"</span><span class="p">),</span> <span class="p">(</span><span class="s2">"charts"</span><span class="p">,</span> <span class="s2">"cb@chart@"</span><span class="p">)):</span>
+        <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">entry</span> <span class="ow">in</span> <span class="p">(</span><span class="n">manifest</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">section</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+            <span class="n">notes</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+            <span class="n">how</span><span class="p">,</span> <span class="n">path</span><span class="p">,</span> <span class="n">why</span> <span class="o">=</span> <span class="n">_exhibit</span><span class="p">(</span><span class="n">entry</span><span class="p">,</span> <span class="n">base</span><span class="p">,</span> <span class="n">rel_dir</span><span class="p">,</span> <span class="n">notes</span><span class="p">)</span>
+            <span class="n">noun</span> <span class="o">=</span> <span class="n">section</span><span class="p">[:</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>
+            <span class="n">warnings</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">noun</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">note</span><span class="si">}</span><span class="s2">"</span> <span class="k">for</span> <span class="n">note</span> <span class="ow">in</span> <span class="n">notes</span><span class="p">)</span>
+            <span class="n">own</span> <span class="o">=</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"path"</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"path"</span><span class="p">),</span> <span class="nb">str</span><span class="p">)</span> <span class="k">else</span> <span class="s2">""</span>
+            <span class="k">if</span> <span class="n">how</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">section</span> <span class="o">==</span> <span class="s2">"tables"</span> <span class="ow">and</span> <span class="n">Path</span><span class="p">(</span><span class="n">own</span><span class="p">)</span><span class="o">.</span><span class="n">suffix</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="ow">in</span> <span class="n">DATA_SUFFIXES</span><span class="p">:</span>
+                <span class="c1"># A table of data alone: its values are exported, and \cbtable has nothing to include</span>
+                <span class="k">if</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">cited_tables</span><span class="p">:</span>
+                    <span class="n">warnings</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+                        <span class="sa">f</span><span class="s2">"table/</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">: the paper's </span><span class="se">\\</span><span class="s2">cbtable cites it, and it is data alone (</span><span class="si">{</span><span class="n">own</span><span class="si">}</span><span class="s2">): "</span>
+                        <span class="s2">"give it a .tex path, or a preview_path LaTeX includes"</span>
+                    <span class="p">)</span>
+                <span class="k">continue</span>
+            <span class="k">if</span> <span class="n">how</span> <span class="o">==</span> <span class="s2">"input"</span><span class="p">:</span>
+                <span class="n">body</span> <span class="o">=</span> <span class="sa">r</span><span class="s2">"\input{"</span> <span class="o">+</span> <span class="n">path</span> <span class="o">+</span> <span class="s2">"}"</span>
+            <span class="k">elif</span> <span class="n">how</span> <span class="o">==</span> <span class="s2">"graphic"</span><span class="p">:</span>
+                <span class="n">body</span> <span class="o">=</span> <span class="sa">r</span><span class="s2">"\includegraphics[#1]{"</span> <span class="o">+</span> <span class="n">path</span> <span class="o">+</span> <span class="s2">"}"</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">warnings</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">noun</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">why</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+                <span class="n">body</span> <span class="o">=</span> <span class="sa">r</span><span class="s2">"\PackageError</span><span class="si">{chartbook}</span><span class="s2">{"</span> <span class="o">+</span> <span class="n">_latex_text</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">noun</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">why</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span> <span class="o">+</span> <span class="s2">"}</span><span class="si">{}</span><span class="s2">"</span>
+            <span class="n">lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">r</span><span class="s2">"\expandafter\def"</span> <span class="o">+</span> <span class="n">_csname</span><span class="p">(</span><span class="n">prefix</span><span class="p">,</span> <span class="n">name</span><span class="p">)</span> <span class="o">+</span> <span class="s2">"#1{"</span> <span class="o">+</span> <span class="n">body</span> <span class="o">+</span> <span class="s2">"}</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
+            <span class="n">report</span><span class="o">.</span><span class="n">exhibits</span> <span class="o">+=</span> <span class="n">how</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+
+    <span class="n">lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+        <span class="n">MACROS</span><span class="o">.</span><span class="n">format</span><span class="p">(</span>
+            <span class="n">links_flag</span><span class="o">=</span><span class="sa">r</span><span class="s2">"\cbLinkstrue"</span> <span class="k">if</span> <span class="n">norm_catalog</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="sa">r</span><span class="s2">"\cbLinksfalse"</span><span class="p">,</span>
+            <span class="n">underline_flag</span><span class="o">=</span><span class="sa">r</span><span class="s2">"\cbUnderlinetrue"</span> <span class="k">if</span> <span class="n">underline_links</span> <span class="k">else</span> <span class="sa">r</span><span class="s2">"\cbUnderlinefalse"</span><span class="p">,</span>
+            <span class="n">table_cbcheck</span><span class="o">=</span><span class="p">(</span>
+                <span class="sa">r</span><span class="s2">"\providecommand\cbcheck[2]{\cbchecklink{##1}{##2}}"</span>
+                <span class="k">if</span> <span class="n">norm_catalog</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+                <span class="k">else</span> <span class="sa">r</span><span class="s2">"\providecommand\cbcheck[2]{##1}"</span>
+            <span class="p">),</span>
+        <span class="p">)</span>
+    <span class="p">)</span>
+    <span class="n">lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"</span><span class="se">\\</span><span class="s2">cbexportrestoreat</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
+    <span class="c1"># An export that would write what the file holds already leaves it as it is: no new time for make or latexmk.</span>
+    <span class="c1"># In a build it is written all the same, so that the file is the build's (built.finished)</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">out</span><span class="o">.</span><span class="n">is_file</span><span class="p">()</span> <span class="ow">and</span> <span class="n">out</span><span class="o">.</span><span class="n">read_bytes</span><span class="p">()</span> <span class="o">==</span> <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">lines</span><span class="p">)</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">):</span>
+            <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">built</span>
+
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">built</span><span class="o">.</span><span class="n">to_be_written</span><span class="p">(</span><span class="n">out</span><span class="p">):</span>
+                <span class="n">report</span><span class="o">.</span><span class="n">unchanged</span> <span class="o">=</span> <span class="kc">True</span>
+                <span class="k">return</span> <span class="n">report</span>
+    <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
+        <span class="k">pass</span>
+    <span class="n">made</span> <span class="o">=</span> <span class="p">[</span><span class="n">folder</span> <span class="k">for</span> <span class="n">folder</span> <span class="ow">in</span> <span class="p">(</span><span class="n">out</span><span class="o">.</span><span class="n">parent</span><span class="p">,</span> <span class="o">*</span><span class="n">out</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">parents</span><span class="p">)</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">lexists</span><span class="p">(</span><span class="n">folder</span><span class="p">)]</span>
+    <span class="c1"># A temporary file of its own beside the export, so two exports at once never write into one, then put in</span>
+    <span class="c1"># place whole, tried again for a moment where Windows refuses it (a viewer holding the old one open)</span>
+    <span class="c1"># (opened "x", with the folder's usual permissions, which a mkstemp file would not have)</span>
+    <span class="n">tmp_name</span> <span class="o">=</span> <span class="n">out</span><span class="o">.</span><span class="n">with_name</span><span class="p">(</span><span class="sa">f</span><span class="s2">".</span><span class="si">{</span><span class="n">out</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">.</span><span class="si">{</span><span class="n">uuid</span><span class="o">.</span><span class="n">uuid4</span><span class="p">()</span><span class="o">.</span><span class="n">hex</span><span class="p">[:</span><span class="mi">12</span><span class="p">]</span><span class="si">}</span><span class="s2">.tmp"</span><span class="p">)</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">out</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">tmp_name</span><span class="p">,</span> <span class="s2">"x"</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">newline</span><span class="o">=</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
+            <span class="n">f</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">lines</span><span class="p">))</span>
+        <span class="n">replace_when_let</span><span class="p">(</span><span class="n">tmp_name</span><span class="p">,</span> <span class="n">out</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">BaseException</span><span class="p">:</span>
+        <span class="k">with</span> <span class="n">contextlib</span><span class="o">.</span><span class="n">suppress</span><span class="p">(</span><span class="ne">OSError</span><span class="p">):</span>
+            <span class="n">os</span><span class="o">.</span><span class="n">unlink</span><span class="p">(</span><span class="n">tmp_name</span><span class="p">)</span>
+        <span class="k">with</span> <span class="n">contextlib</span><span class="o">.</span><span class="n">suppress</span><span class="p">(</span><span class="ne">OSError</span><span class="p">):</span>  <span class="c1"># the folders made for it, the innermost first, unless something is in one by now</span>
+            <span class="k">for</span> <span class="n">folder</span> <span class="ow">in</span> <span class="n">made</span><span class="p">:</span>
+                <span class="k">if</span> <span class="n">folder</span><span class="o">.</span><span class="n">is_dir</span><span class="p">():</span>
+                    <span class="n">folder</span><span class="o">.</span><span class="n">rmdir</span><span class="p">()</span>
+        <span class="k">raise</span>
+    <span class="k">return</span> <span class="n">report</span></div>
+
+</pre></div>
+</main>
+
+                  
+<!-- #Article navigation -->
+<nav class="clear-both py-8">
+  <ul class="text-secondary-content flex justify-between gap-4">
+    <li class="flex flex-col gap-1">
+      
+    </li>
+    <li class="flex flex-col gap-1 lg:items-end">
+      
+    </li>
+  </ul>
+</nav>
+<!-- .#Article navigation -->
+                  
+<!-- #Article footer -->
+<footer
+  class="article-footer border-base-200 text-secondary-content/80 my-4 border-t pt-8 text-sm"
+>
+  <div class="flex flex-col justify-between gap-4 lg:flex-row">
+    <div class="article-footer__left">
+      
+      
+    </div>
+    <div class="article-footer__right flex items-center gap-2">
+      
+        
+        
+
+      
+    </div>
+  </div>
+</footer>
+<!-- .#Article footer -->
+                </article>
+
+                <!-- #Primary drawer (desktop) -->
+                <nav
+                  class="lg:sticky lg:top-[calc(var(--header-height)+var(--announcement-height,0px)+var(--header-padding))] lg:h-[calc(100vh-var(--header-height)-var(--announcement-height,0px)-calc(var(--header-padding)*2))] lg:overflow-y-auto scrollbar-overlay hidden lg:order-1 lg:block lg:w-2/12 lg:flex-none"
+                >
+                  
+<div class="global-toc">
+  <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Project</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
+</ul>
+
+</div>
+                </nav>
+                <!-- .#Primary drawer (desktop) -->
+
+                <!-- #Secondary drawer (desktop) -->
+                <aside
+                  class="lg:sticky lg:top-[calc(var(--header-height)+var(--announcement-height,0px)+var(--header-padding))] lg:h-[calc(100vh-var(--header-height)-var(--announcement-height,0px)-calc(var(--header-padding)*2))] lg:overflow-y-auto scrollbar-overlay hidden lg:order-3 lg:block lg:w-2/12 lg:flex-none"
+                >
+                  
+
+                </aside>
+                <!-- .#Secondary drawer (desktop) -->
+              </div>
+            </main>
+
+            
+<footer class="p-4">
+  <div
+    class="text-secondary-content container mx-auto flex h-8 items-center justify-center text-center text-sm"
+  >
+    <div>
+        Copyright &copy;
+        2026, Jeremiah Bejarano.
+      <br class="lg:hidden" />
+      Made with
+      <a
+        href="https://www.sphinx-doc.org"
+        class="hover:text-accent-content underline"
+        >Sphinx</a
+      >
+      and
+      <a
+        href="https://readcraft.io/sphinx-clarity-theme/?utm_source=sphinx_clarity_theme"
+        class="hover:text-accent-content underline"
+        >Clarity Theme for Sphinx </a
+      >.
+    </div>
+  </div>
+</footer>
+          </div>
+
+          
+<!-- #Scroll to top -->
+<div id="scroll-to-top" class="toast toast-end">
+  <a
+    class="btn btn-secondary btn-sm"
+    href="#top"
+    aria-label="Scroll to top"
+  >
+    Back to top
+    <span class="icon-[prime--arrow-up] text-base"></span>
+  </a>
+</div>
+<!-- .#Scroll to top -->
+          
+<!-- #Search dialog -->
+<dialog id="searchModal" class="modal">
+  <div class="modal-box absolute top-8 lg:top-16">
+    <search>
+      <form action="../../search.html" method="get">
+        <label class="input input-xl w-full">
+          <span class="icon-[prime--search] text-4xl"></span>
+          <input
+            type="search"
+            class="grow"
+            placeholder="Search the docs"
+            name="q"
+            placeholder="Search the documentation"
+            aria-label="Search the documentation"
+          />
+          <kbd class="kbd kbd-lg p-4">Enter</kbd>
+        </label>
+      </form>
+    </search>
+    <p class="mt-4 text-sm">
+      Press <kbd class="kbd">Enter</kbd> to search. Press
+      <kbd class="kbd">Esc</kbd> or click outside to close.
+    </p>
+  </div>
+  <form method="dialog" class="modal-backdrop">
+    <button>close</button>
+  </form>
+</dialog>
+<!-- .#Search dialog -->
+
+          <!-- ====================================================== -->
+          <!-- .Page content -->
+          <!-- ====================================================== -->
+
+          <!-- ====================================================== -->
+          <!-- Secondary drawer after markup -->
+          <!-- ====================================================== -->
+        </div>
+        <div class="drawer-side">
+          <label
+            for="secondary-drawer"
+            class="drawer-overlay"
+            aria-label="Close secondary sidebar"
+          ></label>
+          
+          <div
+            class="bg-base-100 text-base-content mt-[calc(var(--header-height)+var(--announcement-height,0px))] min-h-full w-80 overflow-y-auto p-4"
+          >
+            <!-- ==================================================== -->
+            <!-- Secondary drawer (mobile) content -->
+            <!-- ==================================================== -->
+            <div class="text-xs">
+</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ========================================================== -->
+      <!-- Primary drawer after markup -->
+      <!-- ========================================================== -->
+    </div>
+
+    <div class="drawer-side">
+      <label
+        for="primary-drawer"
+        aria-label="Close primary sidebar"
+        class="drawer-overlay"
+      ></label>
+      
+      <div
+        class="bg-base-100 text-base-content mt-[calc(var(--header-height)+var(--announcement-height,0px))] min-h-full w-80 overflow-y-auto p-4"
+      >
+        <!-- ===================================================== -->
+        <!-- Primary drawer (mobile) content -->
+        <!-- ===================================================== -->
+        <div class="text-xs">
+<div class="global-toc">
+  <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/json.html">Machine-readable output</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/sites.html">How the Build Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/vocabulary.html">Vocabulary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Project</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
+</ul>
+
+</div></div>
+      </div>
+    </div>
+  </div>
+
+
+    
+    <script
+  defer
+  src="../../_static/scripts/scroll-to-top.js"
+></script>
+
+<script>
+  window.ScrollspyConfig = {
+    rootMargin: "-120px 0px -60% 0px",
+  };
+</script>
+<script defer src="../../_static/scripts/scrollspy.js"></script>
+
+
+
+
+  <script src="../../_static/documentation_options.js?v=997b7ba1"></script>
+  <script src="../../_static/doctools.js?v=c73fddf3"></script>
+  <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
+  <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
+  <script src="../../_static/copybutton.js?v=f281be69"></script>
+  <script src="../../_static/design-tabs.js?v=f930bc37"></script>
+    </body>
+</html>

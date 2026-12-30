@@ -361,7 +361,7 @@
 </div><section id="clone-the-repositories">
 <h2>1. Clone the repositories<a class="headerlink" href="#clone-the-repositories" title="Link to this heading">¶</a></h2>
 <p>You need <code class="docutils literal notranslate"><span class="pre">git</span></code> and <a class="reference external" href="https://docs.astral.sh/uv/">uv</a>. Install the <code class="docutils literal notranslate"><span class="pre">chartbook</span></code> command, make a working folder, and clone the four tutorial repositories. Each one’s build makes its own environment with uv, so there is nothing else to install. If uv says that its folder is not on your <code class="docutils literal notranslate"><span class="pre">PATH</span></code>, type <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">tool</span> <span class="pre">update-shell</span></code> and open a new terminal:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>tool<span class="w"> </span>install<span class="w"> </span>--python<span class="w"> </span><span class="m">3</span>.13<span class="w"> </span>chartbook-cli
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>tool<span class="w"> </span>install<span class="w"> </span>chartbook-cli
 mkdir<span class="w"> </span>chartbook-tutorial
 <span class="nb">cd</span><span class="w"> </span>chartbook-tutorial
 git<span class="w"> </span>clone<span class="w"> </span>https://github.com/backofficedev/us-treasury-curve.git
@@ -370,7 +370,7 @@ git<span class="w"> </span>clone<span class="w"> </span>https://github.com/backo
 git<span class="w"> </span>clone<span class="w"> </span>https://github.com/backofficedev/us-rates-outlook.git
 </pre></div>
 </div>
-<p>If you have <code class="docutils literal notranslate"><span class="pre">chartbook-cli</span></code> already, <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">tool</span> <span class="pre">upgrade</span> <span class="pre">--python</span> <span class="pre">3.13</span> <span class="pre">chartbook-cli</span></code> brings the newest. The Python matters here: <code class="docutils literal notranslate"><span class="pre">us-treasury-curve</span></code> keeps one dataframe in a DuckDB file, and on Python 3.10 ChartBook has an older DuckDB, which cannot read it.</p>
+<p>If you have <code class="docutils literal notranslate"><span class="pre">chartbook-cli</span></code> already, <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">tool</span> <span class="pre">upgrade</span> <span class="pre">chartbook-cli</span></code> brings the newest.</p>
 <p>The four builds below take about three minutes together, most of it for the first.</p>
 </section>
 <section id="build-and-snapshot-us-treasury-curve">
@@ -383,7 +383,7 @@ chartbook<span class="w"> </span>snapshot
 </pre></div>
 </div>
 <p>If this is your first snapshot on the machine, ChartBook asks whether to create your catalog over the store at <code class="docutils literal notranslate"><span class="pre">~/.chartbook/store</span></code>. Press <strong>Enter</strong>.</p>
-<p>The run also writes <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code> and tells you to commit. These tutorial repositories leave that file out of git, so go straight to <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span></code>. In a project of your own, commit it first.</p>
+<p>The run also writes <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code>. These tutorial repositories leave that file out of git, so there is nothing to commit before <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span></code>. In a project of your own, commit it first.</p>
 </section>
 <section id="build-and-snapshot-treasury-rate-forecasts">
 <h2>3. Build and snapshot <code class="docutils literal notranslate"><span class="pre">treasury-rate-forecasts</span></code><a class="headerlink" href="#build-and-snapshot-treasury-rate-forecasts" title="Link to this heading">¶</a></h2>
@@ -806,7 +806,7 @@ chartbook<span class="w"> </span>lineage<span class="w"> </span>--project-dir<sp
 
 
 
-  <script src="../_static/documentation_options.js?v=e8ae31f8"></script>
+  <script src="../_static/documentation_options.js?v=997b7ba1"></script>
   <script src="../_static/doctools.js?v=c73fddf3"></script>
   <script src="../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../_static/clipboard.min.js?v=a7894cd8"></script>

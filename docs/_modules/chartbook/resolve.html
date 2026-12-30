@@ -1671,6 +1671,18 @@
 
         <span class="n">refuse_a_missing_catalog</span><span class="p">(</span><span class="n">store</span><span class="p">)</span>  <span class="c1"># one of the stores it lists may have it</span>
         <span class="n">binned</span> <span class="o">=</span> <span class="n">locks</span><span class="o">.</span><span class="n">in_trash_said</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">pipeline</span><span class="p">,</span> <span class="nb">str</span><span class="p">((</span><span class="n">listed</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"location"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"commit"</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">))</span>
+        <span class="n">away</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="s2">"not_reached"</span><span class="p">,</span> <span class="k">lambda</span><span class="p">:</span> <span class="p">[])()</span>
+        <span class="k">if</span> <span class="n">away</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">binned</span><span class="p">:</span>
+            <span class="n">several</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">away</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">1</span>
+            <span class="k">raise</span> <span class="n">AssetNotPinnedError</span><span class="p">(</span>
+                <span class="n">asset_id</span><span class="p">,</span>
+                <span class="s2">"not_in_store"</span><span class="p">,</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">asset_id</span><span class="si">!r}</span><span class="s2"> is pinned at </span><span class="si">{</span><span class="n">content_hash</span><span class="p">[:</span><span class="mi">19</span><span class="p">]</span><span class="si">}</span><span class="s2">…, and no store that could be read has it.</span><span class="se">\n</span><span class="s2">"</span>
+                <span class="sa">f</span><span class="s2">"The store</span><span class="si">{</span><span class="s1">'s'</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">several</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">''</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">away</span><span class="p">)</span><span class="si">}</span><span class="s2"> could not be reached, and may have it. "</span>
+                <span class="sa">f</span><span class="s2">"Read it again once </span><span class="si">{</span><span class="s1">'they'</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">several</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">'it'</span><span class="si">}</span><span class="s2"> can be (a drive to mount, a sync to start, a folder to open).</span><span class="se">\n</span><span class="s2">"</span>
+                <span class="s2">"To see what can be done without:</span><span class="se">\n</span><span class="s2">"</span>
+                <span class="sa">f</span><span class="s2">"  chartbook lock inputs</span><span class="si">{</span><span class="n">_in_its_folder</span><span class="p">(</span><span class="n">manifest_dir</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
+            <span class="p">)</span>
         <span class="k">raise</span> <span class="n">AssetNotPinnedError</span><span class="p">(</span>
             <span class="n">asset_id</span><span class="p">,</span>
             <span class="s2">"not_in_store"</span><span class="p">,</span>
@@ -4346,7 +4358,7 @@
 
 
 
-  <script src="../../_static/documentation_options.js?v=e8ae31f8"></script>
+  <script src="../../_static/documentation_options.js?v=997b7ba1"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

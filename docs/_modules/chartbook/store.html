@@ -5239,7 +5239,9 @@
             <span class="n">_exists</span><span class="p">(</span><span class="n">_on_disk_where_kept</span><span class="p">(</span><span class="n">file</span><span class="p">,</span> <span class="n">asset</span><span class="o">.</span><span class="n">record</span><span class="o">.</span><span class="n">folder</span><span class="o">.</span><span class="n">parent</span><span class="p">))</span>
             <span class="k">for</span> <span class="n">asset</span> <span class="ow">in</span> <span class="n">held</span> <span class="k">for</span> <span class="n">file</span> <span class="ow">in</span> <span class="n">asset</span><span class="o">.</span><span class="n">files</span>
         <span class="p">)</span> <span class="ow">or</span> <span class="p">(</span>
-            <span class="bp">self</span><span class="o">.</span><span class="n">unowned_path</span><span class="p">(</span><span class="n">content_hash</span><span class="p">)</span><span class="o">.</span><span class="n">is_dir</span><span class="p">()</span>
+            <span class="c1"># False, and no error, where that folder may not be opened: the snapshots of the store can still be read,</span>
+            <span class="c1"># and an error here has the whole store passed over (:meth:`chartbook.multi_store.Stores._holding`)</span>
+            <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">isdir</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">unowned_path</span><span class="p">(</span><span class="n">content_hash</span><span class="p">))</span>
         <span class="p">)</span></div>
 
 
@@ -5307,14 +5309,14 @@
             <span class="k">if</span> <span class="n">missing</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
                 <span class="k">continue</span>  <span class="c1"># the one `incomplete` judges whole is the one read</span>
             <span class="k">return</span> <span class="n">handed</span><span class="p">(</span><span class="n">asset</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">missing</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">unowned_path</span><span class="p">(</span><span class="n">content_hash</span><span class="p">)</span><span class="o">.</span><span class="n">is_dir</span><span class="p">():</span>
+        <span class="k">if</span> <span class="n">missing</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">looking</span><span class="o">.</span><span class="n">is_dir</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">unowned_path</span><span class="p">(</span><span class="n">content_hash</span><span class="p">)):</span>
             <span class="k">raise</span> <span class="n">StoreError</span><span class="p">(</span>
                 <span class="sa">f</span><span class="s2">"The store at </span><span class="si">{</span><span class="bp">self</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">missing</span><span class="si">}</span><span class="s2"> of </span><span class="si">{</span><span class="n">content_hash</span><span class="si">}</span><span class="s2">, though a snapshot's record names it: it is not "</span>
                 <span class="sa">f</span><span class="s2">"fully synced yet, most likely. Wait for the sync to finish, and run this again (if it stays so, "</span>
                 <span class="sa">f</span><span class="s2">"`chartbook store verify` says more)."</span>
             <span class="p">)</span>
         <span class="n">path</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">unowned_path</span><span class="p">(</span><span class="n">content_hash</span><span class="p">)</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="n">path</span><span class="o">.</span><span class="n">is_dir</span><span class="p">():</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">looking</span><span class="o">.</span><span class="n">is_dir</span><span class="p">(</span><span class="n">path</span><span class="p">):</span>
             <span class="k">raise</span> <span class="n">ObjectNotFoundError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"The store at </span><span class="si">{</span><span class="bp">self</span><span class="si">}</span><span class="s2"> has no object </span><span class="si">{</span><span class="n">content_hash</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
         <span class="n">unowned</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">realpath</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">root</span> <span class="o">/</span> <span class="n">places</span><span class="o">.</span><span class="n">unowned</span><span class="p">))</span>
         <span class="k">if</span> <span class="n">path</span><span class="o">.</span><span class="n">is_symlink</span><span class="p">()</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">Path</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">realpath</span><span class="p">(</span><span class="n">path</span><span class="p">))</span><span class="o">.</span><span class="n">is_relative_to</span><span class="p">(</span><span class="n">unowned</span><span class="p">):</span>
@@ -8410,7 +8412,7 @@
 
 
 
-  <script src="../../_static/documentation_options.js?v=e8ae31f8"></script>
+  <script src="../../_static/documentation_options.js?v=997b7ba1"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

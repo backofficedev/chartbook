@@ -111,6 +111,10 @@
   - ```{autodoc2-docstring} chartbook.crosslinks.label_is_checked
     :summary:
     ```
+* - {py:obj}`line_number <chartbook.crosslinks.line_number>`
+  - ```{autodoc2-docstring} chartbook.crosslinks.line_number
+    :summary:
+    ```
 * - {py:obj}`link_from_href <chartbook.crosslinks.link_from_href>`
   - ```{autodoc2-docstring} chartbook.crosslinks.link_from_href
     :summary:
@@ -902,6 +906,13 @@ Bases: {py:obj}`typing.NamedTuple`
 :canonical: chartbook.crosslinks.label_is_checked
 
 ```{autodoc2-docstring} chartbook.crosslinks.label_is_checked
+```
+````
+
+````{py:function} line_number(text: str, offset: int) -> int
+:canonical: chartbook.crosslinks.line_number
+
+```{autodoc2-docstring} chartbook.crosslinks.line_number
 ```
 ````
 

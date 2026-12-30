@@ -593,10 +593,10 @@
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_placed</span><span class="p">(</span><span class="n">file</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">table</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">field</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">text</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">number</span><span class="p">:</span> <span class="n">Typed</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""The line of *file* that *number* of *text* is on, the line of the text, and the place on the file's line; None for what is not found."""</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">check</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">check</span><span class="p">,</span> <span class="n">crosslinks</span>
 
     <span class="n">opens</span> <span class="o">=</span> <span class="n">text</span><span class="o">.</span><span class="n">rfind</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="n">number</span><span class="o">.</span><span class="n">start</span><span class="p">)</span> <span class="o">+</span> <span class="mi">1</span>
-    <span class="n">text_line</span> <span class="o">=</span> <span class="n">text</span><span class="o">.</span><span class="n">count</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="n">number</span><span class="o">.</span><span class="n">start</span><span class="p">)</span> <span class="o">+</span> <span class="mi">1</span>
+    <span class="n">text_line</span> <span class="o">=</span> <span class="n">crosslinks</span><span class="o">.</span><span class="n">line_number</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">number</span><span class="o">.</span><span class="n">start</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">file</span><span class="o">.</span><span class="n">suffix</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">".toml"</span><span class="p">,</span> <span class="s2">".ipynb"</span><span class="p">):</span>
         <span class="k">return</span> <span class="n">text_line</span><span class="p">,</span> <span class="n">text_line</span><span class="p">,</span> <span class="n">number</span><span class="o">.</span><span class="n">start</span> <span class="o">-</span> <span class="n">opens</span> <span class="o">+</span> <span class="mi">1</span>
     <span class="c1"># The line is looked for by all that is written on it, and by the number where the file writes the rest in another way (an escaped quote)</span>
@@ -1013,7 +1013,7 @@
 
 
 
-  <script src="../../_static/documentation_options.js?v=e8ae31f8"></script>
+  <script src="../../_static/documentation_options.js?v=997b7ba1"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
