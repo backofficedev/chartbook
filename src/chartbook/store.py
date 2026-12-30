@@ -123,7 +123,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable, Iterator, Optional, Union
 
-from chartbook import hashing, jsonfile
+from chartbook import hashing, jsonfile, looking
 from chartbook.replacing import rename_when_let, replace_when_free, replace_when_let
 from chartbook.utils import and_also
 
@@ -2557,7 +2557,7 @@ def _read_records_summary_file(path: Path) -> Optional[Path]:
     except OSError:
         pass  # removed already: its summary may still be there
     file = _summary_file(path)
-    return file if file is not None and file.is_file() else None
+    return file if file is not None and os.path.isfile(file) else None  # a cache that may not be opened stops no gc halfway
 
 
 def _take_parsed_record(path: Path, stamp: Optional[tuple]) -> Optional[dict]:
@@ -3876,7 +3876,10 @@ class FolderStore(Store):
         # A note is let go with the record written, and counts for a day. One that outlives its snapshot, or that a sync
         # brings late or clears late, costs no data: gc leaves the folder, a restore stops, and `--update` moves a new pin
         stopped: set = set()
-        noted, _ = self._notes(stopped)
+        try:
+            noted, _ = self._notes(stopped)
+        except OSError:
+            noted = set()  # who may only read the store need not see what is being written there: a gc stops at it (sweep)
         found = [
             dataclasses.replace(
                 one, made_now=any(str(place) in noted for place in one.folders),
@@ -4152,12 +4155,18 @@ class FolderStore(Store):
         record.
 
         :param stopped: A set that the folders such a note names are added to.
+        :raises OSError: If the folder of the notes is there and cannot be
+            listed: what they keep is then in doubt, and nothing may go.
         """
         folders: set = set()
         files: set = set()
         tmp = self.root / self._places().tmp
         now = time.time()
-        for note in tmp.glob("*" + PENDING_SUFFIX) if tmp.is_dir() else ():
+        try:
+            names = [name for name in os.listdir(_any_length(tmp)) if name.endswith(PENDING_SUFFIX)]
+        except (FileNotFoundError, NotADirectoryError):
+            names = []
+        for note in (tmp / name for name in names):
             try:
                 if now - note.stat().st_mtime > PENDING_FOLDER_SECONDS:
                     continue
@@ -5352,7 +5361,7 @@ class FolderStore(Store):
             made_so = self.layout() == FOLDER_SCHEMA
         except (OSError, ValueError, AttributeError):
             made_so = False  # a store.json that cannot be read says nothing
-        if (self.root / TMP_DIR / MIGRATE_JOURNAL).exists() or (not made_so and holds_v1(self.root)):
+        if looking.exists(self.root / TMP_DIR / MIGRATE_JOURNAL) or (not made_so and holds_v1(self.root)):
             raise StoreError(
                 f"The store at {self} has not finished moving to the layout of ChartBook 0.3: it holds the folders "
                 f"of a store of 0.2 (objects/, snapshots/), or the journal of a migrate cut short ({TMP_DIR}/"

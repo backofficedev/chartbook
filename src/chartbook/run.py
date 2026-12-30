@@ -57,7 +57,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable, Optional, Union
 
-from chartbook import _say, _surroundings, built, jsonfile, lock
+from chartbook import _say, _surroundings, built, jsonfile, lock, looking
 from chartbook import snapshot as snapshots
 from chartbook.gitcache import (
     GitCache,
@@ -794,7 +794,7 @@ def what_a_build_writes(directory: Union[str, Path]) -> list[tuple[str, str, lis
         scores = models[name].get("metrics_path") if isinstance(models[name], dict) else None
         if isinstance(scores, str) and scores.strip():
             path = Path(os.path.normpath(directory / scores))
-            written.append((f"model/{name}'s scores", scores, [path] if path.is_file() else []))
+            written.append((f"model/{name}'s scores", scores, [path] if looking.is_file(path) else []))
     # Claim data_path and Table companion paths (data_path, preview_path) are written during a build:
     # classifying them here ensures built.py never triggers a false source-change refusal.
     try:
@@ -810,7 +810,7 @@ def what_a_build_writes(directory: Union[str, Path]) -> list[tuple[str, str, lis
             declared_p = centry.get(field_key)
             if isinstance(declared_p, str) and declared_p.strip():
                 path = Path(os.path.normpath(directory / declared_p))
-                written.append((f"claim/{name}", declared_p, [path] if path.is_file() else []))
+                written.append((f"claim/{name}", declared_p, [path] if looking.is_file(path) else []))
     tables_map = raw_m.get("tables") or {}
     for name in sorted(tables_map) if isinstance(tables_map, dict) else ():
         tentry = tables_map[name]
@@ -820,7 +820,7 @@ def what_a_build_writes(directory: Union[str, Path]) -> list[tuple[str, str, lis
             declared_p = tentry.get(field_key)
             if isinstance(declared_p, str) and declared_p.strip():
                 path = Path(os.path.normpath(directory / declared_p))
-                written.append((f"table/{name}", declared_p, [path] if path.is_file() else []))
+                written.append((f"table/{name}", declared_p, [path] if looking.is_file(path) else []))
     charts_map = raw_m.get("charts") or {}
     for name in sorted(charts_map) if isinstance(charts_map, dict) else ():
         centry = charts_map[name]
@@ -829,7 +829,7 @@ def what_a_build_writes(directory: Union[str, Path]) -> list[tuple[str, str, lis
         declared_p = centry.get("preview_path")
         if isinstance(declared_p, str) and declared_p.strip():
             path = Path(os.path.normpath(directory / declared_p))
-            written.append((f"chart/{name}", declared_p, [path] if path.is_file() else []))
+            written.append((f"chart/{name}", declared_p, [path] if looking.is_file(path) else []))
     # The file of a DuckDB source: what its tables and queries are read from, and what a snapshot writes them out of
     from chartbook.backends import MEMORY_URL, duckdb_path
     from chartbook.manifest import validate_sources
@@ -850,7 +850,7 @@ def what_a_build_writes(directory: Union[str, Path]) -> list[tuple[str, str, lis
             shown = "./" + path.resolve().relative_to(directory.resolve()).as_posix()
         except ValueError:
             shown = str(path)
-        written.append((f"source {name}", shown, [path] if path.is_file() else []))
+        written.append((f"source {name}", shown, [path] if looking.is_file(path) else []))
     return written
 
 

@@ -47,7 +47,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Optional, Union
 
-from chartbook import hashing, jsonfile, tomlfile, units
+from chartbook import hashing, jsonfile, looking, tomlfile, units
 from chartbook.identity import ID_COMPONENT_PATTERN
 from chartbook.refs import AssetRef, parse_asset_ref
 from chartbook.replacing import rewrite_when_let
@@ -1453,14 +1453,14 @@ def load_from_location(ref_text: str, location: ClaimLocation) -> ClaimData:
     table: Optional[ClaimTable] = None
 
     if data_format == "toml":
-        if location.path is None or not location.path.is_file():
+        if location.path is None or not looking.is_file(location.path):
             raise FileNotFoundError(
                 f"Claim {ref_text!r} declares data_path, but no file exists at {location.path}."
             )
         raw_data = read_data_file(location.path)
         items = parse_toml_payload(raw_data, where=str(location.path))
     elif data_format == "csv":
-        if location.path is None or not location.path.is_file():
+        if location.path is None or not looking.is_file(location.path):
             raise FileNotFoundError(
                 f"Claim {ref_text!r} declares table_path, but no file exists at {location.path}."
             )
@@ -1475,7 +1475,7 @@ def load_from_location(ref_text: str, location: ClaimLocation) -> ClaimData:
             where=str(location.path),
         )
     elif data_format == "inline":
-        if location.path is not None and location.path.name in ("data.json", "values.json") and location.path.is_file():
+        if location.path is not None and location.path.name in ("data.json", "values.json") and looking.is_file(location.path):
             raw_vals = read_data_file(location.path)
         elif "data" in entry and entry["data"] is not None:
             raw_vals = entry["data"]

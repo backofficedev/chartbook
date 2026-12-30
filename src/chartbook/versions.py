@@ -51,7 +51,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Iterable, Optional
 
-from chartbook import jsonfile
+from chartbook import jsonfile, looking
 
 if TYPE_CHECKING:
     from chartbook.store import Store
@@ -267,7 +267,7 @@ def behind(catalog: Path) -> Behind:
     # machine at this moment (a drive that is away), which reads as a store with nothing in it
     away = [
         entry for entry in stores.entries
-        if entry.unavailable or (isinstance(entry.store, FolderStore) and not entry.store.root.is_dir())
+        if not entry.reachable or (isinstance(entry.store, FolderStore) and not looking.is_dir(entry.store.root))
     ]
     refused = ""
     now = set()

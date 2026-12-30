@@ -61,6 +61,7 @@ chartbook
 ../apidocs/chartbook/chartbook.gitcache
 ../apidocs/chartbook/chartbook.replacing
 ../apidocs/chartbook/chartbook.jsonfile
+../apidocs/chartbook/chartbook.looking
 ../apidocs/chartbook/chartbook.tomlfile
 ../apidocs/chartbook/chartbook.run
 ../apidocs/chartbook/chartbook.built

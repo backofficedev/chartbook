@@ -49,7 +49,7 @@ from dataclasses import dataclass, field
 from pathlib import Path, PurePath, PureWindowsPath
 from typing import Iterable, Optional, Union
 
-from chartbook import jsonfile
+from chartbook import jsonfile, looking
 from chartbook.replacing import replace_when_let
 from chartbook.utils import is_glob_pattern
 
@@ -622,6 +622,9 @@ def find_files(path: Union[str, Path]) -> Optional[PathFiles]:
     :param path: An absolute path, which may contain glob characters.
     :returns: The files, or None if nothing is there yet: the file does not
         exist, or the glob matches no file.
+    :raises OSError: Where that cannot be told: the path is in a folder that
+        may not be opened, or one of the folder's own may not be. It was "not
+        built", and a snapshot was made without it.
     :raises chartbook.store.PathTooLongError: On Windows, where one of the
         files is there under a path longer than it takes: it was left out,
         with nothing said, of what was hashed and of what was stored.
@@ -642,6 +645,7 @@ def find_files(path: Union[str, Path]) -> Optional[PathFiles]:
             if os.path.isfile(match) and not is_ignored(match) and not under_arriving(match, root)
         )
         if not matches:
+            looking.refuse_unless_listed(root)
             return None
         return PathFiles(root, matches, single=False)
     if os.path.isdir(text):
@@ -651,11 +655,14 @@ def find_files(path: Union[str, Path]) -> Optional[PathFiles]:
             from chartbook.store import refuse_an_output_too_long
 
             refuse_an_output_too_long(one, folder)
+        for folder in unlisted:
+            looking.refuse_unless_listed(folder)
         return PathFiles(Path(text), tuple(files), single=False)
     if os.path.isfile(text):
         return PathFiles(Path(text).parent, (Path(text),), single=True)
     if limited:
         _refuse_too_long(text)
+    looking.exists(text)
     return None
 
 

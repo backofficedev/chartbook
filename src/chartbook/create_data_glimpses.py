@@ -22,7 +22,7 @@ from typing import Optional
 
 import polars as pl
 
-from chartbook import _say, formats
+from chartbook import _say, formats, looking
 from chartbook.manifest import _working_pipeline_ids, get_pipeline_manifest, load_manifest
 from chartbook.utils import is_glob_pattern
 
@@ -79,7 +79,7 @@ class DeclaredDataframe:
     @property
     def is_glob(self) -> bool:
         # A path that is there is itself, whatever it holds (``run [1]``)
-        return is_glob_pattern(self.path) and not self.path.exists()
+        return is_glob_pattern(self.path) and not looking.exists(self.path)
 
     def data_files(self) -> list[str]:
         """The files on disk behind this dataframe; empty if not built yet."""
@@ -89,7 +89,7 @@ class DeclaredDataframe:
             from chartbook.hashing import split_glob
 
             return sorted(glob.glob(split_glob(self.path)[1], recursive=True))
-        return [str(self.path)] if self.path.exists() else []
+        return [str(self.path)] if looking.exists(self.path) else []
 
 
 def find_declared_dataframes(manifest):

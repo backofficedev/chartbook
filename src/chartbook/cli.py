@@ -10,7 +10,7 @@ from typing import NamedTuple, NoReturn
 
 import click
 
-from chartbook import _say, jsonfile
+from chartbook import _say, jsonfile, looking
 from chartbook.__about__ import __version__
 from chartbook._say import count as _counted
 from chartbook._say import near as _near
@@ -1835,14 +1835,18 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
     not_built: list = []
     with warnings.catch_warnings(record=True) as unchecked:
         warnings.simplefilter("always")
-        problems = run_checks(
-            manifest,
-            project_dir,
-            within_days=within_days,
-            policy_label=policy_label,
-            not_built=not_built,
-            allow_untracked=allow_untracked,
-        )
+        try:
+            problems = run_checks(
+                manifest,
+                project_dir,
+                within_days=within_days,
+                policy_label=policy_label,
+                not_built=not_built,
+                allow_untracked=allow_untracked,
+            )
+        except OSError as e:  # a folder of its files that may not be opened, or a drive that is away: not "not built yet"
+            _say.error(_said(e))
+            raise SystemExit(1)
 
     recommended = [one.message for one in unchecked if isinstance(one.message, Recommended)]
     # The files a paper reads in that are not written yet: to a person the cause once, and to --json each note
@@ -5720,8 +5724,11 @@ def _held_against_its_build(project_dir, here: str, deep: bool, store_names, com
             if not any((found := hashing.find_files(abs_path)) and found.files for _, _, abs_path in declared_files(project_dir)):
                 return False, []  # not committed, or nothing built at all: the snapshot names each thing
         pipeline = snapshots.pipeline_in(project_dir)
-    except (snapshots.SnapshotError, OSError, ValueError):
+    except (snapshots.SnapshotError, FileNotFoundError, NotADirectoryError, ValueError):
         return False, []  # no pipeline there, no repository, a manifest that is no TOML: the snapshot says so
+    except OSError as error:  # an output in a folder that may not be opened: it was taken for one not built, and left out
+        _say.error(_said(error))
+        raise SystemExit(1) from None
     try:
         return built.check(project_dir, pipeline), []
     except built.NotHeld as refusal:
@@ -7066,7 +7073,11 @@ def store_ls(pipeline, store_name):
         for name, the_store, reachable in stores:
             root = getattr(the_store, "root", None)
             own = getattr(the_store, "is_users_own", None)
-            if reachable and root is not None and not root.is_dir() and not (callable(own) and own()):
+            try:
+                gone = reachable and root is not None and not looking.is_dir(root)
+            except OSError:  # one that may not be opened is there, and is said above to be unread
+                gone = False
+            if gone and not (callable(own) and own()):
                 # A store is made by its first snapshot; a synced folder not mounted lists nothing either
                 if _answer:
                     _answer.store_not_there(name or "default", root)
@@ -7244,7 +7255,7 @@ def store_info(store_name):
                 for entry in entries:
                     about = _answer.stores_info(entry) if _answer else {}
                     gone = entry.gone_from_here
-                    status = (["not there now"] if gone else []) + (["read-only"] if entry.read_only else [])
+                    status = ([_gone_said(entry)] if gone else []) + (["read-only"] if entry.read_only else [])
                     if not gone:
                         status.append(_whose(entry.store).lstrip(", "))
                     click.echo(f"{_say.bold(entry.name)}   {_near(entry.store)}" + (f"   {', '.join(filter(None, status))}" if any(status) else ""))
@@ -7331,7 +7342,12 @@ def store_info(store_name):
         "system": f"set by [store] url in {get_system_settings_path()}, the organization's settings",
         "default": f"the default: neither {STORE_ENV_VAR} nor a [store] url in a settings file says otherwise",
     }[origin]
-    if folder is not None and not folder.exists():
+    try:
+        there = folder is None or looking.exists(folder)
+    except OSError as error:
+        _say.error(f"Your store, {_near(shown)}, cannot be looked at: {error.strerror or error}")
+        raise SystemExit(1)
+    if not there:
         said_by += "; nothing is there yet"
     what = {"folder": "a folder", "s3": "an S3 bucket"}.get(kind, f"a {kind}:// store")
     if _answer:
@@ -7347,10 +7363,10 @@ def store_info(store_name):
     if _answer:
         from chartbook.multi_store import NamedStore
 
-        about = _answer.stores_info(NamedStore("default", url, store_for_url(url)), url=shown, reachable=folder is None or folder.exists())
+        about = _answer.stores_info(NamedStore("default", url, store_for_url(url)), url=shown, reachable=there)
     else:
         about = {}
-    if folder is None or folder.exists():
+    if there:
         from chartbook.store import StoreError
 
         the_store = None
@@ -7380,14 +7396,21 @@ def store_info(store_name):
             click.echo(in_trash)
 
 
+def _gone_said(entry) -> str:
+    """What a list of the stores says beside one that cannot be reached now: that it is not there, or may not be opened."""
+    from chartbook.multi_store import why_not_looked_at
+
+    return "cannot be opened now" if why_not_looked_at(entry.store) else "not there now"
+
+
 def _whose(the_store) -> str:
     """Who a store belongs to, to follow what else `store info` says of it: ``, yours``; empty where it cannot be told or there is no store yet."""
     from chartbook.config import get_person, same_person
     from chartbook.store import FolderStore
 
-    if isinstance(the_store, FolderStore) and not the_store.root.is_dir():
-        return ""
     try:
+        if isinstance(the_store, FolderStore) and not looking.is_dir(the_store.root):
+            return ""
         owner = the_store.owner()
     except Exception:  # noqa: BLE001 - a store that cannot be read is said as such by the command
         return ""
@@ -8993,7 +9016,7 @@ def store_own(name):
         chartbook store own course
     """
     from chartbook.config import same_person
-    from chartbook.multi_store import Stores, why_unread
+    from chartbook.multi_store import Stores, why_not_looked_at, why_unread
     from chartbook.store import FolderStore, StoreError
 
     person = _this_person()
@@ -9007,7 +9030,7 @@ def store_own(name):
         raise click.ClickException(_said(error)) from None
     if entry.read_only:
         raise click.ClickException(f"{entry.name} is read-only in your catalog.")
-    if entry.gone_from_here:
+    if entry.gone_from_here and not why_not_looked_at(entry.store):
         raise click.ClickException(f"{entry.name} cannot be reached: {_said(entry.store)} is not there.")
     try:
         why = why_unread(entry, alone=True)
@@ -10107,7 +10130,7 @@ def ls_stores(ctx):
     if _answer:
         _answer.stores(stores, resolved or _default_catalog_path())
         return
-    states = [", ".join((["read-only"] if entry.read_only else []) + (["not there now"] if entry.gone_from_here else [])) for entry in stores.entries]
+    states = [", ".join((["read-only"] if entry.read_only else []) + ([_gone_said(entry)] if entry.gone_from_here else [])) for entry in stores.entries]
     for line in _table([(entry.name, _near(entry.store), state) for entry, state in zip(stores.entries, states)], indent=0):
         click.echo(line)
 
@@ -10272,6 +10295,10 @@ def _payload_in(file):
         payload = jsonfile.loads(Path(file).read_text(encoding="utf-8"))
     except ValueError as error:
         raise ValueError(f"{file} is not JSON: {error}") from None
+    try:
+        jsonfile.in_words(payload)
+    except RecursionError:  # not too deep for the reader, and so for all that comes after it
+        raise ValueError(f"{file} holds lists or tables nested too deep to be read") from None
     if payload is None:  # taken for no file given, it was a write of nothing that ended well
         raise ValueError(f"{file} holds null, and no values")
     return payload
@@ -10386,7 +10413,11 @@ def export_group():
     "--catalog-url", default=None,
     help="Base URL of your ChartBook catalog for clickable LaTeX links (toggle with \\cbLinkstrue / \\cbLinksfalse)",
 )
-def export_tex_cmd(output, project_dir, relative_to, catalog_url):
+@click.option(
+    "--underline-links", is_flag=True,
+    help="Underline each number linked to the catalog, so that a reader of the PDF sees what to click (toggle with \\cbUnderlinetrue / \\cbUnderlinefalse)",
+)
+def export_tex_cmd(output, project_dir, relative_to, catalog_url, underline_links):
     """Write OUTPUT, a .tex file of \\cbval, \\cbtable and \\cbchart macros a paper \\inputs.
 
     \b
@@ -10398,7 +10429,7 @@ def export_tex_cmd(output, project_dir, relative_to, catalog_url):
     from chartbook.export_tex import export_tex
 
     try:
-        report = export_tex(_enclosing_project(project_dir), output, relative_to=relative_to, catalog_url=catalog_url)
+        report = export_tex(_enclosing_project(project_dir), output, relative_to=relative_to, catalog_url=catalog_url, underline_links=underline_links)
     except (ValueError, OSError) as err:
         raise click.ClickException(str(err)) from None
     for warning in report.warnings:
@@ -11308,9 +11339,9 @@ def store_add(name, url, pipelines, read_only, catalog_path):
             url = os.path.abspath(typed)
         candidate = store_for_url(_absolute_if_folder(url, catalog_file))
         from chartbook.store import _LEFT_BY_A_DESKTOP, FolderStore, marker_there
-        if isinstance(candidate, FolderStore) and candidate.root.exists() and not candidate.root.is_dir():
+        if isinstance(candidate, FolderStore) and looking.exists(candidate.root) and not looking.is_dir(candidate.root):
             raise ValueError(f"{candidate.root} is a file, not a folder: a store is a folder")
-        if isinstance(candidate, FolderStore) and not candidate.root.is_dir():
+        if isinstance(candidate, FolderStore) and not looking.is_dir(candidate.root):
             raise ValueError(
                 f"There is no folder {candidate}. Make it first. Where it is a shared one, its drive may not be mounted, "
                 "or its sync not done."
@@ -11342,7 +11373,7 @@ def store_add(name, url, pipelines, read_only, catalog_path):
             spec["read_only"] = True
         said: list = []
         path = edit_store(name, spec, catalog_path, said=said)
-        if isinstance(candidate, FolderStore) and candidate.root.is_dir():
+        if isinstance(candidate, FolderStore) and looking.is_dir(candidate.root):
             from chartbook.multi_store import forget_seen
 
             forget_seen(candidate.root)  # an empty folder that is added is a store to be made, whatever was there before

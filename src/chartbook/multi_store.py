@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
 
-from chartbook import jsonfile, tomlfile
+from chartbook import jsonfile, looking, tomlfile
 from chartbook.store import (FolderStore, ObjectNotFoundError, ReadOnlyStoreError, StoreError, StoreNotAvailableError,
                             StoreUnreachableError, store_for_url)
 
@@ -42,7 +42,11 @@ class NamedStore:
         # Its marker is asked for first, and alone where a store is there: a list of versions asks for each pipeline
         if not isinstance(self.store, FolderStore) or marker_there(self.store.root):
             return True
-        if self.store.root.is_dir():
+        try:
+            there = looking.is_dir(self.store.root)
+        except OSError:  # a folder above it may not be opened, or its share does not answer: away, as a drive that is not mounted is
+            return False
+        if there:
             return not emptied(self.store)
         return self.create and not self.read_only
 
@@ -62,9 +66,9 @@ class NamedStore:
         """
         if not self.reachable:
             return True
-        if not self.create or not isinstance(self.store, FolderStore) or self.store.root.is_dir():
+        if not self.create or not isinstance(self.store, FolderStore) or looking.is_dir(self.store.root):
             return False
-        return bool(self.pipelines) or not self.store.root.parent.is_dir() or _seen_here(self.store.root)
+        return bool(self.pipelines) or not looking.is_dir(self.store.root.parent) or _seen_here(self.store.root)
 
     @property
     def gone_from_here(self) -> bool:
@@ -77,8 +81,23 @@ class NamedStore:
         pipeline to, is made by the first snapshot written to it.
         """
         if self.create and not self.read_only and not self.unavailable:
-            return seen_and_missing(self.store)  # which is all that makes such a store unreachable: its marker is asked for once
+            if seen_and_missing(self.store):  # its marker is asked for once, where a store is there
+                return True
+            return isinstance(self.store, FolderStore) and bool(why_not_looked_at(self.store))
         return not self.reachable or (self.create and seen_and_missing(self.store))
+
+
+def why_not_looked_at(store) -> str:
+    """What the system says where it cannot be told whether a store's folder is there (a folder above it that may not be opened, a share that does not answer); empty where it can."""
+    from chartbook.store import marker_there
+
+    if not isinstance(store, FolderStore) or marker_there(store.root):
+        return ""
+    try:
+        looking.is_dir(store.root)
+    except OSError as error:
+        return error.strerror or str(error)
+    return ""
 
 
 def why_unread(entry, alone: bool = False) -> str:
@@ -102,7 +121,10 @@ def why_unread(entry, alone: bool = False) -> str:
     from chartbook.config import without_credentials
 
     named = without_credentials(str(store))
-    if not store.root.is_dir():
+    closed = why_not_looked_at(store)
+    if closed:
+        return f"{named} cannot be opened ({closed})"
+    if not looking.is_dir(store.root):
         return f"{named} is not there" if (entry.gone_from_here if alone else entry.away) else ""
     from chartbook.store import MARKER_FILE, OWN_DIR, V2_LAYOUT, V3_LAYOUT, _any_length, holds_v2
 
@@ -148,7 +170,7 @@ def seen_and_missing(store) -> bool:
 
 def emptied(store) -> bool:
     """Whether a store's folder is there with nothing of a store in it, where this machine has seen one: a mount point, or a folder that somebody emptied."""
-    return isinstance(store, FolderStore) and store.root.is_dir() and seen_and_missing(store)
+    return isinstance(store, FolderStore) and os.path.isdir(store.root) and seen_and_missing(store)
 
 
 def _nothing_of_a_store_in(root: Path) -> bool:
@@ -259,7 +281,7 @@ def named_and_not_there(store) -> bool:
     """
     from chartbook.config import get_global_config_dir
 
-    if not isinstance(store, FolderStore) or store.root.is_dir():
+    if not isinstance(store, FolderStore) or looking.is_dir(store.root):
         return False
     own = get_global_config_dir() / "store"
     # By the folders themselves: a catalog's store is by its real path, also where the home folder is a link or a short name
@@ -274,7 +296,8 @@ def away_said(entry) -> str:
             f"mounted, a sync not started)"
         )
     if not entry.reachable:
-        return f"Store {entry.name!r} is unreachable: {entry.store}"
+        closed = why_not_looked_at(entry.store)
+        return f"Store {entry.name!r} is unreachable: {entry.store}" + (f" ({closed})" if closed else "")
     return (
         f"Store {entry.name!r} is unreachable: its folder, {entry.store}, is not there (a drive that is not "
         f"mounted, a sync not started)"
@@ -412,7 +435,7 @@ def went_to_and_is_empty(store, directory) -> Optional[Path]:
     """
     own = [one for one in (store.in_order() if hasattr(store, "in_order") else [store]) if isinstance(one, FolderStore)]
     try:
-        bare = [one.root for one in own if one.root.is_dir() and _nothing_of_a_store_in(one.root)]
+        bare = [one.root for one in own if looking.is_dir(one.root) and _nothing_of_a_store_in(one.root)]
         if not bare:
             return None
         went = _went_to().get(_as_noted(directory), ())

@@ -1,0 +1,44 @@
+name: The next Python
+
+# Python 3.16 is an alpha. Each Monday its newest build is tried: where the libraries that ChartBook uses cannot be
+# installed on it yet, the run says so and passes, since nothing of ChartBook was looked at; from the day they can, the
+# whole suite runs on it, and a failure is ChartBook's. When 3.16 is released (October 2027), it goes into test.yml,
+# and the two versions below move on by one.
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+env:
+  NEXT: "3.16"
+  NOW: "3.15"
+
+jobs:
+  suite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+
+    - name: Set up uv
+      uses: astral-sh/setup-uv@v6  # the newest uv, unlike in test.yml: each knows only the Pythons built before it
+
+    # `--upgrade`, not `--locked`: a library's first release for this Python is newer than the one in uv.lock
+    - name: Install the project and its dev group
+      id: install
+      run: |
+        uv python install "$NEXT"
+        if timeout 1500 uv sync --upgrade --python "$NEXT" 2> said.txt; then
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+        else
+          tail -n 30 said.txt
+          # The same on a Python that is out: where that fails too, it is the network or a library, and no word on the next Python
+          uv sync --upgrade --python "$NOW"
+          echo "ready=false" >> "$GITHUB_OUTPUT"
+          echo "::notice title=Not tested on Python $NEXT::A library that ChartBook uses cannot be installed on it yet. $(grep -m1 '^ *hint:' said.txt | tr -d '%')"
+        fi
+
+    - name: Run tests
+      if: steps.install.outputs.ready == 'true'
+      run: uv run --no-sync pytest -n logical -rfE

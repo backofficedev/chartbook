@@ -87,7 +87,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest]
-        python-version: ["3.10", "3.11", "3.12", "3.13"]
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14", "3.15"]
         # Windows on the oldest and newest Python, each split in four across runners
         # (CHARTBOOK_TEST_SHARD, tests/conftest.py): in one, its slower runner takes an hour
         include:
@@ -95,10 +95,10 @@ jobs:
           - {os: windows-latest, python-version: "3.10", shard: "2/4"}
           - {os: windows-latest, python-version: "3.10", shard: "3/4"}
           - {os: windows-latest, python-version: "3.10", shard: "4/4"}
-          - {os: windows-latest, python-version: "3.13", shard: "1/4"}
-          - {os: windows-latest, python-version: "3.13", shard: "2/4"}
-          - {os: windows-latest, python-version: "3.13", shard: "3/4"}
-          - {os: windows-latest, python-version: "3.13", shard: "4/4"}
+          - {os: windows-latest, python-version: "3.15", shard: "1/4"}
+          - {os: windows-latest, python-version: "3.15", shard: "2/4"}
+          - {os: windows-latest, python-version: "3.15", shard: "3/4"}
+          - {os: windows-latest, python-version: "3.15", shard: "4/4"}
 
     steps:
     - name: Checkout repository
@@ -187,6 +187,37 @@ jobs:
         CHARTBOOK_EVERY_FAULT: "1"
       run: uv run pytest -n logical -rfE tests/test_every_command_with_a_broken_file.py -k "not a_value_of_a_wrong_type"
 
+  # A paper made by LaTeX, and what a click on each linked number of its PDF opens, asked of PDFium, the engine of
+  # Chrome's viewer (tests/test_links_in_a_pdf.py). The tests of the export compile papers too, and skip in every other job
+  latex:
+    needs: changes
+    if: needs.changes.outputs.python == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+
+    - name: Set up uv and Python 3.13
+      uses: astral-sh/setup-uv@v6
+      with:
+        version: "0.13.6"
+        python-version: "3.13"
+        enable-cache: true
+
+    - name: Install LaTeX
+      run: |
+        sudo apt-get update -q
+        sudo apt-get install -qy --no-install-recommends latexmk texlive-latex-recommended texlive-latex-extra texlive-fonts-recommended texlive-fonts-extra texlive-science texlive-lang-french texlive-xetex texlive-plain-generic lmodern cm-super
+
+    - name: Install the project and its dev group
+      run: uv sync --locked
+
+    - name: Papers, and the links in their PDFs
+      env:
+        CHARTBOOK_LATEX_TESTS: required
+      run: uv run --with pypdfium2==5.16.1 pytest -rfEs tests/test_links_in_a_pdf.py tests/test_export_tex.py tests/test_template.py -k "pdf or tex or paper or compile"
+
   # The two packages as people install them: chartbook-cli once, by `uv tool`, and chartbook alone in a
   # project, with the oldest polars it takes and with the newest. The suite cannot show this: its
   # environment has the libraries of both
@@ -199,7 +230,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        python-version: ["3.10", "3.13"]
+        python-version: ["3.10", "3.15"]
         include:
           - {python-version: "3.10", polars: "1.31.0"}
     steps:

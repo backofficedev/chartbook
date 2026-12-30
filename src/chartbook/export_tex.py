@@ -313,8 +313,25 @@ HEADER = r"""% Written by `chartbook export tex`: values and exhibits of {pipeli
 
 MACROS = r"""\newif\ifcbLinks
 {links_flag}
+\newif\ifcbUnderline
+{underline_flag}
+% A line under a link, a word at a time, so that a long one still breaks; in a formula, under the whole.
+% In text it takes no room (\smash): the paper has the same lines and pages with it and without.
+% Your own look: \renewcommand\cbLinkStyle[1]{{...}} after this file.
+\protected\def\cb@underword#1{{\leavevmode\begingroup\sbox0{{#1}}%
+  \rlap{{\smash{{\vrule width\wd0 height-.2ex depth\dimexpr.2ex+.4pt\relax}}}}\box0\endgroup}}
+\def\cb@underwords#1 #2\cb@end{{%
+  \if\relax\detokenize{{#1}}\relax\else\cb@underword{{#1}}\fi
+  \if\relax\detokenize{{#2}}\relax\else\space\cb@underwords#2\cb@end\fi}}
+\def\cb@ifmath#1$#2\cb@end{{\if\relax\detokenize{{#2}}\relax\expandafter\@secondoftwo\else\expandafter\@firstoftwo\fi}}
+\def\cb@ifparen#1\(#2\cb@end{{\if\relax\detokenize{{#2}}\relax\expandafter\@secondoftwo\else\expandafter\@firstoftwo\fi}}
+\protected\def\cb@underline#1{{\ifmmode\underline{{#1}}\else
+  \cb@ifmath#1$\cb@end{{\cb@underword{{#1}}}}{{\cb@ifparen#1\(\cb@end{{\cb@underword{{#1}}}}{{\cb@underwords#1 \cb@end}}}}\fi}}
+\newcommand\cbLinkStyle[1]{{\ifcbUnderline\cb@underline{{#1}}\else#1\fi}}
+\AtBeginDocument{{\ifdefined\pdfstringdefDisableCommands
+  \pdfstringdefDisableCommands{{\let\cbLinkStyle\@firstofone}}\fi}}
 \newcommand\cb@href[2]{{%
-  \ifcbLinks\ifdefined\href\href{{#1}}{{#2}}\else#2\fi\else#2\fi}}
+  \ifcbLinks\ifdefined\href\href{{#1}}{{\cbLinkStyle{{#2}}}}\else#2\fi\else#2\fi}}
 \newcommand\cbval[2]{{%
   \ifcsname cb@val@\detokenize{{#1}}@\detokenize{{#2}}\endcsname
     \expandafter\@firstoftwo\else\expandafter\@secondoftwo\fi
@@ -324,9 +341,11 @@ MACROS = r"""\newif\ifcbLinks
   \ifcsname cb@url@\detokenize{{#1}}@\detokenize{{#2}}\endcsname
     \expandafter\cb@href\expandafter{{\csname cb@url@\detokenize{{#1}}@\detokenize{{#2}}\endcsname}}{{\cbval{{#1}}{{#2}}}}%
   \else\cbval{{#1}}{{#2}}\fi}}
+% An address is of a value, whatever the citation asks of it: ?tol=0.01, ?as=bps
+\def\cb@noquery#1?#2\cb@end{{#1}}
 \newcommand\cbchecklink[2]{{%
-  \ifcsname cb@url@\detokenize{{#2}}\endcsname
-    \expandafter\cb@href\expandafter{{\csname cb@url@\detokenize{{#2}}\endcsname}}{{#1}}%
+  \ifcsname cb@url@\expandafter\cb@noquery\detokenize{{#2}}?\cb@end\endcsname
+    \expandafter\cb@href\expandafter{{\csname cb@url@\expandafter\cb@noquery\detokenize{{#2}}?\cb@end\endcsname}}{{#1}}%
   \else#1\fi}}
 \AtBeginDocument{{\providecommand\cbcheck[2]{{\cbchecklink{{#1}}{{#2}}}}}}
 \newcommand\cbtable[2][]{{%
@@ -348,13 +367,20 @@ def export_tex(
     *,
     relative_to: Optional[Union[str, Path]] = None,
     catalog_url: Optional[str] = None,
+    underline_links: bool = False,
 ) -> ExportReport:
     """Write the ``.tex`` file of macros (module docstring) for the pipeline in *project_dir* to *output*.
 
     *relative_to* is the folder the paper is compiled from, which exhibit paths
     are written against: by default the folder of the first ``[project]
     tex_files`` file, else the output's folder.
+
+    *underline_links* draws a line under each number that is linked to the
+    catalog at *catalog_url*: a PDF shows a link in no other way than the
+    colour that the paper gives it. :raises ValueError: Without a *catalog_url*.
     """
+    if underline_links and catalog_url is None:
+        raise ValueError("--underline-links needs --catalog-url: without it the paper has no link to underline.")
     from chartbook import claims as claims_mod
     from chartbook.manifest import load_manifest
 
@@ -482,6 +508,7 @@ def export_tex(
     lines.append(
         MACROS.format(
             links_flag=r"\cbLinkstrue" if norm_catalog is not None else r"\cbLinksfalse",
+            underline_flag=r"\cbUnderlinetrue" if underline_links else r"\cbUnderlinefalse",
             table_cbcheck=(
                 r"\providecommand\cbcheck[2]{\cbchecklink{##1}{##2}}"
                 if norm_catalog is not None

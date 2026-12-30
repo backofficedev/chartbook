@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import ClassVar
 
+from chartbook import looking
 from chartbook.errors import ValidationError
 from chartbook.refs import KIND_TABLES
 
@@ -277,15 +278,17 @@ def _output_is_there(path, *, allow_empty_dir: bool = False) -> bool:
     all is not either. When *allow_empty_dir* is True (``docs build``), an
     existing empty directory still renders its page instead of failing the
     site build.
+
+    :raises OSError: If the place cannot be looked at: that is not "not built yet".
     """
     from pathlib import Path
 
     from chartbook.hashing import find_files
 
     path = Path(path)
-    if path.is_file():
+    if looking.is_file(path):
         return True
-    if not path.is_dir():
+    if not looking.is_dir(path):
         return False
     if allow_empty_dir:
         return True
