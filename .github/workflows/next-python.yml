@@ -21,15 +21,14 @@ jobs:
       uses: actions/checkout@v4
 
     - name: Set up uv
-      uses: astral-sh/setup-uv@v6
-      with:
-        version: "0.13.6"
+      uses: astral-sh/setup-uv@v6  # the newest uv, unlike in test.yml: each knows only the Pythons built before it
 
+    # `--upgrade`, not `--locked`: a library's first release for this Python is newer than the one in uv.lock
     - name: Install the project and its dev group
       id: install
       run: |
         uv python install "$NEXT"
-        if timeout 1500 uv sync --locked --python "$NEXT" 2> said.txt; then
+        if timeout 1500 uv sync --upgrade --python "$NEXT" 2> said.txt; then
           echo "ready=true" >> "$GITHUB_OUTPUT"
         else
           tail -n 30 said.txt
