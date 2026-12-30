@@ -246,6 +246,8 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 
 ### Fixed
 
+- **A folder that may not be opened is not taken for an empty one.** With Python 3.14, `chartbook store gc` and `store info` said of a store in such a folder that nothing is in it, and `chartbook create-data-glimpses` wrote a page of no dataframes over one that listed them. With an earlier Python, `chartbook run --check`, `store info` and `store ls` ended in a traceback. Each names the folder and says `Permission denied` now.
+- `chartbook claims write --from-json` and `tables write --from-json` name a file whose lists are nested too deep to be read. They said `maximum recursion depth exceeded`, and no file.
 - **A citation with a modifier has its link in the PDF.** `\cbcheck{0.311}{claim/fit\#r2?tol=0.01}`, with `?tol`, `?as` or `?scale`, was plain text in a paper exported with `--catalog-url`, and nothing said so.
 - **A claim whose values are in a `.json` file can be read from a snapshot.** Every command of its own project read it, and a project that cites it got `cannot load ... is not valid TOML`; the catalog had none of its numbers. Snapshots made before are read too. `claims.write` writes JSON into such a file, and wrote TOML.
 - **`chartbook audit` of a report whose numbers are all its dependencies' says how it stands.** An outlook that is a note, with no claim of its own, got `Nothing to audit`, though each linked number was compared, and with a wrong one listed below. It says `Audit of acme/outlook: OK (3 numbers linked in its text, and no claim or table of its own)`, or `FAILED`.
