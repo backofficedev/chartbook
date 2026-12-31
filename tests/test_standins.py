@@ -344,7 +344,7 @@ class TestOtherDifferences:
         pl.DataFrame({"code": ["a", "b", "c"], "name": ["Alpha", "Beta", "Gamma"]}).write_parquet(rates / "_data" / "codes.parquet")
         _rebuild(rates, student, _yields(48))
         (problem,) = lock.verify(report, student).problems
-        assert "codes: its rows differ" in problem.message and "treasury" not in problem.message
+        assert "codes: some rows were added, removed or changed" in problem.message and "treasury" not in problem.message
 
     def test_the_pandas_index_column_is_named_as_a_likely_cause(self, report, rates, student, work, monkeypatch):
         """Row positions left from an earlier step shift when a pull has more rows, and no row is then the row it was."""

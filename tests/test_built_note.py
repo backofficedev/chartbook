@@ -270,7 +270,7 @@ class TestNoBuildToHoldItAgainst:
         result = _snapshot()
         assert result.exit_code == 1 and _snapshots(store) == []
         assert result.output.splitlines() == [
-            "Error: acme/demo has not been built by `chartbook run` here.",
+            "Error: acme/demo has not been built by `chartbook run` here since it was put in git.",
             *BUILD_IT,
         ]
 

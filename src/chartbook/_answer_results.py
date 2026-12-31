@@ -89,11 +89,11 @@ class Results:
         self.give(catalog=catalog, **found)
 
     def stores(self, stores, catalog) -> None:
-        takes = stores.default_entry()
+        takes = stores.goes().takes_new()
         self.give(catalog=catalog, stores=[
             {
                 "store": one.name, "url": str(one.store), "read_only": bool(one.read_only), "reachable": bool(one.reachable),
-                "takes_new_snapshots": one is takes and not one.gone_from_here,
+                "takes_new_snapshots": one.name in takes and not one.gone_from_here, "routed": list(one.pipelines),
             }
             for one in stores.entries
         ])

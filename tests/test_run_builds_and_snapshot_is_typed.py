@@ -521,10 +521,7 @@ class TestASnapshotIsTyped:
             "Error: acme/demo has changes that are not committed:",
             "  ?? chartbook.lock",
             "A snapshot is labelled with the commit it was built from, so everything in the pipeline's folder must be committed first.",
-            # Its owner commits it. In a clone at a commit somebody else pinned, a commit would be one nobody else has
-            "Only chartbook.lock is not committed: commit it.",
-            "Or, at a commit somebody else pinned, build it and take its snapshot with the lockfile as it is:",
-            "  chartbook run --snapshot",
+            "Only chartbook.lock is not committed. Commit it, then snapshot again.",
         ]
         assert refused.output.splitlines()[-1] in refused.stderr and "Only chartbook.lock" not in refused.stdout
         assert [taken.pipeline for taken in _snapshots(store)] == ["acme/up"]
@@ -533,18 +530,31 @@ class TestASnapshotIsTyped:
         both = _snapshot()
         assert both.exit_code == 1 and "Only chartbook.lock" not in both.output
         (demo / "notes.txt").unlink()
-        # Typed from another folder, the command it names says which pipeline
+        # At a commit somebody else pinned, a commit would be one nobody else has. Typed from another folder, the command it names says which pipeline
+        _git(demo, "checkout", "--quiet", "--detach")
         os.chdir(demo.parent)
         try:
             elsewhere = _snapshot("--project-dir", str(demo))
         finally:
             os.chdir(demo)
+            _git(demo, "checkout", "--quiet", "-")
+        assert elsewhere.output.splitlines()[-2] == "Only chartbook.lock is not committed. This commit is on no branch, so leave it, and type:"
         assert elsewhere.output.splitlines()[-1] == f"  chartbook run --snapshot --project-dir {missing._quoted(demo)}"
         _committed(demo)
         made = _snapshot()
         assert made.exit_code == 0 and said_made(made.output, COMPLETE)
         (taken,) = [taken for taken in _snapshots(store) if taken.pipeline == "acme/demo"]
         assert [entry["id"] for entry in taken.inputs] == ["acme/up"] and _ran(demo) == 1
+
+    def test_a_build_before_the_folder_was_in_git_is_not_denied(self, demo, store):
+        """`acme/demo has not been built by chartbook run here`, a minute after it was: a build outside git leaves no note."""
+        (demo / ".git").rename(demo.parent / "git-of-demo")
+        assert _run().exit_code == 0
+        (demo.parent / "git-of-demo").rename(demo / ".git")
+        _committed(demo)
+        refused = _snapshot()
+        assert refused.exit_code == 1
+        assert refused.output.splitlines()[0] == "Error: acme/demo has not been built by `chartbook run` here since it was put in git."
 
     def test_a_lockfile_that_was_removed_is_not_one_to_commit(self, demo, store, upstream):
         """Found by review: "commit it" committed the deletion, and the run it named pinned again from nothing."""

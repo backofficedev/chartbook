@@ -247,6 +247,14 @@ class TestTheCodeOnAnEarlierSnapshotsPage:
             loaded = str(eval(LOADS[asset], held))
         assert "11" in loaded and "22" not in loaded, line
 
+    @pytest.mark.parametrize("asset", LOADS)
+    def test_on_the_newest_ones_page_the_project_is_added_first(self, earlier, page, asset):
+        """The Python alone, pasted into a script, stopped: the project it reads was no dependency yet."""
+        _open(page, earlier[1], f"/p/acme--all/{asset}")
+        code = [one.strip() for one in page.locator("main pre").all_inner_texts()]
+        python = next(at for at, one in enumerate(code) if one.startswith("from chartbook import"))
+        assert code[python - 1] == "chartbook add acme/all"
+
     def test_a_table_says_that_the_review_of_the_model_it_is_made_from_is_out_of_date(self, earlier, page):
         """`chartbook audit` lists it under the table; the table's page had its own badge, and no word of what it rests on."""
         _open(page, earlier[1], "/p/acme--all/table/fit")

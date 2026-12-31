@@ -4247,8 +4247,16 @@ def require_committed(
             )
     changes = uncommitted(directory, ignoring)
     if changes:
-        rewritten = _results_the_build_wrote(directory, code, changes)
-        if rewritten and len(rewritten) == len(changes):
+        results = _results_the_build_wrote(directory, code, changes)
+        deleted = _deleted(from_the_folder(changes, code))
+        rewritten = [name for name in results if name not in deleted]
+        if results and len(results) == len(changes) and deleted:
+            also = f", and the build rewrote {', '.join(rewritten)}" if rewritten else ""
+            raise SnapshotError(
+                f"{pipeline} has changes that are not committed: {', '.join(deleted)} {'is' if len(deleted) == 1 else 'are'} deleted{also}.\n"
+                f"{_to_bring_back(deleted)}\nIf you meant to delete {'it' if len(deleted) == 1 else 'them'}, take {'it' if len(deleted) == 1 else 'them'} out of chartbook.toml too, and commit."
+            )
+        if results and len(results) == len(changes):
             # Claims and tables are committed and written by the build: new data (mock data, a revision) rewrites them
             raise SnapshotError(
                 f"{pipeline} has changes that are not committed: the build rewrote {', '.join(rewritten)}. "
@@ -4258,8 +4266,9 @@ def require_committed(
         more = f"\n  and {len(changes) - 10} more" if len(changes) > 10 else ""
         raise SnapshotError(
             f"{pipeline} has changes that are not committed:\n{shown}{more}\n"
-            f"A snapshot is labelled with the commit it was built from, so "
-            f"everything in the pipeline's folder must be committed first."
+            + (f"A file with a D is deleted. {_to_bring_back(deleted)}\n" if deleted else "")
+            + "A snapshot is labelled with the commit it was built from, so "
+            "everything in the pipeline's folder must be committed first."
             + _ignore_hint(changes, _what_its_build_makes(directory, code, changes))
             + (
                 f" The build rewrote {', '.join(rewritten)}: review the diff (`git diff`) and commit them."
@@ -4267,6 +4276,27 @@ def require_committed(
             )
         )
     return code
+
+
+def _deleted(changes: list) -> list:
+    """The files among *changes* (``git status`` lines) that git has and the folder no longer does."""
+    return [line[3:].strip('"') for line in changes if line[:2] in (" D", "D ", "MD")]
+
+
+def _to_bring_back(files: list) -> str:
+    """What to type to have files again that were deleted since the last commit, whether or not git was told of it (``git rm``)."""
+    from chartbook.missing import _quoted
+
+    named = " ".join(_quoted(file) for file in files) if len(files) < 4 else "FILE"
+    return f"To bring {'it' if len(files) == 1 else 'them' if len(files) < 4 else 'one'} back:\n  git checkout HEAD -- {named}"
+
+
+def on_a_branch(directory: Union[str, Path]) -> bool:
+    """Whether a folder's repository is on a branch, and not at a commit alone, as after `git checkout COMMIT`. True where git cannot say."""
+    try:
+        return _git(Path(directory), "rev-parse", "--abbrev-ref", "HEAD").strip() != "HEAD"
+    except SnapshotError:
+        return True
 
 
 def _results_the_build_wrote(directory: Union[str, Path], code: Code, changes: list) -> list:
@@ -4697,9 +4727,9 @@ def _asked_which_stores(stores, pipeline: str, store_names, ask: bool = True) ->
     Asked once, for a pipeline the catalog sends to no store by name,
     where more than one store may be written and no ``--store`` says which.
     """
-    if not ask or store_names is not None or not stores.catalog or any(pipeline in e.pipelines for e in stores.entries):
+    among = stores.goes().asks(pipeline) if ask and store_names is None and stores.catalog else ()
+    if not among:
         return []
-    writable = [e for e in stores.entries if not e.read_only]
     import sys
 
     try:
@@ -4709,9 +4739,7 @@ def _asked_which_stores(stores, pipeline: str, store_names, ask: bool = True) ->
     from chartbook.config import in_ci
     from chartbook.resolve import batch
 
-    if len(writable) > 1 and is_tty and not in_ci() and not batch():
-        return writable
-    return []
+    return [e for e in stores.entries if e.name in among] if is_tty and not in_ci() and not batch() else []
 
 
 def check_stores_take_one(pipeline: str, store_names: Optional[list[str]] = None):
@@ -4986,11 +5014,12 @@ def make(
             store_names = [name.strip() for name in answer.split(",") if name.strip()]
             if not store_names:
                 raise ValueError("No store name given")
-            for chosen in stores.for_writing(pipeline, store_names):
-                if not may_write(chosen):
+            for name in store_names:
+                chosen = stores.named(name)
+                if not chosen.read_only and not may_write(chosen.store):
                     # Said before the answer is kept: kept, every later snapshot would fail on it
-                    name = next(e.name for e in stores.entries if e.store is chosen)
                     raise SnapshotError(f"You cannot write to {name}, so no snapshot goes into it. `chartbook snapshot` asks again.")
+            stores.for_writing(pipeline, store_names)
             from chartbook.catalog_config import route
             route(pipeline, store_names, stores.catalog)
         targets = stores.for_writing(pipeline, store_names)

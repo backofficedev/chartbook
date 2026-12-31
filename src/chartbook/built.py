@@ -1560,6 +1560,9 @@ def said(refusal: NotHeld, pipeline: str, here: str = "", with_options: str = ""
         return [*why, "Put that right, then:", f"  {run}", *by_hand]
     if refusal.why == "not_committed":
         return [*why, "Commit them. Or, to take what is on disk as it is:", f"  {as_is}"]
+    if refusal.why == "none" and not refusal.detail:
+        # A build before the folder was in git leaves no note (began): that it was not built at all would be untrue
+        why = [why[0].removesuffix(".") + " since it was put in git."]
     if refusal.why in ("none", "another"):
         return [*why, "To build it, which takes a moment where nothing is left to do:", f"  {run}", *by_hand]
     if refusal.why in ("links", "linked"):

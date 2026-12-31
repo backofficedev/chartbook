@@ -119,14 +119,22 @@ _HERE_AND_HOME = (
 )
 
 
+def _bases() -> list:
+    """The folders of :data:`_HERE_AND_HOME`, in the order they are tried: this one first, but not where the home folder is it or is in it, or what is in ``~/.chartbook`` would read as if it were in this folder's."""
+    here, home = [], []
+    for base, begins in _HERE_AND_HOME:
+        try:
+            (home if begins else here).append((os.fspath(base()), begins))
+        except (OSError, RuntimeError):  # a folder that is gone, or no home
+            continue
+    around = any((Path(own) == Path(one) or Path(one) in Path(own).parents) for own, _ in home for one, _ in here)
+    return home + here if around else here + home
+
+
 def paths_near(said: str) -> str:
     """A message with its paths as :func:`near` writes them; one inside backticks, or on a line to copy, is left as it is typed."""
     folders = []
-    for base, begins in _HERE_AND_HOME:
-        try:
-            folder = os.fspath(base())
-        except (OSError, RuntimeError):  # a folder that is gone, or no home
-            continue
+    for folder, begins in _bases():
         if len(Path(folder).parts) > 1:
             folders.append((re.compile(r"(?<![\w.~/\\:-])" + re.escape(folder + os.sep) + r"(?=[\w.~])"), begins.replace("\\", r"\\")))
     lines = []
@@ -319,15 +327,17 @@ def short_hashes(said: str) -> str:
 def near(path: Union[str, "os.PathLike[str]"]) -> str:
     """A path as it is shortest for whoever is here: from this folder if it is in it, from ``~`` if it is in their home, else whole.
 
+    Typed in the home folder itself, it is from ``~`` too.
+
     Not for a command to type: :func:`chartbook.missing._quoted` writes one there.
     """
     text = os.fspath(path) if isinstance(path, os.PathLike) else str(path)
     if "://" in text or not os.path.isabs(text):
         return printable(text)
-    for base, begins in _HERE_AND_HOME:
+    for base, begins in _bases():
         try:
-            inside = os.path.relpath(text, base())
-        except (OSError, RuntimeError, ValueError):  # a folder that is gone, no home, or another drive
+            inside = os.path.relpath(text, base)
+        except ValueError:  # on another drive
             continue
         if inside != os.curdir and inside.split(os.sep)[0] != os.pardir:
             return printable(begins + inside)
