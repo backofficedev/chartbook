@@ -27,7 +27,7 @@ BASE_DIR = chartbook.env.get_project_root()
 DATA_DIR = BASE_DIR / "_data"
 prices = DATA_DIR / "raw" / "prices.parquet"
 
-# Read from .env or CLI
+# Read from the project's .env, the environment or the command line
 username = chartbook.env.get("WRDS_USERNAME")
 api_key = chartbook.env.get("FRED_API_KEY")
 ```
@@ -57,8 +57,7 @@ from pathlib import Path
 from platform import system
 from typing import TYPE_CHECKING, Sequence
 
-from decouple import Config, RepositoryEnv, strtobool, undefined
-from decouple import config as _config_decouple
+from decouple import Config, RepositoryEmpty, RepositoryEnv, strtobool, undefined
 
 from chartbook.errors import EnvFileError, ProjectRootNotFoundError
 
@@ -259,25 +258,44 @@ def _find_all_caps_cli_vars(argv: list[str] | None = None) -> dict[str, str]:
     return result
 
 
+def _where_env_may_be() -> list[Path]:
+    """The folders a ``.env`` is looked for in: the working directory, and those above it up to the project's top.
+
+    The top is ``BASE_DIR`` where the environment says it; else the folder
+    git keeps, that of the ``chartbook.toml``, or what
+    :func:`get_project_root` goes by, the first of these there is. A folder
+    above the top is another project's, or a home folder with keys of its
+    own: a value found there would be used, and nothing would say so.
+    """
+    here = Path.cwd().resolve()
+    above = [here, *here.parents]
+    said = os.environ.get("BASE_DIR")
+    if said:
+        top = Path(said).resolve()
+        return above[: above.index(top) + 1] if top in above else [here, top]
+    for mark in (".git", "chartbook.toml"):
+        top = next((folder for folder in above if os.path.exists(folder / mark)), None)
+        if top is not None:
+            return above[: above.index(top) + 1]
+    try:
+        return above[: above.index(get_project_root()) + 1]
+    except ProjectRootNotFoundError:
+        return [here]
+
+
 def _load_config() -> Config:
-    """Load configuration from .env file if available.
+    """The project's ``.env``, the nearest one, over which the environment goes; the environment alone where there is none.
+
+    python-decouple's own ``config`` is not used: with no ``.env`` named to
+    it, it looks in the folders above the file that asks, which is this
+    one, and so in those above ChartBook's installation.
 
     :returns: A decouple Config object.
     :rtype: Config
     """
-    try:
-        estimated_project_root = get_project_root()
-    except ProjectRootNotFoundError:
-        # Fall back to cwd if project root not found
-        estimated_project_root = Path.cwd()
-
-    candidates = [
-        Path.cwd() / ".env",
-        estimated_project_root / ".env",
-    ]
-    env_file = next((p for p in candidates if p.is_file()), None)
-    if not env_file:
-        return _config_decouple
+    env_file = next((folder / ".env" for folder in _where_env_may_be() if os.path.isfile(folder / ".env")), None)
+    if env_file is None:
+        return Config(repository=RepositoryEmpty())
     try:
         # "utf-8-sig" reads past a byte-order mark at the file's start, which an editor on Windows may write
         return Config(repository=RepositoryEnv(str(env_file), encoding="utf-8-sig"))
@@ -297,22 +315,6 @@ class _NotRead:
 
     def __call__(self, *args: Any, **kwargs: Any) -> Any:
         raise EnvFileError(self.path, self.reason)
-
-
-def _ask(var_name: str, default: Any) -> Any:
-    """A value from the ``.env`` file or the environment, as python-decouple gives it.
-
-    :raises EnvFileError: If the file could not be read. With no ``.env``
-        in the working directory or at the project's root, python-decouple
-        looks for one by itself, above this package, when it is first
-        asked: a file it cannot read is said the same way.
-    """
-    try:
-        return _decouple_config(var_name, default=default)
-    except EnvFileError:
-        raise
-    except (UnicodeError, OSError) as error:
-        raise EnvFileError(None, error) from None
 
 
 def _if_relative_make_abs(path: str | Path, base_dir: Path) -> Path:
@@ -382,7 +384,7 @@ def _build_defaults() -> dict[str, Any]:
         defaults["USER"] = Path(userprofile).name if userprofile else ""
     elif defaults["OS_TYPE"] == "nix":
         try:
-            defaults["USER"] = _ask("USER", default="")
+            defaults["USER"] = _decouple_config("USER", default="")
         except EnvFileError:
             # Asked as the module is imported: the file is said when a value is asked of it by name
             defaults["USER"] = os.environ.get("USER", "")
@@ -426,7 +428,8 @@ def get(
 
     The definition of variables follows an order of precedence:
     1. Command line arguments (e.g., --DATA_DIR=/path/to/data)
-    2. Environment variables (including .env file)
+    2. Environment variables, and then the project's ``.env`` file: the
+       nearest one, from the working directory up to the project's top
     3. Module defaults
     4. Provided default value
     5. Error if not found
@@ -478,7 +481,7 @@ def get(
     # 2. Environment variables through decouple
     # Use decouple but with a sentinel default to detect if it was found
     env_sentinel = object()
-    env_value = _ask(var_name, default=env_sentinel)
+    env_value = _decouple_config(var_name, default=env_sentinel)
     if env_value is not env_sentinel:
         # Found in environment
         return _finalize(env_value)
@@ -490,7 +493,7 @@ def get(
         return _cast_value(default_value)
 
     # 4. Use the default value provided by the caller. Error if not found
-    raw_default = _ask(var_name, default=default)
+    raw_default = _decouple_config(var_name, default=default)
     return _finalize(raw_default)
 
 

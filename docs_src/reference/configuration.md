@@ -31,7 +31,7 @@ A **catalog**, in `catalog.toml`, has project metadata and stores:
 [policy]           # Optional: metadata policy for snapshot diagnostics
 ```
 
-Each of these files, and `~/.chartbook/settings.toml`, `chartbook.lock` and `chartbook.links.toml`, is UTF-8 text. A byte-order mark at its start ("UTF-8 with BOM", as Windows PowerShell 5.1's `-Encoding utf8` and Visual Studio save) is read past. A file saved in another encoding (PowerShell 5.1's `>` and `Out-File` write UTF-16) is refused by every command, in one line that names the file and says to save it as UTF-8. A project's `.env`, which `chartbook.env` reads, is taken the same way, and is said only where a value is asked of it.
+Each of these files, and `~/.chartbook/settings.toml`, `chartbook.lock` and `chartbook.links.toml`, is UTF-8 text. A byte-order mark at its start ("UTF-8 with BOM", as Windows PowerShell 5.1's `-Encoding utf8` and Visual Studio save) is read past. A file saved in another encoding (PowerShell 5.1's `>` and `Out-File` write UTF-16) is refused by every command, in one line that names the file and says to save it as UTF-8. A project's `.env`, which `chartbook.env` reads, is taken the same way, and is said only where a value is asked of it. It is the nearest `.env`, from the folder a script runs in up to the top of the project: the repository's, or the folder of `chartbook.toml` where there is none. One above that is never read.
 
 ## Project Types
 
