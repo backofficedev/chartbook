@@ -126,9 +126,9 @@ def test_move_copies_verifies_and_routes_before_source_disappears(tmp_path, monk
     destination.mkdir()
     path = configure(tmp_path, monkeypatch, {"one": {"url": str(source)}, "two": {"url": str(destination)}})
     stores = Stores.configured()
-    count, size = move("acme/upstream", stores, "two", dry_run=True)
+    count, size, _ = move("acme/upstream", stores, "two", dry_run=True)
     assert count == 1 and size > 0 and taken.path.exists()
-    count, _ = move("acme/upstream", stores, "two")
+    count, *_ = move("acme/upstream", stores, "two")
     assert count == 1
     assert not source.all_snapshot_files()
     target = FolderStore(destination)
@@ -166,7 +166,7 @@ def test_move_leaves_no_files_of_the_pipeline_in_its_source(tmp_path):
     os.utime(stray, (0, 0))
     before = _files_under(source.root / "snapshots" / pipeline_folder("acme/other"))
     stores = Stores([NamedStore("one", str(source), source), NamedStore("two", str(target), target)])
-    count, _ = move("acme/upstream", stores, "two")
+    count, *_ = move("acme/upstream", stores, "two")
     assert count == 2
     assert not _files_under(source.root / "snapshots" / pipeline_folder("acme/upstream"))
     assert _files_under(source.root / "snapshots" / pipeline_folder("acme/other")) == before
@@ -717,7 +717,7 @@ class TestTheStoreThatTakesNewSnapshots:
 
         before = path.read_bytes()
         assert sends_to(Stores.configured(), "acme/upstream") == ["mine"]
-        assert move("acme/upstream", Stores.configured(), "mine") == (0, 0) and path.read_bytes() == before
+        assert move("acme/upstream", Stores.configured(), "mine") == (0, 0, ()) and path.read_bytes() == before
 
     def test_so_does_one_that_is_named_default(self, tmp_path, monkeypatch):
         path = configure(tmp_path, monkeypatch, {})

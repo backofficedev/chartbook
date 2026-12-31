@@ -245,8 +245,6 @@ Found by a review of 0.8.0:
   commit that a newer snapshot's commit follows should not count as the newest.
 - Two builds of one Sphinx or MkDocs site at once share their working folders, and one can fail or
   leave pages out.
-- **`store move` where someone else's store holds the pipeline too.** It refuses, and moves nothing out
-  of your own store either. It could move yours, leave theirs, and say so.
 - Where a pinned snapshot is in the trash of a store that is yours, a run says how to build it
   again, and not that `chartbook store gc --undo` brings it back.
 - `chartbook store gc --undo` can refuse for 15 minutes after a gc was killed outright.

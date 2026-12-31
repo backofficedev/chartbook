@@ -286,14 +286,23 @@ _CALLED = {"body": "its text", "docs": "its write-up", "key_col": "its key", "ke
 
 
 def _definition_changes(then: Mapping[str, Any], now: Mapping[str, Any]) -> list[str]:
-    """What differs between two definitions, the words of a claim first."""
+    """What differs between two definitions, the words of a claim first.
+
+    0.9.0 and 0.9.1 left a note's text out of what a review keeps, though the
+    hash was of it. Of such a review the text is said to have changed only
+    where nothing else did, which leaves nothing else that could have.
+    """
     said: list[str] = []
+    note = now.get("kind") == "note"
+    not_kept = note and "docs" not in then and "docs" in now
+    if not_kept:
+        now = {name: value for name, value in now.items() if name != "docs"}
     for name in sorted({*then, *now}, key=lambda n: (n != "body", n != "depends_on", n != "units", n)):
         was, is_now = then.get(name), now.get(name)
         if was == is_now or jsonfile.in_words(was) == jsonfile.in_words(is_now):
             continue
         if name in ("body", "docs"):
-            said += _text_changed(_CALLED[name], was, is_now)
+            said += _text_changed("its text" if note else _CALLED[name], was, is_now)  # a note is its own write-up
         elif name == "depends_on":
             before, after = ([str(v) for v in value] if isinstance(value, (list, tuple)) else [] for value in (was, is_now))
             said += [f"it is made from {_line(ref, 80)} too" for ref in after if ref not in before]
@@ -311,7 +320,7 @@ def _definition_changes(then: Mapping[str, Any], now: Mapping[str, Any]) -> list
         else:
             called = _CALLED.get(name, f"its {_line(name).replace('_', ' ')}")
             said.append(f"{called} {_was_and_is(was, is_now)}")
-    return said
+    return said or (["its text changed"] if not_kept else [])
 
 
 def _fields_changed(then: Mapping[str, Any], now: Mapping[str, Any]) -> list[tuple[str, str]]:

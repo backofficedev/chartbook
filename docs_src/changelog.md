@@ -45,7 +45,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `chartbook store add` and `chartbook store remove` say so in plain words where you may not change the catalog, as with an organization's. `store remove` no longer says that new snapshots go to a store that is read-only.
 - `chartbook restore` no longer puts back an older version without a word where the store that the catalog sends the pipeline to is listed first and its folder is not there. It stops and names the store.
 - `chartbook run --snapshot` stops before the build, and not after it, where the catalog sends the pipeline to a read-only store and to one that is away.
-- **A review of a dataframe's or a note's definition keeps what it was given for,** as one of a chart or a claim does, so `chartbook audit` can say which words changed since.
+- **`chartbook store move` moves your snapshots where somebody else's store has the project too.** It refused. It now leaves theirs where they are and says so, and `--keep` copies yours and not theirs.
+- **A review of a dataframe's or a note's definition keeps what it was given for,** as one of a chart or a claim does, so `chartbook audit` can say which words changed since. A review of a note recorded before has no text to compare: `its text changed` is said of it where nothing else did.
 - **`chartbook index diff` no longer lists a review with nothing said of it.** It did where a review was as out of date as before, for a reason in other words.
 
 ## [0.9.1] - 2026-12-30

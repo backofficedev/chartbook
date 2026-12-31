@@ -164,3 +164,42 @@ data = {{ mid = {{ value = 2.0609, unit = "pct" }} }}
     assert _reasons(_index(folder))[("claim/ahead", "value")] == "its numbers changed since: the cited ten_year was 2.07% and is 1.95%"
     written("2.07", own="2.1")
     assert _reasons(_index(folder))[("claim/ahead", "value")] == "its numbers changed since: mid was written 2.06% and is written 2.1%"
+
+
+ABOUT = 'description = "About it"\n'
+
+
+@pytest.mark.parametrize(("kept", "about", "text", "why"), [
+    (False, ABOUT, "By hand.", "its description is new (About it)"),
+    (False, "", "By machine.", "its text changed"),
+    (False, ABOUT, "By machine.", "its description is new (About it)"),  # that the text changed too is not known
+    (True, ABOUT, "By hand.", "its description is new (About it)"),
+    (True, "", "By machine.", "its text said “hand.” and says “machine.”"),
+])
+def test_a_notes_text_is_never_called_new_for_a_review_that_did_not_keep_it(tmp_path, kept, about, text, why):
+    """0.9.0 and 0.9.1 kept no text of a note, and "its write-up is new" was said of one that nobody had touched."""
+    folder = tmp_path / "rates"
+
+    def written(about: str, text: str) -> None:
+        _text(folder / "chartbook.toml", f'[project]\nid = "acme/rates"\nname = "Rates"\n[notes.method]\nname = "Method"\npath = "method.md"\n{about}')
+        _text(folder / "method.md", f"# Method\n\n{text}\n")
+
+    written("", "By hand.")
+    _text(folder / "README.md", "# Rates\n")
+    _git(folder, "init", "--quiet", "-b", "main")
+    done = cli("review", "add", "note/method", "--scope", "definition", "--verdict", "approved", "--set", "reviewer=ann", folder=folder)
+    assert done.exit_code == 0, done.output
+    (review,) = (folder / "reviews").glob("*.toml")
+    recorded = review.read_text(encoding="utf-8")
+    its_text = ', docs = "# Method\\n\\nBy hand.\\n"'
+    assert recorded.count(its_text) == 1, recorded
+    if not kept:
+        _text(review, recorded.replace(its_text, ""))
+    assert _reasons(_index(folder)) == {("note/method", "definition"): None}
+    written(about, text)
+    snapshot(folder, "Later")
+    whole = f"its definition changed since: {why}"
+    assert _reasons(_index(folder)) == _reasons(_index(Path.home() / ".chartbook")) == {("note/method", "definition"): whole}
+    for command in (["review", "ls"], ["audit", "note/method"], ["get-docs", "acme/rates:note/method"]):
+        said = " ".join(cli(*command, folder=folder).output.split())
+        assert why in said and "write-up" not in said, said

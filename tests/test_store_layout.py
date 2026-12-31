@@ -684,7 +684,7 @@ class TestRemovingASnapshot:
             tomli_w.dumps({"project": {"name": "Catalog"}, "stores": {"here": {"url": str(here.root)}, "there": {"url": str(there.root)}}}),
             encoding="utf-8", newline="\n",
         )
-        count, _ = move("acme/rates", Stores.configured(catalog), "there")
+        count, *_ = move("acme/rates", Stores.configured(catalog), "there")
         assert count == 2
         # No file of the pipeline is left where it came from, and no folder of a snapshot
         assert _tree(here.root / "snapshots") == [] and list((here.root / "snapshots" / "acme+rates").iterdir()) == []
@@ -1221,7 +1221,7 @@ class TestAStoreOf05IsNotWritten:
             move("acme/rates", Stores.configured(catalog), "new", dry_run=True)
         assert str(dry.value) == refusal(old, "old")
         # A copy leaves the store as it is, so it is made: complete, where it goes
-        count, _ = move("acme/rates", Stores.configured(catalog), "new", keep=True, route=False)
+        count, *_ = move("acme/rates", Stores.configured(catalog), "new", keep=True, route=False)
         assert count == 1 and _tree(old.root) == before
         copied = new.root / "snapshots" / "acme+rates" / _folder_of(second).name
         assert (copied / "_data" / "treasury.parquet").is_file() and FolderStore(new.root).verify() == []

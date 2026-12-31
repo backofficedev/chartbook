@@ -254,7 +254,7 @@ answer["result"]["path"]
 | `chartbook store info` | `catalog`?, `cache`, `set_by`, `stores` [store_info] |
 | `chartbook store ls` | `pipeline`?, `stores` [listed_store], `snapshots` [stored_snapshot], `not_listed` [unread_record] |
 | `chartbook store migrate` | `store`?, `url`?, `needed`, `moved`, `pipeline_count`?, `snapshot_count`?, `missing_count`, `old_folder`? |
-| `chartbook store move` | `pipeline`, `store`, `dry_run`, `moved`, `copied`, `snapshot_count`, `size_bytes`, `rerouted`, `used_by` [person_project] |
+| `chartbook store move` | `pipeline`, `store`, `dry_run`, `moved`, `copied`, `snapshot_count`, `size_bytes`, `rerouted`, `used_by` [person_project], `left_in` [left_in] |
 | `chartbook store own` | `store`, `url`, `owner`?, `changed`, `converted_count`, `old_notes` [old_note] |
 | `chartbook store remove` | `store`, `catalog`, `store_names` |
 | `chartbook store verify` | `passed`, `stores` [verified_store] |
@@ -296,6 +296,7 @@ answer["result"]["path"]
 | inputs_check | `passed`, `dependency_count`, `pin_count`, `problems` [lock_problem] |
 | installed | `path`, `version`?, `changed`, `version_before`? |
 | left_alone | `store`, `pipeline`, `path`, `missing`, `missing_count` |
+| left_in | `store`, `snapshot_count` |
 | left_over | `store`, `size_bytes` |
 | license | `id`, `expiration`?, `expired`, `message` |
 | lineage | `label`?, `pipeline`?, `commit`?, `made_at`?, `checked`?, `status`, `seen`, `stands_in`, `tags`, `let_through`, `gaps`, `children` [lineage] |
@@ -501,6 +502,7 @@ answer["result"]["path"]
 | `last_used` | a day | The day the project was last run |
 | `lead_id` | text | The ID of the note a match in a collection is shown under |
 | `left_alone` | a list of objects | Pipelines of which nothing goes, as a file is missing, or a snapshot has no record yet |
+| `left_in` | a list of objects | The stores that hold the pipeline too and were left as they are, being somebody else's or ones you only read |
 | `left_over` | a list of objects | Files in a store that no snapshot names |
 | `let_through` | a list of texts | Why the snapshot would have been refused, had it not been made with `--as-is`, in the words of the refusal; empty where nothing was let through, and of a snapshot made before 0.9.0, whose record does not say |
 | `level` | text | `run`, `render`, or null for not trusted |

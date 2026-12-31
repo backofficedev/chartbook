@@ -11841,20 +11841,20 @@ main.commands.pop("build", None)
 catalog.commands.pop("add", None)
 
 
-def _others_who_read(stores, pipeline: str, to: str) -> list:
-    """Whose projects, but this user's own, the notes say read a pipeline in the stores a move takes it from: ``lee@example.edu, course/hw2``."""
+def _others_who_read(stores, pipeline: str, to: str) -> dict:
+    """Whose projects, but this user's own, the notes say read a pipeline in each store but the one it is moved to, by the store's name: ``lee@example.edu, course/hw2``."""
     from chartbook.config import get_person, same_person
     from chartbook.store import StoreError
 
-    person, found = get_person(), set()
+    person, found = get_person(), {}
     for entry in stores.entries:
         if entry.name == to:
             continue
         with contextlib.suppress(StoreError, OSError, ValueError):  # what cannot be read, the move itself says
             for root in entry.store.roots():
                 if root.person and not same_person(root.person, person) and any(item[0] == pipeline for item in root.snapshots or ()):
-                    found.add((root.person, root.project))
-    return sorted(found)
+                    found.setdefault(entry.name, set()).add((root.person, root.project))
+    return found
 
 
 @store.command("move", short_help="Move a pipeline's snapshots to another store")
@@ -11870,7 +11870,9 @@ def store_move(pipeline, to, keep, dry_run, no_route):
     well, unless --no-route is given.
 
     Snapshots are taken out of a store by its owner, or by anyone where it
-    has none (`chartbook store own`); --keep copies them, whoever owns it.
+    has none (`chartbook store own`). What a store holds that is somebody
+    else's, or that you only read, is left there, and said. With --keep it
+    is copied where no store of yours has the pipeline.
     """
     from chartbook.multi_store import Stores
     from chartbook.transfer import move, sends_to
@@ -11878,10 +11880,12 @@ def store_move(pipeline, to, keep, dry_run, no_route):
     try:
         stores = Stores.configured()
         sent_to = sends_to(stores, pipeline) if stores.entries else []
-        readers = [] if keep else _others_who_read(stores, pipeline, to)
-        count, size = move(pipeline, stores, to, keep=keep, dry_run=dry_run, route=not no_route)
+        reading = {} if keep else _others_who_read(stores, pipeline, to)
+        count, size, left = move(pipeline, stores, to, keep=keep, dry_run=dry_run, route=not no_route)
     except (ValueError, StoreError, OSError) as error:
         raise click.ClickException(str(error)) from None
+    stay = {one.store for one in left}
+    readers = sorted(set().union(*(who for name, who in reading.items() if name not in stay)))
     if readers and count and not keep:
         click.echo(f"Used by {'; '.join(f'{_printable(person)}, {_printable(project)}' for person, project in readers)}. {'They need' if len(readers) > 1 else 'That project needs'} {to} in the catalog too, or --keep leaves a copy where it is.", err=True)
     rerouted = bool(not no_route and stores.catalog and sent_to != [to])
@@ -11889,14 +11893,21 @@ def store_move(pipeline, to, keep, dry_run, no_route):
         _answer.give(
             pipeline=pipeline, store=to, dry_run=dry_run, moved=bool(count) and not dry_run and not keep, copied=bool(count) and not dry_run,
             snapshot_count=count, size_bytes=size, rerouted=rerouted, used_by=[{"person": person, "project": project} for person, project in readers] if count else [],
+            left_in=[{"store": one.store, "snapshot_count": one.snapshot_count} for one in left],
         )
+    stays = "Not copied from" if keep else "Would be left in" if dry_run else "Left in"
+    left_said = [f"{stays} {one.store}, {_printable(one.whose)}: {_counted(one.snapshot_count, 'snapshot')} of {pipeline}." for one in left]
     if count == 0:
         click.echo(
-            f"Every snapshot of {pipeline} is in {to} already: nothing to move."
+            (f"Your snapshots of {pipeline} are in {to} already: nothing to move." if left else f"Every snapshot of {pipeline} is in {to} already: nothing to move.")
             + (f" The catalog {'would send' if dry_run else 'now sends'} its next snapshots there." if rerouted else "")
         )
+        for line in left_said:
+            click.echo(line)
         return
     click.echo(f"{'Would move' if dry_run else 'Copied' if keep else 'Moved'} {_counted(count, 'snapshot')}, {_format_bytes(size)}, to {to}.")
+    for line in left_said:
+        click.echo(line)
     if not keep and not dry_run:
         _say.note("the paths that `chartbook path` gave before are gone: ask it again.")
 
