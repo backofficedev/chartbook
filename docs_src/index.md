@@ -237,19 +237,25 @@ guide/concepts
 
 ```{toctree}
 :hidden:
-:caption: Use Cases
+:caption: Everyday Work
 
 guide/convert-a-project
 guide/starting-a-project
 guide/find-your-work
 guide/depending-on-pipelines
 guide/catalogs-and-data
-guide/numbers-in-a-paper
-guide/a-whole-paper
-guide/audit-a-result
 guide/agents
 guide/notes-and-notebooks
 guide/keeping-costly-outputs
+```
+
+```{toctree}
+:hidden:
+:caption: Papers and Audits
+
+guide/numbers-in-a-paper
+guide/a-whole-paper
+guide/audit-a-result
 ```
 
 ```{toctree}
@@ -270,9 +276,7 @@ reference/stability
 :hidden:
 :caption: Project
 
-upgrading-to-0.9.0
-upgrading-to-0.8.0
-upgrading-to-0.7.0
+upgrading
 changelog
 roadmap
 contributing

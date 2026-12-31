@@ -22,7 +22,7 @@ from chartbook.manifest import load_manifest
 
 ROOT = Path(__file__).parent.parent
 PAGES = [
-    ROOT / "README.md", ROOT / "docs_src/index.md", ROOT / "docs_src/getting-started.md", ROOT / "docs_src/upgrading-to-0.9.0.md",
+    ROOT / "README.md", ROOT / "docs_src/index.md", ROOT / "docs_src/getting-started.md", ROOT / "docs_src/upgrading.md",
     *sorted((ROOT / "docs_src/guide").glob("*.md")), *sorted((ROOT / "docs_src/reference").glob("*.md")),
     *sorted((ROOT / "docs_src/tutorials").glob("*.md")), *sorted((ROOT / "src/chartbook/skills").glob("*.md")),
     ROOT / "llm/llms.txt", ROOT / "llm/llms-full.txt",

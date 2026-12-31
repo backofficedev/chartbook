@@ -362,7 +362,7 @@ def _said_in_the_pages():
     for path in (path for pages in found for path in pages):
         relative = path.relative_to(ROOT).as_posix()
         # What was decided or changed when, and how to come from an earlier version, name what is gone
-        if path.is_file() and not re.search(r"docs_src/(design/|changelog|roadmap|upgrading-to)|/_", relative):
+        if path.is_file() and not re.search(r"docs_src/(design/|changelog|roadmap|upgrading\.md)|/_", relative):
             text = path.read_text(encoding="utf-8")
             # A line of a block of commands is read as if it were in backticks, up to what is said beside it
             yield path, 0, re.sub(
@@ -560,7 +560,7 @@ _SHELL_BLOCK = re.compile(r"(?ms)^[ \t]*```(?:bash|sh|shell|console|powershell)\
 def test_no_block_to_paste_joins_its_commands():
     """Windows PowerShell has no ``&&``: the tutorial's first block made no folder, and cloned four repositories where the reader stood."""
     pages = [path for path, _, _ in _said_in_the_pages()]
-    pages += [ROOT / "docs_src" / "upgrading-to-0.9.0.md", ROOT / "template" / "README.md", *(ROOT / "template").glob("{{*/README.md")]
+    pages += [ROOT / "docs_src" / "upgrading.md", ROOT / "template" / "README.md", *(ROOT / "template").glob("{{*/README.md")]
     blocks = [(path, block.group(1)) for path in pages for block in _SHELL_BLOCK.finditer(path.read_text(encoding="utf-8"))]
     assert len(blocks) > 50
     wrong = [f"{path.relative_to(ROOT).as_posix()}: {line.strip()}" for path, block in blocks for line in block.splitlines() if "&&" in line]
