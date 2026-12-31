@@ -225,8 +225,8 @@ class Goes:
         if not among:
             return ""
         return (
-            f"The next `chartbook snapshot` of {'any other' if self.named() else 'each'} project asks which one it goes to. "
-            f"`chartbook run --snapshot` does not ask: it goes to {printable(among[0])}."
+            f"`chartbook snapshot` asks where {'any other' if self.named() else 'each'} project goes; "
+            f"`chartbook run --snapshot` uses {printable(among[0])}."
         )
 
     def named(self) -> list:

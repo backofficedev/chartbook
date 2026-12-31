@@ -141,7 +141,7 @@ Full documentation is at [backofficedev.github.io/chartbook](https://backofficed
 - [Share With Your Co-authors](https://backofficedev.github.io/chartbook/guide/catalogs-and-data.html) — read a store somebody shared, write to your own, and clean up old snapshots
 - [Keep the Numbers in Your Paper True](https://backofficedev.github.io/chartbook/guide/numbers-in-a-paper.html) — claims and table cells, checked against the build after every data refresh
 - [Audit What a Result Rests On](https://backofficedev.github.io/chartbook/guide/audit-a-result.html) — what a number rests on, and who reviewed it
-- [Upgrading to 0.9.0](https://backofficedev.github.io/chartbook/upgrading-to-0.9.0.html) — two packages: what to do once on your computer and in each project
+- [Upgrading](https://backofficedev.github.io/chartbook/upgrading.html) — from an older version: what to do once on your computer and in each project
 - [Tutorial: Three Projects, One Catalog](https://backofficedev.github.io/chartbook/tutorials/explore-a-catalog.html) — build a dataset, a forecast that reads it, and a paper whose numbers are checked against both
 - [CLI Reference](https://backofficedev.github.io/chartbook/reference/cli.html) and [Configuration Reference](https://backofficedev.github.io/chartbook/reference/configuration.html)
 

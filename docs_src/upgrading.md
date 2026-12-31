@@ -2,12 +2,31 @@
 
 Type `chartbook --version` in your project's environment, and start at the line for what it says:
 
-- **0.9:** type `uv tool upgrade chartbook-cli`.
+- **0.9:** [To the newest 0.9](#to-the-newest-09), three lines.
 - **0.8:** [Upgrading to 0.9.0](#upgrading-to-090).
 - **0.7:** [Upgrading to 0.8.0](#upgrading-to-080), then 0.9.0.
 - **0.6 or earlier:** [Upgrading to 0.7.0](#upgrading-to-070), then 0.8.0, then 0.9.0.
 
 Everything that changed in each version is in the {doc}`changelog`.
+
+## To the newest 0.9
+
+Once on your computer:
+
+```bash
+uv tool upgrade chartbook-cli
+```
+
+With pipx: `pipx upgrade chartbook-cli`. If you installed it with pip, `pip install --upgrade chartbook-cli`.
+
+Then in each project, for its own `chartbook` package and for what your coding agent reads:
+
+```bash
+uv add "chartbook>=0.9.2"
+chartbook install agents
+```
+
+A project that installs with pip: `pip install --upgrade chartbook`. The second line is for a project that has ChartBook's files for agents already. Snapshots, stores, pins and reviews stay as they are.
 
 ## Upgrading to 0.9.0
 

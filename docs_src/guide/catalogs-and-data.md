@@ -40,7 +40,7 @@ $ chartbook store add lab "~/Dropbox/lab-store"
 Added lab to ~/.chartbook/catalog.toml.
 lab has no snapshots yet. If it is shared, its sync may not be done.
 You can write to default and lab.
-The next `chartbook snapshot` of each project asks which one it goes to. `chartbook run --snapshot` does not ask: it goes to default.
+`chartbook snapshot` asks where each project goes; `chartbook run --snapshot` uses default.
 ```
 
 `lab` is her own name for it, and Ben may choose another. `default` is the store that ChartBook made on her own computer. At her next snapshot she types `lab`:

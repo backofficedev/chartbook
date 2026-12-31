@@ -32,11 +32,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `chartbook lock inputs --update`, where the pin moves and what you read is as it was: `moved to its snapshot at b9ee211; the 6 things you read are the same`. It said `6 already pinned`.
   - `chartbook audit`, of a claim made from two that rest on the same data: a `Note:`, with the line that shows which. It is no failure.
   - `chartbook lineage --project-dir FOLDER` names the folder. It said `this folder`.
+- **Money written as `$8.1 billion` is told the forms that pass:** `$[8.1](…?as=USD:B) billion`, with the word, or `[$8.1B](…)`. The message said only to put the word outside, and the next one said something else.
+- `chartbook store add` and `chartbook ls stores` say that `chartbook snapshot` asks which of your stores a project goes to, and which one `chartbook run --snapshot` uses, since a run never stops to ask.
 - **The first hour asks less and says more.** `chartbook store add` makes a catalog without a question. An empty store says that a shared one may not have synced. `chartbook ls` with nothing to list says how to begin, and `chartbook run` in a folder with no `chartbook.toml` prints a small one. A deleted file is said to be deleted, with the line that brings it back. The *Use it* tab begins with `chartbook add`. In your home folder, paths keep their `~`.
 - **`chartbook lock inputs --update` leaves a pin whose newest snapshot no longer has something you cite or read.** It moves the others, names the lines that cite it, and exits 1. Where a pin has moved already, the error gives the line that goes back. Other messages are shorter, and say what to do first: a shared folder that has not synced, a store that cannot be reached, a mistyped name in `chartbook add`, a note or a paper, and a paper that cites projects you have not declared, which are now one question.
 
 ### Fixed
 
+- **A wrong `k`, `M`, `B` or `T` typed right after a linked number is found:** `$[8.1](…)M` passed where the data says 8.1 billion. The words `million` and `billion` were read already.
 - **`chartbook snapshot` no longer asks you to commit a file in which only the line endings differ from the checkout,** as on Windows, where a build writes LF and git checked the file out with CRLF. There was nothing to commit, and it was refused all the same. ([#403](https://github.com/backofficedev/chartbook/issues/403))
 - `chartbook snapshot` no longer refuses a build because `chartbook install agents` wrote `AGENTS.md` after it.
 - **A git worktree has the ID of its main checkout, also where the repository has no remote.** It was named after its own folder. An agent's worktree then built another pipeline, and its snapshot stood apart in the catalog.
