@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **A table's checked numbers say their value on the site of a snapshot too.** Where a LaTeX table cites another pipeline, and git does not keep the project's `chartbook.lock`, that site said of each number that the file does not exist, and named a temporary folder of the computer that built the catalog. It now says what was said when the snapshot was made.
+- **`chartbook snapshot` no longer asks you to commit a file in which only the line endings differ from the checkout.** Git on Windows checks a table out with CRLF. A build that writes it with LF, as git has it, left nothing to commit and nothing in `git diff`, and the snapshot was refused all the same. A file that git would commit otherwise than it has it is refused as before. ([#403](https://github.com/backofficedev/chartbook/issues/403))
 
 ## [0.9.1] - 2026-12-30
 
