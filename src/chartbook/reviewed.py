@@ -5,9 +5,12 @@ another. So ``chartbook review add`` writes beside it, where it is short,
 what the reviewer had before them: the numbers of a claim or a table
 (``reviewed_values``), the numbers a claim's text shows
 (``reviewed_text``), the rows and last date of a dataframe
-(``reviewed_data``), the definition of any asset (``reviewed_definition``).
+(``reviewed_data``), the definition of any asset (``reviewed_definition``), and
+the title and description of a claim or a table (``reviewed_title``), which are
+in no hash of it.
 A model's scores are kept by :mod:`chartbook.reviews` (``scores``), which
-also compares them for whether the review holds; nothing here decides that.
+also compares them for whether the review holds; nothing here decides that but
+for the title (:func:`title_changed`).
 
 :func:`what_changed` is the one place that says why a review is out of
 date: ``chartbook audit``, ``chartbook review ls``, ``chartbook get-docs``
@@ -24,8 +27,8 @@ from typing import Any, Callable, Mapping, NamedTuple, Optional
 from chartbook import jsonfile
 
 #: The fields of a review that hold what it was given for, all of which ``chartbook review add`` writes itself
-VALUES, TEXT, DATA, DEFINITION = "reviewed_values", "reviewed_text", "reviewed_data", "reviewed_definition"
-KEPT_KEYS = (VALUES, TEXT, DATA, DEFINITION)
+VALUES, TEXT, DATA, DEFINITION, TITLE = "reviewed_values", "reviewed_text", "reviewed_data", "reviewed_definition", "reviewed_title"
+KEPT_KEYS = (VALUES, TEXT, DATA, DEFINITION, TITLE)
 
 #: The most values a review lists, and the longest list of them; and how long a definition's text may be to be kept as it is
 MOST, LONGEST = 50, 2000
@@ -101,6 +104,46 @@ def data_of(record: Optional[Mapping[str, Any]]) -> Optional[dict[str, Any]]:
     return found or None
 
 
+def title_of(record: Optional[Mapping[str, Any]]) -> Optional[dict[str, str]]:
+    """The ``name`` and the ``description`` a page shows of a claim or a table; None of any other asset, and where the record does not say.
+
+    They are in no hash of it, so a review keeps them beside the hashes. Any
+    other asset has them in its definition. One with no ``name`` goes by its
+    own. A lockfile's record of a claim has neither: it says nothing of them
+    (:data:`UNKNOWN_TITLE`).
+    """
+    if not isinstance(record, Mapping) or record.get("kind") not in ("Claim", "Table"):
+        return None
+    if record.get(UNKNOWN_TITLE) or not any(key in record for key in ("name", "description", "body", "tier")):
+        return None
+    ref = record.get("ref") if isinstance(record.get("ref"), Mapping) else {}
+    own = ref.get("name") or str(record.get("id") or "").rpartition("/")[2]
+    # On one line and cut where a catalog's record cuts them, so that the two read alike; and a long one by its hash
+    shown = {"name": _line(record.get("name") or own, 200), "description": _line(record.get("description"), 2000)}
+    return {key: _hashed(said) if len(said) > LONGEST // 4 else said for key, said in shown.items() if said}
+
+
+def title_changed(review: Mapping[str, Any], target: Mapping[str, Any]) -> Optional[Change]:
+    """That the title or the description of a claim or a table is not the one *review* was given for; None where it is, or where either does not say."""
+    then, now = review.get(TITLE), title_of(target)
+    if not isinstance(then, Mapping) or now is None:
+        return None
+    called = {"name": "title", "description": "description"}
+    others = [key for key in called if then.get(key) != now.get(key)]
+    if not others:
+        return None
+    whole = f"its {' and its '.join(called[key] for key in others)} changed since"
+    said = []
+    for key in others:
+        it = "it" if len(others) == 1 else f"the {called[key]}"
+        was, is_now = then.get(key), now.get(key)
+        if isinstance(is_now, str) and is_now.startswith("sha256:") and isinstance(was, str):
+            said.append(f"{it} changed")
+        else:
+            said += _text_changed(it, was, is_now)
+    return Change(whole + (f": {'; '.join(said)}" if said != ["it changed"] else ""), True)
+
+
 def definition_kept(definition: Optional[Mapping[str, Any]]) -> Optional[dict[str, Any]]:
     """*definition*, as a review of one covers it, as its review lists it: a long text by its hash, and nothing where the rest is long too."""
     if not isinstance(definition, Mapping):
@@ -111,17 +154,23 @@ def definition_kept(definition: Optional[Mapping[str, Any]]) -> Optional[dict[st
 
 def to_keep(record: Mapping[str, Any], scope: str, definition: Optional[Mapping[str, Any]]) -> list[tuple[str, dict]]:
     """What a review of *record* writes of what it is given for, as ``(field, table)``; empty where there is nothing, or too much, to list."""
+    title = title_of(record)
     if scope == "definition":
-        found = [(DEFINITION, definition_kept(definition))]
+        found = [(DEFINITION, definition_kept(definition)), (TITLE, title)]
     else:
         values = values_of(record) if record.get("kind") in ("Claim", "Table") else None
-        found = [(VALUES, values if values is not None and len(values) <= MOST and _fits(values) else None), (TEXT, text_of(record)), (DATA, data_of(record))]
+        found = [(VALUES, values if values is not None and len(values) <= MOST and _fits(values) else None), (TEXT, text_of(record)), (DATA, data_of(record)), (TITLE, title)]
     return [(key, jsonfile.in_words(kept)) for key, kept in found if kept and _fits(kept)]
 
 
 def read(item: Mapping[str, Any]) -> dict[str, dict]:
     """What a review's entry or record keeps of what it was given for, by its field."""
     return {key: dict(item[key]) for key in KEPT_KEYS if isinstance(item.get(key), Mapping)}
+
+
+def keeps_its_numbers(item: Mapping[str, Any]) -> bool:
+    """Whether a review keeps what its numbers, its rows or its definition were, and not its title alone."""
+    return any(key != TITLE for key in read(item))
 
 
 def _fits(kept: Mapping[str, Any]) -> bool:
@@ -171,6 +220,34 @@ def is_of_definition(named: Optional[str], record: Mapping[str, Any]) -> bool:
     numbers, and is of those very ones.
     """
     return named in names_of_definition(record)
+
+
+# The printed file of a table -------------------------------------------------------------------------------------------
+
+#: The field of a value review, and of a table's record in an index, that has the hash of the table's printed file
+PRINTED = "printed_hash"
+#: In the record of a pinned asset, that the definition the pin has of it cannot be looked up here
+UNKNOWN_DEFINITION = "_definition_unknown"
+#: The same of the title of a pinned claim or table
+UNKNOWN_TITLE = "_title_unknown"
+
+
+def printed_hashes(record: Mapping[str, Any]) -> tuple[str, ...]:
+    """The hashes by which a review may name the printed file of a table whose data is in a file of its own.
+
+    An index has the one a review is given (:func:`chartbook.hashing.hash_printed`),
+    and a snapshot's or a lockfile's record that of the file's bytes as they are.
+    """
+    if record.get("kind") != "Table":
+        return ()
+    drawn = record.get("display") if isinstance(record.get("display"), Mapping) else {}
+    return tuple(one for one in (record.get(PRINTED), drawn.get("content_hash")) if isinstance(one, str) and one)
+
+
+def prints_apart(record: Mapping[str, Any]) -> bool:
+    """Whether *record* is of a table with a printed file beside its data (Tier 3), as an index says it."""
+    location = record.get("location")
+    return record.get("kind") == "Table" and record.get("tier") == 3 and isinstance(location, Mapping) and bool(location.get("path"))
 
 
 # What changed since -------------------------------------------------------------------------------------------------

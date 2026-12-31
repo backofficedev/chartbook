@@ -9637,30 +9637,92 @@ def rehashed_definitions(taken: Snapshot, store: Store, records: Mapping, kept: 
     return {asset_id: hashes for asset_id, hashes in found.items() if records[asset_id].get("spec_hash") in hashes}
 
 
-def _declared_definitions(taken: Snapshot, store: Store, records: Mapping, documents: Mapping, folder: Path) -> dict[str, tuple[str, str]]:
+def definition_in_its_files(taken: Snapshot, store: Store, asset_id: str) -> dict:
+    """What the files *taken* holds say of one of its assets, whose index says nothing: as :func:`definition_in_files`."""
+    import tempfile
+
+    record = next((one for one in taken.assets.values() if isinstance(one, dict) and one.get("id") == asset_id), None)
+    if record is None:
+        return {}
+    with tempfile.TemporaryDirectory(prefix="chartbook-definitions-", ignore_cleanup_errors=True) as folder:
+        told: dict = {}
+        hashes = _declared_definitions(taken, store, {asset_id: record}, document_files(taken, store), Path(folder), told=told).get(asset_id)
+    return _as_told(hashes, told.get(asset_id))
+
+
+def definition_in_files(asset: str, paths: Mapping, read: Callable[[str], bytes], stamp: dict) -> dict:
+    """The two hashes of the definition of an asset, its title and its description, by the ``chartbook.toml`` of a commit; empty where that does not declare it, or cannot be read.
+
+    :param asset: The asset without its pipeline: ``claim/peak``, ``yields``.
+    :param paths: Every file of the commit, by its path in the pipeline's folder.
+    :param read: Gives the bytes of one of them.
+    :param stamp: The pipeline and the commit.
+    """
+    import tempfile
+
+    with tempfile.TemporaryDirectory(prefix="chartbook-definitions-", ignore_cleanup_errors=True) as folder:
+        told: dict = {}
+        hashes = _definitions_declared([asset], paths, read, stamp, Path(folder), told=told).get(asset)
+    return _as_told(hashes, told.get(asset))
+
+
+def _as_told(hashes: Optional[tuple], entry: Optional[dict]) -> dict:
+    if hashes is None:
+        return {}
+    shown = {key: entry[key] for key in ("name", "description") if isinstance((entry or {}).get(key), str)}
+    return {"spec_hash": hashes[0], reviewed.OTHER_HASH: hashes[1], **shown}
+
+
+def _declared_definitions(
+    taken: Snapshot, store: Store, records: Mapping, documents: Mapping, folder: Path, told: Optional[dict] = None,
+) -> dict[str, tuple[str, str]]:
     """The two hashes of the definition of each of *records*, by its entry in the snapshot's ``chartbook.toml`` as the loader reads it from *folder*.
 
     What that takes is laid out there, and nothing else: the manifest, the
     files it includes, and the write-ups of these assets. The loader reads
     them as the build of a version does (:func:`chartbook.config.reading_a_stored_version`),
     so it opens nothing outside *folder*, whatever the manifest names.
+
+    :param told: Filled with the entry of each.
+    """
+    paths, assets = dict(documents), {}
+    for record in records.values():
+        if record.get("kind") in ("Note", "Notebook"):  # its text, or the heading that names it: kept as the asset it is
+            with contextlib.suppress(OSError, ValueError, KeyError, TypeError, StoreError):
+                location = record.get("location") if isinstance(record.get("location"), dict) else {}
+                assets[safe_relative(location.get("path"))] = store.files(
+                    record["content_hash"], taken.pipeline, snapshot=(taken.commit, taken.made_at)
+                ).one.location
+    return _definitions_declared(
+        records, paths, lambda held: _read_regular_file(held, STORED_INDEX_LIMIT),
+        {"pipeline": taken.pipeline, "commit": taken.commit, "made_at": taken.made_at}, folder, assets, told,
+    )
+
+
+def _definitions_declared(
+    asset_ids: Iterable[str], documents: Mapping, read: Callable[..., bytes], stamp: dict, folder: Path,
+    assets: Optional[Mapping] = None, told: Optional[dict] = None,
+) -> dict[str, tuple[str, str]]:
+    """:func:`_declared_definitions`, of files wherever they are: *documents* gives each by its path as *read* takes it.
+
+    :param assets: The assets that are their own text, by path, to be laid out too.
     """
     from chartbook.config import reading_a_stored_version
     from chartbook.identity import VERSION_FILE
     from chartbook.manifest import _PROJECT_PATH_KEYS, _read_manifest_file, load_manifest
     from chartbook.utils import path_matches
 
-    def lay_out(path: object, held: Optional[Path]) -> None:
+    def lay_out(path: object, held: object) -> None:
         plain = safe_relative(path)
         if plain is None or held is None:
             return
         with contextlib.suppress(OSError):  # not there, too long, or not a file: what needs it is left out
-            text = _read_regular_file(held, STORED_INDEX_LIMIT)
+            text = read(held)
             (folder / plain).parent.mkdir(parents=True, exist_ok=True)
             with open(folder / plain, "xb") as laid:
                 laid.write(text)
 
-    (folder / VERSION_FILE).write_text(jsonfile.dumps({"pipeline": taken.pipeline, "commit": taken.commit, "made_at": taken.made_at}), encoding="utf-8", newline="\n")
+    (folder / VERSION_FILE).write_text(jsonfile.dumps(stamp), encoding="utf-8", newline="\n")
     lay_out(MANIFEST_NAME, documents.get(MANIFEST_NAME))
     try:
         with reading_a_stored_version(), warnings.catch_warnings():
@@ -9674,16 +9736,13 @@ def _declared_definitions(taken: Snapshot, store: Store, records: Mapping, docum
             for path, held in documents.items():
                 if path != MANIFEST_NAME and any(path == pattern or path_matches(path, pattern) for pattern in patterns):
                     lay_out(path, held)
-            for record in records.values():
-                if record.get("kind") in ("Note", "Notebook"):  # its text, or the heading that names it: kept as the asset it is
-                    with contextlib.suppress(OSError, ValueError, KeyError, TypeError, StoreError):
-                        location = record.get("location") if isinstance(record.get("location"), dict) else {}
-                        lay_out(location.get("path"), store.files(record["content_hash"], taken.pipeline, snapshot=(taken.commit, taken.made_at)).one.location)
+            for path, held in (assets or {}).items():
+                lay_out(path, held)
             manifest = load_manifest(folder, raw)
     except Exception:  # noqa: BLE001 - whatever is wrong with it, what it declares is not known: no review is said to be of it
         return {}
     found = {}
-    for asset_id in records:
+    for asset_id in asset_ids:
         try:
             ref = parse_asset_ref(asset_id)
             entry = manifest[KIND_TABLES[ref.kind]][ref.name]
@@ -9692,6 +9751,8 @@ def _declared_definitions(taken: Snapshot, store: Store, records: Mapping, docum
                 continue
             lay_out(write_up, documents.get(safe_relative(write_up)))
             found[asset_id] = hashing.definition_hashes(ref.kind, entry, folder)
+            if told is not None:
+                told[asset_id] = entry
         except (OSError, ValueError, KeyError, TypeError):
             continue  # left out, and the review is then not of a definition anybody can see
     return found

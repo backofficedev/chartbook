@@ -620,6 +620,7 @@ def desk(tmp_path_factory):
     definition approved and current, its numbers approved and since moved.
     ``claim/band``: two reviewers, each of whom reviewed it again after it
     changed. ``claim/slope``: rejected. ``claim/growth``: nobody's.
+    ``table/unchecked``: its definition alone, so nobody looked at its numbers.
     """
     import polars as pl
     from pathlib import Path
@@ -654,6 +655,7 @@ def desk(tmp_path_factory):
             "claim/band --scope definition --verdict approved --set reviewer=ann --set reviewed_at=2026-03-02T10:00:00Z",
             "claim/slope --verdict rejected --set reviewer=ben",
             "table/errors --verdict approved --set reviewer=ben",
+            "table/unchecked --scope definition --verdict approved --set reviewer=ann",
         ):
             _chartbook(outlook, f"review add {line}")
         # The data moves, and the band is reviewed again by both
@@ -942,9 +944,10 @@ def test_a_note_and_a_pipeline_say_how_the_reviews_of_their_numbers_stand(desk, 
         # The note cites seven numbers: two of the band, one each of three claims and two tables
         reader.open(desk[which], "/p/acme--outlook/note/outlook")
         assert "Of the 7 numbers it cites from claims and tables:" in page.locator("main header [data-standing-line]").inner_text()
-        assert _standing_line(page) == {"reviewed": "3 reviewed", "out_of_date": "1 with a review out of date", "not_approved": "1 not approved", "none": "2 not reviewed"}
+        assert _standing_line(page) == {"reviewed": "3 reviewed", "out_of_date": "1 with a review out of date", "not_approved": "1 not approved", "none": "1 not reviewed", "method_reviewed": "1 not reviewed, only the method"}
         rows = page.locator("#numbers-cited a")
-        assert rows.count() == 6 and sorted(row.get_attribute("data-review") for row in rows.locator("[data-review]").all()) == ["none", "none", "not_approved", "out_of_date", "reviewed", "reviewed"]
+        assert rows.count() == 6 and sorted(row.get_attribute("data-review") for row in rows.locator("[data-review]").all()) == ["method_reviewed", "none", "not_approved", "out_of_date", "reviewed", "reviewed"]
+        assert "Method reviewed" in rows.locator("[data-review=method_reviewed]").inner_text()
         assert "2 numbers" in rows.filter(has_text="The band around the forecast").inner_text()
         # Each count is a link to the list, at the first it counts
         page.locator("main header [data-standing=not_approved]").click()
@@ -955,7 +958,7 @@ def test_a_note_and_a_pipeline_say_how_the_reviews_of_their_numbers_stand(desk, 
         # The pipeline: its four claims and two tables, and a badge on each of their rows
         reader.open(desk[which], "/p/acme--outlook")
         assert "Of its 6 claims and tables:" in page.locator("main header [data-standing-line]").inner_text()
-        assert _standing_line(page) == {"reviewed": "2 reviewed", "out_of_date": "1 with a review out of date", "not_approved": "1 not approved", "none": "2 not reviewed"}
+        assert _standing_line(page) == {"reviewed": "2 reviewed", "out_of_date": "1 with a review out of date", "not_approved": "1 not approved", "none": "1 not reviewed", "method_reviewed": "1 not reviewed, only the method"}
         assert page.locator("main [data-kind-list=Claim] [data-review]").count() == 4 and page.locator("main [data-kind-list=Table] [data-review]").count() == 2
         page.locator("main header [data-standing=out_of_date]").click()
         page.wait_for_function(in_view, arg=page.locator("main [data-kind-list] [data-review=out_of_date]").element_handle(), timeout=5_000)
@@ -979,7 +982,7 @@ def test_a_number_of_a_pipeline_the_site_does_not_show_is_counted(desk, browser,
         reader.open(site, "/p/acme--outlook/note/outlook")
         said = reader.page.locator("main header [data-standing-line]").inner_text()
         assert "Of the 8 numbers it cites from claims and tables:" in said and said.endswith("1 of a pipeline that records no reviews")
-        assert _standing_line(reader.page) == {"reviewed": "3 reviewed", "out_of_date": "1 with a review out of date", "not_approved": "1 not approved", "none": "2 not reviewed"}
+        assert _standing_line(reader.page) == {"reviewed": "3 reviewed", "out_of_date": "1 with a review out of date", "not_approved": "1 not approved", "none": "1 not reviewed", "method_reviewed": "1 not reviewed, only the method"}
     finally:
         reader.context.close()
 

@@ -140,8 +140,12 @@ def _counts(folder: Path) -> dict:
     return {(r["asset"], r["scope"]): r["current"] for r in index.build_index(load_manifest(folder))["records"] if r["kind"] == "Review"}
 
 
+#: Its printed file is apart from its data, and nothing 0.8.0 wrote in a review says which printed file it is of: a review of its numbers is recorded again
+PRINTED_APART = (_id("table/both"), "value")
+
+
 def _all(current: bool) -> dict:
-    return {(_id(asset), scope): current for asset in BY_0_8_0 for scope in ("definition", "value")}
+    return {(_id(asset), scope): current and (_id(asset), scope) != PRINTED_APART for asset in BY_0_8_0 for scope in ("definition", "value")}
 
 
 def _snapshot(folder: Path) -> None:
@@ -204,7 +208,7 @@ def test_a_catalog_says_the_same_of_a_snapshot(tmp_path, monkeypatch, catalog, m
     assert _counts(catalog) == _all(True)
     for asset in BY_0_8_0:
         page = CliRunner().invoke(main, ["get-docs", _id(asset), "--catalog", str(catalog / "catalog.toml")], catch_exceptions=False).output
-        assert page.count("- ann: approved, 2026-12-14") == 2 and "out of date" not in page, page
+        assert page.count("- ann: approved, 2026-12-14") == 2 and page.count("out of date") == (asset == "table/both"), page
 
     # and the site of that very version, which a catalog builds from the store alone
     assert _counts(_laid_out(tmp_path / "laid-out")) == _all(True)

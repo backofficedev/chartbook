@@ -366,6 +366,9 @@ def diff(before: dict, after: dict, *, snapshots: bool = False) -> IndexDiff:
         if key[0] == "Review":
             # Why it is out of date is no news of its own: `status` says that it became so, and each ChartBook says why in its words
             a, b = ({name: value for name, value in one.items() if name not in ("why", "hashed_before")} for one in (a, b))
+        if key[0] == "Table" and ("printed_hash" in a) != ("printed_hash" in b):
+            # An index made before 0.9.2 does not say it: nothing of the table is another for that
+            a, b = ({name: value for name, value in one.items() if name != "printed_hash"} for one in (a, b))
         if key[0] == "Model" and a.get("metrics") != b.get("metrics"):
             from chartbook.reviews import same_scores
 

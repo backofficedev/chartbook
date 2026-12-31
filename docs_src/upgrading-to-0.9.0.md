@@ -146,11 +146,19 @@ Without uv: `pipx install cruft`.
 
 A `--scope definition` review now stands when the data is refreshed: the text of a number that the check holds to the data, `4.26%` in `[4.26%](#ten_year)`, is no longer part of a definition's hash ({doc}`guide/audit-a-result`). So the hash is new for every claim whose body cites a number, and for a table, a chart or another asset whose write-up cites one.
 
-The reviews you have go on counting, with one exception. A review recorded before 0.9.0 is of the words and of the numbers its reviewer saw, and it counts while both are as they were. When a refresh moves one of those numbers and you type it again, the review is out of date, and its reviewer looks again. A `--scope definition` review recorded since stands through the refresh. If you review a dependency's claim while the snapshot you pin was made with 0.8.0, that review is of the numbers too.
+The reviews you have go on counting, but for the few listed below. A review recorded before 0.9.0 is of the words and of the numbers its reviewer saw, and it counts while both are as they were. When a refresh moves one of those numbers and you type it again, the review is out of date, and its reviewer looks again. A `--scope definition` review recorded since stands through the refresh. If you review a dependency's claim while the snapshot you pin was made with 0.8.0, that review is of the numbers too.
 
 It is the same for a review of your own asset, for one you keep of a dependency's claim and for one you adopt from its owner (`[policy.dependencies] reviews = "adopt"`), and a catalog says the same of each.
 
-The exception is a review of the numbers of a model that has scores. That one has to be recorded again: see below.
+These have to be recorded again, since they do not say all that a review is of now:
+
+- **A review of the numbers of a model that has scores,** recorded before 0.9.0: see below.
+- **A review of the numbers of a table that is printed from a file of its own,** a `.tex` beside a `data_path` say, recorded before 0.9.2. It does not say which printed table its reviewer saw.
+- **Your own review of a dependency's dataframe,** recorded before 0.9.2. It does not say in which units the data was.
+
+`chartbook audit` prints the line for each. Look at the table, or at the units, before you type it.
+
+A review of a claim or a table recorded before 0.9.2 does not have its title and description. It goes on counting, whatever they say now. One recorded since is out of date when they change, and the same reviewer's older ones no longer count in its place.
 
 ChartBook 0.9.0 and 0.9.1 called every older review of an asset that cites a number out of date, and printed lines to record them again under this one:
 

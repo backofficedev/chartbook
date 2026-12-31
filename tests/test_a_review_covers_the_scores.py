@@ -235,10 +235,10 @@ def test_a_field_no_shell_of_windows_takes_is_left_to_be_copied(monkeypatch):
     from chartbook import missing
 
     monkeypatch.setattr(missing, "_quoted", functools.partial(missing._quoted, windows=True))
-    said = reviews.scores_not_recorded("model/net", "acme/up", fields={"reviewer": "Ann Lee", "tags": ["a"], "score": 9})
+    said = reviews.not_recorded(reviews.NO_SCORES_RECORDED, "model/net", "acme/up", fields={"reviewer": "Ann Lee", "tags": ["a"], "score": 9})
     assert '`chartbook review add model/net --set "reviewer=Ann Lee" --set-toml "score=9"`' in said
     assert "It gave no verdict" in said
-    again = reviews.scores_not_recorded("model/net", "acme/up", fields={"verdict": "needs work", "reviewer": "Ann"})
+    again = reviews.not_recorded(reviews.NO_SCORES_RECORDED, "model/net", "acme/up", fields={"verdict": "needs work", "reviewer": "Ann"})
     assert '`chartbook review add model/net --verdict "needs work" --set "reviewer=Ann"`' in again and "It gave no verdict" not in again
     assert missing.NOT_TEXT not in said and said.endswith("Its tags cannot be typed in every shell: copy from the review above it in the file.")
 

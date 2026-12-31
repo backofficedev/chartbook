@@ -154,7 +154,7 @@ KEYS = {
     "gc": ("object", "The answer of `chartbook store gc`, where `--gc` ran it"),
     "git": ("flag", "Whether it is a git repository with one commit"),
     "going": ("list", "The snapshots that go to the trash, or would"),
-    "hashed_before": ("text", "`0.9.0` where the review is out of date only because it was recorded before that version: it is of a model's file, which is the one reviewed, and has no record of its scores; else null"),
+    "hashed_before": ("text", "The version, where the review is out of date only because it was recorded before it and has no record of what a review names since: `0.9.0`, a model's scores; `0.9.2`, the printed file of a table, or the definition of a dependency's dataframe; else null"),
     "help": ("text", "The help, as a person reads it"),
     "hint": ("text", "What to do about it, a command to type on a line of its own; null where the message says it"),
     "holds": ("list", "The pipelines with a snapshot in the store"),
@@ -253,6 +253,7 @@ KEYS = {
     "pipeline_ids": ("texts", "The pipelines with a snapshot in the store"),
     "pipelines": ("list", "The pipelines"),
     "position": ("count", "Where on the line `cited` starts, counted from 1 in characters; null where the line does not have it as written"),
+    "printed_hash": ("text", "The hash of a table's printed file when its numbers were reviewed; null where the table is printed in no file of its own, or the review has no record of it"),
     "problems": ("list", "What is wrong"),
     "project": ("text", "The project, by its pipeline's ID"),
     "query": ("text", "What was searched for"),
@@ -472,7 +473,7 @@ OBJECTS = {
         "id kind spec_hash? content_hash? current_definition[review] current_value[review] stale_definition[review] stale_value[review]"
         " unbuilt[review] stale_pipeline[review] open_hole value_refreshed_since_review unprovenanced"
     ),
-    "review": "review? id? scope? target_hash? current source? adopted why? hashed_before? scores_hash? scores? fields",
+    "review": "review? id? scope? target_hash? current source? adopted why? hashed_before? scores_hash? scores? printed_hash? fields",
     "upstream_asset": "+reviews commit?",
     "review_state": "+reviews value_review definition_review",
     "verdict_not_counted": "verdict taken_back_by review_count",
@@ -556,7 +557,7 @@ RESULTS = {
     "publish": "pipeline path file_count asset_ids not_staged reviews_not_staged dead_links[dead_link]",
     "push": None,  # it was removed, and says so: always an error
     "restore": "restored[restored_asset] not_restored[about_asset] arriving",
-    "review add": "id review scope target_hash scores_hash? path changed",
+    "review add": "id review scope target_hash scores_hash? printed_hash? path changed",
     "review ls": "pipeline assets[review_state] problems[message] verdicts_not_counted[verdict_not_counted]",
     "run": "script ran[step] skipped[skipped_step] inputs[pipeline_pins] outputs[output] snapshots[made_snapshot]",
     "run --check": "path passed problems[manifest_problem] not_built[manifest_problem]",

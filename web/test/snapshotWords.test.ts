@@ -108,6 +108,8 @@ test("the count takes the place of the words that say only that the data changed
 
 test("a review badge says the writer's word, the same beside a title and in a list, and judges nothing", () => {
   assert.deepEqual(reviewWords({ state: "reviewed" }), { state: "reviewed", words: "Reviewed", tone: "good" });
+  // a review of the definition alone vouches for how a number is made, and for no number: it was green "Reviewed" after every number had changed
+  assert.deepEqual(reviewWords({ state: "method_reviewed" }), { state: "method_reviewed", words: "Method reviewed", tone: "neutral" });
   assert.deepEqual(reviewWords({ state: "out_of_date" }), { state: "out_of_date", words: "Review out of date", tone: "warn" });
   assert.deepEqual(reviewWords({ state: "not_approved" }), { state: "not_approved", words: "Not approved", tone: "warn" });
   assert.deepEqual(reviewWords({ state: "none" }), { state: "none", words: "Not reviewed", tone: "neutral" });
@@ -127,6 +129,9 @@ test("a review badge's tooltip says each of the numbers and the definition, and 
   assert.equal(reviewTitle({ state: "reviewed", value: "current", definition: "none" }, true), "Its numbers were reviewed as they are here, as of the snapshot shown here");
   // A chart has no numbers of its own: the page says "of its file" of the same review, and so does `chartbook audit`
   assert.equal(reviewTitle({ state: "out_of_date", value: "out of date", definition: "none" }, false, "Chart"), "The review of its file is out of date");
+  // Of its definition alone, the first thing said is what nobody reviewed
+  assert.equal(reviewTitle({ state: "method_reviewed", value: "none", definition: "current" }, false), "How it is made was reviewed, and nobody has reviewed the numbers shown here");
+  assert.equal(reviewTitle({ state: "method_reviewed", value: "none", definition: "current" }, false, "Chart"), "How it is made was reviewed, and nobody has reviewed the file shown here");
   assert.equal(reviewTitle({ state: "not_approved", value: "current", definition: "none" }, false), "A reviewer's last word on it is no approval; its numbers were reviewed as they are here");
 });
 
@@ -151,8 +156,12 @@ test("a catalog counts, by kind, what is reviewed, and lists what is not, by the
   assert.deepEqual(counts, [{ kind: "Claim", total: 3, reviewed: 1 }, { kind: "Table", total: 1, reviewed: 0 }, { kind: "Model", total: 1, reviewed: 0 }]);
   assert.deepEqual(without.map((r) => r.id), ["c2", "c3", "t1", "m1"]);
   assert.deepEqual(reviewCoverage([], ["Claim"]), { counts: [{ kind: "Claim", total: 0, reviewed: 0 }], without: [] });
-  assert.deepEqual(standingCounts(["none", "reviewed", undefined, "reviewed", "out_of_date"]), [
+  // one whose definition alone was reviewed is not counted as reviewed: it is listed with those that are not
+  const method = { id: "c4", kind: "Claim", review: { state: "method_reviewed" } };
+  assert.deepEqual(reviewCoverage([recs[0], method], ["Claim"]), { counts: [{ kind: "Claim", total: 2, reviewed: 1 }], without: [method] });
+  assert.deepEqual(standingCounts(["none", "reviewed", undefined, "reviewed", "method_reviewed", "out_of_date"]), [
     { state: "reviewed", said: "reviewed", count: 2 },
+    { state: "method_reviewed", said: "not reviewed, only the method", count: 1 },
     { state: "out_of_date", said: "with a review out of date", count: 1 },
     { state: "none", said: "not reviewed", count: 1 },
   ]);

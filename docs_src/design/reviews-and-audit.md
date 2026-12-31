@@ -102,8 +102,8 @@ verdict = "approved"
 ### 2.2 Minimal Core contract + completely free-form user/org fields
 
 ChartBook Core validates **only three fields** that a person writes on each `[[review]]` entry
-(`review add` adds the hashes `spec_hash` and, of a model, `scores_hash`, and what the reviewer had before them:
-`reviewed_values`, `reviewed_text`, `reviewed_data` or `reviewed_definition`, from which `chartbook.reviewed` says what changed since):
+(`review add` adds the hashes `spec_hash` and, of a model, `scores_hash`, of a printed table `printed_hash`, and what the reviewer had
+before them: `reviewed_values`, `reviewed_text`, `reviewed_data`, `reviewed_definition` or `reviewed_title`, from which `chartbook.reviewed` says what changed since):
 
 | Field | Required | Meaning |
 |---|---|---|
@@ -136,7 +136,7 @@ For every `[[review]]`, Core normalizes `asset` (resolving any local dependency 
 canonical `<pipeline_id>:<kind>/<name>` ID so catalog and cross-pipeline reviews stay stable) and
 compares `target_hash` against the asset's current hash:
 
-- **`scope = "value"` (default):** matches iff `target_hash == asset.content_hash`, the definition is the one it saw (`spec_hash`), and, of a model, its scores are the ones it saw (`scores_hash`, below). Any change to
+- **`scope = "value"` (default):** matches iff `target_hash == asset.content_hash`, the definition is the one it saw (`spec_hash`), of a model, its scores are the ones it saw (`scores_hash`, below), and, of a table printed from a file apart from its data, that file is (`printed_hash`, below). Any change to
   the asset's data bytes or specification marks this review as **superseded (historical)**, never
   deleted. If the target asset is unbuilt (`content_hash` absent), `current` is `false` (reported as
   `"unbuilt"`, never passing silently).
@@ -154,6 +154,30 @@ compares `target_hash` against the asset's current hash:
   says so (`hashed_before = "0.9.0"`), with the line that records it again. A model with no scores keeps such a review. A pin has the scores in its record in `chartbook.lock`, from
   the snapshot, and a catalog has them from the snapshot's index: the same comparison is made there.
   A `definition` review is not concerned: `spec_hash` leaves out what a build makes.
+- **What a reader sees and no hash held** *(added 2026-12-31, 0.9.2)*. An inspection changed one thing at a
+  time under a review, and four changes went by.
+  - *A table's printed file.* Of a table whose `content_hash` is of its data (tier 3), the `.tex` that is
+    printed could say anything. A value review has `printed_hash`, of the file's bytes with `\r\n` as `\n`.
+    The table's record in an index has it too, and a pin and a snapshot name the file as its `display`.
+    With none (0.9.1 wrote none) the review is out of date, `hashed_before = "0.9.2"`, as with a model's scores.
+    The preview is no part of it.
+  - *A dependency's definition.* `chartbook.lock` has a `spec_hash` for claims and tables alone, so a
+    dataframe in another unit looked the same. The definition is read from the pinned snapshot (its index,
+    else its files), or from the pinned commit. Where neither can be read, the review is `unbuilt`, never
+    current. One's own review of a dataframe that names no definition is out of date (`"0.9.2"`); an adopted
+    one is judged as its owner's project judges it.
+  - *A title and a description.* Of a claim or a table they are in neither hash, on purpose: rewording a
+    title must not move every pin. A review of either scope keeps them (`reviewed_title`), and
+    `chartbook.reviewed.title_changed` compares. A review with none counts, as it did: it never said that it
+    was of them, and nearly every review would have to be given again. Once its reviewer has given a fuller one
+    of the same thing, that one speaks for both (`chartbook.reviews.outdone`). Where the title of a pinned asset
+    cannot be looked up, nothing is said of it.
+  - *The numbers, under a review of the definition alone.* `chartbook.audit.standing` gives
+    `method_reviewed`, a state of its own, where the only current review is of the definition. The audit
+    prints the mark it did (`✓ ... definition reviewed by`); a site says `Method reviewed`.
+
+  What stays as it is: code is in no hash, so a change of a script that leaves the results as they were puts
+  no review out of date.
 - **`scope = "definition"`:** matches iff `target_hash == asset.spec_hash` (falling back to legacy
   `definition_hash` on 0.6 table/query `Dataframe` records that predate `spec_hash`).
   - **Why `spec_hash` (not `definition_hash`):** ChartBook v1 already uses `definition_hash` on

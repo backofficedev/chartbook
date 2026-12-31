@@ -521,7 +521,7 @@ def test_in_a_file_no_line_is_a_paragraph(project, command):
 @pytest.mark.parametrize("adopted", [False, True])
 def test_the_line_is_read_back_out_of_the_reason_as_it_was_put_in(fields, adopted):
     """A report lists the lines, so it takes each out of the sentence the review's record has: the same characters, whatever the review said."""
-    why = reviews.scores_not_recorded("model/net", "acme/rates", adopted=adopted, fields=fields)
+    why = reviews.not_recorded(reviews.NO_SCORES_RECORDED, "model/net", "acme/rates", adopted=adopted, fields=fields)
     old = reviews.recorded_before({"why": why})
     assert old is not None and (old.version, old.owner) == ("0.9.0", "acme/rates" if adopted else None)
     assert old.typed.startswith("chartbook review add model/net") and f"`{old.typed}`" in why

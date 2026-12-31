@@ -1025,9 +1025,11 @@ def _reviews_to_show(records: list, record: dict, manifest: dict, taken, stores,
         return []
     found = [r for r in records if r.get("kind") == "Review" and r.get("asset") == record.get("id") and isinstance(r.get("fields"), dict)]
     record = reviews.definitions_named(found, {record.get("id"): record}, taken, stores, documents).get(record.get("id"), record)
-    judged = []
-    for review in found:
-        now = reviews.judged_again(review, record)
+    record = reviews.with_its_printed_file(record, taken)
+    judged, now_of = [], [reviews.judged_again(review, record) for review in found]
+    later = reviews.outdone([{**review, **now} for review, now in zip(found, now_of)], {record.get("id"): record}.get)
+    for i, review in enumerate(found):
+        now = later.get(i, now_of[i])
         # Why it is out of date, in few words: the line that records it again is for its owner, at its files
         why = None if now["current"] else reviews.why_in_short({**review, "why": now["why"], "hashed_before": now["hashed_before"]})
         judged.append({**review, "current": now["current"], "status": now["status"], "why": why})

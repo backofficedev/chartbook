@@ -390,6 +390,19 @@ def hash_file(path: Union[str, Path], cache: Optional[HashCache] = None) -> Cont
     return ContentHash(format_hash(cache.file_hex(path)), path.stat().st_size)
 
 
+def hash_printed(path: Union[str, Path]) -> Optional[str]:
+    """The hash of a table's printed file as a review of its numbers names it: its bytes, a text's line ends as LF; None where there is none to read.
+
+    A build on Windows, or a checkout there, may write the same table with
+    other line ends, and no number in it is another.
+    """
+    try:
+        data = Path(path).read_bytes()
+    except OSError:
+        return None
+    return format_hash(hashlib.sha256(data if b"\0" in data else data.replace(b"\r\n", b"\n")).hexdigest())
+
+
 def hash_files(
     files: Iterable[Union[str, Path]],
     root: Union[str, Path],

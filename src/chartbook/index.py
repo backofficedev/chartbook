@@ -804,7 +804,7 @@ RECORDED_FACTS = (
     "content_hash", "size_bytes", "files", "file_count", "extensions", "columns", "row_count",
     "date_range", "glimpse", "last_dates", "preview", "definition_hash", "spec_hash",
     "links_out", "cited_by", "body", "values", "table", "key_col", "units", "bounds",
-    "verified_by", "provenance", "key_cols", "tier", "data_format", "data_path", "preview_path", "tex",
+    "verified_by", "provenance", "key_cols", "tier", "data_format", "data_path", "preview_path", "tex", reviewed.PRINTED,
 )
 
 
@@ -858,7 +858,7 @@ def _well_formed(key: str, value: object) -> bool:
     def count(v):
         return isinstance(v, int) and not isinstance(v, bool) and v >= 0
 
-    if key in ("content_hash", "definition_hash", "spec_hash"):
+    if key in ("content_hash", "definition_hash", "spec_hash", reviewed.PRINTED):
         return text(value, 200)
     if key == "body":
         return text(value, 200_000)
@@ -1285,6 +1285,14 @@ def _table_facts(
     data_file = hashing.table_data_file(entry)
     if data_file is not None and tier == 3:
         record["data_path"] = data_file
+    if tier == 3 and isinstance(entry.get("path"), str) and entry["path"].strip():
+        # What a reader sees of its numbers, in no hash of the table's own: a review of them is of this too
+        was = (stored or {}).get(str(ref))
+        printed = hashing.hash_printed(base_dir / entry["path"]) or (was.get(reviewed.PRINTED) if isinstance(was, dict) else None)
+        if isinstance(printed, str):
+            record[reviewed.PRINTED] = printed
+        else:
+            record.pop(reviewed.PRINTED, None)
     try:
         spec_hash, bundle = hashing.hash_table(entry, base_dir)
     except OSError:
@@ -1946,6 +1954,10 @@ def build_index(
                         rec[key] = now[key]
                     else:
                         rec.pop(key, None)
+    of_reviews = [rec for rec in records if isinstance(rec, dict) and rec.get("kind") == "Review"]
+    for at, now in reviews_mod.outdone(of_reviews, all_by_id.get).items():
+        of_reviews[at].update({key: value for key, value in now.items() if value is not None})
+        of_reviews[at].pop("hashed_before", None)
 
     crosslinks.populate_backlinks(records, unpublished_ids=unpublished_ids if published_only else None)
     moment = generated_at or datetime.now(timezone.utc)

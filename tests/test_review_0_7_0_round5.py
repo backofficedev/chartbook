@@ -432,7 +432,7 @@ def test_u4_a_dependency_commit_from_before_070_has_its_claims_reviews_read(work
     down = work / "down"
     down.mkdir()
     found = reviews._reviews_of_a_dependency(
-        down, "acme/up", {}, {"kind": "path", "path": "../up", "commit": commit}, {}, None, None
+        down, "acme/up", {}, {"kind": "path", "path": "../up", "commit": commit}, {}, None, None, reviews._AtThePins(down)
     )
     assert [r.fields.get("reviewer") for r in found] == ["ana"]
 

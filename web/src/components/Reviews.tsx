@@ -47,6 +47,7 @@ const REVIEWED_KINDS = new Set(["Claim", "Table", "Model", "Chart", "Dataframe"]
 
 const STANDING_ICON: Record<string, ReactNode> = {
   reviewed: <Check aria-hidden className="size-3" />,
+  method_reviewed: <Check aria-hidden className="size-3" />,
   out_of_date: <CircleAlert aria-hidden className="size-3" />,
   not_approved: <CircleAlert aria-hidden className="size-3" />,
 };

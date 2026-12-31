@@ -166,7 +166,7 @@ export function reviewedCommit(targetHash: string | undefined): string | undefin
  * `chartbook audit` marks its lines by). Nothing here judges a review: a badge only says what the writer said.
  */
 export type ReviewStanding = {
-  /** reviewed: they hold and approve; out_of_date: one is of an earlier version with none current in its place; not_approved: a current reviewer's last word is no approval; none */
+  /** reviewed: they hold and approve; method_reviewed: they do, and are of its definition alone, not of the numbers it has now; out_of_date: one is of an earlier version with none current in its place; not_approved: a current reviewer's last word is no approval; none */
   state: string;
   /** Of its numbers, and of its definition: "current", "out of date" or "none" */
   value?: string;
@@ -178,6 +178,7 @@ export type ReviewStanding = {
 
 const STANDING: Record<string, { words: string; tone: "good" | "warn" | "neutral" }> = {
   reviewed: { words: "Reviewed", tone: "good" },
+  method_reviewed: { words: "Method reviewed", tone: "neutral" },
   out_of_date: { words: "Review out of date", tone: "warn" },
   not_approved: { words: "Not approved", tone: "warn" },
   none: { words: "Not reviewed", tone: "neutral" },
@@ -205,10 +206,12 @@ const OF_EACH: Record<string, Record<string, string>> = {
 /** What a review badge's tooltip says of an asset of *kind*: of its numbers (or its file) and of its definition, as the writer said each; on a page made from a snapshot, as that snapshot has them. */
 export function reviewTitle(s: ReviewStanding, fromSnapshot: boolean, kind?: string): string {
   if (s.state === "none") return fromSnapshot ? "The snapshot shown here records no review of this" : "No review of this is recorded";
+  const ofFile = numbersOrFile(kind) === "file";
   const said = [
+    s.state === "method_reviewed" && `how it is made was reviewed, and nobody has reviewed ${ofFile ? "the file" : "the numbers"} shown here`,
     s.state === "not_approved" && "a reviewer's last word on it is no approval",
-    own(numbersOrFile(kind) === "file" ? OF_EACH.file : OF_EACH.numbers, s.value ?? ""),
-    own(OF_EACH.definition, s.definition ?? ""),
+    own(ofFile ? OF_EACH.file : OF_EACH.numbers, s.value ?? ""),
+    s.state !== "method_reviewed" && own(OF_EACH.definition, s.definition ?? ""),
   ].filter(Boolean).join("; ");
   return `${said.charAt(0).toUpperCase()}${said.slice(1)}${fromSnapshot ? ", as of the snapshot shown here" : ""}`;
 }
@@ -216,13 +219,15 @@ export function reviewTitle(s: ReviewStanding, fromSnapshot: boolean, kind?: str
 /** The states in the order a reader is told them, each with what a count of it is followed by. */
 export const STANDING_COUNTED: [string, string][] = [
   ["reviewed", "reviewed"],
+  ["method_reviewed", "not reviewed, only the method"],
   ["out_of_date", "with a review out of date"],
   ["not_approved", "not approved"],
   ["none", "not reviewed"],
 ];
 
 /**
- * Of *recs*, for each of *kinds*: how many say how their reviews stand, and how many of those are reviewed; and then
+ * Of *recs*, for each of *kinds*: how many say how their reviews stand, and how many of those are reviewed (their
+ * numbers, and not their method alone); and then
  * those that are not, by the same word. What a catalog's Diagnostics page says. A record with no `review` is of a
  * pipeline that records no review, or whose reviews the site does not show: it is not counted.
  */

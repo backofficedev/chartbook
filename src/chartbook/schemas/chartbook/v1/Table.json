@@ -192,6 +192,10 @@
         "display"
       ]
     },
+    "printed_hash": {
+      "type": "string",
+      "description": "Of a table whose printed file is apart from its data: the hash of the printed file, its line endings as LF. What a review of the table's numbers names beside `content_hash`."
+    },
     "key_cols": {
       "type": "array",
       "items": {

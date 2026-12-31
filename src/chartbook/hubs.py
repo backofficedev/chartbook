@@ -24,7 +24,7 @@ from typing import Optional
 from chartbook import reviewed, snapshot
 from chartbook.identity import plain_line
 from chartbook.refs import parse_asset_ref
-from chartbook.reviews import PIPELINE_SCOPE, definitions_named, why_in_short
+from chartbook.reviews import PIPELINE_SCOPE, definitions_named, why_in_short, with_its_printed_file
 
 #: How much of a stored record a catalog's page is given: whoever can write to the store chose its size
 STORED_TEXT = 20_000
@@ -316,6 +316,11 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
                         "body", "values", "table", "key_col", "bounds", "verified_by", "provenance", "format", "collection", "lead", "order"):
                 if key in latest:
                     hub[key] = kept_for_a_page({key: latest[key]}, depth=-1)[key] if key in ("body", "values", "table", "bounds", "verified_by", "provenance") else latest[key]
+            if latest["kind"] == "Table":
+                # What its numbers are read from, which a review of them is of too
+                printed = next(iter(reviewed.printed_hashes(with_its_printed_file(latest, history[0][0]))), None)
+                if printed is not None:
+                    hub[reviewed.PRINTED] = plain_line(printed, 200)
             loc_path = (latest.get("location") or {}).get("path") if isinstance(latest.get("location"), dict) else None
             if isinstance(loc_path, str):
                 safe_path = snapshot.safe_relative(loc_path)
@@ -427,6 +432,8 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
                 review["scores_hash"] = raw_rec["scores_hash"]
                 if isinstance(raw_rec.get("scores"), dict):
                     review["scores"] = kept_for_a_page({"metrics": raw_rec["scores"]}, depth=-1)["metrics"]
+            if scope == "value" and isinstance(raw_rec.get(reviewed.PRINTED), str) and re.fullmatch(r"[a-z0-9]+:[0-9a-f]{16,128}", raw_rec[reviewed.PRINTED]):
+                review[reviewed.PRINTED] = raw_rec[reviewed.PRINTED]
             review.update({key: kept_for_a_page({"values": table}, depth=-1)["values"] for key, table in reviewed.read(raw_rec).items()})
             why = _why_out_of_date(raw_rec, [record for _, record, _ in assets.get(resolved_asset, ())])
             if why:
@@ -474,7 +481,7 @@ def _why_out_of_date(review: dict, history: list) -> Optional[str]:
     if not history or review.get("status") != "stale":
         return None
     said = why_in_short(review)
-    if (review.get("scope") or "value") == "value" and not reviewed.read(review) and history[0].get("kind") in ("Claim", "Table", "Dataframe"):
+    if (review.get("scope") or "value") == "value" and not reviewed.keeps_its_numbers(review) and history[0].get("kind") in ("Claim", "Table", "Dataframe"):
         then = next((record for record in history if record.get("content_hash") == review.get("target_hash")), None)
         if then is not None:
             given_for = {reviewed.VALUES: reviewed.values_of(then), reviewed.TEXT: reviewed.text_of(then), reviewed.DATA: reviewed.data_of(then)}

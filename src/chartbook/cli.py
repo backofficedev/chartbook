@@ -11523,14 +11523,19 @@ def review_add(asset_ref, scope, file_path, set_strings, set_toml, verdict, proj
         from chartbook.refs import parse_asset_ref
         from chartbook.reviewed import numbers_or_file
 
-        of = "definition" if entry.scope != "value" else "file and the scores" if entry.scores_hash and entry.scores != {} else numbers_or_file(parse_asset_ref(entry.asset).kind)
+        if entry.scope != "value":
+            of = "definition"
+        elif entry.scores_hash and entry.scores != {}:
+            of = "file and the scores"
+        else:
+            of = numbers_or_file(parse_asset_ref(entry.asset).kind) + (" and the printed table" if entry.printed_hash else "")
         click.echo(
             f"Added a review of the {of} of {entry.asset}, whose hash is {_short_hash(entry.target_hash)}: {where}"
         )
     if _answer:
         _answer.give(
             id=entry.asset, review=entry.id, scope=entry.scope, target_hash=entry.target_hash, scores_hash=entry.scores_hash,
-            path=base / entry.source_path, changed=not getattr(entry, "already", False),
+            printed_hash=entry.printed_hash, path=base / entry.source_path, changed=not getattr(entry, "already", False),
         )
 
 

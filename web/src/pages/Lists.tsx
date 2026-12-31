@@ -497,7 +497,7 @@ function ReviewsOfTheCatalog() {
     <section className="mt-12" data-reviews-of-the-catalog="">
       <SectionTitle>Reviews</SectionTitle>
       <p className="mb-4 max-w-3xl text-[13.5px] text-ink-2">
-        How many claims, tables and models are reviewed as they are shown here: by reviews that are of this version and approve, as <code className="font-mono text-[12.5px]">chartbook audit</code> marks them in each pipeline's snapshot. Listed are the others, each with how its reviews stand.
+        How many claims, tables and models have their numbers reviewed as they are shown here: by reviews that are of this version and approve, as <code className="font-mono text-[12.5px]">chartbook audit</code> marks them in each pipeline's snapshot. Listed are the others, each with how its reviews stand.
       </p>
       <Card className="mb-4 grid grid-cols-2 gap-6 p-6 md:grid-cols-3">
         {counts
@@ -531,7 +531,7 @@ function ReviewsOfTheCatalog() {
           {pager}
         </>
       ) : (
-        <Empty>Every claim, table and model counted here is reviewed.</Empty>
+        <Empty>The numbers of every claim, table and model counted here are reviewed.</Empty>
       )}
       {(leftOut > 0 || recordNone.length > 0) && (
         <p className="mt-3 text-[12.5px] text-ink-3" data-reviews-not-counted="">
