@@ -30,6 +30,16 @@ test("up to eight pipelines have a hue each", () => {
   }
 });
 
+test("past eight, as many pipelines have one hue as another", () => {
+  for (let at = 0; at < 20; at++) {
+    for (const n of [9, 12, 16, 18, 40]) {
+      const having = new Array(HUES).fill(0);
+      for (const hue of huesOf(ids.slice(at, at + n).map((id) => made(id, "2026-02-01"))).values()) having[hue]++;
+      assert.ok(Math.max(...having) - Math.min(...having) <= 1, `${n} pipelines: ${having}`);
+    }
+  }
+});
+
 test("the order a site lists its pipelines in changes nothing, nor does a newer snapshot of one", () => {
   const listed = ids.slice(0, 6).map((id, i) => made(id, `2026-03-0${i + 1}`));
   const hues = huesOf(listed);
