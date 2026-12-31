@@ -34,7 +34,7 @@ LINES_AT_MOST = {
     "init": 11, "install agents": 2, "install claude-skill": 1, "lineage": 4, "link": 2, "lock": 23, "lock inputs": 6, "lock outputs": 1, "ls": 18,
     "ls charts": 1, "ls claims": 1, "ls dataframes": 5, "ls files": 2, "ls models": 1, "ls notebooks": 1, "ls notes": 1, "ls pipelines": 3, "ls stores": 3, "ls tables": 1,
     "ls versions": 13, "path": 1, "publish": 10,
-    "push": 3, "restore": 1, "review add": 1, "review ls": 9, "run": 8, "search": 3, "snapshot": 4, "store add": 1, "store export": 5, "store forget": 3, "store gc": 15,
+    "push": 3, "restore": 1, "review add": 1, "review ls": 9, "run": 8, "search": 3, "snapshot": 4, "store add": 2, "store export": 5, "store forget": 3, "store gc": 15,
     "store import": 2, "store info": 12, "store ls": 18, "store migrate": 2, "store move": 2, "store own": 1, "store remove": 1, "store verify": 3,
     "tables get": 1, "tables show": 6, "tables write": 1, "trust": 3, "upgrade": 23,
 }

@@ -5727,9 +5727,8 @@ def _open_a_store_of_yours(none, nothing: str) -> bool:
     :param nothing: What a no leaves undone, in a sentence.
     """
     import os
-    import re
 
-    from chartbook.catalog_config import open_own_store
+    from chartbook.catalog_config import _is_a_folder_typed, open_own_store
     from chartbook.config import get_global_catalog_path
     from chartbook.multi_store import Stores
     from chartbook.store import NoWritableStoreError, StoreError, marker_there
@@ -5744,7 +5743,7 @@ def _open_a_store_of_yours(none, nothing: str) -> bool:
         click.echo(f"It will be added to {_near(stores.catalog)}.", err=True)
     while True:
         try:
-            answer = _read_answer(f"{'Use your store' if there else 'Open one'} at {_near(offered.url)}? [Y/n, or another folder]:").strip()
+            answer = _read_answer(f"{'Use your store' if there else 'Open one'} at {_near(os.path.expanduser(offered.url))}? [Y/n, or another folder]:").strip()
         except (click.Abort, EOFError, KeyboardInterrupt):
             click.echo("", err=True)
             answer = "n"
@@ -5754,7 +5753,7 @@ def _open_a_store_of_yours(none, nothing: str) -> bool:
             raise SystemExit(1)
         if word in ("", "y", "yes"):
             name, url = offered.name, offered.url
-        elif re.match(r"['\"]?[~.]", answer) or re.search(r"[/\\]", answer):
+        elif _is_a_folder_typed(answer):
             name, url = "", answer
         else:
             click.echo("  Type y, n or a folder, such as ~/my-store.", err=True)
@@ -11511,8 +11510,11 @@ def _where_snapshots_go(catalog, added: str, routed: bool) -> tuple:
 
 
 def _url_here(url) -> str:
-    """A store's URL as a catalog has it, where it may be one for each platform."""
-    return str(url.get("windows" if sys.platform == "win32" else "unix", "")) if isinstance(url, dict) else url
+    """A store's URL as a catalog has it, where it may be one for each platform, and from the home folder: as a person here reads it."""
+    import os
+
+    here = str(url.get("windows" if sys.platform == "win32" else "unix", "")) if isinstance(url, dict) else url
+    return os.path.expanduser(here)
 
 
 @store.command("remove", short_help="Take a store out of your catalog; its files stay")

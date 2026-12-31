@@ -2,6 +2,7 @@
 import contextlib
 from dataclasses import dataclass
 import os
+import re
 from pathlib import Path
 import shutil
 import tomli_w
@@ -196,6 +197,31 @@ class Opened:
     owner: str = ""
 
 
+def _folder_as_meant(typed: str, windows: bool) -> str:
+    """A folder typed at a question, without the quotes of a shell around it: a pair of either kind on Windows, where a backslash is part of the path; elsewhere as a POSIX shell reads one word."""
+    import shlex
+
+    text = typed.strip()
+    if windows:
+        for quote in "'\"":
+            if len(text) > 1 and text[0] == text[-1] == quote:
+                return text[1:-1].replace(quote * 2, quote).strip()  # PowerShell writes a quote inside a pair twice
+        return text
+    if any(mark in text for mark in "'\"\\"):
+        try:
+            words = shlex.split(text)
+        except ValueError:  # a quote with no other
+            return text
+        if len(words) == 1:
+            return words[0]
+    return text
+
+
+def _is_a_folder_typed(answer: str) -> bool:
+    """Whether an answer is a folder, and not a word: it begins as a path from here or from home does, or has a separator in it; in quotes of either kind too."""
+    return re.match(r"""['"]?[~.]""", answer) is not None or re.search(r"[/\\]", answer) is not None
+
+
 def open_own_store(stores, typed: str, name: str = "") -> Opened:
     """List a store of the user's own in the catalog, its folder made where it is not there.
 
@@ -206,22 +232,12 @@ def open_own_store(stores, typed: str, name: str = "") -> Opened:
     :param name: The name it gets; one that is free where none is given.
     :raises ValueError: In a short sentence, where it can be no store of theirs.
     """
-    import shlex
-
     from chartbook._say import near
     from chartbook.config import store_kind
     from chartbook.multi_store import _is_the_folder, forget_seen, may_write, seen_and_missing, somebody_elses
     from chartbook.store import _LEFT_BY_A_DESKTOP, FolderStore, marker_there, store_for_url
 
-    url = typed.strip()
-    if os.name == "nt":
-        url = url.strip('"')
-    elif any(mark in url for mark in "'\"\\"):
-        try:
-            words = shlex.split(url)
-        except ValueError:  # a quote with no other
-            words = []
-        url = words[0] if len(words) == 1 else url
+    url = _folder_as_meant(typed, windows=os.name == "nt")
     if store_kind(url) != "folder":
         raise ValueError("A store of yours is a folder on this computer, or on a drive it has.")
     if not url.lower().startswith(("~", "file:")):
@@ -329,7 +345,7 @@ def _edit_store(name, spec, path, said):
             if said is not None:
                 kept, table = kept_fallback
                 marked = ", read-only: you cannot write to its folder" if table.get("read_only") else ""
-                said.append(f"Also listed {kept}, the store this catalog was using, at {near(table['url'])}{marked}.")
+                said.append(f"Also listed {kept}, the store this catalog was using, at {near(os.path.expanduser(table['url']))}{marked}.")
         else:
             tables[name] = spec
         if said is not None and takes_new_snapshots(tables) == name:

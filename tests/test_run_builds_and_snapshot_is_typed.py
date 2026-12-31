@@ -1006,13 +1006,24 @@ class TestNowhereToWrite:
             assert result.exit_code == 1 and [line for line in result.output.splitlines() if line] == [self.WHY, nothing]
         assert _ran(demo) == 0 and (work / "home" / "catalog.toml").read_bytes() == before and not (work / "home" / "store").exists()
 
-    @pytest.mark.parametrize("typed", ["~/my own", "{work}/my own/", "'{work}/my own'", "../my own"])
+    @pytest.mark.parametrize("typed", ["~/my own", "{work}/my own/", "'{work}/my own'", '"{work}/my own"', "'../my own'", "../my own"])
     def test_a_folder_typed_in_its_place_is_opened(self, person, demo, work, typed):
         person(typed.format(work=work.as_posix()))
         result = _run("--snapshot", "--no-gc-reminder")
         assert result.exit_code == 0 and f"Opened your store, mine, at {os.path.join('~', 'my own')}." in result.output, result.output
         assert _stored(work, "my own") == ["acme/demo"] and not (work / "home" / "store").exists()
         assert list(self.listed(work)) == ["first", "mine"]
+
+    @pytest.mark.parametrize("typed, windows, meant", [
+        (r"'C:\my own'", True, r"C:\my own"), (r'"C:\my own"', True, r"C:\my own"), (r"'C:\Sam''s'", True, r"C:\Sam's"),
+        (r"C:\Sam's", True, r"C:\Sam's"), (r"\\nas\share", True, r"\\nas\share"), ("'~/my own'", True, "~/my own"),
+        ("'/my own'", False, "/my own"), ('"/my own"', False, "/my own"), (r"/my\ own", False, "/my own"), ("/Sam's", False, "/Sam's"),
+    ])
+    def test_a_folder_in_quotes_is_the_folder_on_each_system(self, typed, windows, meant):
+        from chartbook.catalog_config import _folder_as_meant, _is_a_folder_typed
+
+        assert _is_a_folder_typed(typed) and _folder_as_meant(f" {typed} ", windows) == meant
+        assert not any(_is_a_folder_typed(word) for word in ("store", "'store'", "maybe"))
 
     def test_a_store_that_is_there_already_is_used(self, person, demo, work):
         _built(demo)
