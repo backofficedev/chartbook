@@ -384,6 +384,36 @@ def as_read(problems: list, relative_to: Optional[Path] = None) -> list[str]:
     return _say.advice_once(lines)
 
 
+def _in_its_marks(link, shown: str, written: str) -> Optional[str]:
+    """The label of *link* with *written* in place of what it shows, its marks kept: ``**4.37%**`` for ``**4.26%**``; None where that cannot be told.
+
+    Where a mark is within the value (``**3.4**%``, ``&minus;4.4``, ``4\\.4``),
+    its number is replaced, if the label then shows *written*.
+    """
+    import dataclasses
+
+    from chartbook import crosslinks
+
+    label = link.label
+    found = label.find(shown)
+    if found >= 0:
+        after = found + len(shown)
+        if found > 0 and label[found - 1] == "\\" and written[:1].isalnum():
+            found -= 1  # [\\-3.1], once it is 5.5: the backslash was the minus's
+        return label[:found] + written + label[after:]
+    old, new = (re.search(r"\d[\d,]*(?:\.\d+)?", one) for one in (shown, written))
+    if old is None or new is None:
+        return None
+    typed = r"\\?".join(re.escape(ch) for ch in old[0])
+    for sign in ("", r"(?:&minus;|&#8722;|\\?-|\u2212)"):
+        places = list(re.finditer(sign + typed, label))
+        if len(places) == 1:
+            tried = label[: places[0].start()] + new[0] + label[places[0].end():]
+            if crosslinks.text_of(dataclasses.replace(link, label=tried)) == written:
+                return tried
+    return None
+
+
 def tex_problem(result) -> "Problem":
     """A ``\\cbcheck`` that does not hold (:class:`chartbook.claims.TexCheckResult`), as the problem every command says and gives."""
     hit = result.hit
@@ -3476,20 +3506,19 @@ def check_claims(
             if noted is not None:
                 noted.cited.append((source_file, table, field, link, str(qref), cv.value, cv.unit))
             shown = crosslinks.text_of(link)
-            match = units_mod.check_prose_match(cv.value, shown, stored_unit=cv.unit, query=link.query or None, latex=False)
-            other = units_mod.other_unit_after(cv.value, shown, text, link.end, stored_unit=cv.unit, query=link.query)
+            kept_in = target_data.unit_kept_in(qref.part) if cv.unit is None else None
+            match = units_mod.check_prose_match(cv.value, shown, stored_unit=cv.unit, query=link.query or None, latex=False, kept_in=kept_in)
+            other = units_mod.other_unit_after(cv.value, shown, text, link.end, stored_unit=cv.unit, query=link.query, kept_in=kept_in)
             if other is not None:
-                as_asked = f"[{other.number}]({link.raw_href.partition('?')[0]}?as={other.as_unit})" if other.number is not None else None
+                href = f"{link.raw_href.partition('?')[0]}?as={other.as_unit}" if other.as_unit is not None else link.raw_href
+                as_asked = f"[{other.number}]({href})" if other.number is not None else None
                 # No number to write in its place alone: it would still be read in the unit after it
-                match = units_mod.MatchResult(ok=False, message=other.message(as_asked), fault="unit")
+                match = units_mod.MatchResult(ok=False, message=other.message(as_asked), fault=other.fault)
             if not match.ok:
                 # What to write in its place, in the label's own marks: **4.37%** for a written **4.26%**
-                expected, found = match.expected_written, link.label.find(shown)
+                expected = match.expected_written
                 if expected is not None and shown != link.label:
-                    after = found + len(shown)
-                    if found > 0 and link.label[found - 1] == "\\" and expected[:1].isalnum():
-                        found -= 1  # [\-3.1], once it is 5.5: the backslash was the minus's
-                    expected = link.label[:found] + expected + link.label[after:] if found >= 0 else None
+                    expected = _in_its_marks(link, shown, expected)
                 problems.append(
                     _at(
                         WrongNumber, source_file, table, field, link, f"{written}: {match.message}",

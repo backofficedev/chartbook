@@ -23,12 +23,13 @@ const since = (p: Pipeline) => (p.snapshots ?? []).reduce((first, s) => (s.made_
  * The hue of each pipeline of a site, by its ID.
  *
  * Each has the hue its ID asks for. With a few pipelines, two often ask for the same one: the pipeline that came
- * first has it, and the later one takes the next that is free. So a project added to a catalog changes the hue of
- * none that was there. Past eight, hues are shared, by the ID alone.
+ * first has it, and the later one takes the next that is free. Past eight, where none is, the hues that the fewest
+ * have are the free ones, so eighteen pipelines are two or three to a hue. They are given in the order the pipelines
+ * came: a project added to a catalog changes the hue of none that was there.
  */
 export function huesOf(pipelines: Pipeline[]): Map<string, number> {
   const found = new Map<string, number>();
-  const taken = new Set<number>();
+  const having = new Map(Array.from({ length: HUES }, (_, hue) => [hue, 0]));
   const when = new Map(pipelines.map((p) => [p.id, since(p)]));
   const order = [...pipelines].sort((a, b) => {
     const [x, y] = [when.get(a.id)!, when.get(b.id)!];
@@ -36,8 +37,9 @@ export function huesOf(pipelines: Pipeline[]): Map<string, number> {
   });
   for (const { id } of order) {
     let hue = hueOf(id);
-    if (taken.size < HUES) while (taken.has(hue)) hue = (hue + 1) % HUES;
-    taken.add(hue);
+    const fewest = Math.min(...having.values());
+    while (having.get(hue)! > fewest) hue = (hue + 1) % HUES;
+    having.set(hue, fewest + 1);
     found.set(id, hue);
   }
   return found;

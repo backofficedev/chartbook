@@ -222,6 +222,14 @@ checks that are made already.
 
 ## Smaller things, noted so they are not lost
 
+Found while 0.9.2 was made:
+
+- A script that is started from another folder (`python ../rates/src/pull.py`, or a scheduled job) gets the `.env` of its own
+  project, and `BASE_DIR` and `DATA_DIR` still follow the folder it was started in. They could follow the script too. That
+  changes where such a script writes its data, so it needs a decision first.
+- `chartbook run --snapshot` can build first and only then say that a store of your own is away, where it is listed after one
+  that is read-only. It could say so before.
+
 Found by opening the pages of sites in a browser, on 2026-12-27:
 
 - On a Sphinx or an MkDocs site, a README's link to a file of the repository (`[licence](LICENSE)`) goes nowhere. A React

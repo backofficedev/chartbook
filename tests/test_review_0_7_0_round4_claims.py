@@ -583,8 +583,8 @@ def test_r5_3_a_part_of_a_display_only_table_says_so_plainly(tmp_path):
     ("value", "written", "unit", "latex", "wanted"),
     [
         (0.00001, "-0.00%", "%", False, "'0.00%'"),
-        (0.001, "-$0.00", None, False, "'$0.00'"),
-        (0.001, "-0.0 pp", None, False, "'0.0 pp'"),
+        (0.001, "-$0.00", "USD", False, "'$0.00'"),
+        (0.001, "-0.0 pp", "pp", False, "'0.0 pp'"),
         (0.000001, "$-0.00$\\%", "%", True, "'$0.00$\\%'"),
         (0.001, "-0.00", None, False, "'0.00'"),
     ],

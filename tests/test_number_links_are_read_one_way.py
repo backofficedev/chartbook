@@ -443,7 +443,7 @@ def test_a_stored_float_is_shown_without_binary_noise_and_with_every_real_digit(
 def test_every_message_shows_a_stored_float_without_noise(project):
     noisy = 3.5746000000000007
     assert units.check_prose_match(noisy, "3.58%", stored_unit="pct").message == "the text says '3.58%', the data says '3.57%' (exactly 3.5746 pct)."
-    assert "If 0.3 is a share, store its unit with it: { value = 0.3, unit = \"decimal\" }." in units.check_prose_match(0.1 + 0.2, "30%").message
+    assert "If it is a share, store it with one: { value = 0.3, unit = \"decimal\" }." in units.check_prose_match(0.1 + 0.2, "30%").message
     assert units.check_bounds(-(0.1 + 0.2), bounds="nonnegative") == "value -0.3 violates bounds = 'nonnegative' (< 0)"
     assert units.check_bounds(0.1 + 0.2, range_spec={"max": 0.2}) == "value 0.3 exceeds range.max (0.2)"
     assert units.check_bounds(0.1 + 0.2, range_spec={"min": 0.5}) == "value 0.3 is below range.min (0.5)"

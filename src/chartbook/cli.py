@@ -3189,6 +3189,9 @@ def _catalog_or_make_one(required=True, ask=True):
         _say.error(_said(e))
         raise SystemExit(1)
 
+    def _later() -> None:
+        _say.to_type("To make one later:", "chartbook catalog init", err=True)
+
     try:
         store = shown_store_url(get_store_url())
     except (ValueError, OSError) as e:
@@ -3200,11 +3203,11 @@ def _catalog_or_make_one(required=True, ask=True):
         except click.Abort:  # Ctrl-C, or the end of input
             if not required:
                 click.echo("", err=True)
-                return None
+                return _later()
             raise
         if not agreed:
             if not required:
-                return None
+                return _later()
             click.echo(
                 "Run `chartbook catalog init` to make one, or `chartbook config` to point at one you have.",
                 err=True,

@@ -31,7 +31,7 @@ A **catalog**, in `catalog.toml`, has project metadata and stores:
 [policy]           # Optional: metadata policy for snapshot diagnostics
 ```
 
-Each of these files, and `~/.chartbook/settings.toml`, `chartbook.lock` and `chartbook.links.toml`, is UTF-8 text. A byte-order mark at its start ("UTF-8 with BOM", as Windows PowerShell 5.1's `-Encoding utf8` and Visual Studio save) is read past. A file saved in another encoding (PowerShell 5.1's `>` and `Out-File` write UTF-16) is refused by every command, in one line that names the file and says to save it as UTF-8. A project's `.env`, which `chartbook.env` reads, is taken the same way, and is said only where a value is asked of it. It is the nearest `.env`, from the folder a script runs in up to the top of the project: the repository's, or the folder of `chartbook.toml` where there is none. One above that is never read.
+Each of these files, and `~/.chartbook/settings.toml`, `chartbook.lock` and `chartbook.links.toml`, is UTF-8 text. A byte-order mark at its start ("UTF-8 with BOM", as Windows PowerShell 5.1's `-Encoding utf8` and Visual Studio save) is read past. A file saved in another encoding (PowerShell 5.1's `>` and `Out-File` write UTF-16) is refused by every command, in one line that names the file and says to save it as UTF-8. A project's `.env` is taken the same way, and is said only where a value is asked of it.
 
 ## Project Types
 
@@ -1172,6 +1172,38 @@ default_host = "github.com"          # acme/rates resolves to https://github.com
 ```
 
 When a store has no snapshot for an ID-only dependency (`"acme/rates" = {}`), `chartbook lock inputs` and `chartbook run` clone from `default_host` (or `repository` if set) and verify the repo's first commit and `[project] id`. Set `default_host = ""` to disable.
+
+(the-env-file)=
+## The `.env` File: Keys and User Names
+
+A key or a user name that a script needs goes in a file named `.env`, which git leaves out:
+
+```
+FRED_API_KEY=...
+```
+
+The script asks for it by name:
+
+```python
+import chartbook
+
+key = chartbook.env.get("FRED_API_KEY")
+```
+
+A variable of the same name in the environment, or `--FRED_API_KEY=...` after the script's name, goes before the file. Otherwise a `.env` is looked for in these folders, and the first that has the name gives it:
+
+1. The folder you are in, and those above it up to the top of the project. The top is that of the git repository. Without git, it is the folder of the `chartbook.toml`, or the one above it where several pipelines stand side by side and share a `.env`.
+2. In a git worktree, the same folders in the repository's main checkout. Git leaves the `.env` out of a worktree too, so you need no copy there. From the main checkout no `BASE_DIR` is taken, and no path in that checkout (`DATA_DIR=/home/me/rates/_data`), so a build in the worktree writes in the worktree.
+3. The same two for the project of the script that runs, where that is another: `python ../rates/src/pull.py`.
+
+With `BASE_DIR` set in the environment, that folder is the project's top, and the third is not looked at. No `.env` is read above a project's top or above ChartBook's installation. Your home folder's is read only if you are in that folder, or the project is (its `chartbook.toml` or `pyproject.toml` is there).
+
+A name that is nowhere stops the script. The message says which files were read, and never what is in them:
+
+```
+FRED_API_KEY not found. It is not in the environment, nor in /home/me/rates/.env. Add a line to that file:
+  FRED_API_KEY=...
+```
 
 ## Best Practices
 

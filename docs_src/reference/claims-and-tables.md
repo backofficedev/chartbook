@@ -83,7 +83,18 @@ notes/outlook.md:12: [341.2](cb:claim/credit#hy): the text after the number says
 
 So it does for `\cbcheck{341.2}{claim/credit\#hy}\%` and for `\cbval{claim/credit}{hy}\%`, which prints the stored number as it is. `chartbook lock inputs --update` says it first, where the column is another pipeline's: `the unit of 'hy' was pct and is bps`.
 
-A share stored as `0.05` is checked against `5%` where its unit says so: `claims.val(0.05, unit="decimal")`. Without the unit the check fails, and says to add it.
+With a currency sign in the link, the word after it goes inside. For `[$3.1](cb:claim/debt#total) billion` and a stored `4.2e9` in USD, the check says to write `[$4.2B](cb:claim/debt#total)`. A `?tol=` is read in the unit of the number, so with one the check says in words what to change, and gives no link to copy.
+
+(a-value-with-no-unit)=
+### A stored value with no unit
+
+A share stored as `0.1432` is checked against `14.3%` where its unit says so: `claims.val(0.1432, unit="decimal")`. Without the unit nobody can tell whether it is a share or a percent. The check then offers no number to type. It says how to store the unit:
+
+```text
+notes/outlook.md:12: [12.0%](cb:claim/credit#recovery): the text says '12.0%', and the stored value is 0.1432, with no unit. If it is a share, store it with one: { value = 0.1432, unit = "decimal" }. If it is in percent: unit = "pct".
+```
+
+For a cell of a table it gives the line for its column: `units = { recovery = "decimal" }`. For a value stored with more beside it, such as its standard error, it says what to add there: `add unit = "decimal" to recovery, beside its value`. Once the unit is stored, the check says what to type.
 
 A fall is stored with its minus, so `fell [0.3%](#change)` does not match a stored `-0.3`. Have your script write the size of the fall under a key of its own, `decline = { value = 0.3, unit = "pct" }`, and link that.
 
@@ -136,7 +147,7 @@ A number that is wrong is named by its file and line, in the same words by `char
 notes/yield_outlook.md:7: [79 bps](cb:us_treasury_curve:claim/curve_at_end#slope_10y_2y): the text says '79 bps', the data says '61 bps' (exactly 0.6073 pp).
 ```
 
-What `the data says` in quotes is what to type there, as it stands: in the unit, to the decimals and in the form of your text, `4.37\%` in LaTeX and `March 31, 2026` for a date written so. In parentheses is the stored value, where it tells you more: digits that were rounded away, or the day of a quarter. Where nothing you could type would be right, as for a `5%` whose stored `0.05` has no unit, the message has `the stored value is 0.05` in its place, and what to do. A stored number is shown without the noise of binary arithmetic: `3.5746`, where a script left `3.5746000000000007`. `chartbook claims get` and `--json` give it with every digit. With `--json` each has `cited`, the text as written, and `expected`, the stored value written the same way (`61 bps`), at its `file`, `line` and `position`: {doc}`../guide/numbers-in-a-paper` says how to bring a paper up to date with them, and {doc}`json` has every key.
+What `the data says` in quotes is what to type there, as it stands: in the unit, to the decimals and in the form of your text, `4.37\%` in LaTeX and `March 31, 2026` for a date written so. In parentheses is the stored value, where it tells you more: digits that were rounded away, or the day of a quarter. Where nothing you could type would be right, as for a `5%` whose stored `0.05` {ref}`has no unit <a-value-with-no-unit>`, the message has `the stored value is 0.05, with no unit` in its place, and what to do. A stored number is shown without the noise of binary arithmetic: `3.5746`, where a script left `3.5746000000000007`. `chartbook claims get` and `--json` give it with every digit. With `--json` each has `cited`, the text as written, and `expected`, the stored value written the same way (`61 bps`), at its `file`, `line` and `position`: {doc}`../guide/numbers-in-a-paper` says how to bring a paper up to date with them, and {doc}`json` has every key.
 
 (numbers-with-no-link)=
 ### Numbers with no link
