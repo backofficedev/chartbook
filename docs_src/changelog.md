@@ -18,9 +18,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **After a run, the last lines begin with what to do:** `Commit, then put it in your catalog, where other projects can read it too:`, and `chartbook snapshot`.
 - **`chartbook init` offers the name and email that git has for you.** Where git has none, Enter leaves them empty, and the project's files have no author. It wrote `Your Name` there.
 - **A catalog address that a PDF cannot open is answered with what to do.** For a folder or a `file://` address, `chartbook export tex` prints the two lines that serve your catalog's site on your own computer, to try the links there. `chartbook claims check-tex` now holds `--catalog-url` to the same rule, whatever kind of appendix it writes.
+- **After your first snapshot, the question comes first and the command last:** `You have no catalog yet, the site that shows your snapshots.`, `Make one for your store at ~/.chartbook/store? [Y/n]:`, and then the line that opens it.
+- **The catalog's first page is shorter,** and on your own computer it ends with how to add a project. A pipeline's page says `Its 1 claim is reviewed`, where it said `one claim or table`.
+- **Lines that said too little, or too much:**
+  - `chartbook audit`, of a claim made from two that rest on the same data: `Note: claim/both rests on things that share a source, so those do not confirm each other.`, with the line that shows which. It is no failure.
+  - `chartbook lock inputs --update`, where the pin moves and what you read is as it was: `moved to its snapshot at b9ee211; the 6 things you read are the same`. It said `6 already pinned`.
+  - `chartbook lineage --project-dir FOLDER` names the folder. It said `this folder`.
+  - `chartbook claims check-tex` begins a failure with the file and line, `FAIL paper.tex:4: …`. The number before it, `[3]`, was the citation's place in the appendix, which has the line too.
 
 ### Fixed
 
+- **A pipeline keeps its color in the catalog when you add another project.** The colors were given in the order of the list. A pipeline's color now follows from its ID, and where two would have the same, the one that was there first keeps it.
 - **`chartbook.env.get` reads the `.env` of your project, and no other.** Where the project had none, it could take values from a `.env` in a folder above the one ChartBook is installed in, or above the project.
 - **A table's checked numbers say their value on the site of a snapshot too.** Where a LaTeX table cites another pipeline, and git does not keep the project's `chartbook.lock`, that site said of each number that the file does not exist, and named a temporary folder of the computer that built the catalog. It now says what was said when the snapshot was made.
 - **`chartbook snapshot` no longer asks you to commit a file in which only the line endings differ from the checkout.** Git on Windows checks a table out with CRLF. A build that writes it with LF, as git has it, left nothing to commit and nothing in `git diff`, and the snapshot was refused all the same. A file that git would commit otherwise than it has it is refused as before. ([#403](https://github.com/backofficedev/chartbook/issues/403))
