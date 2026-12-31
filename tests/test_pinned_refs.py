@@ -288,9 +288,11 @@ class TestWhatIsMissing:
         assert e.value.reason == "not_in_lockfile"
         message = str(e.value)
         assert "had no dataframe 'treasuri' when it was pinned" in message
-        assert "Did you mean 'treasury'?" in message
-        # No snapshot of it has one, so moving the pin is not advised
-        assert message.endswith(": by_year, not_built, treasury.")
+        # The nearest one, and with none near the list. No snapshot of it has one, so moving the pin is not advised
+        assert message.endswith("Did you mean 'treasury'?")
+        with pytest.raises(AssetNotPinnedError) as e:
+            data.path("rates:zzz", project_dir=pinned)
+        assert str(e.value).endswith(": by_year, not_built, treasury.")
 
     def test_it_looks_among_assets_of_the_kind_asked_for(self, pinned):
         with pytest.raises(AssetNotPinnedError, match="had no chart 'treasury'") as e:

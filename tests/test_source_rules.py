@@ -426,7 +426,7 @@ def test_a_pattern_of_a_whole_text_ends_where_the_text_does():
 _PASS_OVER_A_STORE = {
     ("cli.py", "_files_it_lacks"), ("cli.py", "_held_by_no_store"), ("cli.py", "_plans_by_notes"), ("cli.py", "_say_how_long_paths_are"), ("cli.py", "_say_kept_to_restore_first"), ("cli.py", "_wrong_by_snapshot"), ("cli.py", "holds_any"), ("cli.py", "store_add"),
     ("lineage.py", "_label_records"), ("lineage.py", "check_objects"),
-    ("lock.py", "_as_the_store_lists_it"), ("lock.py", "_companions_from_git"), ("lock.py", "_sync_from_snapshots"), ("lock.py", "_taken_by_an_update"), ("lock.py", "as_0_8_0_listed_it"), ("lock.py", "known_tops"), ("lock.py", "made_there"), ("lock.py", "one_to_move_to"),
+    ("lock.py", "_as_the_store_lists_it"), ("lock.py", "_companions_from_git"), ("lock.py", "_taken_by_an_update"), ("lock.py", "as_0_8_0_listed_it"), ("lock.py", "known_tops"), ("lock.py", "made_there"), ("lock.py", "one_to_move_to"),
     ("multi_store.py", "only_shown_by_read_only"),
     ("resolve.py", "_companion_named"), ("resolve.py", "_newest_companion"), ("resolve.py", "pinned_companion"),
     ("snapshot.py", "_complete_and_reads_right"), ("snapshot.py", "_holes_there"), ("snapshot.py", "_kept_as_an_increment"), ("snapshot.py", "document_files"), ("snapshot.py", "repositories_under"), ("snapshot.py", "stored_asset_text"), ("snapshot.py", "stored_document"), ("snapshot.py", "stored_index"), ("snapshot.py", "stored_pictures"),

@@ -422,8 +422,10 @@ class TestReadingWhatIsNotInIt:
             assets.path("acme/rates:chart/curv", project_dir=pinned)
         said = str(raised.value)
         assert raised.value.reason == "not_in_lockfile"
-        assert "had no chart 'curv' when it was pinned. Did you mean 'curve'?" in said
-        assert "Its charts in " in said and ": curve." in said
+        assert said.endswith("had no chart 'curv' when it was pinned. Did you mean 'curve'?")
+        with pytest.raises(AssetNotPinnedError) as raised:
+            assets.path("acme/rates:chart/zzz", project_dir=pinned)
+        assert "Its charts in " in str(raised.value) and ": curve." in str(raised.value)
 
     def test_one_not_built_in_it(self, rates, report, store):
         (rates / "_output" / "curve.html").unlink()
