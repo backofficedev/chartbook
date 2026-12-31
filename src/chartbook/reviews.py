@@ -1670,6 +1670,7 @@ class _AtThePins:
         #: What a snapshot or a commit declares of each asset, by ``(dependency, which of the two, whole)``
         self._told_there: dict[tuple[str, str, bool], dict[str, dict[str, Any]]] = {}
         self._shown: dict[str, reviewed.Once] = {}
+        self._blobs: dict[tuple[str, str], bytes] = {}
 
     def described(self, asset_id: str, record: Mapping[str, Any]) -> Mapping[str, Any]:
         """*record*, the lockfile's of *asset_id*, with what its pinned version says of its definition, its title, its scores and what a page shows of it."""
@@ -1785,6 +1786,8 @@ class _AtThePins:
             except Exception:  # noqa: BLE001 - as of a definition
                 continue
             if here is None:
+                there = self._its_snapshot(entry, dep_id)[0] if in_its_snapshot else self._its_tree(entry, dep_id)
+                self._shown[asset_id].unreadable |= there is not None
                 continue
             said = True
             for name, value in here.items():
@@ -1826,7 +1829,9 @@ class _AtThePins:
                 if built and not is_a_text:
                     raise FileNotFoundError(path)
                 return None
-            blob = blobs_of([path])[path]
+            if (dep_id, path) not in self._blobs:  # a chart that many texts draw is read from git once
+                self._blobs[dep_id, path] = blobs_of([path])[path]
+            blob = self._blobs[dep_id, path]
             if blob.startswith(hashing.LFS_POINTER):
                 raise FileNotFoundError(path)  # git has what stands for it
             if built and not is_a_text and hashing.format_hash(hashlib.sha256(blob).hexdigest()) not in named:
@@ -2176,6 +2181,8 @@ def _refuse_what_nobody_can_see(canon_id: str, record: Mapping[str, Any], base: 
         return
     why = reviewed.cannot_be_checked(waits, record).removeprefix(f"{reviewed.CANNOT}").removeprefix(":").removesuffix(reviewed.BRING_IT).strip()
     of = f"A review of the {reviewed.numbers_or_file(record.get('kind'))} of {canon_id} is of all that its page shows"
+    if pinned and getattr(record.get(reviewed.SHOWN_HERE), "unreadable", False):
+        raise ValueError(f"{of}, and {why}.\nWhen its owner has mended it, pin the version since:\n  chartbook lock inputs --update{in_its_folder(base)}")
     if pinned:
         raise ValueError(f"{of}, and {why}.\nTo bring that version here:\n  chartbook lock inputs{in_its_folder(base)}")
     raise ValueError(f"{of}: wait {why}. Build the project first, or use --scope definition to review its specification.")

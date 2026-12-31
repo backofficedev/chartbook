@@ -468,6 +468,18 @@ def test_a_dependencys_scores_that_git_does_not_have_cannot_be_checked(project, 
     assert why.startswith("it cannot be checked: its scores in the version that chartbook.lock pins"), why
 
 
+def test_a_pinned_version_whose_manifest_cannot_be_read_is_not_said_to_be_elsewhere(project, tmp_path):
+    """It is here, and `chartbook lock inputs` brings nothing: its owner has to mend it."""
+    down = _of_the_claim(_depends(tmp_path, project, "by its ID", False))
+    _pinned_again(down, project)
+    _review(down, f"{UP}:claim/peak")
+    _add(project, "table/drawn", data={"rows": [{"model": "ar1"}]})  # no table's data
+    _pinned_again(down, project)
+    assert _said_there(down)["unbuilt"] == ["it cannot be checked: the chartbook.toml of the version that chartbook.lock pins cannot be read"]
+    said = _run(down, "review", "add", f"{UP}:claim/peak", "--verdict", "approved", "--set", "reviewer=wei", code=1)
+    assert "cannot be read" in said and "chartbook lock inputs --update" in said, said
+
+
 def test_a_chart_that_the_lockfile_does_not_pin_says_what_works(project, tmp_path):
     """It said to run `chartbook lock inputs`, which pins no chart of a dependency read from the store."""
     down = _depends(tmp_path, project, "by its ID", False)

@@ -288,6 +288,8 @@ class Once:
 
     def __init__(self, read: Callable[[], Any], of: str = "the snapshot shown here") -> None:
         self.of = of
+        #: Set by *read* where that version is on this computer, and what it declares cannot be read
+        self.unreadable = False
         self._read: Optional[Callable[[], Any]] = read
         self._found: Any = None
 
@@ -414,6 +416,8 @@ def cannot_be_checked(waits: list[tuple[str, Optional[str]]], target: Mapping[st
         paths = {pages.PRINTED: location.get("path"), pages.PREVIEW: target.get("preview_path")}
         return f"{CANNOT} until {_listed([str(paths.get(name) or _plain(name)).removeprefix('./') for name, _ in waits])} {are} built"
     listed, version = _listed([_plain(name) for name, _ in waits] or [_plain(pages.ALL)]), getattr(here, "of", "that version")
+    if getattr(here, "unreadable", False):
+        return f"{CANNOT}: the chartbook.toml of {version} cannot be read"
     if waits and all(value is None for _, value in waits):
         return f"{CANNOT}: {version} has no copy of {listed}"
     return f"{CANNOT}: {listed} in {version} {are} not on this computer" + (BRING_IT if _is_pinned(target) else "")
