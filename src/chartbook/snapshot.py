@@ -1892,15 +1892,20 @@ def _differing(directory: Union[str, Path], only: str) -> Optional[set]:
     a table is checked out with CRLF; the build writes it with LF, and
     git has it with LF, so there is nothing to commit and ``git diff``
     shows nothing, but ``git status`` lists it until it is added again.
+
+    Asked as lines added and deleted: ``--name-only`` lists such a file
+    too, unless git may refresh its index, which takes the lock that
+    somebody's ``git commit`` there may need at that moment.
     """
     try:
         listing = _git(
-            Path(directory).resolve(), "-c", "diff.autoRefreshIndex=true", "-c", "diff.relative=false",
-            "diff", "--name-only", "-z", "--no-ext-diff", "--", only,
+            Path(directory).resolve(), "-c", "diff.autoRefreshIndex=false", "-c", "diff.relative=false",
+            # A submodule with a file of its own that is not committed differs, as `git status` has it
+            "diff", "--numstat", "-z", "--no-ext-diff", "--no-textconv", "--no-renames", "--ignore-submodules=none", "--", only,
         )
     except SnapshotError:
         return None
-    return {path for path in listing.split("\0") if path}
+    return {record.split("\t", 2)[2] for record in listing.split("\0") if record.count("\t") >= 2}
 
 
 def ignored_by_git(path: Union[str, Path]) -> Optional[bool]:

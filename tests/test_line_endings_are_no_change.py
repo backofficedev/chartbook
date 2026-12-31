@@ -65,6 +65,43 @@ def test_a_change_of_mode_is_listed(checkout):
     assert snapshot.uncommitted(checkout) == [" M sub/tables/one.csv"]
 
 
+def test_looking_writes_nothing_to_the_repository(checkout):
+    """git refreshes its index at a `git diff`, and holds the lock that somebody's commit there needs."""
+    _written_by_a_build(checkout)
+    two = checkout / "tables" / "two.csv"
+    os.utime(two, (two.stat().st_atime, two.stat().st_mtime + 5))
+    index = checkout.parent / ".git" / "index"
+    before = (index.read_bytes(), index.stat().st_mtime_ns)
+    assert snapshot.uncommitted(checkout) == []
+    assert (index.read_bytes(), index.stat().st_mtime_ns) == before
+
+
+def test_a_submodule_with_a_file_that_is_not_committed_is_listed(checkout, tmp_path):
+    """What a build reads there is in no commit, though `git diff` says nothing of it by itself."""
+    library = tmp_path / "library"
+    library.mkdir()
+    (library / "code.py").write_bytes(b"N = 1\n")
+    _git(library, "init", "--quiet", "-b", "main")
+    _git(library, "add", "-A")
+    _git(library, "commit", "--quiet", "-m", "x")
+    _git(checkout, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", str(library), "lib")
+    _git(checkout, "commit", "--quiet", "-m", "lib")
+    assert snapshot.uncommitted(checkout) == []
+    (checkout / "lib" / "extra.py").write_bytes(b"N = 42\n")
+    _written_by_a_build(checkout)
+    assert snapshot.uncommitted(checkout) == [" M sub/lib"]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows has no such names")
+def test_a_name_with_a_tab_or_a_line_end_is_read_whole(checkout):
+    odd = checkout / "tables" / "a\tb\nc.csv"
+    odd.write_bytes(b"1\n")
+    _git(checkout, "add", "-A")
+    _git(checkout, "commit", "--quiet", "-m", "odd")
+    odd.write_bytes(b"2\n")
+    assert snapshot.uncommitted(checkout) == [" M sub/tables/a\tb\nc.csv"]
+
+
 def test_where_git_does_not_say_all_are_listed(checkout, monkeypatch):
     asked = snapshot._git
 
