@@ -143,20 +143,22 @@ def _hashed(text: str) -> str:
 
 # Which definition a review is of --------------------------------------------------------------------------------------
 
-#: Where the record of an asset has the hash of its definition as typed, its checked numbers with it, while an index is
-#: made and judged. No index that is written has it: the record there has the ``spec_hash``, which leaves them out
-AS_TYPED = "_spec_hash_as_typed"
+#: Where the record of an asset has the other hash of its definition while an index is made and judged: as typed, its
+#: checked numbers with it, or without them in a record made before 0.9.0. No index that is written has it
+OTHER_HASH = "_other_spec_hash"
+#: How 0.9.0 and 0.9.1 began to say, in the index of a snapshot too, that a review of a definition that had not changed is out of date
+SAID_BY_0_9_0 = "it was recorded before ChartBook 0.9.0, which leaves the checked numbers out of a definition's hash"
 
 
-def definition_hashes(record: Mapping[str, Any]) -> tuple[str, ...]:
-    """The hashes by which a review may name the definition *record* has: its ``spec_hash``, and the hash of it as typed where the record has that.
+def names_of_definition(record: Mapping[str, Any]) -> tuple[str, ...]:
+    """The hashes by which a review may name the definition *record* has: its ``spec_hash``, and the other one where the record has it.
 
     Before 0.9.0 the ``spec_hash`` was of the definition as typed. A claim's
     or a table's pinned record has it as the hash of ``definition.json``.
     """
     files = record.get("files") if isinstance(record.get("files"), (list, tuple)) else ()  # a store's index may hold anything
     bundled = next((f.get("content_hash") for f in files if isinstance(f, Mapping) and f.get("path") == "definition.json"), None)
-    found = (record.get("spec_hash") or record.get("definition_hash"), record.get(AS_TYPED), bundled)
+    found = (record.get("spec_hash") or record.get("definition_hash"), record.get(OTHER_HASH), bundled)
     return tuple(one for one in found if isinstance(one, str) and one)
 
 
@@ -168,7 +170,7 @@ def is_of_definition(named: Optional[str], record: Mapping[str, Any]) -> bool:
     before names the hash of what its author saw, the words and the checked
     numbers, and is of those very ones.
     """
-    return named in definition_hashes(record)
+    return named in names_of_definition(record)
 
 
 # What changed since -------------------------------------------------------------------------------------------------
@@ -187,7 +189,7 @@ def what_changed(review: Mapping[str, Any], target: Mapping[str, Any], definitio
         said = _definition_changes(kept[DEFINITION], definition) if DEFINITION in kept and definition is not None else []
         return _sentence("its definition", said)
     seen = review.get("spec_hash") or review.get("definition_hash")
-    redefined = bool(isinstance(seen, str) and seen and definition_hashes(target) and not is_of_definition(seen, target))
+    redefined = bool(isinstance(seen, str) and seen and names_of_definition(target) and not is_of_definition(seen, target))
     same_files = target.get("content_hash") == review.get("target_hash")
     kind = target.get("kind")
     if kind in ("Claim", "Table"):

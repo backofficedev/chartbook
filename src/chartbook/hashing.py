@@ -1499,15 +1499,7 @@ def asset_spec_dict(
     return spec
 
 
-def hash_asset_spec(
-    kind: str,
-    entry: dict,
-    base_dir: Optional[Union[str, Path]] = None,
-    *,
-    body_text: Optional[str] = None,
-    docs_text: Optional[str] = None,
-    inputs: Optional[Iterable[str]] = None,
-) -> str:
+def hash_asset_spec(kind: str, entry: dict, base_dir: Optional[Union[str, Path]] = None) -> str:
     """Compute canonical ``spec_hash`` (``sha256:<hex>``) for any asset kind.
 
     Distinct from v1's table/query ``definition_hash``. Routine data refreshes
@@ -1515,9 +1507,7 @@ def hash_asset_spec(
     inputs, or write-up text change: a number its write-up cites by a
     checked link is no part of it (:func:`definition_reviewed`).
     """
-    spec = asset_spec_dict(kind, entry, base_dir, body_text=body_text, docs_text=docs_text, inputs=inputs)
-    covered = definition_reviewed(spec, claim=str(kind).lower() == "claim")
-    return format_hash(hashlib.sha256(_definition_bytes(covered)).hexdigest())
+    return definition_hashes(kind, entry, base_dir)[0]
 
 
 def definition_now(kind: str, entry: dict, base_dir: Optional[Union[str, Path]] = None) -> Optional[dict]:
@@ -1531,9 +1521,7 @@ def definition_now(kind: str, entry: dict, base_dir: Optional[Union[str, Path]] 
         return None
 
 
-def definition_hashes(
-    kind: str, entry: dict, base_dir: Optional[Union[str, Path]] = None, *, docs_text: Optional[str] = None,
-) -> tuple[str, str]:
+def definition_hashes(kind: str, entry: dict, base_dir: Optional[Union[str, Path]] = None) -> tuple[str, str]:
     """The hash of an asset's definition, its ``spec_hash``, and that of it as typed, which was its ``spec_hash`` before 0.9.0.
 
     The two differ where its text cites a checked number: the number is in
@@ -1542,9 +1530,9 @@ def definition_hashes(
     """
     kind = str(kind).lower()
     if kind == "table" and table_is_structured(entry):
-        definition = table_definition_dict(entry, base_dir, docs_text=docs_text)
+        definition = table_definition_dict(entry, base_dir)
     else:
-        definition = asset_spec_dict(kind, entry, base_dir, docs_text=docs_text)
+        definition = asset_spec_dict(kind, entry, base_dir)
     covered = definition_reviewed(definition, claim=kind == "claim")
     typed = format_hash(hashlib.sha256(_definition_bytes(definition)).hexdigest())
     return typed if covered == definition else format_hash(hashlib.sha256(_definition_bytes(covered)).hexdigest()), typed

@@ -179,7 +179,7 @@ compares `target_hash` against the asset's current hash:
       stores the hash that the review's file names, never another: which definition it is of is worked out when
       it is judged. While an index is made, each asset's record has both hashes; for an asset of a stored
       snapshot they are worked out from the snapshot's own files, whichever version made it
-      (`chartbook.snapshot.definition_hashes`). 0.9.0 and 0.9.1 called such a review out of date and asked
+      (`chartbook.snapshot.rehashed_definitions`). 0.9.0 and 0.9.1 called such a review out of date and asked
       for it once more (`hashed_before = "0.9.0"` in the index of their snapshots). That asked a person to
       approve what they had approved.)*
     - For a **Dataframe, Chart, Model, Notebook, Note, or File:** canonicalized manifest declaration

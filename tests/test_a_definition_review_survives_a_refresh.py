@@ -557,9 +557,9 @@ def test_no_index_that_is_written_has_the_hash_of_a_definition_as_typed(tmp_path
     """It is there while an index is made and its reviews are judged, and is no part of what an index says of an asset."""
     paper = _with_a_write_up(tmp_path / "paper")
     made = index.build_index(load_manifest(paper))
-    assert {r["id"] for r in made["records"] if reviewed.AS_TYPED in r} == {f"ann/rates:{name}" for name in ("claim/curve_slope", "chart/curve", "table/errors")}
+    assert {r["id"] for r in made["records"] if reviewed.OTHER_HASH in r} == {f"ann/rates:{name}" for name in ("claim/curve_slope", "chart/curve", "table/errors")}
     for written in (index.published(made), index.published_view(made), index._published_by_copy(made)):
-        assert reviewed.AS_TYPED not in json.dumps(written, default=str)
+        assert reviewed.OTHER_HASH not in json.dumps(written, default=str)
 
 
 def test_two_indexes_that_differ_in_why_a_review_is_out_of_date_say_nothing_of_it(tmp_path):
@@ -605,8 +605,7 @@ def _snapshot_made_by(version: str, folder: Path, monkeypatch) -> None:
                     dataclasses.replace(one, why=BY_0_9_0, hashed_before="0.9.0") if one.status == "stale" else one for one in read(self, *args)
                 ]
 
-            as_it_was.setattr(reviewed, "definition_hashes", lambda record: (record["spec_hash"],) if record.get("spec_hash") else ())
-            as_it_was.setattr(reviews, "_SAID_BY_0_9_0", "said by nobody yet")
+            as_it_was.setattr(reviewed, "names_of_definition", lambda record: (record["spec_hash"],) if record.get("spec_hash") else ())
             as_it_was.setattr(reviews._ReviewReader, "entries", entries)
         done = CliRunner().invoke(main, ["snapshot", "--as-is", "--no-gc-reminder", "--project-dir", str(folder)], catch_exceptions=False)
         assert done.exit_code == 0, done.output
@@ -650,7 +649,9 @@ def test_a_catalog_counts_an_old_review_whichever_version_made_the_snapshot(tmp_
     _snapshot_made_by(made_by, paper, monkeypatch)
     stored = _stored_reviews(scratch_store)
     assert len(stored) == 6 and {r["current"] for r in stored} == {made_by != "0.9.0"}
-    assert {r.get("hashed_before") for r in stored} == {"0.9.0" if made_by == "0.9.0" else None}
+    # 0.9.0's reason is in the file, and is withdrawn where the file is read
+    assert any(BY_0_9_0[:80] in path.read_text(encoding="utf-8") for path in scratch_store.rglob("index.json")) == (made_by == "0.9.0")
+    assert not any(key in r for r in stored for key in ("why", "hashed_before"))
 
     catalog = _catalog(tmp_path / "catalog", scratch_store)
     for asset in ("claim/curve_slope", "chart/curve", "table/errors"):
@@ -672,6 +673,9 @@ def test_a_stale_review_of_0_9_0s_index_is_not_said_to_be_of_what_is_there(tmp_p
     _recorded_before_0_9(paper)
     typed = hashing.definition_hashes("claim", load_manifest(paper)["claims"]["curve_slope"], paper)[1]
     review = {"scope": "definition", "target_hash": typed, "current": False, "status": "stale", "why": BY_0_9_0, "hashed_before": "0.9.0"}
+    from chartbook import snapshot
+
+    review = snapshot._without_a_reason_withdrawn({"kind": "Review", **review})  # as a stored index is read
     then = {"kind": "Claim", "spec_hash": _spec(paper)}
     assert reviews.judged_again(review, {**then, "files": [{"path": "definition.json", "content_hash": typed}]})["current"]
     # Of a record that does not say how the definition was typed, 0.9.0's word is not enough

@@ -104,7 +104,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path, PurePosixPath
 from typing import Callable, Iterable, Mapping, NamedTuple, Optional, Union
 
-from chartbook import _say, formats, hashing, jsonfile, looking
+from chartbook import _say, formats, hashing, jsonfile, looking, reviewed
 from chartbook.identity import (
     _git_environment,
     derive_pipeline_id,
@@ -7054,49 +7054,6 @@ def _not_told_private(name: str, error: Exception) -> str:
     return f"The snapshot's {name} cannot be read, so what it does not publish is not known: {error}"
 
 
-def _merged_manifest_of(kept: Mapping) -> tuple[dict, set[str]]:
-    """A snapshot's stored ``chartbook.toml`` with its ``[project] includes`` merged in, as written, and the paths of those files.
-
-    :param kept: Where the store has each document, by its path.
-    :raises SnapshotError: If one of those files cannot be read.
-    """
-    from chartbook import tomlfile
-    from chartbook.manifest import ENTITY_SECTIONS
-    from chartbook.utils import path_matches
-
-    def read(name: str) -> object:
-        try:
-            return with_normal_paths(tomlfile.loads(tomlfile.text_of(_read_regular_file(Path(kept[name]), STORED_INDEX_LIMIT))))
-        except Exception as error:  # noqa: BLE001 - whatever it is, what the file declares is not known
-            raise SnapshotError(_not_told_private(name, error)) from error
-
-    raw = read(MANIFEST_NAME)
-    if not isinstance(raw, dict):
-        return {}, set()
-    merged: dict = dict(raw)
-    for section_name in ENTITY_SECTIONS:
-        if isinstance(merged.get(section_name), dict):
-            merged[section_name] = dict(merged[section_name])
-    proj = raw.get("project") if isinstance(raw.get("project"), dict) else {}
-    patterns = proj.get("includes") or proj.get("claims")
-    included: set[str] = set()
-    for pat in patterns if isinstance(patterns, list) else ():
-        if not isinstance(pat, str) or not pat.strip():
-            continue
-        norm_pat = pat.strip().removeprefix("./")
-        for rel_doc in sorted(kept):
-            if rel_doc == MANIFEST_NAME or rel_doc in included or not (rel_doc == norm_pat or path_matches(rel_doc, norm_pat)):
-                continue
-            included.add(rel_doc)
-            inc_data = read(rel_doc)
-            for section_name in ENTITY_SECTIONS if isinstance(inc_data, dict) else ():
-                target = merged.setdefault(section_name, {}) if isinstance(inc_data.get(section_name), dict) else None
-                if isinstance(target, dict):
-                    for name, entry in inc_data[section_name].items():
-                        target.setdefault(name, entry)
-    return merged, included
-
-
 def _unpublished_in_documents(kept: dict) -> tuple[set[str], set[str]]:
     """Inspect a snapshot's stored ``chartbook.toml`` (+ ``[project] includes``) for ``publish = false`` assets.
 
@@ -7110,20 +7067,63 @@ def _unpublished_in_documents(kept: dict) -> tuple[set[str], set[str]]:
     :raises SnapshotError: If one of those files cannot be read. Taken to
         declare nothing, a site would show what its owner keeps private.
     """
-    from chartbook.manifest import keep_back_what_is_declared_twice
+    from chartbook import tomlfile
+    from chartbook.manifest import ENTITY_SECTIONS, keep_back_what_is_declared_twice
     from chartbook.refs import KIND_TABLES
+    from chartbook.utils import path_matches
 
-    if kept.get(MANIFEST_NAME) is None:
+    manifest_file = kept.get(MANIFEST_NAME)
+    if manifest_file is None:
         return set(), set()
-    merged, included = _merged_manifest_of(kept)
+    try:
+        raw = with_normal_paths(tomlfile.loads(tomlfile.text_of(_read_regular_file(Path(manifest_file), STORED_INDEX_LIMIT))))
+    except Exception as error:  # noqa: BLE001 - whatever it is, what is private is not known
+        raise SnapshotError(_not_told_private(MANIFEST_NAME, error)) from error
+    if not isinstance(raw, dict):
+        return set(), set()
 
-    public_docs: set[str] = {MANIFEST_NAME, "chartbook.lock", *included}
-    proj = merged.get("project") if isinstance(merged.get("project"), dict) else {}
+    merged: dict = dict(raw)
+    for section_name in ENTITY_SECTIONS:
+        if isinstance(merged.get(section_name), dict):
+            merged[section_name] = dict(merged[section_name])
+
+    public_docs: set[str] = {MANIFEST_NAME, "chartbook.lock"}
+    proj = raw.get("project") if isinstance(raw.get("project"), dict) else {}
     for k, default in (("readme", "README.md"), ("logo", ""), ("favicon", "")):
         val = proj.get(k) if isinstance(proj.get(k), str) and proj[k].strip() else default
         plain = safe_relative(val) if val else None
         if plain:
             public_docs.add(plain)
+
+    include_patterns = proj.get("includes") or proj.get("claims")
+    if isinstance(include_patterns, list):
+        seen_inc: set[str] = set()
+        for pat in include_patterns:
+            if not isinstance(pat, str) or not pat.strip():
+                continue
+            norm_pat = pat.strip().removeprefix("./")
+            for rel_doc in sorted(kept):
+                if rel_doc == MANIFEST_NAME or rel_doc in seen_inc:
+                    continue
+                if rel_doc == norm_pat or path_matches(rel_doc, norm_pat):
+                    seen_inc.add(rel_doc)
+                    public_docs.add(rel_doc)
+                    try:
+                        inc_data = with_normal_paths(tomlfile.loads(
+                            tomlfile.text_of(_read_regular_file(Path(kept[rel_doc]), STORED_INDEX_LIMIT))
+                        ))
+                    except Exception as error:  # noqa: BLE001 - as of the manifest itself
+                        raise SnapshotError(_not_told_private(rel_doc, error)) from error
+                    if not isinstance(inc_data, dict):
+                        continue
+                    for section_name in ENTITY_SECTIONS:
+                        sec = inc_data.get(section_name)
+                        if isinstance(sec, dict):
+                            target = merged.setdefault(section_name, {})
+                            if isinstance(target, dict):
+                                for k, v in sec.items():
+                                    if k not in target:
+                                        target[k] = v
 
     if isinstance(merged.get("files"), dict):
         merged["files"] = {name: dict(entry) if isinstance(entry, dict) else entry for name, entry in merged["files"].items()}
@@ -9303,7 +9303,16 @@ def stored_index(taken: Snapshot, store: Store) -> tuple:
     if not isinstance(records, list):
         return [], INDEX_NOT_READ
     generator = recorded.get("generator")
+    records = [_without_a_reason_withdrawn(record) for record in records]
     return _with_tags_as_written(records, generator.get("version") if isinstance(generator, dict) else None, taken, store), ""
+
+
+def _without_a_reason_withdrawn(record: object) -> object:
+    """A review's record without what 0.9.0 and 0.9.1 said of one whose definition had not changed: that it is out of date, and to be recorded again. It counts."""
+    said = record.get("why") if isinstance(record, dict) and record.get("kind") == "Review" else None
+    if not isinstance(said, str) or not said.startswith(reviewed.SAID_BY_0_9_0):
+        return record
+    return {key: value for key, value in record.items() if key not in ("why", "hashed_before")}
 
 
 def units_changed(before: Snapshot, after: Snapshot, store: Store) -> dict:
@@ -9527,52 +9536,84 @@ def stored_document(taken: Snapshot, store: Store, path: object, limit: int = 10
         return None
 
 
-def definition_hashes(taken: Snapshot, store: Store, records: Mapping, kept: Optional[dict] = None) -> dict[str, tuple[str, str]]:
+def rehashed_definitions(taken: Snapshot, store: Store, records: Mapping, kept: Optional[dict] = None) -> dict[str, tuple[str, str]]:
     """The two hashes of the definition of each asset, as *taken* holds it: its ``spec_hash``, and that of it as typed (:func:`chartbook.hashing.definition_hashes`).
 
     For a review that names the one which the snapshot's index does not
-    have. From the snapshot's own files: a claim's or a table's
-    ``definition.json``, and of any other asset its entry in
-    ``chartbook.toml`` with its write-up. An asset is left out where what is
-    read is not what its record in the index has, or cannot be read.
+    have. A claim's or a structured table's is of the ``definition.json`` in
+    its bundle. Any other asset's is worked out as a project's is: its
+    manifest is laid out with its write-up, and read by the loader. An asset
+    is left out where what is read is not what its record in the index has,
+    or cannot be read.
 
     :param records: The asset records of the snapshot's index asked for, by ID.
     :param kept: As :func:`stored_document` takes it.
     """
-    kept = kept if kept is not None else {}
-    merged: Optional[dict] = None
+    import tempfile
+
     found: dict[str, tuple[str, str]] = {}
+    own = {record.get("id"): record for record in taken.assets.values() if isinstance(record, dict)}
+    declared = {}
     for asset_id, record in records.items():
+        held = own.get(asset_id, {})
+        listed = held.get("files") if isinstance(held.get("files"), list) else ()
+        typed = next((file.get("content_hash") for file in listed if isinstance(file, dict) and file.get("path") == "definition.json"), None)
+        if typed is None:
+            declared[asset_id] = record
+        elif record.get("spec_hash") != typed:
+            found[asset_id] = record.get("spec_hash"), typed  # an index made since 0.9.0: nothing to read
+        else:
+            with contextlib.suppress(OSError, ValueError, KeyError, TypeError, RecursionError, StoreError):
+                file = store.files(held["content_hash"], taken.pipeline, snapshot=(taken.commit, taken.made_at)).by_relative()["definition.json"]
+                definition = _read_regular_file(file, STORED_INDEX_LIMIT)
+                found[asset_id] = hashing.spec_hash_of_definition(definition, claim=record.get("kind") == "Claim"), hashing.format_hash(hashlib.sha256(definition).hexdigest())
+    if declared:
+        kept = kept if kept is not None else {}
+        at = str(taken.path)
+        if at not in kept:
+            kept[at] = document_files(taken, store)
+        with tempfile.TemporaryDirectory(prefix="chartbook-definitions-", ignore_cleanup_errors=True) as folder:
+            found.update(_declared_definitions(taken, store, declared, kept[at], Path(folder)))
+    return {asset_id: hashes for asset_id, hashes in found.items() if records[asset_id].get("spec_hash") in hashes}
+
+
+def _declared_definitions(taken: Snapshot, store: Store, records: Mapping, documents: Mapping, folder: Path) -> dict[str, tuple[str, str]]:
+    """The two hashes of the definition of each of *records*, by its entry in the snapshot's ``chartbook.toml`` as the loader reads it from *folder*, where what that takes is laid out."""
+    from chartbook.identity import VERSION_FILE
+    from chartbook.manifest import load_manifest
+
+    def lay_out(path: object, held: Optional[Path]) -> None:
+        plain = safe_relative(path)
+        if plain is not None and held is not None and plain.split("/")[0] != VERSION_FILE:
+            _copy_regular_file(held, folder / plain)
+
+    (folder / VERSION_FILE).write_text(jsonfile.dumps({"pipeline": taken.pipeline, "commit": taken.commit, "made_at": taken.made_at}), encoding="utf-8", newline="\n")
+    for path, held in documents.items():
+        if path.endswith(".toml"):
+            lay_out(path, held)
+    for record in records.values():
+        if record.get("kind") in ("Note", "Notebook"):  # its text, or the heading that names it: kept as the asset it is
+            with contextlib.suppress(OSError, ValueError, KeyError, TypeError, StoreError):
+                location = record.get("location") if isinstance(record.get("location"), dict) else {}
+                lay_out(location.get("path"), store.files(record["content_hash"], taken.pipeline, snapshot=(taken.commit, taken.made_at)).one.location)
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")  # its owner was told, and who reads the snapshot can change nothing
+            manifest = load_manifest(folder)
+    except Exception:  # noqa: BLE001 - whatever is wrong with it, what it declares is not known: no review is said to be of it
+        return {}
+    found = {}
+    for asset_id in records:
         try:
             ref = parse_asset_ref(asset_id)
-            own = taken.assets.get(asset_id) if isinstance(taken.assets, dict) else None
-            listed = own.get("files") if isinstance(own, dict) and isinstance(own.get("files"), list) else ()
-            typed = next((file.get("content_hash") for file in listed if isinstance(file, dict) and file.get("path") == "definition.json"), None)
-            if typed is not None and record.get("spec_hash") != typed:
-                hashes = record["spec_hash"], typed  # an index made since 0.9.0: nothing to read
-            elif typed is not None:
-                held = store.files(own["content_hash"], taken.pipeline, snapshot=(taken.commit, taken.made_at)).by_relative()["definition.json"]
-                definition = _read_regular_file(held, STORED_INDEX_LIMIT)
-                hashes = hashing.spec_hash_of_definition(definition, claim=ref.kind == "claim"), hashing.format_hash(hashlib.sha256(definition).hexdigest())
-            else:
-                if merged is None:
-                    at = str(taken.path)
-                    if at not in kept:
-                        kept[at] = document_files(taken, store)
-                    merged = {}  # asked once, whatever comes of it
-                    merged = _merged_manifest_of(kept[at])[0] if MANIFEST_NAME in kept[at] else {}
-                entry = merged[KIND_TABLES[ref.kind]][ref.name]
-                written_in = hashing.write_up_file(ref.kind, entry)
-                text = stored_document(taken, store, written_in, kept=kept)
-                if text is None and written_in is not None and ref.kind == "note":
-                    text = stored_asset_text(taken, store, record.get("content_hash"))  # kept as the asset it is
-                hashes = hashing.definition_hashes(ref.kind, entry, docs_text=text)
-        except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError, StoreError, SnapshotError):
-            # A store that is away too, though the index of this snapshot was read from it a moment ago: what cannot be
-            # read is not said to be what somebody approved, and whoever reads the snapshot itself says that it is away
-            continue
-        if record.get("spec_hash") in hashes:
-            found[asset_id] = hashes
+            entry = manifest[KIND_TABLES[ref.kind]][ref.name]
+            write_up = hashing.write_up_file(ref.kind, entry)
+            if write_up is not None and safe_relative(write_up) is None:
+                continue
+            lay_out(write_up, documents.get(safe_relative(write_up)))
+            found[asset_id] = hashing.definition_hashes(ref.kind, entry, folder)
+        except (OSError, ValueError, KeyError, TypeError):
+            continue  # left out, and the review is then not of a definition anybody can see
     return found
 
 

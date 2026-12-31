@@ -655,11 +655,11 @@ def evaluate_review_freshness(
             return False, "unbuilt"
         if actual != target_hash:
             return False, "stale"
-        if definition_hash and reviewed.definition_hashes(target_record) and not reviewed.is_of_definition(definition_hash, target_record):
+        if definition_hash and reviewed.names_of_definition(target_record) and not reviewed.is_of_definition(definition_hash, target_record):
             return False, "stale"
         return True, "fresh"
     if scope == "definition":
-        if not reviewed.definition_hashes(target_record):
+        if not reviewed.names_of_definition(target_record):
             return False, "unbuilt"
         return (True, "fresh") if reviewed.is_of_definition(target_hash, target_record) else (False, "stale")
     return False, "unmatched"
@@ -667,8 +667,6 @@ def evaluate_review_freshness(
 
 #: Why a review of a model with scores that was recorded before 0.9.0 is out of date, though the model's file is the one reviewed
 NO_SCORES_RECORDED = "it was recorded before ChartBook 0.9.0, which keeps a model's scores with a review of it, and it has none"
-#: What 0.9.0 and 0.9.1 said, in the index of a snapshot too, of a review of a definition that had not changed: it counts now (:func:`chartbook.reviewed.is_of_definition`)
-_SAID_BY_0_9_0 = "it was recorded before ChartBook 0.9.0, which leaves the checked numbers out of a definition's hash"
 
 
 def judged(review: Mapping[str, Any], target: Optional[Mapping[str, Any]], definition: Optional[Mapping[str, Any]] = None) -> dict[str, Any]:
@@ -744,10 +742,10 @@ def definitions_named(
         scope = review.get("scope") or "value"
         named = review.get("target_hash") if scope == "definition" else (review.get("spec_hash") or review.get("definition_hash")) if scope == "value" else None
         record = records.get(review["asset"])
-        if named and record is not None and reviewed.definition_hashes(record) and not reviewed.is_of_definition(named, record):
+        if named and record is not None and reviewed.names_of_definition(record) and not reviewed.is_of_definition(named, record):
             asked[review["asset"]] = record
-    found = snapshot.definition_hashes(taken, store, asked, kept) if asked else {}
-    return {asset: {**asked[asset], "spec_hash": now, reviewed.AS_TYPED: typed} for asset, (now, typed) in found.items()}
+    found = snapshot.rehashed_definitions(taken, store, asked, kept) if asked else {}
+    return {asset: {**asked[asset], "spec_hash": now, reviewed.OTHER_HASH: typed} for asset, (now, typed) in found.items()}
 
 
 def scores_not_recorded(raw_asset: str, owner: str, adopted: bool = False, fields: Optional[Mapping[str, Any]] = None) -> str:
@@ -762,7 +760,7 @@ def scores_not_recorded(raw_asset: str, owner: str, adopted: bool = False, field
 def why_in_short(review: Mapping[str, Any]) -> Optional[str]:
     """Why a review is out of date, without the line that records it again: what a page says to a reader, who types nothing."""
     why = review.get("why")
-    if not isinstance(why, str) or why.startswith(_SAID_BY_0_9_0):
+    if not isinstance(why, str):
         return None
     return NO_SCORES_RECORDED if review.get("hashed_before") and why.startswith(NO_SCORES_RECORDED) else why
 
@@ -789,7 +787,7 @@ def judged_again(review: Mapping[str, Any], target: Mapping[str, Any]) -> dict[s
     """
     now = judged(review, target)
     said = review.get("why")
-    kept = isinstance(said, str) and said and not said.startswith(_SAID_BY_0_9_0) and review.get("status") == "stale"
+    kept = isinstance(said, str) and said and review.get("status") == "stale"
     if now["status"] == "stale" and kept and (review.get("hashed_before") or not now["named"]):
         now = {**now, "why": said, "hashed_before": review.get("hashed_before")}
     return now
@@ -1511,9 +1509,9 @@ def _reviews_in_the_pinned_snapshot(dep_id, entry, records_by_id, store) -> list
         if upstream != dep_id and asset.startswith(f"{upstream}:"):
             asset = dep_id + asset[len(upstream):]
         target = records_by_id.get(asset)
-        if target is not None and scope == "definition" and not reviewed.definition_hashes(target):
+        if target is not None and scope == "definition" and not reviewed.names_of_definition(target):
             # chartbook.lock has the definition's hash of claims and tables alone
-            target = {**target, **{key: own[key] for key in ("spec_hash", "definition_hash", reviewed.AS_TYPED) if key in own}}
+            target = {**target, **{key: own[key] for key in ("spec_hash", "definition_hash", reviewed.OTHER_HASH) if key in own}}
         seen = next((record[k] for k in ("spec_hash", "definition_hash") if isinstance(record.get(k), str)), None)  # 0.6 said definition_hash
         scored = record.get("scores_hash") if scope == "value" and isinstance(record.get("scores_hash"), str) else None
         scores = record.get("scores") if scored and isinstance(record.get("scores"), Mapping) else None

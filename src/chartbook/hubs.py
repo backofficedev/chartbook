@@ -442,7 +442,7 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
     for taken, hubs in shown_of.values():
         of_these = [review for asset_id in hubs for review in given.get(asset_id, ())]
         for asset_id, found in definitions_named(of_these, hubs, taken, stores, documents).items():
-            hubs[asset_id].update({key: found[key] for key in ("spec_hash", reviewed.AS_TYPED)})
+            hubs[asset_id].update({key: found[key] for key in ("spec_hash", reviewed.OTHER_HASH)})
     result = []
     for entry in stores.entries:
         from chartbook.store import StoreUnreachableError

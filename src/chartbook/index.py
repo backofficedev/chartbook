@@ -1185,7 +1185,7 @@ def _asset_records(
         try:
             spec_hash, bundle_hash = hashing.hash_claim(entry, base_dir, body_text=body_text)
             record["spec_hash"] = spec_hash
-            _note_as_typed(record, bundle_hash)
+            _note_the_other_hash(record, bundle_hash)
             record["content_hash"] = bundle_hash.content_hash
             record["size_bytes"] = bundle_hash.size_bytes
         except OSError:
@@ -1242,19 +1242,20 @@ def _asset_records(
         try:
             spec_hash, typed = hashing.definition_hashes(kind, entry, base_dir)
             # A version laid out from the store has the hash that was recorded of it, by the ChartBook of its day
-            if record.setdefault("spec_hash", spec_hash) == spec_hash != typed:
-                record[reviewed.AS_TYPED] = typed
+            other = {spec_hash: typed, typed: spec_hash}.get(record.setdefault("spec_hash", spec_hash))
+            if other and spec_hash != typed:
+                record[reviewed.OTHER_HASH] = other
         except OSError:
             pass
 
     return [_finish(record, entry, skip=skip, base_dir=base_dir, cache=cache), *series]
 
 
-def _note_as_typed(record: dict, bundle: hashing.ContentHash) -> None:
-    """Note, while the index is made, the hash of a claim's or a table's definition as typed, where it is another than its ``spec_hash`` (:data:`chartbook.reviewed.AS_TYPED`)."""
+def _note_the_other_hash(record: dict, bundle: hashing.ContentHash) -> None:
+    """Note, while the index is made, the hash of a claim's or a table's definition as typed, where it is another than its ``spec_hash`` (:data:`chartbook.reviewed.OTHER_HASH`)."""
     typed = next((file.content_hash for file in bundle.files if file.path == "definition.json"), None)
     if typed and typed != record["spec_hash"]:
-        record[reviewed.AS_TYPED] = typed
+        record[reviewed.OTHER_HASH] = typed
 
 
 def _table_facts(record: dict, entry: dict, base_dir: Path, ref: AssetRef, name: str) -> None:
@@ -1287,7 +1288,7 @@ def _table_facts(record: dict, entry: dict, base_dir: Path, ref: AssetRef, name:
     except OSError:
         return
     record["spec_hash"] = spec_hash
-    _note_as_typed(record, bundle)
+    _note_the_other_hash(record, bundle)
     if data_file is None or (base_dir / data_file).is_file():
         record["content_hash"] = bundle.content_hash
         record["size_bytes"] = bundle.size_bytes
@@ -2051,7 +2052,7 @@ def published_view(index: dict) -> dict:
     for record in public["records"]:
         # What a catalog's page of an asset is made of, the stored record and its write-up's text:
         # the published index says of an asset what its own record says, and the snapshot's index has the rest
-        record = _without(record, "stored", "write_up", "_notebook_text", "_notebook_too_large", "_notebook_pictures", "_pinned", reviewed.AS_TYPED)
+        record = _without(record, "stored", "write_up", "_notebook_text", "_notebook_too_large", "_notebook_pictures", "_pinned", reviewed.OTHER_HASH)
         records.append(record)
         if "stores" in record:
             record["stores"] = _public_store_entries(record["stores"])
@@ -2113,7 +2114,7 @@ def _published_by_copy(index: dict) -> dict:
         record.pop("_notebook_too_large", None)
         record.pop("_notebook_pictures", None)
         record.pop("_pinned", None)
-        record.pop(reviewed.AS_TYPED, None)
+        record.pop(reviewed.OTHER_HASH, None)
         location = record.get("location")
         if not isinstance(location, dict):
             continue
