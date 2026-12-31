@@ -192,8 +192,48 @@ FAIL paper.tex:6: \cbcheck{13.4\%}{claim/price_rise#rise}: the text says '13.4\%
 1 of 1 \cbcheck citation failed.
 ```
 
+## 4. After a data refresh
+
+This is what it is for. Say the last price is now 79.1: change `80.5` to `79.1` in `build.py`, and build.
+
+```console
+$ chartbook run
+oil_note: build
+Wrote chartbook-values.tex: 2 values, 0 exhibits
+Error: oil_note: post-build check failed:
+  chartbook.toml:10: [claims.price_rise] body: [15.0%](#rise): the text says '15.0%', the data says '13.0%'.
+  notes/summary.md:3: [15.0%](cb:claim/price_rise#rise): the text says '15.0%', the data says '13.0%'.
+  paper.tex:6: \cbcheck{15.0\%}{claim/price_rise#rise}: the text says '15.0\%', the data says '13.0\%'.
+```
+
+One number changed, and each place that says it is named: the claim, the note and the paper. In a paper of yours, you now write 13.0% in all three, and build again. Here, put `80.5` back in `build.py` and build, since the last step goes on with 15.0%.
+
+Where many are wrong, the run shows the first five, and how many more there are. `chartbook run --check` lists them all, and builds nothing. For dozens, {ref}`let your agent type them in <paper-agent>`.
+
+**Read every sentence you change.** A slope that changed sign, or a forecast that no longer beats its benchmark, needs new words, and no check reads words.
+
+### Find the numbers you never linked
+
+A number is checked only where it is linked. Type it again without the link, in a section title or a caption, and the next refresh leaves it as it was. `chartbook claims unlinked` lists such numbers in the claims' text, the notes and pages, and the paper. In a longer paper:
+
+```console
+$ chartbook claims unlinked
+chartbook.toml:13: [claims.curve_slope] body: 95.2 basis points: differs from claim/curve_slope#slope, now 94.83 bps (linked on line 13)
+…
+paper/main.tex:40: 95.2 basis points: differs from claim/curve_slope#slope, now 94.83 bps (linked on line 46)
+paper/main.tex:63: 92 basis points: differs from claim/curve_slope#slope, now 94.83 bps (linked on line 80)
+…
+
+11 numbers typed without a link beside a cited value: 4 differ from it (4 files read, 30 cited numbers).
+Where one is meant to be the cited value, link it as the citation is linked: the check then names it when it goes stale.
+```
+
+Read the lines that say `differs from` first. Line 40 is a section title that kept the old number. Line 63 is another quantity, a standard deviation that happens to be close, and is right as it is. Only you can tell the two apart, so this is a report and stops nothing.
+
+Run it before you correct the linked numbers too. An unlinked copy is found by the old number that it shares with a linked one, so it is then listed however far the value has moved. {ref}`What is listed <numbers-with-no-link>` has the rule, and `--all`.
+
 (links-in-the-pdf)=
-## 4. Links in the PDF
+## 5. Links in the PDF, if you want them
 
 A reader of your PDF can click a number and see where it comes from: the claim's page in your catalog, with the exact value, the file it is in and its history.
 
@@ -238,7 +278,7 @@ Open `paper.pdf`. The 15.0% is underlined, and a click opens this page:
 :align: center
 ```
 
-For your co-authors, put the catalog where they can open it ({doc}`catalogs-and-data`), and write its address in the build, so that every run makes the links:
+For your co-authors, {ref}`put the catalog on the web <catalog-on-the-web>`, and write its address in the build, so that every run makes the links:
 
 ```toml
 [scripts]
@@ -250,55 +290,6 @@ build = "python build.py && chartbook export tex chartbook-values.tex --catalog-
 - **To put in a value that you did not type,** `\cbvallink{claim/price_rise}{rise}` prints the stored one, with its link. `\cbval` prints it with no link.
 
 To see a whole paper made this way, [open the tutorial's PDF](https://backofficedev.github.io/chartbook/_static/examples/us-rates-outlook.pdf) and click an underlined number.
-
-## 5. After a data refresh
-
-This is what it is for. Say the last price is now 79.1: change `80.5` to `79.1` in `build.py`, and build.
-
-```console
-$ chartbook run
-oil_note: build
-Wrote chartbook-values.tex: 2 values, 0 exhibits
-Error: oil_note: post-build check failed:
-  chartbook.toml:10: [claims.price_rise] body: [15.0%](#rise): the text says '15.0%', the data says '13.0%'.
-  notes/summary.md:3: [15.0%](cb:claim/price_rise#rise): the text says '15.0%', the data says '13.0%'.
-  paper.tex:6: \cbcheck{15.0\%}{claim/price_rise#rise}: the text says '15.0\%', the data says '13.0\%'.
-```
-
-One number changed, and each place that says it is named: the claim, the note and the paper. Write 13.0% in all three, build again, and the project is true once more.
-
-Where many are wrong, the run shows the first five, and how many more there are. `chartbook run --check` lists them all, and builds nothing. For dozens, {ref}`let your agent type them in <paper-agent>`.
-
-**Read every sentence you change.** A slope that changed sign, or a forecast that no longer beats its benchmark, needs new words, and no check reads words.
-
-### Find the numbers you never linked
-
-A number is checked only where it is linked. Type it again without the link, in a section title or a caption, and the next refresh leaves it as it was. `chartbook claims unlinked` lists such numbers in the claims' text, the notes and pages, and the paper. In a longer paper:
-
-```bash
-chartbook claims unlinked
-```
-
-```text
-chartbook.toml:13: [claims.curve_slope] body: 95.2 basis points: differs from
-    claim/curve_slope#slope, now 94.83 bps (linked on line 13)
-notes/outlook.md:47: 4.26%: matches claim/curve_slope#ten_year, now 4.2631 pct
-    (linked on line 12)
-paper/main.tex:40: 95.2 basis points: differs from claim/curve_slope#slope, now
-    94.83 bps (linked on line 46)
-paper/main.tex:63: 92 basis points: differs from claim/curve_slope#slope, now
-    94.83 bps (linked on line 80)
-...
-
-11 numbers typed without a link beside a cited value: 4 differ from it (4 files
-read, 30 cited numbers).
-Where one is meant to be the cited value, link it as the citation is linked: the
-check then names it when it goes stale.
-```
-
-Read the lines that say `differs from` first. Line 40 is a section title that kept the old number. Line 63 is another quantity, a standard deviation that happens to be close, and is right as it is. Only you can tell the two apart, so this is a report and stops nothing.
-
-Run it before you correct the linked numbers too. A copy is then still written as its citation is, and is listed however far the value has moved. {ref}`What is listed <numbers-with-no-link>` has the rule, and `--all`.
 
 ## When the paper grows
 
@@ -322,4 +313,4 @@ A second number takes the same two lines. {doc}`a-whole-paper` has what is new i
 
 - {doc}`a-whole-paper` — table cells, other projects' numbers, and a list for a reviewer
 - {doc}`audit-a-result` — trace what every number in the paper rests on, and record reviews
-- {doc}`catalogs-and-data` — put the catalog where your co-authors can open it
+- {doc}`catalogs-and-data` — read a co-author's results, and share yours

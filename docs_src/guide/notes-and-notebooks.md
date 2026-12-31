@@ -67,7 +67,7 @@ The first builds the site into `docs/`, and the second opens it in your browser.
 
 Every build writes `docs/` anew. Unless you host the site from the repository, add `docs/` to `.gitignore`, so that the site does not show up as a change to commit.
 
-`docs/` is plain HTML that you can zip, send to a classmate or advisor, or host on GitHub Pages. It has every page, your `publish = false` drafts too. To share a site without the drafts, copy the rest out first and build there, as in {doc}`catalogs-and-data`, "Share one pipeline outside the team".
+`docs/` is plain HTML that you can zip, send to a classmate or advisor, or host on GitHub Pages. It has every page, your `publish = false` drafts too. To share a site without the drafts, copy the rest out first and build there, as in {ref}`site-to-look-at`.
 
 ## Next
 

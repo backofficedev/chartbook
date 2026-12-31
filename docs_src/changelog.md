@@ -16,8 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Five guides show a whole piece of work, with what each command prints.** ([#401](https://github.com/backofficedev/chartbook/issues/401))
   - {doc}`guide/convert-a-project`: a project that works already, in the catalog with one file.
   - {doc}`guide/starting-a-project`: a new one from the template, for your coding agent to go on with.
-  - {doc}`guide/catalogs-and-data`: two co-authors, a shared folder, and a store of each one's own.
-  - {doc}`guide/numbers-in-a-paper`: one number, followed into a note, a LaTeX paper, a link in the PDF and a data refresh. The finer rules are now in {doc}`reference/claims-and-tables`.
+  - {doc}`guide/catalogs-and-data`: two co-authors, a shared folder, and a store of each one's own; and how to put a catalog on the web.
+  - {doc}`guide/numbers-in-a-paper`: one number, followed into a note, a LaTeX paper, a data refresh and a link in the PDF. The finer rules are now in {doc}`reference/claims-and-tables`.
   - {doc}`guide/a-whole-paper`: a table's cells, another project's numbers, an agent that types the new ones, and a list for a reviewer.
 - **The tutorial is written anew.** You break a number in a paper on purpose, and see ChartBook find it. It says when to commit, when you pin by hand, and what to do if you come from an older ChartBook. ([#404](https://github.com/backofficedev/chartbook/issues/404) to [#411](https://github.com/backofficedev/chartbook/issues/411))
 - **A review recorded before 0.9.0 counts while the definition it is of is unchanged.** 0.9.0 called each older review of an asset that cites a number out of date, though nothing had changed. Now it holds while the words and the numbers its reviewer saw are the ones there, and there is nothing to type. Another word or another number, and it is out of date. A review of a model with scores still has to be recorded again ({doc}`upgrading-to-0.9.0`). ([#402](https://github.com/backofficedev/chartbook/issues/402))

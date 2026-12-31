@@ -111,15 +111,10 @@ Keep using Python, R, Stata, SQL, or a Makefile. Here is a small Python script t
 
 ## 4. Run, commit, and snapshot
 
-Run the build:
+The first time you run a new folder, ChartBook asks once whether you trust it (type `y`). Then it runs `python src/build_chart.py`, and checks that `_data/walks.parquet` and `_output/random_walks.png` were created:
 
-```bash
-chartbook run
-```
-
-The first time you run a new folder, ChartBook asks once whether you trust it (type `y`). Then it runs `python src/build_chart.py` and checks that `_data/walks.parquet` and `_output/random_walks.png` were created:
-
-```text
+```console
+$ chartbook run
 my_pipeline: build
 Locked 1 output in chartbook.lock: walks (365 rows, through 2024-12-30)
 Built my_pipeline.
@@ -129,15 +124,17 @@ Commit, then put it in your catalog, where other projects can read it too:
 
 `chartbook.lock` is new. It holds a fingerprint of `walks`, never the data, so that anyone who builds this project later can check that they got the same rows.
 
-Commit your code and the lockfile, and take a snapshot:
+Commit your code and the lockfile:
 
 ```bash
 git add -A
 git commit -m "First pipeline"
-chartbook snapshot
 ```
 
-```text
+Then take a snapshot. At the question, press **Enter**:
+
+```console
+$ chartbook snapshot
 Snapshot made: my_pipeline at b99c7e7
   2 assets; 6 files, 110.5 KB
 There was no store at ~/.chartbook/store, so a new one was made there.
@@ -148,7 +145,7 @@ To see it in your catalog:
   chartbook catalog open
 ```
 
-At the question, press **Enter**. A snapshot is a copy of what the build made. It goes to your *store*, the folder `~/.chartbook/store`, and your *catalog* is the site that shows what is in it.
+A snapshot is a copy of what the build made. It goes to your *store*, the folder `~/.chartbook/store`, and your *catalog* is the site that shows what is in it.
 
 ## 5. Open your catalog
 
@@ -213,17 +210,18 @@ Leave the second line out if the data should not have changed, and find out why 
 
 ## The everyday commands
 
-Seven commands handle almost everything you do day to day:
+Three commands for every day, and three for now and then:
 
+:::{div} cb-commands
 | You type | It does |
 |---|---|
-| `chartbook init` | Once: starts a project from the template, in a new folder |
-| `chartbook run` | Builds this pipeline: locks inputs and outputs, runs its build script, and checks declared assets |
-| `chartbook lock inputs` | Locks unlocked upstream dependencies in `chartbook.lock` (`--update` moves existing locks forward) |
-| `chartbook lock outputs` | Updates or clears this pipeline's own output data hashes in `chartbook.lock` |
-| `chartbook snapshot` | Puts that build in your store, labelled with its commit, where other pipelines read it and the catalog shows it. Commit first |
+| `chartbook run` | Builds this project with your own build command, and checks that it made everything you declared |
+| `chartbook snapshot` | After a commit: keeps a copy of what was built, where your other projects and the catalog find it |
 | `chartbook catalog open` | Opens the catalog in your browser: every snapshot in your stores |
+| `chartbook init` | Once: starts a project from the template, in a new folder |
+| `chartbook lock inputs --update` | Moves this project to newer data of the projects it reads |
 | `chartbook install agents` | Once per project: teaches your coding agent ChartBook |
+:::
 
 :::{admonition} Want a full project template?
 :class: tip

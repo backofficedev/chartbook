@@ -43,11 +43,11 @@ At the end you have:
 :align: center
 ```
 
-All the data is public, and you need no account. Under each command is what it printed for us, with `…` where we left something out. Your commits and times will differ, and so may some numbers.
+The picture has a fourth project, which you can add at the end. All the data is public, and you need no account. Under each command is what it printed for us, with `…` where we left something out. Your commits and times will differ, and so may some numbers.
 
 ## 1. Get the three projects
 
-You need git and [uv](https://docs.astral.sh/uv/). LaTeX is optional: without it you get everything but the PDF. Install the `chartbook` command, once for all your projects:
+You need git, [uv](https://docs.astral.sh/uv/) and about 2 GB of free disk, most of it for Python packages. LaTeX is optional: without it you get everything but the PDF. Install the `chartbook` command, once for all your projects:
 
 ```bash
 uv tool install chartbook-cli
@@ -155,7 +155,7 @@ Snapshot made: backofficedev/treasury_rate_forecasts at 67388ce
 …
 ```
 
-New here is the **pin**. The run wrote down by itself which snapshot it read, and the six things in it: four datasets, a model and a claim. Every later run reads the same one, until you {ref}`ask for a newer one <tutorial-newer-data>`.
+New here is the **pin**. The run wrote down by itself which snapshot it read, and the six things in it: four datasets, a model and a claim (a sentence with its numbers). Every later run reads the same one, until you {ref}`ask for a newer one <tutorial-newer-data>`.
 
 ## 4. Build the paper, and break a number
 
@@ -256,7 +256,7 @@ Note: 2 of these rest on things that share a source, so those do not confirm eac
   chartbook audit claim/headline_risk_summary
 ```
 
-A *claim* is a statement with its numbers. `✓` means that somebody has read how it is computed and approved it, and `·` that nobody has yet. That is no error, and neither is the note.
+`✓` means that somebody has read how it is computed and approved it, and `·` that nobody has yet, which is no error. The note is none either. Each of the two claims it names was made from several things that come from the same data, so it proves little that those agree.
 
 Then keep the results of this project too:
 
@@ -418,7 +418,7 @@ Clone a project that yours reads beside it, and never inside it: {ref}`where-to-
 
 ## When you are done
 
-You can delete the folder `chartbook-tutorial`: with the Python packages of each project, it takes more than 2 GB. The snapshots stay in `~/.chartbook/store`, and your catalog shows them as before. To hide a project there, type `chartbook catalog disable` and its name, such as `backofficedev/us_rates_outlook`.
+You can delete the folder `chartbook-tutorial`: with the Python packages of each project, it takes about 1.6 GB, and 2.4 GB with the fourth project. The snapshots stay in `~/.chartbook/store`, and your catalog shows them as before. To hide a project there, type `chartbook catalog disable` and its name, such as `backofficedev/us_rates_outlook`.
 
 ## Next
 

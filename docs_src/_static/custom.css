@@ -263,7 +263,8 @@ html[data-theme="dark"] .highlight-text pre {
 }
 
 /* A long line that a command prints goes on below, as it does in a terminal; so does one of a command or of a file.
-   Not in .highlight-text, which has trees and tables. What is copied stays one line. */
+   Not in .highlight-text, which has trees and tables, but for what is typed to an agent. What is copied stays one line. */
+.cb-prompt pre,
 .highlight-console pre,
 .highlight-bash pre,
 .highlight-toml pre,
@@ -312,6 +313,42 @@ html[data-theme] article :is(h1, h2, h3) {
         overflow-x: auto;
     }
 
+    /* A table of commands has no columns there: each command on a line of its own, and what it does under it */
+    article .cb-commands :is(table, tbody, tr, td) {
+        display: block;
+        width: 100%;
+    }
+    article .cb-commands thead {
+        display: none;
+    }
+    article .cb-commands tr {
+        padding: 0.8rem 0;
+        border: 0;
+        border-bottom: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+    }
+    article .cb-commands tr:last-child {
+        border-bottom: 0;
+    }
+    article .cb-commands td {
+        padding: 0.12rem 0 !important;
+        border: 0 !important;
+    }
+    article .cb-commands td code {
+        white-space: normal;
+        font-size: 0.8rem;
+        overflow-wrap: anywhere;
+    }
+    .cb-two-ways td:nth-child(n + 2)::before {
+        display: block;
+        font-size: 0.78rem;
+        opacity: 0.66;
+    }
+    .cb-two-ways td:nth-child(2)::before {
+        content: "You, in the browser";
+    }
+    .cb-two-ways td:nth-child(3)::before {
+        content: "Your agents, in the terminal";
+    }
     #scroll-to-top {
         display: none;
     }
@@ -326,6 +363,10 @@ article :is(h1, h2, h3) code.literal.notranslate {
     font-size: 0.85em;
 }
 
+/* A name in code fits the width of a card, and does not break in the middle */
+.sd-card code.literal {
+    font-size: 0.78rem;
+}
 /* The first column of a table names a command or a key: one line each */
 td:first-child code {
     white-space: nowrap;

@@ -30,17 +30,18 @@ That is the `chartbook` command, installed once for every project (without uv: `
 
 ## The everyday commands
 
+Three commands for every day, and three for now and then:
+
 | You type | It does |
 |---|---|
-| `chartbook init` | Once: starts a project from the template, in a new folder |
-| `chartbook run` | Builds this pipeline: locks inputs and outputs, runs its build script, and checks declared assets |
-| `chartbook lock inputs` | Locks unlocked upstream dependencies in `chartbook.lock` (`--update` moves existing locks forward) |
-| `chartbook lock outputs` | Updates or clears this pipeline's own output data hashes in `chartbook.lock` |
-| `chartbook snapshot` | Puts that build in your store, labelled with its commit, where other pipelines read it and the catalog shows it. Commit first |
+| `chartbook run` | Builds this project with your own build command, and checks that it made everything you declared |
+| `chartbook snapshot` | After a commit: keeps a copy of what was built, where your other projects and the catalog find it |
 | `chartbook catalog open` | Opens the catalog in your browser: every snapshot in your stores |
+| `chartbook init` | Once: starts a project from the template, in a new folder |
+| `chartbook lock inputs --update` | Moves this project to newer data of the projects it reads |
 | `chartbook install agents` | Once per project: teaches your coding agent ChartBook |
 
-## Minimal by design: a pipeline in three files
+## A pipeline in three files
 
 A pipeline is just a git folder with a `chartbook.toml` manifest, your code, and a `README.md`. The [5-Minute Quickstart](https://backofficedev.github.io/chartbook/getting-started.html) walks through this example.
 
@@ -110,12 +111,13 @@ chartbook snapshot
 chartbook catalog open
 ```
 
-Any other pipeline—or any coding agent—can now load that dataset by name, pinned to those exact bytes:
+Any other project, or a coding agent, now loads that dataset by name, pinned to those exact bytes:
 
 ```python
 from chartbook import data
 
-walks = data.load("my_pipeline:walks").collect()  # a polars DataFrame; add .to_pandas() for pandas
+# a polars DataFrame; add .to_pandas() for pandas
+walks = data.load("my_pipeline:walks").collect()
 ```
 
 ## One catalog for your team and your agents

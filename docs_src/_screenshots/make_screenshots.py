@@ -45,8 +45,8 @@ OUT = Path("docs_src/_static/screenshots")
 #: How long a page has to draw its charts, in seconds.
 WAIT = 8
 
-#: Each screenshot: its name, the page (React hash route), the window's size, and how many pixels
-#: of the top to cut.
+#: Each screenshot: its name, the page (React hash route), the window's size, how many pixels of
+#: the top to cut, and, where it is not one, how many pixels of the picture make one of the page.
 SHOTS = [
     ("quickstart-site", "#/", (1440, 900), 0),
     # The chart, its write-up and what it was made from, down to the hash it was made from
@@ -68,9 +68,10 @@ TEMPLATE_SHOTS = [
     ("template-chart", "#/p/bank_lending/chart/treasury_yields", (1280, 900), 0),
 ]
 
-#: The catalog of somebody who reads a co-author's store and writes to one of their own, as SHOTS.
+#: The catalog of somebody who reads a co-author's store and writes to one of their own, as SHOTS. Only the list of the
+#: snapshots, in a narrow window and at twice the pixels, so that it can be read on a phone too.
 SHARED_SHOTS = [
-    ("shared-snapshots", "#/p/ana--oil_prices?tab=snapshots", (1280, 640), 0),
+    ("shared-snapshots", "#/p/ana--oil_prices?tab=snapshots", (500, 230), 280, 2),
 ]
 
 #: The tutorial catalog's pages, as SHOTS.
@@ -237,7 +238,8 @@ def served(site: Path) -> ThreadingHTTPServer:
 def photograph(chrome: str, site: Path, scratch: Path, shots) -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     server = served(site)
-    for name, page, (width, height), cut in shots:
+    for name, page, (width, height), cut, *scale in shots:
+        pixels = scale[0] if scale else 1
         for mode in ("light", "dark"):
             raw = scratch / f"{name}-{mode}.png"
             command = [
@@ -249,13 +251,13 @@ def photograph(chrome: str, site: Path, scratch: Path, shots) -> None:
                 "--no-first-run", "--no-default-browser-check",
                 # It looks at a site on this machine, and asks nothing of anywhere else
                 "--disable-background-networking", "--disable-component-update", "--disable-sync", "--disable-default-apps",
-                f"--window-size={width},{height + cut}", f"--screenshot={raw}",
+                f"--window-size={width},{height + cut}", f"--force-device-scale-factor={pixels}", f"--screenshot={raw}",
                 *(["--force-dark-mode"] if mode == "dark" else []),
                 f"http://127.0.0.1:{server.server_port}/{page}",
             ]
             subprocess.run(command, check=True, capture_output=True)
             with Image.open(raw) as image:
-                cropped = image.crop((0, cut, width, height + cut))
+                cropped = image.crop((0, cut * pixels, width * pixels, (height + cut) * pixels))
                 annotate(cropped, name, mode)
                 cropped.save(OUT / f"{name}-{mode}.png", optimize=True)
             print(OUT / f"{name}-{mode}.png")
