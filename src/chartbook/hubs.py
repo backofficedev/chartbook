@@ -482,7 +482,9 @@ def _definitions_in(taken, stores, asked: list) -> dict:
     try:
         return snapshot.definitions_in_its_files(taken, stores, asked, whole=True)
     except (StoreError, OSError, ValueError):
-        return {}  # the review is out of date all the same: only what changed is not said
+        # A store that went away since its index was read may be passed over: the review is out of date
+        # all the same, and only which part of the definition changed is not said
+        return {}
 
 
 def _definition_of(declared: reviewed.Once, asset_id: str) -> Optional[dict]:
