@@ -258,7 +258,7 @@ def open_own_store(stores, typed: str, name: str = "") -> Opened:
     if os.path.lexists(root) and not os.path.isdir(root):
         raise ValueError(f"{near(root)} is {'a file, not a folder' if os.path.exists(root) else 'a link to a folder that is not there'}.")
     if not itself and seen_and_missing(store):
-        raise ValueError(f"The store that was at {near(root)} is not there now. Its drive may not be mounted.")
+        raise ValueError(f"The store that was at {near(root)} cannot be reached. Its drive may not be mounted.")
     there, made = marker_there(root), not os.path.isdir(root)
     if made and not os.path.isdir(root.parent) and not itself:
         raise ValueError(f"There is no folder {near(root.parent)}.")

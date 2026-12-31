@@ -15,7 +15,7 @@ from typing import Mapping, NoReturn, Optional, Sequence
 import click
 
 from chartbook import _say
-from chartbook.identity import in_another_case
+from chartbook.identity import close_to, in_another_case
 from chartbook.refs import DEFAULT_KIND, KIND_TABLES
 
 
@@ -344,7 +344,10 @@ class DependencyNotDeclaredError(LookupError):
         pipeline: The pipeline it names.
         manifest_path: The chartbook.toml that does not declare it.
         declared: The dependencies it does declare.
+        to_add: The command that declares it, where a snapshot of it or its folder is known here; else None.
     """
+
+    to_add: Optional[str] = None
 
     def __init__(
         self,
@@ -396,12 +399,16 @@ class DependencyNotDeclaredError(LookupError):
             from chartbook.missing import _quoted
             from chartbook.run import in_its_folder
 
-            lines += [
-                "To declare it, and pin its newest snapshot in your store:" if in_the_store
-                # Declared before there is one, it would stop every run at the pin
-                else "No snapshot of it was found in your stores. Once its owner has made one, to declare it and pin it:",
-                f"  chartbook add {_quoted(key)}{in_its_folder(Path(manifest_path).parent)}",
-            ]
+            add = f"chartbook add {_quoted(key)}{in_its_folder(Path(manifest_path).parent)}"
+            if in_the_store or found_at:
+                self.to_add = add
+            if in_the_store or not close_to(self.declared, pipeline):  # a slip of a declared name is nothing to add
+                lines += [
+                    "To declare it, and pin its newest snapshot in your store:" if in_the_store
+                    # Declared before there is one, it would stop every run at the pin
+                    else "No snapshot of it was found in your stores. Once its owner has made one, to declare it and pin it:",
+                    f"  {add}",
+                ]
         if self.declared:
             lines.append(f"Declared now: {_say.a_few(self.declared, 10)}")
         super().__init__("\n".join(lines))

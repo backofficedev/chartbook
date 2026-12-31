@@ -2531,6 +2531,7 @@ def run(
                 # Post-build semantic checks (series bounds & cb: cross-links; Slice 1)
                 from chartbook import check as _check
                 from chartbook.manifest import load_manifest as _load_manifest
+                from chartbook.resolve import undeclared_said
 
                 try:
                     _step_manifest = _load_manifest(step.directory)
@@ -2554,7 +2555,7 @@ def run(
                     _said: list = []
                     try:
                         # Under --frozen they read the pins, as the build did
-                        with _no_links(frozen), _checks_warnings(_said):
+                        with _no_links(frozen), _checks_warnings(_said), undeclared_said(its_own):
                             if _step_manifest is not None:
                                 _check.warn_of_picture_files(_step_manifest, step.directory)
                                 _check.warn_of_chart_scripts(_step_manifest, step.directory)
@@ -2579,8 +2580,8 @@ def run(
                     report.undeclared = its_own
                     report.not_as_it_says = list(_post_problems)
                     # One problem a line, each as `chartbook run --check` says it
-                    shown = [p.format(step.directory).rstrip(".") for p in _post_problems[:5]]
-                    report.reason = "post-build check failed:\n  " + ".\n  ".join(shown) + "."
+                    shown = _say.advice_once(_say.ended(p.format(step.directory)) for p in _post_problems[:5])
+                    report.reason = "post-build check failed:\n  " + "\n  ".join(shown)
                     if len(_post_problems) > 5:
                         # The rest are a command away, and the command is said: after a data refresh there are often more than five
                         report.reason += (

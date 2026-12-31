@@ -287,8 +287,7 @@ class TestAddByABareName:
         monkeypatch.chdir(forecast)
         result = CliRunner().invoke(main, ["add", "treasury_curve"])
         assert result.exit_code == 1
-        assert "No pipeline in the store" in result.output and "named treasury_curve" in result.output
-        assert "it holds snapshots of acme/rates" in result.output
+        assert "No pipeline is named treasury_curve." in result.output and "Your stores have: acme/rates\n" in result.output
         assert self._files(forecast) == before
 
     def test_an_empty_store_says_so_and_nothing_is_written(self, tmp_path, monkeypatch):
@@ -300,7 +299,7 @@ class TestAddByABareName:
         before = self._files(forecast)
         monkeypatch.chdir(forecast)
         result = CliRunner().invoke(main, ["add", "rates"])
-        assert result.exit_code == 1 and "it holds no snapshots" in result.output
+        assert result.exit_code == 1 and "No pipeline is named rates." in result.output and "Your stores have no snapshots yet." in result.output
         assert self._files(forecast) == before
 
     def test_a_stale_bare_entry_is_named_with_how_to_remove_it(self, elsewhere, monkeypatch):
@@ -341,7 +340,7 @@ class TestAddByABareName:
         class Stored:
             where, ids, unreachable = "personal, team", ["other/rates"], ["team"]
 
-        with pytest.raises(ValueError, match="team cannot be read"):
+        with pytest.raises(ValueError, match="The store team cannot be reached, and may have another pipeline named rates"):
             _bare_name_in_stores("rates", Stored(), None)
 
     def test_the_pipeline_itself_is_never_the_one(self, elsewhere, monkeypatch):

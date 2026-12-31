@@ -2324,8 +2324,8 @@ class TestNoOrder:
         before = manifest.read_bytes()
         result = _run(work, monkeypatch, "add", "acme/ratse")
         said = result.output
-        assert result.exit_code == 1 and "Did you mean `chartbook add acme/rates`?" in said and "Build it first" not in said, said
-        assert 'write this line under [dependencies] yourself: "acme/ratse" = {}' in said and "`chartbook store add NAME FOLDER`" in said
+        assert result.exit_code == 1 and "Did you mean acme/rates?\n  chartbook add acme/rates\n" in said and "Build it first" not in said, said
+        assert 'write its line under [dependencies] yourself:\n  "acme/ratse" = {}\n' in said
         assert manifest.read_bytes() == before and not (work / "report" / "chartbook.lock").exists()
         # The pipeline next door with that very ID, not yet snapshotted, is no slip
         (work / "next door").mkdir()
@@ -2336,7 +2336,7 @@ class TestNoOrder:
         (work / "report" / "chartbook.lock").unlink(missing_ok=True)
         # In other capitals it is the same pipeline to a person, and the right name was refused beside it
         said = _run(work, monkeypatch, "add", "Acme/Rates", "--as", "r").output
-        assert "Did you mean `chartbook add acme/rates --as r`?" in said and "Nothing was written." in said, said
+        assert "Did you mean acme/rates?" in said and said.endswith("\n  chartbook add acme/rates --as r\n"), said
         assert manifest.read_bytes() == before
         # One like nothing there may be yet to be built: it is declared, and what the stores hold is said
         said = _run(work, monkeypatch, "add", "acme/inflation").output
@@ -2364,7 +2364,7 @@ class TestNoOrder:
         if stopped:
             monkeypatch.setattr(lock, "pin", lambda *args, **kwargs: (_ for _ in ()).throw(KeyboardInterrupt()))
         result = _run(work, monkeypatch, "add", "acme/ratse")
-        assert result.exit_code == 1 and "Did you mean `chartbook add acme/rates`?" in result.output, result.output
+        assert result.exit_code == 1 and "Did you mean acme/rates?\n  chartbook add acme/rates\n" in result.output, result.output
         assert "Added to [dependencies]" not in result.output
         assert manifest.read_bytes() == before and not (work / "report" / "chartbook.lock").exists()
 

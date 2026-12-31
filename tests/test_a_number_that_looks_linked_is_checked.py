@@ -177,7 +177,7 @@ def test_one_mistake_is_one_problem(project):
     _put(project / "notes/outlook.md", "[2.5%](cb:claim/growth#latest)", "[2.5%](cb:claim/grwoth#latest)")
     checked = _run("run", "--check")
     about = [line for line in checked.output.splitlines() if "grwoth" in line]
-    assert about == ["notes/outlook.md:6: broken cross-link 'cb:claim/grwoth#latest' — claim 'grwoth' is not declared in pipeline 'acme/p'; did you mean 'growth'?"], checked.output
+    assert about == ["notes/outlook.md:6: broken cross-link 'cb:claim/grwoth#latest' — claim 'grwoth' is not declared in pipeline 'acme/p'. Did you mean 'growth'?"], checked.output
     assert "1 problem in notes/outlook.md." in checked.output
 
 

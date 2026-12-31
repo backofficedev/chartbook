@@ -44,7 +44,8 @@ class TestFromAnotherFolder:
         assert self._named(computer, "lock outputs") == ["chartbook run", "chartbook lock outputs --as-is"]
 
     def test_an_asset_the_dependency_did_not_have(self, computer):
-        assert self._named(computer, "path acme/up:dataframe/other") == ["chartbook lock inputs --update"]
+        # No snapshot of it has one: nothing to type would bring it, and an update least of all
+        assert _next(_typed(computer, "path acme/up:dataframe/other", code=1)) == []
 
     def test_a_link_to_what_is_not_declared(self, computer):
         assert self._named(computer, "link acme/lone {here}/lone") == ["chartbook add acme/lone"]
@@ -73,7 +74,7 @@ class TestItIsTrue:
     def test_two_stores_that_are_away_are_two(self, computer):
         for store in (computer.default, computer.team):
             store.rename(store.with_name(f"{store.name}-away"))
-        assert "\nThe stores default, team could not be reached, and may have it: " in _typed(computer, "lock inputs", code=1)
+        assert "the stores default, team cannot be reached, and may have acme/up at " in _typed(computer, "lock inputs", code=1)
 
     def test_nothing_is_said_of_what_was_not_read(self, computer):
         """With each store away, or every record damaged, a list is empty: not because there is nothing yet."""
@@ -87,7 +88,7 @@ class TestItIsTrue:
             store.rename(store.with_name(f"{store.name}-away"))
         self._nothing_yet_is_not_said(computer)
         for args in ("store info", "ls stores"):
-            assert sum(line.endswith("   not there now") for line in _typed(computer, args).splitlines()) == 2, args
+            assert sum(line.endswith("cannot be reached") for line in _typed(computer, args).splitlines()) == 2, args
 
     @staticmethod
     def _nothing_yet_is_not_said(computer) -> None:
@@ -199,20 +200,20 @@ class TestAPinNoStoreHas:
             store.rename(store.with_name(f"{store.name}-away"))
         return computer
 
-    LACKS = "acme/up: 3 of its 3 pins are not in your stores (default, team, course): costly, parts, returns"
+    LACKS = "acme/up: 3 of its 3 pins are not in a store that can be reached: costly, parts, returns"
 
     @pytest.mark.parametrize("args, who", [("lock --check", ""), ("run --frozen", "acme/study: ")])
     def test_each_command_is_on_its_own_line(self, away, args, who):
         said = _typed(away, args, code=1)
         assert f"\n{who}{self.LACKS}\n" in said and said.count("costly") == 1
         assert "`" not in said[said.index(self.LACKS):], "no command inside a sentence"
-        made = [one for one in _next(said) if one.startswith("git checkout ")]
-        assert len(made) == 1 and _next(said)[:1] == ["chartbook store add NAME FOLDER"] and _next(said)[-1] == "chartbook run"
+        # The stores that are away are the matter: what to build is not said with them
+        assert _next(said)[:2] == ["chartbook lock inputs --check", "chartbook store remove default"] and "git " not in said
 
     def test_in_json_each_pin_has_what_to_do(self, away):
         ended = away.run(Line("lock inputs --check --json"))
         problems = json.loads(ended.said[ended.said.index("\n{") :])["result"]["inputs_check"]["problems"]
-        assert len(problems) == 3 and all("\n  chartbook store add NAME FOLDER\n" in one["hint"] for one in problems)
+        assert len(problems) == 3 and all("\n  chartbook store remove default" in one["hint"] for one in problems)
 
     def test_an_audit_says_it_once_and_not_under_every_claim(self, away):
         said = _typed(away, "audit", code=1)
@@ -287,5 +288,5 @@ class TestWhereThereIsNone:
 
 def test_a_pipeline_that_is_read_and_not_declared_is_added_to_this_project(computer):
     """The warning that nothing records the read, with the command that declares it."""
-    assert "`chartbook add acme/lone` declares it" in _typed(computer, "path acme/lone:dataframe/few")
-    assert f"`chartbook add acme/lone --project-dir {_quoted(computer.study)}` declares it" in _typed(computer, "path acme/lone:dataframe/few --project-dir {here}/study", where="out")
+    assert "To declare it:\n  chartbook add acme/lone\n" in _typed(computer, "path acme/lone:dataframe/few")
+    assert f"To declare it:\n  chartbook add acme/lone --project-dir {_quoted(computer.study)}\n" in _typed(computer, "path acme/lone:dataframe/few --project-dir {here}/study", where="out")

@@ -69,7 +69,7 @@ def test_missing_named_store_is_not_created(tmp_path, monkeypatch):
     missing = tmp_path / "missing"
     configure(tmp_path, monkeypatch, {"one": {"url": str(tmp_path / "default")}, "two": {"url": str(missing)}})
     stores = Stores.configured()
-    with pytest.warns(UserWarning, match="unreachable"):
+    with pytest.warns(UserWarning, match="cannot be reached"):
         assert stores.all_snapshot_files() == []
     with pytest.raises(StoreUnreachableError):
         stores.for_writing("acme/upstream", ["two"])
@@ -407,7 +407,7 @@ def test_an_unavailable_remote_does_not_hide_a_second_copy(tmp_path):
         def has(self, key):
             raise StoreUnreachableError("Disconnected")
     stores = Stores([NamedStore("offline", "plugin://offline", Offline()), NamedStore("good", str(good), good)])
-    with pytest.warns(UserWarning, match="offline.*unreachable") as messages:
+    with pytest.warns(UserWarning, match="offline.*cannot be reached") as messages:
         assert stores.snapshots()[0].commit == taken.commit
         assert all(f.location.exists() for f in stores.files(next(iter(taken.hashes()))).files)
         stores.snapshots()
@@ -603,7 +603,7 @@ def test_verify_of_named_objects_says_what_no_store_holds_past_an_unreachable_fi
     taken = snapshot.make(folder, one).snapshot
     stores = Stores([NamedStore("away", str(tmp_path / "away"), Disconnected(tmp_path / "away")), NamedStore("one", str(one), one)])
     nowhere = "sha256:" + "0" * 64
-    with pytest.warns(UserWarning, match="unreachable"):
+    with pytest.warns(UserWarning, match="cannot be reached"):
         (problem,) = stores.verify(list(taken.hashes()) + [nowhere])
     assert problem.content_hash == nowhere and problem.message == "not in the store"
 

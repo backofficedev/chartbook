@@ -360,17 +360,17 @@ def named_and_not_there(store) -> bool:
 
 
 def away_said(entry) -> str:
-    """A store that is away (:attr:`NamedStore.away`), as a warning or a refusal says it: unreachable, and, for the catalog's default store whose folder is missing, that the folder is not there."""
+    """A store that is away (:attr:`NamedStore.away`), as a warning or a refusal says it: that it cannot be reached, and, for the catalog's default store whose folder is missing, that the folder is not there."""
     if emptied(entry.store):
         return (
-            f"Store {entry.name!r} is unreachable: nothing of a store is in its folder, {entry.store} (a drive that is not "
+            f"The store {entry.name} cannot be reached: nothing of a store is in its folder, {entry.store} (a drive that is not "
             f"mounted, a sync not started)"
         )
     if not entry.reachable:
         closed = why_not_looked_at(entry.store)
-        return f"Store {entry.name!r} is unreachable: {entry.store}" + (f" ({closed})" if closed else "")
+        return f"The store {entry.name} cannot be reached: {entry.store}" + (f" ({closed})" if closed else "")
     return (
-        f"Store {entry.name!r} is unreachable: its folder, {entry.store}, is not there (a drive that is not "
+        f"The store {entry.name} cannot be reached: its folder, {entry.store}, is not there (a drive that is not "
         f"mounted, a sync not started)"
     )
 
@@ -379,10 +379,10 @@ def seen_and_missing_said(name, store) -> str:
     """Why nothing is written to a store whose folder is missing where this machine has seen one (:func:`seen_and_missing`), and what to do."""
     from chartbook.missing import _quoted
 
-    named = f"The store {name!r} ({store})" if name else f"The store at {store}"
+    named = f"The store {name} cannot be reached" if name else "Your store cannot be reached"
     there = emptied(store)
     return (
-        f"{named} {'is unreachable: nothing of a store is in its folder' if there else 'is not there'}, though this machine has seen a store there before.\n"
+        f"{named}: {f'nothing of a store is in its folder, {store}' if there else f'its folder, {store}, is not there'}, though this machine has seen a store there before.\n"
         "Its drive may not be mounted, or its sync not started. Nothing was written, since a write would make the store anew in that place.\n"
         f"Mount it and try again. Or, to start the store again from nothing, take it out of your catalog{'' if there else ', make its folder'} and add it again:\n"
         f"  chartbook store remove {_quoted(name) if name else 'NAME'}\n"
@@ -1001,7 +1001,7 @@ class Stores:
     def _unreachable(self, entry, error):
         entry.unavailable = True
         if entry.name not in self._warned:
-            warnings.warn(f"Store {entry.name!r} is unreachable: {error}", stacklevel=3)
+            warnings.warn(f"The store {entry.name} cannot be reached: {error}", stacklevel=3)
             self._warned.add(entry.name)
 
     def _collect(self, method, *args):

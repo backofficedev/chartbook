@@ -72,6 +72,12 @@ def in_parts(said: str) -> str:
     return said
 
 
+def ended(said: str) -> str:
+    """A message with the full stop of its last sentence; one that ends in a command to type has none, since it would be pasted with it."""
+    last = said.rsplit("\n", 1)[-1]
+    return said if last[:2] == "  " or last[-1:] in tuple(".?!:") else f"{said}."
+
+
 def columns(err: bool = False, widest: int = WIDEST) -> Optional[int]:
     """How wide a line may be at this terminal; None where the text goes to a file, a pipe or a test, and is not folded."""
     stream = sys.stderr if err else sys.stdout
@@ -256,6 +262,15 @@ def a_few(names: Iterable, most: int = 4) -> str:
     """Names in a row, the first few of many: ``a, b, c, d and 12 more``."""
     names = list(names)
     return ", ".join(names[:most]) + (f" and {len(names) - most:,} more" if len(names) > most else "")
+
+
+def nearest(wanted: str, names: Iterable, what: str) -> str:
+    """What follows a name that nothing has: the one it was likely meant for, else those there are. ``what`` is what they are: ``Its claims``."""
+    import difflib
+
+    names = sorted(names)
+    near = difflib.get_close_matches(wanted, names, n=1)
+    return f"Did you mean {near[0]!r}?" if near else f"{what}: {a_few(names, 10) or 'none'}."
 
 
 def advice_once(problems: Iterable[str]) -> list[str]:

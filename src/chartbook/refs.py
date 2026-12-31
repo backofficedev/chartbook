@@ -288,6 +288,10 @@ def _check_kind(kind: str, text: Optional[str] = None) -> str:
     hint = ""
     if isinstance(kind, str) and kind.endswith("s") and kind[:-1] in KINDS:
         hint = f" Did you mean {kind[:-1]!r}? Kinds are written in the singular."
+    elif isinstance(kind, str):
+        import difflib
+
+        hint = "".join(f" Did you mean {near!r}?" for near in difflib.get_close_matches(kind, KINDS, n=1))
     raise ValueError(
         f"Unknown kind {kind!r}{where}. The kinds are: {', '.join(KINDS)}.{hint}"
     )

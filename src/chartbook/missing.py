@@ -48,7 +48,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable, Optional, Union
 
-from chartbook import jsonfile, lock, snapshot
+from chartbook import _say, jsonfile, lock, snapshot
 from chartbook.gitcache import GitCache, GitError, default_git_cache
 from chartbook.store import Store, StoreError, StoreNotAvailableError, without_companions
 
@@ -1322,6 +1322,8 @@ def said(
     :param windows: Whether the commands are for Windows' shells; by the
         system it runs on, by default.
     """
+    if listing.away:
+        return _while_a_store_is_away(listing, again, done)
     windows = os.name == "nt" if windows is None else windows
     #: The words of the line being made, as a command for Windows has them before they are quoted
     held: list[str] = []
@@ -1346,10 +1348,6 @@ def said(
             f" not in the store at {_plain(_near_home(listing.stores[0]))}." if len(listing.stores) == 1
             else f" not in your stores.\nThey are: {', '.join(_plain(_near_home(shown)) for shown in listing.stores)}"
         ),
-        *([
-            f"The store{'s' if len(listing.away) > 1 else ''} {', '.join(map(_plain, listing.away))} could not be reached, and may have {'it' if pipelines == 1 else 'them'}: "
-            f"once it can be, run this again. What follows is for where it has not."
-        ] if listing.away else []),
         # "With the commands below": a build by itself ends with no snapshot, and these do. "One at a time": a
         # line is one command, and typed together each runs whatever the one before it did
         # And where git reads nothing of a repository, what builds its pipelines is not known, and the lines
@@ -1642,6 +1640,18 @@ def said(
     else:
         lines += [f"If a store that you share has {'it' if one else 'them'}, wait for its sync, or add that store:", "     chartbook store add NAME FOLDER"]
     return lines
+
+
+def _while_a_store_is_away(listing: Listing, again: str, done: str) -> list[str]:
+    """The list where a store of the catalog cannot be reached: that store may have all of it, so what to build is not said until it is asked, or taken out of the catalog."""
+    from chartbook.run import in_its_folder
+
+    away = [_plain(name) for name in listing.away]
+    wanted = list(dict.fromkeys(f"{_plain(line.pipeline)}{f' at {line.commit[:7]}' if line.commit else ''}" for line in listing.wanted))
+    return [
+        f"{_plain(listing.root)} cannot be {done} yet: the store{'s' if len(away) > 1 else ''} {', '.join(away)} cannot be reached, and may have {_say.a_few(wanted, 2)}.",
+        *lock.once_it_is_there(away, f"{again}{in_its_folder(listing.directory)}"),
+    ]
 
 
 def by_its_hash(line: Wanted) -> str:

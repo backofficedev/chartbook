@@ -126,6 +126,7 @@ def wrong_with(said: str, wide: int = 100) -> list[str]:
     lines = said.split("\n")
     if "Usage: " not in said:  # and no help, which has examples
         wrong.extend(f"nothing says what this command is for: {command}" for lead, command in to_type(said) if not lead.endswith(":"))
+    wrong.extend(f"a full stop behind a command: {command}" for _, command in to_type(said) if re.search(r" .*[^.]\.$", command))
     for line, after in zip(lines, [*lines[1:], ""]):
         if len(line) > wide and not A_COMMAND.match(line) and len(_without_paths(line)) > wide:
             wrong.append(f"{len(line)} columns: {line}")
@@ -310,7 +311,7 @@ def test_when_the_stores_cannot_be_read(computer, said_by, state):
             found.append(f"{lines} lines")
         if line.args.startswith("ls") and re.search(r"\byet\b", ended.said):
             found.append("it says there is nothing yet, of what could not be read")
-        if not re.search(r"unreachable|cannot be read|cannot be reached|is not there|not there now|not listed|not in your stores|Cannot read|could not be read|unreadable", ended.said):
+        if not re.search(r"cannot be read|cannot be reached|is not there|not listed|not in your stores|Cannot read|could not be read|unreadable", ended.said):
             found.append("it does not say that something could not be read")
         if found:
             wrong.append("\n".join([f"chartbook {line.args}:", *(f"  {one}" for one in found), ended.said]))
@@ -342,6 +343,7 @@ def test_help_has_a_whole_line_for_each_command():
     ("Done. \n", "spaces at the end"),
     ("Error: There is no pin. Run `chartbook lock inputs`.\n", "not alone"),
     ("To make one: `chartbook snapshot`\n", "not alone"),
+    ("To move it:\n  chartbook lock inputs --update.\n", "a full stop behind a command"),
     ("3 snapshot(s)\n", "neither one nor many"),
     ("Snapshot of " + "0123456789" * 4 + "\n", "a whole hash"),
     ("Name: \x1b[31mred\n", "a control character"),

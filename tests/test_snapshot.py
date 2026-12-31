@@ -770,7 +770,7 @@ class TestPinning:
         report = lock.update(user)
         assert _statuses(report) == {"rates": "lost", "chart/curve": "kept"}
         assert len(report.problems) == 1
-        assert "nothing was moved" in report.problems[0].detail
+        assert report.absent_said["acme/maker"][0].startswith(f"not moved: its newest snapshot, at {second.commit[:7]}, is in ")
         assert not report.written and (user / lock.LOCK_FILE).read_bytes() == before
         (listed,) = lock.read_lock(user).dependencies
         assert listed["location"]["commit"] == first.commit and listed["snapshot"] == first.made_at

@@ -792,7 +792,7 @@ class TestAFirstStoreThatIsOnlyRead:
         result = _snapshot()
         assert result.exit_code == 0 and _stored(work / "home", "store") == ["acme/demo"], result.output
 
-    @pytest.mark.filterwarnings("always:Store .* is unreachable")
+    @pytest.mark.filterwarnings("always:The store .* cannot be reached")
     def test_another_that_is_missing_is_away_on_a_computer_that_never_saw_it(self, class_first, demo, work, monkeypatch):
         """A catalog that is synced to a new computer: one's own store, on a drive not mounted there, was made anew, and the class's older version read as the newest."""
         snapshot.make(_built(demo), FolderStore(work / "first"))
@@ -801,7 +801,7 @@ class TestAFirstStoreThatIsOnlyRead:
         assert _snapshot("--as-is").exit_code == 0
         monkeypatch.setenv(config.CACHE_ENV_VAR, str(work / "another cache"))
         (work / "second").rename(work / "unmounted")
-        assert "Store 'second' is unreachable" in CliRunner().invoke(main, ["ls", "versions"]).output
+        assert "The store second cannot be reached" in CliRunner().invoke(main, ["ls", "versions"]).output
         assert "new snapshots go here" not in CliRunner().invoke(main, ["ls", "stores"]).output
         result = _snapshot("--as-is")
         assert result.exit_code == 1 and not (work / "second").exists()
@@ -815,7 +815,7 @@ class TestAFirstStoreThatIsOnlyRead:
         assert _snapshot().exit_code == 0  # the next command that reads the stores notes that this one was there
         (work / "second").rename(work / "unmounted")
         result = _snapshot("--as-is")
-        assert result.exit_code == 1 and "'second'" in result.output and not (work / "second").exists()
+        assert result.exit_code == 1 and "The store second cannot be reached: " in result.output and not (work / "second").exists()
         assert _stored(work, "third") == []
 
     def test_where_the_catalog_sends_it_by_name_there_is_no_note(self, stores, demo, work):
@@ -878,7 +878,7 @@ class TestAFirstStoreThatIsOnlyRead:
         stores(first={"url": str(work / "first")}, second={"url": str(work / "second"), "pipelines": ["acme/demo"]})
         (work / "second").rmdir()
         result = _run("--snapshot", "--no-gc-reminder")
-        assert result.exit_code == 1 and "Store 'second' is unreachable" in result.output
+        assert result.exit_code == 1 and "The store second cannot be reached" in result.output
         assert "cannot have a snapshot" not in result.output and _ran(demo) == 1
 
     def test_a_plain_run_says_nothing_of_it(self, class_first, demo):
@@ -1077,7 +1077,7 @@ class TestNowhereToWrite:
         away.rename(work / "unmounted")
         person("~/drive", "n")
         result = _snapshot("--as-is")
-        assert f"  The store that was at {os.path.join('~', 'drive')} is not there now. Its drive may not be mounted." in result.output.splitlines()
+        assert f"  The store that was at {os.path.join('~', 'drive')} cannot be reached. Its drive may not be mounted." in result.output.splitlines()
         assert not away.exists()
 
     @posix

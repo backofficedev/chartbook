@@ -397,7 +397,7 @@ def test_a_store_that_is_away_is_not_taken_for_a_new_one(work, left):
     assert restored.exit_code == 1 and "cannot be reached" in restored.output, restored.output
     assert work.command("up", "run", "--remake").exit_code == 0
     made = work.command("up", "snapshot", "--as-is", "--store", "team")
-    assert made.exit_code == 1 and "unreachable" in made.output, made.output
+    assert made.exit_code == 1 and "cannot be reached" in made.output, made.output
     assert (sorted(path.name for path in team.iterdir()) if team.is_dir() else None) == left
 
 

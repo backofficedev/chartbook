@@ -45,7 +45,8 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, Iterator, Optional, Union
 
-from chartbook import units
+from chartbook import _say, units
+from chartbook.errors import DependencyNotDeclaredError
 from chartbook.replacing import replace_when_let
 
 #: The files LaTeX includes: ``\\input`` the first, ``\\includegraphics`` the rest
@@ -181,6 +182,26 @@ def _cited(tex_files: list[Path]) -> list[str]:
 def _cited_tables(tex_files: list[Path]) -> set[str]:
     """The names the paper's ``\\cbtable`` gives."""
     return {m.group(1).strip() for text in _paper_text(tex_files) for m in _CBTABLE_RE.finditer(text)}
+
+
+def _undeclared_said(undeclared: dict) -> list[str]:
+    """What is said of the pipelines that a paper cites and chartbook.toml does not declare: one message for those that can be declared now, and one for each other.
+
+    :param undeclared: Each with its :class:`~chartbook.errors.DependencyNotDeclaredError` and what is cited of it.
+    """
+    known = {pipeline: (error.to_add, cited) for pipeline, (error, cited) in undeclared.items() if error.to_add}
+    said = [
+        f"{cited[0]}: cited in the paper and not exported: {error}" for pipeline, (error, cited) in undeclared.items() if pipeline not in known
+    ]
+    if known:
+        one = len(known) == 1
+        said.append("\n".join([
+            f"the paper cites {'a pipeline' if one else f'{len(known)} pipelines'} that chartbook.toml does not declare, "
+            f"so what it cites of {'it' if one else 'them'} is not exported:",
+            *(f"  {pipeline}: {_say.a_few((ref.split(':', 1)[-1] for ref in cited), 3)}" for pipeline, (_, cited) in known.items()),
+            f"To declare {'it' if one else 'them'}:", *(f"  {to_add}" for to_add, _ in known.values()),
+        ]))
+    return said
 
 
 def _load(ref_text: str, base: Path):
@@ -485,13 +506,17 @@ def export_tex(
             add(f"table/{name}", tables_mod.load(f"table/{name}", project_dir=base))
         except Exception as err:  # noqa: BLE001
             warnings.append(f"table/{name}: not exported: {err}")
+    undeclared: dict = {}  # each pipeline once, however much of it the paper cites
     for written in _cited(scanned):
         if any(asset == written for asset, _part in values):
             continue
         try:
             add(written, _load(written, base))
+        except DependencyNotDeclaredError as err:
+            undeclared.setdefault(err.pipeline, (err, []))[1].append(written)
         except Exception as err:  # noqa: BLE001 - the paper then stops at it, with \PackageError
             warnings.append(f"{written}: cited in the paper and not exported: {err}")
+    warnings += _undeclared_said(undeclared)
 
     lines = [HEADER.format(pipeline=pipeline_id, relative_to=rel_dir)]
     url_defs: dict[str, str] = {}

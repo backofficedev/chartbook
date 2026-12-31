@@ -4174,6 +4174,9 @@ def _echo_pin_report(report, listed=(), *, only=None, moving=False, asked_next=F
             continue
         whole = [e for e in events if e.asset is None]
         assets = [e for e in events if e.asset is not None]
+        absent = report.absent_said.get(dependency)  # what the store does not have, said in lines of its own
+        if absent:
+            assets = [event for event in assets if not (event.status == "lost" and event.detail == lock.under_its_line(absent))]
         counts = {}
         for event in assets:
             counts[event.status] = counts.get(event.status, 0) + 1
@@ -4191,7 +4194,7 @@ def _echo_pin_report(report, listed=(), *, only=None, moving=False, asked_next=F
             "lfs": "kept in Git LFS",
             "let_go": "let go",
             "dropped": "no longer declared",
-            "lost": "lost",
+            "lost": "not in the store",
             "unsynced": "not as pinned" if any(NOT_AS_PINNED in e.detail for e in assets if e.status == "unsynced") else "not fully synced",
             "stood_in": "met by your own build",
             "differs": "not met by your own build",
@@ -4226,6 +4229,8 @@ def _echo_pin_report(report, listed=(), *, only=None, moving=False, asked_next=F
             )
             summary = f"its {lock.left_out_said(unlocked)} {'is' if one else 'are'} not pinned: {why}"
         ways: list = []  # what to do about a dependency that was not pinned or not moved, below why
+        if absent:
+            summary, ways = (f"{absent[0]}; {summary}" if summary else absent[0]), [line.removeprefix("  ") for line in absent[1:]]
         for event in whole:
             if event.status == "fetched":
                 click.echo(f"{dependency}: fetched {event.detail}")
@@ -4238,9 +4243,9 @@ def _echo_pin_report(report, listed=(), *, only=None, moving=False, asked_next=F
                 summary = f"no longer a dependency; {event.detail or 'its pins are let go'}"
             elif event.status == "held":
                 summary = f"no longer a dependency; its pins stay until {event.detail} can be pinned"
-            elif event.status in ("unreachable", "unfetched", "no_snapshot", "store_away"):
+            elif event.status in ("unreachable", "unfetched", "no_snapshot", "store_away", "still_used"):
                 why, *ways = event.detail.split("\n")
-                note = f"{'not moved' if event.status == 'store_away' else 'cannot be pinned'}: {why}"
+                note = f"{'not moved' if event.status in ('store_away', 'still_used') else 'cannot be pinned'}: {why}"
                 summary = f"{note}; {summary}" if summary else note
         _say.line(f"{dependency}: {summary or 'declares nothing to pin'}")
         for line in ways:
@@ -4293,9 +4298,9 @@ def _echo_pin_report(report, listed=(), *, only=None, moving=False, asked_next=F
                     continue
                 if len(same) == 1:
                     pinned_at = f" ({_short_hash(event.old)})" if event.old else ""
-                    wrong.append(f"  lost: {name}{pinned_at}: {event.detail}")
+                    wrong.append(f"  not in the store: {name}{pinned_at}: {event.detail}")
                 else:
-                    wrong.append(f"  lost, each of {_say.a_few((_in_its_pipeline(e.asset) for e in same), 10)}: {event.detail}")
+                    wrong.append(f"  not in the store, each of {_say.a_few((_in_its_pipeline(e.asset) for e in same), 10)}: {event.detail}")
             elif event.status == "unsynced":
                 wrong.append(f"  {'not as pinned' if NOT_AS_PINNED in event.detail else 'not fully synced'}: {name}: {event.detail}")
             elif event.status == "differs":
@@ -4381,7 +4386,10 @@ def _in_its_pipeline(asset: str) -> str:
 
 def _say_not_pinned(events: list, others: bool) -> None:
     """How many could not be pinned, where the list of what to build does not say it."""
-    if events:
+    left = [event for event in events if event.status in ("store_away", "still_used")]
+    if left and len(left) == len(events) and not others:
+        _say.error(f"{_counted(len(left), 'pin')} {'was' if len(left) == 1 else 'were'} not moved.")
+    elif events:
         if others:  # the list has said what is wrong
             click.echo(f"{_counted(len(events), 'other pin')} could not be made.", err=True)
         else:
@@ -5141,48 +5149,55 @@ class _StoredIds:
         return self._ids
 
 
-def _bare_name_in_stores(name, stored, itself):
+def _bare_name_in_stores(name, stored, itself, with_options=""):
     """The ID of the one pipeline in the stores that a bare name names; ValueError if none does, or several.
 
     As `chartbook get-docs` and `data.load(pipeline=...)` read a bare name:
     the ID itself if the stores hold a bare one, else the one whose name
     part it is. A bare ID is never cloned from a host, so one the stores
     do not hold could never be pinned.
+
+    :param with_options: The options the command was typed with, for the one that is offered: `` --as rain``.
     """
     from chartbook.identity import close_to, match_pipeline_ref
+    from chartbook.missing import _quoted
 
+    others = [i for i in stored.ids if i != itself]  # never itself, when another has the name too
+    matching = [i for i in others if i.rsplit("/", 1)[-1] == name]
+    near = close_to(others, name)
     if stored.unreachable:
         # The one it names among those read may not be the only one
-        raise ValueError(
-            f"Which pipeline {name} names cannot be told while {', '.join(stored.unreachable)} cannot be "
-            f"read: do it once every store can be read, or give its whole ID where that has a scope (SCOPE/{name}). "
-            f"Nothing was written."
-        )
-    others = [i for i in stored.ids if i != itself]  # never itself, when another has the name too
+        from chartbook.lock import once_it_is_there
+
+        scoped = [f"To take {'the one' if len(matching) == 1 else 'one'} that is in your other stores:", f"  chartbook add {_quoted(matching[0])}{with_options}"] if matching and "/" in matching[0] else []
+        raise ValueError("\n".join([
+            f"{_the_stores(stored.unreachable)} cannot be reached, and may have {'another' if matching else 'a'} pipeline named {name}. Nothing was written."
+            + (f" Did you mean {near}?" if near and not matching else ""),
+            *once_it_is_there(stored.unreachable, f"chartbook add {_quoted(name)}{with_options}"), *scoped,
+        ]))
     try:
-        found = match_pipeline_ref(others, name, where=f"the store at {stored.where}")
+        found = match_pipeline_ref(others, name, where="your stores")
     except KeyError:
-        matching = [i for i in others if i.rsplit("/", 1)[-1] == name]
         raise ValueError(
-            f"{name} names more than one pipeline in the store at {stored.where}: "
-            f"{', '.join(matching)}. Add one by its ID, as `chartbook add {matching[0]}`. "
-            f"Nothing was written."
+            f"{name} names more than one pipeline in your stores: {', '.join(matching)}. Nothing was written.\n"
+            f"Add one by its ID:\n  chartbook add {_quoted(matching[0])}{with_options}"
         ) from None
     if found is not None:
         return found
     if itself is not None and name == itself.rsplit("/", 1)[-1]:
         return itself
-    if not stored.ids:
-        held = "it holds no snapshots"
-    else:
-        other = close_to(stored.ids, name)
-        hint = f" Did you mean {other}?" if other else ""
-        held = f"it holds snapshots of {', '.join(stored.ids)}.{hint} Add one by its ID"
+    if near:
+        raise ValueError(f"No pipeline is named {name}. Did you mean {near}?\n  chartbook add {_quoted(near)}{with_options}")
     raise ValueError(
-        f"No pipeline in the store at {stored.where} is named {name}: {held}. A pipeline is in "
-        f"the store once its owner runs `chartbook snapshot`. If it is in someone else's store, name that one "
-        f"first: `chartbook store add NAME FOLDER`. Nothing was written."
+        f"No pipeline is named {name}. Nothing was written.\n"
+        + (f"Your stores have: {_say.a_few(others, 8)}\n" if others else "Your stores have no snapshots yet.\n")
+        + f"They are: {stored.where}\nIf it is in another store, add that one first:\n  chartbook store add NAME FOLDER"
     )
+
+
+def _the_stores(names) -> str:
+    """The subject of what is said of stores: ``The store lab``, ``The stores lab, team``."""
+    return f"The store{'' if len(names) == 1 else 's'} {', '.join(names)}"
 
 
 def _unpinnable_bare_name(declared, name, stored):
@@ -5306,6 +5321,8 @@ def _add_dependency_now(project_dir, pipeline, key, commit):
         declared = tomlfile.loads(text).get("dependencies")
         declared = declared if isinstance(declared, dict) else {}
         stored = _StoredIds(project_dir)
+        as_named = f" --as {_quoted(key)}" if key else ""
+        with_options = f"{as_named}{f' --commit {_quoted(commit)}' if commit else ''}"
         if not repository and "/" not in pipeline:
             if pipeline in declared and not key:
                 stale = _unpinnable_bare_name(declared, pipeline, stored)
@@ -5316,10 +5333,9 @@ def _add_dependency_now(project_dir, pipeline, key, commit):
                     )
             else:
                 # A bare name is the one pipeline in the stores whose ID ends in it
-                pipeline = _bare_name_in_stores(pipeline, stored, itself)
+                pipeline = _bare_name_in_stores(pipeline, stored, itself, with_options)
         if pipeline == itself:
             raise ValueError(f"{pipeline} is this pipeline itself: a pipeline cannot depend on itself.")
-        as_named = f" --as {_quoted(key)}" if key else ""
         in_capitals = next((one for one in declared if one != pipeline and one.casefold() == pipeline.casefold()), None)
         if in_capitals is not None and in_capitals != key:
             raise ValueError(
@@ -5337,7 +5353,7 @@ def _add_dependency_now(project_dir, pipeline, key, commit):
                     near = close_to([one for one in stored.ids if one != itself], pipeline)
                     meant = near if not stored.unread and not stored.unreachable else None
         if meant and meant.casefold() == pipeline.casefold():
-            raise ValueError(f"No store has a snapshot of {pipeline}. Did you mean `chartbook add {_quoted(meant)}{as_named}`? {CAPITALS_COUNT} Nothing was written.")
+            raise ValueError(f"No pipeline is named {pipeline}. Did you mean {meant}? {CAPITALS_COUNT}\n  chartbook add {_quoted(meant)}{with_options}")
         key = key or pipeline
         entry = {"repository": repository} if repository else {}
         if key != pipeline:
@@ -5378,9 +5394,8 @@ def _add_dependency_now(project_dir, pipeline, key, commit):
 
     refused: list = []
     slip_said = (
-        f"No store has a snapshot of {pipeline}, and no repository of it is known here. Did you mean `chartbook add {_quoted(meant)}{as_named}`? "
-        f"If you do mean {pipeline}: it may be in a store that is not read here (`chartbook store add NAME FOLDER` adds one). If it is still "
-        f"to be built, write this line under [dependencies] yourself: {dependency_line(key, entry)}"
+        f"No pipeline is named {pipeline}. Did you mean {meant}?\n  chartbook add {_quoted(meant)}{with_options}\n"
+        f"If {pipeline} is right, and is still to be built, write its line under [dependencies] yourself:\n  {dependency_line(key, entry)}"
     ) if meant else ""
 
     def lock_now():
@@ -6448,7 +6463,7 @@ def _kept_said(kept) -> tuple:
 
 
 def _offer_to_add(project_dir, report, strict, frozen, added):
-    """After a build that stopped on a read of a pipeline its manifest does not declare: offer to declare it; the ID added, or None.
+    """After a build that stopped on reads of pipelines its manifest does not declare: offer to declare them, in one question; the IDs added, or none.
 
     Asked only where yes can work (``docs_src/design/one-command.md``): a
     person is there to answer; the run is a plain one, not ``--frozen``
@@ -6463,46 +6478,51 @@ def _offer_to_add(project_dir, report, strict, frozen, added):
         asked of twice, so that a build that goes on failing ends.
     """
     if not report.undeclared or strict or frozen or report.failed is None or report.failed.source != "asked":
-        return None
+        return ()
     if not _can_ask():
-        return None
-    from chartbook.snapshot import SnapshotError, pipeline_in, readable_snapshots
+        return ()
+    from chartbook.snapshot import SnapshotError, pipeline_in, readable_snapshots, repository_groups
     from chartbook.store import StoreError
 
-    from chartbook.snapshot import repository_groups
-
-    asked = report.undeclared[0]
     try:
-        try:
-            itself = pipeline_in(project_dir)
-        except (SnapshotError, ValueError):
-            itself = None
+        itself = pipeline_in(project_dir)
+    except (SnapshotError, ValueError, OSError):
+        itself = None
+    offered: dict = {}  # each ID, with its snapshots
+    try:
         stored = _StoredIds(project_dir)
-        every = readable_snapshots(stored._stores())[0]  # the stores are read once, for the name and for the line
+        every = readable_snapshots(stored._stores())[0]  # the stores are read once, for the names and for the lines
         stored._ids = sorted({one.pipeline for one in every})
-        found = (asked if asked in stored.ids else None) if "/" in asked else _bare_name_in_stores(asked, stored, itself)
-        if found is None or found == itself or found in added:
-            return None
-        taken = [one for one in every if one.pipeline == found]
-        if len(repository_groups(taken)[0]) > 1:
+    except (ValueError, StoreError, OSError):
+        return ()  # a store that is away, or one that cannot be read: the build's error says the rest
+    for asked in report.undeclared:
+        try:
+            found = (asked if asked in stored.ids else None) if "/" in asked else _bare_name_in_stores(asked, stored, itself)
+            taken = [one for one in every if one.pipeline == found]
             # Two repositories claim the ID: which is meant is said by hand (`repository = "..."`), and a
             # bare entry could not be pinned
-            return None
-        newest = max(taken, key=lambda one: one.made_at)
-    except (ValueError, StoreError, OSError):
-        return None  # none of that name, or several, or a store that is away or cannot be read: the build's error says the rest
-    count = "1 snapshot" if len(taken) == 1 else f"{len(taken)} snapshots"
-    click.echo(f"{report.failed.id}: its code reads from a pipeline that chartbook.toml does not declare:", err=True)
-    click.echo(f"  {found}   (in your store: {count}, the newest of {newest.commit[:7]})", err=True)
+            if found is not None and found != itself and found not in added and len(repository_groups(taken)[0]) == 1:
+                offered[found] = taken
+        except (ValueError, StoreError, OSError):
+            continue  # none of that name, or several, or a store that is away or cannot be read: the build's error says the rest
+    if not offered:
+        return ()
+    one = len(offered) == 1
+    click.echo(f"{report.failed.id}: its code reads from {'a pipeline' if one else f'{len(offered)} pipelines'} that chartbook.toml does not declare:", err=True)
+    widest = max(map(len, offered))
+    for found, taken in offered.items():
+        newest = max(taken, key=lambda each: each.made_at)
+        click.echo(f"  {found:<{widest}}   (in your store: {_counted(len(taken), 'snapshot')}, the newest of {newest.commit[:7]})", err=True)
     try:
-        agreed = _confirm("Add it to [dependencies] and build again?", default=True)
+        agreed = _confirm(f"Add {'it' if one else 'them'} to [dependencies] and build again?", default=True)
     except click.Abort:  # Ctrl-C, or the end of input
         click.echo("", err=True)
-        return None
+        return ()
     if not agreed:
-        return None
-    _add_dependency(project_dir, found)
-    return found
+        return ()
+    for found in offered:
+        _add_dependency(project_dir, found)
+    return tuple(offered)
 
 
 def _in_its_folder(folder) -> str:
@@ -6601,13 +6621,13 @@ def _run_script(
         if _answer and report.script_failed:
             _answer.code = "script_failed"
         now_declared = _offer_to_add(project_dir, report, strict=snapshot, frozen=frozen, added=added)
-        if now_declared is not None:
+        if now_declared:
             # Declared and pinned: the build again, which asks again if its code reads another. Not
             # --force a second time: what it rebuilds was rebuilt a moment ago, before the build that stopped
             return _run_script(
                 project_dir, script, force=False, snapshot=snapshot, frozen=frozen, remake=remake,
                 remake_command=remake_command, upstream=upstream, no_gc_reminder=no_gc_reminder,
-                no_output_lock=no_output_lock, added=(*added, now_declared), complete=complete,
+                no_output_lock=no_output_lock, added=(*added, *now_declared), complete=complete,
             )
         if report.not_in_store is not None:
             from chartbook import missing
@@ -7065,7 +7085,7 @@ def store_ls(pipeline, store_name):
         if not reachable:
             # A folder store that is not there lists nothing, which is not "no snapshots" (a Drive not mounted)
             closed = why_not_looked_at(the_store)
-            click.echo(f"{label}: unreachable" + (f" ({closed})" if closed else ""), err=True)
+            click.echo(f"{label}: cannot be reached" + (f" ({closed})" if closed else ""), err=True)
             unreachable += 1
             if _answer and closed:
                 about.update(message=closed)
@@ -7074,7 +7094,7 @@ def store_ls(pipeline, store_name):
             every = list(records())
             found = [r for r in every if r.readable and (pipeline is None or r.pipeline == pipeline)]
         except (StoreUnreachableError, OSError) as error:
-            click.echo(f"{label}: unreachable ({_said(error)})", err=True)
+            click.echo(f"{label}: cannot be reached ({_said(error)})", err=True)
             unreachable += 1
             if _answer:
                 about.update(reachable=False, message=_said(error))
@@ -7493,10 +7513,11 @@ def store_info(store_name):
 
 
 def _gone_said(entry) -> str:
-    """What a list of the stores says beside one that cannot be reached now: that it is not there, or may not be opened."""
+    """What a list of the stores says beside one that cannot be reached now: that, or that it may not be opened."""
     from chartbook.multi_store import why_not_looked_at
 
-    return "cannot be opened now" if why_not_looked_at(entry.store) else "not there now"
+    why = why_not_looked_at(entry.store)
+    return "cannot be reached" + (f" ({why})" if why else "")
 
 
 def _whose(the_store) -> str:
@@ -11651,7 +11672,7 @@ def _entries_holding(entries, pipeline):
             continue
         if entry.gone_from_here:  # the default store with its folder missing too, which is "reachable": its newest is not to be passed over
             closed = why_not_looked_at(the_store)
-            unreadable.append((entry.name, StoreUnreachableError(f"unreachable: {the_store}" + (f" ({closed})" if closed else ""))))
+            unreadable.append((entry.name, StoreUnreachableError(f"cannot be reached: {the_store}" + (f" ({closed})" if closed else ""))))
             continue
         try:
             if getattr(the_store, "records_in", None) is not None and hasattr(the_store, "pipeline_path"):
@@ -11774,7 +11795,7 @@ def _store_selection(command, all_stores=False):
                 try:
                     entry.store.all_snapshot_files()
                 except (StoreUnreachableError, OSError) as error:
-                    click.echo(f"Skipping store {entry.name}: unreachable ({error})", err=True)
+                    click.echo(f"Skipping store {entry.name}: cannot be reached ({error})", err=True)
                     away.append(entry.name)
                     if _answer:
                         checked.append(_answer.verified_store(entry, skipped=_said(error)))
@@ -11794,7 +11815,7 @@ def _store_selection(command, all_stores=False):
 
                 if all_stores and not scoped:
                     why = why_not_looked_at(entry.store) or (f"{entry.store} is not there" if entry.reachable else "")
-                    click.echo(f"Skipping store {entry.name}: unreachable" + (f" ({why})" if why else ""), err=True)
+                    click.echo(f"Skipping store {entry.name}: cannot be reached" + (f" ({why})" if why else ""), err=True)
                     away.append(entry.name)
                     if _answer:
                         checked.append(_answer.verified_store(entry, skipped=away_said(entry)))
@@ -11827,7 +11848,7 @@ def _store_selection(command, all_stores=False):
         if failures:
             raise click.ClickException("Maintenance failed in stores: " + ", ".join(failures))
         if away and command.name == "verify":
-            raise click.ClickException("Not checked, since it could not be reached: " + ", ".join(away))
+            raise click.ClickException("Not checked, since it cannot be reached: " + ", ".join(away))
     command.callback = selected
     command.params.append(click.Option(["--store", "store_name"], help="Select a named catalog store"))
 

@@ -256,24 +256,23 @@ def move(pipeline, stores, to, *, keep=False, dry_run=False, route=True):
     # yet, is made by the move as by the first snapshot written to it
     away = [entry for entry in stores.entries if (entry.gone_from_here if entry is target_entry else entry.away)]
     if away:
+        from chartbook.lock import once_it_is_there
+        from chartbook.missing import _quoted
+
         one = len(away) == 1
+        with_options = "".join(option for option, given in ((" --keep", keep), (" --no-route", not route), (" --dry-run", dry_run)) if given)
         first = next((entry for entry in away if entry.reachable), None)  # the default store, whose folder is missing
-        raise StoreError(
-            f"The store{'' if one else 's'} {', '.join(f'{entry.name!r} ({entry.store})' for entry in away)} "
-            f"{'is' if one else 'are'} unreachable"
+        raise StoreError("\n".join([
+            f"The store{'' if one else 's'} {', '.join(entry.name for entry in away)} cannot be reached"
             + (
                 f", and may hold snapshots of {pipeline}" if target_entry not in away
                 else f", and {pipeline} is to be moved there" if one
                 else f", and may hold snapshots of {pipeline}, or {'is' if target_entry in away else 'are'} where it is to be moved"
             )
-            + f": nothing was moved, and the catalog's routing is as it was. Once {'it' if one else 'each'} can be "
-            f"reached (a drive to mount, a sync to start), move again; `chartbook store remove {away[0].name}` takes a "
-            f"store that is gone for good out of the catalog."
-            + (
-                f" If {first.name!r} is a new store that has never been made, make its folder ({first.store}) and move again."
-                if first is not None else ""
-            )
-        )
+            + ". Nothing was moved.",
+            *once_it_is_there([entry.name for entry in away], f"chartbook store move {_quoted(pipeline)} --to {_quoted(target_entry.name)}{with_options}"),
+            *([f"If {first.name} is a new store that has never been made, make its folder: {first.store}"] if first is not None else []),
+        ]))
     sources = []
     # Each snapshot once, and each object's bytes once, however many of the stores hold a copy of it
     moments: set = set()
