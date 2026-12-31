@@ -10403,6 +10403,63 @@ def claims_write(name, sets, from_json, project_dir):
         _answer.wrote("claim", name, _pipeline_id_here(base), written_path, changed=not _as_it_was(written_path, before))
 
 
+def _typed_again(**instead: str) -> str:
+    """The command that is running, as it was typed, but for the options in *instead*: the line to type in its place."""
+    from chartbook.missing import _quoted
+
+    context = click.get_current_context()
+    words = ["chartbook", *context.command_path.split()[1:]]
+    for param in context.command.params:
+        name = str(param.name)
+        if name == "json" or name not in instead and context.get_parameter_source(name) is not click.core.ParameterSource.COMMANDLINE:
+            continue
+        value = instead.get(name, context.params.get(name))
+        if isinstance(param, click.Argument):
+            words += [_quoted(one) for one in (value if isinstance(value, tuple) else (value,))]
+        elif getattr(param, "is_flag", False):
+            words.append(param.opts[0])
+        else:
+            for one in value if isinstance(value, tuple) else (value,):
+                words += [param.opts[0], _quoted(one)]
+    return " ".join(words)
+
+
+def _catalog_address_said(error, pdf: bool = True) -> str:
+    """What is wrong with a ``--catalog-url`` (:class:`chartbook.export_tex.CatalogAddressError`), and what to type.
+
+    One that lacks its ``https://`` is given whole. For a folder, the lines
+    that serve the catalog's site on this computer, so that the links can be
+    tried: the folder that was given where a site is in it, else that of
+    the catalog this machine uses, and the line that builds it where it has
+    no site yet.
+    """
+    from chartbook._surroundings import python_to_type
+    from chartbook.config import get_global_catalog_path
+    from chartbook.missing import _quoted
+
+    said = str(error) if pdf else str(error).replace(": a PDF cannot open a folder on this computer.", ".")
+    if error.whole:
+        return _say.then(f"{said}\nTo link to it:", _typed_again(catalog_url=error.whole))
+    if " begins with " not in said:
+        return said
+    given = Path(error.folder).absolute() if error.folder else None
+    if given is not None and given.name == "index.html":
+        given = given.parent
+    if given is not None and (given / "index.html").is_file():
+        site, build = given, []
+    else:
+        site = (_default_catalog_path() or get_global_catalog_path()).absolute().parent / "docs"
+        build = [] if jsonfile.is_file(site / "index.html") else ["chartbook catalog build"]
+    return "\n".join((
+        said,
+        _say.then(
+            f"To try the links before the catalog is on the web, {'build its site and ' if build else ''}serve its folder from here:",
+            *build, f"{python_to_type()} -m http.server -b 127.0.0.1 -d {_quoted(site)}",
+        ),
+        _say.then("Then, in another terminal:", _typed_again(catalog_url="http://127.0.0.1:8000")),
+    ))
+
+
 @main.group("export", short_help="Write values and exhibits for another tool to read")
 def export_group():
     """Write a pipeline's values and exhibits in a form another tool reads."""
@@ -10432,10 +10489,12 @@ def export_tex_cmd(output, project_dir, relative_to, catalog_url, underline_link
     \\cbtable{returns}        a table: \\input of its .tex, or \\includegraphics of its .pdf/.png
     \\cbchart[width=\\linewidth]{yields}   a chart's .pdf/.png (or its preview_path)
     """
-    from chartbook.export_tex import export_tex
+    from chartbook.export_tex import CatalogAddressError, export_tex
 
     try:
         report = export_tex(_enclosing_project(project_dir), output, relative_to=relative_to, catalog_url=catalog_url, underline_links=underline_links)
+    except CatalogAddressError as err:
+        raise click.ClickException(_catalog_address_said(err)) from None
     except (ValueError, OSError) as err:
         raise click.ClickException(str(err)) from None
     for warning in report.warnings:
@@ -10579,6 +10638,13 @@ def claims_check_tex(paths, appendices, catalog_url, no_follow_inputs, project_d
     from chartbook.check import shown_file, tex_problem
     from chartbook.manifest import load_manifest
 
+    if catalog_url is not None:  # of every kind of appendix, and before anything is read or written
+        from chartbook.export_tex import CatalogAddressError, _validate_catalog_url
+
+        try:
+            _validate_catalog_url(catalog_url)
+        except CatalogAddressError as err:
+            raise click.ClickException(_catalog_address_said(err, pdf=False)) from None
     base = _project_named(project_dir)
     tex_files: list[Path] = [Path(p).resolve() for p in paths]
     for given, path in zip(paths, tex_files):

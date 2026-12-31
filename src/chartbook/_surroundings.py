@@ -403,6 +403,26 @@ def passed_over(directory: Union[str, Path]) -> Optional[Path]:
     return None
 
 
+def python_to_type() -> str:
+    """The Python to name in a line for a person to type, for a module of Python's own library (``http.server``).
+
+    ``python`` is not there on many Macs and Linux machines, or is Python 2,
+    and on Windows it may be one that only opens the Microsoft Store. Where
+    no name on the ``PATH`` is a Python 3, uv has one if it is there, and
+    this ChartBook has its own.
+    """
+    from chartbook.missing import _quoted
+
+    for name in ("python", "py") if _WINDOWS else ("python", "python3"):
+        found = shutil.which(name)
+        if found is None or _WINDOWS and "WindowsApps" in found:
+            continue
+        # A `python` that does not lead to a python3 may be any version, and then there is a python3 to name
+        if _WINDOWS or name == "python3" or os.path.basename(os.path.realpath(found)).startswith("python3"):
+            return name
+    return "uv run --no-project python" if shutil.which("uv") else _quoted(sys.executable)
+
+
 def project_python(directory: Union[str, Path], module: str, environment: Optional[Mapping[str, str]] = None) -> str:
     """The Python to run *module* in, for the project in *directory*.
 
