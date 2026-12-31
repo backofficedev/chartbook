@@ -123,7 +123,9 @@ def test_adding_a_store_keeps_the_catalogs_mode_and_link(catalog, tmp_path):
     assert catalog.stat().st_mode & 0o777 == 0o664
     catalog.chmod(0o444)
     try:
-        assert "ermission denied" in _say("store", "remove", "two", "--catalog", str(catalog), code=1)
+        said = _say("store", "remove", "two", "--catalog", str(catalog), code=1)
+        assert "it is read-only for you" in said and "Errno" not in said
+        assert "two" in tomlfile.read(catalog)["stores"]
     finally:
         catalog.chmod(0o644)
 

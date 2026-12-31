@@ -5766,11 +5766,11 @@ def _once_it_is_there(away: list, command: str) -> list:
 
 
 def _or_make_its_folder(away: list, store: Store) -> list:
-    """The third way, for the catalog's first store, whose folder is missing: away by what is known of it, and perhaps a new one."""
-    return [
-        f"If {entry.name} is a new store that has never been made, make its folder: {entry.store}"
-        for entry in getattr(store, "entries", ()) if entry.name in away and entry.reachable
-    ]
+    """The third way, for the catalog's default store, whose folder is missing: away by what is known of it, and perhaps a new one."""
+    entry = store.default_entry() if hasattr(store, "default_entry") else None
+    if entry is None or entry.name not in away or os.path.isdir(getattr(entry.store, "root", os.curdir)) or entry.unavailable:
+        return []
+    return [f"If {entry.name} is a new store that has never been made, make its folder: {entry.store}"]
 
 
 def _none_where_a_store_is_away(

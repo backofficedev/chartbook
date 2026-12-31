@@ -483,6 +483,10 @@ class RunError(Exception):
     """Raised when the pipelines to run cannot be put in an order, or found."""
 
 
+class NoStoreToWriteError(RunError):
+    """Raised before anything is built, where the run is to make a snapshot and no store takes it; its cause is what the store says (:class:`chartbook.store.ReadOnlyStoreError`)."""
+
+
 class NoScriptError(RunError):
     """Raised when the pipelines to run have no script of the name."""
 
@@ -609,24 +613,6 @@ class RunReport:
 NOT_IN_STORE = "what it reads is not in your store"
 
 
-def _a_store_to_send_it_to(store: Optional[Store], pipeline: str) -> Optional[str]:
-    """For a snapshot refused because the catalog sends its pipeline nowhere and its first store may only be read: the name of the first store that may be written; None otherwise.
-
-    A catalog's first store is where everything goes that it sends nowhere
-    by name (a pin's copies, a lockfile's note, a snapshot), so a class's
-    read-only store listed ahead of one's own stops every snapshot until
-    the catalog says where this pipeline goes. Where no store of the
-    catalog may be written, there is nowhere to send it, and nothing to say.
-    """
-    try:
-        entries = getattr(store if store is not None else default_store(), "entries", None) or []
-    except Exception:  # noqa: BLE001 - only to say more of an error already had
-        return None
-    if not entries or not entries[0].read_only or any(pipeline in entry.pipelines for entry in entries):
-        return None
-    return next((entry.name for entry in entries if not entry.read_only), None)
-
-
 @contextlib.contextmanager
 def _no_links(frozen: bool):
     """Under ``--frozen``, read what is pinned and follow no link (:func:`chartbook.links.read`), here and in what is started here."""
@@ -693,36 +679,8 @@ def _said_of_checks(recorded: list) -> list[str]:
     return list(dict.fromkeys(ours))
 
 
-def way_out_said(store: Optional[Store], pipeline: str) -> str:
-    """How to send a pipeline to a store that can be written, where the catalog's first store refused its snapshot because it may only be read: one sentence, or nothing where there is no such way.
-
-    Said by ``chartbook snapshot`` after its error, and by a run that is
-    asked for a snapshot before it builds. It says to add the pipeline to
-    the store's ``pipelines``, and not what the line is to be: the store
-    may be sent other pipelines already, and a line pasted over that one
-    would send them back. The catalog's file is named whole.
-    """
-    other = _a_store_to_send_it_to(store, pipeline)
-    if other is None:
-        return ""
-    try:
-        catalog = getattr(store if store is not None else default_store(), "catalog", None)
-    except Exception:  # noqa: BLE001 - only to say more of an error already had
-        catalog = None
-    return f'To send this one to {other}: add "{pipeline}" to `pipelines` under [stores.{other}] in {catalog or "catalog.toml"}.'
-
-
-def only_read_said(error: Exception, store: Optional[Store], pipeline: str) -> str:
-    """A store's refusal of a snapshot because it may only be read, with the way out where there is one: what a run that is asked for a snapshot says before it builds."""
-    said = str(error).rstrip(".")
-    way = way_out_said(store, pipeline)
-    if not way:
-        return said + "."
-    return f"{said}.\nIt is the catalog's first store, where a pipeline the catalog sends nowhere is written.\n{way}"
-
-
-def _no_store_to_write(store: Optional[Store], pipeline: str) -> str:
-    """Why a snapshot of a pipeline would be refused by a store that may only be read, asked before anything is built; empty where it would not be.
+def _no_store_to_write(store: Optional[Store], pipeline: str) -> Optional[ReadOnlyStoreError]:
+    """Why a snapshot of a pipeline would be refused by a store that may only be read, asked before anything is built; None where it would not be.
 
     Asked of the catalog's stores as the snapshot asks it
     (``Stores.for_writing``), and only for this: a store that the catalog
@@ -736,13 +694,13 @@ def _no_store_to_write(store: Optional[Store], pipeline: str) -> str:
         stores = store if store is not None else default_store()
         for_writing = getattr(stores, "for_writing", None)
         if for_writing is None:
-            return ""
+            return None
         for_writing(pipeline)
     except ReadOnlyStoreError as error:
-        return only_read_said(error, store, pipeline)
+        return error
     except Exception:  # noqa: BLE001 - whatever else is wrong with the stores is said where it was, by what meets it next
-        return ""
-    return ""
+        return None
+    return None
 
 
 def _declares_what_a_snapshot_holds(directory: Path) -> bool:
@@ -2050,8 +2008,9 @@ def run(
                     pass  # a store that cannot be reached is said where the snapshot is made, as before
                 # And a store that may only be read would refuse it after the build: said now, with the way out
                 only_read = _no_store_to_write(store, step.id)
-                if only_read:
-                    raise RunError(f"{step.id} cannot have a snapshot: {only_read}\nNothing was built.")
+                if only_read is not None:
+                    why, _, way = str(only_read).partition("\n")
+                    raise NoStoreToWriteError(f"{why} Nothing was built." + (f"\n{way}" if way else "")) from only_read
                 commits_before[step.directory] = code.commit
     # Dependencies between pipelines form a directed acyclic graph. Each
     # pipeline the run builds is walked now, before anything is pinned,

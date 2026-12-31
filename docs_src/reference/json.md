@@ -232,7 +232,7 @@ answer["result"]["path"]
 | `chartbook ls notebooks` | `catalog`?, `pipeline`?, `notebooks` [listed_asset] |
 | `chartbook ls notes` | `catalog`?, `pipeline`?, `notes` [listed_asset] |
 | `chartbook ls pipelines` | `catalog`?, `pipelines` [listed_asset] |
-| `chartbook ls stores` | `catalog`?, `stores` [store] |
+| `chartbook ls stores` | `catalog`?, `stores` [catalog_store] |
 | `chartbook ls tables` | `catalog`?, `pipeline`?, `tables` [listed_asset] |
 | `chartbook ls versions` | `catalog`?, `snapshots` [listed_snapshot] |
 | `chartbook path` | `path`?, `paths`? |
@@ -244,7 +244,7 @@ answer["result"]["path"]
 | `chartbook run` | `script`, `ran` [step], `skipped` [skipped_step], `inputs` [pipeline_pins], `outputs` [output], `snapshots` [made_snapshot] |
 | `chartbook run --check` | `path`, `passed`, `problems` [manifest_problem], `not_built` [manifest_problem] |
 | `chartbook search` | `query`, `match_count`, `results` [match], `by_kind`, `by_pipeline` |
-| `chartbook snapshot` | `pipeline`, `commit`, `made_at`, `made`, `store_names`, `let_through`, `path`, `complete`?, `file_count`?, `size_bytes`?, `added_bytes`?, `asset_ids`, `not_built` [unbuilt_asset], `new_versions` [new_version], `rows_not_hashed` [about_asset], `documents_skipped` [document], `index_skipped`?, `newest_snapshot` {snapshot}, `replaced_snapshot`? {snapshot}, `compared_to`? {snapshot}, `rows_changed` [about_asset] |
+| `chartbook snapshot` | `pipeline`, `commit`, `made_at`, `made`, `store_names`, `passed_over`, `let_through`, `path`, `complete`?, `file_count`?, `size_bytes`?, `added_bytes`?, `asset_ids`, `not_built` [unbuilt_asset], `new_versions` [new_version], `rows_not_hashed` [about_asset], `documents_skipped` [document], `index_skipped`?, `newest_snapshot` {snapshot}, `replaced_snapshot`? {snapshot}, `compared_to`? {snapshot}, `rows_changed` [about_asset] |
 | `chartbook store add` | `store`, `url`, `read_only`, `catalog`, `routed`, `pipeline_ids`, `in_use` |
 | `chartbook store export` | `store`, `pipeline`, `path`, `snapshots` [moment], `already_there` [moment], `refused` [refused_snapshot], `size_bytes` |
 | `chartbook store forget` | `forgotten` [note], `not_forgotten` [not_forgotten] |
@@ -275,6 +275,7 @@ answer["result"]["path"]
 | audited_apart | `pipeline`, `message`, `hint`, `read_by` [read_by], `shared_by` |
 | audited_asset | `id`, `kind`, `name`?, `spec_hash`?, `content_hash`?, `passed`, `inline_passed`, `inline_errors`, `tex_check_count`, `tex_errors`, `lock_errors`, `older_ids`, `own_reviews`? {reviews}, `cone` [upstream_asset], `open_holes`, `shared_sources` [shared_source], `unprovenanced_ids`, `verifiers` [verifier], `licenses` [license], `unresolved` |
 | auditor | `auditor`, `passed`, `summary`?, `data`?, `findings` [finding] |
+| catalog_store | `store`, `url`, `read_only`, `reachable`, `takes_new_snapshots` |
 | changed_asset | `id`, `kind`, `said`, `changes` [changed_field] |
 | changed_field | `field`, `before`?, `after`? |
 | citation | `macro`, `number`?, `file`, `line`, `position`?, `cited`?, `ref`?, `passed`, `unchecked`, `message`?, `fault`?, `expected`?, `stored_value`?, `stored_unit`?, `content_hash`?, `warnings` |
@@ -303,7 +304,7 @@ answer["result"]["path"]
 | listed_snapshot | `pipeline`, `commit`, `made_at`, `store`?, `let_through` |
 | listed_store | `store`, `url`, `reachable`, `message`? |
 | lock_problem | `status`?, `dependency`?, `id`?, `message`, `hint`? |
-| made_snapshot | `pipeline`, `commit`, `made_at`, `made`, `store_names`, `let_through`, `path`, `complete`?, `file_count`?, `size_bytes`?, `added_bytes`?, `asset_ids`, `not_built` [unbuilt_asset], `new_versions` [new_version], `rows_not_hashed` [about_asset], `documents_skipped` [document], `index_skipped`?, `newest_snapshot` {snapshot}, `replaced_snapshot`? {snapshot}, `compared_to`? {snapshot}, `rows_changed` [about_asset] |
+| made_snapshot | `pipeline`, `commit`, `made_at`, `made`, `store_names`, `passed_over`, `let_through`, `path`, `complete`?, `file_count`?, `size_bytes`?, `added_bytes`?, `asset_ids`, `not_built` [unbuilt_asset], `new_versions` [new_version], `rows_not_hashed` [about_asset], `documents_skipped` [document], `index_skipped`?, `newest_snapshot` {snapshot}, `replaced_snapshot`? {snapshot}, `compared_to`? {snapshot}, `rows_changed` [about_asset] |
 | manifest | `path`, `changed`, `by_hand` |
 | manifest_problem | `file`, `line`?, `position`?, `section`?, `field`?, `message`, `fault`?, `ref`?, `cited`?, `expected`?, `stored_value`?, `stored_unit`? |
 | match | `id`, `kind`, `pipeline`?, `name`?, `description`?, `tags`, `snippet`?, `collection`?, `lead_id`?, `note_count`? |
@@ -335,7 +336,6 @@ answer["result"]["path"]
 | snapshot | `pipeline`, `commit`, `made_at`, `store`? |
 | snapshots_size | `snapshot_count`, `size_bytes` |
 | step | `pipeline`, `path`, `origin`, `to_snapshot`, `outputs_check`? {outputs_check}, `older_outputs` [older_output], `reviews_out_of_date_count`?, `review_rules_not_met_count`?, `reviews_problem`? |
-| store | `store`, `url`, `read_only`, `reachable` |
 | store_info | `store`, `url`, `read_only`, `reachable`, `message`?, `owner`?, `yours`, `holds`? [held], `routed`, `newest`?, `unreadable_count`?, `clearable`? {snapshots_size}, `trash`? {trash} |
 | store_problem | `content_hash`?, `path`, `message`, `status`, `kept_by` |
 | stored_snapshot | `pipeline`, `commit`, `made_at`, `store`?, `path`, `complete`, `made_by`, `added_bytes`, `elsewhere_count`, `builds_on`?, `missing_count` |
@@ -563,6 +563,7 @@ answer["result"]["path"]
 | `p_value` | any JSON | The p-value |
 | `page` | text | The page the link is on |
 | `passed` | true or false | Whether nothing was found wrong |
+| `passed_over` | a list of texts | The read-only stores that the catalog lists before the one the snapshot is in, by their names; empty where `--store` or the catalog's `pipelines` says where it goes |
 | `path` | a path | The file or the folder |
 | `paths` | a list of paths | The files |
 | `pending` | a list of objects | What `chartbook lock outputs` would change, where `--check` or a missing file kept it from writing |
@@ -658,6 +659,7 @@ answer["result"]["path"]
 | `tables` | a list of objects | The tables |
 | `tags` | a list of texts | The tags |
 | `taken_back_by` | text | The words of the verdict that take its approval back; `?` for a question mark |
+| `takes_new_snapshots` | true or false | Whether a snapshot goes into it where nothing says otherwise: true for one store at most, and for none while that one is away |
 | `target` | text | What it points at |
 | `target_hash` | text | The hash of what was reviewed |
 | `template_commit` | text | The commit of the project template; null where it is not known |

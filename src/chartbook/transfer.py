@@ -203,7 +203,8 @@ def _check_writable(store):
 
 def sends_to(stores, pipeline):
     """The names of the stores a pipeline's next snapshots are written to, as the catalog routes them."""
-    return [entry.name for entry in stores.entries if pipeline in entry.pipelines] or [stores.entries[0].name]
+    default = stores.default_entry()
+    return [entry.name for entry in stores.entries if pipeline in entry.pipelines] or ([default.name] if default is not None else [])
 
 
 def _one_note(one, other):
@@ -248,7 +249,7 @@ def move(pipeline, stores, to, *, keep=False, dry_run=False, route=True):
     _check_writable(target)
     # A store that is away may hold snapshots of the pipeline, its newest among them: a move that passed it over
     # would say it had moved the pipeline, and send its next snapshots elsewhere, with those left behind. And a
-    # move into one would make its folder anew where its drive is not mounted. The catalog's first store is away
+    # move into one would make its folder anew where its drive is not mounted. The catalog's default store is away
     # too where its folder is missing and it is no store yet to be made (NamedStore.away). Said before anything
     # is copied, routed or counted, in a dry run too. The store moved into is away only where this machine has
     # seen it (NamedStore.gone_from_here), as for a snapshot: a new store, in a folder whose parent is not made
@@ -256,7 +257,7 @@ def move(pipeline, stores, to, *, keep=False, dry_run=False, route=True):
     away = [entry for entry in stores.entries if (entry.gone_from_here if entry is target_entry else entry.away)]
     if away:
         one = len(away) == 1
-        first = next((entry for entry in away if entry.reachable), None)  # the first store, whose folder is missing
+        first = next((entry for entry in away if entry.reachable), None)  # the default store, whose folder is missing
         raise StoreError(
             f"The store{'' if one else 's'} {', '.join(f'{entry.name!r} ({entry.store})' for entry in away)} "
             f"{'is' if one else 'are'} unreachable"

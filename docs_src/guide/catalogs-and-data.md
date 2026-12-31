@@ -21,7 +21,7 @@ Write snapshots of acme/rates to which stores? (default, team; comma-separated) 
 
 It remembers the answer in your catalog. To choose without the question, name the store: `chartbook snapshot --store team`. That is for the one snapshot, and is not remembered.
 
-Once the shared folder has synced, your teammates see the snapshot in `chartbook catalog open`, and `chartbook lock inputs --update` moves their projects to it. Add `--read-only` to `chartbook store add` for a store you only read.
+Once the shared folder has synced, your teammates see the snapshot in `chartbook catalog open`, and `chartbook lock inputs --update` moves their projects to it.
 
 A script that only reads needs the `chartbook` package and no command. Name the store's folder in `CHARTBOOK_STORE`, and `data.load("acme/rates:yields")` reads the newest snapshot there:
 
@@ -32,6 +32,31 @@ export CHARTBOOK_STORE="$HOME/Google Drive/chartbook-store-team"
 In PowerShell that is `$env:CHARTBOOK_STORE = "..."`.
 
 While it is set, that store takes the place of every store in your catalog.
+
+### Work on a project that somebody shared with you
+
+Your class, or a co-author, shares a store with a project in it, and you work on your own clone of that project. Add their store as one you only read:
+
+```console
+$ chartbook store add class "~/Google Drive/class-store" --read-only
+Added class, read-only. It has 1 pipeline:
+  class/rates
+Your snapshots go to default, at ~/.chartbook/store.
+```
+
+The project is now in two stores, which is quite ordinary: their snapshots are in theirs, and the ones you make are in yours. Reading looks in both and takes the newest. `chartbook snapshot` writes to yours, and never to theirs.
+
+`chartbook ls stores` shows where new snapshots go.
+
+Your catalog may list only stores that you read, as when somebody gave you their catalog, or you took your own store out. Then there is nowhere to write, and `chartbook snapshot` offers to open a store:
+
+```console
+$ chartbook snapshot
+class is read-only, so your snapshots need a store of your own.
+Open one at ~/.chartbook/store? [Y/n, or another folder]:
+```
+
+Press Enter, or type another folder. You are asked once.
 
 ## 2. Open the team catalog
 
@@ -144,7 +169,7 @@ It looks at every store in your catalog, and changes only the ones you own. It a
 
 A drive that is not mounted, a shared folder that has not synced, or a store's folder that you may not open does not stop your work. Reads, `chartbook ls` and `chartbook catalog build` use the stores that are there, and warn which one is not. What could go wrong without it does stop, and names the store: a snapshot into it, `chartbook restore`, `chartbook store gc`, and a run whose `keep = true` output is missing. Connect it and try again.
 
-An empty folder where a store was counts as a drive that is not mounted. So does a folder that `CHARTBOOK_STORE`, your settings or the first store of your catalog names and that is not there, for `chartbook restore` and for a run whose `keep = true` output is missing: if you mean a new store, make its folder first, with the line the message prints. With `CHARTBOOK_STORE`, a folder that is there and empty counts as a drive that is not mounted for a project whose snapshots went there, and as a new store for any other. To start a store again from nothing at the same place, or to stop using one that is gone:
+An empty folder where a store was counts as a drive that is not mounted. So does a folder that `CHARTBOOK_STORE`, your settings or the first store of your catalog names and that is not there, for `chartbook restore` and for a run whose `keep = true` output is missing: if you mean a new store, make its folder first, with the line the message prints. With `CHARTBOOK_STORE`, a folder that is there and empty counts as a drive that is not mounted for a project whose snapshots went there, and as a new store for any other. Where the first store is read-only, the same goes for the first that is not. To start a store again from nothing at the same place, or to stop using one that is gone:
 
 ```bash
 chartbook store remove team

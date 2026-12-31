@@ -24,6 +24,7 @@ from chartbook.refs import KIND_TABLES
 from chartbook.writers import react
 from tests import sites
 from tests.every_command import commands
+from tests.fixtures import copy_under_test
 from tests.test_cli_speed import _cli_env
 from tests.test_every_command_is_fast import STAND_IN, _write
 
@@ -167,7 +168,7 @@ def _costs(root: Path, n: int) -> list[dict]:
     env = {name: value for name, value in _cli_env(root).items() if name in kept or not name.startswith(("CHARTBOOK_", "GIT_"))}
     env.update(
         CHARTBOOK_STORE=str(root / "store"), GIT_CONFIG_GLOBAL=str(root / "gitconfig"), GIT_CONFIG_NOSYSTEM="1", PROBE_OUT=str(root / "probe.json"),
-        PATH=str(Path(sys.executable).parent) + os.pathsep + env["PATH"], PYTHONPATH=str(root / "stand-in"),
+        PATH=str(Path(sys.executable).parent) + os.pathsep + env["PATH"], PYTHONPATH=copy_under_test(root / "stand-in"),
     )
     _write(root / "gitconfig", "[user]\n\tname = t\n\temail = t@example.invalid\n[gc]\n\tauto = 0\n[maintenance]\n\tauto = false\n")
     _write(root / "stand-in" / "sitecustomize.py", STAND_IN.format(shell=str(root / "shell")))

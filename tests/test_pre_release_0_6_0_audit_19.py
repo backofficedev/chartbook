@@ -330,7 +330,7 @@ class TestAudit19StoreAddReadsARelativeFolderFromWhereItIsTyped:
         here, catalog = typed_in
         result = _run("store", "add", "team", typed)
         assert result.exit_code == 0, result.output
-        assert "acme/prod" in result.output.splitlines()  # the store that was meant, with what it holds
+        assert "  acme/prod" in result.output.splitlines()  # the store that was meant, with what it holds
         url = tomli.loads(catalog.read_text(encoding="utf-8"))["stores"]["team"]["url"]
         assert Path(url).is_absolute() and Path(url).resolve() == (here / "teamstore").resolve()
         assert Stores.configured().named("team").store.root.resolve() == (here / "teamstore").resolve()
@@ -829,7 +829,7 @@ class TestAudit19NothingMakesAFirstStoreSeenHereAnew:
         with pytest.raises(StoreError, match="(?s)nothing of a store is in its folder.*\n  chartbook store remove first\n  chartbook store add first "):
             snapshot.make(other, made_at=LATER)
         removed = _run("store", "remove", "first")
-        assert removed.exit_code == 0 and "New snapshots go to second now, the first in " in removed.output
+        assert removed.exit_code == 0 and "Your snapshots go to second now, the first in " in removed.output
         assert _run("store", "add", "first", str(there["first"])).exit_code == 0
         second = _run("store", "remove", "second"), _run("store", "add", "second", str(there["second"]))
         assert [done.exit_code for done in second] == [0, 0]

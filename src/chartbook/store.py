@@ -706,6 +706,23 @@ class ReadOnlyStoreError(StoreError):
     """
 
 
+class NoWritableStoreError(ReadOnlyStoreError):
+    """Every store of the catalog is read-only, so there is none to write to.
+
+    The first line of the message says so, and the rest what to type to
+    open one. A command that somebody is there to answer asks instead
+    (``cli._open_a_store_of_yours``).
+
+    :ivar why: The first line, alone.
+    :ivar offered: The store to open (:class:`chartbook.multi_store.OwnStore`),
+        or None where there is none to offer.
+    """
+
+    def __init__(self, why: str, way: str = "", offered=None):
+        super().__init__(f"{why}\n{way}" if way else why)
+        self.why, self.way, self.offered = why, way, offered
+
+
 class BuiltOnGoneError(StoreError):
     """Raised when an increment is about to be written and the complete snapshot it builds on has gone from the store: whoever writes it has every file at hand, and writes it complete."""
 

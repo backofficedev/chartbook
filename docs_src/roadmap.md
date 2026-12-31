@@ -253,6 +253,13 @@ Found by a review of 0.8.0:
 - A MkDocs site does not draw `$$` maths. A note with no text is on no Sphinx menu.
 - A chart whose ending no site can show (`.eps`, `.xlsx`) passes `chartbook run --check`.
 
+About one project in two stores, one of them only read:
+
+- **A store that is in the catalog already, is not marked `read_only`, and cannot be written to.** A snapshot sent there
+  fails with what the system says of a file. It should be passed over as a marked one is, with the same offer to open a store.
+- **A command that marks a listed store read-only,** and one that takes the mark off. Today you edit `catalog.toml`, or take the
+  store out and add it again.
+
 Found by reviews and by the first runs on Windows, and left for a later version:
 
 - The React writer ({design}`react-writer`) has no HTML per page for a reader without JavaScript.

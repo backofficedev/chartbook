@@ -32,6 +32,7 @@ from chartbook.refs import KIND_TABLES
 from chartbook.snapshot import SCHEMA as SNAPSHOT
 from chartbook.store import FolderStore
 from tests.every_command import Line as Typed
+from tests.fixtures import copy_under_test
 from tests.test_cli_speed import _cli_env
 from tests.test_every_command_is_fast import World, _command_of, _commands, _world
 
@@ -250,7 +251,7 @@ def _computer(root: Path) -> World:
 
 
 def _run(world: World, line: Line, *more: str) -> subprocess.CompletedProcess:
-    env = {**world.env, "PYTHONPATH": str(world.root / "stand-in"), "PYTHONIOENCODING": "cp1252" if "ls" in line.args else "utf-8"}
+    env = {**world.env, "PYTHONPATH": copy_under_test(world.root / "stand-in"), "PYTHONIOENCODING": "cp1252" if "ls" in line.args else "utf-8"}
     return subprocess.run(
         [sys.executable, "-c", NOISY, *line.args.split(), *more], cwd=world.root / line.folder, env=env, capture_output=True, stdin=subprocess.DEVNULL,
     )

@@ -553,6 +553,20 @@ def get_store_setting(ignore_env: bool = False) -> tuple[str, str]:
     return str(get_global_config_dir() / "store"), "default"
 
 
+#: ChartBook's own store as a catalog has it: each person's own, whoever reads the catalog
+OWN_STORE_IN_A_CATALOG = "~/.chartbook/store"
+
+
+def store_url_for_a_catalog(url: str) -> str:
+    """A store URL as it is written to a catalog: the store in ``~/.chartbook`` from the home folder, since a catalog may be synced or shared and that is right for each person; any other as it is."""
+    if store_kind(url) != "folder":
+        return url
+    folder = os.path.expanduser(_folder_text(url))
+    own = os.path.expanduser(OWN_STORE_IN_A_CATALOG)
+    same = os.path.isabs(folder) and os.path.normcase(os.path.abspath(folder)) == os.path.normcase(os.path.abspath(own))
+    return OWN_STORE_IN_A_CATALOG if same else url
+
+
 def shown_store_url(url: str) -> str:
     """A store URL as it may be printed: with no user name or password in it, nor in a URL among its options.
 
@@ -2072,13 +2086,19 @@ def create_global_catalog(title: str = "My Catalog", author: str = "") -> Path:
         from chartbook.store import store_for_url
 
         store_for_url(url)
+    from chartbook.multi_store import may_write
+    from chartbook.store import store_for_url
+
+    in_use = {"url": store_url_for_a_catalog(url)}
+    if store_kind(url) == "folder" and not may_write(store_for_url(url)):
+        in_use["read_only"] = True  # the settings name one that somebody shared: a snapshot is not sent there, to fail after its build
     catalog = {
         "project": {
             "type": "catalog",
             "name": title,
             "maintainer": author,
         },
-        "stores": {"default": {"url": url}},
+        "stores": {"default": in_use},
     }
 
     # "x": two processes making it at once make one; the second gets

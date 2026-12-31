@@ -240,6 +240,7 @@ KEYS = {
     "p_value": ("any", "The p-value"),
     "page": ("text", "The page the link is on"),
     "passed": ("flag", "Whether nothing was found wrong"),
+    "passed_over": ("texts", "The read-only stores that the catalog lists before the one the snapshot is in, by their names; empty where `--store` or the catalog's `pipelines` says where it goes"),
     "path": ("path", "The file or the folder"),
     "paths": ("paths", "The files"),
     "pending": ("list", "What `chartbook lock outputs` would change, where `--check` or a missing file kept it from writing"),
@@ -335,6 +336,7 @@ KEYS = {
     "tables": ("list", "The tables"),
     "tags": ("texts", "The tags"),
     "taken_back_by": ("text", "The words of the verdict that take its approval back; `?` for a question mark"),
+    "takes_new_snapshots": ("flag", "Whether a snapshot goes into it where nothing says otherwise: true for one store at most, and for none while that one is away"),
     "target": ("text", "What it points at"),
     "target_hash": ("text", "The hash of what was reviewed"),
     "template_commit": ("text", "The commit of the project template; null where it is not known"),
@@ -398,6 +400,7 @@ OBJECTS = {
     "dead_link": "page target",
     # Stores and snapshots
     "store": "store url read_only reachable",
+    "catalog_store": "+store takes_new_snapshots",
     "listed_store": "store url reachable message?",
     "store_info": "+store message? owner? yours holds[held]? routed newest? unreadable_count? clearable{snapshots_size}? trash{trash}?",
     "held": "pipeline snapshot_count",
@@ -434,7 +437,7 @@ OBJECTS = {
     "output_check": "+output_name status detail? drift_source?",
     "date_col_drift": "+output_name lock_date_col? manifest_date_col?",
     "made_snapshot": (
-        "pipeline commit made_at made store_names let_through path complete? file_count? size_bytes? added_bytes? asset_ids not_built[unbuilt_asset]"
+        "pipeline commit made_at made store_names passed_over let_through path complete? file_count? size_bytes? added_bytes? asset_ids not_built[unbuilt_asset]"
         " new_versions[new_version] rows_not_hashed[about_asset] documents_skipped[document] index_skipped?"
         " newest_snapshot{snapshot} replaced_snapshot{snapshot}? compared_to{snapshot}? rows_changed[about_asset]"
     ),
@@ -544,7 +547,7 @@ RESULTS = {
     "ls": "catalog? " + " ".join(f"{one}[listed_asset]" for one in _LISTS),
     **_ls_of("charts", "claims", "dataframes", "files", "models", "notebooks", "notes"),
     "ls pipelines": "catalog? pipelines[listed_asset]",
-    "ls stores": "catalog? stores[store]",
+    "ls stores": "catalog? stores[catalog_store]",
     **_ls_of("tables"),
     "ls versions": "catalog? snapshots[listed_snapshot]",
     "path": "path? paths?",
