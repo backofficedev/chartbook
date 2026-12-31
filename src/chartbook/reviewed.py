@@ -310,7 +310,7 @@ def _is_its_printed_file(record: Mapping[str, Any]) -> bool:
     if record.get("kind") != "Table":
         return False
     location = record.get("location") if isinstance(record.get("location"), Mapping) else {}
-    return record["tier"] == 1 if "tier" in record else isinstance(location.get("kind"), str) and location["kind"] != "table_bundle"
+    return record["tier"] == 1 if "tier" in record else location.get("kind") == "file"
 
 
 def as_printed(review: Mapping[str, Any], target: Mapping[str, Any]) -> bool:

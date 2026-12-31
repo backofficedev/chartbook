@@ -390,16 +390,8 @@ def hash_file(path: Union[str, Path], cache: Optional[HashCache] = None) -> Cont
     return ContentHash(format_hash(cache.file_hex(path)), path.stat().st_size)
 
 
-def hash_printed(path: Union[str, Path]) -> Optional[str]:
-    """The hash of a table's printed file, or of its preview, as a review of its numbers names it (:func:`hash_as_printed`); None where there is none to read."""
-    try:
-        return hash_as_printed(Path(path).read_bytes())
-    except OSError:
-        return None
-
-
 def hash_as_printed(data: bytes) -> str:
-    """The hash of a file that shows a table, a text's line ends as LF: the one reading of it wherever a review is judged.
+    """The hash of a file that a page shows, a text's line ends as LF: the one reading of it wherever a review is judged.
 
     A build on Windows, or a checkout there, may write the same table with
     other line ends, and no number in it is another. A pin and a snapshot

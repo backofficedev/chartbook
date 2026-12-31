@@ -351,20 +351,40 @@ def test_what_an_older_chartbook_took_for_the_reviewers_own_fields_is_not(projec
 # The same answer on every computer --------------------------------------------------------------------
 
 
-def test_a_first_audit_on_a_fresh_machine_says_what_a_second_does(project, tmp_path, monkeypatch):
+@pytest.mark.parametrize("asset", ["claim/peak", "table/fit", "dataframe/yields", "model/ols"])
+def test_a_first_audit_on_a_fresh_machine_says_what_a_second_does(project, tmp_path, monkeypatch, asset):
     """One's own reviews were judged before the audit had fetched the repository, for the reviews that it adopts: the policy failed once, and passed the second time."""
-    down = _of_the_claim(_depends(tmp_path, project, "by git", True))
+    named = f"{UP}:{asset}"
+    down = _depends(tmp_path, project, "by git", True)
     manifest = tomlfile.read(down / "chartbook.toml")
-    manifest["policy"]["reviews"] = [{"kinds": ["claim"], "scope": "value", "match": {"reviewer": "ann"}}]
+    manifest["claims"]["end"]["depends_on"] = [named]
     _declare(down, manifest)
     _pinned_again(down, project)
-    _review(down, f"{UP}:claim/peak")
-    _review(down, "claim/end")
+    _review(down, named)
     monkeypatch.setenv(config.STORE_ENV_VAR, str(tmp_path / "another"))
-    monkeypatch.setenv(config.CACHE_ENV_VAR, str(tmp_path / "another-cache"))
+    monkeypatch.setenv(config.GIT_CACHE_ENV_VAR, str(tmp_path / "another-git"))
     first, second = (CliRunner().invoke(main, ["audit", "--project-dir", str(down)], catch_exceptions=False) for _ in range(2))
     assert (first.exit_code, first.output) == (second.exit_code, second.output)
-    assert _said_there(down, code=1)["current_value"] == [None]
+    assert _said_there(down, f"{UP}:{asset}", code=1)["current_value"] == [None]  # the pins themselves are in no store here
+
+
+def test_a_host_that_is_away_is_asked_for_once_by_one_command(project, tmp_path, monkeypatch):
+    """The audit asked for one's own reviews and again for those it adopts: twice as long to wait with no network."""
+    down = _of_the_claim(_depends(tmp_path, project, "by git", True))
+    _pinned_again(down, project)
+    for asset in ("claim/peak", "table/fit"):
+        _review(down, f"{UP}:{asset}")
+    asked = []
+
+    def away(*given, **named):
+        asked.append(1)
+        raise OSError("no such host")
+
+    monkeypatch.setattr("chartbook.gitcache.GitCache.fetch_commit", away)
+    monkeypatch.setenv(config.STORE_ENV_VAR, str(tmp_path / "another"))
+    monkeypatch.setenv(config.GIT_CACHE_ENV_VAR, str(tmp_path / "another-git"))
+    said = _said_there(down, code=1)
+    assert len(asked) == 1 and len(said["unbuilt"]) == 1, said
 
 
 def test_a_review_that_cannot_be_checked_here_names_what_brings_it(project, tmp_path, monkeypatch):
