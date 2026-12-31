@@ -150,7 +150,8 @@ def everywhere(folder: Path) -> dict[str, dict[str, str]]:
             "the site": _standing(pages[key].get("review", {}).get("title", "")),
             "get-docs": {
                 word: "out of date" if "out of date" in rest else "current"
-                for word, rest in re.findall(r"^- \w+: .*\((\w+)(.*)\)$", CliRunner().invoke(main, ["get-docs", f"acme/outlook:{ref}"]).output, re.M)
+                # The newest first: of two by one reviewer it is the one that counts
+                for word, rest in reversed(re.findall(r"^- \w+: .*\((\w+)(.*)\)$", CliRunner().invoke(main, ["get-docs", f"acme/outlook:{ref}"]).output, re.M))
             },
         }
         assert len({json.dumps(one, sort_keys=True) for one in said.values()}) == 1, f"{ref}: {json.dumps(said, indent=1)}"
@@ -168,7 +169,7 @@ HOLDS = {"dataframe/jobs": {}, TABLE: {"method": "current"}, CLAIM: {"method": "
 def test_each_review_is_of_the_method_or_of_the_text(reviewed):
     assert everywhere(reviewed) == HOLDS
     said = _run(reviewed, "review", "ls").output
-    assert f"{CLAIM}      method reviewed by lee (approved); text reviewed by sam (factcheck, approved)" in re.sub(r" {3,}", "      ", said)
+    assert f"{CLAIM}      method reviewed by lee (approved), no code named; text reviewed by sam (factcheck, approved)" in re.sub(r" {3,}", "      ", said)
 
 
 def test_a_refresh_of_the_data_calls_back_who_read_the_sentence_and_not_who_approved_the_method(reviewed):
@@ -176,7 +177,7 @@ def test_a_refresh_of_the_data_calls_back_who_read_the_sentence_and_not_who_appr
     _replace(reviewed / "chartbook.toml", "[175,000]", "[142,000]")
     assert everywhere(reviewed) == {**HOLDS, CLAIM: {"method": "current", "text": "out of date"}}
     said = _run(reviewed, "audit", ok=False).output
-    assert "method reviewed by lee (approved); the review of its text is out of date: it said “175,000” and says “142,000”" in said
+    assert "method reviewed by lee (approved), no code named; the review of its text is out of date: it said “175,000” and says “142,000”" in said
 
 
 def test_one_word_calls_back_the_reader_alone(reviewed):

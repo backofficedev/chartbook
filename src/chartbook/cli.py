@@ -11529,7 +11529,7 @@ def review_add(asset_ref, scope, file_path, set_strings, set_toml, verdict, proj
         of = {"file": "", "method": "the method of ", "text": "the text of "}[reviews_mod.called(entry.scope, reviews_mod.kind_in(entry.asset))]
         click.echo(f"Added a review of {of}{entry.asset}, whose hash is {_short_hash(entry.target_hash)}: {where}")
         if entry.scope == "method" and not entry.kept.get("code_hash"):
-            click.echo(f"No code is named for {entry.asset}, so a change of code does not end this review.")
+            click.echo(f"No code is named for {entry.raw_asset}, so a change of code does not end this review.")
     if entry.raised is not None:
         click.echo(reviews_mod.raised_said(entry.raised, "chartbook.toml"))
     if _answer:
