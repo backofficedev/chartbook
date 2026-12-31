@@ -556,7 +556,7 @@ def test_a_review_counted_out_of_date_is_counted_once(paper):
 
 
 #: A line of an audit with the names taken out: its mark, and its words
-_NAMES = [(r"by \w+ \(\w+\)(, \w+ \(\w+\))*", "by WHO"), (r"^  (\S) \S+ +", r"\1 "), (r"^Audit of \S+: ", ""), (r" \(\d.*\)$", ""), (r"\d+ reviews?", "N reviews"), (r"changed since: .*", "changed since: WHAT")]
+_NAMES = [(r"by [\w-]+ \(\w+\)(, [\w-]+ \(\w+\))*", "by WHO"), (r"^  (\S) \S+ +", r"\1 "), (r"^Audit of \S+: ", ""), (r" \(\d.*\)$", ""), (r"\d+ reviews?", "N reviews"), (r"changed since: .*", "changed since: WHAT")]
 
 
 def _shape(line: str) -> str:
@@ -580,6 +580,7 @@ def test_the_guide_shows_lines_the_audit_prints(paper):
         lambda: _run(paper, "review", "add", "claim/headline", "--scope", "definition", "--verdict", "approved", "--set", "reviewer=maya"),
         lambda: _run(paper, "review", "add", "claim/headline", "--scope", "definition", "--verdict", "approved", "--set", "reviewer=ana"),
         lambda: _replace(paper / "paper/main.tex", "14.0", "99.9"),  # a wrong number in the paper: FAILED, and the claim's line says how many
+        lambda: _replace(paper / "paper/main.tex", "99.9", "14.0") or _run(paper, "review", "add", "claim/headline", "--verdict", "approved", "--set", "reviewer=lee"),
     ]
     for step in steps:
         step()

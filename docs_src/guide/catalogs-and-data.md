@@ -46,7 +46,7 @@ You can write to default and lab. The next snapshot of each project asks which o
 ```console
 $ chartbook snapshot
 Write snapshots of ana/oil_prices to which stores? (default, lab; comma-separated) [default]: lab
-Snapshot made: ana/oil_prices at 0c0d1a6, in store lab
+Snapshot made: ana/oil_prices at a75247d, in store lab
   2 assets; 6 files, 59.3 KB
 …
 ```
@@ -93,9 +93,9 @@ Ben is writing a project on fuel costs, and needs her prices. In its folder he t
 ```console
 $ chartbook add ana/oil_prices
 ana/oil_prices: 1 pinned
-  From its snapshot at 0c0d1a6, made 2026-12-31 07:11 UTC, …, in store lab.
+  From its snapshot at a75247d, made 2026-12-31 07:28 UTC, …, in store lab.
 Note: lab is read-only for you, so its owner cannot see that fuel_costs uses it, and `chartbook store gc` there could clear what you are pinned to.
-Ask the owner to keep ana/oil_prices at 0c0d1a6.
+Ask the owner to keep ana/oil_prices at a75247d.
 Added to [dependencies] in chartbook.toml: "ana/oil_prices" = {}
 ```
 
@@ -113,7 +113,7 @@ His own snapshot goes to his own store. There is nothing to choose:
 
 ```console
 $ chartbook snapshot
-Snapshot made: fuel_costs at 5c5c6a8, in store default
+Snapshot made: fuel_costs at ed367e7, in store default
   1 asset; 5 files, 8.2 KB
 …
 ```
@@ -137,7 +137,7 @@ ana/oil_prices: build
 
 ```console
 $ chartbook snapshot
-Snapshot made: ana/oil_prices at 357af9a, in store default
+Snapshot made: ana/oil_prices at 2d57350, in store default
   2 assets; 6 files, 63.6 KB
 …
 ```
@@ -146,12 +146,12 @@ One project is now in two stores: Ana's snapshots in `lab`, and Ben's in `defaul
 
 ```console
 $ chartbook ls versions
-ana/oil_prices   357af9a   2026-12-31 07:12 UTC   default
-fuel_costs       5c5c6a8   2026-12-31 07:11 UTC   default
-ana/oil_prices   0c0d1a6   2026-12-31 07:11 UTC   lab
+ana/oil_prices   2d57350   2026-12-31 07:29 UTC   default
+fuel_costs       ed367e7   2026-12-31 07:29 UTC   default
+ana/oil_prices   a75247d   2026-12-31 07:28 UTC   lab
 ```
 
-His catalog shows the project once, with both snapshots under it, and what changed between them:
+His catalog shows the project once. Under it are both snapshots, each with the name of its store and with what changed:
 
 ```{image} ../_static/screenshots/shared-snapshots-light.png
 :alt: The page of the project Oil Prices in Ben's catalog, with Ana's snapshot and his own newer one in one list
@@ -181,8 +181,8 @@ His fuel project goes on reading the snapshot it has pinned. To move it to the n
 
 ```console
 $ chartbook lock inputs --update
-ana/oil_prices: moved to its snapshot at 357af9a; the 1 thing you read is the same
-  It was made 2026-12-31 07:13 UTC, …, in store lab.
+ana/oil_prices: moved to its snapshot at 2d57350; the 1 thing you read is the same
+  It was made 2026-12-31 07:30 UTC, …, in store lab.
 Wrote chartbook.lock.
 ```
 

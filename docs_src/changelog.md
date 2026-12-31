@@ -9,8 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **One project can be in two stores: one that somebody shared with you, and one of your own.** You read from both, and your snapshots go to the first store in your catalog that you can write to. If there is none, `chartbook snapshot` and `chartbook run --snapshot` offer to open one, and Enter is enough. A script gets the command to type. ([#412](https://github.com/backofficedev/chartbook/issues/412))
-- `chartbook store add` says where your snapshots go, and marks a store read-only by itself if you cannot write to its folder. `chartbook ls stores` shows which store takes new snapshots, as `takes_new_snapshots` with `--json`. A snapshot's `--json` has the read-only stores it went past in `passed_over`.
+- **One project can be in two stores: one that somebody shared with you, and one of your own.** You read from both, and your snapshots go to the one you can write to, whichever is listed first. If there is none, `chartbook snapshot` and `chartbook run --snapshot` offer to open one, and Enter is enough. A script gets the command to type. The catalog names the store beside each snapshot of such a project. ([#412](https://github.com/backofficedev/chartbook/issues/412))
+- `chartbook store add` says where your snapshots go, or that the next one asks where you can write to several, and marks a store read-only by itself if you cannot write to its folder. `chartbook ls stores` shows which store takes new snapshots, as `takes_new_snapshots` with `--json`. A snapshot's `--json` has the read-only stores it went past in `passed_over`.
 - A catalog names the store in `~/.chartbook` as `~/.chartbook/store`, and not by the full path of your home folder. A catalog that is synced or shared then names each person's own.
 - `chartbook run` and `chartbook lock inputs` say why a git dependency needs a store you can write to, and how to open one. They name `chartbook run --frozen` where the lockfile is enough to build from.
 - **Five guides show a whole piece of work, with what each command prints.** ([#401](https://github.com/backofficedev/chartbook/issues/401))
@@ -39,7 +39,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `chartbook snapshot` no longer refuses a build because `chartbook install agents` wrote `AGENTS.md` after it.
 - **`chartbook.env.get` reads the `.env` of your project, and no other.** Where the project had none, it could take values from a `.env` in a folder above the project, or above the one ChartBook is installed in.
 - **A pipeline keeps its color in the catalog when you add another project.** The color now follows from its ID.
-- A project in two stores has the store's name beside each snapshot in the catalog.
 - **A table's checked numbers say their value on the site of a snapshot too.** Where a LaTeX table cites another pipeline, and git does not keep the project's `chartbook.lock`, that site said of each number that the file does not exist.
 - A paper that has links to a catalog and does not load `hyperref` says so as LaTeX compiles it. It had no links, and no word on why.
 - `chartbook store add`, in a catalog that listed no store, keeps the store you were using in the list. With `--read-only` it left no store to write to.
