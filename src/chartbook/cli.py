@@ -11375,7 +11375,8 @@ def store_add(name, url, pipelines, read_only, catalog_path):
 
     URL is the store's folder (or a file:// URL). A relative folder is
     read from the folder the command is typed in, and written to the
-    catalog absolute; one that begins with ~ is written as typed.
+    catalog absolute; one that begins with ~ is written as typed. A store
+    whose folder you may not write to is marked read-only by itself.
     """
     import os
 

@@ -1161,6 +1161,9 @@ class TestNowhereToWrite:
 
         with pytest.raises(NoWritableStoreError, match="^first is read-only, so you need a store of your own"):
             Stores.configured().for_writing("")
+        # Stores put together in Python, of no catalog, say it too
+        with pytest.raises(NoWritableStoreError, match="^first is read-only, so your snapshots need a store of your own"):
+            Stores(Stores.configured().entries).for_writing("acme/demo")
 
 
 class TestAKeptOutputAndAReadOnlyStoreThatIsAway:

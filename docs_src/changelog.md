@@ -9,12 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **A snapshot goes past a read-only store to the first one that can be written.** With a class's or a co-author's store listed first in your catalog, `chartbook snapshot` and `chartbook run --snapshot` were refused until you edited the catalog. The snapshot now goes to the first store that is not `read_only`, and a note names both stores; with `--json` the note is in `warnings`. So do the snapshots of `chartbook run --upstream`, the files of a `git` dependency, and the store's note of your lockfile. Your own store may be one that is not made yet. A read-only store that you name yourself, with `--store` or in `pipelines`, still refuses, and a store that is away is still not passed over. Nothing changes where the first store can be written. ([#412](https://github.com/backofficedev/chartbook/issues/412))
-- Where every store of the catalog is read-only, a snapshot is refused with the command that adds one of yours, and `chartbook run --snapshot` says so before it builds.
+- **One project can be in two stores: one that somebody shared with you, and one of your own.** Your snapshots go to the first store in your catalog that is not read-only, so a class's or a co-author's store may be listed first. If you have no store to write to, `chartbook snapshot` and `chartbook run --snapshot` offer to open one, and Enter is enough. A script gets the command to type. ([#412](https://github.com/backofficedev/chartbook/issues/412))
+- `chartbook store add` says where your snapshots go when you add a read-only store, and marks a store read-only by itself if you cannot write to its folder. `chartbook ls stores` shows which store takes new snapshots. With `--json`, a snapshot has the read-only stores it went past in `passed_over`.
 
 ### Fixed
 
-- `chartbook store add NAME FOLDER --read-only`, in a catalog that listed no store, left no store to write to. It lists the store you were using too, and new snapshots still go there.
+- `chartbook store add NAME FOLDER --read-only`, in a catalog that listed no store, left no store to write to. It lists the store you were using too, and new snapshots still go there, also after you add a store that can be written.
+- `chartbook store add` and `chartbook store remove` say so in plain words where you may not change the catalog, as with an organization's.
 - `chartbook store remove` no longer says that new snapshots go to a store that is read-only.
 - `chartbook restore` no longer puts back an older version without a word where the store that the catalog sends the pipeline to is listed first and its folder is not there. It stops and names the store, as for any other.
 - `chartbook run --snapshot` stops before the build where the catalog sends the pipeline to a read-only store and to one that is away. It built first.

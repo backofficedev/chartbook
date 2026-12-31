@@ -244,9 +244,9 @@ identity, so the grammar does not change).
 ### Writing: where a new snapshot goes
 
 *Amended 2026-12-30 (#412): the default store is the first in the catalog that is not `read_only`,
-and no longer simply the first. A read-only store listed before it is passed over, and the snapshot
-says so. There is no key for a default: ChartBook 0.9.1 and earlier stop on a key they do not know.
-The default store away is a refusal, as before, and never a reason to try the next.*
+and no longer simply the first. A read-only store listed before it is passed over. Where it
+holds the pipeline too, the first snapshot in one's own store says so, once. There is no key for a
+default: ChartBook 0.9.1 and earlier stop on a key they do not know. The default store away is a refusal, as before, and never a reason to try the next.*
 
 *Decided 2026-10-30: central routing in the catalog, set by a prompt once; the details are
 proposed.* A new snapshot is written to the **default store** (the first in the catalog), unless

@@ -277,7 +277,9 @@ command; and a run that is asked for a snapshot still asks nothing about where i
 other half of step 2 stands: a run looks for what was declared (item 5).
 
 *Amended 2026-12-30 (#412): a first store that may only be read is passed over, for the first that
-is not, and the snapshot says so. The way out above is said no more, as there is nothing to do.*
+is not. The way out above is said no more, as there is nothing to do. Where every store may only be
+read, both commands offer to open one of the person's own, a run before it builds: the one question a
+run that is asked for a snapshot has about stores.*
 
 *Built 2026-11-20* (`chartbook.cli`, `chartbook.run`), with what building it settled:
 

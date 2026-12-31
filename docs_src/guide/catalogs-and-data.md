@@ -21,7 +21,7 @@ Write snapshots of acme/rates to which stores? (default, team; comma-separated) 
 
 It remembers the answer in your catalog. To choose without the question, name the store: `chartbook snapshot --store team`. That is for the one snapshot, and is not remembered.
 
-Once the shared folder has synced, your teammates see the snapshot in `chartbook catalog open`, and `chartbook lock inputs --update` moves their projects to it. Add `--read-only` to `chartbook store add` for a store you only read, such as a class's or a co-author's. Your snapshots then never go there: they go to the first store in your catalog that is not read-only.
+Once the shared folder has synced, your teammates see the snapshot in `chartbook catalog open`, and `chartbook lock inputs --update` moves their projects to it.
 
 A script that only reads needs the `chartbook` package and no command. Name the store's folder in `CHARTBOOK_STORE`, and `data.load("acme/rates:yields")` reads the newest snapshot there:
 
@@ -32,6 +32,29 @@ export CHARTBOOK_STORE="$HOME/Google Drive/chartbook-store-team"
 In PowerShell that is `$env:CHARTBOOK_STORE = "..."`.
 
 While it is set, that store takes the place of every store in your catalog.
+
+### Work on a project that somebody shared with you
+
+Your class, or a co-author, shares a store with a project in it, and you work on your own clone of that project. Add their store as one you only read:
+
+```console
+$ chartbook store add class "~/Google Drive/class-store" --read-only
+Added class, read-only. It has 1 pipeline:
+  class/rates
+Your snapshots go to default, at ~/.chartbook/store.
+```
+
+The project is now in two stores, which is quite ordinary: their snapshots are in theirs, and the ones you make are in yours. Reading looks in both and takes the newest. `chartbook snapshot` writes to yours, and never to theirs.
+
+If you have no store of your own yet, `chartbook snapshot` offers to open one:
+
+```console
+$ chartbook snapshot
+class is read-only, so your snapshots need a store of your own.
+Open one at ~/.chartbook/store? [Y/n, or another folder]:
+```
+
+Press Enter, or type another folder. You are asked once. `chartbook ls stores` shows where new snapshots go.
 
 ## 2. Open the team catalog
 

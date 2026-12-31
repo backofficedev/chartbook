@@ -908,7 +908,7 @@ class Stores:
 
         why = "Every store in your catalog" if len(self.entries) > 1 else printable(self.entries[0].name)
         why += f" is read-only, so {'your snapshots need' if pipeline else 'you need'} a store of your own."
-        closed = cannot_change(self.catalog)
+        closed = cannot_change(self.catalog) if self.catalog else ""
         if closed:
             return NoWritableStoreError(why, closed)
         offered = self.own_to_open()
