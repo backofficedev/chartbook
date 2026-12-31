@@ -17,7 +17,7 @@ Type "y" Enter
 Wait+Screen@60s /Built my_pipeline\./
 Sleep 2s
 Type `git add -A && git commit -qm "First pipeline" && chartbook snapshot` Sleep 300ms Enter
-Wait+Screen@60s /Create one over your store/
+Wait+Screen@60s /Make one for your store/
 Sleep 1s
 Type "" Enter
 Sleep 2.5s

@@ -757,10 +757,10 @@ class TestRunThenSnapshot:
             # The first snapshot of a pipeline is complete: every file its record lists, and their size
             f"  1 asset; {len(files)} files, {_format_bytes(sum(file.size_bytes for file in files))}",
             f"There was no store at {_say.near(config.get_store_url())}, so a new one was made there.",
-            "To see it in your catalog:",
-            "  chartbook catalog open",
             "Ran build in upstream.",
             f"Made a catalog, {_say.near(config.get_global_catalog_path())}, of your store at {config.get_store_url()}.",
+            "To see it in your catalog:",
+            "  chartbook catalog open",
         ]
         result = CliRunner().invoke(main, ["run", "--snapshot", "--no-gc-reminder"])
         assert result.exit_code == 0, result.output

@@ -1315,10 +1315,10 @@ class TestCommands:
             f"  2 assets; 4 files, {_format_bytes(size)}",
             "  Taken with --as-is: acme/maker has no build script, and declares files that are not committed: _data/rates.parquet, _output/curve.html.",
             f"There was no store at {_say.near(config.get_store_url())}, so a new one was made there.",
-            "To see it in your catalog:",
-            "  chartbook catalog open",
             # By default a store and a catalog are one unit: the first snapshot makes the catalog that shows it
             f"Made a catalog, {_say.near(config.get_global_catalog_path())}, of your store at {config.get_store_url()}.",
+            "To see it in your catalog:",
+            "  chartbook catalog open",
         ]
         assert config.get_global_catalog_path().is_file()
 
