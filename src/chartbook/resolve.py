@@ -2854,8 +2854,8 @@ def which_snapshot_has_it(wanted: AssetRef, key: str, manifest_dir: Path) -> lis
     locked = _read_lock(manifest_dir)
     entry = next((one for one in locked.dependencies if one.get("id") == key), None) if locked else None
     theirs = []
-    if locks.from_a_snapshot(entry):
-        pipeline = locks.pinned_pipeline(entry)
+    pipeline = locks.pinned_pipeline(entry) if locks.from_a_snapshot(entry) else None
+    if pipeline is not None:
         theirs = [taken for taken in _snapshots_in(with_dependencies(manifest_dir)) if taken.pipeline == pipeline]
     if not theirs:  # a repository, or a store that is away: what it has now is not known here
         return ["If it has one since:", update]
