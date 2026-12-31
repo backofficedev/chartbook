@@ -765,7 +765,9 @@ class Stores:
         if first is not None:
             from chartbook.catalog_config import made_by_itself
 
-            first.create = first is entries[0] or (isinstance(first.store, FolderStore) and made_by_itself(first.store.root))
+            first.create = first is entries[0]
+            for entry in entries:
+                entry.create |= not entry.read_only and isinstance(entry.store, FolderStore) and made_by_itself(entry.store.root)
         if len(entries) > 1:
             # A command a message prints for one of them names it: among several, the bare command cannot tell which
             for entry in entries:
@@ -813,7 +815,7 @@ class Stores:
         """Which store a snapshot goes to (:class:`chartbook.catalog_config.Goes`)."""
         from chartbook.catalog_config import Goes
 
-        return Goes.by((entry.name, entry.read_only, entry.pipelines) for entry in self.entries)
+        return Goes.by((entry.name, entry.read_only, entry.pipelines, entry.store) for entry in self.entries)
 
     def default_entry(self):
         """The store that takes what the catalog sends nowhere by name: the first that is not read-only; None where every one is."""
@@ -895,7 +897,32 @@ class Stores:
                 )
             if entry.gone_from_here:
                 raise StoreUnreachableError(seen_and_missing_said(entry.name, entry.store))
+            if pipeline and self.catalog and not self.from_settings and not may_write(entry.store):
+                raise ReadOnlyStoreError(self._cannot_write_said(entry, pipeline, bool(names)))
         return [e.store for e in chosen]
+
+    def _cannot_write_said(self, entry, pipeline: str, named: bool) -> str:
+        """Why no snapshot goes into a store that the catalog does not mark read-only, and that the system does not let this user write to; and the two ways on.
+
+        :param named: Whether ``--store``, or `chartbook store move`, named it.
+        """
+        from chartbook._say import near, printable
+        from chartbook.catalog_config import mark_said
+        from chartbook.missing import _quoted
+
+        said = f"You cannot write to {printable(entry.name)}, so no snapshot goes into it."
+        if named:
+            return said
+        other = next((e.name for e in self.entries if not e.read_only and not e.gone_from_here and may_write(e.store)), None)
+        if other:
+            said += f"\nTo send this one to {printable(other)}:\n  chartbook snapshot --store {_quoted(other)}"
+        else:
+            offered = self.own_to_open()
+            typed = f"{_quoted(offered.name)} {offered.typed()}" if offered else f"{_quoted(self.free_name())} FOLDER"
+            said += f"\nAsk its owner to let you, or open a store of your own:\n  chartbook store add {typed}"
+        if pipeline in entry.pipelines:
+            return f"{said}\nYour catalog sends {pipeline} there: to end that, take it out of `pipelines` under [stores.{entry.name}] in {near(self.catalog)}."
+        return f"{said}\n{mark_said(entry.name, self.catalog)}"
 
     def own_to_open(self):
         """The store to offer where every one listed is read-only (:class:`OwnStore`), or None.

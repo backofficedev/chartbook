@@ -157,31 +157,64 @@ class Goes:
     person at a terminal is asked, once for each pipeline, and the answer is
     kept as a name under ``pipelines``; where nobody can be asked, it goes to
     the first of them.
+
+    Where the system lets nobody write to that first one now, and the catalog
+    does not say that it is read-only, it goes nowhere, and the command says
+    what to do: the disk may have a fault, and a snapshot is never sent to
+    another store without a word.
     """
 
     writable: tuple  #: the names of the stores that are not read-only, in the catalog's order
     chosen: dict  #: the pipelines that a store names, by their ID, each with the names of its stores
+    closed: tuple = ()  #: those of ``writable`` that cannot be written now
 
     @classmethod
     def by(cls, stores) -> "Goes":
-        """The rule for the stores given, each as its name, whether it is read-only, and the pipelines it names."""
-        writable, chosen = [], {}
-        for name, read_only, pipelines in stores:
+        """The rule for the stores given, each as its name, whether it is read-only, the pipelines it names, and the store itself (None where it cannot be opened)."""
+        from chartbook.multi_store import may_write
+
+        writable, chosen, closed = [], {}, []
+        for name, read_only, pipelines, store in stores:
             if not read_only:
                 writable.append(name)
+                if store is not None and not may_write(store):
+                    closed.append(name)
             for pipeline in pipelines:
                 chosen.setdefault(pipeline, []).append(name)
-        return cls(tuple(writable), chosen)
+        return cls(tuple(writable), chosen, tuple(closed))
 
     @classmethod
-    def by_tables(cls, tables) -> "Goes":
-        """The rule for a catalog's ``[stores]`` as its file has them."""
+    def by_tables(cls, tables, catalog=None) -> "Goes":
+        """The rule for a catalog's ``[stores]`` as its file has them.
+
+        :param catalog: The catalog, where its stores are to be asked whether they can be written.
+        """
+        from chartbook.config import _absolute_if_folder
+        from chartbook.store import StoreError, store_for_url
+
+        def opened(url):
+            if catalog is None or not isinstance(url, str):
+                return None
+            try:
+                return store_for_url(_absolute_if_folder(url, Path(catalog)))
+            except (ValueError, OSError, StoreError):
+                return None  # one that is away, or no store: what goes there is refused by the snapshot, in that store's words
+
         specs = {name: spec if isinstance(spec, dict) else {} for name, spec in tables.items()}
-        return cls.by((name, spec.get("read_only"), spec.get("pipelines") or ()) for name, spec in specs.items())
+        return cls.by((name, spec.get("read_only"), spec.get("pipelines") or (), opened(spec.get("url"))) for name, spec in specs.items())
+
+    @property
+    def stopped_by(self) -> str:
+        """The first store, which a new pipeline's snapshot would go to, where it cannot be written now: nothing goes anywhere then. Empty where it can."""
+        return self.writable[0] if self.writable and self.writable[0] in self.closed else ""
+
+    def takes_new(self) -> tuple:
+        """The stores that the snapshot of a pipeline which none names may go into."""
+        return () if self.stopped_by else tuple(name for name in self.writable if name not in self.closed)
 
     def asks(self, pipeline: str = "") -> tuple:
         """The stores to choose among for a pipeline, or for a new one; empty where there is no choice."""
-        return self.writable if len(self.writable) > 1 and pipeline not in self.chosen else ()
+        return self.writable if len(self.writable) > 1 and pipeline not in self.chosen and not self.stopped_by else ()
 
     def next_one(self) -> str:
         """What the next snapshot does where there are several stores to write to; empty where there is no choice."""
@@ -191,6 +224,13 @@ class Goes:
         """The pipelines that have their store already, each with the names of its stores: those whose snapshots can go there."""
         ours = ((pipeline, [name for name in names if name in self.writable]) for pipeline, names in self.chosen.items())
         return [(pipeline, names) for pipeline, names in ours if names]
+
+
+def mark_said(name: str, catalog) -> str:
+    """What to write in a catalog where a store that cannot be written is one to read only."""
+    from chartbook._say import near, printable
+
+    return f"If {printable(name)} is only for reading, write this under [stores.{printable(name)}] in {near(catalog)}:\n  read_only = true"
 
 
 def cannot_change(catalog, adding: bool = True) -> str:

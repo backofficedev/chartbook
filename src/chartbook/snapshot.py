@@ -5014,11 +5014,12 @@ def make(
             store_names = [name.strip() for name in answer.split(",") if name.strip()]
             if not store_names:
                 raise ValueError("No store name given")
-            for chosen in stores.for_writing(pipeline, store_names):
-                if not may_write(chosen):
+            for name in store_names:
+                chosen = stores.named(name)
+                if not chosen.read_only and not may_write(chosen.store):
                     # Said before the answer is kept: kept, every later snapshot would fail on it
-                    name = next(e.name for e in stores.entries if e.store is chosen)
                     raise SnapshotError(f"You cannot write to {name}, so no snapshot goes into it. `chartbook snapshot` asks again.")
+            stores.for_writing(pipeline, store_names)
             from chartbook.catalog_config import route
             route(pipeline, store_names, stores.catalog)
         targets = stores.for_writing(pipeline, store_names)

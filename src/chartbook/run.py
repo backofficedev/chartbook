@@ -686,9 +686,9 @@ def _no_store_to_write(store: Optional[Store], pipeline: str) -> Optional[ReadOn
     (``Stores.for_writing``), and only for this: a store that the catalog
     says may only be read is how the catalog is written, and an hour of
     building mends nothing. A store that is away may be back by the end
-    of a build, and is the snapshot's to say then, as it was. So is a
-    folder that the system will not let this user write, which no catalog
-    says: nothing here tries a write.
+    of a build, and is the snapshot's to say then, as it was. A folder
+    that the system does not let this user write to is asked of too, and
+    nothing here tries a write.
     """
     try:
         stores = store if store is not None else default_store()
@@ -2010,6 +2010,7 @@ def run(
                 only_read = _no_store_to_write(store, step.id)
                 if only_read is not None:
                     why, _, way = str(only_read).partition("\n")
+                    way = way.replace("\n  chartbook snapshot --store ", "\n  chartbook run\n  chartbook snapshot --store ")  # nothing is built yet
                     raise NoStoreToWriteError(f"{why} Nothing was built." + (f"\n{way}" if way else "")) from only_read
                 commits_before[step.directory] = code.commit
     # Dependencies between pipelines form a directed acyclic graph. Each

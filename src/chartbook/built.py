@@ -1560,6 +1560,9 @@ def said(refusal: NotHeld, pipeline: str, here: str = "", with_options: str = ""
         return [*why, "Put that right, then:", f"  {run}", *by_hand]
     if refusal.why == "not_committed":
         return [*why, "Commit them. Or, to take what is on disk as it is:", f"  {as_is}"]
+    if refusal.why == "none" and not refusal.detail:
+        # A build before the folder was in git leaves no note (began): that it was not built at all would be untrue
+        why = [why[0].removesuffix(".") + " since it was put in git."]
     if refusal.why in ("none", "another"):
         return [*why, "To build it, which takes a moment where nothing is left to do:", f"  {run}", *by_hand]
     if refusal.why in ("links", "linked"):
@@ -1583,8 +1586,7 @@ def said_why(refusal: NotHeld, pipeline: str, here: str = "") -> list[str]:
     if refusal.why == "none":
         if refusal.detail:
             return [f"{pipeline}: whether `chartbook run` built it here cannot be told: {refusal.detail}."]
-        # A build before the folder was in git leaves no note (began): that it was not built at all would be untrue
-        return [f"{pipeline} has not been built by `chartbook run` here since it was put in git."]
+        return [f"{pipeline} has not been built by `chartbook run` here."]
     if refusal.why == "another" and refusal.former:
         return [id_changed_said(refusal.former, pipeline)]
     if refusal.why == "another":

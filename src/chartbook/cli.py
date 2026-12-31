@@ -10274,6 +10274,7 @@ def catalog_migrate(catalog_path):
 @click.pass_context
 def ls_stores(ctx):
     """List the stores, in the order the catalog has them."""
+    from chartbook.catalog_config import mark_said
     from chartbook.multi_store import Stores
     catalog_arg = ctx.obj.get("catalog")
     if _nothing_yet(catalog_arg):
@@ -10297,7 +10298,9 @@ def ls_stores(ctx):
     goes = stores.goes()
 
     def takes(entry) -> str:
-        if not goes.asks():
+        if entry.name in goes.closed:
+            return "you cannot write to it"
+        if not goes.asks() and not goes.stopped_by:
             return "new snapshots go here" if len(stores.entries) > 1 else ""
         named = [_printable(pipeline) for pipeline in entry.pipelines]
         return f"{_say.a_few(named, 3)} {'goes' if len(named) == 1 else 'go'} here" if named else "you can write to it"
@@ -10308,6 +10311,8 @@ def ls_stores(ctx):
         click.echo(line)
     if goes.asks():
         _say.line(goes.next_one())
+    elif goes.stopped_by and stores.catalog:
+        _say.line(mark_said(goes.stopped_by, stores.catalog))
 
 
 @ls.command("versions", short_help="List every snapshot, newest first, with its store")
@@ -11656,12 +11661,14 @@ def store_add(name, url, pipelines, read_only, catalog_path):
 def _where_snapshots_go(catalog) -> list:
     """Where your snapshots go, by a catalog as it is now, a sentence to a line (:class:`chartbook.catalog_config.Goes`); empty where no store of it takes one, which the next snapshot says."""
     from chartbook import tomlfile
-    from chartbook.catalog_config import Goes
+    from chartbook.catalog_config import Goes, mark_said
 
     tables = tomlfile.read(catalog).get("stores") or {}
-    goes = Goes.by_tables(tables)
+    goes = Goes.by_tables(tables, catalog)
     if not goes.writable:
         return []
+    if goes.stopped_by:
+        return [f"You cannot write to {goes.stopped_by}, where your snapshots would go.", *mark_said(goes.stopped_by, catalog).split("\n")]
     if not goes.asks():
         only = goes.writable[0]
         return [f"Your snapshots go to {only}, at {_near(_url_here(tables[only]['url']))}."]

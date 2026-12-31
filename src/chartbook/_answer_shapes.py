@@ -336,7 +336,7 @@ KEYS = {
     "tables": ("list", "The tables"),
     "tags": ("texts", "The tags"),
     "taken_back_by": ("text", "The words of the verdict that take its approval back; `?` for a question mark"),
-    "takes_new_snapshots": ("flag", "Whether the snapshot of a project that no store names under `routed` may go into it. Where it is true of several stores, `chartbook snapshot` asks at a terminal which one, and elsewhere takes the first of them. False of a store that is read-only, or away"),
+    "takes_new_snapshots": ("flag", "Whether the snapshot of a project that no store names under `routed` may go into it. Where it is true of several stores, `chartbook snapshot` asks at a terminal which one, and elsewhere takes the first of them. False of a store that is read-only, that is away, or that you cannot write to; and of every store where the first that is not read-only is such a one, since nothing goes to another by itself"),
     "target": ("text", "What it points at"),
     "target_hash": ("text", "The hash of what was reviewed, as the review's file has it"),
     "template_commit": ("text", "The commit of the project template; null where it is not known"),

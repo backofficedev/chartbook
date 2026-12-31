@@ -391,13 +391,15 @@ class TestAudit24ThePageThatStartsAProjectWorksAsTyped:
     PAGE = Path(__file__).parent.parent / "docs_src" / "getting-started.md"
 
     def _typed(self) -> list:
-        """The commands of the page's bash blocks, in order, comments cut off."""
+        """The commands of the page, in order, comments cut off: a bash block's lines, and those after a `$` where what they print is shown."""
         import re
 
         text = self.PAGE.read_text(encoding="utf-8")
         typed = []
-        for block in re.findall(r"```bash\n(.*?)```", text, flags=re.S):
+        for kind, block in re.findall(r"```(bash|console)\n(.*?)```", text, flags=re.S):
             for line in block.splitlines():
+                if kind == "console":
+                    line = line[2:] if line.startswith("$ ") else ""
                 line = line.split("#", 1)[0].strip()
                 typed += [part.strip() for part in line.split("&&") if part.strip()]
         return typed

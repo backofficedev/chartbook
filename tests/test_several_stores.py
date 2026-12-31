@@ -900,6 +900,39 @@ class TestTheStoreThatTakesNewSnapshots:
             route(pipeline_id, ["mine"], rosas)
         assert listed()[0] == "a, b, c and 1 more go here"
 
+    def test_a_first_store_that_cannot_be_written_and_is_not_marked_stops_a_snapshot_before_the_build(self, tmp_path, monkeypatch):
+        """`ls stores` said that new snapshots go there, and `run --snapshot` failed after the whole build, with the advice to add a store: one's own was listed."""
+        from chartbook import multi_store
+        from chartbook._say import near
+
+        path = configure(tmp_path, monkeypatch, {"prof": {"url": str(tmp_path / "prof")}, "mine": {"url": str(tmp_path / "mine")}})
+        monkeypatch.setattr(config, "get_default_catalog_path", lambda: path)
+        monkeypatch.setenv("CHARTBOOK_TRUST", "all")
+        for name in ("prof", "mine", "more"):
+            (tmp_path / name).mkdir()
+        folder = pipeline(tmp_path)
+        monkeypatch.chdir(folder)
+        monkeypatch.setattr(multi_store, "may_write", lambda store: getattr(store, "root", None) != tmp_path / "prof")
+        mark = [f"If prof is only for reading, write this under [stores.prof] in {near(path)}:", "  read_only = true"]
+        lines = CliRunner().invoke(main, ["ls", "stores"]).output.splitlines()
+        assert lines[0].endswith("   you cannot write to it") and lines[1].endswith("   you can write to it") and lines[2:] == mark
+        told = json.loads(CliRunner().invoke(main, ["ls", "stores", "--json"]).stdout)["result"]["stores"]
+        assert [one["takes_new_snapshots"] for one in told] == [False, False]
+        why = "Error: You cannot write to prof, so no snapshot goes into it."
+        said = CliRunner().invoke(main, ["snapshot"])
+        assert said.exit_code == 1 and said.output.splitlines() == [why, "To send this one to mine:", "  chartbook snapshot --store mine", *mark]
+        said = CliRunner().invoke(main, ["run", "--snapshot"])
+        assert said.exit_code == 1 and said.output.splitlines() == [
+            why, "Nothing was built.", "To send this one to mine:", "  chartbook run", "  chartbook snapshot --store mine", *mark,
+        ]
+        added = CliRunner().invoke(main, ["store", "add", "more", str(tmp_path / "more"), "--read-only"])
+        assert added.output.splitlines()[-3:] == ["You cannot write to prof, where your snapshots would go.", *mark]
+        # Each of the two ways works, and nothing went anywhere before it was typed
+        assert not Stores.configured().snapshots()
+        assert snapshot.make(folder, store_names=["mine"]).stores == ["mine"]
+        path.write_text(path.read_text(encoding="utf-8").replace("[stores.prof]\n", "[stores.prof]\nread_only = true\n"), encoding="utf-8", newline="\n")
+        assert [str(one) for one in Stores.configured().for_writing("acme/new")] == [str(tmp_path / "mine")]
+
     def test_ls_stores_says_which_takes_new_snapshots(self, tmp_path, monkeypatch):
         path = configure(tmp_path, monkeypatch, {"class": {"url": str(tmp_path / "class"), "read_only": True}, "mine": {"url": str(tmp_path / "mine")}})
         monkeypatch.setattr(config, "get_default_catalog_path", lambda: path)

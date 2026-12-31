@@ -1450,7 +1450,7 @@ class TestFoundBeforeTheRelease:
             manifest.write('date_col = "date"\n')
         self._say("run", "--remake")
         shown = self._say("lock", "outputs")
-        assert "date_col 'date' added" in shown and ("and its data changed: its rows differ" in shown) == said, shown
+        assert "date_col 'date' added" in shown and ("and its data changed: some rows were added, removed or changed" in shown) == said, shown
 
     def test_what_takes_an_output_out_of_the_lock_takes_no_other(self, tmp_path, monkeypatch):
         repo = self._pipeline(
