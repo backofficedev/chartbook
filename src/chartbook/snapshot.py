@@ -1839,7 +1839,8 @@ def uncommitted(directory: Union[str, Path], ignoring: tuple = (), only: str = "
     whatever ``.gitignore`` says of it (:func:`chartbook.hashing.is_arriving`):
     a ``.gitignore`` that names files (``*.bin``) and not their folder
     does not name it. Nor is what a killed write of the lockfile left
-    beside it (:func:`chartbook.lock.left_by_a_write`).
+    beside it (:func:`chartbook.lock.left_by_a_write`). Nor is a file that
+    git would commit as it is committed already (:func:`_differing`).
 
     :param ignoring: File names that do not count, wherever they are. The
         lockfile that ``chartbook run`` writes before a build is one.
@@ -1877,7 +1878,29 @@ def uncommitted(directory: Union[str, Path], ignoring: tuple = (), only: str = "
         if status == "??" and (hashing.under_arriving(path) or left_by_a_write(path)):
             continue
         found.append(f"{status} {path}")
+    if any(line[:2] == " M" for line in found):
+        differing = _differing(directory, only)
+        found = [line for line in found if line[:2] != " M" or differing is None or line[3:] in differing]
     return found
+
+
+def _differing(directory: Union[str, Path], only: str) -> Optional[set]:
+    """The files whose content git would commit otherwise than it has it, by their paths from the top of the repository; None where git does not say.
+
+    ``git status`` lists more: a file whose size is not the one it was
+    checked out with. With ``core.autocrlf``, as git is set up on Windows,
+    a table is checked out with CRLF; the build writes it with LF, and
+    git has it with LF, so there is nothing to commit and ``git diff``
+    shows nothing, but ``git status`` lists it until it is added again.
+    """
+    try:
+        listing = _git(
+            Path(directory).resolve(), "-c", "diff.autoRefreshIndex=true", "-c", "diff.relative=false",
+            "diff", "--name-only", "-z", "--no-ext-diff", "--", only,
+        )
+    except SnapshotError:
+        return None
+    return {path for path in listing.split("\0") if path}
 
 
 def ignored_by_git(path: Union[str, Path]) -> Optional[bool]:
