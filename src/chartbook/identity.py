@@ -332,8 +332,10 @@ def _has_git_dir(directory: str) -> bool:
 
 
 def _ask_git(directory: str, *arguments: str) -> Optional[str]:
-    """What git prints for a question about a directory, stripped; None if it fails or there is no git."""
-    if not _has_git_dir(directory):
+    """What git prints for a question about a directory, stripped; None if it fails or there is no git, and for a version laid out from a store, which is no repository."""
+    from chartbook.config import stored_version_build
+
+    if stored_version_build() or not _has_git_dir(directory):
         return None
     try:
         result = subprocess.run(
@@ -715,9 +717,13 @@ def read_version_file(base_dir: Path | str) -> dict:
     repository's own folder: no ``.git`` in it, and the file not tracked by
     git. A laid-out folder copied to start a new pipeline and committed is
     that new pipeline, not the old version. A file too large, or not a JSON
-    object, is not read.
+    object, is not read. Git is not asked where ChartBook itself has just
+    laid the folder out: what is in it came from a store, and git would
+    take it for a repository if it were made to look like one.
     """
     import os
+
+    from chartbook.config import stored_version_build
 
     base = Path(base_dir)
     marker = base / VERSION_FILE
@@ -729,7 +735,7 @@ def read_version_file(base_dir: Path | str) -> dict:
         recorded = jsonfile.loads(marker.read_text(encoding="utf-8"))
     except (OSError, ValueError, RecursionError):
         return {}
-    if not isinstance(recorded, dict) or _tracked_by_git(base, VERSION_FILE):
+    if not isinstance(recorded, dict) or (not stored_version_build() and _tracked_by_git(base, VERSION_FILE)):
         return {}
     return recorded
 

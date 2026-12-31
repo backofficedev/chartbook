@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - {doc}`guide/numbers-in-a-paper`: one number, followed into a note, a LaTeX paper, a link in the PDF and a data refresh. The finer rules are now in {doc}`reference/claims-and-tables`.
   - {doc}`guide/a-whole-paper`: a table's cells, another project's numbers, an agent that types the new ones, and a list for a reviewer.
 - **The tutorial is written anew.** You break a number in a paper on purpose, and see ChartBook find it. It says when to commit, when you pin by hand, and what to do if you come from an older ChartBook. ([#404](https://github.com/backofficedev/chartbook/issues/404) to [#411](https://github.com/backofficedev/chartbook/issues/411))
+- **A review recorded before 0.9.0 counts while the definition it is of is unchanged.** 0.9.0 called each older review of an asset that cites a number out of date, though nothing had changed. Now it holds while the words and the numbers its reviewer saw are the ones there, and there is nothing to type. Another word or another number, and it is out of date. A review of a model with scores still has to be recorded again ({doc}`upgrading-to-0.9.0`). ([#402](https://github.com/backofficedev/chartbook/issues/402))
 - **A demo catalog and an example paper are on the web.** Each number in the [PDF](https://backofficedev.github.io/chartbook/_static/examples/us-rates-outlook.pdf) links to its page in the [catalog](https://backofficedev.github.io/chartbook/demo-catalog/).
 - **The docs are easier to use.** The copy button takes the commands, and leaves out the `$` and what they print. Diagrams fit a phone. Videos wait until you start them.
 - **A wrong number is said with what to type in its place:** `the text says '0.0%', the data says '14.3%' (exactly 14.28571428571429 pct).` The second is written as your text writes it, `14.3\%` in LaTeX. What `--json` gives has the same keys. `chartbook claims check-tex` begins the line with the file, `FAIL paper.tex:4: …`, and no longer with the citation's place in the appendix, `[3]`.
@@ -38,12 +39,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `chartbook snapshot` no longer refuses a build because `chartbook install agents` wrote `AGENTS.md` after it.
 - **`chartbook.env.get` reads the `.env` of your project, and no other.** Where the project had none, it could take values from a `.env` in a folder above the project, or above the one ChartBook is installed in.
 - **A pipeline keeps its color in the catalog when you add another project.** The color now follows from its ID.
+- A project in two stores has the store's name beside each snapshot in the catalog.
 - **A table's checked numbers say their value on the site of a snapshot too.** Where a LaTeX table cites another pipeline, and git does not keep the project's `chartbook.lock`, that site said of each number that the file does not exist.
 - A paper that has links to a catalog and does not load `hyperref` says so as LaTeX compiles it. It had no links, and no word on why.
 - `chartbook store add`, in a catalog that listed no store, keeps the store you were using in the list. With `--read-only` it left no store to write to.
 - `chartbook store add` and `chartbook store remove` say so in plain words where you may not change the catalog, as with an organization's. `store remove` no longer says that new snapshots go to a store that is read-only.
 - `chartbook restore` no longer puts back an older version without a word where the store that the catalog sends the pipeline to is listed first and its folder is not there. It stops and names the store.
 - `chartbook run --snapshot` stops before the build, and not after it, where the catalog sends the pipeline to a read-only store and to one that is away.
+- **A review of a dataframe's or a note's definition keeps what it was given for,** as one of a chart or a claim does, so `chartbook audit` can say which words changed since.
+- **`chartbook index diff` no longer lists a review with nothing said of it.** It did where a review was as out of date as before, for a reason in other words.
 
 ## [0.9.1] - 2026-12-30
 

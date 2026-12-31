@@ -38,10 +38,10 @@ Ana has a project in her catalog already ({doc}`convert-a-project`). She makes a
 $ mkdir ~/Dropbox/lab-store
 $ chartbook store add lab "~/Dropbox/lab-store"
 Added lab to ~/.chartbook/catalog.toml.
-Your snapshots go to default, at ~/.chartbook/store.
+You can write to default and lab. The next snapshot of each project asks which one it goes to.
 ```
 
-`lab` is her own name for it, and Ben may choose another. She has two stores now. So the next snapshot asks where it should go, and she types `lab`:
+`lab` is her own name for it, and Ben may choose another. At her next snapshot she types `lab`:
 
 ```console
 $ chartbook snapshot

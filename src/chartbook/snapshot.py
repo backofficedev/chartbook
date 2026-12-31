@@ -104,7 +104,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path, PurePosixPath
 from typing import Callable, Iterable, Mapping, NamedTuple, Optional, Union
 
-from chartbook import _say, formats, hashing, jsonfile, looking
+from chartbook import _say, formats, hashing, jsonfile, looking, reviewed
 from chartbook.identity import (
     _git_environment,
     derive_pipeline_id,
@@ -9324,7 +9324,16 @@ def stored_index(taken: Snapshot, store: Store) -> tuple:
     if not isinstance(records, list):
         return [], INDEX_NOT_READ
     generator = recorded.get("generator")
+    records = [_without_a_reason_withdrawn(record) for record in records]
     return _with_tags_as_written(records, generator.get("version") if isinstance(generator, dict) else None, taken, store), ""
+
+
+def _without_a_reason_withdrawn(record: object) -> object:
+    """A review's record without what 0.9.0 and 0.9.1 said of one whose definition had not changed: that it is out of date, and to be recorded again. It counts."""
+    said = record.get("why") if isinstance(record, dict) and record.get("kind") == "Review" else None
+    if not isinstance(said, str) or not said.startswith(reviewed.SAID_BY_0_9_0):
+        return record
+    return {key: value for key, value in record.items() if key not in ("why", "hashed_before")}
 
 
 def units_changed(before: Snapshot, after: Snapshot, store: Store) -> dict:
@@ -9459,6 +9468,17 @@ def _read_tags_of_its_manifest(taken: Snapshot, store: Store) -> tuple:
     return written, whole
 
 
+def _since_0_9(version: object) -> bool:
+    """Whether a ChartBook that gives this version is 0.9.0 or later; not for a development version of 0.9.0, which may have been before any change of it."""
+    numbers = re.match(r"(\d+)\.(\d+)", version) if isinstance(version, str) and not version.startswith("0.9.0.dev") else None
+    return numbers is not None and (int(numbers[1]), int(numbers[2])) >= (0, 9)
+
+
+def hashes_words_alone(taken: Snapshot) -> bool:
+    """Whether the index of *taken* has each ``spec_hash`` without the checked numbers, as every ChartBook since 0.9.0 gives it."""
+    return _since_0_9(taken.built_with.get("chartbook")) if isinstance(taken.built_with, dict) else False
+
+
 def _with_tags_as_written(records: list, version: object, taken: Snapshot, store: Store) -> list:
     """An index's records with each tag as the snapshot's own ``chartbook.toml`` has it, for an index of a ChartBook that changed a tag's capitals.
 
@@ -9468,10 +9488,8 @@ def _with_tags_as_written(records: list, version: object, taken: Snapshot, store
     snapshotted since. A record's tags are taken from the manifest only
     where the two differ in capitals alone.
     """
-    if isinstance(version, str) and not version.startswith("0.9.0.dev"):
-        numbers = re.match(r"(\d+)\.(\d+)", version)
-        if numbers and (int(numbers[1]), int(numbers[2])) >= (0, 9):
-            return records
+    if _since_0_9(version):
+        return records
     changed = [tag for r in records if isinstance(r, dict) and isinstance(r.get("tags"), list) for tag in r["tags"] if isinstance(tag, str)]
     if not changed or any(re.sub(r"['\u2019]\w+", "", tag) != re.sub(r"['\u2019]\w+", "", tag.title()) for tag in changed):
         return records  # no tags; or one that such a ChartBook would have changed, so another made this index
@@ -9546,6 +9564,108 @@ def stored_document(taken: Snapshot, store: Store, path: object, limit: int = 10
         return _read_regular_file(held, limit).decode("utf-8") if held is not None else None
     except (OSError, ValueError, KeyError, TypeError, StoreError):
         return None
+
+
+def rehashed_definitions(taken: Snapshot, store: Store, records: Mapping, kept: Optional[dict] = None) -> dict[str, tuple[str, str]]:
+    """The two hashes of the definition of each asset, as *taken* holds it: its ``spec_hash``, and that of it as typed (:func:`chartbook.hashing.definition_hashes`).
+
+    For a review that names the one which the snapshot's index does not
+    have. A claim's or a structured table's is of the ``definition.json`` in
+    its bundle. Any other asset's is worked out as a project's is: its
+    manifest is laid out with its write-up, and read by the loader. An asset
+    is left out where what is read is not what its record in the index has,
+    or cannot be read, and so is every such asset of a manifest that names a
+    file outside its folder: whoever can write to the store wrote it.
+
+    :param records: The asset records of the snapshot's index asked for, by ID.
+    :param kept: As :func:`stored_document` takes it.
+    """
+    import tempfile
+
+    found: dict[str, tuple[str, str]] = {}
+    own = {record.get("id"): record for record in taken.assets.values() if isinstance(record, dict)}
+    declared = {}
+    for asset_id, record in records.items():
+        held = own.get(asset_id, {})
+        listed = held.get("files") if isinstance(held.get("files"), list) else ()
+        typed = next((file.get("content_hash") for file in listed if isinstance(file, dict) and file.get("path") == "definition.json"), None)
+        if typed is None:
+            declared[asset_id] = record
+        elif record.get("spec_hash") != typed:
+            found[asset_id] = record.get("spec_hash"), typed  # an index made since 0.9.0: nothing to read
+        else:
+            with contextlib.suppress(OSError, ValueError, KeyError, TypeError, RecursionError, StoreError):
+                file = store.files(held["content_hash"], taken.pipeline, snapshot=(taken.commit, taken.made_at)).by_relative()["definition.json"]
+                definition = _read_regular_file(file, STORED_INDEX_LIMIT)
+                found[asset_id] = hashing.spec_hash_of_definition(definition, claim=record.get("kind") == "Claim"), hashing.format_hash(hashlib.sha256(definition).hexdigest())
+    if declared:
+        kept = kept if kept is not None else {}
+        at = str(taken.path)
+        if at not in kept:
+            kept[at] = document_files(taken, store)
+        with tempfile.TemporaryDirectory(prefix="chartbook-definitions-", ignore_cleanup_errors=True) as folder:
+            found.update(_declared_definitions(taken, store, declared, kept[at], Path(folder)))
+    return {asset_id: hashes for asset_id, hashes in found.items() if records[asset_id].get("spec_hash") in hashes}
+
+
+def _declared_definitions(taken: Snapshot, store: Store, records: Mapping, documents: Mapping, folder: Path) -> dict[str, tuple[str, str]]:
+    """The two hashes of the definition of each of *records*, by its entry in the snapshot's ``chartbook.toml`` as the loader reads it from *folder*.
+
+    What that takes is laid out there, and nothing else: the manifest, the
+    files it includes, and the write-ups of these assets. The loader reads
+    them as the build of a version does (:func:`chartbook.config.reading_a_stored_version`),
+    so it opens nothing outside *folder*, whatever the manifest names.
+    """
+    from chartbook.config import reading_a_stored_version
+    from chartbook.identity import VERSION_FILE
+    from chartbook.manifest import _PROJECT_PATH_KEYS, _read_manifest_file, load_manifest
+    from chartbook.utils import path_matches
+
+    def lay_out(path: object, held: Optional[Path]) -> None:
+        plain = safe_relative(path)
+        if plain is None or held is None:
+            return
+        with contextlib.suppress(OSError):  # not there, too long, or not a file: what needs it is left out
+            text = _read_regular_file(held, STORED_INDEX_LIMIT)
+            (folder / plain).parent.mkdir(parents=True, exist_ok=True)
+            with open(folder / plain, "xb") as laid:
+                laid.write(text)
+
+    (folder / VERSION_FILE).write_text(jsonfile.dumps({"pipeline": taken.pipeline, "commit": taken.commit, "made_at": taken.made_at}), encoding="utf-8", newline="\n")
+    lay_out(MANIFEST_NAME, documents.get(MANIFEST_NAME))
+    try:
+        with reading_a_stored_version(), warnings.catch_warnings():
+            warnings.simplefilter("ignore")  # its owner was told, and who reads the snapshot can change nothing
+            raw = _read_manifest_file(folder)  # refused if it is a catalog's, for which the loader would open the stores it names
+            project = raw["project"] if isinstance(raw.get("project"), dict) else {}
+            for key in _PROJECT_PATH_KEYS:
+                project.pop(key, None)  # of the site, and of no definition: not laid out
+            patterns = project.get("includes") or project.get("claims")
+            patterns = [pattern.strip().removeprefix("./") for pattern in patterns if isinstance(pattern, str)] if isinstance(patterns, list) else []
+            for path, held in documents.items():
+                if path != MANIFEST_NAME and any(path == pattern or path_matches(path, pattern) for pattern in patterns):
+                    lay_out(path, held)
+            for record in records.values():
+                if record.get("kind") in ("Note", "Notebook"):  # its text, or the heading that names it: kept as the asset it is
+                    with contextlib.suppress(OSError, ValueError, KeyError, TypeError, StoreError):
+                        location = record.get("location") if isinstance(record.get("location"), dict) else {}
+                        lay_out(location.get("path"), store.files(record["content_hash"], taken.pipeline, snapshot=(taken.commit, taken.made_at)).one.location)
+            manifest = load_manifest(folder, raw)
+    except Exception:  # noqa: BLE001 - whatever is wrong with it, what it declares is not known: no review is said to be of it
+        return {}
+    found = {}
+    for asset_id in records:
+        try:
+            ref = parse_asset_ref(asset_id)
+            entry = manifest[KIND_TABLES[ref.kind]][ref.name]
+            write_up = hashing.write_up_file(ref.kind, entry)
+            if write_up is not None and safe_relative(write_up) is None:
+                continue
+            lay_out(write_up, documents.get(safe_relative(write_up)))
+            found[asset_id] = hashing.definition_hashes(ref.kind, entry, folder)
+        except (OSError, ValueError, KeyError, TypeError):
+            continue  # left out, and the review is then not of a definition anybody can see
+    return found
 
 
 def stored_pictures(taken: Snapshot, store: Store) -> dict:

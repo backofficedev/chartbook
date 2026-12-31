@@ -1861,7 +1861,7 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
         click.echo(line)
     again = list(dict.fromkeys(problem.again for problem in problems if problem.again is not None))
     if again:
-        # The reviews recorded before 0.9.0 that those lines name: the cause once, and the lines that record them again
+        # The reviews of models from before 0.9.0 that those lines name: the cause once, and the lines that record them again
         from chartbook import audit as audit_mod
 
         click.echo(audit_mod.to_record_again(again, _in_its_folder(project_dir), _say.columns()))
@@ -11553,7 +11553,9 @@ def store_add(name, url, pipelines, read_only, catalog_path):
     click.echo(f"Added {name}{marked}." + (f" It has {_counted(len(held), 'pipeline')}:" if held else ""))
     for line in _say.first(f"  {_printable(pipeline)}" for pipeline in held):
         click.echo(line)
-    for line in [goes] if goes and not takes_them else said:
+    if goes and not takes_them:
+        said = [line for line in said if not read_only and line != f"Your snapshots go to {name} now."] + [goes]
+    for line in said:
         click.echo(line)
     alone = os.environ.get("CHARTBOOK_STORE", "").strip()
     try:
@@ -11582,6 +11584,10 @@ def _where_snapshots_go(catalog, added: str, routed: bool) -> tuple:
     name = takes_new_snapshots(tables)
     if name is None:
         return False, ""
+    several = [one for one, spec in tables.items() if not (isinstance(spec, dict) and spec.get("read_only"))]
+    if len(several) > 1 and added in several and not routed:
+        # `chartbook snapshot` asks (snapshot._asked_which_stores): the first alone would be half of it
+        return False, f"You can write to {', '.join(several[:-1])} and {several[-1]}. The next snapshot of each project asks which one it goes to."
     return name == added, f"Your {'other ' if routed else ''}snapshots go to {name}, at {_near(_url_here(tables[name]['url']))}."
 
 

@@ -750,14 +750,15 @@ class TestTheStoreThatTakesNewSnapshots:
         (tmp_path / "team").mkdir()
         added = CliRunner().invoke(main, ["store", "add", name, str(tmp_path / "team")])
         assert added.exit_code == 0 and added.output.splitlines() == [
-            f"Added {name} to {path}.", f"Also listed {kept}, the store this catalog was using, at {before}.", f"Your snapshots go to {name} now.",
+            f"Added {name} to {path}.", f"Also listed {kept}, the store this catalog was using, at {before}.",
+            f"You can write to {name} and {kept}. The next snapshot of each project asks which one it goes to.",
         ]
         assert [(entry.name, entry.read_only) for entry in Stores.configured().entries] == [(name, False), (kept, False)]
         assert [str(one) for one in Stores.configured().for_writing("acme/any")] == [str(tmp_path / "team")]
         # One more changes nothing, and that is said too
         (tmp_path / "third").mkdir()
         more = CliRunner().invoke(main, ["store", "add", "third", str(tmp_path / "third")])
-        assert more.output.splitlines()[-1] == f"Your snapshots go to {name}, at {tmp_path / 'team'}."
+        assert more.output.splitlines()[-1] == f"You can write to {name}, {kept} and third. The next snapshot of each project asks which one it goes to."
 
     @pytest.mark.posix
     @pytest.mark.skipif(getattr(os, "geteuid", lambda: 1)() == 0, reason="the administrator may write anywhere")
