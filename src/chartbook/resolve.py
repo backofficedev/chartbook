@@ -2826,11 +2826,11 @@ _snapshot_cache: dict[str, tuple[tuple[int, int], object]] = {}
 
 
 def _not_when_pinned(pinned: AssetRef, key: str, names: list, where: str, manifest_dir: Path) -> str:
-    """That a dependency had no asset of that name when it was pinned: the nearest name, those it has, and a snapshot that has it."""
+    """That a dependency had no asset of that name when it was pinned: the nearest name or those it has, and a snapshot that has it."""
     close = difflib.get_close_matches(pinned.name, names, n=1)
     return "\n".join([
         f"{key!r} had no {pinned.kind} {pinned.name!r} when it was pinned.{f' Did you mean {close[0]!r}?' if close else ''}",
-        f"Its {KIND_TABLES[pinned.kind]} in {where}: {_say.a_few(names, 10) or 'none'}.",
+        *([] if close else [f"Its {KIND_TABLES[pinned.kind]} in {where}: {_say.a_few(names, 10) or 'none'}."]),
         *which_snapshot_has_it(pinned, key, manifest_dir),
     ])
 
