@@ -100,16 +100,15 @@ def migrate(path=None):
 
 
 def _fallback_to_keep(name: str, spec: dict, catalog: Path):
-    """The store a catalog that lists none was reading, where the first store added to it would hide its snapshots, or is read-only and would leave none to write to; else None.
+    """The store a catalog that lists none was using, which the first store added to it would take the place of; None where there is none to keep.
 
-    Only for this machine's own catalog (a shared one with no stores means each machine's own,
-    which no one path can say), and only when that store holds something or the one added is read-only.
+    Only for this machine's own catalog: a shared one with no stores means each machine's own,
+    which no one path can say.
     """
     from chartbook.config import (
         get_default_catalog_path,
         get_global_catalog_path,
         get_store_setting,
-        store_kind,
     )
 
     own = {str(Path(p).resolve()) for p in (get_default_catalog_path(), get_global_catalog_path()) if p}
@@ -118,10 +117,6 @@ def _fallback_to_keep(name: str, spec: dict, catalog: Path):
     fallback, _ = get_store_setting(ignore_env=True)
     if _same_store(fallback, spec["url"], catalog):
         return None
-    from chartbook.store import marker_there
-
-    if store_kind(fallback) == "folder" and not marker_there(fallback) and not spec.get("read_only"):
-        return None  # nothing there to hide. Beside a store that is only read, it is still where snapshots go
     return fallback
 
 
@@ -142,6 +137,78 @@ def takes_new_snapshots(tables):
     return next((name for name, spec in tables.items() if not (isinstance(spec, dict) and spec.get("read_only"))), None)
 
 
+def made_by_itself(root: Path) -> bool:
+    """Whether a folder that is not there may be made as a store of this machine: the one ChartBook makes by itself, or the one the settings name where nothing says that its drive is away."""
+    import os
+
+    from chartbook.config import get_global_config_dir, get_store_setting, store_kind
+    from chartbook.multi_store import seen_and_missing
+    from chartbook.store import store_for_url
+
+    here = os.path.realpath(root)
+    if here == os.path.realpath(get_global_config_dir() / "store"):
+        return True
+    url, _ = get_store_setting(ignore_env=True)
+    if store_kind(url) != "folder":
+        return False
+    store = store_for_url(url)
+    return here == os.path.realpath(store.root) and root.parent.is_dir() and not seen_and_missing(store)
+
+
+def open_own_store(stores, name: str, typed: str) -> tuple:
+    """List a store of the user's own in the catalog, its folder made where it is not there; whether there was a store in it already, and the folder.
+
+    :param stores: The catalog's stores (:class:`chartbook.multi_store.Stores`).
+    :param typed: Its folder, as typed at the question that offers one:
+        in quotes, or with the backslashes a terminal writes for a folder
+        that is dragged into it, too.
+    :raises ValueError: In a short sentence, where it can be no store of theirs.
+    """
+    import os
+    import shlex
+
+    from chartbook._say import near
+    from chartbook.multi_store import _is_the_folder, forget_seen, may_write
+    from chartbook.store import _LEFT_BY_A_DESKTOP, FolderStore, marker_there, store_for_url
+
+    url = typed.strip()
+    if os.name == "nt":
+        url = url.strip('"')
+    elif any(mark in url for mark in "'\"\\"):
+        try:
+            words = shlex.split(url)
+        except ValueError:  # a quote with no other
+            words = []
+        url = words[0] if len(words) == 1 else url
+    if not url.startswith("~"):
+        url = os.path.abspath(url)
+    store = store_for_url(url)
+    root = store.root
+    listed = next((entry for entry in stores.entries if _is_the_folder(entry, store)), None)
+    if listed is not None:
+        raise ValueError(f"That is {listed.name}, which is read-only.")
+    if root.exists() and not root.is_dir():
+        raise ValueError(f"{near(root)} is a file, not a folder.")
+    there, made = marker_there(root), not root.is_dir()
+    if made and not root.parent.is_dir() and not made_by_itself(root):
+        raise ValueError(f"There is no folder {near(root.parent)}.")
+    if not made and not there and any(not one.name.startswith(".") and one.name.lower() not in _LEFT_BY_A_DESKTOP for one in root.iterdir()):
+        raise ValueError(f"{near(root)} is not a store, and is not empty.")
+    if made:
+        root.mkdir(parents=True)
+    try:
+        if not may_write(store):
+            raise ValueError(f"You cannot write to {near(root)}.")
+        FolderStore(root).check_writable()
+        edit_store(name, {"url": url}, stores.catalog)
+    except BaseException:
+        if made:
+            root.rmdir()
+        raise
+    forget_seen(root)
+    return there, root
+
+
 def edit_store(name, spec=None, catalog=None, said=None):
     """Edit one store table, preserving all other TOML and comments; one edit of the file at a time, as two at once would each keep only their own."""
     from chartbook.config import get_default_catalog_path, get_global_catalog_path
@@ -155,6 +222,7 @@ def edit_store(name, spec=None, catalog=None, said=None):
 
 def _edit_store(name, spec, path, said):
     import tomlkit
+    from chartbook._say import near
     from chartbook.multi_store import Stores
     if not path.is_file():
         # Never a bare catalog made in a pipeline's folder or wherever --catalog pointed: the machine's own is
@@ -185,22 +253,13 @@ def _edit_store(name, spec, path, said):
     else:
         if name in tables:
             raise ValueError(f"There is a store named {name!r} already.")
-        if kept_fallback is not None and spec.get("read_only"):
+        if kept_fallback is not None:
+            # First, as in a catalog that ChartBook makes: a store that is added takes no snapshot that went elsewhere before
             kept = "default" if name != "default" else "mine"
             tables[kept] = {"url": kept_fallback}
             if said is not None:
-                said.append(f"Also listed {kept} ({kept_fallback}), the store this catalog was using; new snapshots still go there.")
-            kept_fallback = None
+                said.append(f"Also listed {kept}, the store this catalog was using, at {near(kept_fallback)}.")
         tables[name] = spec
-        if kept_fallback is not None:
-            # After the one added, which is now where new snapshots go; listed so that the snapshots
-            # this catalog was reading stay in sight
-            tables["default"] = {"url": kept_fallback}
-            if said is not None:
-                said.append(
-                    f"Also listed default ({kept_fallback}), the store this catalog was reading, so its snapshots stay "
-                    f"in sight; new snapshots go to {name}. `chartbook store remove default` takes it out."
-                )
     # Validate before replacement, including canonical duplicates and URLs.
     import uuid
     from chartbook.store import StoreNotAvailableError

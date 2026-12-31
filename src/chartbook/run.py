@@ -483,6 +483,10 @@ class RunError(Exception):
     """Raised when the pipelines to run cannot be put in an order, or found."""
 
 
+class NoStoreToWriteError(RunError):
+    """Raised before anything is built, where the run is to make a snapshot and no store takes it; its cause is what the store says (:class:`chartbook.store.ReadOnlyStoreError`)."""
+
+
 class NoScriptError(RunError):
     """Raised when the pipelines to run have no script of the name."""
 
@@ -675,8 +679,8 @@ def _said_of_checks(recorded: list) -> list[str]:
     return list(dict.fromkeys(ours))
 
 
-def _no_store_to_write(store: Optional[Store], pipeline: str) -> str:
-    """Why a snapshot of a pipeline would be refused by a store that may only be read, asked before anything is built; empty where it would not be.
+def _no_store_to_write(store: Optional[Store], pipeline: str) -> Optional[ReadOnlyStoreError]:
+    """Why a snapshot of a pipeline would be refused by a store that may only be read, asked before anything is built; None where it would not be.
 
     Asked of the catalog's stores as the snapshot asks it
     (``Stores.for_writing``), and only for this: a store that the catalog
@@ -690,14 +694,13 @@ def _no_store_to_write(store: Optional[Store], pipeline: str) -> str:
         stores = store if store is not None else default_store()
         for_writing = getattr(stores, "for_writing", None)
         if for_writing is None:
-            return ""
+            return None
         for_writing(pipeline)
     except ReadOnlyStoreError as error:
-        said = str(error)
-        return said if "\n" in said else said + "."  # one with lines of its own ends in what to type
+        return error
     except Exception:  # noqa: BLE001 - whatever else is wrong with the stores is said where it was, by what meets it next
-        return ""
-    return ""
+        return None
+    return None
 
 
 def _declares_what_a_snapshot_holds(directory: Path) -> bool:
@@ -2005,8 +2008,9 @@ def run(
                     pass  # a store that cannot be reached is said where the snapshot is made, as before
                 # And a store that may only be read would refuse it after the build: said now, with the way out
                 only_read = _no_store_to_write(store, step.id)
-                if only_read:
-                    raise RunError(f"{step.id} cannot have a snapshot: {only_read}\nNothing was built.")
+                if only_read is not None:
+                    why, _, way = str(only_read).partition("\n")
+                    raise NoStoreToWriteError(f"{why} Nothing was built." + (f"\n{way}" if way else "")) from only_read
                 commits_before[step.directory] = code.commit
     # Dependencies between pipelines form a directed acyclic graph. Each
     # pipeline the run builds is walked now, before anything is pinned,

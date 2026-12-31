@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import contextlib
 import contextvars
+import itertools
 import os
 import re
 import warnings
@@ -21,6 +22,42 @@ STORE_KEYS = ("url", "read_only", "pipelines")
 settings_warnings = set()
 
 selected_store = contextvars.ContextVar("chartbook_selected_store", default=None)
+
+
+@dataclass(frozen=True)
+class OwnStore:
+    """A store of one's own that is not in the catalog yet: the name it would have there, and its folder as it would be written."""
+
+    name: str
+    url: str
+
+    def typed(self) -> str:
+        """The folder as a command has it: from ``~`` where it is in the user's home, which `chartbook store add` reads on every system."""
+        from chartbook.missing import _quoted
+
+        try:
+            inside = os.path.relpath(self.url, Path.home())
+        except (RuntimeError, ValueError):  # no home, or another drive
+            return _quoted(self.url)
+        if not os.path.isabs(self.url) or inside == os.curdir or inside.split(os.sep)[0] == os.pardir:
+            return _quoted(self.url)
+        return f"~/{_quoted(Path(inside).as_posix())}" if os.name != "nt" else _quoted(f"~/{Path(inside).as_posix()}")
+
+
+def _is_the_folder(entry, store) -> bool:
+    """Whether a store listed is in the folder of another, by whichever link each is reached."""
+    one, other = getattr(entry.store, "root", None), getattr(store, "root", None)
+    return one is not None and other is not None and os.path.realpath(one) == os.path.realpath(other)
+
+
+def may_write(store) -> bool:
+    """Whether the system lets this user write to a store that is there, asked without a try: False is certain, and True may be wrong (on Windows, on a network share)."""
+    from chartbook.store import OWN_DIR
+
+    if not isinstance(store, FolderStore) or not os.path.isdir(store.root):
+        return True
+    held = store.root / OWN_DIR  # each snapshot is written there first
+    return os.access(held if held.is_dir() else store.root, os.W_OK)
 
 
 @dataclass
@@ -775,6 +812,18 @@ class Stores:
             names.append(entry.name)
         return []
 
+    def shared_in(self, pipeline, names) -> list:
+        """Which of these stores of the catalog hold a snapshot of a pipeline: of a project that is in two stores, one that is only read and one of one's own."""
+        from chartbook.snapshot import readable_snapshots
+
+        found = []
+        for entry in self.entries:
+            if entry.name in names and not entry.away:
+                with contextlib.suppress(StoreError, OSError):
+                    if any(taken.pipeline == pipeline for taken in readable_snapshots(entry.store)[0]):
+                        found.append(entry.name)
+        return found
+
     def in_order(self):
         return [entry.store for entry in self.entries]
 
@@ -799,16 +848,12 @@ class Stores:
         if not chosen:
             default = self.default_entry()
             if default is None:
-                name = "mine" if all(entry.name != "mine" for entry in self.entries) else "NAME"
-                raise NoWritableStoreError(
-                    f"No store in your catalog can be written: each one it lists is read-only.\n"
-                    f"Add one of yours, in a folder that exists:\n  chartbook store add {name} FOLDER"
-                )
+                raise self._none_of_yours()
             chosen = [default]
         # Before any is asked whether it is there: a run looks for this before it builds, and leaves the rest to the snapshot
         for entry in chosen:
             if entry.read_only:
-                raise ReadOnlyStoreError(f"Store {entry.name!r} is read-only")
+                raise ReadOnlyStoreError(self._read_only_said(entry, pipeline, bool(names)))
         for entry in chosen:
             if not entry.reachable:
                 other = next((e.name for e in self.entries if e is not entry and e.reachable and not e.read_only and not e.gone_from_here), None)
@@ -821,6 +866,65 @@ class Stores:
             if entry.gone_from_here:
                 raise StoreUnreachableError(seen_and_missing_said(entry.name, entry.store))
         return [e.store for e in chosen]
+
+    def own_to_open(self):
+        """The store to offer where every one listed is read-only (:class:`OwnStore`), or None.
+
+        The one the settings name, where snapshots go with no catalog at
+        all, if it can be opened now; else the folder ChartBook makes by
+        itself. Named as a catalog that ChartBook made names it, so that
+        one catalog reads as another.
+        """
+        from chartbook.config import get_global_config_dir, get_store_setting, store_kind
+
+        own = str(get_global_config_dir() / "store")
+        for url in dict.fromkeys([get_store_setting(ignore_env=True)[0], own]):
+            if store_kind(url) != "folder":
+                continue
+            store = store_for_url(url)
+            if any(_is_the_folder(entry, store) for entry in self.entries):
+                continue
+            if url != own and (seen_and_missing(store) or not os.path.isdir(store.root.parent)):
+                continue  # a drive that is not mounted: nothing is made in its place
+            return OwnStore(self.free_name("default"), url)
+        return None
+
+    def free_name(self, wanted: str = "mine") -> str:
+        """A name for a store of one's own that no store listed has: the one wanted, or ``mine``, ``mine-2`` and so on."""
+        taken = {entry.name for entry in self.entries}
+        names = itertools.chain([wanted, "mine"], (f"mine-{number}" for number in itertools.count(2)))
+        return next(name for name in names if name not in taken)
+
+    def _none_of_yours(self):
+        """What is raised where no store of the catalog takes a snapshot."""
+        from chartbook._say import near, printable
+
+        offered = self.own_to_open()
+        why = "Every store in your catalog" if len(self.entries) > 1 else printable(self.entries[0].name)
+        why += " is read-only, so your snapshots need a store of your own."
+        if offered is not None:
+            return NoWritableStoreError(why, f"To open one:\n  chartbook store add {offered.name} {offered.typed()}", offered)
+        # The one ChartBook makes by itself is listed, and marked: it is a word in the catalog that is to go
+        from chartbook.config import get_global_config_dir
+
+        own = store_for_url(str(get_global_config_dir() / "store"))
+        name = next(entry.name for entry in self.entries if _is_the_folder(entry, own))
+        return NoWritableStoreError(
+            f"{printable(name)}, your own store, is read-only in your catalog.",
+            f"To write to it again, take out `read_only = true` under [stores.{name}] in {near(self.catalog)}.",
+        )
+
+    def _read_only_said(self, entry, pipeline, named: bool) -> str:
+        """Why no snapshot goes into a store the catalog marks read-only, and where they go: *named* where ``--store`` named it, else the catalog sends the pipeline there."""
+        from chartbook._say import near, printable
+
+        why = f"{printable(entry.name)} is read-only, so no snapshot goes into it."
+        if not named:
+            return f"{why}\nYour catalog sends {pipeline} there: take it out of `pipelines` under [stores.{entry.name}] in {near(self.catalog)}."
+        goes = next((e for e in self.entries if pipeline in e.pipelines), self.default_entry())
+        if goes is None or goes.read_only:
+            return why
+        return f"{why}\nWithout --store, yours go to {printable(goes.name)}:\n  chartbook snapshot"
 
     def _available(self):
         # A store that is away is not read as empty: the catalog's default store with its folder missing where this

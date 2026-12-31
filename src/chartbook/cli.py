@@ -4997,20 +4997,15 @@ def _explain_os_error(error, snapshot: bool = False):
         `run --frozen`, which builds and writes nothing, is no way on, and is not named.
     """
     from chartbook import lock
-    from chartbook.store import NoWritableStoreError, ReadOnlyStoreError, StoreError, default_store
+    from chartbook.store import ReadOnlyStoreError, StoreError, default_store
 
     way_on = (
         "A snapshot is made only in a store that can be written." if snapshot else
         "Do it where the store can be written; or, if the store already has what the lockfile names, "
         "use `run --frozen` (or `chartbook lock inputs --check` to only check)."
     )
-    if isinstance(error, NoWritableStoreError):
-        return _said(error)  # which says what to do
     if isinstance(error, ReadOnlyStoreError):
-        return _said(
-            f"{str(error).rstrip('.')}. This had to write it: a git dependency's first pin and a "
-            f"snapshot both put files into the store. {way_on}"
-        )
+        return _said(error)  # which says why, and what to do
     refused = error.__cause__ if isinstance(error, StoreError) else error  # a file that could not be put in the store has why
     if isinstance(refused, OSError) and lock.is_read_only(refused):
         try:
@@ -5528,7 +5523,7 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
     """
     from chartbook import lock
     from chartbook import snapshot as snapshots
-    from chartbook.store import StoreError
+    from chartbook.store import NoWritableStoreError, StoreError
 
     project_dir = _enclosing_project(project_dir)
     here = _in_its_folder(project_dir)
@@ -5537,7 +5532,12 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
     try:
         # A store that takes no snapshot (one ChartBook 0.5 laid out, one that may only be read) says so first, as
         # `chartbook run --snapshot` has it say before it builds: a person told first to build would build for nothing
-        stores = _stores_take_a_snapshot(project_dir, store_names)
+        try:
+            stores = _stores_take_a_snapshot(project_dir, store_names)
+        except NoWritableStoreError as none:
+            if not _open_a_store_of_yours(none, "No snapshot was made."):
+                raise
+            stores = _stores_take_a_snapshot(project_dir, store_names)
         ran_by_chartbook, let_through = _held_against_its_build(project_dir, here, deep, store_names, complete, as_is)
         if not as_is:
             from chartbook import built
@@ -5685,6 +5685,67 @@ def _stores_take_a_snapshot(project_dir, store_names):
     except (snapshots.SnapshotError, OSError, ValueError):
         return None
     return snapshots.check_stores_take_one(pipeline, list(store_names) or None)
+
+
+#: In the context of a command, once it has opened a store of the user's: the snapshot after it says nothing of it again
+_OPENED = "chartbook.store_opened"
+
+
+def _store_just_opened() -> bool:
+    ctx = click.get_current_context(silent=True)
+    return ctx is not None and bool(ctx.meta.get(_OPENED))
+
+
+def _open_a_store_of_yours(none, nothing: str) -> bool:
+    """Where every store of the catalog is read-only: offer to open one of the user's own; whether it was, and the command goes on.
+
+    A project somebody shared is then in two stores, theirs to read and
+    one's own to write, which is how it is meant to be. Asked where a
+    person is there to answer, in two short lines. Enter opens the store
+    that is offered, and a folder typed in its place is opened instead.
+    Nobody to ask: False, and the command says what to type.
+
+    :param none: The refusal (:class:`chartbook.store.NoWritableStoreError`).
+    :param nothing: What a no leaves undone, in a sentence.
+    """
+    import os
+    import re
+
+    from chartbook.catalog_config import open_own_store
+    from chartbook.multi_store import Stores
+    from chartbook.store import NoWritableStoreError, StoreError, marker_there
+
+    offered = getattr(none, "offered", None)
+    if not isinstance(none, NoWritableStoreError) or offered is None or _answer is not None or not _can_ask():
+        return False
+    stores = Stores.configured()
+    there = marker_there(os.path.expanduser(offered.url))
+    click.echo(none.why, err=True)
+    while True:
+        try:
+            answer = _read_answer(f"{'Use your store' if there else 'Open one'} at {_near(offered.url)}? [Y/n, or another folder]:").strip()
+        except (click.Abort, EOFError, KeyboardInterrupt):
+            click.echo("", err=True)
+            answer = "n"
+        word = answer.lower()
+        if word in ("n", "no"):
+            click.echo(nothing, err=True)
+            raise SystemExit(1)
+        if word in ("", "y", "yes"):
+            name, url = offered.name, offered.url
+        elif re.match(r"['\"]?([~./\\]|[A-Za-z]:[/\\])", answer):
+            name, url = stores.free_name(), answer
+        else:
+            click.echo("  Type y, n or a folder.", err=True)
+            continue
+        try:
+            was_there, root = open_own_store(stores, name, url)
+        except (ValueError, StoreError, OSError) as error:
+            click.echo("  " + _said(error).replace("\n", "\n  "), err=True)
+            continue
+        click.echo(f"{'Added' if was_there else 'Opened'} your store, {name}, at {_near(root)}.", err=True)
+        click.get_current_context().meta[_OPENED] = True
+        return True
 
 
 def _options_typed(deep: bool, store_names, complete: bool) -> str:
@@ -6187,7 +6248,7 @@ def _let_through_lines(taken, indent: str = "") -> list:
 
 def _is_a_first(report) -> bool:
     """Whether a snapshot was made with none of its pipeline before it in the store, by what the making of it found there."""
-    return bool(report.made) and sum(one["count"] for one in getattr(report, "repositories", None) or ()) == 1
+    return bool(getattr(report, "is_a_first", False))
 
 
 def _echo_snapshot(report, upstream=False, folder=None):
@@ -6213,12 +6274,12 @@ def _echo_snapshot(report, upstream=False, folder=None):
         click.echo(
             f"No new snapshot: nothing has changed since the one made {_when(taken.made_at)}, of {_short_hash(taken.commit)}{where}."
         )
-    passed = getattr(report, "passed_over", None)
-    if passed:
-        one = len(passed) == 1
+    shared = getattr(report, "shared_in", None)
+    if shared and not _store_just_opened():
+        # Once, at the first: the project is in two stores from now on, and the first line of each snapshot names the store
         _say.note(
-            f"{' and '.join(_printable(name) for name in passed)}, the first {'store' if one else 'stores'} in your catalog, "
-            f"{'is' if one else 'are'} read-only, so {'this went' if report.made else 'its snapshots go'} to {_printable(report.stores[0])}."
+            f"{' and '.join(_printable(name) for name in shared)} {'is' if len(shared) == 1 else 'are'} read-only, "
+            f"so your snapshots of {taken.pipeline} go to {_printable(report.stores[0])}."
         )
     for line in _say.first(f"  not built: {_in_its_pipeline(asset)} ({declared_path})" for asset, declared_path in report.not_built):
         click.echo(line)
@@ -6485,6 +6546,11 @@ def _run_script(
             no_output_lock=no_output_lock,
         )
     except (runner.RunError, lock.LockError, StoreError, ValueError, OSError) as e:
+        if isinstance(e, runner.NoStoreToWriteError) and _open_a_store_of_yours(e.__cause__, "Nothing was built."):
+            return _run_script(
+                project_dir, script, force=force, snapshot=snapshot, frozen=frozen, remake=remake, remake_command=remake_command,
+                upstream=upstream, no_gc_reminder=no_gc_reminder, no_output_lock=no_output_lock, added=added, complete=complete,
+            )
         _say.error(_explain_os_error(e, snapshot=snapshot))
         raise SystemExit(1)
 
@@ -10116,7 +10182,11 @@ def ls_stores(ctx):
     if _answer:
         _answer.stores(stores, resolved or _default_catalog_path())
         return
-    states = [", ".join((["read-only"] if entry.read_only else []) + ([_gone_said(entry)] if entry.gone_from_here else [])) for entry in stores.entries]
+    takes = stores.default_entry() if len(stores.entries) > 1 else None
+    states = [
+        ", ".join([*(["read-only"] if entry.read_only else []), *(["new snapshots go here"] if entry is takes else []), *([_gone_said(entry)] if entry.gone_from_here else [])])
+        for entry in stores.entries
+    ]
     for line in _table([(entry.name, _near(entry.store), state) for entry, state in zip(stores.entries, states)], indent=0):
         click.echo(line)
 
@@ -11309,10 +11379,11 @@ def store_add(name, url, pipelines, read_only, catalog_path):
     """
     import os
 
-    from chartbook.catalog_config import edit_store
+    from chartbook.catalog_config import edit_store, made_by_itself, takes_new_snapshots
+    from chartbook.multi_store import may_write
     from chartbook.store import StoreError, store_for_url
     from chartbook.snapshot import readable_snapshots
-    made_catalog = False
+    made_catalog = may_not = False
     try:
         from chartbook.config import get_default_catalog_path, get_global_catalog_path, _absolute_if_folder, store_kind
         catalog_file = Path(catalog_path) if catalog_path else (get_default_catalog_path() or get_global_catalog_path())
@@ -11327,7 +11398,9 @@ def store_add(name, url, pipelines, read_only, catalog_path):
         from chartbook.store import _LEFT_BY_A_DESKTOP, FolderStore, marker_there
         if isinstance(candidate, FolderStore) and looking.exists(candidate.root) and not looking.is_dir(candidate.root):
             raise ValueError(f"{candidate.root} is a file, not a folder: a store is a folder")
-        if isinstance(candidate, FolderStore) and not looking.is_dir(candidate.root):
+        if isinstance(candidate, FolderStore) and not looking.is_dir(candidate.root) and not read_only and made_by_itself(candidate.root):
+            pass  # this machine's own, which the first snapshot makes as it does in a catalog that ChartBook made
+        elif isinstance(candidate, FolderStore) and not looking.is_dir(candidate.root):
             raise ValueError(
                 f"There is no folder {candidate}. Make it first. Where it is a shared one, its drive may not be mounted, "
                 "or its sync not done."
@@ -11355,18 +11428,26 @@ def store_add(name, url, pipelines, read_only, catalog_path):
         spec = {"url": url}
         if pipelines:
             spec["pipelines"] = list(pipelines)
+        elif not read_only and marker_there(getattr(candidate, "root", "")) and not may_write(candidate):
+            # A folder shared to look at: marked, or the first snapshot sent there would fail after all its work
+            read_only = may_not = True
         if read_only:
             spec["read_only"] = True
         said: list = []
         path = edit_store(name, spec, catalog_path, said=said)
+        goes = _own_store_said(path, takes_new_snapshots) if read_only else ""
         if isinstance(candidate, FolderStore) and looking.is_dir(candidate.root):
             from chartbook.multi_store import forget_seen
 
             forget_seen(candidate.root)  # an empty folder that is added is a store to be made, whatever was there before
     except (ValueError, StoreError, OSError) as error:
         raise click.ClickException(str(error)) from None
-    click.echo(f"Added {name} to {_near(path)}")
-    for line in said:
+    held = sorted({t.pipeline for t in found})
+    marked = (", read-only: you cannot write to its folder" if may_not else ", read-only") if read_only else f" to {_near(path)}"
+    click.echo(f"Added {name}{marked}." + (f" It has {_counted(len(held), 'pipeline')}:" if held else ""))
+    for line in _say.first(f"  {_printable(pipeline)}" for pipeline in held):
+        click.echo(line)
+    for line in [goes] if goes else said:
         click.echo(line)
     alone = os.environ.get("CHARTBOOK_STORE", "").strip()
     try:
@@ -11375,14 +11456,21 @@ def store_add(name, url, pipelines, read_only, catalog_path):
         in_use = False
     if alone and not in_use:
         click.echo("CHARTBOOK_STORE is set, so commands here use that store alone, and not the catalog's: unset it to use this one.", err=True)
-    for pipeline in sorted({t.pipeline for t in found}):
-        click.echo(pipeline)
     if _answer:
         _answer.warn(said)
         _answer.give(
-            store=name, url=str(candidate), read_only=read_only, catalog=path, routed=list(pipelines), pipeline_ids=sorted({t.pipeline for t in found}),
+            store=name, url=str(candidate), read_only=read_only, catalog=path, routed=list(pipelines), pipeline_ids=held,
             in_use=not alone or in_use,
         )
+
+
+def _own_store_said(catalog, takes) -> str:
+    """Where the user's snapshots go, said as a store that is only read is added; empty where no store of the catalog takes one, which the next snapshot says."""
+    from chartbook import tomlfile
+
+    tables = tomlfile.read(catalog).get("stores") or {}
+    name = takes(tables)
+    return f"Your snapshots go to {name}, at {_near(tables[name]['url'])}." if name is not None else ""
 
 
 @store.command("remove", short_help="Take a store out of your catalog; its files stay")
@@ -11393,6 +11481,7 @@ def store_remove(name, catalog_path):
     from chartbook import tomlfile
     from chartbook.catalog_config import edit_store, takes_new_snapshots
     from chartbook.missing import _quoted
+    from chartbook.multi_store import Stores
 
     said: list = []
     try:
@@ -11405,8 +11494,10 @@ def store_remove(name, catalog_path):
     if left and said and takes is not None:  # it was the one they went to: added again, it is the last
         click.echo(f"New snapshots go to {takes} now, the first in {_near(path)}{'' if takes == left[0] else ' that is not read-only'}.")
     elif left and said:
-        _say.warning(f"No store in {_near(path)} can be written now: each one it lists is read-only.")
-        _say.to_type("To make snapshots, add one of yours, in a folder that exists:", f"chartbook store add {name} FOLDER" + (f" --catalog {_quoted(path)}" if catalog_path else ""), err=True)
+        _say.warning(f"Every store in {_near(path)} is read-only now, so your snapshots need a store of your own.")
+        offered = Stores.configured(path, ignore_env=True).own_to_open()
+        if offered is not None:
+            _say.to_type("To open one:", f"chartbook store add {offered.name} {offered.typed()}" + (f" --catalog {_quoted(path)}" if catalog_path else ""), err=True)
     if _answer:
         _answer.give(store=name, catalog=path, store_names=left)
 
