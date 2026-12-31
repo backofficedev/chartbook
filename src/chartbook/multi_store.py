@@ -918,8 +918,9 @@ class Stores:
             said += f"\nTo send this one to {printable(other)}:\n  chartbook snapshot --store {_quoted(other)}"
         else:
             offered = self.own_to_open()
-            typed = f"{_quoted(offered.name)} {offered.typed()}" if offered else f"{_quoted(self.free_name())} FOLDER"
-            said += f"\nAsk its owner to let you, or open a store of your own:\n  chartbook store add {typed}"
+            said += "\nAsk its owner to let you, or open a store of your own:\n" + (
+                f"  chartbook store add {_quoted(offered.name)} {offered.typed()}" if offered else f"  chartbook store add {_quoted(self.free_name())} FOLDER"
+            )
         if pipeline in entry.pipelines:
             return f"{said}\nYour catalog sends {pipeline} there: to end that, take it out of `pipelines` under [stores.{entry.name}] in {near(self.catalog)}."
         return f"{said}\n{mark_said(entry.name, self.catalog)}"

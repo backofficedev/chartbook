@@ -911,6 +911,9 @@ class TestTheStoreThatTakesNewSnapshots:
         for name in ("prof", "mine", "more"):
             (tmp_path / name).mkdir()
         folder = pipeline(tmp_path)
+        with open(folder / "chartbook.toml", "a", encoding="utf-8", newline="\n") as manifest:
+            manifest.write('\n[scripts]\nbuild = "python build.py"\n')
+        _git(folder, "commit", "--quiet", "-am", "Build")
         monkeypatch.chdir(folder)
         monkeypatch.setattr(multi_store, "may_write", lambda store: getattr(store, "root", None) != tmp_path / "prof")
         mark = [f"If prof is only for reading, write this under [stores.prof] in {near(path)}:", "  read_only = true"]
