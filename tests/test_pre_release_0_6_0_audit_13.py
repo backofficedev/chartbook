@@ -67,6 +67,7 @@ class TestUtilsAudit13:
             path="/tmp/fake",
             repository="https://example.com/acme/p1",
             let_through=[],
+            built_with={},
         )
         stores = SimpleNamespace(entries=[], name_of=lambda p: "local")
         stored = [
