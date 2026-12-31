@@ -121,7 +121,8 @@ def well_formed(shown: Any) -> Optional[dict[str, Optional[str]]]:
     if not isinstance(shown, Mapping) or len(shown) > 10_000:
         return None
     ok = all(isinstance(name, str) and len(name) <= 4096 and (value is None or (isinstance(value, str) and len(value) <= 1000)) for name, value in shown.items())
-    return dict(shown) if ok else None
+    # Written as JSON, one that could not be read is the empty text that it was
+    return {name: Unsure("") if value == "" else value for name, value in shown.items()} if ok else None
 
 
 def folded(shown: Mapping[str, Optional[str]]) -> dict[str, str]:

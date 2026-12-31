@@ -1586,7 +1586,7 @@ def _note_what_is_shown(assets: list[dict], manifest: dict, base_dir: Path, lock
 
     def read(path: str) -> Optional[bytes]:
         file = base_dir / path
-        return file.read_bytes() if file.is_file() else None
+        return file.read_bytes() if looking.is_file(file) else None
 
     for record in assets:
         kind = names.get(record["kind"])

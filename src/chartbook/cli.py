@@ -11506,6 +11506,8 @@ def review_add(asset_ref, scope, file_path, set_strings, set_toml, verdict, proj
     except Exception as error:  # noqa: BLE001
         raise click.ClickException(_said(error)) from None
 
+    from chartbook import reviewed, shown as pages
+
     if not getattr(entry, "already", False):
         for said in reviews_mod.misspelled(extra):
             _say.warning(f"{said[:1].upper()}{said[1:]}" if said.startswith("'") else said)
@@ -11521,7 +11523,6 @@ def review_add(asset_ref, scope, file_path, set_strings, set_toml, verdict, proj
         )
     else:
         from chartbook.refs import parse_asset_ref
-        from chartbook import reviewed, shown as pages
         from chartbook.reviewed import numbers_or_file
 
         if entry.scope != "value":
