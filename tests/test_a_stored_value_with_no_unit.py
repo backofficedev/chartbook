@@ -41,6 +41,11 @@ body = "None."
 share = SHARE
 usd = { value = 4.2e9, unit = "USD" }
 low = { value = -3.12, unit = "pct" }
+hy = { value = 341.2, unit = "bps" }
+rise = { value = 0.1432, se = 0.0312 }
+path = [0.1432, 0.2]
+model = "AR(2)*x*"
+spec = { a = 0.1432, b = { value = 0.1432, note = "Of the second" } }
 """
 
 
@@ -98,7 +103,7 @@ def test_which_texts_pass_is_as_it_was():
 
 
 def test_a_table_gets_the_line_for_its_column():
-    said = units.check_prose_match(0.1432, "12.0%", column="rmse").message
+    said = units.check_prose_match(0.1432, "12.0%", kept_in=("column", "rmse")).message
     assert 'If it is a share, give its column one: units = { rmse = "decimal" }. If it is in percent: "pct".' in said
 
 
@@ -165,3 +170,53 @@ def test_json_gives_the_label_to_type_with_its_marks(tmp_path, monkeypatch, labe
     result = json.loads(CliRunner().invoke(main, ["run", "--check", "--json"]).stdout)
     (problem,) = [one for one in result["result"]["problems"] if one.get("expected")]
     assert problem["expected"] == expected
+
+
+@pytest.mark.parametrize(("part", "add"), [
+    ("rise", 'add unit = "decimal" to rise, beside its value'), ("rise/se", 'add unit = "decimal" to rise, beside its value'),
+    ("path/0", 'add unit = "decimal" to path, beside its values'), ("spec/b", 'add unit = "decimal" to spec/b, beside its value'),
+    ("spec/a", 'store it with one: { value = 0.1432, unit = "decimal" }'),
+])
+def test_of_an_entry_that_holds_more_only_what_to_add_is_said(tmp_path, monkeypatch, part, add):
+    """The line for `rise` left out its `se`, and the one for `rise/se` was of the standard error alone."""
+    for place, text in (("note", f"[12.0%](cb:claim/c#{part})"), ("paper", rf"\cbcheck{{12.0\%}}{{claim/c\#{part}}}")):
+        project(tmp_path, monkeypatch, **{place: text})
+        output = answer("run", "--check")[1]
+        assert f'with no unit. If it is a share, {add}. If it is in percent: unit = "pct".' in output, output
+        assert ("{ value" in output) == ("{ value" in add)
+
+
+@pytest.mark.parametrize(("place", "text", "said"), [
+    ("note", "[$3.1](cb:claim/c#usd?tol=200000000) billion", "Put the unit after the number inside the link, as in '$4.2B', and give ?tol= in that unit."),
+    ("note", "[$3.1](cb:claim/c#usd?as=USD) billion", "Put the unit after the number inside the link, as in '$4.2B', and leave out ?as=."),
+    ("note", "[300](cb:claim/c#hy?tol=5) percent", "Give the value in that unit, with ?as=pct after the key, and ?tol= in that unit too."),
+    ("paper", r"\cbcheck{\$3.1}{claim/c\#usd?tol=200000000} billion", r"Put the unit after the number inside the link, as in '\$4.2B', and give ?tol= in that unit."),
+])
+def test_no_link_is_offered_whose_tolerance_would_be_read_in_another_unit(tmp_path, monkeypatch, place, text, said):
+    """`[$3.1B](cb:claim/c#usd?tol=200000000)` was offered: right by 200 million billion."""
+    project(tmp_path, monkeypatch, **{place: text})
+    code, output = answer("run", "--check")
+    assert code == 1 and said in output and ", write [" not in output and ", write \\cbcheck" not in output, output
+
+
+def test_a_unit_word_before_a_hyphen_is_one(tmp_path, monkeypatch):
+    for place, text, offered in (
+        ("note", "a [$3.1](cb:claim/c#usd) billion-dollar deal", "[$4.2B](cb:claim/c#usd)"),
+        ("paper", r"a \cbcheck{\$3.1}{claim/c\#usd} billion-dollar deal", r"\cbcheck{\$4.2B}{claim/c\#usd}"),
+    ):
+        project(tmp_path, monkeypatch, **{place: text})
+        output = answer("run", "--check")[1]
+        assert f"write {offered}." in output and "4200000000.0'" not in output, output
+
+
+@pytest.mark.parametrize(("stored", "typed"), [
+    ("AR(2)*x*", r"AR(2)\*x\*"), ("a_1_ `b`2", r"a\_1\_ \`b\`2"), ("x[1]", r"x\[1\]"), ("<b>x1</b>", r"\<b\>x1\</b\>"), ("a\\*1", r"a\\\*1"), ("&amp;1", r"\&amp;1"),
+    ("hy_ig1", "hy_ig1"), ("S&P 500", "S&P 500"), ("AR(2) x*y", "AR(2) x*y"),
+])
+def test_a_stored_text_with_marks_is_offered_as_markdown_takes_it(tmp_path, monkeypatch, stored, typed):
+    assert units.check_prose_match(stored, "AR(1)").expected_written == typed
+    folder = MANIFEST.replace('model = "AR(2)*x*"', f"model = '{stored}'")
+    monkeypatch.setitem(globals(), "MANIFEST", folder)
+    project(tmp_path, monkeypatch, note=f"[{typed}](cb:claim/c#model)")
+    code, output = answer("run", "--check")
+    assert code == 0, output

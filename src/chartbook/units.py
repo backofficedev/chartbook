@@ -1109,6 +1109,16 @@ def _text_written(label: str, *, latex: bool) -> str:
     return " ".join(text.split())
 
 
+def _in_markdown(text: str) -> Optional[str]:
+    """What to type in a link's label for a reader to see *text*: ``AR(2)\\*x\\*``, whose stars would else make the x italic. None where nothing does."""
+    from chartbook.crosslinks import text_shown  # which reads numbers with this module
+
+    if text_shown(text) == text and not re.search(r"[<\[\]]", text):
+        return text
+    typed = re.sub(r"([\\`*_<>&\[\]])", r"\\\1", text)
+    return typed if text_shown(typed) == text else None
+
+
 def _in_quotes(text: str) -> str:
     """A text as a message quotes it: on one line, as it is typed. One that a terminal would not print as it is (an escape) is written out."""
     text = " ".join(text.split())
@@ -1128,8 +1138,12 @@ _UNIT_IN_WORDS = {"pct": "percent", "pp": "percentage points", "bps": "basis poi
 _SCALE_IN_WORDS = {"k": "thousands", "M": "millions", "B": "billions", "T": "trillions"}
 
 
-def _give_it_a_unit(value: Any, unit: UnitSpec, column: Optional[str]) -> str:
-    """What to write beside a stored *value* that has no unit, for a text that writes it in *unit*: which one is the author's to say, so each that it may be in."""
+def _give_it_a_unit(value: Any, unit: UnitSpec, kept_in: Optional[tuple[str, str]]) -> str:
+    """What to write beside a stored *value* that has no unit, for a text that writes it in *unit*: which one is the author's to say, so each that it may be in.
+
+    Of an entry that holds more than the number (its ``se``, the other values
+    of a vector), only what to add: a line that left the rest out would lose it.
+    """
     numerator, slash, period = unit.canonical.partition("/")
     name, _, scale = numerator.partition(":")
     ways = [("it is a share", "decimal")] if unit.dimension == "ratio" else []
@@ -1143,11 +1157,12 @@ def _give_it_a_unit(value: Any, unit: UnitSpec, column: Optional[str]) -> str:
     said = []
     for number, (when, its) in enumerate(ways):
         line = f'unit = "{its}{slash}{period}"'
-        if number == 0:
-            line = f'units = {{ {column} = "{its}{slash}{period}" }}' if column else f"{{ value = {_said_plainly(value)}, {line} }}"
-            line = f"{'give its column one' if column else 'store it with one'}: {line}"
-        elif column:
+        kind, held_by = kept_in or ("", "")
+        if kind == "column":
             line = f'"{its}{slash}{period}"'
+            line = f"give its column one: units = {{ {held_by} = {line} }}" if number == 0 else line
+        elif number == 0:
+            line = f"add {line} to {held_by}, beside its {kind}" if kind else f"store it with one: {{ value = {_said_plainly(value)}, {line} }}"
         said.append(f"If {when}, {line}." if number == 0 and len(ways) > 1 else f"{line[:1].upper()}{line[1:]}." if number == 0 else f"If {when}: {line}.")
     return " ".join(said)
 
@@ -1252,7 +1267,7 @@ def check_prose_match(
     stored_unit: Optional[Union[str, UnitSpec]] = None,
     query: Optional[dict[str, str]] = None,
     latex: bool = False,
-    column: Optional[str] = None,
+    kept_in: Optional[tuple[str, str]] = None,
 ) -> MatchResult:
     """Verify a prose link label against a stored claim value, unit, and optional query params.
 
@@ -1269,10 +1284,11 @@ def check_prose_match(
     number: whether 0.1432 is 14.3% or 0.14% is what the unit would say. The
     message says to store it with one, and how.
 
-    :param column: The column of a CSV that the value is in, whose unit
-        ``chartbook.toml`` gives, and not the value itself.
+    :param kept_in: Where the unit of a value goes that is no number by
+        itself: ``("column", "rmse")`` of a CSV, or ``("value", "rise")`` and
+        ``("values", "path")`` for an entry that holds more beside it.
     """
-    return _prose_match(stored_value, label, stored_unit=stored_unit, query=query, latex=latex, column=column)
+    return _prose_match(stored_value, label, stored_unit=stored_unit, query=query, latex=latex, kept_in=kept_in)
 
 
 def _prose_match(
@@ -1283,16 +1299,16 @@ def _prose_match(
     query: Optional[dict[str, str]] = None,
     latex: bool = False,
     offer: bool = True,
-    column: Optional[str] = None,
+    kept_in: Optional[tuple[str, str]] = None,
 ) -> MatchResult:
     """:func:`check_prose_match`; with no *offer*, only whether it holds: so is what would be written in place of a wrong value itself held to the check."""
 
-    def wrong(fault: str, written: Optional[str], display: str, *, exactly: str = "", stored: str = "", more: str = "") -> MatchResult:
-        """A value written that is not the stored one, with *written* to put in its place where that is right, else with the *stored* one."""
+    def wrong(fault: str, written: Optional[str], display: str, *, exactly: str = "", stored: str = "", more: str = "", held: Optional[str] = None) -> MatchResult:
+        """A value written that is not the stored one, with *written* to put in its place where that is right, else with the *stored* one. *held*: what a reader sees of *written*, where it has marks."""
         if not offer:
             return MatchResult(ok=False, fault=fault)
         if written == label or written is not None and not _prose_match(
-            stored_value, written, stored_unit=stored_unit, query=query, latex=latex, offer=False
+            stored_value, held or written, stored_unit=stored_unit, query=query, latex=latex, offer=False
         ).ok:
             written = None
         said = f"the text says {_in_quotes(label)}, "
@@ -1331,8 +1347,8 @@ def _prose_match(
             if latex:  # S&P is typed S\&P; a \, ~ or ^ is not the author's to type as it is
                 typed = None if re.search(r"[\\~^]", text) else re.sub(r"([&%$#_{}])", r"\\\1", text)
             else:
-                typed = text
-            return wrong("text", typed if text.isprintable() else None, stored_value)
+                typed = _in_markdown(text)
+            return wrong("text", typed if text.isprintable() else None, stored_value, held=None if latex else text)
         return MatchResult(ok=False, message=parsed.error or f"Invalid link label {label!r}.", fault="form")
 
     # Special case: bare 4-digit year like [2026](#peak_date) parses as numeric; if stored value is a date, treat as year date!
@@ -1503,7 +1519,7 @@ def _prose_match(
             if code is not None:
                 return MatchResult(ok=False, message=f"the text says {_in_quotes(label)}, a number with a unit, and the stored value is text: {_in_quotes(code)}.", fault="missing_unit")
             said = f"the text says {_in_quotes(label)}, and the stored value is {_said_plainly(stored_value)}, with no unit. "
-            return MatchResult(ok=False, message=said + _give_it_a_unit(stored_value, parsed.unit, column), fault="missing_unit")
+            return MatchResult(ok=False, message=said + _give_it_a_unit(stored_value, parsed.unit, kept_in), fault="missing_unit")
         clean = _without_noise(stored_value)
         rounded = _fraction_to_decimal_quantized(expected, parsed.decimals, ROUND_HALF_UP)
         # The stored value whole, in its own unit; by the ?scale= asked for, in the text's
@@ -1600,24 +1616,30 @@ class OtherUnitAfter:
     number: Optional[str]
     #: What is wrong in a word (:data:`FAULTS`)
     fault: str = "unit"
+    #: What the link asks for after its key (``tol``, ``as``). A tolerance is read in the unit of the number: in another
+    #: unit it is another tolerance, so no link is given to type then
+    asked: tuple[str, ...] = ()
 
     def message(self, link: Optional[str]) -> str:
         """The clause, and what to do: *link* is the citation with the number and the ``?as=`` that make the words right."""
+        if self.asked and self.as_unit is None and self.number is not None:
+            also = " and ".join(["leave out ?as="] * ("as" in self.asked) + ["give ?tol= in that unit"] * ("tol" in self.asked))
+            return f"{self.said} Put the unit after the number inside the link, as in {_in_quotes(self.number)}, and {also}."
         if self.as_unit is None:
             return self.said + (f" In place of the number and the unit after it, write {link}." if link else "")
         ways = [f"write {self.word} after it"] if self.word else []
-        ways.append(link if ways and link else f"write {link}" if link else f"give the value in that unit, with ?as={self.as_unit} after the key")
+        ways.append(link if ways and link else f"write {link}" if link else f"give the value in that unit, with ?as={self.as_unit} after the key{', and ?tol= in that unit too' if 'tol' in self.asked else ''}")
         todo = ", or ".join(ways)
         return f"{self.said}. {todo[0].upper()}{todo[1:]}."
 
 
 def _unit_goes_inside(
-    stored_value: Any, label: str, name: str, words: str, hyphened: bool, stored_unit: Optional[Union[str, UnitSpec]], query: dict[str, str], latex: bool, column: Optional[str]
+    stored_value: Any, label: str, name: str, words: str, hyphened: bool, stored_unit: Optional[Union[str, UnitSpec]], query: dict[str, str], latex: bool, kept_in: Optional[tuple[str, str]]
 ) -> Optional[OtherUnitAfter]:
     """What is said of a wrong number whose unit is in part in the words after it: ``[$3.1](#usd) billion``, or any with no stored unit."""
     parsed = parse_prose_value(label, latex=latex)
-    if parsed.kind != "numeric" or parsed.approximate and "tol" not in query or (name in _WORDS_OF_A_SCALE and hyphened):
-        return None
+    if parsed.kind != "numeric" or parsed.approximate and "tol" not in query or (name in _WORDS_OF_A_SCALE and hyphened and parsed.unit is None):
+        return None  # "3 million-dollar grants" says nothing of the 3; "$3 billion-dollar" does
     currency = parsed.unit.currency if parsed.unit is not None and parsed.unit.scale == 1 else None
     if parsed.unit is not None and (currency is None or name not in _WORDS_OF_A_SCALE):
         return None  # a unit in the label is the one that is checked
@@ -1631,18 +1653,18 @@ def _unit_goes_inside(
     if stored_unit is None:
         base = f"{currency or 'count'}:{name}" if name in _WORDS_OF_A_SCALE else name
         unit = parse_unit(f"{base}/{parsed.unit.period}" if parsed.unit is not None and parsed.unit.period else base)
-        do = f", with no unit. {_give_it_a_unit(stored_value, unit, column)}" if not unit.custom else ", with no unit."
+        do = f", with no unit. {_give_it_a_unit(stored_value, unit, kept_in)}" if not unit.custom else ", with no unit."
         return OtherUnitAfter(said=said + do, word=None, as_unit=None, number=None, fault="missing_unit")
     scaled = label.rstrip() + name
-    number = _prose_match(stored_value, scaled, stored_unit=stored_unit, query=query, latex=latex).expected_written
-    if number is None and _prose_match(stored_value, scaled, stored_unit=stored_unit, query=query, latex=latex, offer=False).ok:
+    number = _prose_match(stored_value, scaled, stored_unit=stored_unit, latex=latex).expected_written
+    if number is None and _prose_match(stored_value, scaled, stored_unit=stored_unit, latex=latex, offer=False).ok:
         number = scaled  # the number is right in the unit after it, and the unit is not where it is checked
     try:
         stored = parse_unit(stored_unit) if isinstance(stored_unit, str) else stored_unit
         convert(stored_value, stored, parse_unit(currency or ""), allow_strip_period=True)
     except UnitError:
         return None  # $3.1 for a stored percent: said where the number is checked
-    return OtherUnitAfter(said=f"{said} {stored.canonical}.", word=None, as_unit=None, number=number)
+    return OtherUnitAfter(said=f"{said} {stored.canonical}.", word=None, as_unit=None, number=number, asked=tuple(query))
 
 
 def other_unit_after(
@@ -1654,7 +1676,7 @@ def other_unit_after(
     stored_unit: Optional[Union[str, UnitSpec]] = None,
     query: Optional[dict[str, str]] = None,
     latex: bool = False,
-    column: Optional[str] = None,
+    kept_in: Optional[tuple[str, str]] = None,
 ) -> Optional[OtherUnitAfter]:
     """Whether the unit typed right after a citation, at *end* of *text*, is another than the number's; None where it is not, or none is typed.
 
@@ -1670,7 +1692,7 @@ def other_unit_after(
     percent`` for a stored 0.1432 with no unit. One that passes is left as it is.
 
     :param label: The number as written; None for the stored one itself, as ``\\cbval`` prints it.
-    :param column: As :func:`check_prose_match` has it.
+    :param kept_in: As :func:`check_prose_match` has it.
     """
     if isinstance(stored_value, bool) or not isinstance(stored_value, (int, float, Decimal, Fraction)) or (stored_unit is None and label is None):
         return None
@@ -1679,8 +1701,8 @@ def other_unit_after(
         return None
     name = str(after.lastgroup)
     q = dict(query or {})
-    if label is not None and not set(q) - {"tol"}:
-        inside = _unit_goes_inside(stored_value, label, name, " ".join(after.group(name).split()), text[after.end():after.end() + 1] == "-", stored_unit, q, latex, column)
+    if label is not None and not set(q) - {"tol", "as"}:
+        inside = _unit_goes_inside(stored_value, label, name, " ".join(after.group(name).split()), text[after.end():after.end() + 1] == "-", stored_unit, q, latex, kept_in)
         if inside is not None:
             return inside
     if stored_unit is None:
@@ -1731,5 +1753,5 @@ def other_unit_after(
     in_words = _SAID_IN_PROSE.get(its.canonical.partition("/")[0].rpartition(":")[2])
     return OtherUnitAfter(
         said=f"the text after the number says {words}, and the stored value is {as_stored(stored_value)} {stored.canonical}{asked}",
-        word=in_words if holds else None, as_unit=target.canonical, number=number,
+        word=in_words if holds else None, as_unit=target.canonical, number=number, asked=tuple(q),
     )

@@ -729,12 +729,23 @@ class ClaimData:
             return item
         return item.subfield(rest)
 
-    def column_of(self, part: str) -> Optional[str]:
-        """The column of the CSV that *part* is a cell of, whose unit ``chartbook.toml`` gives; None for a value that carries its own."""
-        if self.table is None:
-            return None
-        keys = len(self.table.key_cols or [self.table.key_col])
-        return next(iter(validate_part(part)[keys:]), None)
+    def unit_kept_in(self, part: str) -> Optional[tuple[str, str]]:
+        """Where the unit of the value at *part* is given, as :func:`chartbook.units.check_prose_match` takes it; None for a number by itself.
+
+        That of a cell of a CSV is its column's, in ``chartbook.toml``; that
+        of an estimate or of one of several values is beside them.
+        """
+        segments = validate_part(part)
+        if self.table is not None:
+            keys = len(self.table.key_cols or [self.table.key_col])
+            return ("column", segments[keys]) if len(segments) > keys else None
+        item, walked = self.items.get(segments[0]), segments[:1]
+        while isinstance(item, ClaimGroup) and len(walked) < len(segments):
+            walked = segments[: len(walked) + 1]
+            item = item[walked[-1]]
+        if isinstance(item, ClaimVector):
+            return "values", "/".join(walked)
+        return None if isinstance(item, ClaimValue) and item.is_plain_untyped() else ("value", "/".join(walked))
 
     def to_dataframe(self):
         """Return a :class:`polars.DataFrame` for CSV-backed claims."""
@@ -3485,7 +3496,7 @@ def check_tex_files(
             stored_unit=cv.unit,
             query=hit.query or None,
             latex=True,
-            column=(column := claim_data.column_of(asset.part) if cv.unit is None else None),
+            kept_in=(kept_in := claim_data.unit_kept_in(asset.part) if cv.unit is None else None),
         )
         # What to write in its place, with what stood round the number put back: 0.38\sym{***}, (0.091)
         expected, found = match.expected_written, hit.written.find(written)
@@ -3497,7 +3508,7 @@ def check_tex_files(
                 f"{hit.raw_ref!r} is written with significance stars, and its p-value is {units.as_stored(cv.p_value)}: "
                 f"past 0.10, where a table puts none."
             )
-        other = units.other_unit_after(cv.value, written, hit.after, 0, stored_unit=cv.unit, query=hit.query, latex=True, column=column)
+        other = units.other_unit_after(cv.value, written, hit.after, 0, stored_unit=cv.unit, query=hit.query, latex=True, kept_in=kept_in)
         if other is not None:
             shown = other.number if written == hit.written else None
             link = f"\\cbcheck{{{shown}}}{{{_with_as(hit.raw_ref, other.as_unit)}}}" if shown is not None else None

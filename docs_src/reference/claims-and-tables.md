@@ -83,7 +83,7 @@ notes/outlook.md:12: [341.2](cb:claim/credit#hy): the text after the number says
 
 So it does for `\cbcheck{341.2}{claim/credit\#hy}\%` and for `\cbval{claim/credit}{hy}\%`, which prints the stored number as it is. `chartbook lock inputs --update` says it first, where the column is another pipeline's: `the unit of 'hy' was pct and is bps`.
 
-With a currency sign in the link, the word after it goes inside. For `[$3.1](cb:claim/debt#total) billion` and a stored `4.2e9` in USD, the check says to write `[$4.2B](cb:claim/debt#total)`.
+With a currency sign in the link, the word after it goes inside. For `[$3.1](cb:claim/debt#total) billion` and a stored `4.2e9` in USD, the check says to write `[$4.2B](cb:claim/debt#total)`. A `?tol=` is read in the unit of the number, so with one the check says in words what to change, and gives no link to copy.
 
 (a-value-with-no-unit)=
 ### A stored value with no unit
@@ -94,7 +94,7 @@ A share stored as `0.1432` is checked against `14.3%` where its unit says so: `c
 notes/outlook.md:12: [12.0%](cb:claim/credit#recovery): the text says '12.0%', and the stored value is 0.1432, with no unit. If it is a share, store it with one: { value = 0.1432, unit = "decimal" }. If it is in percent: unit = "pct".
 ```
 
-For a cell of a table it gives the line for its column: `units = { recovery = "decimal" }`. Once the unit is stored, the check says what to type.
+For a cell of a table it gives the line for its column: `units = { recovery = "decimal" }`. For a value stored with more beside it, such as its standard error, it says what to add there: `add unit = "decimal" to recovery, beside its value`. Once the unit is stored, the check says what to type.
 
 A fall is stored with its minus, so `fell [0.3%](#change)` does not match a stored `-0.3`. Have your script write the size of the fall under a key of its own, `decline = { value = 0.3, unit = "pct" }`, and link that.
 

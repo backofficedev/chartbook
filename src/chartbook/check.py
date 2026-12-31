@@ -3506,9 +3506,9 @@ def check_claims(
             if noted is not None:
                 noted.cited.append((source_file, table, field, link, str(qref), cv.value, cv.unit))
             shown = crosslinks.text_of(link)
-            column = target_data.column_of(qref.part) if cv.unit is None else None
-            match = units_mod.check_prose_match(cv.value, shown, stored_unit=cv.unit, query=link.query or None, latex=False, column=column)
-            other = units_mod.other_unit_after(cv.value, shown, text, link.end, stored_unit=cv.unit, query=link.query, column=column)
+            kept_in = target_data.unit_kept_in(qref.part) if cv.unit is None else None
+            match = units_mod.check_prose_match(cv.value, shown, stored_unit=cv.unit, query=link.query or None, latex=False, kept_in=kept_in)
+            other = units_mod.other_unit_after(cv.value, shown, text, link.end, stored_unit=cv.unit, query=link.query, kept_in=kept_in)
             if other is not None:
                 href = f"{link.raw_href.partition('?')[0]}?as={other.as_unit}" if other.as_unit is not None else link.raw_href
                 as_asked = f"[{other.number}]({href})" if other.number is not None else None
