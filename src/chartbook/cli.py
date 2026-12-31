@@ -6569,6 +6569,7 @@ def _run_script(
     # last, where it is seen, with no look at the store. To commit comes first, unless git says that
     # there is nothing to. Not under --frozen, which is for CI and for a store one may only read: a
     # snapshot is not what comes next there
+    readable = "where other projects can read it too:"
     for step in () if frozen else report.to_snapshot:
         for line in runner.date_cols_missing(step.directory):
             _say.warning(line)
@@ -6587,7 +6588,7 @@ def _run_script(
             refusal = report.linked[step.id]
             what, to_do = built.linked_said(refusal, there)
             _say.line(f"It {what}, and is not a build to snapshot." if refusal.why == "links" else f"Not a build to snapshot: {what}.")
-            _say.to_type(f"For other pipelines to read it: {to_do[0].lower()}{to_do[1:]} Then commit, then:", f"chartbook snapshot{there}")
+            _say.to_type(f"{to_do} Then commit, and put it in your catalog, {readable}", f"chartbook snapshot{there}")
             continue
         if step.id in report.older:
             from chartbook import older
@@ -6608,13 +6609,13 @@ def _run_script(
             _say.to_type(*snapshots.put_back_said(otherwise, step.directory))
         # What a build ran on is noted by asking git, so a build before there was a repository is no build to snapshot
         if step.id in report.not_in_git:
-            _say.to_type("For other pipelines to read it, put this folder in git, commit, then:", f"chartbook run{there}", f"chartbook snapshot{there}")
+            _say.to_type(f"Put this folder in git and commit. Then, to put it in your catalog, {readable}", f"chartbook run{there}", f"chartbook snapshot{there}")
         elif step.id in report.older:
             pass  # a snapshot of it would be refused, as was just said
         elif step.id not in report.not_as_locked and _all_committed(step.directory):
-            _say.to_type("For other pipelines to read it:", f"chartbook snapshot{there}")
+            _say.to_type(f"To put it in your catalog, {readable}", f"chartbook snapshot{there}")
         else:
-            _say.to_type("For other pipelines to read it, commit, then:", f"chartbook snapshot{there}")
+            _say.to_type(f"Commit, then put it in your catalog, {readable}", f"chartbook snapshot{there}")
 
 
 class _ReviewsStand(NamedTuple):

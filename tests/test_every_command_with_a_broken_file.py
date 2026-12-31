@@ -159,7 +159,7 @@ SAYS_WHAT_IT_WROTE = {
     "lock inputs": "chartbook.lock was written, and the store's note of it",
 }
 #: What a command says of a folder with a change that is not committed, as a file of it that is broken is one
-NOT_COMMITTED = {"For other pipelines to read it, commit, then:": "For other pipelines to read it:"}
+NOT_COMMITTED = {"Commit, then put it in your catalog, where other projects can read it too:": "To put it in your catalog, where other projects can read it too:"}
 #: A pipeline's own script, which stops for a file it writes that is no file: what it prints goes to the terminal, and not through the command
 ITS_SCRIPT_STOPPED = "script exited with"
 

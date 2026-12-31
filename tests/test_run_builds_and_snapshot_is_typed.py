@@ -46,7 +46,7 @@ posix = pytest.mark.posix
 
 def _closing(pipeline: str = "acme/demo", where: str = "", committed: bool = False) -> list:
     """The last three lines of a run that built and was not asked for a snapshot: to commit comes first, unless there is nothing to."""
-    return [f"Built {pipeline}.", f"For other pipelines to read it{'' if committed else ', commit, then'}:", f"  chartbook snapshot{where}"]
+    return [f"Built {pipeline}.", f"{'To' if committed else 'Commit, then'} put it in your catalog, where other projects can read it too:", f"  chartbook snapshot{where}"]
 
 
 @pytest.fixture
@@ -196,9 +196,9 @@ class TestARunMakesNoSnapshot:
     def test_once_it_is_committed_the_line_no_longer_says_to(self, demo, store):
         """It said "commit, then" to someone who had, whose `git commit` then answers that there is nothing to."""
         (demo / "notes.txt").write_text("to do\n", encoding="utf-8", newline="\n")
-        assert "For other pipelines to read it, commit, then:" in _run().output.splitlines()
+        assert "Commit, then put it in your catalog, where other projects can read it too:" in _run().output.splitlines()
         _committed(demo)
-        assert "For other pipelines to read it:" in _run().output.splitlines()
+        assert "To put it in your catalog, where other projects can read it too:" in _run().output.splitlines()
 
     def test_where_git_does_not_say_it_says_to_commit(self, demo, store, monkeypatch):
         def refused(*arguments, **more):
@@ -213,7 +213,7 @@ class TestARunMakesNoSnapshot:
         assert result.exit_code == 0, result.output
         assert _after_the_run(result) == [
             "Built acme/demo.",
-            "For other pipelines to read it, put this folder in git, commit, then:",
+            "Put this folder in git and commit. Then, to put it in your catalog, where other projects can read it too:",
             "  chartbook run",
             "  chartbook snapshot",
         ]
