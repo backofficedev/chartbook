@@ -148,7 +148,7 @@ def refuse_what_is_no_path(manifest: Mapping[str, Any], directory: Union[str, Pa
         where.update({f"{table}.{name}": entry for name, entry in section.items() if isinstance(entry, Mapping)} if isinstance(section, Mapping) else {})
     for table, entry in where.items():
         value = entry.get("code")
-        if value is None:
+        if value is None or value == []:
             continue
         if not value or not isinstance(value, (str, list)) or len(_listed(value)) != (1 if isinstance(value, str) else len(value)):
             raise ValueError(f'{source}: [{table}] code is a file, a folder or a glob, or a list of them: code = ["src/fit.py", "src/pull_*.py"]. It is {value!r}.')

@@ -42,6 +42,7 @@ from chartbook import check as check_mod
 from chartbook import claims as claims_mod
 from chartbook import config, index, lock, reviews as reviews_mod
 from chartbook import older as older_mod
+from chartbook import to_review as to_review_mod
 from chartbook.hashing import escapes
 from chartbook.manifest import load_manifest
 from chartbook.refs import KIND_TABLES, AssetRef, parse_asset_ref
@@ -518,8 +519,8 @@ class AssetReviewSummary:
 
     @property
     def lapsed(self) -> list[str]:
-        """The kinds of review that are out of date with none current in their place."""
-        return [word for word, revs in self.stale.items() if revs and not self.current[word]]
+        """The kinds of review that are out of date with none current in their place; one of the numbers, from before 0.9.2, is replaced by one of the method, which makes them."""
+        return [word for word, revs in self.stale.items() if revs and not self.current[word] and not (word == "numbers" and self.current["method"])]
 
     @property
     def not_approved(self) -> list[str]:
@@ -665,6 +666,8 @@ class PolicyViolation:
     asset: str
     severity: Literal["error", "warning"]
     message: str
+    #: The ``[[policy.reviews]]`` rule that asks for the review, for a list of what is left to review
+    review_rule: Optional[Mapping[str, Any]] = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -1313,11 +1316,14 @@ def evaluate_review_policies(
                     if _counts_but_for_its_verdict(r, rule)
                 ]
                 asks = f"requires >= {min_count} current {scope} {'review' if min_count == 1 else 'reviews'}" + (f" matching {match_desc}" if match_desc else "")
+                if to_review_mod.role_asked(rule):
+                    to_review += ["--set", f"role={to_review_mod.role_asked(rule)}"]
                 violations.append(
                     PolicyViolation(
                         rule=label,
                         asset=aid,
                         severity=severity,
+                        review_rule=rule,
                         message=(
                             asks
                             + f", found {len(reviewers)}"
@@ -2399,11 +2405,13 @@ def _audit(
     )
 
 
-def reviews_of(project_dir: Union[str, Path]) -> tuple[str, list[AssetReviewSummary], list[str]]:
+def reviews_of(project_dir: Union[str, Path]) -> tuple[str, list[AssetReviewSummary], list[str], list[PolicyViolation]]:
     """How the reviews of each asset a pipeline declares stand, as an audit reads them.
 
     :return: The pipeline's ID, a summary for each of its own assets in the
-        order they are declared, and what is wrong with a review file.
+        order they are declared, then for each asset of a dependency that a
+        review recorded here is of, what is wrong with a review file, and what
+        the policy asks for and lacks.
     :raises ValueError: A review file cannot be read: no review is counted until it can be.
     """
     base = Path(project_dir).resolve()
@@ -2425,7 +2433,13 @@ def reviews_of(project_dir: Union[str, Path]) -> tuple[str, list[AssetReviewSumm
             reviews_by_asset.setdefault(reviews_mod.as_the_lock_names_it(rec["asset"], manifest.get("dependencies")), []).append(rec)
     kinds = {_record_kind(kind) for kind in KIND_TABLES}
     own = [rec for rec in records if rec.get("kind") in kinds and str(rec.get("id", "")).startswith(f"{root_id}:")]
-    return root_id, [_summarize_reviews(rec["id"], rec, reviews_by_asset) for rec in own], [said for _, said in problems]
+    theirs = {asset_id for asset_id, revs in reviews_by_asset.items() if ":" in asset_id and not asset_id.startswith(f"{root_id}:")}
+    if theirs:
+        with contextlib.suppress(lock.LockError):  # the check of the pins says what is wrong with it
+            pinned = lock.read_lock(base)
+            own += [pinned.assets[asset_id] for asset_id in sorted(theirs) if pinned is not None and asset_id in pinned.assets]
+    summaries = [_summarize_reviews(rec["id"], rec, reviews_by_asset) for rec in own]
+    return root_id, summaries, [said for _, said in problems], policy_violations(manifest, base, records, manifest.get("policy"))
 
 
 def review_state(of: AssetReviewSummary, scope: str) -> str:
@@ -2433,25 +2447,26 @@ def review_state(of: AssetReviewSummary, scope: str) -> str:
     return "current" if of.current[scope] else "out of date" if of.stale[scope] else "none"
 
 
-def format_reviews(root: str, assets: Sequence[AssetReviewSummary], problems: Sequence[str] = (), there: str = "", wide: Optional[int] = None) -> str:
-    """What ``chartbook review ls`` prints: first what has a review out of date, then what has none, then the rest; and what to do about the first.
+def format_reviews(root: str, assets: Sequence[AssetReviewSummary], todo: Sequence[Any], problems: Sequence[str] = (), there: str = "", wide: Optional[int] = None) -> str:
+    """What ``chartbook review ls`` prints: what is left to review (:mod:`chartbook.to_review`), or that nothing is reviewed yet.
 
     :param there: `` --project-dir FOLDER``, for a command to type from another folder.
     :param wide: The width of the terminal, where it is printed at one.
     """
-
     if not assets:
         return f"{root} declares no asset to review."
-    behind, none = sum(1 for of in assets if _lapsed(of)), sum(1 for of in assets if _reviews_said(of) == "not reviewed")
-    counts = [f"{behind:,} with a review out of date" if behind else "", f"{none:,} not reviewed" if none else ""]
-    lines: list = [(f"Reviews of {root}: {', '.join([_say.count(len(assets), 'asset'), *filter(None, counts)])}", None)]
-    names = {of.asset_id: _here(of.asset_id, root) for of in assets}
-    widest = max(len(name) for name in names.values())
-    for which in "!·✓":
-        for of in assets:
-            if _mark_of(of) == which:
-                lines.append((f"  {which} {names[of.asset_id].ljust(widest)}   {_reviews_said(of)}", widest + 7))
-    lines += _whole_out_of_date(assets)
+    lines: list = []
+    if todo or any(of.holds for of in assets):
+        lines += to_review_mod.lines(root, assets, todo)
+        if any(item.state != to_review_mod.REFUSED for item in todo):
+            lines += [("To go through them one at a time:", 0), (f"  chartbook review add{there}", None)]
+    waiting = [of for of in assets if of.not_here and not of.holds]
+    if waiting or not lines:
+        shown = waiting or assets
+        widest = max(len(_here(of.asset_id, root)) for of in shown)
+        if not lines:
+            lines.append((f"Reviews of {root}: {_say.count(len(assets), 'asset')}" + ("" if waiting else ", none reviewed"), None))
+        lines += [(f"  · {_here(of.asset_id, root).ljust(widest)}   {_reviews_said(of)}", widest + 7) for of in shown]
     lines += _not_counted_said(assets)
     if problems:
         lines.append((f"{_say.count(len(problems), 'review')} of an asset that is not there:", 0))

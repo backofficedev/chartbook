@@ -1562,8 +1562,9 @@ def _what_is_reviewed(base: Path, asset_ref: str, scope: Optional[str]) -> tuple
 
         with declared_in(base):  # a name with no kind is said with the kinds it is declared as
             parsed_input = parse_asset_ref(asset_ref.strip(), require_kind=True)
-        scope = scope_typed(parsed_input.explicit_str(), parsed_input.kind, scope)
+        # Its name first: the lines that ask which kind of review name it again
         pipeline_id, canon_id, spec_h, record, definition, code_files = _resolve_target_hashes(base, parsed_input.explicit_str())
+        scope = scope_typed(parsed_input.explicit_str(), parsed_input.kind, scope)
         if scope == "method":
             if not spec_h:
                 raise ValueError(f"chartbook.lock does not say how {canon_id} is defined, so its method cannot be reviewed here.")

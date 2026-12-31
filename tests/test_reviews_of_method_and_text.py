@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import re
+import shlex
 import shutil
 import subprocess
 from pathlib import Path
@@ -134,8 +135,8 @@ def everywhere(folder: Path) -> dict[str, dict[str, str]]:
     _commit(folder)
     assets = [f"{table[:-1]}/{name}" for table, entries in tomli.loads((folder / "chartbook.toml").read_text(encoding="utf-8")).items()
               if table in ("dataframes", "tables", "claims", "notes", "models", "charts") for name in entries]
-    lines = _run(folder, "review", "ls", ok=False).output.splitlines()
-    listed = {one["id"].rpartition(":")[2].removeprefix("dataframe/"): one for one in _result(_run(folder, "review", "ls", "--json", ok=False))["assets"]}
+    answer = _result(_run(folder, "review", "ls", "--json", ok=False))
+    listed = {one["id"].rpartition(":")[2].removeprefix("dataframe/"): one for one in answer["assets"]}
     site = folder.parent / "site"
     _run(folder, "docs", "build", "-f", str(site))
     pages = {page["id"].rpartition(":")[2].removeprefix("dataframe/"): page for page in json.loads((site / "site.js").read_text(encoding="utf-8").partition("=")[2].rstrip().rstrip(";"))["records"]}
@@ -144,7 +145,6 @@ def everywhere(folder: Path) -> dict[str, dict[str, str]]:
     for ref in assets:
         key = ref.removeprefix("dataframe/")
         said = {
-            "review ls": _standing(next(line for line in lines if line.split()[1:2] == [ref])),
             "review ls --json": {word: listed[key][f"{word}_review"] for word in ("method", "text", "numbers") if listed[key][f"{word}_review"] not in (None, "none")},
             "audit": _standing(_run(folder, "audit", ref, ok=False).output.split(" rests on:")[0]),
             "the site": _standing(pages[key].get("review", {}).get("title", "")),
@@ -157,6 +157,8 @@ def everywhere(folder: Path) -> dict[str, dict[str, str]]:
         assert len({json.dumps(one, sort_keys=True) for one in said.values()}) == 1, f"{ref}: {json.dumps(said, indent=1)}"
         badge = pages[key].get("review", {}).get("words", "Not reviewed")
         states = said["audit"]
+        left = {"numbers" if "numbers" in states else one["scope"] for one in answer["todo"] if one["id"].rpartition(":")[2] == ref}
+        assert left == {word for word, state in states.items() if state != "current"}, ref
         lead = "Out of date" if "out of date" in states.values() else "Reviewed"
         assert badge == (f"{lead}: {', '.join(w for w, s in states.items() if (s == 'current') == (lead == 'Reviewed'))}" if states else "Not reviewed"), ref
         found[ref] = states
@@ -168,8 +170,8 @@ HOLDS = {"dataframe/jobs": {}, TABLE: {"method": "current"}, CLAIM: {"method": "
 
 def test_each_review_is_of_the_method_or_of_the_text(reviewed):
     assert everywhere(reviewed) == HOLDS
-    said = _run(reviewed, "review", "ls").output
-    assert f"{CLAIM}      method reviewed by lee (approved), no code named; text reviewed by sam (factcheck, approved)" in re.sub(r" {3,}", "      ", said)
+    said = _run(reviewed, "audit").output
+    assert f"{CLAIM}      numbers match; method reviewed by lee (approved), no code named; text reviewed by sam (factcheck, approved)" in re.sub(r" {3,}", "      ", said)
 
 
 def test_a_refresh_of_the_data_calls_back_who_read_the_sentence_and_not_who_approved_the_method(reviewed):
@@ -183,7 +185,7 @@ def test_a_refresh_of_the_data_calls_back_who_read_the_sentence_and_not_who_appr
 def test_one_word_calls_back_the_reader_alone(reviewed):
     _replace(reviewed / "chartbook.toml", "a strong month", "a weak month")
     assert everywhere(reviewed) == {**HOLDS, CLAIM: {"method": "current", "text": "out of date"}}
-    assert "the review of its text is out of date: it said “strong” and says “weak”" in _run(reviewed, "review", "ls").output
+    assert "since sam approved: it said “strong” and says “weak”" in _run(reviewed, "review", "ls").output
 
 
 def test_a_number_typed_again_never_leaves_a_sentence_reviewed(outlook):
@@ -208,7 +210,7 @@ def test_a_value_that_rounds_to_the_number_typed_calls_nobody_back(outlook):
 def test_the_write_up_of_a_claim_is_its_method(reviewed):
     _replace(reviewed / "chartbook.toml", "seasonally adjusted", "not adjusted")
     assert everywhere(reviewed) == {**HOLDS, CLAIM: {"method": "out of date", "text": "current"}}
-    assert "the review of its method is out of date: it changed since: its write-up said “seasonally” and says “not”" in _run(reviewed, "review", "ls").output
+    assert "since lee approved: its method changed: its write-up said “seasonally” and says “not”" in _run(reviewed, "review", "ls").output
 
 
 def test_a_signed_note_is_signed_again_once_a_sentence_changes_and_not_when_a_table_in_it_is_drawn_anew(reviewed):
@@ -319,3 +321,92 @@ def test_a_rule_that_no_review_could_meet_is_refused(outlook, kinds, scope):
     _policy(outlook, kinds, f'scope = "{scope}"' if scope else "")
     ran = _run(outlook, "audit", ok=False)
     assert ran.exit_code == 1 and 'takes a method review: write `scope = "method"`' in ran.output, ran.output
+
+
+# What is left to review ---------------------------------------------------------------------------------------------
+
+
+def _bank(folder: Path) -> Path:
+    """The rules of the bank: each claim's text is read by a fact-checker and cleared by compliance, its method approved, the note signed."""
+    _write(folder / "chartbook.toml", (folder / "chartbook.toml").read_text(encoding="utf-8") + """
+[[policy.reviews]]
+kinds = ["claim", "table"]
+scope = "method"
+label = "Someone approved how it is made"
+
+[[policy.reviews]]
+kinds = ["claim"]
+scope = "text"
+match = { role = "factcheck" }
+label = "A fact-checker read the sentence"
+
+[[policy.reviews]]
+kinds = ["claim"]
+scope = "text"
+match = { role = "compliance" }
+label = "Compliance cleared the sentence"
+
+[[policy.reviews]]
+kinds = ["note"]
+scope = "text"
+match = { role = "signoff" }
+label = "Signed"
+""")
+    return folder
+
+
+def _list(folder: Path) -> str:
+    return _run(folder, "review", "ls").output
+
+
+def test_the_list_says_what_is_left_and_who_asks_for_it(reviewed):
+    assert _list(reviewed) == "Nothing to review: 2 methods and 2 texts hold.\n"
+    _bank(reviewed)
+    assert _list(reviewed) == (
+        "acme/outlook: 1 to review\n"
+        "Text, not yet read: 1\n"
+        "  · claim/payrolls   as compliance\n"
+        "Holding: 2 methods, 1 text.\n"
+        "To go through them one at a time:\n"
+        f"  chartbook review add --project-dir {reviewed}\n"
+    )
+    _data(reviewed, 142000)
+    _replace(reviewed / "chartbook.toml", "175,000", "142,000")
+    _replace(reviewed / "notes/outlook.md", "strong", "weak")
+    _replace(reviewed / "chartbook.toml", 'units = { jobs = "persons" }', 'units = { jobs = "people" }')
+    assert _list(reviewed).splitlines()[:9] == [
+        "acme/outlook: 4 to review",
+        "Method, to review again: 1",
+        "  ! table/payrolls   since lee approved: its method changed: the unit of jobs was persons and is people",
+        "Text, to read again: 1",
+        "  ! claim/payrolls   since sam approved: it said “175,000” and says “142,000”; as factcheck",
+        "Text, not yet read: 1",
+        "  · claim/payrolls   as compliance",
+        "Sign-off, to give again: 1",
+        "  ! note/outlook   since kim approved: its text changed; as signoff",
+    ]
+
+
+def test_each_line_of_the_list_can_be_typed_and_then_nothing_is_left(outlook):
+    _bank(outlook)
+    todo = _result(_run(outlook, "review", "ls", "--json"))["todo"]
+    assert [(one["id"].partition(":")[2], one["scope"], one["state"]) for one in todo] == [
+        (TABLE, "method", "none"), (CLAIM, "method", "none"), (CLAIM, "text", "none"), (CLAIM, "text", "none"), (NOTE, "text", "none"),
+    ]
+    for one in todo:
+        _run(outlook, *shlex.split(one["to_type"])[1:], "--set", "reviewer=lee")
+    assert _list(outlook) == "Nothing to review: 2 methods and 2 texts hold.\n"
+    assert _run(outlook, "audit").exit_code == 0
+
+
+def test_what_nobody_reviewed_and_no_rule_asks_for_is_not_left_to_do(outlook):
+    assert _list(outlook).splitlines()[:2] == ["Reviews of acme/outlook: 4 assets, none reviewed", "  · dataframe/jobs   not reviewed"]
+    _run(outlook, "review", "add", TABLE, *LEE)
+    assert _list(outlook) == "Nothing to review: 1 method holds.\n"
+
+
+def test_what_a_reviewer_rejected_is_its_authors_until_it_changes(outlook):
+    _run(outlook, "review", "add", CLAIM, "--scope", "text", "--verdict", "rejected", "--set", "reviewer=sam")
+    assert _list(outlook) == "acme/outlook: nothing to review\nNot approved: 1\n  ! claim/payrolls   sam (rejected)\n"
+    _replace(outlook / "chartbook.toml", "a strong month", "a fair month")
+    assert "Text, to read again: 1\n  ! claim/payrolls   since sam reviewed it: " in _list(outlook)

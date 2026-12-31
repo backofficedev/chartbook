@@ -89,7 +89,7 @@ PROJECT_DEFAULTS = {
     # Optional relative paths or globs of [[review]] TOML files (default: ./reviews/*.toml)
     "reviews": [],
     # The code that every asset is made with, added to the `code` of each: a file, a folder or a glob, or a list
-    "code": None,
+    "code": [],
     # Optional root .tex files (or globs) scanned for \cbcheck{val}{ref}
     "tex_files": [],
 }
@@ -2010,7 +2010,7 @@ def _resolve_project(raw_manifest: dict, base_dir: Path, project_type: str) -> d
     # list of people is a list. What is not is refused here, by name, and
     # not where a page would read it
     for key, default in PROJECT_DEFAULTS.items():
-        if key not in project_raw or key == "type":  # type is checked by resolve_project_type
+        if key not in project_raw or key in ("type", "code"):  # checked by resolve_project_type, and with the assets' own code
             continue
         value = project_raw[key]
         if isinstance(default, bool):

@@ -118,7 +118,7 @@ def test_a_project_that_names_no_code_is_told_so_on_the_line_of_a_method_alone(o
     said = _run(outlook, "review", "add", TABLE, *LEE).output
     assert "No code is named for table/payrolls, so a change of code does not end this review." in said
     assert "code" not in _run(outlook, "review", "add", CLAIM, *SAM).output
-    assert _run(outlook, "review", "ls").output.count("code") == _run(outlook, "audit").output.count("code") == 1
+    assert _run(outlook, "review", "ls").output.count("code") == 0 and _run(outlook, "audit").output.count("code") == 1
     records = index.build_index(load_manifest(outlook))["records"]
     assert not any(key in record for record in records for key in ("code", "code_hash", "code_files", "reviewed_code", "at_commit"))
 
@@ -132,7 +132,7 @@ def test_a_policy_can_ask_that_the_code_of_every_table_is_named(outlook):  # noq
     assert _run(outlook, "run", "--check", ok=False).exit_code == 0
 
 
-@pytest.mark.parametrize("code", ['""', "[]", "3", '["src/payrolls.py", 3]', '"../other/fit.py"', '"/etc/hosts"', '"C:/fit.py"', '"src\\\\payrolls.py"'])
+@pytest.mark.parametrize("code", ['""', "3", '["src/payrolls.py", 3]', '"../other/fit.py"', '"/etc/hosts"', '"C:/fit.py"', '"src\\\\payrolls.py"'])
 def test_what_is_no_path_of_the_project_is_refused_with_what_to_write(outlook, code):  # noqa: F811
     ran = _run(_names(outlook, code), "audit", ok=False)
     assert ran.exit_code == 1 and "[tables.payrolls] code" in ran.output and "src/" in ran.output, ran.output

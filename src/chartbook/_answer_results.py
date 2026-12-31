@@ -221,8 +221,8 @@ class Results:
             pipeline=found["pipeline"] or None,
         )
 
-    def reviews(self, pipeline: str, assets: list, problems: list) -> None:
-        """``review ls``: each asset a pipeline declares, with how the reviews of its method and of its text stand."""
+    def reviews(self, pipeline: str, assets: list, problems: list, todo: list) -> None:
+        """``review ls``: what is left to review, and each asset a pipeline declares, with how the reviews of its method and of its text stand."""
         from chartbook.audit import review_state, verdicts_not_counted
         from chartbook.reviews import WORDS, scopes_of
 
@@ -232,6 +232,10 @@ class Results:
 
         self.give(
             pipeline=pipeline,
+            todo=[
+                {"id": item.asset, "scope": item.scope, "state": item.state, "why": item.why, "rule": "; ".join(item.rules) or None, "to_type": item.to_type(pipeline)}
+                for item in todo
+            ],
             assets=[
                 {**reviewed(of.to_dict()), **stands(of)} for of in assets
             ],

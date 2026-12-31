@@ -11540,27 +11540,31 @@ def review_add(asset_ref, scope, file_path, set_strings, set_toml, verdict, proj
         )
 
 
-@review_group.command("ls", short_help="List how the reviews of each asset stand")
+@review_group.command("ls", short_help="List what is left to review")
 @click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline")
 def review_ls(project_dir):
-    """List each asset this pipeline declares with how its reviews stand.
+    """List what is left to review: what changed since it was reviewed, and what a rule of the policy asks for.
 
-    First those with a review that is out of date (marked !), then those nobody
-    has reviewed (·), then those whose reviews hold (✓). It reads, and changes
-    nothing; `chartbook audit` also says how the reviews of what a claim rests
-    on stand, in other pipelines too.
+    First the methods, how each thing is made; then the texts of the claims; then
+    the notes and files to sign. A review that is out of date (marked !) says what
+    changed. What nobody reviewed and no rule asks for is not listed.
+
+    \b
+    To go through the list, one key for each:
+        chartbook review add
     """
     from chartbook import audit as audit_mod
+    from chartbook import to_review
 
     base = _enclosing_project(project_dir)
     try:
-        root, assets, problems = audit_mod.reviews_of(base)
+        root, assets, problems, todo = to_review.of_a_project(base)
     except (FileNotFoundError, ValueError, OSError) as error:
         raise click.ClickException(_said(error)) from None
     if _answer:
-        _answer.reviews(root, assets, problems)
+        _answer.reviews(root, assets, problems, todo)
         return
-    click.echo(audit_mod.format_reviews(root, assets, problems, _in_its_folder(base), _say.columns()))
+    click.echo(audit_mod.format_reviews(root, assets, todo, problems, _in_its_folder(base), _say.columns()))
 
 
 @main.command("link", short_help="Read a dependency's working folder in place of its pin")
