@@ -1389,7 +1389,7 @@ class TestFoundBeforeTheRelease:
             '[project]\nid = "acme/new"\nname = "New"\n\n[scripts]\nbuild = "echo a > m.bin"\n\n[models.m]\npath = "./m.bin"\n', encoding="utf-8",
         )
         monkeypatch.chdir(folder)
-        assert "put this folder in git, commit, then:\n  chartbook run\n  chartbook snapshot\n" in self._say("run")
+        assert "Put this folder in git and commit. Then, to put it in your catalog, where other projects can read it too:\n  chartbook run\n  chartbook snapshot\n" in self._say("run")
 
     def test_lock_outputs_with_nothing_built_fails(self, tmp_path, monkeypatch):
         (tmp_path / "chartbook.toml").write_text('[project]\nid = "acme/n"\nname = "N"\n\n[dataframes.d]\npath = "./d.csv"\n', encoding="utf-8")

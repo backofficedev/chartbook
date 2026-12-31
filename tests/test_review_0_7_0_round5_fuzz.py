@@ -51,9 +51,10 @@ def test_b1_to_fraction_refuses_with_unit_error():
 def test_b1_a_value_past_a_floats_range_is_shown_not_raised():
     result = units.check_prose_match(1e308, "1", stored_unit="USD:T", query={"as": "USD"})
     assert not result.ok
-    assert "e+320" in result.message.lower()
+    assert result.message == "the text says '1', and the stored value is 1e+308 USD:T."  # 320 digits are nothing to type
     ok = units.check_prose_match(1e308, "1", stored_unit="USD:T", query={"as": "USD", "tol": "1e100"})
-    assert not ok.ok and "e+320" in ok.message.lower()
+    assert not ok.ok and "1e+308 USD:T" in ok.message and "e+320" in ok.expected_display.lower()
+    assert "e+309" in units.check_prose_match(1e308, "1", query={"scale": "10"}).message
     assert units._display_number(Fraction(10**400)) == "1.00000e+400"
     assert units._display_number(Fraction(-(10**400))) == "-1.00000e+400"
     assert units._display_number(Fraction(1, 3)) == "0.333333"

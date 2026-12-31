@@ -1,7 +1,7 @@
 import { own } from "../own";
 import { fmtScore } from "../claimValues";
 import { hasLineage } from "../lineageScale";
-import { counted } from "../text";
+import { claimsAndTablesLead, counted } from "../text";
 import { ArrowLeft, ArrowRight, BookOpen, Cpu, Database, ExternalLink, FileText, FolderOpen, GitBranch, Layers, Quote, Table2, Terminal } from "lucide-react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect } from "react";
@@ -129,6 +129,7 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
   const readers = site.records.filter((r) => r.kind === "Pipeline" && (r.dependencies ?? []).some((d: any) => d.id === p.id));
   // What a reader of its numbers asks first: how the reviews of its claims and tables stand
   const checked = a.filter((r) => r.kind === "Claim" || r.kind === "Table");
+  const claimsAndTables: [number, number] = [checked.filter((r) => r.kind === "Claim").length, checked.filter((r) => r.kind === "Table").length];
   const toStanding = (state: string) => {
     setTab("overview");
     // after the tab is drawn: the first row that says so, or the list of claims where that row is on a later page of it
@@ -167,7 +168,7 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
         {(p.os_compatibility ?? []).map((o: string) => (
           <Tag key={o}>{o}</Tag>
         ))}
-        <StandingLine states={checked.map((r) => r.review?.state)} lead={(n) => (n === 1 ? "Its one claim or table is" : `Of its ${n} claims and tables:`)} to={toStanding} />
+        <StandingLine states={checked.map((r) => r.review?.state)} lead={() => claimsAndTablesLead(...claimsAndTables)} to={toStanding} />
       </PageHeader>
 
       <Tabs

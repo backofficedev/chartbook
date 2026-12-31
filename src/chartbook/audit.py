@@ -3395,11 +3395,13 @@ def format_audit_report(report: AuditReport, there: str = "", wide: Optional[int
             lines += [(line, None) for line in _chain_said(c, root)]
         several = [name for name, c in shown if len(c.shared_sources) > 1 and not c.rests_on]
         if several:
+            # No fault of theirs, and nothing failed: worth knowing where two results are read as two pieces of evidence
             one = len(several) == 1
             lines.append((
-                f"{len(several):,} of these rest{'s' if one else ''} on evidence that is not independent in several ways, "
-                f"which {'its own audit' if one else 'the audit of each'} says: {', '.join(several)}", 2,
+                f"Note: {several[0] if one else f'{len(several):,} of these'} rest{'s' if one else ''} on things that share a source, "
+                f"so those do not confirm each other. To see which:", 0,
             ))
+            lines += [(line, None) for line in _say.first((f"  chartbook audit {name}{there}" for name in several), 3)]
         if not reviewed and not drawn:
             # With no review of anything, what is upstream is not reviewed either: once, and not under each line
             bare = dict(

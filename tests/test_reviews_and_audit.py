@@ -903,6 +903,13 @@ class TestLayer1PedigreeAudit:
         rep_chain = audit.audit_claims(proj, target="claim/c_chain").claims[0]
         assert rep_chain.shared_sources == []
 
+        # Under all of them, one note, which is no failure, with the line that says which sources they are
+        said = CliRunner().invoke(cli_main, ["audit", "--project-dir", str(proj)]).output.splitlines()
+        at = said.index("Note: claim/c_extended rests on things that share a source, so those do not confirm each other. To see which:")
+        assert said[at + 1].startswith("  chartbook audit claim/c_extended")
+        one = CliRunner().invoke(cli_main, ["audit", "claim/c_extended", "--project-dir", str(proj)]).output
+        assert "- not independent: claim/a and claim/b both rest on " in one and "do not confirm each other" not in one
+
     def test_reverse_impact_with_cyclic_cb_links_and_tex_hits(self, isolated_env):
         proj = isolated_env["root"] / "impact"
         proj.mkdir()

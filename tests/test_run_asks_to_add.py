@@ -135,7 +135,7 @@ class TestAtATerminal:
         assert said.count("acme/report: build") == 2 and _built(report) == 1
         assert "Built acme/report." in said and "Error" not in result.output
         # It ends as any run does: built, with the command that makes a snapshot, and nothing of what is not committed
-        assert said[-3:] == ["Built acme/report.", "For other pipelines to read it, commit, then:", "  chartbook snapshot"]
+        assert said[-3:] == ["Built acme/report.", "Commit, then put it in your catalog, where other projects can read it too:", "  chartbook snapshot"]
 
     def test_enter_is_yes(self, work, store, monkeypatch, at_a_terminal):
         _stored(work, store, "acme/rates")

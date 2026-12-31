@@ -125,9 +125,9 @@ def test_every_command_says_a_problem_in_the_same_words(project):
     audited = _problems(_said("audit"))
     assert sorted(audited) == sorted(checked), audited
     # What it is: the place an editor opens, the citation as written, what is wrong
-    assert "paper.tex:2: \\cbcheck{4.26\\%}{claim/curve#ten_year}: Value mismatch: prose wrote '4.26\\%', expected 4.37 pct (exact 4.3663 pct)." in checked
-    assert "notes/outlook.md:20: [0.79 pp](cb:claim/curve#slope): Value mismatch: prose wrote '0.79 pp', expected 0.61 pp (exact 0.6073 pp)." in checked
-    assert any(one.startswith("chartbook.toml:12: [claims.curve] body: [December 31, 2025](#as_of): Date mismatch") for one in checked), checked
+    assert "paper.tex:2: \\cbcheck{4.26\\%}{claim/curve#ten_year}: the text says '4.26\\%', the data says '4.37\\%' (exactly 4.3663 pct)." in checked
+    assert "notes/outlook.md:20: [0.79 pp](cb:claim/curve#slope): the text says '0.79 pp', the data says '0.61 pp' (exactly 0.6073 pp)." in checked
+    assert any(one.startswith("chartbook.toml:12: [claims.curve] body: [December 31, 2025](#as_of): the text says 'December 31, 2025', the data says 'March 31, 2026'.") for one in checked), checked
 
 
 def _numbers(found: list[dict]) -> list[tuple]:
@@ -177,12 +177,12 @@ def test_the_check_changes_no_text_itself(project):
 @pytest.mark.parametrize(
     ("stored", "unit", "written", "said"),
     [
-        # the exact value, where it says more than the expected one; the stored one, where its unit is another
-        (4.37, "pct", "4.26%", "Value mismatch: prose wrote '4.26%', expected 4.37 pct."),
-        (4.3663, "pct", "4.26%", "Value mismatch: prose wrote '4.26%', expected 4.37 pct (exact 4.3663 pct)."),
-        (0.6073, "pp", "79 bps", "Value mismatch: prose wrote '79 bps', expected 61 bps (exact 60.73 bps, stored 0.6073 pp)."),
-        (60, "bps", "0.79 pp", "Value mismatch: prose wrote '0.79 pp', expected 0.60 pp (stored 60 bps)."),
-        (14213, None, "13,900", "Value mismatch: prose wrote '13,900', expected 14213."),
+        # what is stored, where it says more than what to type
+        (4.37, "pct", "4.26%", "the text says '4.26%', the data says '4.37%'."),
+        (4.3663, "pct", "4.26%", "the text says '4.26%', the data says '4.37%' (exactly 4.3663 pct)."),
+        (0.6073, "pp", "79 bps", "the text says '79 bps', the data says '61 bps' (exactly 0.6073 pp)."),
+        (60, "bps", "0.79 pp", "the text says '0.79 pp', the data says '0.60 pp'."),
+        (14213, None, "13,900", "the text says '13,900', the data says '14,213'."),
     ],
 )
 def test_a_message_says_each_number_once(stored, unit, written, said):
@@ -280,8 +280,8 @@ def test_the_same_number_on_two_lines_of_a_text_is_each_on_its_own(tmp_path, mon
     monkeypatch.setenv("CHARTBOOK_STORE", str(tmp_path / "store"))
 
     said = CliRunner().invoke(main, ["run", "--check"]).output
-    assert [one.partition(": ")[0] for one in said.splitlines() if "Value mismatch" in one] == ["chartbook.toml:12", "chartbook.toml:13", "chartbook.toml:13", "nb.ipynb:9", "nb.ipynb:16"], said
-    assert "nb.ipynb:9: cell[1]: [4.26%](cb:claim/curve#ten_year): Value mismatch" in said and "chartbook.toml:12: [claims.curve] body: [4.26%]" in said
+    assert [one.partition(": ")[0] for one in said.splitlines() if "the text says" in one] == ["chartbook.toml:12", "chartbook.toml:13", "chartbook.toml:13", "nb.ipynb:9", "nb.ipynb:16"], said
+    assert "nb.ipynb:9: cell[1]: [4.26%](cb:claim/curve#ten_year): the text says" in said and "chartbook.toml:12: [claims.curve] body: [4.26%]" in said
     _put_expected_for_cited(_answer("run", "--check")["problems"])
     after = CliRunner().invoke(main, ["run", "--check"])
     assert after.exit_code == 0, after.output

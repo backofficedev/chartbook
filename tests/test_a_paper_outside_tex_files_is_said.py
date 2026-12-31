@@ -89,7 +89,7 @@ def test_a_tracked_paper_that_tex_files_does_not_name_fails_with_the_line_to_wri
     _put(project / "chartbook.toml", 'name = "Outlook"\n', 'name = "Outlook"\ntex_files = ["paper/outlook.tex"]\n')
     checked = _run("run", "--check")
     assert checked.exit_code == 1 and "not checked" not in checked.output, checked.output
-    assert "paper/outlook.tex:3: \\cbcheck{0.00\\%}{claim/peak#peak}: Value mismatch" in checked.output, checked.output
+    assert "paper/outlook.tex:3: \\cbcheck{0.00\\%}{claim/peak#peak}: the text says" in checked.output, checked.output
     assert "2 problems in paper/outlook.tex." in checked.output, checked.output
     _put(project / "paper/outlook.tex", "\\cbcheck{0.00\\%}{claim/peak\\#peak}", "\\cbcheck{4.31\\%}{claim/peak\\#peak}")
     _put(project / "paper/outlook.tex", "\\cbcheck{0.00\\%}{claim/peak\\#low}", "\\cbcheck{1.2\\%}{claim/peak\\#low}")
@@ -160,7 +160,7 @@ def test_a_section_added_as_the_message_says_reads_its_own_inputs_where_the_pape
     _put(project / "paper/tables/low.tex", "1.2\\%", "1.3\\%")
     _put(project / "paper/sections/results.tex", "\\input{tables/low}", "\\input{tables/low}\n\\input{tables/lwo}")
     checked = _run("run", "--check")
-    assert checked.exit_code == 1 and "paper/tables/low.tex:1: \\cbcheck{1.3\\%}{claim/peak#low}: Value mismatch" in checked.output, checked.output
+    assert checked.exit_code == 1 and "paper/tables/low.tex:1: \\cbcheck{1.3\\%}{claim/peak#low}: the text says" in checked.output, checked.output
     assert "\\input{tables/lwo} names paper/tables/lwo.tex, which is not in the project" in checked.output, checked.output
 
 
@@ -360,7 +360,7 @@ def test_a_section_that_the_build_leaves_out_fails_once_built_and_only_it_is_nam
     # The line it says, written: the number is checked now, and is wrong
     _put(assembled / "chartbook.toml", 'tex_files = ["paper.tex"]', 'tex_files = ["paper.tex", "reports/sections/results/draft_c.tex"]')
     checked = _run("run", "--check")
-    assert "not checked" not in checked.output and "draft_c.tex:2: \\cbcheck{9.99\\%}{claim/peak#peak}: Value mismatch" in checked.output, checked.output
+    assert "not checked" not in checked.output and "draft_c.tex:2: \\cbcheck{9.99\\%}{claim/peak#peak}: the text says" in checked.output, checked.output
 
 
 def test_a_citation_is_the_same_only_with_the_same_macro_and_the_same_arguments(assembled):
@@ -390,7 +390,7 @@ def test_a_number_that_is_old_in_the_file_made_of_the_sections_fails_as_any_numb
     _assemble(assembled)
     checked = _run("run", "--check")
     assert checked.exit_code == 1 and "not checked" not in checked.output, checked.output
-    assert "_output/sections_01.tex:1: \\cbcheck{4.13\\%}{claim/peak#peak}: Value mismatch" in checked.output, checked.output
+    assert "_output/sections_01.tex:1: \\cbcheck{4.13\\%}{claim/peak#peak}: the text says" in checked.output, checked.output
     assert "1 problem in _output/sections_01.tex." in checked.output, checked.output
     # The section corrected and the file made of it not built again: its number is in no file that is read, and is said
     _put(assembled / "reports/sections/intro/a.tex", "4.13", "4.31")

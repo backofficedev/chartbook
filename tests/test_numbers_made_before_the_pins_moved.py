@@ -126,7 +126,7 @@ def test_numbers_of_the_pins_before_fail_the_check_and_the_audit_until_the_build
 
     # The line it prints: the build finds the number that is wrong now
     built = _typed("run")
-    assert "prose wrote '14', expected 15" in _text(built), built.output
+    assert "the text says '14', the data says '15'." in _text(built), built.output
     _put(work / "paper" / "chartbook.toml", (work / "paper" / "chartbook.toml").read_text(encoding="utf-8").replace("[14]", "[15]"))
     assert _typed("run").exit_code == 0
     assert _typed("run", "--check").exit_code == 0 and _typed("audit").exit_code == 0

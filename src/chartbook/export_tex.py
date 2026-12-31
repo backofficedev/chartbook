@@ -36,6 +36,7 @@ import contextlib
 import os
 import re
 import urllib.parse
+import urllib.request
 import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -236,15 +237,47 @@ def _exhibit(
     return None, None, f"LaTeX cannot include {shown}. Give it a preview_path that is a .pdf, .png, .eps or .jpg file."
 
 
+class CatalogAddressError(ValueError):
+    """What was given as the catalog's address is none that a link can open.
+
+    ``folder`` is the folder on this computer that it names, "" where it
+    names none; ``whole`` is the address with the ``https://`` that was left
+    out, "" where nothing else is missing.
+    """
+
+    def __init__(self, said: str, *, folder: str = "", whole: str = ""):
+        super().__init__(said)
+        self.folder, self.whole = folder, whole
+
+
 def _validate_catalog_url(catalog_url: str) -> str:
-    """Validate and normalize *catalog_url* to a base ``http(s)://`` URL without trailing slash."""
+    """*catalog_url* without a slash at its end. :raises CatalogAddressError: Where it is no address on the web."""
     cleaned = catalog_url.strip()
-    if not cleaned or any(ord(c) < 32 or ord(c) == 127 or c.isspace() for c in cleaned):
-        raise ValueError(f"Invalid catalog URL {catalog_url!r}: must be an http:// or https:// URL without whitespace.")
-    parsed = urllib.parse.urlsplit(cleaned)
-    if parsed.scheme not in ("http", "https") or not parsed.netloc:
-        raise ValueError(f"Invalid catalog URL {catalog_url!r}: must start with http:// or https://.")
-    return cleaned.rstrip("/")
+    if not cleaned:
+        raise CatalogAddressError("The catalog's address is empty. Give it whole, such as https://example.org/catalog.")
+    shown = units._in_quotes(cleaned)
+    parsed: Optional[urllib.parse.SplitResult]
+    try:
+        parsed = urllib.parse.urlsplit(cleaned)
+    except ValueError:  # http://[::1
+        parsed = None
+    if re.match(r"https?:", cleaned, re.IGNORECASE):
+        if any(ord(c) < 32 or ord(c) == 127 or c.isspace() for c in cleaned):
+            raise CatalogAddressError(f"A catalog's address has no space in it, and {shown} does.")
+        if parsed is None or not parsed.netloc:
+            raise CatalogAddressError(f"A catalog's address is whole, such as https://example.org/catalog, and {shown} is not.")
+        return cleaned.rstrip("/")
+    said = f"A catalog's address begins with http:// or https://, and {shown} does not"
+    scheme = re.match(r"([A-Za-z][A-Za-z0-9+.-]+):(?!\d)", cleaned)  # C:\docs is a folder, and localhost:8000 a host with its port
+    if scheme and scheme[1].lower() != "file":
+        raise CatalogAddressError(f"{said}.")
+    host = re.match(r"(localhost|\d+(?:\.\d+){3}|[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,})(?::\d+)?(?=/|\Z)", cleaned)
+    if host and not re.search(r"\s", cleaned) and not cleaned.lower().endswith((".html", ".htm")) and not os.path.exists(cleaned):
+        here = host[1] == "localhost" or host[1].startswith("127.")
+        raise CatalogAddressError(f"{said}.", whole=f"{'http' if here else 'https'}://{cleaned}")
+    raise CatalogAddressError(
+        f"{said}: a PDF cannot open a folder on this computer.", folder=urllib.request.url2pathname(parsed.path) if scheme and parsed else os.path.expanduser(cleaned)
+    )
 
 
 def catalog_asset_url(

@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
-import { counted, dotted, upstreamWords } from "../text";
+import { counted, dotted, openedAtHome, upstreamWords } from "../text";
 import { ago, assetsOf, byId, charts, newestSnapshot, pipelineColor, pipelines, site, siteName } from "../data";
 import { ChartCard } from "../components/parts";
 import { RecentWork } from "../components/Recent";
@@ -28,7 +28,7 @@ export function Home() {
         </div>
         <h1 className="title-serif max-w-3xl text-[44px] leading-[1.05] text-ink md:text-[58px]">{siteName}</h1>
         <p className="mt-4 max-w-2xl text-[17px] leading-relaxed text-ink-2">
-          Every chart, dataset and model from {counted(pipelines.length, "pipeline")}, documented where it was made and kept as of each snapshot.
+          Every chart, dataset and model of {counted(pipelines.length, "pipeline")}, as of each snapshot.
           {site.maintainer && <> Maintained by {site.maintainer}.</>}
         </p>
       </section>
@@ -55,6 +55,12 @@ export function Home() {
       <section>
         <SectionTitle>Pipelines</SectionTitle>
         <PipelineGrid />
+        {/* for whoever made the catalog, on their own computer: a reader of a published one has nothing to add to it */}
+        {openedAtHome(window.location) && (
+          <p className="mt-6 text-[13px] text-ink-3 print:hidden">
+            To add a project: <code className="font-mono text-[12.5px]">chartbook snapshot</code> in its folder, then <code className="font-mono text-[12.5px]">chartbook catalog open</code>.
+          </p>
+        )}
       </section>
     </>
   );

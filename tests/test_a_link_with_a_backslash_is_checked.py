@@ -46,7 +46,7 @@ def _check(folder):
 @pytest.mark.parametrize("link", ESCAPED)
 def test_a_number_that_is_not_the_stored_one_fails_behind_a_backslash(paper, link):
     wrong = _check(paper(link.format("4.26")))
-    assert wrong.exit_code == 1 and "Value mismatch: prose wrote '4.26%', expected 4.37 pct" in wrong.output, wrong.output
+    assert wrong.exit_code == 1 and "the text says '4.26%', the data says '4.37%'" in wrong.output, wrong.output
     right = _check(paper(link.format("4.37")))
     assert right.exit_code == 0, right.output
 

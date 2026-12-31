@@ -334,7 +334,7 @@ class TestAudit20ALinkNoReadFollowsMarksNoBuild:
         # Nothing is said of a link that changes nothing
         assert "link" not in result.output
         assert "read working files" not in result.output and "not a build to snapshot" not in result.output
-        assert "commit, then:\n  chartbook snapshot\n" in result.output
+        assert "Commit, then put it in your catalog, where other projects can read it too:\n  chartbook snapshot\n" in result.output
         (demo / links.NAME).unlink()
         _committed(demo)
         made = _snapshot()
@@ -443,7 +443,7 @@ class TestAudit20WhatALinkedBuildMadeIsNoSnapshotsUntilItIsMadeAgain:
         assert "links" not in note and note["linked_outputs"] == {"out.csv": ["acme/up"]}
         # The run's last lines do not name a command that would be refused
         assert "Not a build to snapshot: these were made by a build that read working files in place of pins" in result.output
-        assert "commit, then `chartbook snapshot`" not in result.output
+        assert "makes again what is not. Then commit, and put it in your catalog, where other projects can read it too:\n  chartbook snapshot\n" in result.output
         _committed(demo)
         refused = _snapshot()
         assert refused.exit_code == 1, refused.output

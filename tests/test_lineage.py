@@ -11,7 +11,7 @@ import tomli_w
 from click.testing import CliRunner
 
 from tests.fixtures import answer, clear_keeping_its_bytes
-from chartbook import index, lineage, lock, snapshot
+from chartbook import _say, index, lineage, lock, snapshot
 from chartbook.cli import main
 from chartbook.manifest import load_manifest
 from chartbook.store import default_store
@@ -143,6 +143,15 @@ class TestTheCommand:
         assert lines[0] == "acme/forecast (this folder)"
         assert lines[1].startswith("└── rates: acme/rates ") and lines[2].startswith("    └── fred: acme/fred ")
         assert lines[-1] == "No gaps: 2 snapshots upstream."
+
+    def test_a_project_in_another_folder_is_not_said_to_be_in_this_one(self, chain, monkeypatch):
+        fred, rates, forecast = chain
+        monkeypatch.chdir(rates)
+        for typed in (str(forecast), os.path.relpath(forecast, rates)):
+            result = CliRunner().invoke(main, ["lineage", "--project-dir", typed])
+            assert result.exit_code == 0, result.output
+            assert result.output.splitlines()[0] == f"acme/forecast (in {_say.near(forecast)})"
+            assert "this folder" not in result.output
 
     def test_a_pipeline_that_takes_only_results_from_git_still_reads_from_another(self, chain, monkeypatch):
         """The last line said "It reads from no other pipeline." below the one it reads from."""

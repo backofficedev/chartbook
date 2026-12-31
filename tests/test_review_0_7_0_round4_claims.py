@@ -106,7 +106,7 @@ def test_a2_a_numbered_link_to_a_table_cell_is_value_checked(tmp_path):
     _fit_csv(folder)
     _write(folder / "README.md", "# Rates\n\nBeta is [0.99](cb:table/fit#ols/beta), or [0.42](cb:table/fit#ols/beta).\n")
     problems = [p.message for p in check.check_claims(load_manifest(folder), folder, allow_untracked=True)]
-    assert len([m for m in problems if "[0.99](cb:table/fit#ols/beta)" in m and "mismatch" in m]) == 1
+    assert len([m for m in problems if "[0.99](cb:table/fit#ols/beta)" in m and "the data says" in m]) == 1
     assert not [m for m in problems if "[0.42]" in m]
 
 
@@ -234,7 +234,7 @@ def test_a8_a_thousands_group_after_a_leading_zero_is_refused():
 
 def test_a9_a_zero_never_gains_a_minus_and_may_drop_one():
     wrong_minus = units.check_prose_match(0.03, "-0.0")
-    assert not wrong_minus.ok and "write '0.0'" in wrong_minus.message and "positive" in wrong_minus.message
+    assert not wrong_minus.ok and "the data says '0.0' (exactly 0.03)" in wrong_minus.message
     # -0.0% is what no outlook prints: a negative value that rounds to zero is written either way
     assert units.check_prose_match(-0.04, "0.0").ok
     assert units.check_prose_match(-0.04, "-0.0").ok
@@ -328,7 +328,7 @@ def test_a14_two_cells_citing_one_ref_each_get_their_own_tip(tmp_path):
     record = {r["id"]: r for r in index.build_index(load_manifest(folder))["records"]}["acme/rates:table/t2"]
     tips = [cell["tip"] for row in record["tex"]["rows"] for cell in row["cells"] if "check" in cell]
     assert len(tips) == 2
-    assert "(checked)" not in tips[0] and "mismatch" in tips[0].lower()
+    assert "(checked)" not in tips[0] and "the data says" in tips[0]
     assert tips[1].endswith("(checked)")
 
 
@@ -591,8 +591,8 @@ def test_r5_3_a_part_of_a_display_only_table_says_so_plainly(tmp_path):
 )
 def test_r5_6_the_signed_zero_suggestion_keeps_the_unit_written(value, written, unit, latex, wanted):
     result = units.check_prose_match(value, written, stored_unit=unit, latex=latex)
-    assert not result.ok and "Sign mismatch" in result.message
-    assert f"write {wanted}, which keeps its sign" in result.message
+    assert not result.ok and result.fault == "sign"
+    assert f"the data says {wanted}" in result.message
 
 
 def test_r5_4_a_tracked_file_whose_name_was_found_in_nfd_is_tracked(tmp_path):

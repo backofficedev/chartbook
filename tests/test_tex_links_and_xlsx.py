@@ -87,7 +87,7 @@ def test_catalog_asset_url_formats_and_validates():
         == "https://cat.example/#/p/backofficedev--financial_system/claim/reserves?part=now"
     )
     for bad in ("javascript:alert(1)", "ftp://example.org", "https://bad.org/ space", ""):
-        with pytest.raises(ValueError, match="Invalid catalog URL"):
+        with pytest.raises(ValueError, match="A catalog's address|The catalog's address"):
             catalog_asset_url(bad, "acme/rates:claim/peak")
 
 

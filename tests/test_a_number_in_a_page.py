@@ -42,7 +42,7 @@ def test_emphasis_round_a_right_number_is_no_fault(project):
     assert check.check_claims(manifest, project, allow_untracked=True) == [] and check.wrong_numbers(manifest, project) == []
     (project / "memo.md").write_text("# Memo\n\n[**5.03%**](cb:claim/n#peak), [2](cb:claim/n#no).\n", encoding="utf-8")
     (wrong,) = check.wrong_numbers(manifest, project)  # a part that is not there is a broken link, not a wrong number
-    assert "[**5.03%**]" in wrong.message and "5.02 pct" in wrong.message
+    assert "[**5.03%**]" in wrong.message and "the data says '5.02%'" in wrong.message
 
 
 def test_a_link_that_is_its_own_label_is_no_number(project):

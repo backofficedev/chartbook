@@ -168,18 +168,18 @@ def test_a_number_checked_against_a_whole_claim_in_the_paper_fails(project):
 
 
 @pytest.mark.parametrize(("anchor", "said"), [
-    ('<a href="cb:claim/curve_slope#ten_year">4.31%</a>', "Value mismatch: prose wrote '4.31%', expected 4.26 pct."),
-    ("<a href='cb:claim/curve_slope#ten_year'>4.31%</a>", "Value mismatch: prose wrote '4.31%', expected 4.26 pct."),
-    ('<a class="n" href="cb:claim/curve_slope#ten_year" title="a > b"><b>4.31%</b></a>', "Value mismatch: prose wrote '4.31%', expected 4.26 pct."),
-    ('<A HREF="cb:claim/curve_slope#ten_year">4.31&#37;</A>', "Value mismatch: prose wrote '4.31%', expected 4.26 pct."),
+    ('<a href="cb:claim/curve_slope#ten_year">4.31%</a>', "the text says '4.31%', the data says '4.26%'."),
+    ("<a href='cb:claim/curve_slope#ten_year'>4.31%</a>", "the text says '4.31%', the data says '4.26%'."),
+    ('<a class="n" href="cb:claim/curve_slope#ten_year" title="a > b"><b>4.31%</b></a>', "the text says '4.31%', the data says '4.26%'."),
+    ('<A HREF="cb:claim/curve_slope#ten_year">4.31&#37;</A>', "the text says '4.31%', the data says '4.26%'."),
     ('<a href="cb:claim/curve_slope#ten_yaer">4.26%</a>', "ten_yaer"),
     ('<a href="cb:claims/curve_slope#ten_year">4.26%</a>', "Unknown kind 'claims'"),
     ('<a href="cb:claim/curve_slop#ten_year">4.26%</a>', "claim 'curve_slop' is not declared"),
     ('<a href="cb:claim/curve_slope">4.26%</a>', "is checked against nothing: name the value it is, with #KEY after the claim's name. Its keys: ten_year, slope, real, fit. Write [4.26%](cb:claim/curve_slope#ten_year)."),
-    ('<div>\n<a href="cb:claim/curve_slope#ten_year">4.31%</a>\n</div>', "Value mismatch: prose wrote '4.31%', expected 4.26 pct."),
-    ('<a href="cb:claim/curve_slope#ten_year">**4.31%**</a>', "Value mismatch: prose wrote '4.31%', expected 4.26 pct."),
-    ('- a list\n\n  > <a href="cb:claim/curve_slope#ten_year">4.31%</a>', "Value mismatch: prose wrote '4.31%', expected 4.26 pct."),
-    ('\n\n| a | b |\n|---|---|\n| 1 | <a href="cb:claim/curve_slope#ten_year">4.31%</a> |\n', "Value mismatch: prose wrote '4.31%', expected 4.26 pct."),
+    ('<div>\n<a href="cb:claim/curve_slope#ten_year">4.31%</a>\n</div>', "the text says '4.31%', the data says '4.26%'."),
+    ('<a href="cb:claim/curve_slope#ten_year">**4.31%**</a>', "the text says '4.31%', the data says '4.26%'."),
+    ('- a list\n\n  > <a href="cb:claim/curve_slope#ten_year">4.31%</a>', "the text says '4.31%', the data says '4.26%'."),
+    ('\n\n| a | b |\n|---|---|\n| 1 | <a href="cb:claim/curve_slope#ten_year">4.31%</a> |\n', "the text says '4.31%', the data says '4.26%'."),
     # One mark short of a cb: link, as [4.26%](claim/curve_slope#ten_year) and [4.26%](#ten_year) are
     ('<a href="claim/curve_slope#ten_year">4.26%</a>', "without cb: it is no link to one: nothing is checked. Write [4.26%](cb:claim/curve_slope#ten_year)."),
     ('<a href="#ten_year">4.26%</a>', "Name the claim: [4.26%](cb:claim/curve_slope#ten_year)."),
@@ -196,7 +196,7 @@ def test_an_html_anchor_in_a_note_fails_where_the_markdown_link_would(project, a
 def test_a_stale_html_anchor_is_said_as_it_is_written_with_what_to_write(project):
     anchor = '<a href="cb:claim/curve_slope#ten_year">4.31%</a>'
     project(f"The yield was {anchor}.")
-    assert f"notes/outlook.md:3: {anchor}: Value mismatch" in _run("run", "--check").output
+    assert f"notes/outlook.md:3: {anchor}: the text says" in _run("run", "--check").output
     (problem,) = _problems("run", "--check")
     assert (problem["line"], problem["position"], problem["cited"], problem["expected"], problem["fault"], problem["ref"]) == (
         3, 15 + len('<a href="cb:claim/curve_slope#ten_year">'), "4.31%", "4.26%", "value", "ann/paper:claim/curve_slope#ten_year",
@@ -241,14 +241,14 @@ def test_the_place_of_a_number_in_an_html_anchor_is_where_the_number_is(project)
 def test_a_link_over_two_lines_is_said_on_one(project):
     project('The yield was <a class="value"\n  href="cb:claim/curve_slope#ten_year">4.99%</a>, a rise.\n')
     said = _run("run", "--check").output
-    assert '<a class="value" href="cb:claim/curve_slope#ten_year">4.99%</a>: Value mismatch' in said, said
+    assert '<a class="value" href="cb:claim/curve_slope#ten_year">4.99%</a>: the text says' in said, said
 
 
 def test_an_html_anchor_in_a_claim_s_own_text_is_checked(project):
     project(body='The ten-year yield was <a href="#ten_year">4.31%</a> and the slope <a href="#slope">57 bps</a>.')
     checked = _run("run", "--check")
     assert checked.exit_code == 1, checked.output
-    assert "<a href=\"#ten_year\">4.31%</a>: Value mismatch: prose wrote '4.31%', expected 4.26 pct." in checked.output, checked.output
+    assert "<a href=\"#ten_year\">4.31%</a>: the text says '4.31%', the data says '4.26%'." in checked.output, checked.output
     assert "57 bps" not in checked.output
     audited = _run("audit")
     assert audited.exit_code == 1 and "1 value written is not the stored one" in audited.output, audited.output
@@ -274,7 +274,7 @@ def test_a_link_in_a_div_is_read_whatever_its_braces_hold(project, opens):
     closes = "\n".join(line.partition(" ")[0].partition("{")[0] for line in reversed(opens.splitlines()))
     project(f"{opens}\nThe yield was [4.99%](cb:claim/curve_slope#ten_year).\n{closes}\n\nThen [57 bps](cb:claim/curve_slope#slope).")
     checked = _run("run", "--check")
-    assert checked.exit_code == 1 and "[4.99%](cb:claim/curve_slope#ten_year): Value mismatch" in checked.output, checked.output
+    assert checked.exit_code == 1 and "[4.99%](cb:claim/curve_slope#ten_year): the text says" in checked.output, checked.output
     assert "1 problem in" in checked.output, checked.output
 
 
@@ -414,11 +414,11 @@ def test_a_link_names_a_dependency_by_its_key_or_by_its_id(tmp_path, monkeypatch
     (down / "outlook.md").write_text(f"# Outlook\n\nBy its ID [4.99%](cb:ann/rates:claim/x#k) and by its key [4.98%](cb:{key}:claim/x#k).\n", encoding="utf-8", newline="\n")
     checked = _run("run", "--check")
     assert checked.exit_code == 1, checked.output
-    for wrong in ("outlook.md:3: [4.99%](cb:ann/rates:claim/x#k): Value mismatch: prose wrote '4.99%', expected 4.26 pct.",
-                  f"outlook.md:3: [4.98%](cb:{key}:claim/x#k): Value mismatch: prose wrote '4.98%', expected 4.26 pct."):
+    for wrong in ("outlook.md:3: [4.99%](cb:ann/rates:claim/x#k): the text says '4.99%', the data says '4.26%'.",
+                  f"outlook.md:3: [4.98%](cb:{key}:claim/x#k): the text says '4.98%', the data says '4.26%'."):
         assert wrong in checked.output, checked.output
     audited = _run("audit")
-    assert audited.exit_code == 1 and "cb:ann/rates:claim/x#k): Value mismatch" in audited.output, audited.output
+    assert audited.exit_code == 1 and "cb:ann/rates:claim/x#k): the text says" in audited.output, audited.output
     assert {problem["ref"] for problem in _problems("run", "--check")} == {f"{key}:claim/x#k"}
 
 
@@ -442,7 +442,7 @@ def test_a_stored_float_is_shown_without_binary_noise_and_with_every_real_digit(
 
 def test_every_message_shows_a_stored_float_without_noise(project):
     noisy = 3.5746000000000007
-    assert units.check_prose_match(noisy, "3.58%", stored_unit="pct").message == "Value mismatch: prose wrote '3.58%', expected 3.57 pct (exact 3.5746 pct)."  # not said again as "stored 3.5746 pct"
+    assert units.check_prose_match(noisy, "3.58%", stored_unit="pct").message == "the text says '3.58%', the data says '3.57%' (exactly 3.5746 pct)."
     assert "If 0.3 is a share, store its unit with it: { value = 0.3, unit = \"decimal\" }." in units.check_prose_match(0.1 + 0.2, "30%").message
     assert units.check_bounds(-(0.1 + 0.2), bounds="nonnegative") == "value -0.3 violates bounds = 'nonnegative' (< 0)"
     assert units.check_bounds(0.1 + 0.2, range_spec={"max": 0.2}) == "value 0.3 exceeds range.max (0.2)"
@@ -451,7 +451,7 @@ def test_every_message_shows_a_stored_float_without_noise(project):
     project("The real yield was [3.58%](cb:claim/curve_slope#real).")
     for command in (("run", "--check"), ("audit",)):
         said = _run(*command).output
-        assert "expected 3.57 pct (exact 3.5746 pct)." in said and "3.5746000000000007" not in said, said
+        assert "the data says '3.57%' (exactly 3.5746 pct)." in said and "3.5746000000000007" not in said, said
     shown = _run("claims", "show", "curve_slope").output
     assert "real = 3.5746 pct" in shown and "3.5746000000000007" not in shown, shown
     # --json keeps the value as it is stored

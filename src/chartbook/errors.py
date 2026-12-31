@@ -184,23 +184,21 @@ class EnvFileError(ValueError):
     is first asked for (``chartbook.env.get``).
 
     Attributes:
-        path: The file, or None where python-decouple found it by itself
-            and did not say which it was.
+        path: The file.
         reason: What reading it raised.
     """
 
     def __init__(self, path, reason: BaseException):
         self.path = path
         self.reason = reason
-        named = str(path) if path is not None else "A .env or settings.ini file above the working directory or the package"
         if isinstance(reason, UnicodeError):
             super().__init__(
-                f"{named} is not UTF-8 text ({reason}), so no value is read from it. Save it as UTF-8: in "
+                f"{path} is not UTF-8 text ({reason}), so no value is read from it. Save it as UTF-8: in "
                 f"Windows PowerShell 5.1, `>` and `Out-File` write UTF-16, and `Set-Content -Encoding utf8` "
                 f"or an editor's \"Save with Encoding\" writes UTF-8."
             )
         else:
-            super().__init__(f"{named} cannot be read ({reason}), so no value is read from it.")
+            super().__init__(f"{path} cannot be read ({reason}), so no value is read from it.")
 
 
 def _is_here(folder) -> bool:

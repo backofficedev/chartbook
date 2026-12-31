@@ -269,7 +269,7 @@ def test_a_run_whose_output_is_not_as_locked_says_to_lock_it_before_a_snapshot(t
     (folder / "in.txt").write_text("i,v\n1,3\n", encoding="utf-8", newline="\n")
     second = CliRunner().invoke(main, ["run", "--no-gc-reminder"])
     assert second.exit_code == 0, second.output
-    assert "t to change:\n  chartbook lock outputs --update\nFor other pipelines to read it, commit, then:\n  chartbook snapshot\n" in second.output
+    assert "t to change:\n  chartbook lock outputs --update\nCommit, then put it in your catalog, where other projects can read it too:\n  chartbook snapshot\n" in second.output
 
 
 class TestANameThatIsNotDeclared:

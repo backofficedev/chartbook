@@ -153,14 +153,15 @@ class TestUpstream:
         result = CliRunner().invoke(main, ["run", "--upstream"])
         assert result.exit_code == 0, result.output
         assert "Upstream with no snapshot to pin, built and snapshotted first:" in result.output
-        assert result.output.splitlines()[-6:] == [
+        assert result.output.splitlines()[-7:] == [
             "Built down.",
             "Ran build in up.",
             # By default a store and a catalog are one unit: the first snapshot makes the catalog that shows it
             f"Made a catalog, {_say.near(config.get_global_catalog_path())}, of your store at {config.get_store_url()}.",
-            "`chartbook catalog build` renders its site, and `chartbook catalog open` opens it.",
+            "To see it in your catalog:",
+            "  chartbook catalog open",
             # The upstream was snapshotted, for this run to pin. The pipeline asked for was built, and no more
-            "For other pipelines to read it:",
+            "To put it in your catalog, where other projects can read it too:",
             "  chartbook snapshot",
         ]
         assert _snapshots_of("down") == [] and len(_snapshots_of("up")) == 1

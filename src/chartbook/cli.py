@@ -3161,7 +3161,7 @@ def _load_raw_catalog(catalog_toml_path):
 
 
 
-def _catalog_or_make_one(required=True, to_show_a_snapshot=False, ask=True):
+def _catalog_or_make_one(required=True, ask=True):
     """The catalog this machine uses, made over its store if there is none yet.
 
     By default a store and a catalog are one unit, so the first command
@@ -3174,8 +3174,6 @@ def _catalog_or_make_one(required=True, to_show_a_snapshot=False, ask=True):
     :param required: Whether the command cannot go on without one: a
         refusal then stops it with the commands that make or name one.
         Otherwise a refusal returns None.
-    :param to_show_a_snapshot: Asked after a snapshot, which the catalog
-        would show.
     :returns: The catalog's path; None when it was declined and not required.
     """
     path = _default_catalog_path()
@@ -3196,9 +3194,9 @@ def _catalog_or_make_one(required=True, to_show_a_snapshot=False, ask=True):
     except (ValueError, OSError) as e:
         return _handle_catalog_error(e)
     if ask and _answer is None and _can_ask():
-        click.echo("No catalog yet" + (", to show it in." if to_show_a_snapshot else "."), err=True)
+        click.echo("You have no catalog yet, the site that shows your snapshots.", err=True)
         try:
-            agreed = _confirm(f"Create one over your store at {_near(store)}?", default=True)
+            agreed = _confirm(f"Make one for your store at {_near(store)}?", default=True)
         except click.Abort:  # Ctrl-C, or the end of input
             if not required:
                 click.echo("", err=True)
@@ -3299,20 +3297,23 @@ def _say_another_repository_claims(report) -> None:
     )
 
 
-def _say_where_a_snapshot_shows(how_was_said=False):
+def _say_where_a_snapshot_shows(first=False):
     """After a snapshot, make the catalog that shows it if there is none yet (asking at a terminal), and say how to see it.
+
+    Said once there is a catalog to see it in: the line that opens one is
+    no line for whoever answered that they want none.
 
     The snapshot is made: nothing here fails the command. A catalog that
     cannot be read (an old one, wanting `catalog migrate`) is said, as a
     note.
 
-    :param how_was_said: Whether the lines of the snapshot named the command that opens the catalog.
+    :param first: Whether it is the first of its pipeline, on which nothing depends yet: whoever made it wants to see it.
     """
     try:
-        if _default_catalog_path() is not None:
-            return
-        if _catalog_or_make_one(required=False, to_show_a_snapshot=True) is not None and not how_was_said:
-            click.echo("`chartbook catalog build` renders its site, and `chartbook catalog open` opens it.", err=True)
+        had = _default_catalog_path() is not None
+        if (had and first) or (not had and _catalog_or_make_one(required=False) is not None):
+            # Of a catalog that was made besides, where that is said: what a command answers with stays its own (--complete ends with a folder)
+            _say.to_type("To see it in your catalog:", "chartbook catalog open", err=not first)
     except click.ClickException as error:
         _say.note(f"no catalog to show it in: {error.format_message()}")
     except PermissionError:
@@ -4198,6 +4199,11 @@ def _echo_pin_report(report, listed=(), *, only=None, moving=False, asked_next=F
         summary = ", ".join(
             f"{counts[status]} {words[status]}{named.get(status, '')}" for status in words if status in counts
         )
+        same = dependency in getattr(report, "moved_on", ()) and set(counts) == {"kept"} and not any(e.asset in getattr(report, "units_said", {}) for e in assets)
+        if same:
+            # "6 already pinned" said nothing of the lockfile, which was written: the pin names another snapshot now
+            things = "the 1 thing you read is" if len(assets) == 1 else f"the {len(assets):,} things you read are"
+            summary = f"moved to its snapshot at {_short_hash(report.snapshots[dependency].commit)}; {things} the same"
         # What a lockfile does not hold, by kind: 2 charts and 1 notebook. Said where there is nothing else to say
         unlocked = {}
         for event in assets:
@@ -4318,7 +4324,8 @@ def _echo_pin_report(report, listed=(), *, only=None, moving=False, asked_next=F
                 if source_name:
                     made_in += f", in store {source_name}"
             click.echo(
-                f"  From its snapshot at {_short_hash(taken.commit)}, made {_when(taken.made_at)}{made_in}."
+                f"  It was made {_when(taken.made_at)}{made_in}." if same
+                else f"  From its snapshot at {_short_hash(taken.commit)}, made {_when(taken.made_at)}{made_in}."
             )
         if dependency in report.git and counts.get("let_go"):
             click.echo("  What was let go was built at the commit pinned before, and is not built at this one. To build it and pin it:")
@@ -5593,7 +5600,7 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
     for line in lock.displays_said((one.asset, one.message) for one in report.without_displays):
         click.echo(line, err=True)
     _say_another_repository_claims(report)
-    _say_where_a_snapshot_shows(_is_a_first(report))
+    _say_where_a_snapshot_shows(_is_a_first(report) and not getattr(report, "asked_complete", False))
     try:
         from chartbook.snapshot import pipeline_in
 
@@ -5817,13 +5824,16 @@ def _only_the_lockfile_is_uncommitted(project_dir, error) -> bool:
         return False
 
 
-def _lineage_line(node) -> str:
-    """How one pipeline of a lineage is shown."""
+def _lineage_line(node, folder) -> str:
+    """How one pipeline of a lineage is shown.
+
+    :param folder: The folder of the pipeline whose lineage it is: this one, or that of ``--project-dir``.
+    """
     made = _when(node.made_at)
     # The pipeline once, unless [dependencies] has it under another name
     named = node.label if node.label == node.pipeline else f"{node.label}: {node.pipeline}"
     if node.kind == "working":
-        return f"{node.pipeline} (this folder)"
+        return f"{node.pipeline} ({f'in {_near(folder)}' if _in_its_folder(folder) else 'this folder'})"
     if node.kind == "snapshot":
         seen = " (shown above)" if node.seen else ""
         checked = "" if node.checked in ("pins", "deep") else ", made before pins were checked"
@@ -5847,9 +5857,9 @@ def _lineage_line(node) -> str:
     return f"{node.label}: not found in the store"
 
 
-def _lineage_lines(node, prefix: str = "", last: bool = True, top: bool = True) -> list:
+def _lineage_lines(node, folder, prefix: str = "", last: bool = True, top: bool = True) -> list:
     """A lineage as a tree, each gap under the pipeline it is at."""
-    lines = [(prefix + ("" if top else ("└── " if last else "├── "))) + _lineage_line(node)]
+    lines = [(prefix + ("" if top else ("└── " if last else "├── "))) + _lineage_line(node, folder)]
     inner = prefix + ("" if top else ("    " if last else "│   "))
     if node.taken is not None and not node.seen:
         lines += _let_through_lines(node.taken, f"{inner}{'│ ' if node.children else '  '} ")
@@ -5859,7 +5869,7 @@ def _lineage_lines(node, prefix: str = "", last: bool = True, top: bool = True) 
         said = _say.folded(f"gap: {why}", None if wide is None else max(wide - len(beside), 30))
         lines += [f"{beside}{'  ' if number else ''}{line}" for number, line in enumerate(said.split("\n"))] + below
     for number, child in enumerate(node.children):
-        lines += _lineage_lines(child, inner, number == len(node.children) - 1, top=False)
+        lines += _lineage_lines(child, folder, inner, number == len(node.children) - 1, top=False)
     return lines
 
 
@@ -5920,7 +5930,7 @@ def lineage_command(ctx, project_dir, check, rehash):
     if _answer:
         _answer.lineage(found, rehash, lambda keys: _to_move_forward(keys, project_dir))
     else:
-        for line in _lineage_lines(found.root):
+        for line in _lineage_lines(found.root, project_dir):
             click.echo(line)
         rehashed = f"; {_counted(found.rehashed, 'object')} hashed again" if rehash else ""
         # One pinned from git is upstream too, and is no snapshot: none is no count to give
@@ -6338,12 +6348,9 @@ def _echo_snapshot(report, upstream=False, folder=None):
         # Each store decides for itself: one that keeps it the other way is named
         how, sizes, rest = _kept_said(other)
         click.echo(f"  Store {_printable(name)} keeps it {how}: {sizes}{rest}")
-    if report.made and not upstream and not getattr(report, "asked_complete", False):
-        if _is_a_first(report):
-            # The first of its pipeline: nothing depends on it yet, and whoever made it wants to see it
-            _say.to_type("To see it in your catalog:", "chartbook catalog open")
-        else:
-            _say.to_type("In a pipeline that depends on it, move to it with:", "chartbook lock inputs --update")
+    if report.made and not upstream and not getattr(report, "asked_complete", False) and not _is_a_first(report):
+        # Of a pipeline's first, on which nothing depends yet, how to see it is said (_say_where_a_snapshot_shows)
+        _say.to_type("In a pipeline that depends on it, move to it with:", "chartbook lock inputs --update")
 
 
 def _kept_said(kept) -> tuple:
@@ -6564,11 +6571,12 @@ def _run_script(
             _say.to_type(f"{step.id}: {said}" if len(to_see) > 1 else said, f"chartbook audit{_in_its_folder(step.directory)}")
     if report.snapshots:
         # Once the run is over, for the catalog that shows them: a run makes one only where it was asked to
-        _say_where_a_snapshot_shows(bool(snapshot) and _is_a_first(report.snapshots[-1]))  # of an upstream's, no line named it
+        _say_where_a_snapshot_shows(bool(snapshot) and _is_a_first(report.snapshots[-1]))  # of an upstream's, only where a catalog is made
     # A run makes no snapshot of what it was asked to build, in whatever state the folder is: said
     # last, where it is seen, with no look at the store. To commit comes first, unless git says that
     # there is nothing to. Not under --frozen, which is for CI and for a store one may only read: a
     # snapshot is not what comes next there
+    readable = "where other projects can read it too:"
     for step in () if frozen else report.to_snapshot:
         for line in runner.date_cols_missing(step.directory):
             _say.warning(line)
@@ -6587,7 +6595,7 @@ def _run_script(
             refusal = report.linked[step.id]
             what, to_do = built.linked_said(refusal, there)
             _say.line(f"It {what}, and is not a build to snapshot." if refusal.why == "links" else f"Not a build to snapshot: {what}.")
-            _say.to_type(f"For other pipelines to read it: {to_do[0].lower()}{to_do[1:]} Then commit, then:", f"chartbook snapshot{there}")
+            _say.to_type(f"{to_do} Then commit, and put it in your catalog, {readable}", f"chartbook snapshot{there}")
             continue
         if step.id in report.older:
             from chartbook import older
@@ -6608,13 +6616,13 @@ def _run_script(
             _say.to_type(*snapshots.put_back_said(otherwise, step.directory))
         # What a build ran on is noted by asking git, so a build before there was a repository is no build to snapshot
         if step.id in report.not_in_git:
-            _say.to_type("For other pipelines to read it, put this folder in git, commit, then:", f"chartbook run{there}", f"chartbook snapshot{there}")
+            _say.to_type(f"Put this folder in git and commit. Then, to put it in your catalog, {readable}", f"chartbook run{there}", f"chartbook snapshot{there}")
         elif step.id in report.older:
             pass  # a snapshot of it would be refused, as was just said
         elif step.id not in report.not_as_locked and _all_committed(step.directory):
-            _say.to_type("For other pipelines to read it:", f"chartbook snapshot{there}")
+            _say.to_type(f"To put it in your catalog, {readable}", f"chartbook snapshot{there}")
         else:
-            _say.to_type("For other pipelines to read it, commit, then:", f"chartbook snapshot{there}")
+            _say.to_type(f"Commit, then put it in your catalog, {readable}", f"chartbook snapshot{there}")
 
 
 class _ReviewsStand(NamedTuple):
@@ -10402,6 +10410,63 @@ def claims_write(name, sets, from_json, project_dir):
         _answer.wrote("claim", name, _pipeline_id_here(base), written_path, changed=not _as_it_was(written_path, before))
 
 
+def _typed_again(**instead: str) -> str:
+    """The command that is running, as it was typed, but for the options in *instead*: the line to type in its place."""
+    from chartbook.missing import _quoted
+
+    context = click.get_current_context()
+    words = ["chartbook", *context.command_path.split()[1:]]
+    for param in context.command.params:
+        name = str(param.name)
+        if name == "json" or name not in instead and context.get_parameter_source(name) is not click.core.ParameterSource.COMMANDLINE:
+            continue
+        value = instead.get(name, context.params.get(name))
+        if isinstance(param, click.Argument):
+            words += [_quoted(one) for one in (value if isinstance(value, tuple) else (value,))]
+        elif getattr(param, "is_flag", False):
+            words.append(param.opts[0])
+        else:
+            for one in value if isinstance(value, tuple) else (value,):
+                words += [param.opts[0], _quoted(one)]
+    return " ".join(words)
+
+
+def _catalog_address_said(error, pdf: bool = True) -> str:
+    """What is wrong with a ``--catalog-url`` (:class:`chartbook.export_tex.CatalogAddressError`), and what to type.
+
+    One that lacks its ``https://`` is given whole. For a folder, the lines
+    that serve the catalog's site on this computer, so that the links can be
+    tried: the folder that was given where a site is in it, else that of
+    the catalog this machine uses, and the line that builds it where it has
+    no site yet.
+    """
+    from chartbook._surroundings import python_to_type
+    from chartbook.config import get_global_catalog_path
+    from chartbook.missing import _quoted
+
+    said = str(error) if pdf else str(error).replace(": a PDF cannot open a folder on this computer.", ".")
+    if error.whole:
+        return _say.then(f"{said}\nTo link to it:", _typed_again(catalog_url=error.whole))
+    if " begins with " not in said:
+        return said
+    given = Path(error.folder).absolute() if error.folder else None
+    if given is not None and given.name == "index.html":
+        given = given.parent
+    if given is not None and (given / "index.html").is_file():
+        site, build = given, []
+    else:
+        site = (_default_catalog_path() or get_global_catalog_path()).absolute().parent / "docs"
+        build = [] if jsonfile.is_file(site / "index.html") else ["chartbook catalog build"]
+    return "\n".join((
+        said,
+        _say.then(
+            f"To try the links before the catalog is on the web, {'build its site and ' if build else ''}serve its folder from here:",
+            *build, f"{python_to_type()} -m http.server -b 127.0.0.1 -d {_quoted(site)}",
+        ),
+        _say.then("Then, in another terminal:", _typed_again(catalog_url="http://127.0.0.1:8000")),
+    ))
+
+
 @main.group("export", short_help="Write values and exhibits for another tool to read")
 def export_group():
     """Write a pipeline's values and exhibits in a form another tool reads."""
@@ -10431,10 +10496,12 @@ def export_tex_cmd(output, project_dir, relative_to, catalog_url, underline_link
     \\cbtable{returns}        a table: \\input of its .tex, or \\includegraphics of its .pdf/.png
     \\cbchart[width=\\linewidth]{yields}   a chart's .pdf/.png (or its preview_path)
     """
-    from chartbook.export_tex import export_tex
+    from chartbook.export_tex import CatalogAddressError, export_tex
 
     try:
         report = export_tex(_enclosing_project(project_dir), output, relative_to=relative_to, catalog_url=catalog_url, underline_links=underline_links)
+    except CatalogAddressError as err:
+        raise click.ClickException(_catalog_address_said(err)) from None
     except (ValueError, OSError) as err:
         raise click.ClickException(str(err)) from None
     for warning in report.warnings:
@@ -10578,6 +10645,13 @@ def claims_check_tex(paths, appendices, catalog_url, no_follow_inputs, project_d
     from chartbook.check import shown_file, tex_problem
     from chartbook.manifest import load_manifest
 
+    if catalog_url is not None:  # of every kind of appendix, and before anything is read or written
+        from chartbook.export_tex import CatalogAddressError, _validate_catalog_url
+
+        try:
+            _validate_catalog_url(catalog_url)
+        except CatalogAddressError as err:
+            raise click.ClickException(_catalog_address_said(err, pdf=False)) from None
     base = _project_named(project_dir)
     tex_files: list[Path] = [Path(p).resolve() for p in paths]
     for given, path in zip(paths, tex_files):
@@ -10679,12 +10753,10 @@ def claims_check_tex(paths, appendices, catalog_url, no_follow_inputs, project_d
                 rel = r.hit.file.relative_to(base).as_posix()
             except ValueError:
                 rel = str(r.hit.file)
-            cited = f"[{r.index}] {rel}:{r.hit.line}: \\cbcheck{{{r.hit.written}}}{{{r.hit.raw_ref}}}"
+            cited = f"{rel}:{r.hit.line}: \\cbcheck{{{r.hit.written}}}{{{r.hit.raw_ref}}}"
             said = tex_problem(r).format(base)  # as `chartbook run --check` and `chartbook audit` say it
-            if not r.ok and not r.hit.written and not r.hit.raw_ref:  # an \input of a file that is not there
+            if not r.ok:
                 click.echo(f"FAIL {said}")
-            elif not r.ok:
-                click.echo(f"FAIL [{r.index}] {said}")
             # What is worth saying of a citation that holds is a warning, and no failure
             for said in r.warnings:
                 _say.warning(f"{cited}: {said}")

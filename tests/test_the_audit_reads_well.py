@@ -346,11 +346,11 @@ def test_much_wrong_is_said_in_the_order_it_is_done(made, tmp_path):
     # above and those that cite what is upstream are one list, and the line of the claim says how many are its own
     assert (
         "2 values written in the text are not the stored ones:\n"
-        "  ✗ paper/main.tex:1: \\cbcheck{61 bps}{claim/slope#slope}: Value mismatch: prose wrote '61 bps', expected 79 bps.\n"
-        "  ✗ paper/main.tex:1: \\cbcheck{4.37\\%}{curve:claim/curve_at_end#ten_year}: Value mismatch: prose wrote '4.37\\%', expected 4.26 pct.\n"
+        "  ✗ paper/main.tex:1: \\cbcheck{61 bps}{claim/slope#slope}: the text says '61 bps', the data says '79 bps'.\n"
+        "  ✗ paper/main.tex:1: \\cbcheck{4.37\\%}{curve:claim/curve_at_end#ten_year}: the text says '4.37\\%', the data says '4.26\\%'.\n"
     ) in said
     (slope,) = [line for line in lines if line.startswith("  ✗ claim/slope ")]
-    assert slope.endswith("1 value written is not the stored one; the review of its definition is out of date") and said.count("Value mismatch") == 2
+    assert slope.endswith("1 value written is not the stored one; the review of its definition is out of date") and said.count("the text says") == 2
     assert "\n  claim/band (its numbers)\n" in said
     # The line of the claim says which review, and why, where there is a reason of its own
     (band,) = [line for line in lines if line.startswith("  ✗ claim/band ")]
@@ -398,7 +398,7 @@ def test_one_wrong_number_is_one_line_more(project):
     assert "  ✗ claim/slope    1 value written is not the stored one; definition reviewed by ann (approved)" in lines
     assert lines[-2:] == [
         "1 value written in the text is not the stored one:",
-        "  ✗ paper/main.tex:1: \\cbcheck{61 bps}{claim/slope#slope}: Value mismatch: prose wrote '61 bps', expected 79 bps.",
+        "  ✗ paper/main.tex:1: \\cbcheck{61 bps}{claim/slope#slope}: the text says '61 bps', the data says '79 bps'.",
     ]
 
 

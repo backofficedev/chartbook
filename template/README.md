@@ -59,7 +59,7 @@ cruft create https://github.com/backofficedev/chartbook --directory template
 You will be prompted for:
 - Project name, and the folder name, which is made from it (press Enter to keep it)
 - Description
-- Author information
+- Author information (git's `user.name` and `user.email`, or nothing)
 - Python version
 - Which optional features to include
 - Which data sources to include
