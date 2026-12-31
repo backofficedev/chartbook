@@ -1420,6 +1420,22 @@ class TestCommands:
         again = self._run("lock", "inputs", "--update")
         assert "acme/maker: 2 already pinned" in again.output and "chartbook.lock is unchanged." in again.output
 
+    def test_an_update_says_that_the_pin_moved_beside_a_chart_that_no_lockfile_holds(self, user, maker, work, monkeypatch):
+        """It said `1 already pinned` where the project also declares a chart, which almost every project does."""
+        manifest = maker / "chartbook.toml"
+        manifest.write_text(manifest.read_text(encoding="utf-8").replace("lock = true", ""), encoding="utf-8", newline="\n")
+        _git(work, "commit", "--quiet", "-am", "the chart is not locked")
+        snapshot.make(maker)
+        monkeypatch.chdir(user)
+        self._run("lock", "inputs")
+        _git(work, "commit", "--quiet", "--allow-empty", "-m", "nothing that is read")
+        taken = snapshot.make(maker).snapshot
+
+        moves = self._run("lock", "inputs", "--update")
+        assert moves.output.splitlines()[0] == (
+            f"acme/maker: moved to its snapshot at {taken.commit[:7]}; the 1 thing you read is the same"
+        )
+
     def test_update_says_what_was_let_go(self, user, maker, monkeypatch):
         snapshot.make(maker)
         monkeypatch.chdir(user)

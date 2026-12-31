@@ -161,7 +161,7 @@ A registry prefix is the first of exactly three components, and looks like a hos
 
 ## `catalog.toml` and several stores
 
-A catalog lists stores, independently of pipeline manifests. To share one with a team, see {doc}`../guide/catalogs-and-data`. `chartbook store add` writes it for you.
+A catalog lists stores, independently of pipeline manifests. To share one with co-authors, see {doc}`../guide/catalogs-and-data`. `chartbook store add` writes it for you.
 
 ```toml
 [project]

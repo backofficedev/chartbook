@@ -18,6 +18,9 @@ an ``END_DATE`` some months before, the first one's data is shorter).
 With ``--template DOCS``, it photographs the site of a project made from the template: the ``docs/``
 folder of the one that ``docs_src/guide/starting-a-project.md`` makes, which downloads its data, as it is after the first build.
 
+With ``--shared DOCS``, it photographs a catalog over two stores: Ben's of ``docs_src/guide/catalogs-and-data.md``,
+after his snapshot of Ana's project. Its project is ``oil-prices``, with the remote ``https://github.com/ana/oil-prices``.
+
 It needs the ChartBook of this checkout (``uv run python ...``) and Chrome or Edge installed;
 ``CHROME`` names the browser's executable where it is somewhere else. Nothing under ``~/.chartbook``
 is read or written: the home folder, the store, the cache and trust are pointed at the temporary folder.
@@ -63,6 +66,11 @@ GUIDE_SHOTS = {
 #: The site of the project that the template guide makes, as SHOTS.
 TEMPLATE_SHOTS = [
     ("template-chart", "#/p/bank_lending/chart/treasury_yields", (1280, 900), 0),
+]
+
+#: The catalog of somebody who reads a co-author's store and writes to one of their own, as SHOTS.
+SHARED_SHOTS = [
+    ("shared-snapshots", "#/p/ana--oil_prices?tab=snapshots", (1280, 640), 0),
 ]
 
 #: The tutorial catalog's pages, as SHOTS.
@@ -260,6 +268,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--catalog", type=Path, help="The tutorial catalog's built site, to photograph too")
     parser.add_argument("--template", type=Path, help="The docs/ folder of a project made from the template, to photograph too")
+    parser.add_argument("--shared", type=Path, help="The site of a catalog over two stores, to photograph too")
     parser.add_argument("--only", nargs="*", help="Only photograph shots whose name matches")
     arguments = parser.parse_args()
     chrome = browser()
@@ -277,6 +286,8 @@ def main() -> None:
                 photograph(chrome, build(root / f"{example}-root", example, example), root, guide_shots)
         if arguments.template and (shots := [s for s in TEMPLATE_SHOTS if not only or s[0] in only]):
             photograph(chrome, arguments.template.resolve(), root, shots)
+        if arguments.shared and (shots := [s for s in SHARED_SHOTS if not only or s[0] in only]):
+            photograph(chrome, arguments.shared.resolve(), root, shots)
         if arguments.catalog:
             cat_shots = [s for s in CATALOG_SHOTS if not only or s[0] in only]
             if cat_shots:

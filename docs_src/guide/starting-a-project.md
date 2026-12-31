@@ -20,14 +20,14 @@ In the folder where you keep your projects:
 chartbook init --git
 ```
 
-It asks for a name and a few choices. **Enter** takes the answer in round brackets, and that is right for most. Here is what was typed for this page:
+It asks for a name and a few choices. **Enter** takes the answer in round brackets, and that is right for most. Your name and email are the ones git has. Here is what was typed for this page:
 
 ```text
 [1/19] Project name, the site's title (My Data Science Project): Bank Lending
 [2/19] Folder name, from the project name (Enter keeps it) (bank_lending):
 [3/19] One-line description (A data science project): How banks lend.
-[4/19] Your name (Your Name): Ana Silva
-[5/19] Your email (your.email@example.com): ana@example.edu
+[4/19] Your name (Ana Silva):
+[5/19] Your email (ana@example.edu):
 …
 [14/19] Data from FRED (downloaded) [y/n] (n):
 [15/19] The Fed's yield curve (downloaded) [y/n] (n): y
@@ -187,11 +187,14 @@ chartbook snapshot
 Snapshot made: bank_lending at 0038133
   4 assets; 13 files, 6.1 MB
 There was no store at ~/.chartbook/store, so a new one was made there.
+You have no catalog yet, the site that shows your snapshots.
+Make one for your store at ~/.chartbook/store? [Y/n]:
+Made ~/.chartbook/catalog.toml.
 To see it in your catalog:
   chartbook catalog open
 ```
 
-If it asks whether to create a catalog, press **Enter**. The snapshot is a copy of the results in a folder on your computer, under the commit that made them. `chartbook catalog open` shows it, and your other projects can read it.
+It asks once whether to make a catalog: press **Enter**. The snapshot is a copy of the results in a folder on your computer, under the commit that made them. `chartbook catalog open` shows it, and your other projects can read it.
 
 ## Good to know
 

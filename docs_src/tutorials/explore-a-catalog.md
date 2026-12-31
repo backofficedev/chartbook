@@ -103,7 +103,7 @@ $ chartbook snapshot
 Snapshot made: backofficedev/us_treasury_curve at 7b18df4
   13 assets; 31 files, 36.0 MB
 …
-You have no catalog yet: the site that shows your snapshots.
+You have no catalog yet, the site that shows your snapshots.
 Make one for your store at ~/.chartbook/store? [Y/n]:
 Made ~/.chartbook/catalog.toml.
 …
@@ -189,7 +189,7 @@ Open `paper/main.tex` in an editor. On line 91, change `4.26` to `4.30`, and sav
 
 ```console
 $ chartbook claims check-tex
-FAIL [3] paper/main.tex:91: \cbcheck{4.30\%}{us_treasury_curve:claim/curve_at_end#ten_year}: Value mismatch: prose wrote '4.30\%', expected 4.26 pct (exact 4.2568 pct).
+FAIL paper/main.tex:91: \cbcheck{4.30\%}{us_treasury_curve:claim/curve_at_end#ten_year}: the text says '4.30\%', the data says '4.26\%' (exactly 4.2568 pct).
 
 1 of 59 \cbcheck citations failed.
 ```
@@ -252,7 +252,9 @@ Audit of backofficedev/us_rates_outlook: OK (10 claims, 3 tables, …)
 …
   · table/rmse_by_horizon           numbers match; not reviewed
 …
-Note: 2 claims rest on things that share a source, so those do not confirm each other. To see which: chartbook audit claim/band_asymmetry_check
+Note: 2 of these rest on things that share a source, so those do not confirm each other. To see which:
+  chartbook audit claim/band_asymmetry_check
+  chartbook audit claim/headline_risk_summary
 ```
 
 A *claim* is a statement with its numbers. `✓` means that somebody has read how it is computed and approved it, and `·` that nobody has yet. That is no error, and neither is the note.
@@ -423,7 +425,7 @@ You can delete the folder `chartbook-tutorial`: with the Python packages of each
 
 - {doc}`../guide/starting-a-project`: a folder that is set up for you and your coding agent
 - {doc}`../guide/numbers-in-a-paper`: tie the numbers in your own paper to your data
-- {doc}`../guide/catalogs-and-data`: share a catalog with your co-authors
+- {doc}`../guide/catalogs-and-data`: share your results with your co-authors
 - {doc}`../guide/audit-a-result`: record that you reviewed a result
 
 (tutorial-stops)=

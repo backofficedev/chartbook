@@ -141,13 +141,14 @@ chartbook snapshot
 Snapshot made: my_pipeline at b99c7e7
   2 assets; 6 files, 110.5 KB
 There was no store at ~/.chartbook/store, so a new one was made there.
+You have no catalog yet, the site that shows your snapshots.
+Make one for your store at ~/.chartbook/store? [Y/n]:
+Made ~/.chartbook/catalog.toml.
 To see it in your catalog:
   chartbook catalog open
-No catalog yet, to show it in.
-Create one over your store at ~/.chartbook/store? [Y/n]:
 ```
 
-Press **Enter** to create your local catalog over your store (the folder at `~/.chartbook/store` where ChartBook saves snapshots).
+At the question, press **Enter**. A snapshot is a copy of what the build made. It goes to your *store*, the folder `~/.chartbook/store`, and your *catalog* is the site that shows what is in it.
 
 ## 5. Open your catalog
 
@@ -255,7 +256,7 @@ id = "my_pipeline"
 - {doc}`guide/starting-a-project` — start a new one from the template, set up for your coding agent
 - {doc}`guide/find-your-work` — search and list everything your projects have made
 - {doc}`guide/depending-on-pipelines` — read another project's data at a pinned version, and check that a fresh pull of your own data is the same
-- {doc}`guide/catalogs-and-data` — share a store with your team, and clean up old snapshots
+- {doc}`guide/catalogs-and-data` — share a folder of results with your co-authors, and keep snapshots of your own beside theirs
 - {doc}`guide/agents` — teach Claude Code, Cursor, or other agents to use your catalog
 - {doc}`guide/numbers-in-a-paper` — check every number in your prose and LaTeX against the build
 - {doc}`tutorials/explore-a-catalog` — build three small projects that read each other, and break a number in the last one

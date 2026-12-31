@@ -327,5 +327,5 @@ For incremental/partitioned datasets, model aliases, and `mode = "results"` depe
 
 ## Next
 
-- {doc}`catalogs-and-data` — share one store across your team
+- {doc}`catalogs-and-data` — read a co-author's snapshots, and keep yours beside them
 - {doc}`audit-a-result` — trace a result's full upstream lineage

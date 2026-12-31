@@ -125,16 +125,18 @@ walks = data.load("my_pipeline:walks").collect()  # a polars DataFrame; add .to_
 | **What exists?** | Catalog home page & search | `chartbook ls --json` or `llms.txt` |
 | **What is it?** | Dataset or chart page | `chartbook get-docs us_treasury_curve:repo_public` |
 | **How do I use it?** | Copy-paste snippet on the page | `data.load("us_treasury_curve:repo_public")` or `chartbook path` |
-| **Can I trust it?** | Provenance table & Versions page | `chartbook lineage --json` & `chartbook.lock` |
+| **Can I trust it?** | Provenance table & Snapshots tab | `chartbook lineage --json` & `chartbook.lock` |
 
 ## Documentation
 
 Full documentation is at [backofficedev.github.io/chartbook](https://backofficedev.github.io/chartbook).
 
 - [Quickstart](https://backofficedev.github.io/chartbook/getting-started.html) — build, snapshot, and browse your first pipeline in 5 minutes
-- [Working with AI Agents](https://backofficedev.github.io/chartbook/guide/agents.html) — turn your catalog into a skills layer for coding agents
-- [Linking Pipelines Together](https://backofficedev.github.io/chartbook/guide/depending-on-pipelines.html) — snapshots, pins, and `chartbook.lock`
-- [Share With Your Team](https://backofficedev.github.io/chartbook/guide/catalogs-and-data.html) — shared stores, who owns one, and cleaning up old snapshots
+- [Bring a Project You Already Have](https://backofficedev.github.io/chartbook/guide/convert-a-project.html) — one file beside the scripts you have, and nothing rewritten
+- [Start a New Project From the Template](https://backofficedev.github.io/chartbook/guide/starting-a-project.html) — set up for you and your coding agent
+- [Let Your Agent Use It](https://backofficedev.github.io/chartbook/guide/agents.html) — how a coding agent finds and reads what your projects made
+- [Use Another Project's Data](https://backofficedev.github.io/chartbook/guide/depending-on-pipelines.html) — snapshots, pins, and `chartbook.lock`
+- [Share With Your Co-authors](https://backofficedev.github.io/chartbook/guide/catalogs-and-data.html) — read a store somebody shared, write to your own, and clean up old snapshots
 - [Keep the Numbers in Your Paper True](https://backofficedev.github.io/chartbook/guide/numbers-in-a-paper.html) — claims and table cells, checked against the build after every data refresh
 - [Audit What a Result Rests On](https://backofficedev.github.io/chartbook/guide/audit-a-result.html) — what a number rests on, and who reviewed it
 - [Upgrading to 0.9.0](https://backofficedev.github.io/chartbook/upgrading-to-0.9.0.html) — two packages: what to do once on your computer and in each project

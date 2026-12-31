@@ -4199,10 +4199,14 @@ def _echo_pin_report(report, listed=(), *, only=None, moving=False, asked_next=F
         summary = ", ".join(
             f"{counts[status]} {words[status]}{named.get(status, '')}" for status in words if status in counts
         )
-        same = dependency in getattr(report, "moved_on", ()) and set(counts) == {"kept"} and not any(e.asset in getattr(report, "units_said", {}) for e in assets)
+        same = dependency in getattr(report, "moved_on", ()) and set(counts) - {"unlocked"} == {"kept"} and not any(
+            # What did change in the lockfile is said of these, below
+            e.asset in getattr(report, "units_said", {}) or e.asset in getattr(report, "rows_now", ()) for e in assets
+        )
         if same:
-            # "6 already pinned" said nothing of the lockfile, which was written: the pin names another snapshot now
-            things = "the 1 thing you read is" if len(assets) == 1 else f"the {len(assets):,} things you read are"
+            # "6 already pinned" said nothing of the lockfile, which was written: the pin names another snapshot now.
+            # A chart that no lockfile holds is not one of them
+            things = "the 1 thing you read is" if counts["kept"] == 1 else f"the {counts['kept']:,} things you read are"
             summary = f"moved to its snapshot at {_short_hash(report.snapshots[dependency].commit)}; {things} the same"
         # What a lockfile does not hold, by kind: 2 charts and 1 notebook. Said where there is nothing else to say
         unlocked = {}

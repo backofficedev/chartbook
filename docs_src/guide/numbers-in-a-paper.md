@@ -187,7 +187,7 @@ With a number that is wrong, it names the line:
 
 ```console
 $ chartbook claims check-tex
-FAIL [1] paper.tex:6: \cbcheck{13.4\%}{claim/price_rise#rise}: the text says '13.4\%', the data says '15.0\%'.
+FAIL paper.tex:6: \cbcheck{13.4\%}{claim/price_rise#rise}: the text says '13.4\%', the data says '15.0\%'.
 
 1 of 1 \cbcheck citation failed.
 ```

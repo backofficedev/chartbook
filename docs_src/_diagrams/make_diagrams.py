@@ -140,7 +140,7 @@ def stack(p, cards, links=(), notes=(), gutter=0):
     """The cards of a diagram under each other, for a phone.
 
     *cards* are the arguments of `card` after the palette, *links* what stands on the arrow from each
-    card to the next, and *notes* the lines under them, each as `caption` takes it. *gutter* is room
+    card to the next ("" for no arrow there), and *notes* the lines under them, each as `caption` takes it. *gutter* is room
     kept free at the right. Returns the drawing without its end, and the top and bottom of each card.
     """
     bw, gap = TALL - 24 - gutter, 46 if links else 16
@@ -151,7 +151,8 @@ def stack(p, cards, links=(), notes=(), gutter=0):
         places.append((y, y + bh))
         y += bh + gap
     for (_, bottom), (top, _), label in zip(places, places[1:], links):
-        s += arrow(12 + bw / 2, bottom + 4, 12 + bw / 2, top - 5, p, label, at=0.45)
+        if label:
+            s += arrow(12 + bw / 2, bottom + 4, 12 + bw / 2, top - 5, p, label, at=0.45)
     bottom = places[-1][1]
     for i, parts in enumerate(notes):
         s += caption(TALL, bottom + 32 + 20 * i, parts, p)
@@ -371,6 +372,49 @@ def tutorial(p):
     return s + "</svg>\n"
 
 
+#: Two people and their stores, as docs_src/guide/catalogs-and-data.md names them: Ben may read Ana's and writes to his own
+SHARED = [
+    ("Ana's store", "store", dict(label="lab · you may only read", mono="a shared folder", sub=["what Ana has built", "and snapshotted"])),
+    ("your store", "pipeline", dict(label="default · yours", mono="~/.chartbook/store", sub=["every snapshot that", "you make goes here"])),
+]
+SHARED_READERS = ("your catalog", "reader", dict(label="you see both", sub=["one site over both, and", "the newest of the two where", "both have the same project"]))
+
+
+def sharing(p):
+    """A co-author's store that one may only read, one's own beside it, and the catalog over both."""
+    w, h = 900, 322
+    s = head(w, h, p)
+    bw, xs, ys = 214, [12, 343, 674], [16, 172]
+    bh = card_height("x", ("x", "x"))
+    top = (ys[0] + ys[1] + bh) / 2
+    work = ("your project", "source", dict(label="you work here", sub=["your own, or your", "clone of Ana's"]))
+    wh = card_height(None, ("x", "x"))
+    for y, (title, kind, options) in zip(ys, SHARED):
+        s += card(xs[1], y, bw, bh, p, title, kind, **options)
+    title, kind, options = work
+    s += card(xs[0], ys[1] + (bh - wh) / 2, bw, wh, p, title, kind, **options)
+    title, kind, options = SHARED_READERS
+    ch = card_height(None, ("x", "x", "x"))
+    s += card(xs[2], top - ch / 2, bw, ch, p, title, kind, **options)
+    s += arrow(xs[0] + bw + 4, ys[1] + bh / 2, xs[1] - 6, ys[1] + bh / 2, p, "snapshot")
+    s += arrow(xs[0] + bw / 2, ys[1] + (bh - wh) / 2 - 5, xs[1] - 6, ys[0] + bh / 2, p, "never", warn=True, dashed=True, curve=(xs[0] + bw / 2, ys[0] + bh / 2))
+    for y, to in zip(ys, (top - 18, top + 18)):
+        s += arrow(xs[1] + bw + 4, y + bh / 2, xs[2] - 6, to, p, "read")
+    return s + "</svg>\n"
+
+
+def sharing_tall(p):
+    """The same under each other: both stores run down to the catalog, and only one's own takes snapshots."""
+    theirs, yours = SHARED
+    project = ("your project", "source", dict(label="you work here", sub=["your own, or your clone of Ana's"]))
+    s, places = stack(p, [project, yours, theirs, SHARED_READERS], ("snapshot", "", "read"), gutter=48)
+    top, bottom = (sum(places[i]) / 2 for i in (1, 3))
+    edge, rail = TALL - 12 - 48, TALL - 26
+    s += (f"<path d='M {edge + 4} {top} H {rail - 12} Q {rail} {top} {rail} {top + 12} V {bottom - 12} Q {rail} {bottom} {rail - 12} {bottom} H {edge + 5}'"
+          f" fill='none' stroke='{p['arrow']}' stroke-width='1.6' marker-end='url(#a)'/>\n")
+    return s + pill(rail - 4, (top + bottom) / 2, "read", p) + "</svg>\n"
+
+
 DIAGRAMS = {
     "ecosystem": ecosystem,
     "provenance": provenance,
@@ -380,6 +424,8 @@ DIAGRAMS = {
     "documents-tall": documents_tall,
     "depending": depending,
     "depending-tall": depending_tall,
+    "sharing": sharing,
+    "sharing-tall": sharing_tall,
     "tutorial": tutorial,
     "tutorial-tall": tutorial_tall,
     "tutorial-pin": tutorial_pin,

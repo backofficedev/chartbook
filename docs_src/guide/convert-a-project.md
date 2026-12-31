@@ -151,13 +151,14 @@ chartbook snapshot
 Snapshot made: oil_prices at fdbd3e4
   2 assets; 6 files, 59.1 KB
 There was no store at ~/.chartbook/store, so a new one was made there.
+You have no catalog yet, the site that shows your snapshots.
+Make one for your store at ~/.chartbook/store? [Y/n]:
+Made ~/.chartbook/catalog.toml.
 To see it in your catalog:
   chartbook catalog open
-No catalog yet, to show it in.
-Create one over your store at ~/.chartbook/store? [Y/n]:
 ```
 
-Press **Enter**.
+At the question, press **Enter**.
 
 A snapshot is a copy of what the build made. It goes to your **store**, a folder on your own computer, and not to git. You commit first because the snapshot is named by the commit: next year, the chart still says which code drew it.
 

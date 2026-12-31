@@ -26,6 +26,20 @@ Type a few words into the search box at the top left. A chart's page has the pic
 :align: center
 ```
 
+A dataset's page has its columns, how many rows and which dates it covers, and the line that loads it:
+
+```{image} ../_static/screenshots/guide-dataframe-light.png
+:alt: Dataframe page showing row count, date coverage, data dictionary, provenance, and Use it / Versions tabs
+:class: only-light cb-screenshot
+:align: center
+```
+
+```{image} ../_static/screenshots/guide-dataframe-dark.png
+:alt: Dataframe page showing row count, date coverage, data dictionary, provenance, and Use it / Versions tabs
+:class: only-dark cb-screenshot
+:align: center
+```
+
 ## Search by what you remember
 
 Once a project has a snapshot, `chartbook search` finds its assets from any folder, by name, by what a claim says, by the words of a write-up, by the name of a column, by its source, or by who maintains it:
@@ -99,5 +113,5 @@ A `![caption](cb:chart/...)` or `![caption](cb:table/...)` on its own line embed
 ## Next
 
 - {doc}`convert-a-project` — bring in a project that is not there yet, and describe what it makes
-- {doc}`catalogs-and-data` — share one catalog with your team
+- {doc}`catalogs-and-data` — share your results with your co-authors
 - {doc}`depending-on-pipelines` — read a dataset you found from another project

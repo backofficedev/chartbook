@@ -102,7 +102,7 @@ Pick the line that sounds like you. Each guide has a few commands, what each one
 - {doc}`"I am starting a project, and my coding agent should set it up the right way." <guide/starting-a-project>`
 - {doc}`"My charts and tables live in scripts nobody can find, me included." <guide/find-your-work>`
 - {doc}`"Another project needs my cleaned data, at a version that won't change under it." <guide/depending-on-pipelines>`
-- {doc}`"My team should see and reuse the same results, without a server." <guide/catalogs-and-data>`
+- {doc}`"A co-author shared a folder of results with me. I can read it and cannot write to it." <guide/catalogs-and-data>`
 - {doc}`"The numbers in my paper or report must match the code, after every data refresh." <guide/numbers-in-a-paper>`
 - {doc}`"Before this goes out, what does this number rest on, and who checked it?" <guide/audit-a-result>`
 - {doc}`"My coding agent guesses paths and rebuilds data we already have." <guide/agents>`
