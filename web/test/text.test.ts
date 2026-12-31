@@ -1,7 +1,7 @@
 // Run with `npm test`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { dayOf, localDate, paramText, safeDecode, withoutMarkers, yearOf, counted, withoutTitle, shortDtype, kindsWords, publicationOf, crossHref, dotted, mathParts, upstreamWords, withoutFormulas, headingNamed, headingSlug } from "../src/text.ts";
+import { dayOf, localDate, paramText, safeDecode, withoutMarkers, yearOf, counted, withoutTitle, shortDtype, kindsWords, publicationOf, crossHref, dotted, mathParts, upstreamWords, withoutFormulas, headingNamed, headingSlug, claimsAndTablesLead, kindUnderName, openedAtHome } from "../src/text.ts";
 
 test("a bad escape is kept as written", () => {
   assert.equal(safeDecode("%E0%A4"), "%E0%A4");
@@ -113,4 +113,25 @@ test("a heading is found by the anchor GitHub gives it", () => {
   assert.equal(headingNamed("2020-results", headings), 1);
   assert.equal(headingNamed("constructor", headings), 3);
   assert.equal(headingNamed("none", headings), -1);
+});
+
+test("a pipeline's claims and tables are counted for what they are", () => {
+  assert.equal(claimsAndTablesLead(1, 0), "Its 1 claim is");
+  assert.equal(claimsAndTablesLead(0, 1), "Its 1 table is");
+  assert.equal(claimsAndTablesLead(3, 0), "Of its 3 claims:");
+  assert.equal(claimsAndTablesLead(0, 2), "Of its 2 tables:");
+  assert.equal(claimsAndTablesLead(1, 1), "Of its 2 claims and tables:");
+});
+
+test("the sidebar does not say Catalog under a name that says it", () => {
+  assert.equal(kindUnderName("My Catalog", "Catalog"), undefined);
+  assert.equal(kindUnderName("the lab's catalog", "Catalog"), undefined);
+  assert.equal(kindUnderName("Macro Lab", "Catalog"), "Catalog");
+  assert.equal(kindUnderName("Catalogue raisonné", "Catalog"), "Catalog");
+});
+
+test("how to add a project is for whoever has the catalog on their own computer", () => {
+  assert.ok(openedAtHome({ protocol: "file:", hostname: "" }));
+  assert.ok(openedAtHome({ protocol: "http:", hostname: "127.0.0.1" }));
+  assert.ok(!openedAtHome({ protocol: "https:", hostname: "research.example.org" }));
 });

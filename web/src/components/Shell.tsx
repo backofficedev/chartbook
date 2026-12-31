@@ -1,4 +1,4 @@
-import { paramText, safeDecode } from "../text";
+import { kindUnderName, paramText, safeDecode } from "../text";
 import { sectionOf, writeUps } from "../sections";
 import { Link, Outlet, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import { ArrowUpRight, BookOpen, Boxes, ChartLine, ClipboardCheck, Cpu, Database, FolderOpen, Layers, Menu, Moon, Network, Quote, Search, Sun, Table2, Workflow, X } from "lucide-react";
@@ -67,13 +67,14 @@ function Sidebar({ onSearch }: { onSearch: () => void }) {
   const theme = useTheme();
   const catalog = site.mode === "catalog";
   const only = pipelines[0];
+  const kind = kindUnderName(siteName, catalog ? "Catalog" : "Pipeline");
   return (
     <div className="flex h-full flex-col">
       <Link to="/" className="flex items-center gap-2.5 pl-3 pr-10 pb-5 pt-1 lg:pr-3">
         <Logo />
         <div className="min-w-0">
           <div className="truncate text-[14.5px] font-semibold tracking-tight text-ink">{siteName}</div>
-          <div className="text-[11.5px] text-ink-3">{catalog ? "Catalog" : "Pipeline"}</div>
+          {kind && <div className="text-[11.5px] text-ink-3">{kind}</div>}
         </div>
       </Link>
 
