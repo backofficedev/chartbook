@@ -110,6 +110,19 @@ backofficedev/us_treasury_curve: 6 moved
 Wrote chartbook.lock.
 ```
 
+The newest snapshot may no longer have a number that you cite. Then that pin stays, the others move, and you see the lines that cite it:
+
+```console
+$ chartbook lock inputs --update
+…
+rainfall: not moved: its newest snapshot, at dc8ab2e, no longer has what this project uses; 2 already pinned
+  claim/north_year: notes/summary.md:3, paper.tex:6
+  Take it out of these lines, or use something else there. Then:
+    chartbook lock inputs --update rainfall
+chartbook.lock is unchanged.
+Error: 1 pin was not moved.
+```
+
 A snapshot that somebody makes on another branch of `us_treasury_curve`, or of an old commit, is the newest until the next one, and `chartbook snapshot` says so as it makes it. To make `main`'s files the newest again, type `chartbook snapshot` in its folder on `main`.
 
 Your own results were built on the old data, so build again and commit:

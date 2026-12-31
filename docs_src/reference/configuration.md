@@ -1127,7 +1127,7 @@ What your own project uses is counted on each branch and tag of your clone; a br
 - **Whose store it is.** A store belongs to whoever made it, which for a shared folder is whoever first runs `chartbook snapshot` into it. A store made before 0.8.0 has no owner: `chartbook store own NAME` makes it yours (`chartbook store info` lists the names). That is a label, not a lock, and it does not change who can open the store.
 - **Moving snapshots.** `chartbook store move PIPELINE --to NAME` takes snapshots only out of a store that is yours or has no owner; with `--keep` it copies them, whoever owns it. When it takes snapshots out, it names the other people's projects that read them, with `--dry-run` too: they need the new store in their catalog.
 - **Someone has moved on.** `chartbook store forget sam@example.edu` takes their notes out of your stores. The next gc can then move what only they used.
-- **A store you may only read.** ChartBook cannot leave a note there, so its owner cannot see what you use, and `chartbook store gc` there could clear a snapshot you are pinned to. `chartbook run` says so once for each snapshot, with its name and commit. Ask the owner to keep those: a git tag on that commit, in the owner's clone, does it.
+- **A store you may only read.** ChartBook cannot leave a note there, so its owner cannot see what you use, and `chartbook store gc` there could clear a snapshot you are pinned to. `chartbook run` says so once for each snapshot, with its name and commit. Send the owner the `git tag` line it prints: a clean-up keeps what a tag names, in the owner's clone.
 
 (store-away)=
 #### When a store is away

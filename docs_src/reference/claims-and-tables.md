@@ -38,7 +38,7 @@ range = { min = 0, max = 25 }
 - A number linked to a whole claim fails, since it is held to nothing: `[4.26%](cb:claim/curve)`. The message lists the claim's keys and has the link to write, `[4.26%](cb:claim/curve#ten_year)`. Words linked to a claim (`[the slope](cb:claim/curve)`) are a reference to it. In LaTeX, `\cbcheck{4.26\%}{claim/curve}` fails too.
 - `chartbook audit` fails each link that `chartbook run --check` fails, wherever it is written: a claim, a note, a page of the site, the README, a notebook.
 - A page that is there and cannot be read fails both: a notebook that is no whole JSON, or a page that is no UTF-8 text. So does one that a merge left git's conflict marks in (`<<<<<<<`, outside a code block), and a LaTeX file. A PDF or a Word file is no note: declare it under `[files]`.
-- A name that is not declared is one problem, with the nearest name: `broken cross-link 'cb:claim/grwoth#latest' — claim 'grwoth' is not declared in pipeline 'acme/p'; did you mean 'growth'?`
+- A name that is not declared is one problem, with the nearest name: `broken cross-link 'cb:claim/grwoth#latest' — claim 'grwoth' is not declared in pipeline 'acme/p'. Did you mean 'growth'?`
 - The dollar sign may stand in the link or before it: `[$31.20](cb:claim/pay#now)`, `$[31.20](cb:claim/pay#now)`. A `$` right before a link opens no mathematics.
 - `?tol=0.05` widens the numeric match tolerance.
 - `?as=bps` checks against a converted value when the stored value has a unit.
