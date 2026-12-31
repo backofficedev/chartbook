@@ -47,7 +47,11 @@ class OwnStore:
 def _is_the_folder(entry, store) -> bool:
     """Whether a store listed is in the folder of another, by whichever link each is reached."""
     one, other = getattr(entry.store, "root", None), getattr(store, "root", None)
-    return one is not None and other is not None and os.path.realpath(one) == os.path.realpath(other)
+    if one is None or other is None:
+        return False
+    with contextlib.suppress(OSError):  # by the folder itself, where it is there: a disk may ignore letter case
+        return os.path.samefile(one, other)
+    return os.path.realpath(one) == os.path.realpath(other)
 
 
 def may_write(store) -> bool:
@@ -848,7 +852,7 @@ class Stores:
         if not chosen:
             default = self.default_entry()
             if default is None:
-                raise self._none_of_yours()
+                raise self._none_of_yours(pipeline)
             chosen = [default]
         # Before any is asked whether it is there: a run looks for this before it builds, and leaves the rest to the snapshot
         for entry in chosen:
@@ -882,8 +886,10 @@ class Stores:
             if store_kind(url) != "folder":
                 continue
             store = store_for_url(url)
-            if any(_is_the_folder(entry, store) for entry in self.entries):
+            if any(_is_the_folder(entry, store) for entry in self.entries) or not may_write(store):
                 continue
+            if os.path.lexists(store.root) and not os.path.isdir(store.root):
+                continue  # a file, or a link to a folder that is away
             if url != own and (seen_and_missing(store) or not os.path.isdir(store.root.parent)):
                 continue  # a drive that is not mounted: nothing is made in its place
             return OwnStore(self.free_name("default"), url)
@@ -895,20 +901,26 @@ class Stores:
         names = itertools.chain([wanted, "mine"], (f"mine-{number}" for number in itertools.count(2)))
         return next(name for name in names if name not in taken)
 
-    def _none_of_yours(self):
-        """What is raised where no store of the catalog takes a snapshot."""
+    def _none_of_yours(self, pipeline: str = ""):
+        """What is raised where no store of the catalog takes a snapshot of a pipeline, or, with none named, the files of a git dependency."""
         from chartbook._say import near, printable
+        from chartbook.catalog_config import cannot_change
 
-        offered = self.own_to_open()
         why = "Every store in your catalog" if len(self.entries) > 1 else printable(self.entries[0].name)
-        why += " is read-only, so your snapshots need a store of your own."
+        why += f" is read-only, so {'your snapshots need' if pipeline else 'you need'} a store of your own."
+        closed = cannot_change(self.catalog)
+        if closed:
+            return NoWritableStoreError(why, closed)
+        offered = self.own_to_open()
         if offered is not None:
-            return NoWritableStoreError(why, f"To open one:\n  chartbook store add {offered.name} {offered.typed()}", offered)
-        # The one ChartBook makes by itself is listed, and marked: it is a word in the catalog that is to go
+            return NoWritableStoreError(why, f"To open a store:\n  chartbook store add {offered.name} {offered.typed()}", offered)
         from chartbook.config import get_global_config_dir
 
         own = store_for_url(str(get_global_config_dir() / "store"))
-        name = next(entry.name for entry in self.entries if _is_the_folder(entry, own))
+        name = next((entry.name for entry in self.entries if _is_the_folder(entry, own)), None)
+        if name is None:
+            return NoWritableStoreError(why, f"Add a folder that you can write to: `chartbook store add {self.free_name()} FOLDER`.")
+        # The one ChartBook makes by itself is listed, and marked: it is a word in the catalog that is to go
         return NoWritableStoreError(
             f"{printable(name)}, your own store, is read-only in your catalog.",
             f"To write to it again, take out `read_only = true` under [stores.{name}] in {near(self.catalog)}.",
@@ -922,7 +934,10 @@ class Stores:
         if not named:
             return f"{why}\nYour catalog sends {pipeline} there: take it out of `pipelines` under [stores.{entry.name}] in {near(self.catalog)}."
         goes = next((e for e in self.entries if pipeline in e.pipelines), self.default_entry())
-        if goes is None or goes.read_only:
+        if goes is None:
+            way = self._none_of_yours(pipeline).way
+            return f"{why}\n{way}" if way else why
+        if goes.read_only:
             return why
         return f"{why}\nWithout --store, yours go to {printable(goes.name)}:\n  chartbook snapshot"
 

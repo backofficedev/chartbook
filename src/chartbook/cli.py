@@ -5733,10 +5733,10 @@ def _open_a_store_of_yours(none, nothing: str) -> bool:
             raise SystemExit(1)
         if word in ("", "y", "yes"):
             name, url = offered.name, offered.url
-        elif re.match(r"['\"]?([~./\\]|[A-Za-z]:[/\\])", answer):
+        elif re.match(r"['\"]?[~.]", answer) or re.search(r"[/\\]", answer):
             name, url = stores.free_name(), answer
         else:
-            click.echo("  Type y, n or a folder.", err=True)
+            click.echo("  Type y, n or a folder, such as ~/my-store.", err=True)
             continue
         try:
             was_there, root = open_own_store(stores, name, url)
@@ -6275,7 +6275,7 @@ def _echo_snapshot(report, upstream=False, folder=None):
             f"No new snapshot: nothing has changed since the one made {_when(taken.made_at)}, of {_short_hash(taken.commit)}{where}."
         )
     shared = getattr(report, "shared_in", None)
-    if shared and not _store_just_opened():
+    if shared and not _answer and not _store_just_opened():  # --json has `passed_over`
         # Once, at the first: the project is in two stores from now on, and the first line of each snapshot names the store
         _say.note(
             f"{' and '.join(_printable(name) for name in shared)} {'is' if len(shared) == 1 else 'are'} read-only, "
@@ -11405,7 +11405,7 @@ def store_add(name, url, pipelines, read_only, catalog_path):
                 f"There is no folder {candidate}. Make it first. Where it is a shared one, its drive may not be mounted, "
                 "or its sync not done."
             )
-        if isinstance(candidate, FolderStore) and not marker_there(candidate.root) and any(
+        if isinstance(candidate, FolderStore) and looking.is_dir(candidate.root) and not marker_there(candidate.root) and any(
             not found.name.startswith(".") and found.name.lower() not in _LEFT_BY_A_DESKTOP for found in candidate.root.iterdir()
         ):
             from chartbook.multi_store import NamedStore, why_unread
@@ -11436,10 +11436,10 @@ def store_add(name, url, pipelines, read_only, catalog_path):
         said: list = []
         path = edit_store(name, spec, catalog_path, said=said)
         goes = _own_store_said(path, takes_new_snapshots) if read_only else ""
-        if isinstance(candidate, FolderStore) and looking.is_dir(candidate.root):
+        if isinstance(candidate, FolderStore):
             from chartbook.multi_store import forget_seen
 
-            forget_seen(candidate.root)  # an empty folder that is added is a store to be made, whatever was there before
+            forget_seen(candidate.root)  # a folder that is added empty, or not made yet, is a store to be made, whatever was there before
     except (ValueError, StoreError, OSError) as error:
         raise click.ClickException(str(error)) from None
     held = sorted({t.pipeline for t in found})
@@ -11497,7 +11497,7 @@ def store_remove(name, catalog_path):
         _say.warning(f"Every store in {_near(path)} is read-only now, so your snapshots need a store of your own.")
         offered = Stores.configured(path, ignore_env=True).own_to_open()
         if offered is not None:
-            _say.to_type("To open one:", f"chartbook store add {offered.name} {offered.typed()}" + (f" --catalog {_quoted(path)}" if catalog_path else ""), err=True)
+            _say.to_type("To open a store:", f"chartbook store add {offered.name} {offered.typed()}" + (f" --catalog {_quoted(path)}" if catalog_path else ""), err=True)
     if _answer:
         _answer.give(store=name, catalog=path, store_names=left)
 

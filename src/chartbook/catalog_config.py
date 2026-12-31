@@ -1,4 +1,6 @@
 """Migration of working-folder catalogs to store catalogs."""
+import contextlib
+import os
 from pathlib import Path
 import shutil
 import tomli_w
@@ -137,10 +139,35 @@ def takes_new_snapshots(tables):
     return next((name for name, spec in tables.items() if not (isinstance(spec, dict) and spec.get("read_only"))), None)
 
 
+def cannot_change(catalog, adding: bool = True) -> str:
+    """Why a catalog's stores cannot be edited, where this user may not write to its file: an organization's, say. Empty where they may.
+
+    :param adding: Whether a store is to be added: what to do about it is then said too.
+    """
+    from chartbook._say import near
+    from chartbook.config import get_global_catalog_path, get_global_settings_path
+
+    path = Path(catalog)
+    if not path.is_file() or (os.access(path, os.W_OK) and os.access(path.parent, os.W_OK)):
+        return ""
+    own = get_global_catalog_path()
+    if os.path.realpath(path) == os.path.realpath(own):
+        return f"You cannot write to your catalog, {near(path)}. Make it and its folder writable, and try again."
+    if not adding:
+        return f"You cannot change your catalog, {near(path)}: it is read-only for you."
+    return (
+        f"You cannot change your catalog, {near(path)}. Ask its owner to add a store for you. "
+        f"Or copy it to {near(own)}, and name the copy as `path` under [catalog] in {near(get_global_settings_path())}."
+    )
+
+
+def _in_a_project(folder: Path):
+    """The pipeline's folder that a folder is in, or is; None where it is in none. What is in one is committed with it, and a store is not."""
+    return next((above for above in (folder, *folder.parents) if os.path.isfile(above / "chartbook.toml")), None)
+
+
 def made_by_itself(root: Path) -> bool:
     """Whether a folder that is not there may be made as a store of this machine: the one ChartBook makes by itself, or the one the settings name where nothing says that its drive is away."""
-    import os
-
     from chartbook.config import get_global_config_dir, get_store_setting, store_kind
     from chartbook.multi_store import seen_and_missing
     from chartbook.store import store_for_url
@@ -164,11 +191,11 @@ def open_own_store(stores, name: str, typed: str) -> tuple:
         that is dragged into it, too.
     :raises ValueError: In a short sentence, where it can be no store of theirs.
     """
-    import os
     import shlex
 
     from chartbook._say import near
-    from chartbook.multi_store import _is_the_folder, forget_seen, may_write
+    from chartbook.config import store_kind
+    from chartbook.multi_store import _is_the_folder, forget_seen, may_write, seen_and_missing
     from chartbook.store import _LEFT_BY_A_DESKTOP, FolderStore, marker_there, store_for_url
 
     url = typed.strip()
@@ -180,30 +207,47 @@ def open_own_store(stores, name: str, typed: str) -> tuple:
         except ValueError:  # a quote with no other
             words = []
         url = words[0] if len(words) == 1 else url
-    if not url.startswith("~"):
+    if store_kind(url) != "folder":
+        raise ValueError("A store of yours is a folder on this computer, or on a drive it has.")
+    if not url.lower().startswith(("~", "file:")):
         url = os.path.abspath(url)
     store = store_for_url(url)
     root = store.root
     listed = next((entry for entry in stores.entries if _is_the_folder(entry, store)), None)
     if listed is not None:
         raise ValueError(f"That is {listed.name}, which is read-only.")
-    if root.exists() and not root.is_dir():
-        raise ValueError(f"{near(root)} is a file, not a folder.")
-    there, made = marker_there(root), not root.is_dir()
-    if made and not root.parent.is_dir() and not made_by_itself(root):
+    real = Path(os.path.realpath(root))
+    around = next((entry for entry in stores.entries for above in real.parents if _is_the_folder(entry, FolderStore(above))), None)
+    if around is not None:
+        raise ValueError(f"That is inside {around.name}, which is read-only.")
+    itself = made_by_itself(root)
+    project = None if itself else _in_a_project(real)
+    if project is not None:
+        raise ValueError(f"That is inside a project, {near(project)}. Choose a folder outside it.")
+    if os.path.lexists(root) and not os.path.isdir(root):
+        raise ValueError(f"{near(root)} is {'a file, not a folder' if os.path.exists(root) else 'a link to a folder that is not there'}.")
+    if not itself and seen_and_missing(store):
+        raise ValueError(f"The store that was at {near(root)} is not there now. Its drive may not be mounted.")
+    there, made = marker_there(root), not os.path.isdir(root)
+    if made and not os.path.isdir(root.parent) and not itself:
         raise ValueError(f"There is no folder {near(root.parent)}.")
+    if not may_write(store):
+        raise ValueError(f"You cannot write to {near(root)}.")
     if not made and not there and any(not one.name.startswith(".") and one.name.lower() not in _LEFT_BY_A_DESKTOP for one in root.iterdir()):
         raise ValueError(f"{near(root)} is not a store, and is not empty.")
-    if made:
-        root.mkdir(parents=True)
+    new = [folder for folder in (root, *root.parents) if not os.path.exists(folder)]
     try:
-        if not may_write(store):
-            raise ValueError(f"You cannot write to {near(root)}.")
+        if made:
+            try:
+                root.mkdir(parents=True)
+            except OSError as error:
+                raise ValueError(f"{near(root)} cannot be made: {error.strerror or error}.") from None
         FolderStore(root).check_writable()
         edit_store(name, {"url": url}, stores.catalog)
     except BaseException:
-        if made:
-            root.rmdir()
+        for folder in new:
+            with contextlib.suppress(OSError):
+                folder.rmdir()
         raise
     forget_seen(root)
     return there, root
@@ -233,6 +277,9 @@ def _edit_store(name, spec, path, said):
         )
     if path.name != "catalog.toml":
         raise ValueError(f"{path} is not catalog.toml; run `chartbook catalog migrate` for an old catalog")
+    closed = cannot_change(path, adding=spec is not None)
+    if closed:
+        raise ValueError(closed)
     doc = tomlfile.parse_for_edit(path)
     from collections.abc import MutableMapping
     listed = doc.get("stores")
@@ -321,7 +368,6 @@ def check_route(pipeline, names, catalog):
         folder (the new text is written beside it and moved over it),
         cannot be written.
     """
-    import os
     path, _ = _routed(pipeline, names, catalog)
     for place in (path, path.parent):
         if not os.access(place, os.W_OK):
