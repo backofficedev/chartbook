@@ -22,12 +22,25 @@ html[data-theme="light"] .only-dark {
 }
 
 /* --- Diagrams, Screenshots & Terminal Recordings -------------------------- */
-img[src*="/diagrams/"] {
+img[src*="/diagrams/"],
+.cb-diagram img {
     display: block;
     width: 100%;
     max-width: 820px;
     height: auto;
     margin: 1.5rem auto;
+}
+
+/* On a phone a diagram keeps a size that can be read, and is moved sideways */
+.cb-diagram {
+    overflow-x: auto;
+}
+
+@media (max-width: 640px) {
+    .cb-diagram img {
+        width: 660px;
+        max-width: none;
+    }
 }
 
 img.cb-screenshot {
@@ -229,6 +242,21 @@ div.cb-hero-install {
     border-left: 3px solid var(--cb-brand);
 }
 
+/* What a command printed, in a block of its own, has the colour it has under the command */
+html[data-theme="light"] .highlight-text pre {
+    color: #475569;
+}
+
+html[data-theme="dark"] .highlight-text pre {
+    color: #94a3b8;
+}
+
+/* A long line that a command prints goes on below, as it does in a terminal */
+.highlight-console pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
 /* Improve contrast on Pygments console output (.go) in both light & dark mode */
 html[data-theme="light"] .highlight .go {
     color: #475569;
@@ -236,6 +264,32 @@ html[data-theme="light"] .highlight .go {
 
 html[data-theme="dark"] .highlight .go {
     color: #94a3b8;
+}
+
+/* A warning is a red line on cool grey, where the theme has a cream box */
+html[data-theme="light"] .admonition:is(.warning, .caution, .attention, .important) {
+    color: inherit;
+    background: #f8fafc;
+    border-color: #dbe2ea;
+    border-left: 3px solid #b42318;
+}
+
+html[data-theme="light"] .admonition:is(.warning, .caution, .attention, .important) .admonition-title {
+    color: #b42318;
+}
+
+/* A name in code in a heading is a word of it, not a chip, and never breaks in the middle */
+article :is(h1, h2, h3) code.literal.notranslate {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font-size: 0.85em;
+}
+
+/* The first column of a table names a command or a key: one line each */
+td:first-child code {
+    white-space: nowrap;
 }
 
 /* --- Hero Real-Media Showcase Carousel ------------------------------------ */

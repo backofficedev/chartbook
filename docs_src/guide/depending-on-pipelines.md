@@ -4,6 +4,18 @@
 
 Reading files directly from another project's folder (`../us-treasury-curve/_data/...`) breaks whenever that project is mid-edit or refreshed. With ChartBook, you read a **frozen snapshot** from your store, never the other folder's working tree. `chartbook.lock` records the exact content hash and commit in git, so nothing moves until you run `chartbook lock inputs --update`, which shows you what changed.
 
+:::{div} cb-diagram
+```{image} ../_static/diagrams/depending-light.svg
+:alt: The other project makes a snapshot, chartbook.lock pins it, and your project reads that copy and not the folder
+:class: only-light
+```
+
+```{image} ../_static/diagrams/depending-dark.svg
+:alt: The other project makes a snapshot, chartbook.lock pins it, and your project reads that copy and not the folder
+:class: only-dark
+```
+:::
+
 ## 1. Snapshot the upstream pipeline (`us_treasury_curve`)
 
 In `us-treasury-curve`, build the data, commit your code, and freeze a snapshot into your store:
