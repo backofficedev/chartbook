@@ -164,10 +164,15 @@ It is the same for a review of your own asset, for one you keep of a dependency'
 These have to be recorded again, since they do not say all that a review is of now:
 
 - **A review of the numbers of a model that has scores,** recorded before 0.9.0: see below.
-- **A review of the numbers of a table that has a preview (`preview_path`), or that is printed from a file of its own,** a `.tex` beside a `data_path` say, recorded before 0.9.2. It does not say which files its reviewer saw.
+- **A review of the numbers of an asset whose page shows more than those,** recorded before 0.9.2. It does not say what its reviewer saw of the rest. These are:
+  - a table that is printed from a file of its own (a `.tex` beside a `data_path`), and a table or a chart with a `preview_path`;
+  - a claim, a note or any asset with a write-up that draws a chart, a table or a claim (`![](cb:chart/curve)`) or has a picture;
+  - a chart, a dataframe, a model, a file, or a table with no data, whose write-up cites a number of a claim (`[4.26%](cb:claim/peak#ten_year)`).
+
+  A claim keeps its review where it shows its own numbers, or only cites others.
 - **Your own review of a dependency's dataframe,** recorded before 0.9.2. It does not say in which units the data was.
 
-`chartbook audit` prints the line for each. Look at the table, or at the units, before you type it.
+`chartbook audit` prints the line for each. Look at the page, or at the units, before you type it.
 
 In a fresh clone, or in a CI job that does not build, a table's printed file or preview may not be there, because git does not keep it. A review recorded since 0.9.2 names that file, so it `cannot be checked until tables/fit.tex is built`, and does not count until then. If a policy asks for such a review, build before you check, or commit the file.
 

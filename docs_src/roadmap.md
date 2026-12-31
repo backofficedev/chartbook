@@ -229,6 +229,11 @@ Found while 0.9.2 was made:
   changes where such a script writes its data, so it needs a decision first.
 - `chartbook run --snapshot` can build first and only then say that a store of your own is away, where it is listed after one
   that is read-only. It could say so before.
+- `chartbook lock inputs` pins no chart, note or file of a dependency that is read from the store, by its ID or its folder,
+  nor a table that is a printed file alone; one read from `git` has them all pinned. So a project cannot review such a chart,
+  and `chartbook review add` says so. A chart of theirs drawn in your text is covered by your review only where it is pinned.
+- A chart's or a note's own file is compared by its bytes, line ends too, since that is what its `content_hash` is of. A
+  build on Windows that writes CRLF puts the review out of date.
 
 Found by opening the pages of sites in a browser, on 2026-12-27:
 

@@ -102,8 +102,8 @@ verdict = "approved"
 ### 2.2 Minimal Core contract + completely free-form user/org fields
 
 ChartBook Core validates **only three fields** that a person writes on each `[[review]]` entry
-(`review add` adds the hashes `spec_hash` and, of a model, `scores_hash`, of a table `printed_hash` and `preview_hash`, and what the reviewer had
-before them: `reviewed_values`, `reviewed_text`, `reviewed_data`, `reviewed_definition` or `reviewed_title`, from which `chartbook.reviewed` says what changed since):
+(`review add` adds the hashes `spec_hash` and, of a model, `scores_hash`, and what the reviewer had
+before them: `reviewed_values`, `reviewed_data`, `reviewed_definition`, `reviewed_title` or `reviewed_shown`, from which `chartbook.reviewed` says what changed since):
 
 | Field | Required | Meaning |
 |---|---|---|
@@ -136,7 +136,7 @@ For every `[[review]]`, Core normalizes `asset` (resolving any local dependency 
 canonical `<pipeline_id>:<kind>/<name>` ID so catalog and cross-pipeline reviews stay stable) and
 compares `target_hash` against the asset's current hash:
 
-- **`scope = "value"` (default):** matches iff `target_hash == asset.content_hash`, the definition is the one it saw (`spec_hash`), of a model, its scores are the ones it saw (`scores_hash`, below), and, of a table, the files that show it are (`printed_hash`, `preview_hash`, below). Any change to
+- **`scope = "value"` (default):** matches iff `target_hash == asset.content_hash`, the definition is the one it saw (`spec_hash`), of a model, its scores are the ones it saw (`scores_hash`, below), and all else that the page shows is what it saw (`reviewed_shown`, below). Any change to
   the asset's data bytes or specification marks this review as **superseded (historical)**, never
   deleted. If the target asset is unbuilt (`content_hash` absent), `current` is `false` (reported as
   `"unbuilt"`, never passing silently).
@@ -156,17 +156,10 @@ compares `target_hash` against the asset's current hash:
   A `definition` review is not concerned: `spec_hash` leaves out what a build makes.
 - **What a reader sees and no hash held** *(added 2026-12-31, 0.9.2)*. An inspection changed one thing at a
   time under a review, and four changes went by.
-  - *The files that show a table.* Of a table whose `content_hash` is of its data (tier 3), the `.tex` that is
-    printed could say anything, and so could the preview of any table. A value review has `printed_hash` and
-    `preview_hash`, of the file's bytes with `\r\n` as `\n`. The table's record in an index has them too.
-    With neither (0.9.1 wrote none) the review is out of date, `hashed_before = "0.9.2"`, as with a model's scores.
-    A pin and a snapshot name each file (`display`, `preview`) by its bytes as they are, which is another hash
-    where the line ends are CRLF. So `chartbook.reviewed.shown_since` takes that hash as the same file, and
-    else asks for the reading a review has: from the index of the pinned snapshot, from the file in the store, or
-    from the pinned commit. No `spec_hash` or `content_hash` changed for this, and no lockfile. What no
-    version here has, or was not built, is never said to be unchanged: the review is `unbuilt`, and its `why`
-    says what it waits for. One's own review of a dependency's table whose pinned version has no copy of
-    the file names none, and is of the data alone.
+  - *What no hash of the asset is of.* A printed table, a preview, a number of another claim, a chart drawn in
+    a text, a picture. Each inspection found one more, so there is one list now
+    ({ref}`reviews-what-is-covered`), one function that makes it (`chartbook.shown.of_asset`), one field that keeps
+    it (`reviewed_shown`) and one comparison (`chartbook.reviewed.shown_since`).
   - *A dependency's definition.* `chartbook.lock` has a `spec_hash` for claims and tables alone, so a
     dataframe in another unit looked the same. The definition is read from the pinned snapshot (its index,
     else its files), or from the pinned commit. Where neither can be read, the review is `unbuilt`, never
@@ -187,6 +180,64 @@ compares `target_hash` against the asset's current hash:
 
   What stays as it is: code is in no hash, so a change of a script that leaves the results as they were puts
   no review out of date.
+
+(reviews-what-is-covered)=
+#### What a review covers of what a page shows
+
+A review says that somebody saw a thing and approved it. So whatever a page or a catalog puts before a reader,
+and that can change, is covered by a review, or is left out on purpose and named here.
+
+| What a reader sees | Of which kinds | `value` | `definition` |
+|---|---|---|---|
+| Its own file, data, values, rows | all | yes (`target_hash`) | no |
+| Its words: body, write-up, units, bounds, columns, `depends_on` | all | yes (`spec_hash`) | yes (`target_hash`) |
+| Title and description | all | yes | yes |
+| A model's scores | model | yes (`scores_hash`) | no |
+| The file it is printed from | table | yes: `printed` | no |
+| Its preview | table, chart | yes: `preview` | no |
+| A number that its text cites | all with a text | yes: `cb:claim/peak#ten_year` | no |
+| A chart, a table or a claim drawn in its text | all with a text | yes: `cb:chart/curve` | no |
+| A picture in its text | all with a text | yes: `figures/fit.png` | no |
+
+A review of the definition covers no number and nothing that is drawn. So a page with nothing else says
+`Method reviewed`, and never `Reviewed`; a claim that shows nothing but words is its definition, and says `Reviewed`.
+
+**The last five rows are one mapping.** `chartbook.shown.of_asset` makes it from the asset's entry and a reader of
+files, which may read a folder, a snapshot or a commit. An index has it as `shown` in each asset's record, and a
+`value` review keeps it as `reviewed_shown` (one hash of it all, `all`, where it is longer than 2,000 characters). A
+number is kept as it is typed, and a file by its hash. A text's `\r\n` is read as `\n`; a file with a null byte in it
+is no text. What is drawn in a text counts as its files and its inline data, and not what its own text draws, which
+is a link there. A text is a body, a write-up, a note's file, or the Markdown cells of a notebook.
+
+A review holds while each thing shown now is the one that it keeps. What is shown no more puts nothing out of date,
+since the text that showed it is in another hash. A file that is not there, or that is only known by the bytes a pin
+names, cannot be compared: the review is `unbuilt`, and says what it waits for. No `spec_hash`, `content_hash` or
+lockfile changed for this.
+
+**A review recorded before 0.9.2** keeps none of it. It counts where the page shows nothing that the hashes it names
+are not of, which is most claims: the numbers a claim or a table with data cites are in its `content_hash`. Else it is
+out of date (`hashed_before = "0.9.2"`). An older review of a title goes on counting, as said above.
+
+**Of a dependency**, the same mapping is read from the pinned snapshot's index, from its files, or from the pinned
+commit. A file that neither has a copy of (git ignores it, say) was seen by nobody here: one's own review is recorded
+without it and `chartbook review add` says so, and one adopted from its owner cannot be checked.
+
+Left out, on purpose:
+
+- where a link leads, and the title or tooltip it shows of its target: that asset has reviews of its own;
+- a picture on the web, and any address outside the project;
+- the lineage, "Used by", what is out of date upstream, the results of tests, dates and sizes: a page works them out
+  and no person approves them;
+- where a file lies; and of a claim or a table its tags, its license and its source;
+- the list of a model's versions;
+- a chart of another project, drawn in a text, where `chartbook.lock` has no pin of it. A site then draws the newest.
+  One that is pinned is covered, by what the pin names;
+- the line ends of the own file of a chart, a note or a file: their `target_hash` is of the bytes. A table that is only
+  its printed file is compared with its line ends as LF.
+
+`tests/test_a_review_covers_every_page.py` changes each thing in the table, for each kind, and asserts that no surface
+says `Reviewed` over it. What a page shows from now on goes into that table and into `chartbook.shown`.
+
 - **`scope = "definition"`:** matches iff `target_hash == asset.spec_hash` (falling back to legacy
   `definition_hash` on 0.6 table/query `Dataframe` records that predate `spec_hash`).
   - **Why `spec_hash` (not `definition_hash`):** ChartBook v1 already uses `definition_hash` on

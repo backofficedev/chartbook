@@ -13,8 +13,8 @@ Added a review of the definition of backofficedev/us_rates_outlook:claim/error_g
 
 This appends an entry to `./reviews/error_growth.toml` (committed in git):
 
-- **`--scope value`** (default) vouches for the current numbers and goes stale if either the data or the definition changes. Of a model it vouches for the scores too: one that is scored again asks for a new review, even where its file is the same. Of a table it vouches for each file a reader is shown: the one it is printed from (a `.tex` beside a `data_path`) and its preview.
-- **`--scope definition`** vouches for the method and wording; it survives routine data refreshes and goes stale only when the definition, lineage, or prose changes. It vouches for no number: a site shows it as `Method reviewed`, or as `Reviewed` for a claim that shows no number.
+- **`--scope value`** (default) vouches for the current numbers and goes stale if either the data or the definition changes. Of a model it vouches for the scores too: one that is scored again asks for a new review, even where its file is the same. It vouches for all else that the page shows too: the file a table is printed from, a preview, and the numbers, charts, tables and pictures in the text.
+- **`--scope definition`** vouches for the method and wording; it survives routine data refreshes and goes stale only when the definition, lineage, or prose changes. It vouches for no number: a site shows it as `Method reviewed`, or as `Reviewed` for a claim that shows nothing but words.
 
 A review says who it is by and what they found. `--verdict` is required: `approved`, `rejected`, or a word of your own. The reviewer is the name git has for you (`git config user.name`), and a review typed at a terminal in that name is marked `reviewer_type = "human"`. To name another reviewer, add `--set reviewer=NAME`; an agent adds `--set reviewer=NAME --set reviewer_type=ai`. The review has the time it is typed; for another, `--set reviewed_at=2026-12-01`. Any other field is yours to add: `--set role=lead`.
 
@@ -25,10 +25,12 @@ What does make a `definition` review stale: a word changed outside the links, a 
 Three more things put a review out of date:
 
 - **The title or the description** of a claim or a table changed. This holds for both scopes.
-- **The printed table or its preview** changed, for a `value` review. The bytes of the file count, and not its line endings. A script that writes the time or a random ID into the file makes another file at every build, so leave those out.
+- **Something else that the page shows** changed, for a `value` review: the file a table is printed from, a preview, a number the text cites from another claim, a chart, a table or a claim drawn in the text, a picture in it. The audit names it: `chart/curve, which its text shows, changed since`. The bytes of a file count, and not the line endings of a text. A script that writes the time or a random ID into the file makes another file at every build, so leave those out.
 - **The unit of a dependency's data** changed, though its data is the same. You see it when you move the pin.
 
 A change of code that leaves the results as they were does not put a review out of date.
+
+A review does not cover what lies behind a link, a picture on the web, tags, the license, lineage, or the results of tests. {ref}`The whole table <reviews-what-is-covered>` says what each kind of review covers.
 
 A review can also be one that nobody can check yet. In a fresh clone, the file a table is printed from may be missing, because git does not keep it. Nothing says that it is the file the reviewer saw, so the review does not count, and the audit says whose it is and what to do: `the review by maya (approved) cannot be checked until tables/fit.tex is built`. A site says `Review not checked`.
 
@@ -123,7 +125,7 @@ Audit of backofficedev/us_rates_outlook: FAILED (10 claims, 3 tables, 59 \cbchec
 
 Numbers that agree with the text may still be old. Move the pins with `chartbook lock inputs --update` and do not build, and the claims have the numbers of the data before. The audit fails then, marks each such claim and table `made before the pins moved`, and prints `chartbook run`, which makes them again. It knows this from your last build on this computer, so a fresh clone, or a CI job that does not build, cannot tell.
 
-After the wrong numbers come the reviews, where there are two kinds to tell apart: those that are out of date because what they reviewed changed, which someone has to look at again, and those that were recorded before a review kept all it is of now, with the lines that record them again, one under the other, to paste. Those are reviews of a model's scores from before 0.9.0, and, from before 0.9.2, reviews of the numbers of a table with a preview or a printed file of its own, and your own reviews of a dependency's dataframe ([Upgrading to 0.9.0](../upgrading.md#upgrading-to-090)). A cause that explains many lines is said once, above them all: with no `chartbook.lock`, the audit says so first, with the line that pins, and not under each claim.
+After the wrong numbers come the reviews, where there are two kinds to tell apart: those that are out of date because what they reviewed changed, which someone has to look at again, and those that were recorded before a review kept all it is of now, with the lines that record them again, one under the other, to paste. Those are reviews of a model's scores from before 0.9.0, and, from before 0.9.2, reviews of an asset whose page shows more than its own numbers (a preview, a printed file, a chart in the text), and your own reviews of a dependency's dataframe ([Upgrading to 0.9.0](../upgrading.md#upgrading-to-090)). A cause that explains many lines is said once, above them all: with no `chartbook.lock`, the audit says so first, with the line that pins, and not under each claim.
 
 With a policy, a claim or table that a rule finds wanting is marked `✗`, and the findings are listed last. A finding about another pipeline's asset ends with the line that reviews it here. Findings that the reviews listed above meet once they are recorded again are counted, with the rule once. `chartbook run --check` says the same in its own form, a line for each problem, and one line for a rule that fails several assets alike.
 

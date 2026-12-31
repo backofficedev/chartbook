@@ -154,7 +154,7 @@ KEYS = {
     "gc": ("object", "The answer of `chartbook store gc`, where `--gc` ran it"),
     "git": ("flag", "Whether it is a git repository with one commit"),
     "going": ("list", "The snapshots that go to the trash, or would"),
-    "hashed_before": ("text", "The version, where the review is out of date only because it was recorded before it and has no record of what a review names since: `0.9.0`, a model's scores; `0.9.2`, the printed file or the preview of a table, or the definition of a dependency's dataframe; else null"),
+    "hashed_before": ("text", "The version, where the review is out of date only because it was recorded before it and has no record of what a review names since: `0.9.0`, a model's scores; `0.9.2`, what its page showed beside its numbers, or the definition of a dependency's dataframe; else null"),
     "help": ("text", "The help, as a person reads it"),
     "hint": ("text", "What to do about it, a command to type on a line of its own; null where the message says it"),
     "holds": ("list", "The pipelines with a snapshot in the store"),
