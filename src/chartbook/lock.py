@@ -69,7 +69,6 @@ from __future__ import annotations
 
 import contextlib
 import dataclasses
-import functools
 import hashlib
 import errno
 import os
@@ -618,6 +617,20 @@ def _git_and_folder(project_dir: Union[str, Path]) -> tuple[str, str]:
 
     there = in_its_folder(project_dir)
     return f"git -C {_quoted(project_dir, batch=False)}" if there else "git", there
+
+
+def git_begins(project_dir: Union[str, Path]) -> str:
+    """How a git command about a project begins, typed from here: ``git``, or ``git -C FOLDER``."""
+    return _git_and_folder(project_dir)[0]
+
+
+def committed(project_dir: Union[str, Path]) -> Optional[Lock]:
+    """The lockfile as the last commit has it; None where that cannot be told."""
+    try:
+        code = snapshot.code_of(Path(project_dir))
+    except snapshot.SnapshotError:
+        return None
+    return _lockfile_at_tip(code.top, "HEAD", f"{code.subdirectory}/{LOCK_FILE}" if code.subdirectory else LOCK_FILE)[0]
 
 
 #: Where a pin comes from, as a dependency's entry in a lockfile says it
@@ -1554,7 +1567,10 @@ class PinEvent:
             snapshot to pin from), ``store_away`` (an update left its pin
             where it is: a store of the catalog could not be reached, the
             snapshot it is pinned to is in none of those that could, and
-            the newest they have is older; ``detail`` names the store).
+            the newest they have is older; ``detail`` names the store),
+            ``still_used`` (an update left its pin where it is: the newest
+            snapshot lacks something that this project cites or loads, and
+            ``detail`` names it, with the lines).
         dependency: The dependency's key in ``[dependencies]``.
         asset: The asset's ID, or None when the event is about the whole
             dependency.
@@ -1573,7 +1589,7 @@ class PinEvent:
 
 #: The statuses that mean a project is not fully pinned, and should fail CI.
 PROBLEM_STATUSES = frozenset(
-    {"lost", "unsynced", "unreachable", "unfetched", "no_snapshot", "store_away", "outside", "glob_name", "lfs", "differs"}
+    {"lost", "unsynced", "unreachable", "unfetched", "no_snapshot", "store_away", "still_used", "outside", "glob_name", "lfs", "differs"}
 )
 
 #: Said of a file a claim's or a table's entry names that the commit a pin reads from git does not hold
@@ -1590,14 +1606,13 @@ NOT_IN_ITS_FILES = (
 )
 
 
+#: Said of a pin whose bytes neither the store nor the folder it was pinned from has any more
+GONE_FROM_BOTH = "the other pipeline no longer has those bytes"
+
 #: What to do about an object a snapshot names that the store does not have.
 #: In a store that machines share through a sync service, the likeliest
 #: cause is a sync that has not finished, on one side or the other.
-NOT_SYNCED_YET = (
-    "In a store that machines share through a synced folder, the likeliest cause is a sync "
-    "that has not finished: here, wait for it and run this again; on the machine that put it "
-    "in the store, see that its sync has sent everything"
-)
+NOT_SYNCED_YET = "If the store is shared, its sync may not be done: wait for it, and try again"
 
 
 def _incomplete(store: Store, record: dict, pipeline: Optional[str] = None) -> Optional[str]:
@@ -1696,6 +1711,9 @@ class PinReport:
     events: list[PinEvent] = field(default_factory=list)
     written: bool = False
     git: set = field(default_factory=set)
+    #: By the key of a dependency some of whose bytes the store does not have: what a person is told of it, in lines
+    #: (:func:`not_in_store_said`), which `chartbook lock inputs --check` says too
+    absent_said: dict = field(default_factory=dict)
     #: The pipeline each dependency's pins are of, by its own ID, as its entry before this pin says it
     #: (pinned_pipeline): whose snapshots "is it in the store" is asked of, as a read asks it
     pipelines: dict = field(default_factory=dict)
@@ -3357,18 +3375,6 @@ def your_build(entry: dict, assets: dict, store: Store, snapshots: Callable[[], 
     return found if found.snapshot is not None else None
 
 
-def build_it_said(entry: Optional[dict], folder: Optional[Union[str, Path]] = None) -> str:
-    """:func:`to_build_it`, as a part of a sentence; empty where there is none."""
-    where, commit, make = to_build_it(entry, folder)
-    if not where:
-        return ""
-    return (
-        f"{where}, `git checkout {commit}` and `{make}`: a build of yours meets a pin by "
-        f"the same file or, for a dataframe, by the same rows up to the pin's last date. That snapshot is then the "
-        f"newest of its pipeline: back on its branch, `{make}` again puts the current one first"
-    )
-
-
 def to_build_it(entry: Optional[dict], folder: Optional[Union[str, Path]] = None) -> tuple:
     """How to build a dependency yourself, at the commit its pin names, where the store does not have what was pinned.
 
@@ -3525,6 +3531,26 @@ def on_its_way(store: Store, pipeline: str, commit: str) -> str:
     return snapshot.CannotTell(said) if said else ""
 
 
+def wait_for_its_sync(one: bool, commit: str) -> list:
+    """What to do where a store has a snapshot and not all of its files: wait first, and only then have it made again.
+
+    A folder that a sync service is still filling looks so, and what it
+    lacks is never called lost: it may come in a minute.
+
+    :param one: Whether one file is missing, and not several.
+    """
+    return [
+        f"  The snapshot is there. {NOT_SYNCED_YET}.",
+        f"  If {'it never comes' if one else 'they never come'}, its owner makes the snapshot again, in its folder at {commit[:7]}:",
+        "    chartbook snapshot",
+    ]
+
+
+def under_its_line(said: list) -> str:
+    """The lines of :func:`not_in_store_said` below its first, as an event says them of one asset: as far to the left as they go."""
+    return "\n".join(line.removeprefix("  ") for line in said[1:])
+
+
 def not_in_store_said(
     key: str, entry: dict, absent: list, pinned: int, store: Store, movable: bool = True, named_here: bool = False,
     in_part: Iterable[str] = (), folder: Optional[Union[str, Path]] = None, there: str = "",
@@ -3535,8 +3561,8 @@ def not_in_store_said(
         ``chartbook lock inputs --update`` to move the pin to (:func:`one_to_move_to`);
         with none, it is not offered.
     :param named_here: Whether the store has the snapshot the pins are of
-        (:func:`has_named`): then they are lost from it, or not synced yet,
-        and no build of yours is read in their place.
+        (:func:`has_named`): then they are most likely not synced yet
+        (:func:`wait_for_its_sync`), and no build of yours is read in their place.
     :param in_part: The pins of it whose file the store has in part. While
         there are any, no build is read in the place of the others: the
         store is taken to be on its way to having them.
@@ -3553,12 +3579,7 @@ def not_in_store_said(
     )
     said = f"{counted}: {names}"
     if named_here:
-        lines = [
-            said,
-            f"  The snapshot {'it is' if one else 'they are'} of is there. If the store is shared, its sync may not be done, here or where it was made.",
-            f"  If {'it is' if one else 'they are'} lost, a build of the same bytes puts {it} back. In its folder, at {commit[:7]}:",
-            "    chartbook snapshot",
-        ]
+        lines = [said, *wait_for_its_sync(one, commit)]
         if movable:
             lines += ["  To move the pin to another snapshot the store has:", f"    chartbook lock inputs --update {key}{there}"]
         return lines
@@ -3570,6 +3591,15 @@ def not_in_store_said(
         lines = [said, f"  No build of yours at {commit[:7]} stands in."]
     pipeline = (entry.get("location") or {}).get("pipeline") or key
     waits = on_its_way(store, pipeline, commit)
+    away = getattr(store, "not_reached", lambda: [])()
+    if away and not waits:
+        # Those stores are asked first: what to build is another matter, and is not said with it
+        counted = "its one pin is" if pinned == 1 else f"{len(absent)} of its {pinned} pins {'is' if one else 'are'}"
+        return [
+            f"{counted} not in a store that can be reached: {names}",
+            f"  The store{'' if len(away) == 1 else 's'} {', '.join(away)} cannot be reached, and may have {it}.",
+            *(f"  {line}" for line in once_it_is_there(away, f"chartbook lock inputs --check{there}")),
+        ]
     if waits:
         return [said, f"{waits[0].upper()}{waits[1:]}."]  # prose, so with no indent: a terminal folds it
     binned = in_trash_said(store, pipeline, commit)
@@ -3594,9 +3624,6 @@ def not_in_store_said(
         ]
     if movable:
         lines += ["  To move the pin to a snapshot the store has:", f"    chartbook lock inputs --update {key}{there}"]
-        away = _while_a_store_is_away(store)
-        if away:
-            lines.append(f"    ({away[0].upper()}{away[1:]}.)")
     return lines
 
 
@@ -3680,7 +3707,7 @@ def note_this_machine(lock_path: Path, locked: Lock, store: Store, pins: Optiona
             return False, why  # the store is a later ChartBook's, and there is one thing to do
         said = f"The store's note that {locked.root or 'this project'} uses it could not be written: {why}"
         return False, and_also(said, "`chartbook store gc` goes by the note it has.")
-    return wrote, _unseen_said(unseen, locked.root, lock_path)
+    return wrote, _unseen_said(unseen, locked)
 
 
 def note_other_branches(project_dir: Path, project: str, store: Optional[Store] = None, take_back: bool = False) -> tuple[bool, str]:
@@ -3714,29 +3741,49 @@ def note_other_branches(project_dir: Path, project: str, store: Optional[Store] 
 class Unseen(str):
     """That a project uses snapshots of stores this user may only read, which their owners cannot see: said once of each snapshot (:func:`not_told_yet`)."""
 
-    lockfile: Path
+    stores: tuple
+    project: str
     snapshots: tuple
 
 
-def _unseen_said(unseen: list, project: str, lockfile: Path) -> str:
-    """The one line about stores this user cannot leave a note in, each as :func:`_unseen_in` gives it; empty where there is none.
+def _unseen_said(unseen: list, locked: Lock) -> str:
+    """What is said of stores this user cannot leave a note in, each as :func:`_unseen_in` gives it; empty where there is none.
 
     A gc of the owner's goes by the notes of the store, so it can clear a
     snapshot that is pinned here: the owner is to be asked, and by name.
+    Of what *locked* pins now, and of nothing that only another branch or
+    the last commit pins: that is no longer what the project reads.
     """
-    if not unseen:
+    now = {(pipeline, commit) for pipeline, commit, _ in locked.snapshots()}
+    if not unseen or not now:
         return ""
-    stores = [name for name, _ in unseen]
+    # A store that could not be read now shows none of them: what is pinned is asked for all the same
+    used = {(pipeline, commit) for _, found in unseen for pipeline, commit, _ in found}
+    if used and not used & now:
+        return ""
+    return _asked_of_the_owner(tuple(name for name, _ in unseen), locked.root, tuple(sorted(used & now or now)))
+
+
+def _asked_of_the_owner(stores: tuple, project: str, snapshots: tuple) -> Unseen:
+    """The words of :func:`_unseen_said`, with what the owner types to keep each snapshot: a git tag, which `store gc` keeps by."""
     one = len(stores) == 1
     names = stores[0] if one else f"{', '.join(stores[:-1])} and {stores[-1]}"
-    used = sorted({(pipeline, commit) for _, found in unseen for pipeline, commit, _ in found})
-    said = Unseen(
+    lines = [
         f"{names[0].upper() + names[1:] if names.startswith('the store at') else names} {'is' if one else 'are'} read-only for you, "
         f"so {'its owner' if one else 'their owners'} cannot see that {project or 'this project'} uses {'it' if one else 'them'}, and "
-        f"`chartbook store gc` there could clear what you are pinned to. Ask the owner{'' if one else 's'} to keep "
-        f"{_say.a_few(f'{pipeline} at {commit[:7]}' for pipeline, commit in used) or 'the snapshots that you use'}."
-    )
-    said.lockfile, said.snapshots = Path(lockfile), tuple(used)
+        f"`chartbook store gc` there could clear what you are pinned to."
+    ]
+    of_commit: dict = {}
+    for pipeline, commit in snapshots:
+        of_commit.setdefault(commit, []).append(pipeline)
+    whose = (project or "used").rpartition("/")[2]
+    for commit, pipelines in of_commit.items():
+        lines += [
+            f"Ask the owner{'' if one else 's'} to keep {' and '.join(pipelines)} at {commit[:7]}. In a clone of {'it' if len(pipelines) == 1 else 'them'}:",
+            f"  git tag {whose}-{commit[:7]} {commit[:7]}",
+        ]
+    said = Unseen("\n".join(lines))
+    said.stores, said.project, said.snapshots = stores, project, snapshots
     return said
 
 
@@ -3750,26 +3797,26 @@ def _unseen_in(store, snapshots) -> tuple:
 
 
 def not_told_yet(said: str) -> str:
-    """The line about stores that may only be read, where it names a snapshot it has not named before on this computer; else empty.
+    """What is said of stores that may only be read, for the snapshots that were not named before on this computer; empty where all were.
 
-    What was told is kept in the cache. Any other sentence is given back as it is.
+    What was told is kept in the cache, for all projects together: a tag
+    keeps a snapshot whoever reads it. Any other sentence is given back as it is.
     """
     if not isinstance(said, Unseen):
         return said
     from chartbook.config import get_cache_path
 
     try:
-        name = hashlib.sha256(os.path.realpath(said.lockfile).encode("utf-8", "surrogateescape")).hexdigest()[:32]
-        kept = get_cache_path() / "told-of-read-only-stores" / f"{name}.txt"
+        kept = get_cache_path() / "told-of-read-only-stores" / "snapshots.txt"
         told = set(kept.read_text(encoding="utf-8").splitlines()) if kept.is_file() else set()
-        now = {f"{pipeline} {commit}" for pipeline, commit in said.snapshots} or {"-"}
-        if now <= told:
+        new = tuple(one for one in said.snapshots if " ".join(one) not in told)
+        if not new:
             return ""
         kept.parent.mkdir(parents=True, exist_ok=True)
-        kept.write_text("\n".join(sorted(told | now)) + "\n", encoding="utf-8", newline="\n")
+        kept.write_text("\n".join(sorted(told | {" ".join(one) for one in new})) + "\n", encoding="utf-8", newline="\n")
     except (OSError, ValueError):
-        pass  # it is said again
-    return said
+        return said  # it is said again
+    return _asked_of_the_owner(said.stores, said.project, new)
 
 
 def _store_named(store) -> str:
@@ -4108,7 +4155,7 @@ def write_note(lock_path: Path, locked: Lock, store: Store) -> str:
     """
     unseen: list[str] = []
     _put_note(store, lock_path, pins_for_note(lock_path, locked), _noted_as(locked.root), if_changed=False, unseen=unseen)
-    return _unseen_said(unseen, locked.root, lock_path)
+    return _unseen_said(unseen, locked)
 
 
 def verify(
@@ -5740,10 +5787,10 @@ def _left_for_a_store_away(
     one = len(away) == 1
     update = f"chartbook lock inputs --update {key}{where}"
     lines = [
-        f"the store{'' if one else 's'} {', '.join(away)} could not be reached, and no other has the snapshot it is pinned to, "
+        f"the store{'' if one else 's'} {', '.join(away)} cannot be reached, and no other has the snapshot it is pinned to, "
         f"made {_when_said(made_at)} at {commit[:7]}",
         f"The newest there is, made {_when_said(newest.made_at)} at {newest.commit[:7]}, is older, so the pin was left as it was.",
-        *_once_it_is_there(away, update),
+        *once_it_is_there(away, update),
     ]
     # The store that has the older snapshot, by its folder: read alone, it is all an update sees
     entries = {entry.name: entry for entry in getattr(store, "entries", ())}
@@ -5759,7 +5806,7 @@ def _left_for_a_store_away(
     return "\n".join([*lines, *_or_make_its_folder(away, store)])
 
 
-def _once_it_is_there(away: list, command: str) -> list:
+def once_it_is_there(away: list, command: str) -> list:
     """The two ways on where a store is away: wait for it, or take it out of the catalog."""
     from chartbook.missing import _quoted
 
@@ -5797,9 +5844,9 @@ def _none_where_a_store_is_away(
     one = len(away) == 1
     command = f"chartbook lock inputs --update {key}{where}" if pinned else f"chartbook lock inputs{where}"
     return "\n".join([
-        f"the store{'' if one else 's'} {', '.join(away)} could not be reached, and no other has a snapshot of {pipeline}",
+        f"the store{'' if one else 's'} {', '.join(away)} cannot be reached, and no other has a snapshot of {pipeline}",
         "The pins were left as they are." if pinned else "Nothing of it was pinned.",
-        *_once_it_is_there(away, command), *_or_make_its_folder(away, store),
+        *once_it_is_there(away, command), *_or_make_its_folder(away, store),
     ])
 
 
@@ -6127,28 +6174,7 @@ def _sync_from_snapshots(
         if stood is not None:
             report.stood_in[key] = stood
 
-        @functools.lru_cache(maxsize=None)
-        def waits() -> str:
-            return on_its_way(store, report.pipelines.get(key) or "", locked_commit or "")
-
-        def ways_on() -> str:
-            """What puts a lost pin back, by what this store has: a newer snapshot for `chartbook lock inputs --update` to move to, the pinned snapshot made again where the store has it, a build of your own where it has not."""
-            ways = []
-            # Named only where it would work: the newest may lack the same file (two snapshots kept as increments
-            # on one complete snapshot that lost it), and a snapshot is taken whole or not at all
-            if newer and all(
-                store.has(asset["content_hash"], newest.pipeline) and not _incomplete(store, asset, newest.pipeline)
-                for asset in newest.assets.values() if asset.get("content_hash")
-            ):
-                away = "" if has_named(was, every(), directory) else _while_a_store_is_away(store)
-                ways.append(f"`chartbook lock inputs --update{there}` moves to the newest one" + (f" ({away})" if away else ""))
-            if has_named(was, every(), directory):
-                ways.append("`chartbook snapshot` in its folder at that commit makes it again")
-            said = f" Otherwise a snapshot puts it there: {', or '.join(ways)}" if ways else ""
-            if not has_named(was, every(), directory) and build_it_said(was, directory):
-                said += f"{'; or' if ways else ' Otherwise'} build it yourself, {build_it_said(was, directory)}"
-            return said
-
+        absent: list = []  # what the store does not have, whose events say why once they are all known
         for record in had.values():
             old = record.get("content_hash")
             if not old:
@@ -6168,20 +6194,31 @@ def _sync_from_snapshots(
                     why = next((unmet.why for unmet in stood.unmet if unmet.asset == record["id"]), "your build does not hold it")
                     report.events.append(PinEvent("differs", key, record["id"], old=old, detail=why))
             elif not store.has(old, report.pipelines.get(key)):
-                report.events.append(
-                    PinEvent(
-                        "lost",
-                        key,
-                        record["id"],
-                        old=old,
-                        detail=waits() or f"it is not in the store at {store}. {NOT_SYNCED_YET}.{ways_on()}",
-                    )
-                )
+                absent.append(record["id"])
+                report.events.append(PinEvent("lost", key, record["id"], old=old))
             elif unsynced := _incomplete(store, record, report.pipelines.get(key)):
                 report.events.append(PinEvent("unsynced", key, record["id"], old=old, new=old, detail=unsynced))
             else:
                 status, gone = _against_newer(record, theirs, drawn, of_which, at_a_commit) if newer else ("kept", "")
                 report.events.append(PinEvent(status, key, record["id"], old=old, new=old, detail=gone))
+        if absent:
+            why = on_its_way(store, report.pipelines.get(key) or "", locked_commit or "")
+            if not why:
+                # To the newest one, only where that would work: it may lack the same file (two snapshots kept as
+                # increments on one complete snapshot that lacks it), and a snapshot is taken whole or not at all
+                whole = newer and all(
+                    store.has(asset["content_hash"], newest.pipeline) and not _incomplete(store, asset, newest.pipeline)
+                    for asset in newest.assets.values() if asset.get("content_hash")
+                )
+                said = not_in_store_said(
+                    key, was or {}, absent, len(pinned), store, bool(whole), has_named(was, every(), directory),
+                    [event.asset for event in report.events if event.dependency == key and event.status == "unsynced"], directory, there,
+                )
+                report.absent_said[key], why = said, under_its_line(said)
+            report.events[:] = [
+                dataclasses.replace(event, detail=why) if event.dependency == key and event.status == "lost" and event.asset in absent else event
+                for event in report.events
+            ]
         for asset_id, record in sorted(had_labels.items()):
             # A label the owner has since moved is stale, like changed data
             old = record.get("content_hash")
@@ -6196,7 +6233,7 @@ def _sync_from_snapshots(
                     PinEvent(
                         "lost", key, asset_id, old=old,
                         detail=(
-                            f"it is not in the store at {store}. {NOT_SYNCED_YET}. Otherwise its owner makes a "
+                            f"{NOT_SYNCED_YET[0].lower()}{NOT_SYNCED_YET[1:]}. If it never comes, its owner makes a "
                             f"snapshot that holds that version again, and then `chartbook lock inputs --update {key}{there}`"
                         ),
                     )
@@ -6295,22 +6332,17 @@ def _sync_from_snapshots(
         had = {**had, **had_labels}
         # The snapshot pinned already, or one it would move to
         there = newest.same_moment(locked_commit, locked_made)
-        moved = "" if there else ", so nothing was moved"
+        if missing:
+            names = _say.a_few((asset_id.split(":", 1)[-1] for asset_id, _ in missing), 10)
+            without = f"is {where_said(store)} without {names}"
+            said = [
+                f"its snapshot at {newest.commit[:7]} {without}" if there
+                else f"{'not moved' if is_pinned else 'cannot be pinned yet'}: its newest snapshot, at {newest.commit[:7]}, {without}",
+                *wait_for_its_sync(len(missing) == 1, newest.commit),
+            ]
+            report.absent_said[key] = said
         for asset_id, content_hash in missing:
-            report.events.append(
-                PinEvent(
-                    "lost",
-                    key,
-                    asset_id,
-                    old=content_hash if there else None,
-                    detail=(
-                        f"the snapshot at {newest.commit[:7]} names it, and the store at {store} does "
-                        f"not have it{moved}. {NOT_SYNCED_YET}. If that machine's store lacks it too, "
-                        f"its owner makes the snapshot again (`chartbook snapshot` in its folder, at "
-                        f"that commit)"
-                    ),
-                )
-            )
+            report.events.append(PinEvent("lost", key, asset_id, old=content_hash if there else None, detail=under_its_line(said)))
         for asset_id, content_hash, why in unsynced:
             report.events.append(
                 PinEvent(
@@ -6324,6 +6356,16 @@ def _sync_from_snapshots(
                 )
             )
         return dict(had), as_it_was()
+
+    if is_pinned and not newest.same_moment(locked_commit, locked_made):
+        used = _used_and_gone(key, directory, was, had, newest, found, declared, report)
+        if used:
+            # What this project cites or loads would be gone with the pin: the next build would fail, with no way back
+            # but git's. The pin stays until those lines are changed
+            for record in [*pinned, *(record for record in had_labels.values() if record.get("content_hash"))]:
+                _report_kept(record, key, store, report)
+            report.events.append(PinEvent("still_used", key, detail=_still_used_said(key, used, newest, bool((declared or {}).get("commit")), there)))
+            return {**had, **had_labels}, as_it_was()
 
     if directory is not None and is_pinned and _behind(directory, newest, locked_commit, locked_made):
         # Moved as the folder is, and said: an update is expected to move forward
@@ -6406,17 +6448,7 @@ def _sync_from_snapshots(
     # And what the snapshot it was pinned to had, outside the lockfile, that
     # this one does not: a chart its owner no longer declares
     if locked_commit and locked_made and not newest.same_moment(locked_commit, locked_made):
-        earlier_pipeline = pinned_pipeline(was, directory) or newest.pipeline
-        try:
-            earlier = next(
-                (
-                    taken for taken in (found() if found is not None else [])
-                    if taken.same_moment(locked_commit, locked_made) and taken.pipeline == earlier_pipeline
-                ),
-                None,
-            )
-        except (OSError, StoreError, snapshot.SnapshotError):
-            earlier = None
+        earlier = _pinned_from(was, directory, newest, found)
         for name in sorted(set(earlier.assets) - set(newest.assets)) if earlier is not None else ():
             gone = snapshot.renamed(earlier.assets[name], key)
             if not in_lockfile(gone) and gone.get("content_hash") and gone["id"] not in had:
@@ -6485,6 +6517,49 @@ def _sync_from_snapshots(
     # store keeps a snapshot by it
     listed = {**listed, "location": location, "snapshot": newest.made_at, "pinned_from": newest.pipeline}
     return records, listed
+
+
+def _used_and_gone(
+    key: str, directory: Optional[Path], was: Optional[dict], had: dict[str, dict], newest: "snapshot.Snapshot", found, declared: Optional[dict], report: PinReport,
+) -> dict[str, list[str]]:
+    """What an update would take from this project that it still uses: each asset the pin has and *newest* does not, with the lines that name it."""
+    has = {snapshot.renamed(record, key)["id"] for record in newest.assets.values() if record.get("content_hash")}
+    gone = {asset_id for asset_id, record in had.items() if record.get("content_hash")}
+    earlier = _pinned_from(was, directory, newest, found)
+    if earlier is not None:  # a chart or a note is in the snapshot alone, and not in the lockfile
+        gone |= {snapshot.renamed(record, key)["id"] for record in earlier.assets.values() if record.get("content_hash")}
+    gone -= has
+    if not gone:
+        return {}
+    from chartbook.cited import lines_that_use
+
+    project_dir = report.lockfile.parent
+    project, dependencies = _read_pipeline(project_dir)
+    return dict(sorted(lines_that_use(project_dir, project, gone, dependencies).items()))
+
+
+def _still_used_said(key: str, used: dict[str, list[str]], newest: "snapshot.Snapshot", at_a_commit: bool, there: str) -> str:
+    """Why an update left a pin where it is: what this project uses that the snapshot lacks, each with the lines that name it, and what to do."""
+    one = len(used) == 1
+    whose = "the snapshot" if at_a_commit else "its newest snapshot,"
+    return "\n".join([
+        f"{whose} at {newest.commit[:7]}{'' if at_a_commit else ','} no longer has what this project uses",
+        *_say.first((f"{asset_id.split(':', 1)[-1]}: {_say.a_few(lines, 5)}" for asset_id, lines in used.items()), 10),
+        f"Take {'it' if one else 'them'} out of these lines, or use something else there. Then:", f"  chartbook lock inputs --update {key}{there}",
+    ])
+
+
+def _pinned_from(was: Optional[dict], directory: Optional[Path], newest: "snapshot.Snapshot", found) -> Optional["snapshot.Snapshot"]:
+    """The snapshot a dependency is pinned to, where the store has it still."""
+    location = (was or {}).get("location", {})
+    pipeline = pinned_pipeline(was, directory) or newest.pipeline
+    try:
+        return next(
+            (taken for taken in (found() if found is not None else []) if taken.same_moment(location.get("commit"), (was or {}).get("snapshot")) and taken.pipeline == pipeline),
+            None,
+        )
+    except (OSError, StoreError, snapshot.SnapshotError):
+        return None  # a store that is away is said by the pin: this only names what else changed
 
 
 def _posix_glob_match(path: str, pattern: str) -> bool:
@@ -6853,7 +6928,7 @@ def _pin_claims_from_tree(
             report.events.append(
                 PinEvent(
                     "lost", key, asset_id, old=old,
-                    detail="it is not in the store, and the other pipeline no longer has those bytes",
+                    detail=GONE_FROM_BOTH,
                 )
             )
         records[asset_id] = before
@@ -7006,7 +7081,7 @@ def _pin_table_from_tree(
         report.events.append(PinEvent("restored", key, asset_id, old=old, new=old))
     else:
         report.events.append(
-            PinEvent("lost", key, asset_id, old=old, detail="it is not in the store, and the other pipeline no longer has those bytes")
+            PinEvent("lost", key, asset_id, old=old, detail=GONE_FROM_BOTH)
         )
     return before
 
@@ -7823,7 +7898,7 @@ def _sync_dependency(
                     report.events.append(PinEvent("restored", key, asset_id, old=old, new=old))
                 else:
                     report.events.append(
-                        PinEvent("lost", key, asset_id, old=old, detail="it is not in the store, and the other pipeline no longer has those bytes")
+                        PinEvent("lost", key, asset_id, old=old, detail=GONE_FROM_BOTH)
                     )
                 records[asset_id] = before
 
@@ -8057,7 +8132,7 @@ def _pin_table_from_checkout(
         report.events.append(PinEvent("restored", key, asset_id, old=old, new=old))
     else:
         report.events.append(
-            PinEvent("lost", key, asset_id, old=old, detail="it is not in the store, and the other pipeline no longer has those bytes")
+            PinEvent("lost", key, asset_id, old=old, detail=GONE_FROM_BOTH)
         )
     return before
 
@@ -8082,7 +8157,7 @@ def _report_kept(record: dict, key: str, store: Store, report: PinReport) -> Non
                 key,
                 record["id"],
                 old=pinned,
-                detail="not in the store, and nothing to put it back from",
+                detail="if the store is shared, wait for its sync",
             )
         )
 
@@ -8228,10 +8303,7 @@ def _pin_asset(
                 key,
                 asset_id,
                 old=old,
-                detail=(
-                    "it is not in the store, and the other pipeline no longer "
-                    "has those bytes"
-                ),
+                detail=GONE_FROM_BOTH,
             )
         )
     return had

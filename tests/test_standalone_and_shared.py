@@ -221,7 +221,7 @@ class TestWithACatalogOfStores:
         snapshot.make(news, store=store)
         result = CliRunner().invoke(main, ["store", "ls"])
         assert result.exit_code == 0, result.output
-        assert any(line.startswith("drive   ") and line.endswith(": unreachable") for line in result.output.splitlines()) and "\nnews\n" in result.output
+        assert any(line.startswith("drive   ") and line.endswith(": cannot be reached") for line in result.output.splitlines()) and "\nnews\n" in result.output
         result = CliRunner().invoke(main, ["store", "ls", "--store", "drive"])
-        assert result.exit_code == 1 and "unreachable" in result.output
+        assert result.exit_code == 1 and "cannot be reached" in result.output
         assert "No snapshots in the stores that could be read." in result.output

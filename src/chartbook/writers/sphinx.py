@@ -1862,7 +1862,7 @@ class SphinxWriter:
             for entry in self.index["stores"]:
                 status = "read-only" if entry.get("read_only") else "writable"
                 if not entry.get("reachable"):
-                    status += ", unreachable"
+                    status += ", cannot be reached"
                 lines += [f"- {_link_text(_one_line(entry['name']))}: {status}."]
             lines += [""]
         lines += [

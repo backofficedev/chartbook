@@ -99,11 +99,12 @@ $ chartbook add ana/oil_prices
 ana/oil_prices: 1 pinned
   From its snapshot at a75247d, made 2026-12-31 07:28 UTC, …, in store lab.
 Note: lab is read-only for you, so its owner cannot see that fuel_costs uses it, and `chartbook store gc` there could clear what you are pinned to.
-Ask the owner to keep ana/oil_prices at a75247d.
+Ask the owner to keep ana/oil_prices at a75247d. In a clone of it:
+  git tag fuel_costs-a75247d a75247d
 Added to [dependencies] in chartbook.toml: "ana/oil_prices" = {}
 ```
 
-There is nothing to do today. The note is for the day when Ana [clears old snapshots](#clean-up-stores), since her computer cannot see what Ben reads. He tells her, and she tags that commit in her clone, `git tag ben-reads a75247d`. A clean-up leaves what a tag names.
+There is nothing to do today. The note is for the day when Ana [clears old snapshots](#clean-up-stores), since her computer cannot see what Ben reads. He sends her the last line, and she types it in her clone. A clean-up leaves what a tag names.
 
 His script reads the prices by name. They are *pinned*: they stay the same until he asks for newer ones ({doc}`depending-on-pipelines`):
 

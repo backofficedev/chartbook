@@ -384,7 +384,7 @@ disabled = true
 project = ["description", "maintainer", "repo_url"]
 ```
 
-The first store that is not `read_only` is the default destination. `pipelines` routes writes, including writes to several stores; reads choose newest snapshots across all stores, within a repository. `snapshot --store NAME` overrides the destination once. `read_only` prevents writes; `chartbook store add` sets it by itself for a store whose folder the user may not write to. Relative folders are relative to this file. Missing named folders are unreachable, never silently created. Duplicate locations are rejected. `CHARTBOOK_STORE` means exactly one isolated store.
+The first store that is not `read_only` is the default destination. `pipelines` routes writes, including writes to several stores; reads choose newest snapshots across all stores, within a repository. `snapshot --store NAME` overrides the destination once. `read_only` prevents writes; `chartbook store add` sets it by itself for a store whose folder the user may not write to. Relative folders are relative to this file. Missing named folders are stores that cannot be reached, never silently created. Duplicate locations are rejected. `CHARTBOOK_STORE` means exactly one isolated store.
 
 `[pipelines."ID"]` accepts only `disabled`, `repository` and `first_commit`. There are no member globs or working-folder entries. A pipeline enters by snapshot; a store enters with `chartbook store add NAME URL`. Use `catalog migrate` for the old format. Diagnostics compare snapshots' indexes against the catalog policy.
 

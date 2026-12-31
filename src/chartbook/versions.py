@@ -304,7 +304,7 @@ def behind(catalog: Path) -> Behind:
         unknown = refused
     elif built and (shown - now or not index_read) and away:
         named = ", ".join(str(entry.store) for entry in away)
-        unknown = f"the store at {named} is not there now" if len(away) == 1 else f"stores are not there now ({named})"
+        unknown = f"the store at {named} cannot be reached" if len(away) == 1 else f"stores cannot be reached ({named})"
     elif built and (shown - now or not index_read) and unreadable:
         unknown = (
             "1 snapshot's record in the stores cannot be read now" if len(unreadable) == 1

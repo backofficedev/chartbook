@@ -15,8 +15,9 @@ from pathlib import Path
 import click
 import pytest
 
-from chartbook import config, resolve
+from chartbook import _say, config, resolve
 from chartbook.cli import main
+from chartbook.utils import and_also
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = sorted((ROOT / "src" / "chartbook").rglob("*.py"))  # the client's and the tool's: one package has all the code
@@ -570,13 +571,40 @@ def test_no_block_to_paste_joins_its_commands():
 _JOINED = re.compile(r"&& (?:cd|chartbook|git|mkdir|npm|pip|python3?|uv)\b")
 
 
-def test_no_message_joins_the_commands_it_gives():
+@functools.lru_cache(maxsize=None)
+def _docstrings() -> frozenset:
     documented = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
-    not_said = {ast.get_docstring(node, clean=False) for path in SOURCE for node in ast.walk(_tree(path)) if isinstance(node, documented)}
-    said = [(path, line, text) for path, line, text in _said_in_the_source() if text not in not_said]
+    return frozenset(ast.get_docstring(node, clean=False) for path in SOURCE for node in ast.walk(_tree(path)) if isinstance(node, documented))
+
+
+def test_no_message_joins_the_commands_it_gives():
+    said = [(path, line, text) for path, line, text in _said_in_the_source() if text not in _docstrings()]
     wrong = [f"{path.relative_to(ROOT).as_posix()}:{line}: {text.strip()[:100]}" for path, line, text in said if _JOINED.search(text)]
     assert not wrong, "Windows PowerShell has no &&:\n" + "\n".join(wrong)
     assert _JOINED.search("finish by hand with: git init && git add --all")
+
+
+#: A command alone on its line, with a full stop that would be pasted with it
+_ENDED = re.compile(r"(?m)^ {2,}(?:chartbook|git|uv|pipx?) [^\n]*(?<!\.)\.$")
+
+
+def test_no_command_to_type_ends_with_a_full_stop():
+    """``chartbook lock inputs --update.`` was pasted as it was printed: there is no option --update. (with the stop)."""
+    wrong = [
+        f"{path.relative_to(ROOT).as_posix()}:{line}: {text.strip()[-100:]}"
+        for path, line, text in _said_in_the_source() if text not in _docstrings() and _ENDED.search(text)
+    ]
+    # Lines joined with a full stop between them, or behind the last of them, have it behind a command too
+    wrong += [_at(path, node) for path, node in _calls() if ast.unparse(node.func).startswith("'.\\n") and node.func.attr == "join"]
+    assert not wrong, "Use _say.ended(said), which adds none behind a command:\n" + "\n".join(wrong)
+    assert _ENDED.search("If it has one since:\n  chartbook lock inputs --update.") and not _ENDED.search("To see it:\n  chartbook ls")
+
+
+def test_a_message_that_ends_in_a_command_is_given_no_full_stop():
+    typed = "It is gone:\n  chartbook lock inputs --update"
+    assert _say.ended(typed) == typed and _say.ended("It is gone") == _say.ended("It is gone.") == "It is gone."
+    assert and_also(typed, "Nothing was built") == "It is gone:\n  chartbook lock inputs --update\nNothing was built."
+    assert and_also("Is it x?\nTo see them:\n  chartbook ls", "None is") == "Is it x? None is.\nTo see them:\n  chartbook ls"
 
 
 def test_an_exception_of_any_kind_that_is_dropped_says_why():

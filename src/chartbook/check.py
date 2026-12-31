@@ -13,7 +13,6 @@ The checks are thin wrappers over machinery the build already uses:
 
 from __future__ import annotations
 
-import difflib
 import fnmatch
 import functools
 import glob
@@ -26,7 +25,7 @@ from dataclasses import dataclass
 from dataclasses import field as _listed
 from datetime import date, datetime
 from pathlib import Path
-from typing import Any, Optional, Union
+from typing import Any, Iterable, Optional, Union
 
 from chartbook import _say, looking, tomlfile
 from chartbook.conf_validation import OUTPUT_FILE_TYPES, built_nothing, validate_source_files
@@ -42,7 +41,7 @@ from chartbook.manifest import (
     get_pipeline_manifest,
     resolve_project_type,
 )
-from chartbook.resolve import declared_assets, known_as, locate_pipeline
+from chartbook.resolve import declared_assets, known_as, locate_pipeline, undeclared_said
 from chartbook.utils import is_glob_pattern
 
 #: Default window, in days, inside which an unexpired license still fails.
@@ -1678,7 +1677,7 @@ def _left_by_a_merge(pipeline_dir: Path, dependencies: dict) -> list[Problem]:
     waiting, said = lock.of_a_merge(pipeline_dir, locked, dependencies)
     lockfile = pipeline_dir / lock.LOCK_FILE
     for key, message in said.items():
-        warnings.warn(f"{lockfile}: [{_dependency_table(key)}] {message}.", UserWarning, stacklevel=3)
+        warnings.warn(_say.ended(f"{lockfile}: [{_dependency_table(key)}] {message}"), UserWarning, stacklevel=3)
     then = f"chartbook lock inputs{in_its_folder(pipeline_dir)}"
     return [Problem(lockfile, _dependency_table(key), "", _say.then(f"{message}\nTo take it:", then)) for key, message in waiting.items()]
 
@@ -2218,21 +2217,34 @@ def _not_pinned_said(pipeline_dir: Path, key: str, entry: Any, reference) -> str
     read in ``results`` mode has its claims and tables pinned, and no dataframe.
     """
     from chartbook.lock import LOCKED_KINDS
-    from chartbook.refs import KIND_TABLES
 
     if reference.kind not in LOCKED_KINDS or (isinstance(entry, dict) and entry.get("mode") and reference.kind != "claim"):
         return ""
     pinned = _pinned_asset_names(pipeline_dir, key)
     if pinned is None or (reference.kind != "claim" and _pinned_in_results_mode(pipeline_dir, key)):
         return ""
-    prefix = "" if reference.kind == "dataframe" else f"{reference.kind}/"
-    names = sorted(name[len(prefix):] for name in pinned if name.startswith(prefix) and (prefix or "/" not in name))
+    names = _of_a_kind(pinned, reference.kind)
     if reference.name.partition("@")[0] in {name.partition("@")[0] for name in names}:
         return ""
-    return (
-        f"{reference.explicit_str()!r} names a {reference.kind} that the snapshot of {key!r} pinned in chartbook.lock does not "
-        f"have. Its {KIND_TABLES[reference.kind]} are: {', '.join(names) or '(none)'}. If a newer snapshot has it: chartbook lock inputs --update {key}"
-    )
+    return f"{reference.explicit_str()!r}: {_gone_from_the_pin(pipeline_dir, key, reference, pinned)}"
+
+
+def _of_a_kind(pinned: Iterable[str], kind: str) -> list[str]:
+    """The names of the assets of one kind among those a lockfile pins of a dependency, where a dataframe's has no kind before it."""
+    prefix = "" if kind == "dataframe" else f"{kind}/"
+    return sorted(name[len(prefix):] for name in pinned if name.startswith(prefix) and (prefix or "/" not in name))
+
+
+def _gone_from_the_pin(pipeline_dir: Path, key: str, reference, pinned: Iterable[str]) -> str:
+    """That the snapshot pinned of a dependency has no asset of a name: the nearest one or those it has, and the snapshot that has it, if one does."""
+    from chartbook.refs import KIND_TABLES
+    from chartbook.resolve import which_snapshot_has_it
+
+    return "\n".join([
+        f"the snapshot of {key!r} pinned in chartbook.lock has no {reference.kind} {reference.name!r}. "
+        + _say.nearest(reference.name, _of_a_kind(pinned, reference.kind), f"Its {KIND_TABLES[reference.kind]}"),
+        *which_snapshot_has_it(reference, key, pipeline_dir),
+    ])
 
 
 def _pinned_in_results_mode(pipeline_dir: Path, key: str) -> bool:
@@ -2981,10 +2993,9 @@ def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
             if target_pipe in declared_assets_by_pipe:
                 kind_names = declared_assets_by_pipe[target_pipe].get(qref.kind, set())
                 if qref.name not in kind_names:
-                    close = difflib.get_close_matches(qref.name, sorted(kind_names), n=1)
                     problems.append(
                         _at(Problem, source_file, table, field, (line, raw_href), f"broken {'live embed' if is_embed else 'cross-link'} '{raw_href}' — "
-                            f"{qref.kind} '{qref.name}' is not declared in pipeline '{target_pipe}'" + (f"; did you mean '{close[0]}'?" if close else "."),
+                            f"{qref.kind} '{qref.name}' is not declared in pipeline '{target_pipe}'. {_say.nearest(qref.name, kind_names, f'Its {KIND_TABLES[qref.kind]}')}",
                         )
                     )
                     return
@@ -3046,15 +3057,16 @@ def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
                         if wanted not in pinned_names:
                             problems.append(
                                 _at(Problem, source_file, table, field, (line, raw_href), f"broken {'live embed' if is_embed else 'cross-link'} '{raw_href}' — "
-                                    f"{qref.kind} '{qref.name}' is not among what chartbook.lock pins of dependency '{target_pipe}'.",
+                                    + _gone_from_the_pin(pipeline_dirs[pipeline_id], dep_key, qref, pinned_names),
                                 )
                             )
                     elif dep_dir is not None and (dep_dir / "chartbook.toml").is_file():
                         try:
-                            if qref.name not in _names_a_dependency_declares(dep_dir, qref.kind):
+                            theirs = _names_a_dependency_declares(dep_dir, qref.kind)
+                            if qref.name not in theirs:
                                 problems.append(
                                     _at(Problem, source_file, table, field, (line, raw_href), f"broken {'live embed' if is_embed else 'cross-link'} '{raw_href}' — "
-                                        f"{qref.kind} '{qref.name}' is not declared in dependency '{target_pipe}'.",
+                                        f"{qref.kind} '{qref.name}' is not declared in dependency '{target_pipe}'. {_say.nearest(qref.name, theirs, f'Its {KIND_TABLES[qref.kind]}')}",
                                     )
                                 )
                             elif qref.kind == "dataframe" and qref.part is not None:
@@ -3432,6 +3444,9 @@ def check_claims(
             said += f" Its keys: {', '.join(keys[:10])}{', ...' if len(keys) > 10 else ''}."
         return f"{said} Write [{label}]({address}#{meant})."
 
+    #: The pipelines that a link names and [dependencies] does not: check_crosslinks says so, and a citation of the paper does not again
+    undeclared: set = set()
+
     def _check_prose_claim_values(page: crosslinks.Prose, pipeline_id: str, pipeline_dir: Path) -> None:
         source_file, table, field, text, owner_claim = page.file, page.table, page.field, page.text, page.owner_claim
         noted = reading if not page.built else None  # the numbers of a text that no person typed are none of `claims unlinked`'s
@@ -3467,6 +3482,8 @@ def check_claims(
                 ref, pipeline_id, deps_by_pipe.get(pipeline_id), known_pipeline_ids
             )
             if qerr or qref is None or qref.pipeline_id is None:
+                if ref.pipeline_id is not None:
+                    undeclared.add(ref.pipeline_id)
                 continue  # broken ref already reported by check_crosslinks
             try:
                 claims_mod.validate_part(qref.part)
@@ -3685,7 +3702,8 @@ def check_claims(
                 else:
                     problems.append(Problem(said.file, "tex", "", f"{said.written}: {said.message}", line=said.line))
             tex_notes: list = []
-            tex_results = claims_mod.check_tex_files(tex_files, pipeline_dir, follow_inputs=True, notes=tex_notes, read=tex_read)
+            with undeclared_said(undeclared):
+                tex_results = claims_mod.check_tex_files(tex_files, pipeline_dir, follow_inputs=True, notes=tex_notes, read=tex_read)
             if reading is not None:
                 reading.tex_files.extend(tex_read or ())
                 reading.tex_results.extend((pipeline_id, one) for one in tex_results)

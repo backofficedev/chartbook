@@ -439,7 +439,7 @@ def test_store_ls_formats_single_store_layout_error_cleanly(tmp_path, monkeypatc
     result = CliRunner().invoke(main, ["store", "ls"])
     assert result.exit_code == 1
     assert "Store : " not in result.output
-    assert "unreachable" not in result.output
+    assert "cannot be reached" not in result.output
     assert "not read" in result.output
 
 

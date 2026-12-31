@@ -235,7 +235,7 @@ class TestWhatCannotBeTold:
         self._away(monkeypatch)
         found = versions.behind(_catalog())
         assert found.built and not found and found.said() == ""
-        assert found.unknown == f"the store at {default_store().root} is not there now"
+        assert found.unknown == f"the store at {default_store().root} cannot be reached"
 
     def test_at_a_terminal_nothing_is_asked_and_the_site_is_opened_as_it_is(self, stored, opened, monkeypatch):
         _site(*_in_the_store())
@@ -247,7 +247,7 @@ class TestWhatCannotBeTold:
         assert result.exit_code == 0 and len(opened) == 1
         assert result.output.splitlines()[0] == (
             f"Opening the site as it is. Whether it shows what is in your stores cannot be told: the store at {default_store().root} "
-            "is not there now."
+            "cannot be reached."
         )
         assert (_catalog().parent / "docs" / "index.json").read_bytes() == before
 

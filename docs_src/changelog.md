@@ -33,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `chartbook audit`, of a claim made from two that rest on the same data: a `Note:`, with the line that shows which. It is no failure.
   - `chartbook lineage --project-dir FOLDER` names the folder. It said `this folder`.
 - **The first hour asks less and says more.** `chartbook store add` makes a catalog without a question. An empty store says that a shared one may not have synced. `chartbook ls` with nothing to list says how to begin, and `chartbook run` in a folder with no `chartbook.toml` prints a small one. A deleted file is said to be deleted, with the line that brings it back. The *Use it* tab begins with `chartbook add`. In your home folder, paths keep their `~`.
+- **`chartbook lock inputs --update` leaves a pin whose newest snapshot no longer has something you cite or read.** It moves the others, names the lines that cite it, and exits 1. Where a pin has moved already, the error gives the line that goes back. Other messages are shorter, and say what to do first: a shared folder that has not synced, a store that cannot be reached, a mistyped name in `chartbook add`, a note or a paper, and a paper that cites projects you have not declared, which are now one question.
 
 ### Fixed
 

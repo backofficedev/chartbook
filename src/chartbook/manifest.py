@@ -1613,6 +1613,12 @@ def with_dependency(text: str, key: str, entry: dict, there: str = "") -> str:
     raw = tomlfile.loads(text)
     dependencies = raw.get("dependencies")
     if isinstance(dependencies, dict) and key in dependencies:
+        if "commit" in entry and isinstance(dependencies[key], dict) and "path" not in dependencies[key]:
+            line = dependency_line(key, {**dependencies[key], "commit": entry["commit"]})
+            raise ValueError(
+                f"[dependencies] has {key!r} already. To pin it at {entry['commit']}, write its line in chartbook.toml so:\n  {line}\n"
+                f"Then:\n  chartbook lock inputs --update {key}{there}"
+            )
         raise ValueError(f"[dependencies] has {key!r} already. `chartbook lock inputs{there}` pins what chartbook.lock does not have of it.")
     line = dependency_line(key, entry)
     newline = "\r\n" if "\r\n" in text else "\n"

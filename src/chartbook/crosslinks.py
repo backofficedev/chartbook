@@ -21,8 +21,8 @@ from urllib.parse import unquote
 
 from markdown_it import MarkdownIt
 
-from chartbook import jsonfile, units
-from chartbook.identity import match_pipeline_ref
+from chartbook import _say, jsonfile, units
+from chartbook.identity import close_to, match_pipeline_ref
 from chartbook.refs import AssetRef, parse_asset_ref
 
 #: Mandatory URI scheme prefix for cross-asset Markdown links.
@@ -1307,10 +1307,15 @@ def qualify_ref(
         if cat_match is not None:
             return ref.in_pipeline(cat_match), None
 
-    return None, (
-        f"Pipeline {target_pipe!r} referenced by 'cb:{ref}' is not declared in [dependencies] "
-        f"of {pipeline_id!r}."
-    )
+    said = f"Pipeline {target_pipe!r} referenced by 'cb:{ref}' is not declared in [dependencies] of {pipeline_id!r}."
+    near = close_to(dep_keys, target_pipe)
+    if near:
+        return None, f"{said} Did you mean {near!r}?"
+    from chartbook.missing import _quoted
+
+    if dep_keys:
+        said += f" Declared there: {_say.a_few(dep_keys, 10)}."
+    return None, f"{said}\nTo declare {target_pipe}:\n  chartbook add {_quoted(target_pipe)}"
 
 
 def rewrite_sphinx_links(
