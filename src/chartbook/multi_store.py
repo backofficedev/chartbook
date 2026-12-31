@@ -905,6 +905,7 @@ class Stores:
         """What is raised where no store of the catalog takes a snapshot of a pipeline, or, with none named, the files of a git dependency."""
         from chartbook._say import near, printable
         from chartbook.catalog_config import cannot_change
+        from chartbook.missing import _quoted
 
         why = "Every store in your catalog" if len(self.entries) > 1 else printable(self.entries[0].name)
         why += f" is read-only, so {'your snapshots need' if pipeline else 'you need'} a store of your own."
@@ -913,13 +914,13 @@ class Stores:
             return NoWritableStoreError(why, closed)
         offered = self.own_to_open()
         if offered is not None:
-            return NoWritableStoreError(why, f"To open a store:\n  chartbook store add {offered.name} {offered.typed()}", offered)
+            return NoWritableStoreError(why, f"To open a store:\n  chartbook store add {_quoted(offered.name)} {offered.typed()}", offered)
         from chartbook.config import get_global_config_dir
 
         own = store_for_url(str(get_global_config_dir() / "store"))
         name = next((entry.name for entry in self.entries if _is_the_folder(entry, own)), None)
         if name is None:
-            return NoWritableStoreError(why, f"Add a folder that you can write to: `chartbook store add {self.free_name()} FOLDER`.")
+            return NoWritableStoreError(why, f"Add a folder that you can write to: `chartbook store add {_quoted(self.free_name())} FOLDER`.")
         # The one ChartBook makes by itself is listed, and marked: it is a word in the catalog that is to go
         return NoWritableStoreError(
             f"{printable(name)}, your own store, is read-only in your catalog.",

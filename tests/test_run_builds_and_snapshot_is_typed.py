@@ -1058,7 +1058,7 @@ class TestNowhereToWrite:
         (work / "dangling").symlink_to(work / "gone")
         person("~/link", "~/link/mine", "~/dangling", "n")
         assert _snapshot().output.splitlines()[1:-1] == [
-            "  That is first, which is read-only.", "  That is inside first, which is read-only.", "  ~/dangling is a link to a folder that is not there.",
+            "  That is first, which is read-only.", "  That is inside first, which is read-only.", f"  {Path('~/dangling')} is a link to a folder that is not there.",
         ]
         assert list((work / "first").iterdir()) == []
 
@@ -1067,7 +1067,9 @@ class TestNowhereToWrite:
     def test_a_folder_that_may_not_be_written_is_said(self, person, demo, work):
         (work / "theirs").mkdir(mode=0o555)
         person("~/theirs", "~/theirs/mine", "n")
-        assert _snapshot().output.splitlines()[1:-1] == ["  You cannot write to ~/theirs.", "  ~/theirs/mine cannot be made: Permission denied."]
+        assert _snapshot().output.splitlines()[1:-1] == [
+            f"  You cannot write to {Path('~/theirs')}.", f"  {Path('~/theirs/mine')} cannot be made: Permission denied.",
+        ]
 
     def test_a_folder_it_made_is_taken_away_where_the_catalog_could_not_be_edited(self, person, demo, work, monkeypatch):
         from chartbook import catalog_config
@@ -1104,7 +1106,7 @@ class TestNowhereToWrite:
         # One's own is only to be made writable
         (work / "home" / "settings.toml").unlink()
         (work / "home" / "catalog.toml").chmod(0o444)
-        assert _snapshot().output.splitlines()[1:] == ["You cannot write to your catalog, ~/home/catalog.toml. Make it and its folder writable, and try again."]
+        assert _snapshot().output.splitlines()[1:] == [f"You cannot write to your catalog, {Path('~/home/catalog.toml')}. Make it and its folder writable, and try again."]
         assert asked == []
 
     def test_ones_own_store_listed_as_read_only_is_said(self, person, stores, demo, work):

@@ -475,11 +475,15 @@ class TestAudit23SnapshotAsksTheStoreFirst:
 
         from chartbook.cli import main
 
+        catalog_of("class", read_only=("class",))
+        said = CliRunner().invoke(main, ["snapshot", "--project-dir", str(unbuilt)])
+        assert said.exit_code == 1 and "class is read-only" in said.output, said.output
+        assert "  chartbook store add default " in said.output  # the way out, said where it is needed
+        assert NOT_BUILT not in said.output
+        # With one of one's own beside it there is nothing to say of the class's, and the build is what is missing
         catalog_of("class", "mine", read_only=("class",))
         said = CliRunner().invoke(main, ["snapshot", "--project-dir", str(unbuilt)])
-        assert said.exit_code == 1 and "Store 'class' is read-only" in said.output, said.output
-        assert "chartbook snapshot --store mine" in said.output  # the way out it had, said where it is needed
-        assert NOT_BUILT not in said.output
+        assert said.exit_code == 1 and NOT_BUILT in said.output and "read-only" not in said.output, said.output
 
     def test_a_store_that_takes_one_still_asks_for_the_build(self, unbuilt, tmp_path, monkeypatch):
         from click.testing import CliRunner

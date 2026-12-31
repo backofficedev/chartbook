@@ -1213,7 +1213,7 @@ class TestReadOnly:
         with pytest.raises(ReadOnlyStoreError) as caught:
             reader.add_root(work / "chartbook.lock", [])
         explained = _explain_os_error(caught.value)
-        assert explained.startswith(f"The store {URL} refused to write") and "use `run --frozen` (or `chartbook lock inputs --check` to only check)" in explained
+        assert explained.startswith(f"The store {URL} refused to write") and "run --frozen read only" in explained and "\n" not in explained
 
     def test_a_bucket_that_is_not_there(self, work, client):
         store = S3Store("s3://no-such-bucket/p", cache=work / "c", client=client)

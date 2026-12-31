@@ -37,7 +37,7 @@ class TestTheFirstStoreAdded:
         result = CliRunner().invoke(main, ["store", "add", "team", str(team)])
         assert result.exit_code == 0, result.output
         stores = tomlfile.read(catalog)["stores"]
-        assert list(stores) == ["team", "default"]  # the one added is where new snapshots go
+        assert list(stores) == ["default", "team"]  # new snapshots go where they went: the one added takes none by itself (#412)
         assert "Also listed default" in result.output
         found, _ = snapshot.readable_snapshots(Stores.configured(catalog))
         assert {taken.pipeline for taken in found} == {"acme/upstream"}
@@ -59,13 +59,15 @@ class TestTheFirstStoreAdded:
         assert tomlfile.read(catalog)["stores"]["default"]["url"] == str(home / "store")
 
 
-    def test_an_empty_fallback_store_is_not_listed(self, home, tmp_path):
+    def test_so_is_one_that_holds_nothing_yet(self, home, tmp_path):
+        """One's first snapshot goes to one's own store, and not to a team's that was added before it (#412)."""
         catalog = _catalog(home)
         team = tmp_path / "team"
         team.mkdir()
         result = CliRunner().invoke(main, ["store", "add", "team", str(team)])
         assert result.exit_code == 0, result.output
-        assert list(tomlfile.read(catalog)["stores"]) == ["team"]
+        assert list(tomlfile.read(catalog)["stores"]) == ["default", "team"]
+        assert str(Stores.configured(catalog).default()) == str(home / "store")
 
     def test_a_shared_catalog_gets_no_path_of_this_machine(self, home, tmp_path):
         """A shared catalog with no stores means each machine's own; one machine's path would be wrong on the next."""

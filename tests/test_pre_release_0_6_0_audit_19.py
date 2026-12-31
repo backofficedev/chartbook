@@ -330,7 +330,7 @@ class TestAudit19StoreAddReadsARelativeFolderFromWhereItIsTyped:
         here, catalog = typed_in
         result = _run("store", "add", "team", typed)
         assert result.exit_code == 0, result.output
-        assert "acme/prod" in result.output.splitlines()  # the store that was meant, with what it holds
+        assert "  acme/prod" in result.output.splitlines()  # the store that was meant, with what it holds
         url = tomli.loads(catalog.read_text(encoding="utf-8"))["stores"]["team"]["url"]
         assert Path(url).is_absolute() and Path(url).resolve() == (here / "teamstore").resolve()
         assert Stores.configured().named("team").store.root.resolve() == (here / "teamstore").resolve()

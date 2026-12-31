@@ -10184,7 +10184,7 @@ def ls_stores(ctx):
         return
     takes = stores.default_entry() if len(stores.entries) > 1 else None
     states = [
-        ", ".join([*(["read-only"] if entry.read_only else []), *(["new snapshots go here"] if entry is takes else []), *([_gone_said(entry)] if entry.gone_from_here else [])])
+        ", ".join([*(["read-only"] if entry.read_only else []), *(["new snapshots go here"] if entry is takes and not entry.gone_from_here else []), *([_gone_said(entry)] if entry.gone_from_here else [])])
         for entry in stores.entries
     ]
     for line in _table([(entry.name, _near(entry.store), state) for entry, state in zip(stores.entries, states)], indent=0):
@@ -11498,7 +11498,7 @@ def store_remove(name, catalog_path):
         _say.warning(f"Every store in {_near(path)} is read-only now, so your snapshots need a store of your own.")
         offered = Stores.configured(path, ignore_env=True).own_to_open()
         if offered is not None:
-            _say.to_type("To open a store:", f"chartbook store add {offered.name} {offered.typed()}" + (f" --catalog {_quoted(path)}" if catalog_path else ""), err=True)
+            _say.to_type("To open a store:", f"chartbook store add {_quoted(offered.name)} {offered.typed()}" + (f" --catalog {_quoted(path)}" if catalog_path else ""), err=True)
     if _answer:
         _answer.give(store=name, catalog=path, store_names=left)
 

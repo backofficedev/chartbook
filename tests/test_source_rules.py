@@ -480,6 +480,7 @@ _NEEDS_NO_QUOTES = {
     "name", "entry.name", "away[0]", "away[0].name", "other",  # names of stores and assets
     "script", "ctx.invoked_subcommand", "built.AS_IS", "AS_IS", "__version__",  # names of scripts, ChartBook's own words
     "here", "where", "there", "as_named", "with_options",  # ` --project-dir FOLDER`, made with _quoted
+    "offered.typed()",  # a store's folder, quoted there, with its `~` outside the quotes
 }
 
 
