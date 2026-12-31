@@ -5,6 +5,12 @@ All notable changes to chartbook will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- **The tutorial says what each command does,** when to commit and why, when you pin by hand, and what somebody who comes from an older ChartBook meets. The guide says where to keep the repositories of projects that read each other. ([#404](https://github.com/backofficedev/chartbook/issues/404) to [#411](https://github.com/backofficedev/chartbook/issues/411))
+
 ## [0.9.1] - 2026-12-30
 
 ### Changed

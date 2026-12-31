@@ -39,6 +39,19 @@ If the snapshot is in someone else's store (a shared folder, say), name that sto
 chartbook store add team "/Volumes/Shared/chartbook-store"
 ```
 
+(where-to-keep-repositories)=
+### Where to keep the repositories
+
+Keep each project in a git repository of its own, side by side, and not one inside another:
+
+```text
+projects/
+  us-treasury-curve/          # its own repository
+  treasury-rate-forecasts/    # yours, which reads the other's snapshot
+```
+
+Your project reads the snapshot in your store, and never the other folder, so it does not matter where that folder is. You need a clone only to build the other project yourself. Where a colleague's store has its snapshot already, name the store and clone nothing. A repository inside another is easy to commit by mistake, and git then records a link to it in place of its files.
+
 An asset that is made from the data says so in `chartbook.toml` by kind and name, as in `depends_on = ["us_treasury_curve:dataframe/fed_yield_curve"]`.
 
 ## 3. Load the pinned data in Python

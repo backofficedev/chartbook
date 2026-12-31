@@ -46,6 +46,13 @@ git clone https://github.com/backofficedev/us-rates-outlook.git
 
 If you have `chartbook-cli` already, `uv tool upgrade chartbook-cli` brings the newest.
 
+The four stay side by side, each a git repository of its own. Do the same with your own projects: {ref}`where-to-keep-repositories`.
+
+:::{note} Coming from an older ChartBook?
+- **A catalog from before 0.4** (`~/.chartbook/chartbook.toml`) stops `chartbook snapshot`. Type `chartbook catalog migrate` once, before step 2. It keeps a backup of the old file.
+- **A note that your Claude Code skill is for an older ChartBook** stops nothing. `chartbook install claude-skill` brings the skill up to date, if you use Claude Code.
+:::
+
 The four builds below take about three minutes together, most of it for the first.
 
 ## 2. Build and snapshot `us-treasury-curve`
@@ -59,9 +66,24 @@ chartbook run
 chartbook snapshot
 ```
 
-If this is your first snapshot on the machine, ChartBook asks whether to create your catalog over the store at `~/.chartbook/store`. Press **Enter**.
+- `chartbook trust .` says that you trust the code in this folder. A build runs that code as you, so ChartBook runs none from a repository you cloned until you say so. You type it once for each clone, and never for a project you made with `chartbook init`.
+- `chartbook run` runs the project's build script, checks that it wrote what `chartbook.toml` declares, and records what it read and made in `chartbook.lock`.
+- `chartbook snapshot` copies the results into your store, a folder on your computer, under the git commit that made them. Other projects read that copy, and your catalog shows it.
 
-The run also writes `chartbook.lock`. These tutorial repositories leave that file out of git, so there is nothing to commit before `chartbook snapshot`. In a project of your own, commit it first.
+If you have no catalog yet, `chartbook snapshot` asks whether to create one over the store at `~/.chartbook/store`. Press **Enter**.
+
+:::{note} In a project of your own, commit before the snapshot
+A snapshot is named by a git commit, so `chartbook snapshot` asks you to commit first. After a run, that is often `chartbook.lock` alone:
+
+```bash
+chartbook run
+git add chartbook.lock
+git commit -m "Update the lockfile"
+chartbook snapshot
+```
+
+`chartbook.lock` belongs in git because it says which data your numbers came from: anyone with the commit can build from the same data, and a change of data shows in the diff. The tutorial repositories leave it out because they pull live data, which differs on each computer and each day. So there is nothing to commit here.
+:::
 
 ## 3. Build and snapshot `treasury-rate-forecasts`
 
@@ -73,6 +95,14 @@ chartbook trust .
 chartbook run
 chartbook snapshot
 ```
+
+The first pin is automatic, and stays where it is: when `us_treasury_curve` has a newer snapshot, `chartbook run` says so and goes on reading the one you pinned. You pin by hand when you want the newer data:
+
+```bash
+chartbook lock inputs --update
+```
+
+It lists what changed. Then run again, to build with it. {doc}`../guide/depending-on-pipelines` has more, such as staying on one commit.
 
 ## 4. Build and snapshot `us-macro-indicators`
 
@@ -86,7 +116,7 @@ chartbook snapshot
 ```
 
 :::{note} Already using another build tool?
-If a pipeline is built directly with `uv run doit`, `make`, or another script instead of `chartbook run`, you can still snapshot what is on disk with `chartbook snapshot --as-is`. The catalog then says of it that `chartbook run` did not build it there.
+If a pipeline is built directly with `uv run doit`, `make`, or another script instead of `chartbook run`, you can still snapshot what is on disk with `chartbook snapshot --as-is`. The catalog marks that snapshot to show that its files were not built with `chartbook run`.
 :::
 
 ## 5. Build and audit `us-rates-outlook`
@@ -103,6 +133,7 @@ chartbook snapshot
 ```
 
 - `chartbook run` exports `paper/chartbook-values.tex`, builds Table 1–3 and Figure 1–3, compiles the institutional Outlook PDF (`paper/main.pdf`, if `xelatex` is on `PATH`; without it the build says so and makes the rest), generates `paper/fact-check.xlsx`, and verifies every `\cbcheck` citation in `paper/main.tex`.
+- `chartbook claims check-tex` compares each number that the paper cites with the stored one. The run did this already. Type it by itself after you edit the text.
 - `chartbook audit` checks what every claim and table rests on, and lists each with who reviewed it: here every claim has a current `definition` review by a person, marked `✓`, and the tables, which nobody reviewed, are marked `·`.
 
 ## 6. Open your catalog and query it as an agent
@@ -167,6 +198,10 @@ chartbook ls
 chartbook get-docs backofficedev/us_treasury_curve:fed_yield_curve
 chartbook lineage --project-dir ../treasury-rate-forecasts
 ```
+
+- `chartbook ls` lists everything in your catalog.
+- `chartbook get-docs` prints the documentation of one thing: what it is, its columns and where it comes from.
+- `chartbook lineage` shows what a project was made from, back to the first source.
 
 An agent, or a script of yours, adds `--json` to any of these and gets an answer it can take apart: {doc}`../reference/json`.
 
