@@ -32,7 +32,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `chartbook lock inputs --update`, where the pin moves and what you read is as it was: `moved to its snapshot at b9ee211; the 6 things you read are the same`. It said `6 already pinned`.
   - `chartbook audit`, of a claim made from two that rest on the same data: a `Note:`, with the line that shows which. It is no failure.
   - `chartbook lineage --project-dir FOLDER` names the folder. It said `this folder`.
-
 - **The first hour asks less and says more.** `chartbook store add` makes a catalog without a question. An empty store says that a shared one may not have synced. `chartbook ls` with nothing to list says how to begin, and `chartbook run` in a folder with no `chartbook.toml` prints a small one. A deleted file is said to be deleted, with the line that brings it back. The *Use it* tab begins with `chartbook add`. In your home folder, paths keep their `~`.
 
 ### Fixed
