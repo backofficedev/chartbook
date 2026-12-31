@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **A review of a definition recorded before 0.9.0 counts where the definition has not changed.** 0.9.0 leaves the checked numbers out of a definition's hash, and called each older review out of date once: `chartbook audit` failed, said that nothing they reviewed had changed, and printed a line to record each again. Such a review approved the same words, and the numbers in them, so it holds now, in the audit, `chartbook review ls`, `chartbook run --check`, a policy, a pin and a catalog, also of a snapshot that 0.9.0 or 0.9.1 made. No review file is written, and there is nothing to type. One of a definition that has changed is out of date as before, and so is an old review of a model with scores, which has no record of them ({doc}`upgrading-to-0.9.0`) ([#402](https://github.com/backofficedev/chartbook/issues/402)).
 
+### Fixed
+
+- **`chartbook snapshot` no longer asks you to commit a file in which only the line endings differ from the checkout.** Git on Windows checks a table out with CRLF. A build that writes it with LF, as git has it, left nothing to commit and nothing in `git diff`, and the snapshot was refused all the same. A file that git would commit otherwise than it has it is refused as before. ([#403](https://github.com/backofficedev/chartbook/issues/403))
+
 ## [0.9.1] - 2026-12-30
 
 ### Changed
