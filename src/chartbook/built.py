@@ -1177,9 +1177,16 @@ def made_with(building: Building, note: dict, manifest: Any, checks: Iterable[An
     return older.found(building.directory, note)
 
 
-def _but_gitignore(files: dict) -> dict:
-    """No build reads a .gitignore, and a snapshot refused for a line it lacks asks for that line."""
-    return {name: said for name, said in files.items() if name.rpartition("/")[2] != ".gitignore"}
+def _but_unread(files: dict) -> dict:
+    """*files* without those that no build reads, and that a person adds after one because ChartBook says to.
+
+    A snapshot refused for a line that ``.gitignore`` lacks asks for that line, and ``chartbook install
+    agents`` and ``install claude-skill --project`` write what coding agents read.
+    """
+    return {
+        name: said for name, said in files.items()
+        if name.rpartition("/")[2] not in (".gitignore", "AGENTS.md") and ".claude" not in name.split("/")[:-1]
+    }
 
 
 def changed_by_the_build(building: Building) -> list:
@@ -1192,7 +1199,7 @@ def changed_by_the_build(building: Building) -> list:
         return []
     if source is None:
         return []
-    source, was = _but_gitignore(source), _but_gitignore(building.source)
+    source, was = _but_unread(source), _but_unread(building.source)
     changed = []
     for name in sorted(source):
         before = was.get(name)
@@ -1252,7 +1259,7 @@ def _differences(directory: Path, note: dict) -> tuple[list, list]:
     if source is None:
         raise NotHeld("unreadable", detail="git could not list the folder's source files")
     was = note.get("source") if isinstance(note.get("source"), dict) else {}
-    source, was = _but_gitignore(source), _but_gitignore(was)
+    source, was = _but_unread(source), _but_unread(was)
     since = note.get("hashed_at") if isinstance(note.get("hashed_at"), int) else None
     of_source = []
     for name in sorted(source):

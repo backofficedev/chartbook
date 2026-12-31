@@ -11,8 +11,10 @@ import os
 from pathlib import Path
 
 import pytest
+from click.testing import CliRunner
 
 from chartbook import built, lock
+from chartbook.cli import main
 from tests.test_lock_by_kind import _git
 from tests.test_run_builds_and_snapshot_is_typed import (  # noqa: F401 - fixtures among them
     BUILD,
@@ -179,6 +181,16 @@ class TestWhatDiffers:
         _committed(demo)
         assert "these differ from what it was built from: README.md." in _snapshot().output
         assert _run().exit_code == 0 and _snapshot().exit_code == 0
+
+    def test_what_chartbook_writes_for_agents_is_no_change(self, demo, store):
+        """`chartbook install agents`, typed after the build as a guide has it, stopped the snapshot for its own AGENTS.md."""
+        assert _run().exit_code == 0
+        for words in (["install", "agents"], ["install", "claude-skill", "--project"]):
+            result = CliRunner().invoke(main, words)
+            assert result.exit_code == 0, result.output
+        assert (demo / "AGENTS.md").is_file() and (demo / ".claude/skills/chartbook/SKILL.md").is_file()
+        _committed(demo)
+        assert _snapshot().exit_code == 0
 
     def test_a_file_saved_in_the_second_it_was_hashed_at_the_same_size(self, demo, store):
         """Found by the review of the design: such a file keeps its size and its time, and git's own rule for it is to hash it again."""
