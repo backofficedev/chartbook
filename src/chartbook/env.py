@@ -58,10 +58,12 @@ import sys
 import urllib.parse
 from pathlib import Path
 from platform import system
-from typing import TYPE_CHECKING, Mapping, Sequence
+from typing import TYPE_CHECKING, Mapping, NamedTuple, Sequence
 
 from decouple import Config, RepositoryEmpty, RepositoryEnv, UndefinedValueError, strtobool, undefined
 
+from chartbook import jsonfile
+from chartbook.config import ASKED_BY_ENV_VAR
 from chartbook.errors import EnvFileError, ProjectRootNotFoundError
 
 if TYPE_CHECKING:
@@ -272,15 +274,22 @@ class ValueNotFoundError(UndefinedValueError):
         files: The ``.env`` files that were read.
         folder: Where a ``.env`` would be read, if there is none.
         not_taken: The ``.env`` of the main checkout that has the name with a path there, which a worktree does not take.
+        dependency: Whether it was asked for in the build of a git dependency: the files are then those of the project that depends on it.
     """
 
-    def __init__(self, name: str, files: Sequence[Path], folder: Path, not_taken: Path | None = None):
+    def __init__(self, name: str, files: Sequence[Path], folder: Path, not_taken: Path | None = None, dependency: bool = False):
         self.name = name
         self.files = list(files)
         self.folder = folder
         self.not_taken = not_taken
+        self.dependency = dependency
         mine = folder / ".env"
-        if not_taken is not None:
+        if not_taken is not None and dependency:
+            where = (
+                f". {not_taken} has it, as a folder of that project, and the build of a dependency takes none: it would write there. "
+                f"Set it in the environment, to one for this build:"
+            )
+        elif not_taken is not None:
             where = (
                 f". {not_taken} has it, as a path in the main checkout, and a worktree takes none: what is built here would be written there. "
                 f"Give this worktree its own in {mine}, with the line:"
@@ -288,7 +297,7 @@ class ValueNotFoundError(UndefinedValueError):
         elif not files and os.path.lexists(mine):
             where = f", and {mine} is no file that can be read. Make it one, with the line:"
         elif not files:
-            where = f", and this project has no .env file. Make {mine}, with the line:"
+            where = f", and {'the project that depends on this one' if dependency else 'this project'} has no .env file. Make {mine}, with the line:"
         elif len(files) == 1:
             where = f", nor in {files[0]}. Add a line to that file:"
         else:
@@ -368,8 +377,8 @@ def _is_in(path: Path, folder: Path) -> bool:
 _A_PATH_BEGINS = re.compile(r"(?:(?<![^\s:=;,|\"'(\[{])(?:~|[\\/])|(?<![A-Za-z0-9])[A-Za-z]:[\\/])")
 
 
-def _leads_to(value: str, main: Path, worktree: Path, bases: Sequence[Path]) -> bool:
-    """Whether a value names a folder or file of the *main* checkout that is not the *worktree*'s, which may be a folder in it. *bases*: what a relative path may be read from."""
+def _leads_to(value: str, theirs: Sequence[Path], mine: Path, bases: Sequence[Path]) -> bool:
+    """Whether a value names a folder or file in one of *theirs* (the main checkout) that is not in *mine* (the worktree), which may be a folder in it. *bases*: what a relative path may be read from."""
     value = os.path.expandvars(value)
     paths = [value] if re.match(r"\.\.?(?:[\\/]|$)", value) or re.search(r"[\\/]\.\.(?:[\\/]|$)", value) else []
     for text in {value, urllib.parse.unquote(value)}:
@@ -380,7 +389,7 @@ def _leads_to(value: str, main: Path, worktree: Path, bases: Sequence[Path]) -> 
         with contextlib.suppress(OSError, ValueError, RuntimeError):  # no path after all
             for base in bases:
                 resolved = (base / Path(path).expanduser()).resolve()
-                if _is_in(resolved, main) and not _is_in(resolved, worktree):
+                if any(_is_in(resolved, one) for one in theirs) and not _is_in(resolved, mine):
                     return True
     return False
 
@@ -402,11 +411,41 @@ def _folder_of_the_script() -> Path | None:
     return script.parent
 
 
-def _where_env_may_be() -> tuple[dict[Path, tuple[Path, Path] | None], Path]:
-    """The folders a ``.env`` is looked for in, in the order :func:`get` gives, and the one to put it in where there is none.
+class _Shared(NamedTuple):
+    """What holds for a ``.env`` that is not the running code's own: no path of *theirs* is taken from it."""
 
-    With each folder of a git worktree goes the worktree's top and the main
-    checkout, as with the same folder there.
+    #: The folder that the code may write in: the worktree, or ChartBook's copy of a git dependency
+    mine: Path
+    theirs: tuple[Path, ...]
+    #: The names that say where that project is, and keeps things
+    names: tuple[str, ...] = ("BASE_DIR",)
+
+
+def _with_the_main_checkout(folders: Sequence[Path]) -> tuple[list[Path], tuple[Path, Path] | None]:
+    """*folders* of a project, and after them the same ones in the main checkout where they are in a git worktree; with the worktree's top and that checkout."""
+    worktree = _main_checkout(folders[0]) if folders else None
+    if worktree is None:
+        return list(folders), None
+    top, main = worktree
+    same = [main / one.relative_to(top) for one in folders if one == top or top in one.parents]
+    theirs = set(_folders_of_the_project(same[0])[0]) if same else set()
+    return [*folders, *(one for one in same if one in theirs)], worktree
+
+
+def _asked_by(here: Path, script: Path | None) -> tuple[Path, Path] | None:
+    """In the build of a git dependency that ChartBook started: its copy, and the project that depends on it. None in any other, whatever the environment says."""
+    try:
+        copy, project = (Path(one).resolve() for one in jsonfile.loads(os.environ.get(ASKED_BY_ENV_VAR, "").strip() or "[]"))
+    except (TypeError, ValueError, OSError, RuntimeError):
+        return None
+    return (copy, project) if any(one is not None and _is_in(one, copy) for one in (here, script)) else None
+
+
+def _where_env_may_be() -> tuple[dict[Path, _Shared | None], Path, bool]:
+    """The folders a ``.env`` is looked for in, in the order :func:`get` gives; the one to put it in where there is none; and whether this is the build of a git dependency.
+
+    With each folder of a git worktree, and with the same one in the main
+    checkout, goes what is not taken from a file of the latter.
 
     A folder above the project's top is another project's, or a home folder
     with keys of its own, and one above ChartBook's installation says nothing
@@ -414,6 +453,17 @@ def _where_env_may_be() -> tuple[dict[Path, tuple[Path, Path] | None], Path]:
     would say so.
     """
     here = Path.cwd().resolve()
+    script = _folder_of_the_script()
+    asked_by = _asked_by(here, script)
+    looked: dict[Path, _Shared | None] = {}
+    if asked_by is not None:
+        copy, project = asked_by
+        folders, put_in = _folders_of_the_project(project)
+        theirs, worktree = _with_the_main_checkout(folders)
+        # Its folders are for its own data: a build of another project's that took its DATA_DIR would write there
+        shared = _Shared(copy, (folders[-1], *(worktree or ())), ("BASE_DIR", "DATA_DIR", "MANUAL_DATA_DIR", "OUTPUT_DIR"))
+        own = [one for start in (here, script) if start is not None for one in (start, *start.parents) if one == copy or copy in one.parents]
+        return dict.fromkeys([*own, *theirs], shared), put_in or project, True
     said = os.environ.get("BASE_DIR")
     if said:
         put_in = Path(said).resolve()
@@ -422,35 +472,28 @@ def _where_env_may_be() -> tuple[dict[Path, tuple[Path, Path] | None], Path]:
     else:
         folders, put_in = _folders_of_the_project(here)
         projects = [folders]
-        script = _folder_of_the_script()
         if script is not None:
             folders, the_script_s = _folders_of_the_project(script)
             projects.append(folders)
             put_in = the_script_s or put_in
-    looked: dict[Path, tuple[Path, Path] | None] = {}
-    for folders in projects:
-        worktree = _main_checkout(folders[0])
+    for project in projects:
+        folders, worktree = _with_the_main_checkout(project)
+        shared = _Shared(worktree[0], (worktree[1],)) if worktree is not None else None
         for one in folders:
-            looked.setdefault(one, worktree)
-        if worktree is not None:
-            top, main = worktree
-            same = [main / one.relative_to(top) for one in folders if one == top or top in one.parents]
-            theirs = set(_folders_of_the_project(same[0])[0]) if same else set()
-            for one in same:
-                if one in theirs:
-                    looked.setdefault(one, worktree)
-    return looked, put_in or here
+            looked.setdefault(one, shared)
+    return looked, put_in or here, False
 
 
 class _EnvFiles(RepositoryEmpty):
     """The ``.env`` files there are in the folders *looked* in, the first of them first, as python-decouple asks for values."""
 
-    def __init__(self, looked: Mapping[Path, tuple[Path, Path] | None], put_in: Path):
+    def __init__(self, looked: Mapping[Path, _Shared | None], put_in: Path, dependency: bool = False):
         self.put_in = put_in
+        self.dependency = dependency
         self.read: list[tuple[Path, dict[str, str] | Exception]] = []
-        #: The names whose value would lead a worktree to the main checkout, with the file that has each
+        #: The names whose value would lead a worktree to the main checkout, or a dependency's build to the project, with the file that has each
         self.not_taken: dict[str, Path] = {}
-        for folder, worktree in looked.items():
+        for folder, shared in looked.items():
             path = folder / ".env"
             if not os.path.isfile(path):
                 continue
@@ -463,11 +506,11 @@ class _EnvFiles(RepositoryEmpty):
                 # a value is first asked for
                 self.read.append((path, error))
                 continue
-            if worktree is not None and not _is_in(path.resolve(), worktree[0]):  # a link in the worktree to the main one is that one
-                top, main = worktree
+            if shared is not None and not _is_in(path.resolve(), shared.mine):  # a link in the worktree to the main one is that one
                 here = Path.cwd().resolve()
-                bases = list(dict.fromkeys([put_in, here, *(one for one in here.parents if one == top or top in one.parents), top]))
-                for name in [name for name, value in values.items() if name == "BASE_DIR" or _leads_to(value, main, top, bases)]:
+                within = [one for one in here.parents if one == shared.mine or shared.mine in one.parents]
+                bases = list(dict.fromkeys([*([] if dependency else [put_in]), here, *within, shared.mine]))
+                for name in [name for name, value in values.items() if name in shared.names or _leads_to(value, shared.theirs, shared.mine, bases)]:
                     del values[name]
                     self.not_taken.setdefault(name, path)
             self.read.append((path, values))
@@ -479,6 +522,14 @@ class _EnvFiles(RepositoryEmpty):
             if name in values:
                 return values
         return None
+
+    def not_found(self, name: str) -> ValueNotFoundError:
+        """What to raise for a name that is nowhere. In a dependency's build, no file of ChartBook's copy of it: the next commit has another."""
+        files = [path for path, _ in self.read]
+        if self.dependency:
+            copy = _asked_by(Path.cwd().resolve(), _folder_of_the_script())
+            files = [path for path in files if copy is None or copy[0] not in path.parents]
+        return ValueNotFoundError(name, files, self.put_in, self.not_taken.get(name), self.dependency)
 
     def __contains__(self, name: str) -> bool:
         return self._that_has(name) is not None
@@ -632,6 +683,10 @@ def get(
     3. The same two for the project of the script that runs, where that is
        another: ``python ../rates/src/pull.py``
 
+    In the build of a git dependency that ``chartbook run`` starts, it is
+    the dependency's own ``.env``, and then those of the project that
+    depends on it: its keys, and no folder of that project's.
+
     With ``BASE_DIR`` set, that folder is the project's top, and the third is
     not looked at. No ``.env`` is read above a project's top, above ChartBook's
     installation, or in the home folder, unless that is the project or the
@@ -699,8 +754,7 @@ def get(
 
     # 5. Use the default value provided by the caller. Error if not found
     if default is undefined:
-        files = _decouple_config.repository
-        raise ValueNotFoundError(var_name, [path for path, _ in files.read], files.put_in, files.not_taken.get(var_name))
+        raise _decouple_config.repository.not_found(var_name)
     return _finalize(default)
 
 

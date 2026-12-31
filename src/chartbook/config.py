@@ -74,6 +74,10 @@ STORED_VERSION_ENV_VAR = "CHARTBOOK_STORED_VERSION"
 #: their Series, Reviews, and cross-link references are hard-excluded from version sites.
 PUBLISHED_ONLY_ENV_VAR = "CHARTBOOK_PUBLISHED_ONLY"
 
+#: Set by a run for the build of a git dependency, and for no other: ChartBook's copy of it, and the folder of the
+#: project that depends on it, whose ``.env`` has the keys (:func:`chartbook.env.get`). It says nothing outside that copy
+ASKED_BY_ENV_VAR = "CHARTBOOK_BUILD_ASKED_BY"
+
 _reading_a_version: "contextvars.ContextVar[bool]" = contextvars.ContextVar("chartbook_reading_a_stored_version", default=False)
 
 

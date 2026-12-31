@@ -80,7 +80,9 @@ store (`CHARTBOOK_UNTRUSTED_SOURCE=1`) is never trusted, whatever the record say
 
 A `git` dependency is built in ChartBook's own copy of its commit, by its own build script: naming
 it in `[dependencies]` is the trust for that, as installing a package is for its code, and the
-pipeline that names it must itself be trusted at `run` for `chartbook build` to run at all.
+pipeline that names it must itself be trusted at `run` for `chartbook build` to run at all. A `git`
+dependency of that dependency is built on the same trust. Their builds are given the keys in the `.env` of the pipeline
+that is trusted (`chartbook.env.get`), and only then.
 
 ## The record
 

@@ -1230,6 +1230,8 @@ A variable of the same name in the environment, or `--FRED_API_KEY=...` after th
 2. In a git worktree, the same folders in the repository's main checkout. Git leaves the `.env` out of a worktree too, so you need no copy there. From the main checkout no `BASE_DIR` is taken, and no path in that checkout (`DATA_DIR=/home/me/rates/_data`), so a build in the worktree writes in the worktree.
 3. The same two for the project of the script that runs, where that is another: `python ../rates/src/pull.py`.
 
+When `chartbook run` builds a git dependency, in ChartBook's own copy, that build gets the keys in your project's `.env` (after its own, if it has one), and none of your project's folders. So keep no key there that the code of a dependency should not have.
+
 With `BASE_DIR` set in the environment, that folder is the project's top, and the third is not looked at. No `.env` is read above a project's top or above ChartBook's installation. Your home folder's is read only if you are in that folder, or the project is (its `chartbook.toml` or `pyproject.toml` is there).
 
 A name that is nowhere stops the script. The message says which files were read, and never what is in them:

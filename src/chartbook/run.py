@@ -518,6 +518,9 @@ class Step:
         snapshot_first: With ``--upstream``, whether it is snapshotted once
             built, before what pins it: an upstream, and a catalog member
             another pipeline of the run pins by path that has no snapshot.
+        asked_by: For a ``git`` dependency, the folder of the pipeline the
+            run builds that depends on it, itself or through another git
+            dependency: its ``.env`` has the keys for the build.
     """
 
     id: str
@@ -528,6 +531,7 @@ class Step:
     missing: str = ""
     built: bool = False
     snapshot_first: bool = False
+    asked_by: Optional[Path] = None
 
 
 @dataclass
@@ -1050,7 +1054,7 @@ def plan(
                 by_id[0][derive_pipeline_id(raw.get("project") or {}, there)] = there
         return by_id[0]
 
-    def visit(directory: Path, source: str, name: str) -> None:
+    def visit(directory: Path, source: str, name: str, asked_by: Optional[Path] = None) -> None:
         directory = directory.resolve()
         if directory in done:
             return
@@ -1150,7 +1154,7 @@ def plan(
                     if copy is None:
                         order.append(Step(key, None, "git", missing=why))
                     else:
-                        visit(copy, "git", key)
+                        visit(copy, "git", key, asked_by if source == "git" else directory)
                 elif entry.get("_store"):
                     # Named by its ID alone: its snapshots are read from the
                     # store, and nothing of it is built here, unless it is a
@@ -1196,6 +1200,7 @@ def plan(
                 # another dependency is still declared, and a snapshot is not then refused for them
                 has_dependencies=bool(dependencies) or _lockfile_pins_any(directory),
                 built=built,
+                asked_by=asked_by,
             )
         )
 
@@ -1387,7 +1392,8 @@ def _require_trust_to_run(steps: list, script: str, here: Path) -> None:
 
 
 def execute(
-    script: str, directory: Path, name: Optional[str] = None, foreign: bool = False, undeclared: Optional[list] = None
+    script: str, directory: Path, name: Optional[str] = None, foreign: bool = False, undeclared: Optional[list] = None,
+    asked_by: Optional[Path] = None,
 ) -> int:
     """Run one script in a directory, and return its exit code.
 
@@ -1410,6 +1416,8 @@ def execute(
         pipeline its manifest does not declare, is added to: the pipeline
         asked for, the reference as written and the folder of the pipeline
         that asked (:func:`chartbook.resolve._note_an_undeclared_read`).
+    :param asked_by: With *foreign*, the folder of the pipeline that depends
+        on it, whose ``.env`` has the keys (:func:`chartbook.env.get`).
     :returns: The script's exit code. One that a signal stopped gives 128
         plus the signal's number, as a shell reports it.
     """
@@ -1437,10 +1445,12 @@ def execute(
         # build must find that copy, never the repository a git hook says
         from chartbook.gitcache import GIT_LOCATION_VARIABLES
 
-        environment = {k: v for k, v in environment.items() if k not in GIT_LOCATION_VARIABLES}
+        # BASE_DIR in it is the folder of the project that asked, where this build would keep its data
+        environment = {k: v for k, v in environment.items() if k not in GIT_LOCATION_VARIABLES and k != "BASE_DIR"}
         # Nor the repository the git cache may be inside (a home kept in git):
         # the copy has no .git of its own, and git looks no further up
         environment["GIT_CEILING_DIRECTORIES"] = str(Path(directory).resolve().parent)
+    environment = _keys_from(environment, directory, asked_by if foreign else None)
     # The project's Python before ChartBook's own, and which ChartBook this is, for a `chartbook` in the script
     environment = _surroundings.for_a_script(environment, directory)
     if name == BUILD_SCRIPT:
@@ -1487,6 +1497,33 @@ def execute(
             except OSError:
                 pass
     return 128 - code if code < 0 else code
+
+
+def _keys_from(environment: dict, directory: Path, asked_by: Optional[Path]) -> dict:
+    """*environment* with the variable that names the project whose ``.env`` a git dependency's build may read (:data:`chartbook.config.ASKED_BY_ENV_VAR`), and in any other build without it.
+
+    A build of a git dependency may itself be a ``chartbook run``: what that
+    runs in the same copy is told the same, and a git dependency it builds is
+    asked for by the same project, not by the copy. Naming a dependency in a
+    pipeline that is trusted to run is the trust for its code
+    (:func:`_require_trust_to_run`): none is named here for one that is not.
+    """
+    from chartbook.config import ASKED_BY_ENV_VAR, trust_of
+
+    environment = dict(environment)
+    told = environment.pop(ASKED_BY_ENV_VAR, "").strip()
+    if not told and asked_by is None:
+        return environment
+    try:
+        copy, project = (Path(one) for one in jsonfile.loads(told or "[]"))
+    except (TypeError, ValueError):
+        copy = project = None
+    here = Path(directory).resolve()
+    if copy is not None and (asked_by or here).resolve() == copy:
+        asked_by = project
+    if asked_by is not None and trust_of(asked_by) == "run":
+        environment[ASKED_BY_ENV_VAR] = jsonfile.dumps([str(here), str(asked_by)])
+    return environment
 
 
 def _undeclared_reads(notes: str) -> list[dict]:
@@ -2419,7 +2456,7 @@ def run(
                 with _no_links(frozen):
                     code = execute(
                         command, step.directory, script, foreign=step.source == "git",
-                        undeclared=refused if building and step.source == "asked" else None,
+                        undeclared=refused if building and step.source == "asked" else None, asked_by=step.asked_by,
                     )
             except RunError:
                 # Refused as its script was to be started (a share with no drive letter, a line cmd cannot
