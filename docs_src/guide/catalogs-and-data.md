@@ -46,7 +46,9 @@ Your snapshots go to default, at ~/.chartbook/store.
 
 The project is now in two stores, which is quite ordinary: their snapshots are in theirs, and the ones you make are in yours. Reading looks in both and takes the newest. `chartbook snapshot` writes to yours, and never to theirs.
 
-If you have no store of your own yet, `chartbook snapshot` offers to open one:
+`chartbook ls stores` shows where new snapshots go.
+
+Your catalog may list only stores that you read, as when somebody gave you their catalog, or you took your own store out. Then there is nowhere to write, and `chartbook snapshot` offers to open a store:
 
 ```console
 $ chartbook snapshot
@@ -54,7 +56,7 @@ class is read-only, so your snapshots need a store of your own.
 Open one at ~/.chartbook/store? [Y/n, or another folder]:
 ```
 
-Press Enter, or type another folder. You are asked once. `chartbook ls stores` shows where new snapshots go.
+Press Enter, or type another folder. You are asked once.
 
 ## 2. Open the team catalog
 

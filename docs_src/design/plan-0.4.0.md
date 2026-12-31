@@ -246,7 +246,9 @@ identity, so the grammar does not change).
 *Amended 2026-12-30 (#412): the default store is the first in the catalog that is not `read_only`,
 and no longer simply the first. A read-only store listed before it is passed over. Where it
 holds the pipeline too, the first snapshot in one's own store says so, once. There is no key for a
-default: ChartBook 0.9.1 and earlier stop on a key they do not know. The default store away is a refusal, as before, and never a reason to try the next.*
+default: ChartBook 0.9.1 and earlier stop on a key they do not know. The default store away is a refusal, as before, and never a reason to try the next.
+Its missing folder is taken for a store not made yet only where the catalog lists it first, or it is `~/.chartbook/store`: on a new computer,
+one's own store on a drive that is away read as empty, and the class's older versions as the newest.*
 
 *Decided 2026-10-30: central routing in the catalog, set by a prompt once; the details are
 proposed.* A new snapshot is written to the **default store** (the first in the catalog), unless

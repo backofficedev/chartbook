@@ -1,4 +1,5 @@
 """Federation above the unchanged folder and plugin store contracts."""
+import json
 import os
 from pathlib import Path
 
@@ -702,13 +703,14 @@ class TestTheStoreThatTakesNewSnapshots:
         configure(tmp_path, monkeypatch, {"class": {"url": str(tmp_path / "class"), "read_only": True}, "mine": {"url": str(tmp_path / "mine")}})
         stores = Stores.configured()
         mine = stores.entries[1].store
-        assert stores.default() is mine and stores.for_writing("acme/any") == [mine]
         mine.root.mkdir()
+        assert stores.default() is mine and stores.for_writing("acme/any") == [mine]
         assert stores.note_targets(["sha256:" + "0" * 64]) == [mine]
 
     def test_a_move_there_with_nothing_to_move_changes_no_route(self, tmp_path, monkeypatch):
         folder = pipeline(tmp_path)
         path = configure(tmp_path, monkeypatch, {"class": {"url": str(tmp_path / "class"), "read_only": True}, "mine": {"url": str(tmp_path / "mine")}})
+        (tmp_path / "mine").mkdir()
         snapshot.make(folder)
         (tmp_path / "class").mkdir()  # one that is not there may hold some, and stops a move
         from chartbook.transfer import move, sends_to
@@ -737,15 +739,77 @@ class TestTheStoreThatTakesNewSnapshots:
         assert said.exit_code == 0
         assert said.output.splitlines()[-1] == f"  chartbook store add default {_quoted(tmp_path / 'home' / 'store')} --catalog {_quoted(team)}"
 
-    def test_a_store_added_after_others_leaves_the_one_that_was_in_use_first(self, tmp_path, monkeypatch):
-        """One that can be written too: a snapshot that went to one's own store does not go to the one just added."""
+    @pytest.mark.parametrize("name, kept", [("team", "default"), ("default", "mine")])
+    def test_a_store_added_to_a_catalog_that_lists_none_takes_them_and_that_is_said(self, tmp_path, monkeypatch, name, kept):
+        """They went to the store that was in use, a professor's perhaps, and nothing said so."""
+        folder = pipeline(tmp_path)
         path = configure(tmp_path, monkeypatch, {})
         monkeypatch.setattr(config, "get_default_catalog_path", lambda: path)
-        (tmp_path / "team").mkdir()
+        snapshot.make(folder)
         before = str(Stores.configured().default())
-        added = CliRunner().invoke(main, ["store", "add", "team", str(tmp_path / "team")])
-        assert added.exit_code == 0 and f"Also listed default, the store this catalog was using, at {before}." in added.output.splitlines()
-        assert [str(one) for one in Stores.configured().for_writing("acme/any")] == [before]
+        (tmp_path / "team").mkdir()
+        added = CliRunner().invoke(main, ["store", "add", name, str(tmp_path / "team")])
+        assert added.exit_code == 0 and added.output.splitlines() == [
+            f"Added {name} to {path}.", f"Also listed {kept}, the store this catalog was using, at {before}.", f"New snapshots go to {name} now.",
+        ]
+        assert [(entry.name, entry.read_only) for entry in Stores.configured().entries] == [(name, False), (kept, False)]
+        assert [str(one) for one in Stores.configured().for_writing("acme/any")] == [str(tmp_path / "team")]
+        # One more changes nothing, and that is said too
+        (tmp_path / "third").mkdir()
+        more = CliRunner().invoke(main, ["store", "add", "third", str(tmp_path / "third")])
+        assert more.output.splitlines()[-1] == f"Your snapshots go to {name}, at {tmp_path / 'team'}."
+
+    @pytest.mark.posix
+    @pytest.mark.skipif(getattr(os, "geteuid", lambda: 1)() == 0, reason="the administrator may write anywhere")
+    @pytest.mark.parametrize("more", [[], ["--read-only"]])
+    def test_the_store_that_was_in_use_is_marked_where_it_cannot_be_written(self, tmp_path, monkeypatch, more):
+        folder = pipeline(tmp_path)
+        path = configure(tmp_path, monkeypatch, {})
+        monkeypatch.setattr(config, "get_default_catalog_path", lambda: path)
+        snapshot.make(folder)
+        held = Stores.configured().default().root / "_chartbook"
+        (tmp_path / "team").mkdir()
+        held.chmod(0o555)
+        try:
+            added = CliRunner().invoke(main, ["store", "add", "team", str(tmp_path / "team"), *more])
+        finally:
+            held.chmod(0o755)
+        assert added.exit_code == 0 and f"at {held.parent}, read-only: you cannot write to its folder." in added.output, added.output
+        assert Stores.configured().named("default").read_only
+        assert ("New snapshots go to team now." in added.output) is not bool(more)
+
+    def test_ones_own_store_is_written_from_the_home_folder_in_every_catalog(self, tmp_path, monkeypatch):
+        """A catalog may be shared or synced: the path of one person's home is wrong for the next."""
+        from chartbook import catalog_config
+
+        own = tmp_path / ".chartbook"
+        own.mkdir()
+        monkeypatch.delenv("CHARTBOOK_STORE", raising=False)
+        monkeypatch.setenv("HOME", str(tmp_path))
+        monkeypatch.setenv("USERPROFILE", str(tmp_path))
+        monkeypatch.setattr(config, "get_global_config_dir", lambda: own)
+        path = own / "catalog.toml"
+
+        def listed():
+            return {name: table["url"] for name, table in config.tomlfile.read(path)["stores"].items()}
+
+        def bare():
+            path.write_text('[project]\nname = "Catalog"\n', encoding="utf-8", newline="\n")
+
+        config.create_global_catalog()
+        assert listed() == {"default": "~/.chartbook/store"} and Stores.configured().default().root == own / "store"
+        path.unlink()
+        (own / "chartbook.toml").write_text('[project]\ntype = "catalog"\nname = "Old"\n', encoding="utf-8", newline="\n")
+        catalog_config.migrate()
+        assert listed() == {"default": "~/.chartbook/store"}
+        for typed in (str(own / "store"), "~/.chartbook/store", (own / "store").as_uri()):
+            bare()
+            catalog_config.edit_store("mine", {"url": typed})
+            assert listed() == {"mine": "~/.chartbook/store"}, typed
+        bare()  # the one that was in use, kept beside a store that is only read
+        (tmp_path / "class").mkdir()
+        catalog_config.edit_store("class", {"url": str(tmp_path / "class"), "read_only": True})
+        assert listed() == {"default": "~/.chartbook/store", "class": str(tmp_path / "class")}
 
     def test_adding_the_class_says_what_it_has_and_where_ones_own_go(self, tmp_path, monkeypatch):
         folder = pipeline(tmp_path)
@@ -778,10 +842,24 @@ class TestTheStoreThatTakesNewSnapshots:
         path = configure(tmp_path, monkeypatch, {"class": {"url": str(tmp_path / "class"), "read_only": True}, "mine": {"url": str(tmp_path / "mine")}})
         monkeypatch.setattr(config, "get_default_catalog_path", lambda: path)
         (tmp_path / "class").mkdir()
+        (tmp_path / "mine").mkdir()
+
+        def in_json():
+            told = json.loads(CliRunner().invoke(main, ["ls", "stores", "--json"]).stdout)["result"]["stores"]
+            return [(one["store"], one["takes_new_snapshots"]) for one in told]
+
+        assert in_json() == [("class", False), ("mine", True)]
         lines = CliRunner().invoke(main, ["ls", "stores"]).output.splitlines()
         assert [(line.split()[0], line.endswith(end)) for line, end in zip(lines, ("read-only", "new snapshots go here"))] == [("class", True), ("mine", True)]
         # With one there is nothing to tell apart
         configure(tmp_path, monkeypatch, {"mine": {"url": str(tmp_path / "mine")}})
+        assert "new snapshots" not in CliRunner().invoke(main, ["ls", "stores"]).output
+        # None goes to one that was there and is not now
+        configure(tmp_path, monkeypatch, {"mine": {"url": str(tmp_path / "mine")}, "class": {"url": str(tmp_path / "class"), "read_only": True}})
+        snapshot.make(pipeline(tmp_path))
+        assert in_json() == [("mine", True), ("class", False)]
+        (tmp_path / "mine").rename(tmp_path / "unmounted")
+        assert in_json() == [("mine", False), ("class", False)]
         assert "new snapshots" not in CliRunner().invoke(main, ["ls", "stores"]).output
 
     def test_ones_own_store_that_was_lost_is_started_again_by_the_line_that_is_printed(self, tmp_path, monkeypatch):

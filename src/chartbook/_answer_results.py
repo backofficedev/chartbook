@@ -89,8 +89,13 @@ class Results:
         self.give(catalog=catalog, **found)
 
     def stores(self, stores, catalog) -> None:
+        takes = stores.default_entry()
         self.give(catalog=catalog, stores=[
-            {"store": one.name, "url": str(one.store), "read_only": bool(one.read_only), "reachable": bool(one.reachable)} for one in stores.entries
+            {
+                "store": one.name, "url": str(one.store), "read_only": bool(one.read_only), "reachable": bool(one.reachable),
+                "takes_new_snapshots": one is takes and not one.gone_from_here,
+            }
+            for one in stores.entries
         ])
 
     def versions(self, stores, catalog, found) -> None:
