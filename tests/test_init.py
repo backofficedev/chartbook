@@ -896,3 +896,108 @@ def _committed_checkout(tmp_path: Path) -> Path:
     _git(checkout, "add", "-A")
     _git(checkout, "commit", "--quiet", "-m", "Template")
     return package
+
+
+#: Whose project it is where git says, and where it says nothing, or what the project's files and its site cannot hold
+NOBODY = {"author_name": "", "author_email": ""}
+
+
+class TestWhoseProjectItIs:
+    """Enter wrote "Your Name" and your.email@example.com into three files, and ``--name``, which asks nothing, did too."""
+
+    @pytest.fixture(autouse=True)
+    def _a_git_of_nobody(self, tmp_path, monkeypatch):
+        """Git's settings are a file of the test's own, whoever the computer it runs on is."""
+        self.settings = tmp_path / "gitconfig"
+        self.settings.write_text("", encoding="utf-8", newline="\n")
+        monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(self.settings))
+        monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+        for name in ("GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS"):
+            monkeypatch.delenv(name, raising=False)
+        self.work = tmp_path / "work"
+        self.work.mkdir()
+        monkeypatch.chdir(self.work)
+
+    def _git_knows(self, name: str = "", email: str = "") -> None:
+        for key, value in (("user.name", name), ("user.email", email)):
+            subprocess.run(["git", "config", "--file", str(self.settings), key, value], check=True)
+
+    def _made(self, *words, typed: str = "") -> tuple:
+        """What `chartbook init` says, and the manifest and the pyproject.toml of the project it makes."""
+        import tomli
+
+        said = CliRunner().invoke(main, ["init", *words], input=typed)
+        assert said.exit_code == 0, said.output
+        (project,) = self.work.iterdir()
+        for path in project.rglob("*"):
+            if path.is_file() and ".git" not in path.parts and path.suffix in (".toml", ".json", ".yml", ".py") and ".claude" not in path.parts:
+                text = path.read_text(encoding="utf-8")
+                assert "Your Name" not in text and "your.email@" not in text, path
+        return said.output, tomli.loads((project / "chartbook.toml").read_text(encoding="utf-8")), tomli.loads((project / "pyproject.toml").read_text(encoding="utf-8"))
+
+    @needs_git
+    def test_git_says_it_and_enter_keeps_it(self):
+        self._git_knows("Zoë O'Neil", "zoe@example.org")
+        said, manifest, pyproject = self._made(typed="\n" * 30)
+        assert "Your name (Zoë O'Neil):" in said and "Your email (zoe@example.org):" in said
+        assert (manifest["project"]["maintainer"], manifest["project"]["contributors"]) == ("Zoë O'Neil", ["Zoë O'Neil"])
+        assert pyproject["project"]["authors"] == [{"name": "Zoë O'Neil", "email": "zoe@example.org"}]
+
+    @needs_git
+    @pytest.mark.parametrize("words", [("--name", "Rates"), ("--name", "Rates", "--git")])
+    def test_with_a_name_given_git_says_it_too(self, words):
+        self._git_knows("Zoë O'Neil", "zoe@example.org")
+        _, manifest, pyproject = self._made(*words)
+        assert manifest["project"]["maintainer"] == "Zoë O'Neil" and pyproject["project"]["authors"] == [{"name": "Zoë O'Neil", "email": "zoe@example.org"}]
+
+    @pytest.mark.parametrize("words", [(), ("--name", "Rates")])
+    def test_where_git_says_nothing_it_is_left_out_and_nothing_complains(self, monkeypatch, words):
+        said, manifest, pyproject = self._made(*words, typed="" if words else "\n" * 30)
+        assert words or "Your name (Enter leaves it empty):" in said and "Your email (Enter leaves it empty):" in said
+        assert "()" not in said
+        assert not {"maintainer", "contributors"} & set(manifest["project"]) and "authors" not in pyproject["project"]
+        (project,) = self.work.iterdir()
+        monkeypatch.chdir(project)
+        checked = CliRunner().invoke(main, ["run", "--check"])
+        assert checked.exit_code == 0, checked.output
+        assert "chartbook.toml: OK" in checked.output
+        assert "3 recommended fields are empty, which is no problem:\n  [project]   maintainer, contributors, repo_url\n" in checked.output
+
+    @needs_git
+    def test_what_is_typed_comes_before_what_git_says(self):
+        self._git_knows("Zoë O'Neil", "zoe@example.org")
+        _, manifest, pyproject = self._made(typed="\n" * 3 + "Ana Silva\n \n" + "\n" * 25)  # a space leaves the email empty
+        assert manifest["project"]["maintainer"] == "Ana Silva" and pyproject["project"]["authors"] == [{"name": "Ana Silva"}]
+
+    @pytest.mark.parametrize(("answers", "pyproject", "pixi"), [
+        ({"author_name": "Ana", "author_email": ""}, [{"name": "Ana"}], ["Ana"]),
+        ({"author_name": "", "author_email": "ana@example.edu"}, [{"email": "ana@example.edu"}], ["ana@example.edu"]),
+        ({"author_name": "Ana", "author_email": "ana@example.edu"}, [{"name": "Ana", "email": "ana@example.edu"}], ["Ana <ana@example.edu>"]),
+        (NOBODY, None, None),
+    ])
+    def test_each_file_has_what_is_known_and_no_more(self, answers, pyproject, pixi):
+        import tomli
+
+        for manager, file, table, authors in (("uv", "pyproject.toml", "project", pyproject), ("pixi", "pixi.toml", "workspace", pixi)):
+            project = scaffold.render(self.work, no_input=True, answers={"project_name": manager, "environment_manager": manager, **answers}).project_dir
+            assert tomli.loads((project / file).read_text(encoding="utf-8"))[table].get("authors") == authors
+            assert load_manifest(project)["project"]["maintainer"] == answers["author_name"]
+
+    @pytest.mark.parametrize(("name", "email", "known"), [
+        ("Ana Silva", "ana@example.edu", {"author_name": "Ana Silva", "author_email": "ana@example.edu"}),
+        ("Ana Silva", "ana@laptop.(none)", {"author_name": "Ana Silva", "author_email": ""}),  # what git makes up from a computer's name
+        ("Ana {{ 1 + 1 }}", "ana", NOBODY),  # the template would read it, and nobody typed it here to be told
+        ("", "", NOBODY),
+    ])
+    @needs_git
+    def test_what_git_has_is_used_where_the_files_can_hold_it(self, name, email, known):
+        self._git_knows(name, email)
+        assert scaffold.git_author(self.work) == known
+        scaffold.render(self.work, no_input=True, answers={"project_name": "Rates"})
+
+    def test_with_no_git_it_is_empty(self, monkeypatch):
+        def no_git(*args, **kwargs):
+            raise FileNotFoundError("git")
+
+        monkeypatch.setattr(scaffold, "_run", no_git)
+        assert scaffold.git_author(self.work) == NOBODY
