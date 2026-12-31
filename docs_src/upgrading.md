@@ -1,7 +1,8 @@
 # Upgrading
 
-Find the version you have, and start with the first line that fits:
+Type `chartbook --version` in your project's environment, and start at the line for what it says:
 
+- **0.9:** type `uv tool upgrade chartbook-cli`.
 - **0.8:** [Upgrading to 0.9.0](#upgrading-to-090).
 - **0.7:** [Upgrading to 0.8.0](#upgrading-to-080), then 0.9.0.
 - **0.6 or earlier:** [Upgrading to 0.7.0](#upgrading-to-070), then 0.8.0, then 0.9.0.
@@ -302,6 +303,8 @@ This part is for a project on 0.6 or earlier. When you are done, go on to [Upgra
 ChartBook 0.7.0 unifies the `chartbook.toml` manifest grammar across all asset kinds and adds claims, tables, LaTeX checking, and hash-bound reviews. Old manifest keys are refused with a clear message telling you what to write or to run `chartbook upgrade`.
 
 ### Upgrade a manifest with `chartbook upgrade`
+
+Install 0.7.0 in the project's environment first (`uv add "chartbook==0.7.0"`, or `pip install "chartbook==0.7.0"`). Earlier versions have no `chartbook upgrade`.
 
 Preview the diff for your project's `chartbook.toml`:
 
