@@ -729,6 +729,13 @@ class ClaimData:
             return item
         return item.subfield(rest)
 
+    def column_of(self, part: str) -> Optional[str]:
+        """The column of the CSV that *part* is a cell of, whose unit ``chartbook.toml`` gives; None for a value that carries its own."""
+        if self.table is None:
+            return None
+        keys = len(self.table.key_cols or [self.table.key_col])
+        return next(iter(validate_part(part)[keys:]), None)
+
     def to_dataframe(self):
         """Return a :class:`polars.DataFrame` for CSV-backed claims."""
         if self.table is None:
@@ -3340,9 +3347,9 @@ def _unchecked_said(error: BaseException, asset: AssetRef) -> tuple[str, str]:
     )
 
 
-def _with_as(ref: str, unit: str) -> str:
-    """A ``\\cbcheck`` reference that asks for the value in *unit*, as LaTeX takes it: ``claim/credit\\#hy?as=pct``."""
-    return f"{ref}?as={unit}".replace("#", "\\#").replace("_", "\\_")
+def _with_as(ref: str, unit: Optional[str]) -> str:
+    """A ``\\cbcheck`` reference that asks for the value in *unit*, if in one, as LaTeX takes it: ``claim/credit\\#hy?as=pct``."""
+    return f"{ref}?as={unit}".replace("#", "\\#").replace("_", "\\_") if unit else ref.replace("#", "\\#").replace("_", "\\_")
 
 
 def check_tex_files(
@@ -3478,6 +3485,7 @@ def check_tex_files(
             stored_unit=cv.unit,
             query=hit.query or None,
             latex=True,
+            column=(column := claim_data.column_of(asset.part) if cv.unit is None else None),
         )
         # What to write in its place, with what stood round the number put back: 0.38\sym{***}, (0.091)
         expected, found = match.expected_written, hit.written.find(written)
@@ -3489,11 +3497,11 @@ def check_tex_files(
                 f"{hit.raw_ref!r} is written with significance stars, and its p-value is {units.as_stored(cv.p_value)}: "
                 f"past 0.10, where a table puts none."
             )
-        other = units.other_unit_after(cv.value, written, hit.after, 0, stored_unit=cv.unit, query=hit.query, latex=True)
+        other = units.other_unit_after(cv.value, written, hit.after, 0, stored_unit=cv.unit, query=hit.query, latex=True, column=column)
         if other is not None:
             shown = other.number if written == hit.written else None
             link = f"\\cbcheck{{{shown}}}{{{_with_as(hit.raw_ref, other.as_unit)}}}" if shown is not None else None
-            match = units.MatchResult(ok=False, message=other.message(link), expected_display=match.expected_display, fault="unit")
+            match = units.MatchResult(ok=False, message=other.message(link), expected_display=match.expected_display, fault=other.fault)
             expected = None  # the number alone would still be read in the unit after it
         results.append(
             TexCheckResult(

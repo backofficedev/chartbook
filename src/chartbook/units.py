@@ -1081,7 +1081,9 @@ def _zero_with_sign(label: str, *, negative: bool, latex: bool) -> str:
     """The written zero *label* with its sign put right, its unit and currency kept: '-0.00%', '-$0.00', '0.0 pp'."""
     text = label.strip()
     digit = next((i for i, ch in enumerate(text) if ch.isdigit()), len(text))
-    head, rest = re.sub(r"[+\-−]", "", text[:digit]), text[digit:]
+    head, rest = text[:digit], text[digit:]
+    while (sign := re.search(r"[+\-−]+", head)) is not None:
+        head, _ = _without(head, sign.start(), sign.end(), latex=latex)
     if not negative:
         return head + rest
     # The minus goes right before the number, or before a currency sign there: about -0.0, (-0.00), -$0.00;
@@ -1089,6 +1091,16 @@ def _zero_with_sign(label: str, *, negative: bool, latex: bool) -> str:
     currency = re.search(r"(?:\\\$|[€£¥])\s*$" if latex else r"[$€£¥]\s*$", head)
     cut = currency.start() if currency else len(head)
     return f"{head[:cut]}-{head[cut:]}{rest}"
+
+
+def _without(text: str, start: int, end: int, *, latex: bool) -> tuple[str, int]:
+    """*text* without what is from *start* to *end*, and where that was. In LaTeX the marks round it go too where they then hold nothing: a ``$-$`` leaves no ``$$``, which begins a display."""
+    while latex and start and text[start - 1] + text[end: end + 1] in ("$$", "{}"):
+        # Not the \$ of dollars, nor the braces of a command's argument
+        if start > 1 and (text[start - 2] == "\\" or text[start - 1] == "{" and (text[start - 2].isalpha() or text[start - 2] in "]}")):
+            break
+        start, end = start - 1, end + 1
+    return text[:start] + text[end:], start
 
 
 def _text_written(label: str, *, latex: bool) -> str:
@@ -1110,6 +1122,34 @@ def _said_plainly(value: Any) -> str:
     if isinstance(value, date):
         return value.isoformat()
     return _in_quotes(value) if isinstance(value, str) else as_stored(value)
+
+
+_UNIT_IN_WORDS = {"pct": "percent", "pp": "percentage points", "bps": "basis points"}
+_SCALE_IN_WORDS = {"k": "thousands", "M": "millions", "B": "billions", "T": "trillions"}
+
+
+def _give_it_a_unit(value: Any, unit: UnitSpec, column: Optional[str]) -> str:
+    """What to write beside a stored *value* that has no unit, for a text that writes it in *unit*: which one is the author's to say, so each that it may be in."""
+    numerator, slash, period = unit.canonical.partition("/")
+    name, _, scale = numerator.partition(":")
+    ways = [("it is a share", "decimal")] if unit.dimension == "ratio" else []
+    if scale:
+        ways.append(("it is a plain count" if name == "count" else f"it is in {name}", name))
+    if numerator != "decimal":
+        in_words = f"{_SCALE_IN_WORDS[scale]}{'' if name == 'count' else f' of {name}'}" if scale else _UNIT_IN_WORDS.get(name, name)
+        ways.append((f"it is in {in_words}", numerator))
+    if abs(value) > 1 if unit.dimension == "ratio" else abs(value) < 1000:
+        ways.reverse()  # the likelier first: 14.32 is no share, and 4.2 is no amount in dollars where the text says billions
+    said = []
+    for number, (when, its) in enumerate(ways):
+        line = f'unit = "{its}{slash}{period}"'
+        if number == 0:
+            line = f'units = {{ {column} = "{its}{slash}{period}" }}' if column else f"{{ value = {_said_plainly(value)}, {line} }}"
+            line = f"{'give its column one' if column else 'store it with one'}: {line}"
+        elif column:
+            line = f'"{its}{slash}{period}"'
+        said.append(f"If {when}, {line}." if number == 0 and len(ways) > 1 else f"{line[:1].upper()}{line[1:]}." if number == 0 else f"If {when}: {line}.")
+    return " ".join(said)
 
 
 _MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
@@ -1144,6 +1184,8 @@ def _number_as_written(label: str, value: Decimal, decimals: int, *, latex: bool
     if sign is not None:
         if sign.group(0) == "+" and not negative:
             return head + number + rest
+        if not negative:
+            return _without(head, sign.start(), sign.end(), latex=latex)[0] + number + rest
         at, head = sign.start(), head[: sign.start()] + head[sign.end():]
         minus = sign.group(0) if sign.group(0) != "+" else "-"
     else:
@@ -1210,6 +1252,7 @@ def check_prose_match(
     stored_unit: Optional[Union[str, UnitSpec]] = None,
     query: Optional[dict[str, str]] = None,
     latex: bool = False,
+    column: Optional[str] = None,
 ) -> MatchResult:
     """Verify a prose link label against a stored claim value, unit, and optional query params.
 
@@ -1221,8 +1264,15 @@ def check_prose_match(
     Its message then has that label in quotes, to be typed as it stands:
     ``the text says '0.0%', the data says '14.3%'``. Where there is none,
     it names the stored value, and never as what the data "says".
+
+    A text in a unit (``12.0%``) for a stored number with none is offered no
+    number: whether 0.1432 is 14.3% or 0.14% is what the unit would say. The
+    message says to store it with one, and how.
+
+    :param column: The column of a CSV that the value is in, whose unit
+        ``chartbook.toml`` gives, and not the value itself.
     """
-    return _prose_match(stored_value, label, stored_unit=stored_unit, query=query, latex=latex)
+    return _prose_match(stored_value, label, stored_unit=stored_unit, query=query, latex=latex, column=column)
 
 
 def _prose_match(
@@ -1233,6 +1283,7 @@ def _prose_match(
     query: Optional[dict[str, str]] = None,
     latex: bool = False,
     offer: bool = True,
+    column: Optional[str] = None,
 ) -> MatchResult:
     """:func:`check_prose_match`; with no *offer*, only whether it holds: so is what would be written in place of a wrong value itself held to the check."""
 
@@ -1339,7 +1390,7 @@ def _prose_match(
             )
         return MatchResult(
             ok=False,
-            message=f"the text says {_in_quotes(label)}, a date, and the stored value is not one: {_said_plainly(stored_value)}.",
+            message=f"the text says {_in_quotes(label)}, a date, and the stored value is {'text' if isinstance(stored_value, str) else 'not one'}: {_said_plainly(stored_value)}.",
             fault="type",
         )
 
@@ -1353,7 +1404,7 @@ def _prose_match(
     if isinstance(stored_value, bool) or not isinstance(stored_value, (int, float, Decimal, Fraction)):
         return MatchResult(
             ok=False,
-            message=f"the text says {_in_quotes(label)}, a number, and the stored value is not one: {_said_plainly(stored_value)}.",
+            message=f"the text says {_in_quotes(label)}, a number, and the stored value is {'text' if isinstance(stored_value, str) else 'not one'}: {_said_plainly(stored_value)}.",
             fault="type",
         )
 
@@ -1447,6 +1498,12 @@ def _prose_match(
 
     def wrong_number(fault: str, display: str, written: Optional[str] = "", more: str = "") -> MatchResult:
         """:func:`wrong` of a number: by default the stored one is offered, as the text writes its own."""
+        if src_spec is None and parsed.unit is not None and "scale" not in q and offer:
+            # In which unit the stored number is, nothing says: 0.1432 for 12.0% would be offered as 0.1%, and that would pass
+            if code is not None:
+                return MatchResult(ok=False, message=f"the text says {_in_quotes(label)}, a number with a unit, and the stored value is text: {_in_quotes(code)}.", fault="missing_unit")
+            said = f"the text says {_in_quotes(label)}, and the stored value is {_said_plainly(stored_value)}, with no unit. "
+            return MatchResult(ok=False, message=said + _give_it_a_unit(stored_value, parsed.unit, column), fault="missing_unit")
         clean = _without_noise(stored_value)
         rounded = _fraction_to_decimal_quantized(expected, parsed.decimals, ROUND_HALF_UP)
         # The stored value whole, in its own unit; by the ?scale= asked for, in the text's
@@ -1498,22 +1555,12 @@ def _prose_match(
         return MatchResult(ok=True, expected_display=f"{_display_number(expected)} {disp_unit}".strip())
 
     meant = ""
-    if src_spec is None and parsed.unit is not None and "scale" not in q:
-        # A share kept as 0.05, with no unit to say so, and written as 5%
-        try:
-            as_share = convert(stored_value, parse_unit("decimal"), parsed.unit, allow_strip_period=True)
-        except UnitError:
-            as_share = None
-        if as_share is not None and abs(number - as_share) <= half_ulp:
-            meant = f" If {as_stored(stored_value)} is a share, store its unit with it: {{ value = {as_stored(stored_value)}, unit = \"decimal\" }}."
     # A round figure, 2,000 for 2344, is meant to be near and not right to the last place: the tolerance says how near
-    if not meant and not parsed.decimals and number != 0 and number == int(number):
+    if not parsed.decimals and number != 0 and number == int(number):
         zeros = len(str(abs(int(number)))) - len(str(abs(int(number))).rstrip("0"))
         if zeros and diff <= Fraction(10**zeros, 2):
             meant = f" If {_in_quotes(label)} is a round figure, say how round it is: ?tol={10**zeros // 2} after the key."
-    # 5% for a stored 0.05 with no unit: the unit is what is missing, and no number in its place is right
-    is_a_share = "is a share" in meant
-    return wrong_number("missing_unit" if is_a_share else "value", "", None if is_a_share else "", meant)
+    return wrong_number("value", "", more=meant)
 
 
 #: The words after a number that are a unit, each with what :func:`parse_unit` calls it. No other word is read as one
@@ -1547,16 +1594,55 @@ class OtherUnitAfter:
     said: str
     #: The unit's words that would be right after the number as it is written; None where the number is wrong too, or its unit has no word
     word: Optional[str]
-    #: The unit to ask for with ``?as=`` for the words to be right, and the number to write with it (None where that is not known)
-    as_unit: str
+    #: The unit to ask for with ``?as=`` for the words to be right, and the number to write with it (None where that is not known).
+    #: With no such unit, the number has its own in it, ``$4.2B``, for the number and the words after it both
+    as_unit: Optional[str]
     number: Optional[str]
+    #: What is wrong in a word (:data:`FAULTS`)
+    fault: str = "unit"
 
     def message(self, link: Optional[str]) -> str:
         """The clause, and what to do: *link* is the citation with the number and the ``?as=`` that make the words right."""
+        if self.as_unit is None:
+            return self.said + (f" In place of the number and the unit after it, write {link}." if link else "")
         ways = [f"write {self.word} after it"] if self.word else []
         ways.append(link if ways and link else f"write {link}" if link else f"give the value in that unit, with ?as={self.as_unit} after the key")
         todo = ", or ".join(ways)
         return f"{self.said}. {todo[0].upper()}{todo[1:]}."
+
+
+def _unit_goes_inside(
+    stored_value: Any, label: str, name: str, words: str, hyphened: bool, stored_unit: Optional[Union[str, UnitSpec]], query: dict[str, str], latex: bool, column: Optional[str]
+) -> Optional[OtherUnitAfter]:
+    """What is said of a wrong number whose unit is in part in the words after it: ``[$3.1](#usd) billion``, or any with no stored unit."""
+    parsed = parse_prose_value(label, latex=latex)
+    if parsed.kind != "numeric" or parsed.approximate and "tol" not in query or (name in _WORDS_OF_A_SCALE and hyphened):
+        return None
+    currency = parsed.unit.currency if parsed.unit is not None and parsed.unit.scale == 1 else None
+    if parsed.unit is not None and (currency is None or name not in _WORDS_OF_A_SCALE):
+        return None  # a unit in the label is the one that is checked
+    if parsed.unit is None and stored_unit is not None:
+        return None  # by ?as=, or by the words that would be right after it
+    if _prose_match(stored_value, label, stored_unit=stored_unit, query=query, latex=latex, offer=False).ok:
+        return None
+    # The text as it is read, the words with it
+    whole = label + (("\\%" if latex else "%") if words == "%" else f" {words}")
+    said = f"the text says {_in_quotes(whole)}, and the stored value is {_said_plainly(stored_value)}"
+    if stored_unit is None:
+        base = f"{currency or 'count'}:{name}" if name in _WORDS_OF_A_SCALE else name
+        unit = parse_unit(f"{base}/{parsed.unit.period}" if parsed.unit is not None and parsed.unit.period else base)
+        do = f", with no unit. {_give_it_a_unit(stored_value, unit, column)}" if not unit.custom else ", with no unit."
+        return OtherUnitAfter(said=said + do, word=None, as_unit=None, number=None, fault="missing_unit")
+    scaled = label.rstrip() + name
+    number = _prose_match(stored_value, scaled, stored_unit=stored_unit, query=query, latex=latex).expected_written
+    if number is None and _prose_match(stored_value, scaled, stored_unit=stored_unit, query=query, latex=latex, offer=False).ok:
+        number = scaled  # the number is right in the unit after it, and the unit is not where it is checked
+    try:
+        stored = parse_unit(stored_unit) if isinstance(stored_unit, str) else stored_unit
+        convert(stored_value, stored, parse_unit(currency or ""), allow_strip_period=True)
+    except UnitError:
+        return None  # $3.1 for a stored percent: said where the number is checked
+    return OtherUnitAfter(said=f"{said} {stored.canonical}.", word=None, as_unit=None, number=number)
 
 
 def other_unit_after(
@@ -1568,6 +1654,7 @@ def other_unit_after(
     stored_unit: Optional[Union[str, UnitSpec]] = None,
     query: Optional[dict[str, str]] = None,
     latex: bool = False,
+    column: Optional[str] = None,
 ) -> Optional[OtherUnitAfter]:
     """Whether the unit typed right after a citation, at *end* of *text*, is another than the number's; None where it is not, or none is typed.
 
@@ -1578,15 +1665,26 @@ def other_unit_after(
     is compared (percent, percentage points and basis points; thousands to
     trillions), and a unit that is a label of the project's own never is.
 
+    Where the number is wrong, so is one offered with no look at those
+    words: ``[$3.1](#usd) billion`` for a stored 4.2e9 USD, or ``[12.0](#share)
+    percent`` for a stored 0.1432 with no unit. One that passes is left as it is.
+
     :param label: The number as written; None for the stored one itself, as ``\\cbval`` prints it.
+    :param column: As :func:`check_prose_match` has it.
     """
-    if isinstance(stored_value, bool) or not isinstance(stored_value, (int, float, Decimal, Fraction)) or stored_unit is None:
+    if isinstance(stored_value, bool) or not isinstance(stored_value, (int, float, Decimal, Fraction)) or (stored_unit is None and label is None):
         return None
     after = _UNIT_AFTER[latex].match(text, end)
     if after is None:
         return None
     name = str(after.lastgroup)
     q = dict(query or {})
+    if label is not None and not set(q) - {"tol"}:
+        inside = _unit_goes_inside(stored_value, label, name, " ".join(after.group(name).split()), text[after.end():after.end() + 1] == "-", stored_unit, q, latex, column)
+        if inside is not None:
+            return inside
+    if stored_unit is None:
+        return None
     try:
         stored = parse_unit(stored_unit) if isinstance(stored_unit, str) else stored_unit
         its = parse_unit(q["as"]) if "as" in q else stored

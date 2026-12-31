@@ -121,8 +121,10 @@ def test_the_words(value, unit, label, latex, message):
 @pytest.mark.parametrize(
     ("value", "unit", "label", "latex", "query", "message"),
     [
-        (0.05, None, "5%", False, None, "the text says '5%', and the stored value is 0.05. If 0.05 is a share, store its unit with it: { value = 0.05, unit = \"decimal\" }."),
-        ("AR(1)", None, "4.37", False, None, "the text says '4.37', a number, and the stored value is not one: 'AR(1)'."),
+        (0.05, None, "5%", False, None, "the text says '5%', and the stored value is 0.05, with no unit. If it is a share, store it with one: { value = 0.05, unit = \"decimal\" }. If it is in percent: unit = \"pct\"."),
+        ("AR(1)", None, "4.37", False, None, "the text says '4.37', a number, and the stored value is text: 'AR(1)'."),
+        ("5.4", None, "4.37", False, None, "the text says '4.37', a number, and the stored value is text: '5.4'."),
+        ("Q4 2023", None, "March 2026", False, None, "the text says 'March 2026', a date, and the stored value is text: 'Q4 2023'."),
         (4.37, "pct", "March 2026", False, None, "the text says 'March 2026', a date, and the stored value is not one: 4.37."),
         (datetime.date(2023, 12, 31), None, "13", False, None, "the text says '13', a number, and the stored value is not one: 2023-12-31."),
         (2344.4, None, "2,000", False, {"tol": "0.1"}, "the text says '2,000', and the stored value is 2344.4. They are further apart than ?tol=0.1 allows."),
