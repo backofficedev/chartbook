@@ -251,10 +251,20 @@ html[data-theme="dark"] .highlight-text pre {
     color: #94a3b8;
 }
 
-/* A long line that a command prints goes on below, as it does in a terminal */
-.highlight-console pre {
+/* A long line that a command prints goes on below, as it does in a terminal; so does one of a command or of a file.
+   Not in .highlight-text, which has trees and tables. What is copied stays one line. */
+.highlight-console pre,
+.highlight-bash pre,
+.highlight-toml pre,
+.highlight-latex pre,
+.highlight-markdown pre {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+}
+
+/* A line that is pointed at has the blue of the brand, where the theme has yellow */
+html[data-theme] .highlight .hll {
+    background: var(--cb-brand-bg);
 }
 
 /* Improve contrast on Pygments console output (.go) in both light & dark mode */
@@ -276,6 +286,24 @@ html[data-theme="light"] .admonition:is(.warning, .caution, .attention, .importa
 
 html[data-theme="light"] .admonition:is(.warning, .caution, .attention, .important) .admonition-title {
     color: #b42318;
+}
+
+/* A heading of several lines: the lines do not touch, and no word is left alone on the last */
+html[data-theme] article :is(h1, h2, h3) {
+    line-height: 1.12;
+    text-wrap: balance;
+}
+
+/* On a phone a wide table is moved sideways, and not the page, and no button lies over the text */
+@media (max-width: 640px) {
+    article table {
+        display: block;
+        overflow-x: auto;
+    }
+
+    #scroll-to-top {
+        display: none;
+    }
 }
 
 /* A name in code in a heading is a word of it, not a chip, and never breaks in the middle */
