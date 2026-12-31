@@ -21,7 +21,7 @@ Seven commands cover most of ChartBook (including two one-time helpers):
 ## Get started
 
 - [Quickstart](docs_src/getting-started.md): `uv tool install chartbook-cli` for the command, `chartbook` in the project; a pipeline from three files (manifest, script, README); `chartbook run`, commit, `chartbook snapshot`, `chartbook catalog open`
-- [Explore a Catalog](docs_src/tutorials/explore-a-catalog.md): clone four example repositories (`us-treasury-curve`, `treasury-rate-forecasts`, `us-macro-indicators`, `us-rates-outlook`), build them, open the catalog, and audit the paper back to its sources
+- [Tutorial: Three Projects, One Catalog](docs_src/tutorials/explore-a-catalog.md): clone, build and snapshot `us-treasury-curve`, `treasury-rate-forecasts` and the paper `us-rates-outlook`; what each command prints; a wrong number found by `chartbook claims check-tex`; a PDF whose numbers link to a catalog; `chartbook audit`; the catalog in the browser and the terminal
 - [Concepts](docs_src/guide/concepts.md): pipeline, asset, snapshot, store, lockfile, catalog
 - [Let Your Agent Use It](docs_src/guide/agents.md): what is there (`chartbook ls --json`), what it is (`chartbook get-docs ID`), use it (`chartbook add`, `data.load`, `chartbook path`), can it be trusted (`chartbook lineage`)
 - [Vocabulary](docs_src/reference/vocabulary.md): the words, defined once. A manifest asks, a lockfile records what was got, a snapshot records what was made, an index records what a site shows; repository → index → pages → site; a writer per site tool

@@ -15,17 +15,17 @@ PALETTES = {
     "light": dict(
         bg="none", card="#ffffff", edge="#d5dce6", shadow="#0f172a", shadow_opacity="0.10",
         text="#0f172a", muted="#526077", accent="#1f6feb", accent_soft="#e8f0fe",
-        arrow="#1f6feb", group="#94a3b8", warn="#c2410c", warn_soft="#fff1e6",
+        arrow="#1f6feb", group="#94a3b8", warn="#b42318", warn_soft="#fee4e2",
         chips={"pipeline": ("#e8f0fe", "#1f4fb3"), "store": ("#ecfdf3", "#067647"),
-               "reader": ("#f4ebff", "#6941c6"), "asset": ("#fef6e7", "#93370d"),
+               "reader": ("#f4ebff", "#6941c6"), "asset": ("#dff6f3", "#0f5f59"),
                "source": ("#f2f4f7", "#344054"), "doc": ("#e8f0fe", "#1f4fb3")},
     ),
     "dark": dict(
         bg="none", card="#161b22", edge="#30363d", shadow="#000000", shadow_opacity="0.45",
         text="#e6edf3", muted="#9aa7b4", accent="#58a6ff", accent_soft="#1c2a3d",
-        arrow="#58a6ff", group="#6e7681", warn="#f0883e", warn_soft="#2d1d10",
+        arrow="#58a6ff", group="#6e7681", warn="#ff7b72", warn_soft="#2d1618",
         chips={"pipeline": ("#1c2a3d", "#79b8ff"), "store": ("#12261e", "#56d364"),
-               "reader": ("#271f3d", "#bc8cff"), "asset": ("#2d2213", "#e3b341"),
+               "reader": ("#271f3d", "#bc8cff"), "asset": ("#10292a", "#5eead4"),
                "source": ("#21262d", "#c9d1d9"), "doc": ("#1c2a3d", "#79b8ff")},
     ),
 }
@@ -245,12 +245,36 @@ def depending(p):
     return s + "</svg>\n"
 
 
+def tutorial(p):
+    """The tutorial's three projects: which reads which, and the catalog that shows them all."""
+    w, h = 900, 330
+    s = head(w, h, p)
+    bw, y = 226, 62
+    xs = [12, 337, 662]
+    bh = card_height(None, ("x", "x"))
+    for x, (title, kind, label, sub) in zip(xs, [
+        ("us-treasury-curve", "store", "1 · the data", ["downloads the US Treasury", "yield curve, day by day"]),
+        ("treasury-rate-forecasts", "pipeline", "2 · the forecast", ["forecasts the 10-year yield,", "up to 20 days ahead"]),
+        ("us-rates-outlook", "reader", "3 · the paper", ["each number in it is", "checked against 1 and 2"]),
+    ]):
+        s += card(x, y, bw, bh, p, title, kind, label=label, sub=sub)
+        s += arrow(x + bw / 2, y + bh + 5, x + bw / 2, 232, p, "snapshot")
+    s += arrow(xs[0] + bw + 4, y + bh / 2, xs[1] - 6, y + bh / 2, p, "reads")
+    s += arrow(xs[1] + bw + 4, y + bh / 2, xs[2] - 6, y + bh / 2, p, "cites")
+    s += arrow(xs[0] + bw / 2, y - 4, xs[2] + bw / 2, y - 6, p, "cites", curve=(450, -18))
+    s += f"<rect x='12' y='238' width='876' height='78' rx='12' fill='{p['card']}' stroke='{p['edge']}' filter='url(#s)'/>\n"
+    s += text(450, 270, "your catalog", p, size=15.5, weight=650)
+    s += text(450, 293, "one site on your computer, with every chart, table and number of all three", p, fill="muted", size=12.5)
+    return s + "</svg>\n"
+
+
 DIAGRAMS = {
     "ecosystem": ecosystem,
     "provenance": provenance,
     "chain": chain,
     "documents": documents,
     "depending": depending,
+    "tutorial": tutorial,
 }
 
 if __name__ == "__main__":

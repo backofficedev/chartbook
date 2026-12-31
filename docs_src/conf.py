@@ -63,6 +63,13 @@ suppress_warnings = [
     "autodoc2.dup_item",  # Suppress duplicate item warnings (e.g., settings.defaults intentional redefinition)
 ]
 
+# The copy button takes what is typed: of a block that shows a command and what it prints, the
+# lines after "$ ", without it. A block with no "$ " is copied whole.
+copybutton_prompt_text = r"\$ "
+copybutton_prompt_is_regexp = True
+copybutton_only_copy_prompt_lines = True
+copybutton_copy_empty_lines = False
+
 # MyST configuration
 myst_heading_anchors = 3
 myst_enable_extensions = [

@@ -8,7 +8,7 @@ Add three small files (`chartbook.toml`, `README.md`, and `.gitignore`) beside y
 
 ```{raw} html
 <div class="cb-video-wrap">
-  <video autoplay loop muted playsinline controls aria-label="Terminal recording: chartbook run, commit, chartbook snapshot, and chartbook ls on a minimal pipeline">
+  <video loop muted playsinline controls preload="none" poster="_static/tapes/quickstart-poster.png" aria-label="Terminal recording: chartbook run, commit, chartbook snapshot, and chartbook ls on a minimal pipeline">
     <source src="_static/tapes/quickstart.webm" type="video/webm">
     <source src="_static/tapes/quickstart.mp4" type="video/mp4">
   </video>
@@ -224,7 +224,9 @@ Seven commands handle almost everything you do day to day:
 | `chartbook catalog open` | Opens the catalog in your browser: every snapshot in your stores |
 | `chartbook install agents` | Once per project: teaches your coding agent ChartBook |
 
-:::{tip} Want a full project template?
+:::{admonition} Want a full project template?
+:class: tip
+
 If you want a ready-made project with `uv`, `uv run doit`, example notebooks, and pre-wired data sources, run `chartbook init`.
 :::
 
