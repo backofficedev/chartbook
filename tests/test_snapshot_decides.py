@@ -1493,8 +1493,8 @@ class TestACompleteSnapshotThatLostAFileIncrementsKeepInIt:
         _lose(made[0].kept.folder / "_data" / "history.parquet")
         pin = lambda *arguments: CliRunner().invoke(main, ["lock", "inputs", *arguments, "--project-dir", str(reader)])  # noqa: E731
         told = pin()
-        assert told.exit_code == 1 and "  lost: history (" in told.output
-        assert "chartbook lock inputs --update` moves to the newest one" not in told.output
+        assert told.exit_code == 1 and "is not in the store at " in told.output and ": history" in told.output
+        assert "chartbook lock inputs --update" not in told.output
         assert pin("--update").exit_code == 1  # and nothing moves: the newest lacks it too
         # Its owner builds the table anew and makes a snapshot: nothing is built on one with a hole, so it is complete, and whole
         _history().head(19000).write_parquet(steady / "_data" / "history.parquet")
@@ -1503,7 +1503,7 @@ class TestACompleteSnapshotThatLostAFileIncrementsKeepInIt:
         newest = max(_records(store.root), key=lambda record: record.made_at)
         assert not newest.increment and FolderStore(store.root).holes_of(newest.path) == []
         told = pin()  # the pinned bytes are still lost, and now there is a whole one to move to
-        assert told.exit_code == 1 and f"Otherwise a snapshot puts it there: `chartbook lock inputs --update{in_its_folder(reader)}` moves to the newest one" in told.output
+        assert told.exit_code == 1 and f"To move the pin to another snapshot the store has:\n    chartbook lock inputs --update acme/rates{in_its_folder(reader)}\n" in told.output
         moved = pin("--update")
         assert moved.exit_code == 0, moved.output
         assert data.path("acme/rates:history", project_dir=reader).read_bytes() == (steady / "_data" / "history.parquet").read_bytes() != good

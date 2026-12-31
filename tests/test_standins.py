@@ -736,11 +736,11 @@ class TestWhereTheStoreHasThePinnedSnapshot:
         checked = lock.verify(report, author)
         (problem,) = checked.problems
         assert problem.kind == "not_in_store" and checked.stood_in == {}
-        assert checked.not_in_store["acme/rates"][1].startswith("  The snapshot it is of is there.")
+        assert checked.not_in_store["acme/rates"][1].startswith("  The snapshot is there.")
         result = CliRunner().invoke(main, ["lock", "inputs", "--check", "--project-dir", str(report)])
         assert result.exit_code == 1 and "your" not in result.output and "its sync may not be done" in result.output
         result = CliRunner().invoke(main, ["lock", "inputs", "--project-dir", str(report)])
-        assert result.exit_code == 1 and "  lost: treasury" in result.output and "your" not in result.output
+        assert result.exit_code == 1 and "is not in the store at " in result.output and ": treasury" in result.output and "  lost: " not in result.output and "your" not in result.output
         with pytest.raises(AssetNotPinnedError) as raised:
             assets.path("acme/rates:dataframe/treasury", project_dir=report)
         assert raised.value.reason == "not_in_store" and "yourself" not in str(raised.value)
@@ -932,14 +932,11 @@ class TestWhatIsSaidOfBuildingItYourself:
                 "repository": "https://github.com/acme/pipelines",
             },
         }
-        assert lock.build_it_said(entry).startswith(
-            "in a clone of https://github.com/acme/pipelines, in the folder of acme/rates, `git checkout abcdef1` and "
-            "`chartbook run --snapshot`"
-        )
-        assert lock.build_it_said({**entry, "location": {**entry["location"], "kind": "git"}}) == ""
+        assert lock.to_build_it(entry) == ("in a clone of https://github.com/acme/pipelines, in the folder of acme/rates", "abcdef1", "chartbook run --snapshot")
+        assert lock.to_build_it({**entry, "location": {**entry["location"], "kind": "git"}}) == ("", "", "")
         # A repository named as the pipeline is holds that pipeline alone: no folder to name
         own = {**entry, "location": {**entry["location"], "repository": "https://github.com/acme/rates.git"}}
-        assert lock.build_it_said(own).startswith("in a clone of https://github.com/acme/rates.git, `git checkout abcdef1` and ")
+        assert lock.to_build_it(own)[0] == "in a clone of https://github.com/acme/rates.git"
 
 
 class TestWhatTheSecondReviewFound:
@@ -1005,12 +1002,12 @@ class TestWhatTheSecondReviewFound:
         author.delete(lock.read_lock(report).assets["acme/rates:treasury"]["content_hash"])
         (lost,) = lock.pin(report, author).problems
         assert lost.status == "lost" and "chartbook lock inputs --update" not in lost.detail
-        assert "Otherwise a snapshot puts it there: `chartbook snapshot` in its folder at that commit makes it again" in lost.detail
+        assert lost.detail.endswith("\n  chartbook snapshot")
         # With a newer one of it in the store, `update` has one to move to
         _rebuild(rates, author, _yields(48))
         (lost,) = lock.pin(report, author).problems
-        update = f"`chartbook lock inputs --update{in_its_folder(report)}`"
-        assert f"Otherwise a snapshot puts it there: {update} moves to the newest one, or `chartbook snapshot`" in lost.detail
+        update = f"  chartbook lock inputs --update acme/rates{in_its_folder(report)}"
+        assert lost.detail.endswith(f"\n  chartbook snapshot\nTo move the pin to another snapshot the store has:\n{update}")
 
     def test_update_is_offered_as_update_looks(self, report, rates, student):
         """A snapshot of a later commit than the folder is on is none `chartbook lock inputs --update` takes."""
