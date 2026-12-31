@@ -1,0 +1,203 @@
+# Check a Whole Paper
+
+> "My paper has three tables, numbers from two other projects, and a reviewer who goes through it line by line."
+
+{doc}`numbers-in-a-paper` ties one number to the data. The rest of a paper goes the same way. This page has what is new in a longer one; take the part you need.
+
+The examples are from the tutorial's paper. [Open its PDF](https://backofficedev.github.io/chartbook/_static/examples/us-rates-outlook.pdf) and click an underlined number, or see [its files](https://github.com/backofficedev/us-rates-outlook).
+
+```{image} ../_static/screenshots/report-pdf-spread-light.png
+:alt: Cover and a page of the tutorial's paper, with each number that links to the catalog in orange
+:class: only-light cb-screenshot
+:align: center
+```
+
+```{image} ../_static/screenshots/report-pdf-spread-dark.png
+:alt: Cover and a page of the tutorial's paper, with each number that links to the catalog in orange
+:class: only-dark cb-screenshot
+:align: center
+```
+
+(paper-table-cells)=
+## Cite a cell of a table
+
+Your text says "an error of 23.80 basis points", and the number is in Table 1. Declare the table with two files, the one that a reader sees and the numbers behind it:
+
+```toml
+[tables.rmse_by_horizon]
+name = "Forecast errors by horizon"
+path = "./_output/rmse_by_horizon.tex"
+data_path = "./tables/rmse_by_horizon.csv"
+key_cols = ["model", "horizon"]
+units = { rmse = "bps", mae = "bps" }
+```
+
+Your script writes both. The small `.csv` goes into git, so that a change of a number shows in `git diff`. `key_cols` are the columns that name a row: here a model and a horizon.
+
+Ask what there is to cite:
+
+```console
+$ chartbook tables show rmse_by_horizon
+table/rmse_by_horizon   Forecast errors by horizon
+…
+  model       horizon   rmse    mae
+  ar1         1         5.47    4.11
+  ar1         5         11.78   8.9
+  ar1         20        23.8    18.02
+  no_change   1         5.47    4.11
+  no_change   5         11.79   8.89
+  no_change   20        23.88   18.08
+```
+
+A cell is named by its row and then its column, `ar1/20/rmse`:
+
+```latex
+At twenty days the error is \cbcheck{23.80}{table/rmse_by_horizon\#ar1/20/rmse} basis points.
+```
+
+```markdown
+At twenty days the error is [23.80 bps](cb:table/rmse_by_horizon#ar1/20/rmse).
+```
+
+These names take the letters A to Z, digits, `.`, `_` and `-`. Where a row is a city or a firm, add a column of short codes and make that the key: `sao_paulo` in `city_id`, with `São Paulo` in `city` for people to read.
+
+## Put in the tables and figures
+
+Two more macros put in what the build made, so that nothing is pasted by hand:
+
+```latex
+\cbtable{rmse_by_horizon}
+\cbchart[width=0.82\linewidth]{rmse_by_horizon}
+```
+
+`\cbtable` reads in the table's `.tex` file, and `\cbchart` puts in the picture of the chart of that name, its PDF or PNG. In the catalog the table has a page of its own:
+
+```{image} ../_static/screenshots/guide-table-light.png
+:alt: The table's page in the catalog, with the table as in the paper, its data and what it was made from
+:class: only-light cb-screenshot
+:align: center
+```
+
+```{image} ../_static/screenshots/guide-table-dark.png
+:alt: The table's page in the catalog, with the table as in the paper, its data and what it was made from
+:class: only-dark cb-screenshot
+:align: center
+```
+
+(paper-other-projects)=
+## Cite another project's numbers
+
+A number in your paper may come from another project, yours or a co-author's. You need neither its data nor a build of it. Name the project in `chartbook.toml`:
+
+```toml
+[dependencies]
+"backofficedev/us_treasury_curve" = { git = "https://github.com/backofficedev/us-treasury-curve", mode = "results" }
+```
+
+`mode = "results"` asks for its claims and tables only. Then fetch them:
+
+```console
+$ chartbook lock inputs
+backofficedev/us_treasury_curve: fetched https://github.com/backofficedev/us-treasury-curve at 7b18df4
+backofficedev/us_treasury_curve: 1 pinned
+Wrote chartbook.lock.
+```
+
+They are now pinned: `chartbook.lock` says which version you cite, and it stays that one until you ask for a newer. See what the other project has to cite:
+
+```console
+$ chartbook claims show us_treasury_curve:claim/curve_at_end
+…
+  as_of = 2025-12-31
+  slope_10y_2y = 0.7851 pp
+  ten_year = 4.2568 pct
+  two_year = 3.4717 pct
+```
+
+Put the project's name in front, and cite as before:
+
+```latex
+The 2-year yield was \cbcheck{3.47\%}{us_treasury_curve:claim/curve_at_end\#two_year}.
+```
+
+```markdown
+The 2-year yield was [3.47%](cb:us_treasury_curve:claim/curve_at_end#two_year).
+```
+
+**A claim of yours may rest on theirs.** Say so with `depends_on`. The catalog then links the two, and an audit can follow the number back:
+
+```toml
+[claims.forecast_band]
+name = "A band around the twenty-day forecast"
+body = "From [4.26%](#ten_year) on [December 31, 2025](#as_of), the AR(1) forecast puts the 10-year yield twenty trading days later at [4.26%](#forecast). …"
+depends_on = ["us_treasury_curve:claim/curve_at_end", "treasury_rate_forecasts:table/forecast_eval"]
+data_path = "./claims/forecast_band.toml"
+```
+
+```{image} ../_static/screenshots/guide-claim-light.png
+:alt: The claim's page in the catalog, with its sentence, its exact values and what it was made from
+:class: only-light cb-screenshot
+:align: center
+```
+
+```{image} ../_static/screenshots/guide-claim-dark.png
+:alt: The claim's page in the catalog, with its sentence, its exact values and what it was made from
+:class: only-dark cb-screenshot
+:align: center
+```
+
+**When they have newer numbers,** move to them, and build:
+
+```bash
+chartbook lock inputs --update
+chartbook run
+```
+
+The run names each sentence of yours that is now wrong, as it does after a refresh of your own data. {ref}`pins-of-cited-numbers` says when ChartBook tells you of newer numbers.
+
+(paper-agent)=
+## Let your agent type the new numbers
+
+A refresh can change dozens of numbers. The check gives each one as data, with its place and the text to write there, so an agent can do the typing:
+
+```text
+The data has changed. Use `chartbook run --check --json`. Each entry of
+`problems` with an `expected` has a file, a line and a position: put
+`expected` there in place of `cited`. On one line, start from the right.
+Change no other word. Repeat until no number is wrong. Then read each
+sentence you changed, and list the ones whose words no longer fit.
+```
+
+The last line matters most. "Rose" may have to become "fell", and that is yours to decide.
+
+Then look for the copies that were typed without a link, in a title or a caption, with `chartbook claims unlinked`. {ref}`findings-as-data` has every field, for a script of your own.
+
+(paper-reviewer)=
+## Hand a reviewer the list
+
+For somebody who checks the paper number by number, write the list of its citations, as a page and as an Excel workbook:
+
+```bash
+chartbook claims check-tex --appendix notes/fact-check.md --appendix fact-check.xlsx --catalog-url https://catalog.example.com
+```
+
+Each number has a line, in the order of the paper:
+
+| # | Status | Source | Written | Claim Ref | Stored Value |
+|---|---|---|---|---|---|
+| 8 | OK | `paper/main.tex:126` | `4.26\%` | `claim/forecast_band#forecast` | `4.2602` |
+| 9 | OK | `paper/main.tex:128` | `48 bps` | `claim/forecast_band#half_width` | `47.6` |
+| 10 | OK | `paper/main.tex:130` | `3.78\%` | `claim/forecast_band#low` | `3.7842` |
+
+The file has the unit and the content hash as well.
+
+- **`notes/fact-check.md`** is a page of your project's site, once you declare it as a note (`[notes.fact_check]`).
+- **`fact-check.xlsx`** has two sheets. `Document Citations` has these lines, each with an `Open in Catalog` link, and the tables and figures. `Assets & Lineage` has what each was made from, its content hash, and how its reviews stand.
+
+Leave `--catalog-url` out if your catalog is not on the web. The list is the same, without the links.
+
+## Next
+
+- {doc}`audit-a-result` — trace what every number in the paper rests on, and record who reviewed it
+- {doc}`depending-on-pipelines` — read another project's data, and not only its numbers
+- {doc}`../reference/claims-and-tables` — every way to write a number, units, and how tables are drawn

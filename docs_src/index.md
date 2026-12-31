@@ -14,7 +14,7 @@ uv tool install chartbook-cli
 
 <div class="cb-hero-bar">
 <a class="cb-btn-primary" href="getting-started.html">Quickstart: 5 Minutes</a>
-<a class="cb-btn-secondary" href="tutorials/explore-a-catalog.html">Explore a Catalog</a>
+<a class="cb-btn-secondary" href="tutorials/explore-a-catalog.html">Tutorial: 15 Minutes</a>
 </div>
 
 ```{raw} html
@@ -66,7 +66,7 @@ uv tool install chartbook-cli
     'Your agents query the catalog from the terminal (<code>chartbook ls</code>, <code>get-docs</code>, <code>path</code>) and load pinned data directly in Python with <code>data.load()</code>.',
     'One searchable, static site covers every snapshot in your stores—charts, datasets, models, tables, claims, and versions, with no server.',
     'Click any pipeline, dataset, chart, or claim to trace its exact upstream dependencies, commits, and content hashes across projects.',
-    'Build publication-ready PDF reports where every orange number is checked against upstream pipelines and links directly into the catalog.'
+    'Each orange number in this paper is checked against the data, and links to its page in the catalog. <a href="https://backofficedev.github.io/chartbook/_static/examples/us-rates-outlook.pdf">Open the PDF</a> and click one.'
   ];
   let idx = 0;
 
@@ -243,10 +243,10 @@ Turn your catalog into a skills layer for Claude Code, Cursor, and other agents.
 Tie claims, tables, and numbers in LaTeX directly to your build.
 :::
 
-:::{grid-item-card} {octicon}`book;1.4em` Explore a Catalog
+:::{grid-item-card} {octicon}`book;1.4em` Tutorial (15 min)
 :link: tutorials/explore-a-catalog
 :link-type: doc
-Hands-on tutorial: run the four example pipelines and audit a paper back to its source.
+Build three small projects that read each other. The last is a paper: make a number wrong, and see it found.
 :::
 
 ::::
@@ -270,6 +270,7 @@ guide/find-your-work
 guide/depending-on-pipelines
 guide/catalogs-and-data
 guide/numbers-in-a-paper
+guide/a-whole-paper
 guide/audit-a-result
 guide/agents
 guide/notes-and-notebooks

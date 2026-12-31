@@ -16,7 +16,7 @@ For ``tutorial-versions``, us-treasury-curve has two older snapshots there, of e
 an ``END_DATE`` some months before, the first one's data is shorter).
 
 With ``--template DOCS``, it photographs the site of a project made from the template: the ``docs/``
-folder of the one that ``docs_src/guide/starting-a-project.md`` makes, which downloads its data.
+folder of the one that ``docs_src/guide/starting-a-project.md`` makes, which downloads its data, as it is after the first build.
 
 It needs the ChartBook of this checkout (``uv run python ...``) and Chrome or Edge installed;
 ``CHROME`` names the browser's executable where it is somewhere else. Nothing under ``~/.chartbook``
@@ -53,7 +53,10 @@ SHOTS = [
 
 #: The guides' own small projects, each by its folder under EXAMPLES, as SHOTS.
 GUIDE_SHOTS = {
-    "oil-prices": [("convert-chart", "#/p/oil_prices/chart/oil", (1280, 860), 0)],
+    "oil-prices": [
+        ("convert-chart", "#/p/oil_prices/chart/oil", (1280, 860), 0),
+        ("convert-home", "#/", (1280, 760), 0),
+    ],
     "oil-note": [("note-claim", "#/p/oil_note/claim/price_rise?part=rise", (1280, 900), 0)],
 }
 

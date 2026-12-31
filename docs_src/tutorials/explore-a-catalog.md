@@ -372,11 +372,13 @@ Clone a project that yours reads beside it, and never inside it. If a co-author'
 
 ### Keep your build tool
 
-`chartbook run` runs whatever you type today, such as `make` or `uv run doit`: it is the `build` line under `[scripts]` in `chartbook.toml`. You can also build without ChartBook and type `chartbook snapshot --as-is`. The catalog marks that snapshot to show that its files were not built with `chartbook run`.
+`chartbook run` runs whatever you type today, such as `make` or `uv run doit`: it is the `build` line under `[scripts]` in `chartbook.toml`. You can also build without ChartBook and type `chartbook snapshot --as-is`. The catalog marks that snapshot to show that its files were not built with `chartbook run`. {doc}`../guide/convert-a-project` takes a project that works already into your catalog, step by step.
 
 ## Next
 
 - {doc}`../getting-started`: a first project of your own, in five minutes
+- {doc}`../guide/convert-a-project`: bring in a project you already have
+- {doc}`../guide/starting-a-project`: start a new one from the template, for your coding agent to go on with
 - {doc}`../guide/numbers-in-a-paper`: tie the numbers in your own paper to your data
 - {doc}`../guide/catalogs-and-data`: share a catalog with your co-authors
 - {doc}`../guide/audit-a-result`: record that you reviewed a result

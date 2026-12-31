@@ -48,6 +48,7 @@ Made bank_lending. To begin:
   uv run chartbook run
   uv run chartbook docs open
   uv run chartbook run --check
+…
 ```
 
 ## 2. Build it, and look
@@ -57,7 +58,7 @@ cd bank_lending
 uv run chartbook run
 ```
 
-The first time takes a few minutes, most of it uv installing the packages. Then the build runs, step by step:
+`uv run` in front runs a command in the project's own environment, which uv makes the first time. That takes a minute or two. Then the build runs, step by step:
 
 ```text
 bank_lending: build
@@ -71,11 +72,11 @@ Built the site: docs/index.html
 Locked 1 output in chartbook.lock: fed_yield_curve (17,058 rows, through
 2026-10-30)
 Built bank_lending.
-For other pipelines to read it, commit, then:
+Commit, then put it in your catalog, where other projects can read it too:
   chartbook snapshot
 ```
 
-Open the site it made:
+The lines that `…` stands for are the example notebook being run, a warning of Jupyter's among them. Open the site it made:
 
 ```bash
 uv run chartbook docs open
@@ -97,22 +98,21 @@ Type `uv run chartbook run` a second time, and it is done in seconds. Only what 
 
 ## 3. See what goes where
 
-```text
-bank_lending/
-  chartbook.toml     what the project makes: each dataset, chart and notebook
-  dodo.py            the steps of the build, and what each one needs
-  src/               the scripts: load_*.py and pull_*.py get data, chart_*.py draw
-  docs_src/          the text pages of the site
-  data_manual/       data that no script can get again, kept in git
-  _data/, _output/   what the build makes, not in git
-  .claude/skills/    what Claude Code reads to know ChartBook
-```
+| In `bank_lending/` | What it is |
+|---|---|
+| `chartbook.toml` | What the project makes: each dataset, chart and notebook |
+| `dodo.py` | The steps of the build, and what each one needs |
+| `src/` | The scripts: `load_*.py` and `pull_*.py` get data, `chart_*.py` draw |
+| `docs_src/` | The text pages of the site |
+| `data_manual/` | Data that no script can get again, kept in git |
+| `_data/`, `_output/` | What the build makes, not in git |
+| `.claude/skills/` | What Claude Code reads to know ChartBook |
 
 You need not learn `dodo.py`. Your agent writes it.
 
 ## 4. Tell your agent
 
-Claude Code finds its instructions in the project already. For Cursor, Codex and the others, add an `AGENTS.md`:
+Claude Code finds its instructions in the project already. For Cursor, Codex and the others, add an `AGENTS.md`. A command that builds nothing, such as this one and `chartbook snapshot` below, needs no `uv run`:
 
 ```bash
 chartbook install agents

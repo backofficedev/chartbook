@@ -123,7 +123,7 @@ The first time you run a new folder, ChartBook asks once whether you trust it (t
 my_pipeline: build
 Locked 1 output in chartbook.lock: walks (365 rows, through 2024-12-30)
 Built my_pipeline.
-For other pipelines to read it, commit, then:
+Commit, then put it in your catalog, where other projects can read it too:
   chartbook snapshot
 ```
 
@@ -258,4 +258,4 @@ id = "my_pipeline"
 - {doc}`guide/catalogs-and-data` — share a store with your team, and clean up old snapshots
 - {doc}`guide/agents` — teach Claude Code, Cursor, or other agents to use your catalog
 - {doc}`guide/numbers-in-a-paper` — check every number in your prose and LaTeX against the build
-- {doc}`tutorials/explore-a-catalog` — tour the four example pipelines end to end
+- {doc}`tutorials/explore-a-catalog` — build three small projects that read each other, and break a number in the last one

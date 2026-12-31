@@ -4,7 +4,19 @@
 
 You add one file, `chartbook.toml`. It says what you type to build the project, and what that makes. Your scripts, your folders and your build tool stay as they are.
 
-Start with one dataset and one chart. That takes five minutes, and the rest can follow when you like.
+Start with one dataset and one chart. The rest can follow when you like. This is where five minutes lead: your chart on a page of its own, with the data it was drawn from.
+
+```{image} ../_static/screenshots/convert-chart-light.png
+:alt: The chart's page in the catalog, with the picture and the data it was drawn from
+:class: only-light cb-screenshot
+:align: center
+```
+
+```{image} ../_static/screenshots/convert-chart-dark.png
+:alt: The chart's page in the catalog, with the picture and the data it was drawn from
+:class: only-dark cb-screenshot
+:align: center
+```
 
 You need `git` and the `chartbook` command, which you install once for all your projects:
 
@@ -79,7 +91,9 @@ The project here has two scripts, `clean.py` and `plot.py`. They write `prices.p
 ```
 
 - **`build`** is what you type today to make everything, on one line. `make`, `Rscript run.R` or `uv run doit` is as good.
+- **`name`** is the title that the catalog shows.
 - **`path`** is where a file is now, from this folder. Move nothing. A name with a space is fine.
+- **`date_col`** is the column of dates. If the data has none, leave the line out.
 - **`depends_on`** says which data the chart is drawn from. The catalog then links the two.
 - The names in brackets, `prices` and `oil`, are yours to choose. You type them later to find or load the thing, so keep them short.
 
@@ -90,7 +104,7 @@ Two more files belong beside it. Keep yours if you have them. `README.md` is the
 :caption: "`README.md`"
 ```
 
-And `.gitignore` says what git leaves out, which is your environment and what the build makes:
+And `.gitignore` says what git leaves out: your environment, what the build makes, and `docs/`, where ChartBook puts a site of this project alone if you ask for one:
 
 ```{literalinclude} ../_examples/oil-prices/.gitignore
 :language: text
@@ -115,11 +129,13 @@ Trust this folder? [y/N]: y
 oil_prices: build
 Locked 1 output in chartbook.lock: prices (60 rows, through 2024-03-01)
 Built oil_prices.
-For other pipelines to read it, commit, then:
+Commit, then put it in your catalog, where other projects can read it too:
   chartbook snapshot
 ```
 
 It ran your two scripts, and checked that both files are there and that the data can be read. If a script fails, or a file you declared is missing, it stops and says which.
+
+`oil_prices` is the project's name in ChartBook. It is the folder's name, or `you/oil_prices` once the project is on GitHub ({ref}`more on that <on-github>`).
 
 `chartbook.lock` is new. It holds a fingerprint of your data, never the data. With it, you or a co-author can tell later whether a new build gave the same rows.
 
@@ -151,19 +167,21 @@ A snapshot is a copy of what the build made. It goes to your **store**, a folder
 chartbook catalog open
 ```
 
-The first time, it asks whether to build the site. Press **Enter**, and your browser opens. Click the chart:
+The first time, it asks whether to build the site. Press **Enter**, and your browser opens:
 
-```{image} ../_static/screenshots/convert-chart-light.png
-:alt: The chart's page in the catalog, with the picture and the data it was drawn from
+```{image} ../_static/screenshots/convert-home-light.png
+:alt: The catalog's home page, with the new project, its dataset and its chart
 :class: only-light cb-screenshot
 :align: center
 ```
 
-```{image} ../_static/screenshots/convert-chart-dark.png
-:alt: The chart's page in the catalog, with the picture and the data it was drawn from
+```{image} ../_static/screenshots/convert-home-dark.png
+:alt: The catalog's home page, with the new project, its dataset and its chart
 :class: only-dark cb-screenshot
 :align: center
 ```
+
+Click the chart, and you are on the page at the top of this guide.
 
 That is all it takes. From now on the round is `chartbook run`, commit, `chartbook snapshot`.
 
@@ -212,7 +230,7 @@ description = "Price of a barrel at the close"
 
 `docs` is the write-up on the dataset's page. For a longer one, write a Markdown file and name it with `docs_path = "docs_src/prices.md"`. The `series` tables say what each column holds; the site shows the unit and the description in the Columns tab. (A column's `name` goes to the build's `index.json`, and is not on the site yet.)
 
-To see what is in the data as you write, type `chartbook create-data-glimpses`. It writes `data_glimpses.md` in the current folder, with the columns, their types, sample values and statistics of each dataframe that you declared. It is for you, or for an assistant, to read: `--no-samples` leaves the values out.
+To see what is in the data as you write, type `chartbook create-data-glimpses`. It writes `data_glimpses.md` in the current folder, with the columns, their types, sample values and statistics of each dataframe that you declared. It is for you, or for an assistant, to read: `--no-samples` leaves the values out. Commit the file, or name it in `.gitignore`: until you do one of the two, `chartbook snapshot` stops at it.
 
 ### What is still missing
 
@@ -280,8 +298,7 @@ A coding agent can write `chartbook.toml` for a project with fifty outputs. In t
 ```console
 $ chartbook install agents
 Installed the skill in ~/.claude/skills/chartbook (ChartBook 0.9.1)
-Wrote AGENTS.md: a ChartBook section, for the agents that read that file
-(ChartBook 0.9.1).
+Wrote AGENTS.md: a ChartBook section, for the agents that read that file (ChartBook 0.9.1).
 ```
 
 Then ask:

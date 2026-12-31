@@ -149,6 +149,41 @@ notes/yield_outlook.md:7: [79 bps](cb:us_treasury_curve:claim/curve_at_end#slope
 - **Never listed:** years, dates and counts; the number of a table, a figure or a section; what is in code, mathematics, a comment, an address, a label or a reference, a link or a citation; the list of references; a LaTeX length; and a file that the build or `chartbook export tex` writes.
 - **`--json`** gives each with `file`, `line`, `position`, `typed`, and `beside`, with `ref`, `stored_value` and `matches`: {doc}`json`.
 
+(findings-as-data)=
+### The findings as data
+
+`chartbook run --check --json` gives each number that is wrong as an entry of `problems` in its `result`, for a script or an agent that types the new ones in:
+
+```json
+{"file": "/work/oil-note/paper.tex", "line": 6, "position": 19,
+ "cited": "15.0\\%", "expected": "13.0\\%", "fault": "value",
+ "ref": "claim/price_rise#rise",
+ "stored_value": 13.0, "stored_unit": "pct", "message": "..."}
+```
+
+`cited` is what the text has, character for character, and `expected` is the stored value written the same way: the same unit words, decimals and LaTeX, so `79 basis points` comes back as `61 basis points` and `December 31, 2025` as `March 31, 2026`. `position` is where `cited` starts on the line, counted from 1.
+
+`expected` is null where no number would be right by itself: a unit that cannot be converted, a key that is not there, or another unit typed after the number. `fault` says which, and the message says what to do. `chartbook claims check-tex --json` and `chartbook audit --json` give the same fields.
+
+(pins-of-cited-numbers)=
+### Numbers of another project
+
+`chartbook lock inputs` reads the claims and tables of a dependency with `mode = "results"` from the commit it pins: no store, no build and no raw data.
+
+**Until a dependency is pinned,** none of the numbers cited from it is compared with anything. `chartbook run --check` and `chartbook audit` warn of it, and the audit's first line counts them: `1 number linked in its text, 1 more not compared`.
+
+**A pin stays where it is until you move it.** Where a store of yours has a snapshot of that project which is newer than the commit pinned, `chartbook run` and `chartbook lock inputs` say what changed and the line that moves the pin:
+
+```text
+backofficedev/us_treasury_curve: 3 already pinned, 1 changed upstream (claim/curve_at_end)
+To move the pins to what is newest:
+  chartbook lock inputs --update
+```
+
+Where claims of your own rest on that project, type `chartbook run` next. Until then their numbers are the ones made before the pins moved, and `chartbook run --check` and `chartbook audit` fail on the computer you build on, and say so.
+
+Only the store is asked, never the network. A commit pushed upstream that is in no store of yours is not known of until you type `chartbook lock inputs --update`. A snapshot whose commit its owner has not pushed cannot be moved to yet, and the update says so. A dependency with a `rev` that is a tag or a commit is told nothing, since that version was chosen.
+
 ## Tables: display, data, and `.tex` limits
 
 A table can declare a display file (`path = "./_output/t2.tex"`), structured data in git (`path = "./tables/summary.csv"` or `.toml`), or both (`path` + `data_path` or `[tables.t2.data]`).
