@@ -239,7 +239,7 @@ answer["result"]["path"]
 | `chartbook publish` | `pipeline`, `path`, `file_count`, `asset_ids`, `not_staged`, `reviews_not_staged`, `dead_links` [dead_link] |
 | `chartbook push` | always an `error` |
 | `chartbook restore` | `restored` [restored_asset], `not_restored` [about_asset], `arriving` |
-| `chartbook review add` | `id`, `review`, `scope`, `target_hash`, `scores_hash`?, `printed_hash`?, `preview_hash`?, `path`, `changed` |
+| `chartbook review add` | `id`, `review`, `scope`, `target_hash`, `scores_hash`?, `shown`?, `not_covered`?, `path`, `changed` |
 | `chartbook review ls` | `pipeline`, `assets` [review_state], `problems` [message], `verdicts_not_counted` [verdict_not_counted] |
 | `chartbook run` | `script`, `ran` [step], `skipped` [skipped_step], `inputs` [pipeline_pins], `outputs` [output], `snapshots` [made_snapshot] |
 | `chartbook run --check` | `path`, `passed`, `problems` [manifest_problem], `not_built` [manifest_problem] |
@@ -328,7 +328,7 @@ answer["result"]["path"]
 | read_by | `reader`, `commit`?, `made_at`? |
 | refused_snapshot | `name`, `message` |
 | restored_asset | `id`, `path`, `commit`, `made_at`, `size_bytes`, `message`? |
-| review | `review`?, `id`?, `scope`?, `target_hash`?, `current`, `source`?, `adopted`, `why`?, `hashed_before`?, `scores_hash`?, `scores`?, `printed_hash`?, `preview_hash`?, `fields` |
+| review | `review`?, `id`?, `scope`?, `target_hash`?, `current`, `source`?, `adopted`, `why`?, `hashed_before`?, `scores_hash`?, `scores`?, `shown`?, `fields` |
 | review_state | `id`, `kind`, `spec_hash`?, `content_hash`?, `current_definition` [review], `current_value` [review], `stale_definition` [review], `stale_value` [review], `unbuilt` [review], `stale_pipeline` [review], `open_hole`, `value_refreshed_since_review`, `unprovenanced`, `value_review`, `definition_review` |
 | reviews | `id`, `kind`, `spec_hash`?, `content_hash`?, `current_definition` [review], `current_value` [review], `stale_definition` [review], `stale_value` [review], `unbuilt` [review], `stale_pipeline` [review], `open_hole`, `value_refreshed_since_review`, `unprovenanced` |
 | shared_source | `id`, `shared_by` |
@@ -535,6 +535,7 @@ answer["result"]["path"]
 | `newest` | a time | When the newest snapshot was made |
 | `newest_snapshot` | an object | The snapshot that a pipeline which depends on this one gets by its next update |
 | `not_built` | a list of objects | What is declared and has no file yet |
+| `not_covered` | a list of texts | What the page of another project's asset shows that the pinned version has no copy of, so that the review is not of it; null where there is nothing |
 | `not_forgotten` | a list of objects | The notes that could not be removed |
 | `not_listed` | a list of objects | Records that this version of ChartBook cannot read, and folders of snapshots with no record yet |
 | `not_restored` | a list of objects | What could not be put back |
@@ -577,8 +578,6 @@ answer["result"]["path"]
 | `pipeline_ids` | a list of texts | The pipelines with a snapshot in the store |
 | `pipelines` | a list of objects | The pipelines |
 | `position` | a whole number | Where on the line `cited` starts, counted from 1 in characters; null where the line does not have it as written |
-| `preview_hash` | text | The hash of a table's preview when its numbers were reviewed; null where the table has none, or the review has no record of it |
-| `printed_hash` | text | The hash of a table's printed file when its numbers were reviewed; null where the table is printed in no file of its own, or the review has no record of it |
 | `problems` | a list of objects | What is wrong |
 | `project` | text | The project, by its pipeline's ID |
 | `query` | text | What was searched for |
@@ -634,6 +633,7 @@ answer["result"]["path"]
 | `shared_sources` | a list of objects | Sources that more than one of the things it is made from share |
 | `since` | a time | When it was trusted |
 | `site` | a path | The site's folder |
+| `shown` | any JSON | What the asset's page showed when it was reviewed that no hash of it is of: its printed file, its preview, the numbers, charts and pictures in its text, by name; null where there was nothing, or the review has no record of it |
 | `size_bytes` | bytes | The size |
 | `skill` | an object | The skill for Claude Code |
 | `skipped` | a list of objects | Pipelines whose script did not run, and why |

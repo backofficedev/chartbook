@@ -11521,22 +11521,30 @@ def review_add(asset_ref, scope, file_path, set_strings, set_toml, verdict, proj
         )
     else:
         from chartbook.refs import parse_asset_ref
-        from chartbook.reviewed import SHOWN_BY, numbers_or_file
+        from chartbook import reviewed, shown as pages
+        from chartbook.reviewed import numbers_or_file
 
         if entry.scope != "value":
             of = "definition"
         elif entry.scores_hash and entry.scores != {}:
             of = "file and the scores"
         else:
-            shown = [called for which, (called, _) in SHOWN_BY.items() if getattr(entry, which)]
-            of = " and the ".join([", the ".join([numbers_or_file(parse_asset_ref(entry.asset).kind), *shown[:-1]]), *shown[-1:]])
+            of = numbers_or_file(parse_asset_ref(entry.asset).kind)
         click.echo(
             f"Added a review of the {of} of {entry.asset}, whose hash is {_short_hash(entry.target_hash)}: {where}"
         )
+        shown = {name: value for name, value in entry.kept.get(reviewed.SHOWN, {}).items() if not pages.is_a_number(name)}
+        if shown:
+            click.echo(f"It is also of what its page shows: {reviewed.listed(shown)}. If that changes, the review is out of date.")
+        if entry.not_covered:
+            click.echo(
+                f"It is not of its {' and '.join(entry.not_covered)}: the version that chartbook.lock pins has no copy of "
+                f"{'it' if len(entry.not_covered) == 1 else 'them'}."
+            )
     if _answer:
         _answer.give(
             id=entry.asset, review=entry.id, scope=entry.scope, target_hash=entry.target_hash, scores_hash=entry.scores_hash,
-            printed_hash=entry.printed_hash, preview_hash=entry.preview_hash, path=base / entry.source_path, changed=not getattr(entry, "already", False),
+            shown=entry.kept.get(reviewed.SHOWN) or None, not_covered=list(entry.not_covered) or None, path=base / entry.source_path, changed=not getattr(entry, "already", False),
         )
 
 

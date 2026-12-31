@@ -23,6 +23,7 @@ import hashlib
 import json
 import math
 import re
+import time
 import uuid
 import warnings
 from dataclasses import dataclass, field
@@ -32,7 +33,7 @@ from typing import Any, Callable, Collection, Iterable, Mapping, Optional, Seque
 
 import tomlkit
 
-from chartbook import jsonfile, reviewed, tomlfile
+from chartbook import jsonfile, reviewed, shown as pages, tomlfile
 from chartbook.hashing import escapes
 from chartbook.refs import KIND_TABLES, AssetRef, parse_asset_ref
 from chartbook.replacing import rewrite_when_let
@@ -48,7 +49,7 @@ REVIEW_SCOPES = ("value", "definition")
 PIPELINE_SCOPE = "pipeline"
 
 #: Fields validated by ChartBook Core (cannot be overridden via ``--set`` in ``review add``).
-RESERVED_REVIEW_KEYS = frozenset({"asset", "target_hash", "scope", "pipeline", "commit", "snapshot", "spec_hash", "definition_hash", "scores_hash", *reviewed.SHOWN_BY, *reviewed.KEPT_KEYS})
+RESERVED_REVIEW_KEYS = frozenset({"asset", "target_hash", "scope", "pipeline", "commit", "snapshot", "spec_hash", "definition_hash", "scores_hash", *reviewed.KEPT_KEYS})
 
 #: The most scores a review of a model lists, and the longest list of them: of more it keeps the hash alone
 MOST_SCORES, LONGEST_SCORES = 50, 2000
@@ -81,10 +82,7 @@ class ReviewEntry:
     #: A model's scores when it was reviewed: their hash (:func:`scores_hash`), and the scores where they are few
     scores_hash: Optional[str] = None
     scores: Optional[dict] = None
-    #: Of a table with a printed file beside its data, and of one with a preview: the hash of that file when its numbers were reviewed
-    printed_hash: Optional[str] = None
-    preview_hash: Optional[str] = None
-    #: What it was given for, as its file keeps it (:mod:`chartbook.reviewed`): the numbers, the rows, or the definition
+    #: What it was given for, as its file keeps it (:mod:`chartbook.reviewed`): the numbers, the rows, the definition, what else its page showed
     kept: dict[str, dict] = field(default_factory=dict)
     #: Why a review that is not current is not: what was what when it was given, where that is known
     why: Optional[str] = None
@@ -93,6 +91,8 @@ class ReviewEntry:
     hashed_before: Optional[str] = None
     #: Set by :func:`add_review` where the file held this review already, as its reviewer's newest: nothing was written
     already: bool = False
+    #: Set by :func:`add_review`: what a page shows of another project's asset that the version pinned has no copy of, so that nobody saw it
+    not_covered: tuple[str, ...] = ()
 
     def to_record(self) -> dict[str, Any]:
         """Serialize as a ``chartbook/v1`` ``Review`` index record."""
@@ -117,7 +117,6 @@ class ReviewEntry:
             record["scores_hash"] = self.scores_hash
         if self.scores is not None:
             record["scores"] = dict(self.scores)
-        record.update({which: named for which in reviewed.SHOWN_BY if (named := getattr(self, which))})
         record.update(self.kept)
         if self.why:
             record["why"] = self.why
@@ -674,14 +673,17 @@ def evaluate_review_freshness(
 
 #: Why a review of a model with scores that was recorded before 0.9.0 is out of date, though the model's file is the one reviewed
 NO_SCORES_RECORDED = "it was recorded before ChartBook 0.9.0, which keeps a model's scores with a review of it, and it has none"
-#: Why a review of a table's numbers that was recorded before 0.9.2 is out of date, where a file apart from its data shows the table
-NO_PRINTED_RECORDED = "it was recorded before ChartBook 0.9.2, which keeps a table's printed file and its preview with a review of its numbers, and it has neither"
+#: Why a review of an asset's numbers that was recorded before 0.9.2 is out of date, where its page shows more than any hash of it is of
+NO_SHOWN_RECORDED = (
+    "it was recorded before ChartBook 0.9.2, which keeps with a review what a page shows beside an asset's own numbers "
+    "(a printed table, a preview, a chart in its text), and it has none of that"
+)
 #: Why one of another project's data that was recorded before 0.9.2 is: nothing says which units its reviewer saw
 NO_DEFINITION_RECORDED = "it was recorded before ChartBook 0.9.2, which keeps the definition of another project's data, its units too, with a review of it, and it has none"
 #: What each of them says is as it was, before the line that records the review again
 _AS_IT_WAS = {
     NO_SCORES_RECORDED: "The model's file has not changed; if its scores are the ones reviewed, ",
-    NO_PRINTED_RECORDED: "The table's data has not changed; if what a page shows of it is what was reviewed, ",
+    NO_SHOWN_RECORDED: "Its own file has not changed; if all that its page shows is what was reviewed, ",
     NO_DEFINITION_RECORDED: "The data has not changed; if its units are the ones reviewed, ",
 }
 
@@ -702,10 +704,15 @@ def judged(review: Mapping[str, Any], target: Optional[Mapping[str, Any]], defin
     ``hashed_before`` says so (:data:`BEFORE_0_9`). Who reads a review file
     gives that one the line that records it again (:func:`not_recorded`).
 
+    Any value review holds, too, only while all that a page shows beside
+    is what it was given for (:func:`chartbook.reviewed.shown_since`).
+
     :param definition: The definition there is now, as a review of one
         covers it, where who asks has it.
     """
     scope, of_hash = review.get("scope") or "value", review.get("target_hash")
+    if scope == "value" and target is not None and target.get("content_hash") != of_hash and reviewed.as_printed(review, target):
+        target = {**target, "content_hash": of_hash}  # the same printed table, with the line ends of another system
     current, status = evaluate_review_freshness(scope, of_hash, target, review.get("spec_hash") or review.get("definition_hash"))
 
     def says(status: str, why: Optional[str] = None, before: Optional[str] = None) -> dict[str, Any]:
@@ -714,33 +721,32 @@ def judged(review: Mapping[str, Any], target: Optional[Mapping[str, Any]], defin
             why, named = reviewed.what_changed(review, target, definition)
         if why is None and status == "unbuilt" and target is not None and target.get(reviewed.UNKNOWN_DEFINITION) and (scope == "definition" or target.get("content_hash")):
             units = " and units" if target.get("kind") == "Dataframe" else ""
-            why = f"{reviewed.CANNOT}: its definition{units} in {AT_THE_PIN} {'are' if units else 'is'} not on this computer"
+            why = f"{reviewed.CANNOT}: its definition{units} in {AT_THE_PIN} {'are' if units else 'is'} not on this computer{reviewed.BRING_IT}"
         return {"current": status == "fresh", "status": status, "why": why, "hashed_before": before, "named": named}
 
-    if current and target is not None and target.get("kind") in ("Claim", "Table"):
-        retitled = reviewed.title_changed(review, target)
-        status, why = reviewed.shown_since(review, target, pinned=bool(target.get(_PINNED))) if scope == "value" else ("fresh", None)
-        if status == "before":
-            return says("stale", NO_PRINTED_RECORDED, BEFORE_0_9_2)
-        return says("stale", retitled.why) if retitled is not None and status != "stale" else says(status, why)
     if current and scope == "value" and target is not None and target.get("kind") == "Dataframe" and target.get(_PINNED) and not (review.get("spec_hash") or review.get("definition_hash")):
         return says("stale", NO_DEFINITION_RECORDED, BEFORE_0_9_2)
-    if scope != "value" or status not in ("fresh", "stale") or target is None or target.get("kind") != "Model":
+    if scope == "value" and status in ("fresh", "stale") and target is not None and target.get("kind") == "Model":
+        now = target["metrics"] if isinstance(target.get("metrics"), Mapping) else {}
+        scored = review.get("scores_hash")
+        if not scored and current and now:
+            return says("stale", NO_SCORES_RECORDED, BEFORE_0_9)
+        if scored and scored != scores_hash(now):
+            if target.get(reviewed.UNKNOWN_SCORES):
+                return says("unbuilt", f"{reviewed.CANNOT}: its scores in {AT_THE_PIN} are not on this computer{reviewed.BRING_IT}") if current else says(status)
+            then = review["scores"] if isinstance(review.get("scores"), Mapping) else None
+            changed = _scores_changed(then, now) if then is not None and now else []
+            few = "; ".join(changed[:3]) + (f"; and {len(changed) - 3} more" if len(changed) > 3 else "")
+            if not now:
+                return says("stale", "its scores are not there now")
+            return says("stale", ("its scores changed since" if target.get("content_hash") == of_hash else "the model changed since, and its scores") + (f": {few}" if few else ""))
+    if not current or target is None:
         return says(status)
-    now = target["metrics"] if isinstance(target.get("metrics"), Mapping) else {}
-    scored = review.get("scores_hash")
-    if not scored:
-        return says("stale", NO_SCORES_RECORDED, BEFORE_0_9) if current and now else says(status)
-    if scored == scores_hash(now):
-        return says(status)
-    then = review["scores"] if isinstance(review.get("scores"), Mapping) else None
-    changed = _scores_changed(then, now) if then is not None and now else []
-    few = "; ".join(changed[:3]) + (f"; and {len(changed) - 3} more" if len(changed) > 3 else "")
-    if not now:
-        why = "its scores are not there now"
-    else:
-        why = ("its scores changed since" if target.get("content_hash") == of_hash else "the model changed since, and its scores") + (f": {few}" if few else "")
-    return says("stale", why)
+    retitled = reviewed.title_changed(review, target)
+    status, why = reviewed.shown_since(review, target, pinned=bool(target.get(_PINNED))) if scope == "value" else ("fresh", None)
+    if status == "before":
+        return says("stale", NO_SHOWN_RECORDED, BEFORE_0_9_2)
+    return says("stale", retitled.why) if retitled is not None and status != "stale" else says(status, why)
 
 
 def _judged_and_said(review: Mapping[str, Any], target: Optional[Mapping[str, Any]], definition: Callable[[], Optional[Mapping[str, Any]]]) -> dict[str, Any]:
@@ -793,36 +799,8 @@ def definitions_named(
     return {asset: {**asked[asset], "spec_hash": now, reviewed.OTHER_HASH: typed} for asset, (now, typed) in found.items()}
 
 
-def shown_in(taken: Any, store: Any, record: Mapping[str, Any], of: str = "the snapshot shown here") -> dict[str, reviewed.Shown]:
-    """The files that show a table (:func:`chartbook.reviewed.shown_files`) as the snapshot *taken* has them; empty of any other asset.
-
-    The index of a snapshot names each as a review does, since 0.9.2.
-    Of an earlier one the file itself is read, where a review asks, as the
-    snapshot names it by its bytes, whose line ends may be another system's.
-
-    :param record: The table's record in the snapshot's index, or in the lockfile that pins it.
-    """
-    held = taken.assets.get(f"table/{str(record.get('id') or '').rpartition('/')[2]}")
-    held = held if isinstance(held, Mapping) else {}
-
-    def read(file: reviewed.Shown, which: str) -> tuple[Optional[str], bool]:
-        part = held.get(reviewed.SHOWN_BY[which][1])
-        named = file.of_bytes or (part.get("content_hash") if isinstance(part, Mapping) else None)
-        if not isinstance(named, str):
-            return None, True
-        from chartbook import hashing
-
-        try:
-            return hashing.hash_printed(store.files(named, taken.pipeline, snapshot=(taken.commit, taken.made_at)).one.location), False
-        except Exception:  # noqa: BLE001 - named, and not to be had: whatever the store says
-            return None, False
-
-    declared = reviewed.shown_files(record) or reviewed.shown_files(held)
-    return {which: reviewed.Shown(file.path, record.get(which), file.of_bytes, of, partial(read, which=which)) for which, file in declared.items()}
-
-
 def not_recorded(why: str, raw_asset: str, owner: str, adopted: bool = False, fields: Optional[Mapping[str, Any]] = None) -> str:
-    """Why a review with no record of a model's scores, a printed table or a pinned definition is out of date, with the line that records it again (:func:`judged`)."""
+    """Why a review with no record of a model's scores, of what its page showed or of a pinned definition is out of date, with the line that records it again (:func:`judged`)."""
     return (
         f"{why}. {_AS_IT_WAS[why]}"
         # A `scores` of the reviewer's own is not said again: since 0.9.0 the name is for the model's scores
@@ -831,11 +809,11 @@ def not_recorded(why: str, raw_asset: str, owner: str, adopted: bool = False, fi
 
 
 def why_in_short(review: Mapping[str, Any]) -> Optional[str]:
-    """Why a review is out of date, without the line that records it again: what a page says to a reader, who types nothing."""
+    """Why a review does not hold, without the line that records it again or brings what it is of: what a page says to a reader, who types nothing."""
     why = review.get("why")
     if not isinstance(why, str):
         return None
-    return next((said for said in _AS_IT_WAS if review.get("hashed_before") and why.startswith(said)), why)
+    return next((said for said in _AS_IT_WAS if review.get("hashed_before") and why.startswith(said)), why).removesuffix(reviewed.BRING_IT)
 
 
 def why_out_of_date(
@@ -905,11 +883,12 @@ def outdone(revs: Sequence[Mapping[str, Any]], target_of: Callable[[str], Option
 
 
 def _says_less(review: Mapping[str, Any]) -> bool:
-    """Whether a review has no record of what one of its kind keeps now: it is out of date for that, or it counts and says no title."""
+    """Whether a review has no record of what one of its kind keeps now: it is out of date for that, or it counts and does not say it."""
     if review.get("hashed_before"):
         return True
     ref = str(review.get("asset") or "").rpartition(":")[2]
-    return bool(review.get("current")) and ref.startswith(("claim/", "table/")) and not isinstance(review.get(reviewed.TITLE), Mapping)
+    kept = reviewed.TITLE if ref.startswith(("claim/", "table/")) else reviewed.SHOWN if ref.startswith("chart/") and review.get("scope") != "definition" else None
+    return bool(review.get("current")) and kept is not None and not isinstance(review.get(kept), Mapping)
 
 
 def _without_the_outdone(entries: list[ReviewEntry], target_of: Callable[[str], Optional[Mapping[str, Any]]]) -> list[ReviewEntry]:
@@ -938,8 +917,8 @@ def _record_again(scope: str, raw_asset: str, owner: str, adopted: bool, fields:
         else:
             typed_again += f" --verdict {word}"
     for key, value in (fields or {}).items():
-        if key in ("reviewed_at", "verdict") or value is None:
-            continue  # the time it is recorded again; and its verdict is said above
+        if key in ("reviewed_at", "verdict") or key in RESERVED_REVIEW_KEYS or value is None:
+            continue  # the time it is recorded again; its verdict is said above; and what ChartBook writes itself, nobody types
         word = _quoted(f"{key}={value}" if isinstance(value, str) else f"{key}={_toml_literal(value)}")
         if word == NOT_TEXT:
             by_hand.append(str(key))  # a quote or a sign that no one spelling makes text in every shell of Windows
@@ -1246,11 +1225,6 @@ class _ReviewReader:
             if scored is not None and (scope != "value" or not isinstance(scored, str) or not _HASH_RE.match(scored.strip())):
                 raise ValueError(f"{where}: 'scores_hash' goes on a value review of a model, as an algorithm-prefixed hash; got {scored!r}.")
             scored = scored.strip() if scored else None
-            shown = {which: item[which] for which in reviewed.SHOWN_BY if item.get(which) is not None}
-            for which, named in shown.items():
-                if scope != "value" or not isinstance(named, str) or not _HASH_RE.match(named.strip()):
-                    raise ValueError(f"{where}: '{which}' goes on a value review of a table, as an algorithm-prefixed hash; got {named!r}.")
-                shown[which] = named.strip()
             # Beside its hash, `scores` are the ones reviewed; with none, it is a field of the reviewer's own
             scores = item.get("scores") if scored and isinstance(item.get("scores"), Mapping) else None
             fields = normalize_review_fields({k: v for k, v in item.items() if k != "scores" or not scored}, where=where)
@@ -1280,7 +1254,7 @@ class _ReviewReader:
                 current, status, why = self._whole_dependency_state(asset_id, raw_asset, target_hash)
             else:
                 target_record = self._target(asset_id)
-                as_given = {"scope": scope, "target_hash": target_hash, "spec_hash": definition_hash, "scores_hash": scored, "scores": scores, **shown, **kept}
+                as_given = {"scope": scope, "target_hash": target_hash, "spec_hash": definition_hash, "scores_hash": scored, "scores": scores, **kept}
                 found_now = _judged_and_said(as_given, target_record, partial(self._definition, asset_id))
                 current, status = found_now["current"], found_now["status"]
                 if not current and status != "unbuilt" and "definition_hash" in item and "spec_hash" not in item:
@@ -1310,7 +1284,6 @@ class _ReviewReader:
                     spec_hash=definition_hash,
                     scores_hash=scored,
                     scores=None if scores is None else dict(scores),
-                    **shown,
                     kept=kept,
                     why=why,
                     hashed_before=before,
@@ -1438,6 +1411,17 @@ def misspelled(fields: Mapping[str, Any]) -> list[str]:
     return said
 
 
+def _adopts(manifest: Mapping[str, Any]) -> bool:
+    """Whether the project adopts the reviews of what it depends on, for which the repositories its lockfile pins are fetched.
+
+    Its own reviews of theirs are then judged after the same fetch: else a
+    first audit on a fresh machine would say of them what a second does not.
+    """
+    policy = manifest.get("policy") if isinstance(manifest.get("policy"), Mapping) else {}
+    dependencies = policy.get("dependencies") if isinstance(policy.get("dependencies"), Mapping) else {}
+    return dependencies.get("reviews") == "adopt"
+
+
 def load_reviews(
     manifest: Mapping[str, Any],
     base_dir: Union[str, Path],
@@ -1472,7 +1456,7 @@ def load_reviews(
     reader = _ReviewReader(
         pipeline_id, dependencies, records_by_id, commits=commits, commits_from=base,
         definition_of=lambda asset_id: _definition_now(manifest, pipeline_id, asset_id, base),
-        at_the_pins=_AtThePins(base, look=not stored_version_build()),
+        at_the_pins=_AtThePins(base, fetch=_adopts(manifest), look=not stored_version_build()),
     )
 
     entries: list[ReviewEntry] = []
@@ -1656,15 +1640,19 @@ def _with_what_its_owner_says(target: Mapping[str, Any], own: Mapping[str, Any])
     return {**target, **said}
 
 
+def _is_sure(value: Optional[str]) -> bool:
+    return value is not None and not isinstance(value, pages.Unsure)
+
+
 class _AtThePins:
-    """What the pinned version of each dependency says of its assets that ``chartbook.lock`` does not: the definition of a dataframe, the title of a claim, the text of a printed table.
+    """What the pinned version of each dependency says of its assets that ``chartbook.lock`` does not: the definition of a dataframe, the title of a claim, the scores of a model, what a page shows (:mod:`chartbook.shown`).
 
     From the snapshot the pin came from, by its own index or its own files,
     and from the pinned commit in the dependency's repository. Nothing is
     read before a review asks, and then a dependency's manifest once, for
     all that is pinned of it.
 
-    :param fetch: Whether a repository that is not here may be fetched, as an audit that adopts its reviews does.
+    :param fetch: Whether a repository that is not here may be fetched, as every command that adopts its reviews does.
     :param look: Whether to look at all; else what the lockfile does not say is not known.
     """
 
@@ -1675,16 +1663,18 @@ class _AtThePins:
         self._snapshots: dict[str, Any] = {}
         self._trees: dict[str, Any] = {}
         self._found: dict[tuple[str, bool], dict[str, dict[str, Any]]] = {}
-        self._shown: dict[str, dict[str, reviewed.Shown]] = {}
+        #: What a snapshot or a commit declares of each asset, by ``(dependency, which of the two, whole)``
+        self._told_there: dict[tuple[str, str, bool], dict[str, dict[str, Any]]] = {}
+        self._shown: dict[str, reviewed.Once] = {}
 
     def described(self, asset_id: str, record: Mapping[str, Any]) -> Mapping[str, Any]:
-        """*record*, the lockfile's of *asset_id*, with what its pinned version says of its definition, its title and the files that show it."""
+        """*record*, the lockfile's of *asset_id*, with what its pinned version says of its definition, its title, its scores and what a page shows of it."""
         found = self._told(asset_id, record)
-        if record.get("kind") != "Table":
-            return found
         if asset_id not in self._shown:
-            self._shown[asset_id] = self._files_of(asset_id, record)
-        return {**found, reviewed.SHOWN: self._shown[asset_id]}
+            self._shown[asset_id] = reviewed.Once(partial(self._shows, asset_id, dict(record)), AT_THE_PIN)
+        if record.get("kind") == "Model" and not isinstance(record.get("metrics"), Mapping):
+            found = {**found, **self._scores(asset_id)}
+        return {**found, reviewed.SHOWN_HERE: self._shown[asset_id]}
 
     def definition(self, asset_id: str) -> Optional[dict]:
         """The definition *asset_id* has at its pin, as a review of one covers it; None where it cannot be looked up."""
@@ -1745,62 +1735,130 @@ class _AtThePins:
                 if not wanted:
                     break
                 try:
-                    told = (self._in_its_snapshot if in_its_snapshot else self._at_its_commit)(entry, dep_id, wanted, whole)
+                    told = self._told_by(entry, dep_id, wanted, in_its_snapshot, whole)
                 except Exception:  # noqa: BLE001 - another project's files, wherever they are
                     continue  # not here: the other may have it, and where neither has, nobody can say
                 found.update({one: said for one, said in told.items() if reviewed.names_of_definition(said)})
             self._found[dep_id, whole] = found
         return self._found[dep_id, whole].get(local, {})
 
-    def _files_of(self, asset_id: str, record: Mapping[str, Any]) -> dict[str, reviewed.Shown]:
-        """The files that show a pinned table, each read where a review names another than the lockfile does."""
-        dep_id, _, _local = asset_id.rpartition(":")
+    def _told_by(self, entry: Mapping[str, Any], dep_id: str, wanted: list[str], in_its_snapshot: bool, whole: bool) -> dict[str, dict[str, Any]]:
+        """What the snapshot, or the commit, says of each of *wanted*: its manifest is laid out once for all of them."""
+        told = self._told_there.setdefault((dep_id, "snapshot" if in_its_snapshot else "commit", whole), {})
+        if rest := [one for one in wanted if one not in told]:
+            found = (self._in_its_snapshot if in_its_snapshot else self._at_its_commit)(entry, dep_id, rest, whole)
+            told.update({one: found.get(one, {}) for one in rest})
+        return {one: told[one] for one in wanted if told[one]}
 
-        def read(file: reviewed.Shown, which: str) -> tuple[Optional[str], bool]:
-            entry, looked = self._entry(dep_id), False
-            for in_its_snapshot in self._in_turn(entry) if entry is not None else ():
-                try:
-                    text, there = (self._shown_in_its_snapshot if in_its_snapshot else self._shown_at_its_commit)(entry, dep_id, record, file, which)
-                except Exception:  # noqa: BLE001 - as of a definition
-                    continue
-                if text is not None:
-                    return text, True
-                looked = looked or there
-            return None, looked
+    def _declared(self, entry: Mapping[str, Any], dep_id: str, local: str, in_its_snapshot: bool) -> Optional[pages.Declared]:
+        """The asset as the manifest of the snapshot, or of the commit, declares it; None where that is not here, or declares none."""
+        from chartbook import snapshot
 
-        # The lockfile's record of a table with data names them; one that is its printed file alone has a preview that it does not say
-        declared = reviewed.shown_files(record)
-        if not declared and self._look and not reviewed.names_of_definition(record):
-            declared = reviewed.shown_files({"tier": 1, **self._own(asset_id), "kind": "Table"})
-        return {
-            which: reviewed.Shown(file.path, None, file.of_bytes, AT_THE_PIN, partial(read, which=which) if self._look else None)
-            for which, file in declared.items()
-        }
+        wanted = list(dict.fromkeys([*self._pinned.get(dep_id, ()), local]))
+        if not in_its_snapshot:
+            return self._told_by(entry, dep_id, wanted, False, False).get(local, {}).get(snapshot.DECLARED)
+        taken, _held, store = self._its_snapshot(entry, dep_id)
+        told = self._told_there.setdefault((dep_id, "its files", False), {})  # its index says the rest, and not this
+        if taken is not None and local not in told:
+            found = snapshot.definitions_in_its_files(taken, store, [f"{taken.pipeline}:{one}" for one in wanted], False)
+            told.update({one: found.get(f"{taken.pipeline}:{one}", {}) for one in wanted})
+        return told.get(local, {}).get(snapshot.DECLARED)
 
-    def _shown_in_its_snapshot(self, entry: Mapping[str, Any], dep_id: str, record: Mapping[str, Any], file: reviewed.Shown, which: str) -> tuple[Optional[str], bool]:
+    def _shows(self, asset_id: str, record: Mapping[str, Any]) -> Optional[dict[str, Optional[str]]]:
+        """What a page shows of a pinned asset beside its hashes (:func:`chartbook.shown.of_asset`); None where neither its snapshot nor its commit is here to say.
+
+        A file that one of them has decides. One that neither has a copy of
+        is None; and of one that cannot be read here, the hash the lockfile
+        gives of its bytes is all there is.
+        """
+        dep_id, _, local = asset_id.rpartition(":")
+        entry = self._entry(dep_id) if self._look else None
+        found: dict[str, Optional[str]] = {}
+        said = False
+        for in_its_snapshot in self._in_turn(entry) if entry is not None else ():
+            try:
+                here = (self._shown_in_its_snapshot if in_its_snapshot else self._shown_at_its_commit)(entry, dep_id, local, record)
+            except Exception:  # noqa: BLE001 - as of a definition
+                continue
+            if here is None:
+                continue
+            said = True
+            for name, value in here.items():
+                if name not in found or (_is_sure(value) and not _is_sure(found[name])):
+                    found[name] = value
+            if all(_is_sure(value) for value in found.values()):
+                break
+        for name, (_, part) in reviewed.CALLED.items():
+            if isinstance(found.get(name), pages.Unsure) and (named := pages.pinned_bytes(record, part)):
+                found[name] = pages.Unsure(named)
+        return found if said else None
+
+    def _shown_in_its_snapshot(self, entry: Mapping[str, Any], dep_id: str, local: str, record: Mapping[str, Any]) -> Optional[dict[str, Optional[str]]]:
+        from chartbook import snapshot
+
         taken, held, store = self._its_snapshot(entry, dep_id)
         if taken is None:
-            return None, False
-        own = held.get(f"{taken.pipeline}:{str(record.get('id') or '').rpartition(':')[2]}") or {}
-        if isinstance(own.get(which), str):
-            return own[which], True
-        found = shown_in(taken, store, record).get(which)
-        return (None, True) if found is None else (found.text, found.text is not None or found.not_kept)
+            return None
+        own = pages.well_formed((held.get(f"{taken.pipeline}:{local}") or {}).get("shown"))
+        if own is not None:
+            return own  # its index says it, since 0.9.2
+        declared = self._declared(entry, dep_id, local, True)
+        return None if declared is None else pages.of_asset(declared, snapshot.reader_of(taken, store))
 
-    def _shown_at_its_commit(self, entry: Mapping[str, Any], dep_id: str, record: Mapping[str, Any], file: reviewed.Shown, which: str) -> tuple[Optional[str], bool]:
-        from chartbook import hashing
+    def _shown_at_its_commit(self, entry: Mapping[str, Any], dep_id: str, local: str, record: Mapping[str, Any]) -> Optional[dict[str, Optional[str]]]:
+        from chartbook import hashing, lock
 
-        tree = self._its_tree(entry, dep_id)
-        if tree is None:
-            return None, False
-        entries, read = tree
-        path = safe_relative(file.path)
-        if path is None or path not in entries or not entries[path][0].startswith("100"):
-            return None, True
-        blob = read([path])[path]
-        if blob.startswith(hashing.LFS_POINTER) or (file.of_bytes and file.of_bytes != hashing.format_hash(hashlib.sha256(blob).hexdigest())):
-            return None, False  # git has what stands for it, or the pin is of another
-        return hashing.hash_as_printed(blob), True
+        declared = self._declared(entry, dep_id, local, False)
+        if declared is None:
+            return None
+        entries, blobs_of = self._its_tree(entry, dep_id)
+        # A pin that came from a snapshot is of files that a run built, and a commit may have others: the pin says the bytes of two
+        built = lock.from_a_snapshot(dict(entry))
+        named = [pages.pinned_bytes(record, part) for _, part in reviewed.CALLED.values()]
+
+        def read(path: str) -> Optional[bytes]:
+            is_a_text = path.lower().endswith((".md", ".ipynb"))
+            if path not in entries or not entries[path][0].startswith("100"):
+                if built and not is_a_text:
+                    raise FileNotFoundError(path)
+                return None
+            blob = blobs_of([path])[path]
+            if blob.startswith(hashing.LFS_POINTER):
+                raise FileNotFoundError(path)  # git has what stands for it
+            if built and not is_a_text and hashing.format_hash(hashlib.sha256(blob).hexdigest()) not in named:
+                raise FileNotFoundError(path)
+            return blob
+
+        return pages.of_asset(declared, read)
+
+    def _scores(self, asset_id: str) -> dict[str, Any]:
+        """The scores of a model that its record in the lockfile does not have, as of one pinned at a commit; that nobody can say them, where they are not here."""
+        dep_id, _, local = asset_id.rpartition(":")
+        entry = self._entry(dep_id) if self._look else None
+        for in_its_snapshot in self._in_turn(entry) if entry is not None else ():
+            try:
+                found = (self._scores_in_its_snapshot if in_its_snapshot else self._scores_at_its_commit)(entry, dep_id, local)
+            except Exception:  # noqa: BLE001 - as of a definition
+                continue
+            if found is not None:
+                return {"metrics": found}
+        return {reviewed.UNKNOWN_SCORES: True}
+
+    def _scores_in_its_snapshot(self, entry: Mapping[str, Any], dep_id: str, local: str) -> Optional[dict]:
+        taken, held, _store = self._its_snapshot(entry, dep_id)
+        own = held.get(f"{taken.pipeline}:{local}") if taken is not None else None
+        return None if own is None else own["metrics"] if isinstance(own.get("metrics"), dict) else {}
+
+    def _scores_at_its_commit(self, entry: Mapping[str, Any], dep_id: str, local: str) -> Optional[dict]:
+        declared = self._declared(entry, dep_id, local, False)
+        if declared is None:
+            return None
+        path = declared.entry.get("metrics_path")
+        if not path:
+            return {}
+        path = safe_relative(path)
+        scores = jsonfile.loads(self._its_tree(entry, dep_id)[1]([path])[path])  # one that the commit has not raises: nobody can say
+        return jsonfile.in_words(scores) if isinstance(scores, dict) else None
 
     def _its_snapshot(self, entry: Mapping[str, Any], dep_id: str) -> tuple:
         """The snapshot the pin came from, the records of its index by ID, and the store; None and none where it is not here."""
@@ -1864,6 +1922,25 @@ class _AtThePins:
         return snapshot.definitions_in_files(wanted, paths, one, stamp, whole, ahead)
 
 
+#: The repositories that could not be fetched, each with when and why: one command asks a host that is away once
+_NOT_FETCHED: dict[tuple[str, str, str], tuple[float, Exception]] = {}
+#: How long a process goes by that, in seconds: one that runs for hours (a notebook) asks again
+_ASKED_WITHIN = 60.0
+
+
+def _fetch_once(cache, url: str, commit: str) -> None:
+    key = (str(cache.repo_path(url)), url, commit)
+    when, error = _NOT_FETCHED.get(key, (None, None))
+    if when is not None and time.monotonic() - when < _ASKED_WITHIN:
+        raise error
+    try:
+        cache.fetch_commit(url, commit)
+    except Exception as error:
+        _NOT_FETCHED[key] = time.monotonic(), error
+        raise
+    _NOT_FETCHED.pop(key, None)
+
+
 def _tree_reader(base: Path, location: Mapping[str, Any], commit: str, git_cache, fetch: bool = True):
     """The files at *commit* of a dependency's repository, and a reader of their bytes; None where it is not here."""
     from chartbook.gitcache import read_blobs_in_repo, tree_entries_in_repo
@@ -1878,7 +1955,7 @@ def _tree_reader(base: Path, location: Mapping[str, Any], commit: str, git_cache
         except Exception:  # noqa: BLE001 - not fetched, or the commit is not in the clone yet
             if not fetch:
                 return None
-            cache.fetch_commit(url, commit)
+            _fetch_once(cache, url, commit)
             entries = cache.tree_entries(url, commit)
         return entries, lambda paths: cache.read_blobs(url, commit, paths, entries=entries)
     if location.get("kind") == "path" and isinstance(location.get("path"), str):
@@ -1920,15 +1997,13 @@ def _reviews_in_the_pinned_snapshot(dep_id, entry, records_by_id, store, pins) -
             asset = dep_id + asset[len(upstream):]
         target = records_by_id.get(asset)
         if target is not None:
-            files = shown_in(taken, store, {**target, **{which: own[which] for which in reviewed.SHOWN_BY if which in own}}, AT_THE_PIN)
-            target = {**_with_what_its_owner_says(target, own), reviewed.SHOWN: files}
+            target = pins.described(asset, _with_what_its_owner_says(target, own))
         seen = next((record[k] for k in ("spec_hash", "definition_hash") if isinstance(record.get(k), str)), None)  # 0.6 said definition_hash
         scored = record.get("scores_hash") if scope == "value" and isinstance(record.get("scores_hash"), str) else None
         scores = record.get("scores") if scored and isinstance(record.get("scores"), Mapping) else None
-        shown = {which: record[which] for which in reviewed.SHOWN_BY if scope == "value" and isinstance(record.get(which), str)}
         kept = reviewed.read(record)
         now = _judged_and_said(
-            {"scope": scope, "target_hash": target_hash, "spec_hash": seen, "scores_hash": scored, "scores": scores, **shown, **kept}, target,
+            {"scope": scope, "target_hash": target_hash, "spec_hash": seen, "scores_hash": scored, "scores": scores, **kept}, target,
             partial(pins.definition, asset),
         )
         fields = record.get("fields") if isinstance(record.get("fields"), Mapping) else {}
@@ -1949,7 +2024,6 @@ def _reviews_in_the_pinned_snapshot(dep_id, entry, records_by_id, store, pins) -
                 spec_hash=seen if scope == "value" else None,
                 scores_hash=scored,
                 scores=None if scores is None else dict(scores),
-                **shown,
                 kept=kept,
                 why=why,
                 hashed_before=before,
@@ -1991,19 +2065,37 @@ def _resolve_target_hashes(
 
     from chartbook.run import in_its_folder
 
+    if _is_not_pinned_by_id(canon_id, locked):
+        kind = parse_asset_ref(canon_id, require_kind=False).kind
+        raise ValueError(
+            f"{canon_id!r} is not in chartbook.lock. Of a dependency that is read from the store, the lockfile pins its claims, its dataframes, its models "
+            f"and its tables with data, and no {'table that is a printed file alone' if kind == 'table' else kind}: there is no version of it here to review.\n"
+            f"Review it in its own project, or read the dependency from its repository (`git = ...`), whose pin has all of it."
+        )
     raise ValueError(
         f"{canon_id!r} is no asset of this project, nor of its chartbook.lock.\n"
         f"If it is another pipeline's, pin it first:\n  chartbook lock inputs{in_its_folder(project_dir)}"
     )
 
 
-def _what_is_reviewed(base: Path, asset_ref: str, scope: Optional[str], scores_given: bool = False) -> tuple[list, str]:
-    """What a review of *asset_ref* is of, as its file says it first (asset or pipeline, hash, scope), and the name its file takes.
+def _is_not_pinned_by_id(canon_id: str, locked) -> bool:
+    """Whether an asset is of a kind that the lockfile does not pin where its dependency is read from the store, by its ID or its folder."""
+    from chartbook import lock
+
+    entries = {entry.get("id"): entry for entry in (locked.dependencies if locked is not None else ()) if isinstance(entry, Mapping)}
+    ref = parse_asset_ref(canon_id, require_kind=False)
+    entry = entries.get(ref.pipeline_id)
+    return entry is not None and lock.from_a_snapshot(dict(entry)) and ref.kind in ("chart", "table", "note", "notebook", "file")
+
+
+def _what_is_reviewed(base: Path, asset_ref: str, scope: Optional[str], scores_given: bool = False) -> tuple[list, str, tuple[str, ...]]:
+    """What a review of *asset_ref* is of, as its file says it first (asset or pipeline, hash, scope), the name its file takes, and what of its page the pinned version has no copy of.
 
     :raises ValueError: *asset_ref* names no asset and no dependency, or one that has no hash for *scope*.
     """
     from chartbook.run import in_its_folder
 
+    not_covered: tuple[str, ...] = ()
     dependency = _a_dependency_named(base, asset_ref)
     if dependency is not None:
         if scope is not None:
@@ -2053,22 +2145,10 @@ def _what_is_reviewed(base: Path, asset_ref: str, scope: Optional[str], scores_g
             )
         if scope == "value" and spec_h:
             head.append(("spec_hash", spec_h))
-        if scope == "value" and record.get("kind") == "Table":
-            for which, file in reviewed.shown_files(record).items():
-                called = reviewed.SHOWN_BY[which][0]
-                if file.text is not None:
-                    head.append((which, file.text))
-                elif not record.get(_PINNED):
-                    raise ValueError(
-                        f"{canon_id} is {'printed from' if which == reviewed.PRINTED else 'shown by its preview,'} {file.path}, which is not built yet: a review of its "
-                        f"numbers is of that file too. Build the project first, or use --scope definition to review its specification."
-                    )
-                elif not file.not_kept:
-                    raise ValueError(
-                        f"{canon_id} is another project's, and its {called} in {AT_THE_PIN} is not on this computer: a review of its numbers is of that file too.\n"
-                        f"To bring that version here:\n  chartbook lock inputs{in_its_folder(base)}"
-                    )
-        if scope == "value" and record.get("kind") == "Model":
+        if scope == "value":
+            _refuse_what_nobody_can_see(canon_id, record, base)
+            not_covered = tuple(reviewed.not_there(record))
+        if scope == "value" and record.get("kind") == "Model" and not record.get(reviewed.UNKNOWN_SCORES):
             # What it was approved for, and what a page shows of it: the file's hash says nothing of them
             metrics = record["metrics"] if isinstance(record.get("metrics"), Mapping) else {}
             head.append(("scores_hash", scores_hash(metrics)))
@@ -2079,7 +2159,22 @@ def _what_is_reviewed(base: Path, asset_ref: str, scope: Optional[str], scores_g
         # What the reviewer had before them, so that a later reader is told what is another, and not only that something is
         head += reviewed.to_keep(record, scope, definition)
         default_name = parsed_input.name
-    return head, default_name
+    return head, default_name, not_covered
+
+
+def _refuse_what_nobody_can_see(canon_id: str, record: Mapping[str, Any], base: Path) -> None:
+    """Refuse a review of an asset's numbers where its page shows something that is not built, or not on this computer: it would be of that too."""
+    from chartbook.run import in_its_folder
+
+    now, pinned = reviewed.shown_of(record), bool(record.get(_PINNED))
+    waits = [(name, value) for name, value in (now or {}).items() if isinstance(value, pages.Unsure) or (value is None and not pinned)]
+    if not waits and (now is not None or not pinned):
+        return
+    why = reviewed.cannot_be_checked(waits, record).removeprefix(f"{reviewed.CANNOT}").removeprefix(":").removesuffix(reviewed.BRING_IT).strip()
+    of = f"A review of the {reviewed.numbers_or_file(record.get('kind'))} of {canon_id} is of all that its page shows"
+    if pinned:
+        raise ValueError(f"{of}, and {why}.\nTo bring that version here:\n  chartbook lock inputs{in_its_folder(base)}")
+    raise ValueError(f"{of}: wait {why}. Build the project first, or use --scope definition to review its specification.")
 
 
 def check_target(project_dir: Union[str, Path], asset_ref: str, scope: Optional[str] = None, reviewed_at: Any = None) -> None:
@@ -2126,7 +2221,7 @@ def add_review(
             f"they are computed automatically from the target asset and --scope."
         )
 
-    head, default_name = _what_is_reviewed(base, asset_ref, scope, "scores" in fields_in)
+    head, default_name, not_covered = _what_is_reviewed(base, asset_ref, scope, "scores" in fields_in)
 
     _refuse_no_date(fields_in.get("reviewed_at"))
     if "reviewed_at" not in fields_in:
@@ -2172,7 +2267,7 @@ def add_review(
             if _already_recorded(raw, entries, head_said, normalized_fields):
                 found = _entry_written(entries, head_said, normalized_fields, ignore_time=True)
                 if found is not None:
-                    return dataclasses.replace(found, current=True, status="fresh", why=None, already=True)
+                    return dataclasses.replace(found, current=True, status="fresh", why=None, already=True, not_covered=not_covered)
         doc = tomlfile.parse_for_edit(target_file) if target_file.is_file() else tomlkit.document()
 
         tbl = tomlkit.table()
@@ -2207,7 +2302,7 @@ def add_review(
         # index.json holds: the last one with what this call wrote, which no other `review add` follows yet
         entries = reader.entries(tomlfile.read(target_file), str(target_file), rel_posix, f"./{rel_posix}")
     written = _entry_written(entries, head_said, normalized_fields) or entries[-1]
-    return dataclasses.replace(written, current=True, status="fresh", why=None)
+    return dataclasses.replace(written, current=True, status="fresh", why=None, not_covered=not_covered)
 
 
 def _without_time(fields: Mapping[str, Any]) -> dict:
@@ -2224,7 +2319,7 @@ def _entry_written(entries: list, head_said: dict, fields: Mapping[str, Any], ig
             and (e.raw_asset == head_said.get("asset", head_said.get("pipeline")))
             and (head_said.get("target_hash") is None or e.target_hash == head_said["target_hash"])
             and e.scores_hash == head_said.get("scores_hash")
-            and all(getattr(e, which) == head_said.get(which) for which in reviewed.SHOWN_BY)
+            and e.kept.get(reviewed.SHOWN, {}) == head_said.get(reviewed.SHOWN, {})
         ),
         None,
     )

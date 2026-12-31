@@ -1602,6 +1602,10 @@ def extract_notebook_markdown(notebook_path: Path, unread: Optional[list] = None
         if unread is not None:
             unread.append(notebook_path)  # JSON, and no notebook: null, or a list
         return []
+    return _markdown_of(cells, printed)
+
+
+def _markdown_of(cells: list, printed: Optional[list]) -> list[tuple[int, str]]:
     out: list[tuple[int, str]] = []
     for idx, cell in enumerate(cells, start=1):
         if isinstance(cell, dict) and cell.get("cell_type") == "markdown":
@@ -1644,6 +1648,18 @@ class Prose(NamedTuple):
 
 class NoNotebook(ValueError):
     """A file that ends in ``.ipynb`` and holds no whole notebook."""
+
+
+def notebook_markdown(text: str) -> list[tuple[int, str]]:
+    """:func:`extract_notebook_markdown`, of a notebook's own text: its Markdown cells, and what a cell printed as Markdown with a ``cb:`` link."""
+    from chartbook.utils import current_notebook
+
+    try:
+        cells = current_notebook(jsonfile.loads(text)).get("cells")
+    except (ValueError, TypeError, AttributeError, RecursionError):
+        return []
+    printed: list = []
+    return [*_markdown_of(cells, printed), *printed] if isinstance(cells, list) else []
 
 
 def _cells_of(file: Path, table: str, publish: bool = True) -> Iterator[Prose]:

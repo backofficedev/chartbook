@@ -105,6 +105,7 @@ from pathlib import Path, PurePosixPath
 from typing import Callable, Collection, Iterable, Mapping, NamedTuple, Optional, Union
 
 from chartbook import _say, formats, hashing, jsonfile, looking, reviewed
+from chartbook.shown import Declared, of_asset
 from chartbook.identity import (
     _git_environment,
     derive_pipeline_id,
@@ -9353,8 +9354,21 @@ def stored_index(taken: Snapshot, store: Store) -> tuple:
     if not isinstance(records, list):
         return [], INDEX_NOT_READ
     generator = recorded.get("generator")
-    records = [_without_a_reason_withdrawn(record) for record in records]
+    records = [_without_a_reason_withdrawn(_with_its_own_keys(record)) for record in records]
     return _with_tags_as_written(records, generator.get("version") if isinstance(generator, dict) else None, taken, store), ""
+
+
+def _with_its_own_keys(record: object) -> object:
+    """A review's record with what ChartBook wrote in its file beside its ``fields``, and not among them.
+
+    A ChartBook that is older than the review's file did not know some of
+    those names, and took them for the reviewer's own.
+    """
+    fields = record.get("fields") if isinstance(record, dict) and record.get("kind") == "Review" else None
+    ours = {key: fields[key] for key in reviewed.KEPT_KEYS if key in fields} if isinstance(fields, dict) else {}
+    if not ours:
+        return record
+    return {**ours, **record, "fields": {key: value for key, value in fields.items() if key not in ours}}
 
 
 def _without_a_reason_withdrawn(record: object) -> object:
@@ -9654,7 +9668,7 @@ def definitions_in_files(
     assets: Collection[str], paths: Mapping, read: Callable[[str], bytes], stamp: dict, whole: bool = False,
     ahead: Optional[Callable[[Collection[str]], None]] = None,
 ) -> dict[str, dict]:
-    """Of each asset, the two hashes of its definition, its title, its description and its preview, by the ``chartbook.toml`` of a commit.
+    """Of each asset, the two hashes of its definition, its title, its description and its entry (:data:`DECLARED`), by the ``chartbook.toml`` of a commit.
 
     One that it does not declare, or that cannot be read, is left out. The
     manifest is laid out once, however many are asked for.
@@ -9678,11 +9692,69 @@ def definitions_in_files(
 WHOLE_DEFINITION = "_definition"
 
 
+#: And always, the asset as its manifest declares it (:class:`chartbook.shown.Declared`), to say what a page shows of it
+DECLARED = "_declared"
+
+
 def _as_told(hashes: tuple, entry: Optional[dict]) -> dict:
-    shown = {key: entry[key] for key in ("name", "description", "preview_path") if isinstance((entry or {}).get(key), str)}
-    if isinstance((entry or {}).get(WHOLE_DEFINITION), dict):
-        shown[WHOLE_DEFINITION] = entry[WHOLE_DEFINITION]
-    return {"spec_hash": hashes[0], reviewed.OTHER_HASH: hashes[1], **shown}
+    said = {key: entry[key] for key in ("name", "description") if isinstance((entry or {}).get(key), str)}
+    said.update({key: entry[key] for key in (WHOLE_DEFINITION, DECLARED) if key in (entry or {})})
+    return {"spec_hash": hashes[0], reviewed.OTHER_HASH: hashes[1], **said}
+
+
+def reader_of(taken: Snapshot, store: Store) -> Callable[[str], Optional[bytes]]:
+    """Reads a file of a project as *taken* holds it, by its path in the project (:data:`chartbook.shown.Read`): an asset's, a preview, a document; None where it has none."""
+    at = (taken.commit, taken.made_at)
+    kept: dict[str, tuple[object, Optional[str]]] = {}
+    for record in taken.assets.values():
+        if not isinstance(record, dict):
+            continue
+        location = record["location"] if isinstance(record.get("location"), dict) else {}
+        in_a_bundle = location.get("kind") in ("table_bundle", "claim")
+        file = {"csv": "table.csv" if location.get("kind") == "claim" else "data.csv", "toml": "data.toml"}.get(str(location.get("data_format")))
+        parts = [part for key in ("display", "preview") if isinstance(part := record.get(key), dict)]
+        for path, content_hash, name in (
+            (location.get("data_path") or location.get("path") if in_a_bundle else location.get("path"), record.get("content_hash"), file if in_a_bundle else None),
+            *((part.get("path"), part.get("content_hash"), None) for part in parts),
+        ):
+            if (plain := safe_relative(path)) is not None and not (in_a_bundle and name is None and content_hash == record.get("content_hash")):
+                kept[plain] = content_hash, name
+    documents: Optional[dict] = None
+
+    def read(path: str) -> Optional[bytes]:
+        nonlocal documents
+        plain = safe_relative(path)
+        if plain in kept:
+            content_hash, name = kept[plain]
+            files = store.files(content_hash, taken.pipeline, snapshot=at)  # what it raises says that the store is away
+            return _read_regular_file(files.by_relative()[name] if name else files.one.location, SHOWN_FILE_LIMIT)
+        if documents is None:
+            documents = document_files(taken, store)
+        if plain not in documents and plain in (taken.documents.get("files") or () if isinstance(taken.documents, dict) else ()):
+            raise OSError(f"{plain} is not to be read in the store")
+        return _read_regular_file(documents[plain], SHOWN_FILE_LIMIT) if plain in documents else None
+
+    return read
+
+
+def shown_in_its_files(taken: Snapshot, store: Store, assets: list[str]) -> Callable[[str], reviewed.Once]:
+    """What a page shows of each of *assets* (:func:`chartbook.shown.of_asset`), from the files of a snapshot whose index does not say it: read when a review asks."""
+    declared = reviewed.Once(lambda: definitions_in_its_files(taken, store, assets, False))
+    read = reader_of(taken, store)
+
+    def look(asset_id: str) -> Optional[dict]:
+        try:
+            told = declared().get(asset_id, {}).get(DECLARED)
+            return None if told is None else of_asset(told, read)
+        except (StoreError, OSError, ValueError, KeyError):
+            # A store that is away may be passed over here: the review then says that it cannot be checked
+            return None
+
+    return lambda asset_id: reviewed.Once(lambda: look(asset_id))
+
+
+#: The largest file of a snapshot that is read to say whether a page shows what was reviewed
+SHOWN_FILE_LIMIT = 512 * 1024 * 1024
 
 
 def _declared_definitions(
@@ -9773,7 +9845,9 @@ def _definitions_declared(
             lay_out(write_up, documents.get(safe_relative(write_up)))
             found[asset_id] = hashing.definition_hashes(ref.kind, entry, folder)
             if told is not None:
-                told[asset_id] = {**entry, WHOLE_DEFINITION: hashing.definition_now(ref.kind, entry, folder)} if whole else entry
+                told[asset_id] = {**entry, DECLARED: Declared(ref.kind, ref.name, entry, manifest)}
+                if whole:
+                    told[asset_id][WHOLE_DEFINITION] = hashing.definition_now(ref.kind, entry, folder)
         except (OSError, ValueError, KeyError, TypeError):
             continue  # left out, and the review is then not of a definition anybody can see
     return found

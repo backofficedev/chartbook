@@ -1370,7 +1370,7 @@ def evaluate_review_policies(
                             + (
                                 # Another pipeline's asset is reviewed here, and nothing else said how
                                 f" To review it here:\n  {' '.join(_quoted(word) for word in to_review)}{there}"
-                                if root and owner and owner != root and not settled else ""
+                                if root and owner and owner != root and not settled and not any(str(r.get("why")).endswith(reviewed.BRING_IT) for r in lapsed[:1]) else ""
                             )
                         ),
                     )
@@ -2927,11 +2927,9 @@ def _before_said(version: str, old: Sequence) -> list[str]:
         return [f"{n} {were} recorded before 0.7.0 ({says} definition_hash), which hashes claims and tables anew.", f"No review from before it matches. To record {it} again:"]
     none = "it has none" if one else "they have none"
     if version == "0.9.2":
-        tables = sum(1 for one in old if re.search(r"[ :'\"]table/", one.typed))
-        kinds = [said for count, said in ((tables, "a table's printed file and preview"), (len(old) - tables, "the units of another project's data")) if count]
         says = "does not say" if one else "do not say"
         return [
-            f"{n} {were} recorded before 0.9.2, which keeps {' or '.join(kinds)} with a review of its numbers.",
+            f"{n} {were} recorded before 0.9.2, which keeps with a review what a page shows beside the numbers (a preview, a chart in the text), and the units of another project's data.",
             f"{'It' if one else 'They'} {says} what {'its reviewer' if one else 'their reviewers'} saw of that. Look at it, and if it is right, record {it} again:",
         ]
     file = "The model's file has not changed" if one else "No model's file has changed"

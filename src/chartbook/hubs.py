@@ -22,10 +22,10 @@ import re
 from functools import partial
 from typing import Optional
 
-from chartbook import reviewed, snapshot
+from chartbook import reviewed, shown, snapshot
 from chartbook.identity import plain_line
 from chartbook.refs import parse_asset_ref
-from chartbook.reviews import PIPELINE_SCOPE, definitions_named, shown_in, why_in_short
+from chartbook.reviews import PIPELINE_SCOPE, definitions_named, why_in_short
 
 #: How much of a stored record a catalog's page is given: whoever can write to the store chose its size
 STORED_TEXT = 20_000
@@ -317,10 +317,10 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
                         "body", "values", "table", "key_col", "bounds", "verified_by", "provenance", "format", "collection", "lead", "order"):
                 if key in latest:
                     hub[key] = kept_for_a_page({key: latest[key]}, depth=-1)[key] if key in ("body", "values", "table", "bounds", "verified_by", "provenance") else latest[key]
-            if latest["kind"] == "Table":
-                # The files a reader sees of its numbers, which a review of them is of too
-                hub.update({which: plain_line(latest[which], 200) for which in reviewed.SHOWN_BY if isinstance(latest.get(which), str)})
-                hub[reviewed.SHOWN] = shown_in(history[0][0], stores, latest)
+            # What a reader sees of it beside, which a review of its numbers is of too: all of it to judge by, and as a page keeps it
+            if (more := shown.well_formed(latest.get("shown"))) is not None:
+                hub["shown"] = kept_for_a_page({"values": more}, depth=-1)["values"]
+                hub[reviewed.SHOWN_HERE] = reviewed.Once(partial(dict, more))
             if (whole := reviewed.title_of(latest)) is not None:
                 hub[reviewed.WHOLE_TITLE] = whole  # a page has a long one cut
             loc_path = (latest.get("location") or {}).get("path") if isinstance(latest.get("location"), dict) else None
@@ -434,9 +434,6 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
                 review["scores_hash"] = raw_rec["scores_hash"]
                 if isinstance(raw_rec.get("scores"), dict):
                     review["scores"] = kept_for_a_page({"metrics": raw_rec["scores"]}, depth=-1)["metrics"]
-            for which in reviewed.SHOWN_BY:
-                if scope == "value" and isinstance(raw_rec.get(which), str) and re.fullmatch(r"[a-z0-9]+:[0-9a-f]{16,128}", raw_rec[which]):
-                    review[which] = raw_rec[which]
             review.update({key: kept_for_a_page({"values": table}, depth=-1)["values"] for key, table in reviewed.read(raw_rec).items()})
             why = _why_out_of_date(raw_rec, [record for _, record, _ in assets.get(resolved_asset, ())])
             if why:
@@ -458,6 +455,13 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
         declared = reviewed.Once(partial(_definitions_in, taken, stores, asked))
         for asset_id in asked:
             hubs[asset_id][reviewed.DEFINITION_HERE] = partial(_definition_of, declared, asset_id)
+        # And of an index made before 0.9.2, what a page shows, from the files themselves
+        silent = [asset_id for asset_id in hubs if reviewed.SHOWN_HERE not in hubs[asset_id] and given.get(asset_id)]
+        hubs_shown = snapshot.shown_in_its_files(taken, stores, silent)
+        for asset_id in silent:
+            hubs[asset_id][reviewed.SHOWN_HERE] = here = hubs_shown(asset_id)
+            if hubs[asset_id]["kind"] == "Claim" and here() is not None:
+                hubs[asset_id]["shown"] = kept_for_a_page({"values": here()}, depth=-1)["values"]  # whether it is words alone
     result = []
     for entry in stores.entries:
         from chartbook.store import StoreUnreachableError

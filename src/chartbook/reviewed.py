@@ -3,14 +3,14 @@
 A review names a hash, and a hash that differs says only that something is
 another. So ``chartbook review add`` writes beside it, where it is short,
 what the reviewer had before them: the numbers of a claim or a table
-(``reviewed_values``), the numbers a claim's text shows
-(``reviewed_text``), the rows and last date of a dataframe
-(``reviewed_data``), the definition of any asset (``reviewed_definition``), and
-the title and description of a claim or a table (``reviewed_title``), which are
-in no hash of it.
+(``reviewed_values``), the rows and last date of a dataframe
+(``reviewed_data``), the definition of any asset (``reviewed_definition``);
+and two things that are in no hash of the asset, for which the review holds
+while they are the same: the title and description of a claim or a table
+(``reviewed_title``, :func:`title_changed`), and what else its page shows
+(``reviewed_shown``, :mod:`chartbook.shown`, :func:`shown_since`).
 A model's scores are kept by :mod:`chartbook.reviews` (``scores``), which
-also compares them for whether the review holds; nothing here decides that but
-for the title (:func:`title_changed`) and the files that show a table (:func:`shown_since`).
+also compares them for whether the review holds.
 
 :func:`what_changed` is the one place that says why a review is out of
 date: ``chartbook audit``, ``chartbook review ls``, ``chartbook get-docs``
@@ -24,11 +24,13 @@ import hashlib
 import re
 from typing import Any, Callable, Mapping, NamedTuple, Optional
 
-from chartbook import jsonfile
+from chartbook import jsonfile, shown as pages
 
 #: The fields of a review that hold what it was given for, all of which ``chartbook review add`` writes itself
-VALUES, TEXT, DATA, DEFINITION, TITLE = "reviewed_values", "reviewed_text", "reviewed_data", "reviewed_definition", "reviewed_title"
-KEPT_KEYS = (VALUES, TEXT, DATA, DEFINITION, TITLE)
+VALUES, DATA, DEFINITION, TITLE, SHOWN = "reviewed_values", "reviewed_data", "reviewed_definition", "reviewed_title", "reviewed_shown"
+#: What 0.9.0 and 0.9.1 wrote of the numbers in a claim's text, which are in ``reviewed_shown`` since
+TEXT = "reviewed_text"
+KEPT_KEYS = (VALUES, TEXT, DATA, DEFINITION, TITLE, SHOWN)
 
 #: The most values a review lists, and the longest list of them; and how long a definition's text may be to be kept as it is
 MOST, LONGEST = 50, 2000
@@ -70,24 +72,28 @@ def values_of(record: Optional[Mapping[str, Any]]) -> Optional[dict[str, Any]]:
     }
 
 
-def text_of(record: Optional[Mapping[str, Any]]) -> Optional[dict[str, str]]:
-    """Each number that a claim's text shows, as it is typed there, by the link that says whose it is; None where the text shows none.
+def shown_of(record: Mapping[str, Any]) -> Optional[dict[str, Optional[str]]]:
+    """What a page shows of *record*'s asset beside its hashes (:func:`chartbook.shown.of_asset`); None where nobody can say.
+
+    An index made before 0.9.2 does not have it, nor does a lockfile:
+    who judges a review by such a record says where to look (:data:`SHOWN_HERE`).
+    """
+    here = record.get(SHOWN_HERE)
+    return pages.well_formed(here() if callable(here) else record.get("shown"))
+
+
+def text_of(record: Optional[Mapping[str, Any]]) -> dict[str, str]:
+    """Each number that an asset's text cites, as it is typed there, by the link that says whose it is.
 
     A claim may cite a number of another claim beside its own
     (``It stands at [1.95%](cb:claim/curve#ten_year) today``). That one is
     in no value of the claim, and a review was given for it all the same.
     """
-    from chartbook import crosslinks
+    return _numbers(shown_of(record) or {}) if isinstance(record, Mapping) else {}
 
-    body = record.get("body") if isinstance(record, Mapping) and record.get("kind") == "Claim" else None
-    if not isinstance(body, str):
-        return None
-    found: dict[str, str] = {}
-    for link in crosslinks.extract_links(body, owner_claim="this"):
-        if crosslinks.label_is_checked(link):
-            times = sum(1 for one in found if one.partition(" ")[0] == link.raw_href)
-            found[f"{link.raw_href} ({times + 1})" if times else link.raw_href] = crosslinks.text_of(link)
-    return found or None
+
+def _numbers(shown: Mapping[str, Any]) -> dict[str, str]:
+    return {name: typed for name, typed in shown.items() if pages.is_a_number(name) and isinstance(typed, str)}
 
 
 def data_of(record: Optional[Mapping[str, Any]]) -> Optional[dict[str, Any]]:
@@ -130,22 +136,17 @@ def _whole_line(value: Any) -> str:
 
 
 def shows_a_number(record: Mapping[str, Any]) -> bool:
-    """Whether a page of *record* shows a number that a review of its definition is not of; False of a claim alone, one with no data whose text cites none.
+    """Whether a page of *record* shows a number that a review of its definition is not of; False of a claim alone, one with no data whose text cites and draws nothing.
 
     A number that is typed in the text with no link is a word of the
     definition. One that the text cites (``[4.26%](cb:claim/peak#ten_year)``)
-    is not, nor is what an asset that it embeds shows. Where the record
-    does not have the text, that there is none cannot be said.
+    is not, nor is what is drawn in it. Where the record does not say what
+    is shown, that there is none cannot be said.
     """
-    from chartbook import crosslinks
-    from chartbook.hubs import STORED_TEXT
-
     location = record.get("location") if isinstance(record.get("location"), Mapping) else {}
     if record.get("kind") != "Claim" or not isinstance(record.get("body"), str) or record.get("values") or record.get("table") or location.get("path"):
         return True
-    if len(record["body"]) >= STORED_TEXT:
-        return True  # a catalog cuts it there, and what it cites after that is not seen
-    return text_of(record) is not None or bool(crosslinks.extract_embeds(record["body"]))
+    return record.get("shown") != {}
 
 
 def title_changed(review: Mapping[str, Any], target: Mapping[str, Any]) -> Optional[Change]:
@@ -187,10 +188,17 @@ def to_keep(record: Mapping[str, Any], scope: str, definition: Optional[Mapping[
         # The numbers of a claim or a table have their units with them; those of a dataframe have them in its definition
         units = definition_kept(definition) if record.get("kind") == "Dataframe" else None
         found = [
-            (VALUES, values if values is not None and len(values) <= MOST and _fits(values) else None), (TEXT, text_of(record)), (DATA, data_of(record)),
-            (DEFINITION, units), (TITLE, title),
+            (VALUES, values if values is not None and len(values) <= MOST and _fits(values) else None), (DATA, data_of(record)),
+            (DEFINITION, units), (TITLE, title), (SHOWN, _shown_kept(record)),
         ]
-    return [(key, jsonfile.in_words(kept)) for key, kept in found if kept and _fits(kept)]
+    # That a chart had no preview is said too: its definition does not say so
+    return [(key, jsonfile.in_words(kept)) for key, kept in found if (kept or (key == SHOWN and record.get("kind") == "Chart")) and _fits(kept)]
+
+
+def _shown_kept(record: Mapping[str, Any]) -> dict[str, str]:
+    """What a page shows of *record*'s asset, as a review of its numbers keeps it: without a file that the version has no copy of."""
+    kept = {name: str(value) for name, value in (shown_of(record) or {}).items() if value}
+    return kept if _fits(kept) else pages.folded(kept)
 
 
 def read(item: Mapping[str, Any]) -> dict[str, dict]:
@@ -199,8 +207,8 @@ def read(item: Mapping[str, Any]) -> dict[str, dict]:
 
 
 def keeps_its_numbers(item: Mapping[str, Any]) -> bool:
-    """Whether a review keeps what its numbers, its rows or its definition were, and not its title alone."""
-    return any(key != TITLE for key in read(item))
+    """Whether a review keeps what its numbers, its rows or its definition were, and not only what has no hash."""
+    return any(key not in (TITLE, SHOWN) for key in read(item))
 
 
 def _fits(kept: Mapping[str, Any]) -> bool:
@@ -252,32 +260,34 @@ def is_of_definition(named: Optional[str], record: Mapping[str, Any]) -> bool:
     return named in names_of_definition(record)
 
 
-# The files that show a table --------------------------------------------------------------------------------------------
+# What a page shows beside the hashes -------------------------------------------------------------------------------------
 
-#: The field of a value review, and of a table's record in an index, that has the hash of the table's printed file, where its data is in another
-PRINTED = "printed_hash"
-#: The same of its preview, whatever the table is made of
-PREVIEW = "preview_hash"
-#: Each of them as a sentence names it, and what a pin and a snapshot call it (:data:`chartbook.store.COMPANIONS`)
-SHOWN_BY = {PRINTED: ("printed table", "display"), PREVIEW: ("preview", "preview")}
-#: In a record while an index is made and judged, as :data:`OTHER_HASH`: its files that show it (:class:`Shown`), as the version it is of has them
-SHOWN = "_shown_files"
+#: What a sentence calls a file that shows an asset (:mod:`chartbook.shown`), and the part of a pin's record that names it
+CALLED = {pages.PRINTED: ("printed table", "display"), pages.PREVIEW: ("preview", "preview")}
+#: In a record while an index is made and judged, as :data:`OTHER_HASH`: gives what is shown, where the record is of an index or a lockfile that does not say it
+SHOWN_HERE = "_shown_here"
 #: The same: its title and description, whole, where the record has them cut (:func:`title_of`)
 WHOLE_TITLE = "_whole_title"
 #: The same: what gives its definition, as a review of one covers it (:class:`Once`), to say what of it is another
 DEFINITION_HERE = "_definition_here"
 #: What only the making of an index knows, and none that is written has
-WHILE_JUDGED = (OTHER_HASH, SHOWN, WHOLE_TITLE, DEFINITION_HERE)
+WHILE_JUDGED = (OTHER_HASH, SHOWN_HERE, WHOLE_TITLE, DEFINITION_HERE)
 #: In the record of a pinned asset, that the definition the pin has of it cannot be looked up here
 UNKNOWN_DEFINITION = "_definition_unknown"
 #: The same of the title of a pinned claim or table
 UNKNOWN_TITLE = "_title_unknown"
+#: And of the scores of a pinned model
+UNKNOWN_SCORES = "_scores_unknown"
 
 
 class Once:
-    """What *read* gives, read when it is first asked for and never again; a copy of a record that has one has the same."""
+    """What *read* gives, read when it is first asked for and never again; a copy of a record that has one has the same.
 
-    def __init__(self, read: Callable[[], Any]) -> None:
+    :param of: The version it is read from, as a sentence names it.
+    """
+
+    def __init__(self, read: Callable[[], Any], of: str = "the snapshot shown here") -> None:
+        self.of = of
         self._read: Optional[Callable[[], Any]] = read
         self._found: Any = None
 
@@ -290,123 +300,128 @@ class Once:
         return self
 
 
-class Shown:
-    """A file that shows a table: its path, and its hash as a review names it (:func:`chartbook.hashing.hash_as_printed`), found when it is asked for.
-
-    :param path: As ``chartbook.toml`` declares it.
-    :param text: That hash, where the record has it.
-    :param of_bytes: The hash of its bytes as they are, as a pin or a snapshot
-        names it. A review that names this one was given for this very file;
-        one that names another may be of the same text with other line ends.
-    :param of: Which version it is of, in words; ``""`` for a file of the project itself, which a build writes.
-    :param read: Finds the hash where the record does not have it: with it, or
-        None, whether that version was there to look in.
-    """
-
-    def __init__(self, path: str, text: Optional[str] = None, of_bytes: Optional[str] = None, of: str = "", read: Optional[Callable[["Shown"], tuple]] = None) -> None:
-        self.path, self.of_bytes, self.of = path, of_bytes, of
-        self._found = (text, True) if text else (None, False) if read is None else None
-        self._read = read
-
-    def __deepcopy__(self, memo: dict) -> "Shown":
-        return self  # it says one thing for good, and what reads it may hold a store
-
-    def _look(self) -> tuple:
-        if self._found is None:
-            assert self._read is not None
-            self._found = self._read(self)
-        return self._found
-
-    @property
-    def text(self) -> Optional[str]:
-        """Its hash as a review names it; None where the file is not there to read."""
-        return self._look()[0]
-
-    @property
-    def not_kept(self) -> bool:
-        """Whether the version it is of was looked in, and has no copy of it: git ignores it, or it was not built."""
-        return bool(self.of) and self._look() == (None, True) and not self.of_bytes
+def _keeps_its_text(record: Mapping[str, Any]) -> bool:
+    """Whether the ``content_hash`` of an asset is of the numbers typed in its text too: of a claim, a table with data, a note."""
+    return record.get("kind") in ("Claim", "Note", "Notebook") or (record.get("kind") == "Table" and not _is_its_printed_file(record))
 
 
-def shown_files(record: Mapping[str, Any]) -> dict[str, Shown]:
-    """The files that show a table apart from its data, by the field of a review that names each; empty of any other asset.
+def _is_its_printed_file(record: Mapping[str, Any]) -> bool:
+    location = record.get("location") if isinstance(record.get("location"), Mapping) else {}
+    return record.get("kind") == "Table" and location.get("kind") != "table_bundle" and record.get("tier", 1) == 1
 
-    A page shows the printed file, or the preview in its place, and none of
-    the hashes of a table with data is of them. Of a table that is only its
-    printed file, that is its ``content_hash``.
-    """
-    if record.get("kind") != "Table":
-        return {}
-    if isinstance(record.get(SHOWN), Mapping):
-        return dict(record[SHOWN])
-    location = record["location"] if isinstance(record.get("location"), Mapping) else {}
-    if location.get("kind") == "table_bundle":  # a pin's record, or a snapshot's
-        printed, preview, data = location.get("display_path"), location.get("preview_path"), location.get("data_path")
-    else:
-        printed, preview, data = location.get("path"), record.get("preview_path"), record.get("data_path")
-        if record.get("tier") != 3:
-            printed, data = None, printed  # it is its data, or all there is
-    paths = {PRINTED: printed, PREVIEW: preview if preview not in (printed, data) else None}
-    found = {}
-    for which, path in paths.items():
-        if isinstance(path, str) and path.strip():
-            part = record.get(SHOWN_BY[which][1])
-            found[which] = Shown(
-                path, record[which] if isinstance(record.get(which), str) else None,
-                part["content_hash"] if isinstance(part, Mapping) and isinstance(part.get("content_hash"), str) else None,
-            )
-    return found
+
+def as_printed(review: Mapping[str, Any], target: Mapping[str, Any]) -> bool:
+    """Whether a table that is its printed file alone is the one *review* is of, though its bytes are others: its line ends are another system's."""
+    then = review.get(SHOWN)
+    if not _is_its_printed_file(target) or not isinstance(then, Mapping) or not then.get(pages.PRINTED):
+        return False
+    return (shown_of(target) or {}).get(pages.PRINTED) == then[pages.PRINTED]
 
 
 def shown_since(review: Mapping[str, Any], target: Mapping[str, Any], pinned: bool = False) -> tuple[str, Optional[str]]:
-    """Whether *review*, of the numbers of a table, is of the files that show it as they are now: ``fresh``, ``stale``, ``unbuilt`` or ``before``, and why.
+    """Whether *review*, of an asset's numbers or its file, is of all that a page shows of it now: ``fresh``, ``stale``, ``unbuilt`` or ``before``, and why.
 
-    ``before`` is of a review that names none of them, recorded before 0.9.2,
-    which keeps them with it. Where a file is not there to compare with,
-    nobody can say that it is the one reviewed, and the review waits
-    (``unbuilt``).
+    The one rule for every kind of asset (:mod:`chartbook.shown`). ``before``
+    is of a review that does not say what was shown, recorded before 0.9.2,
+    where no hash that it names is of all of it. Where a file is not there
+    to compare with, nobody can say that it is the one reviewed, and the
+    review waits (``unbuilt``).
 
     :param pinned: Whether the review is one's own of another project's
-        table. Of a version with no copy of a file, it was given for what
+        asset. Of a version with no copy of a file, it was given for what
         there is to see of it, the data.
     """
-    whole = isinstance(review.get(TITLE), Mapping)  # which every review of a table has since 0.9.2
-    changed: list[str] = []
-    since: list[str] = []
-    waits: list[tuple[str, Shown]] = []
-    for which, file in shown_files(target).items():
-        given, called = review.get(which), SHOWN_BY[which][0]
-        if given:
-            if given != file.of_bytes and given != file.text:
-                changed.append(called) if file.text else waits.append((called, file))
-        elif not whole:
-            return "before", None
-        elif pinned and file.text is None and not file.of_bytes:
-            if not file.not_kept:
-                waits.append((called, file))
-        else:
-            since.append("it is printed in a file of its own" if which == PRINTED else "it has a preview")
+    # Every review of a claim or a table since 0.9.2 has its title: with nothing under it, nothing more was shown
+    then = review.get(SHOWN) if isinstance(review.get(SHOWN), Mapping) else {} if isinstance(review.get(TITLE), Mapping) else None
+    named = {name: held for name, (_, part) in CALLED.items() if (held := pages.pinned_bytes(target, part))}
+    if then is not None and _is_pinned(target) and _keeps_its_text(target) and {n: v for n, v in then.items() if not pages.is_a_number(n)} == named:
+        return "fresh", None  # the pin itself names the files, and the text is the one reviewed: no need to look
+    now = shown_of(target)
+    if now is None:  # not to be looked up: what the pin names is all there is to compare
+        if then is None:
+            return ("before", None) if named else ("unbuilt", cannot_be_checked([], target)) if _is_pinned(target) else ("fresh", None)
+        now = {**{name: pages.Unsure("") for name in then if not pages.is_a_number(name)}, **{name: pages.Unsure(held) for name, held in named.items()}}
+    whole = now
+    if _keeps_its_text(target):
+        now = {name: value for name, value in now.items() if not pages.is_a_number(name)}
+    if then is None:
+        return ("before", None) if any(not (name == pages.PRINTED and _is_its_printed_file(target)) for name in now) else ("fresh", None)
+    waits = [(name, value) for name, value in now.items() if value is None or (isinstance(value, pages.Unsure) and then.get(name) != value)]
+    if pages.ALL in then:
+        if pages.folded({name: str(value) for name, value in whole.items() if value}) == dict(then):
+            return "fresh", None
+        return ("unbuilt", cannot_be_checked(waits, target)) if waits else ("stale", "what its page shows beside it changed since")
+    if pinned:
+        waits = [(name, value) for name, value in waits if value is not None or name in then]  # no copy of it then, and none now
+    changed = [name for name, value in now.items() if value is not None and not isinstance(value, pages.Unsure) and name in then and then[name] != value]
     if changed:
-        return "stale", f"its {' and its '.join(changed)} changed since, and its data did not"
+        return "stale", _changed_said(changed, then, now, target)
+    since = [name for name, value in now.items() if value and name not in then]
     if since:
-        return "stale", f"{since[0]} since, which nobody reviewed"
-    return ("unbuilt", cannot_be_checked(waits)) if waits else ("fresh", None)
+        said = {pages.PRINTED: "it is printed in a file of its own", pages.PREVIEW: "it has a preview"}.get(since[0], f"its text shows {_line(_plain(since[0]), 200)}")
+        return "stale", f"{said} since, which nobody reviewed"
+    return ("unbuilt", cannot_be_checked(waits, target)) if waits else ("fresh", None)
+
+
+def not_there(record: Mapping[str, Any]) -> list[str]:
+    """What a page shows of another project's asset that the version pinned has no copy of, each as a sentence names it: its ``preview``, a ``chart/fit`` in its text."""
+    if not _is_pinned(record):
+        return []
+    said = [_plain(name).removeprefix("its ") for name, value in (shown_of(record) or {}).items() if value is None]
+    return said + (["scores"] if record.get(UNKNOWN_SCORES) else [])
+
+
+def _is_pinned(target: Mapping[str, Any]) -> bool:
+    """Whether *target* is a record of ``chartbook.lock``, which names the files that show a table."""
+    from chartbook.reviews import AT_THE_PIN
+
+    return getattr(target.get(SHOWN_HERE), "of", None) == AT_THE_PIN
+
+
+def _plain(name: str) -> str:
+    """A name of what is shown, as a sentence has it: ``table/fit``, ``figures/fit.png``, ``its preview``."""
+    return f"its {CALLED[name][0]}" if name in CALLED else "what its page shows" if name == pages.ALL else name.removeprefix("cb:")
+
+
+def _changed_said(changed: list[str], then: Mapping[str, Any], now: Mapping[str, Any], target: Mapping[str, Any]) -> str:
+    said = []
+    if numbers := _text_changed_numbers({name: then[name] for name in changed if pages.is_a_number(name)}, now, own=False):
+        said.append(_sentence("its text", numbers).why)
+    if files := [_plain(name) for name in changed if name in CALLED]:
+        said.append(f"{' and '.join(files)} changed since, and its {'data' if target.get('kind') == 'Table' else 'file'} did not")
+    if drawn := [_plain(name) for name in changed if name not in CALLED and not pages.is_a_number(name)]:
+        said.append(f"{_listed(drawn)}, which its text shows, changed since")
+    return "; ".join(said)
 
 
 #: How every sentence begins that says why a review is neither held nor out of date
 CANNOT = "it cannot be checked"
+#: And how one ends that waits for a version which is not here: what brings it. A page leaves it out
+BRING_IT = " (`chartbook lock inputs` brings it)"
 
 
-def cannot_be_checked(waits: list[tuple[str, Shown]]) -> str:
-    """Why a review waits for files that show its table: what is to be built, or which version has them not."""
-    are = "is" if len(waits) == 1 else "are"
-    of = waits[0][1].of
-    if not of:
-        return f"{CANNOT} until {' and '.join(_line(file.path, 200).removeprefix('./') for _, file in waits)} {are} built"
-    names = " and its ".join(called for called, _ in waits)
-    if all(file.not_kept for _, file in waits):
-        return f"{CANNOT}: {of} has no copy of its {names}"
-    return f"{CANNOT}: its {names} in {of} {are} not on this computer"
+def cannot_be_checked(waits: list[tuple[str, Optional[str]]], target: Mapping[str, Any]) -> str:
+    """Why a review waits for what a page shows: what is to be built, or which version has it not."""
+    are = "are" if len(waits) > 1 else "is"
+    here = target.get(SHOWN_HERE)
+    if here is None:  # the project's own
+        location = target.get("location") if isinstance(target.get("location"), Mapping) else {}
+        paths = {pages.PRINTED: location.get("path"), pages.PREVIEW: target.get("preview_path")}
+        return f"{CANNOT} until {_listed([str(paths.get(name) or _plain(name)).removeprefix('./') for name, _ in waits])} {are} built"
+    listed, version = _listed([_plain(name) for name, _ in waits] or [_plain(pages.ALL)]), getattr(here, "of", "that version")
+    if waits and all(value is None for _, value in waits):
+        return f"{CANNOT}: {version} has no copy of {listed}"
+    return f"{CANNOT}: {listed} in {version} {are} not on this computer" + (BRING_IT if _is_pinned(target) else "")
+
+
+def listed(shown: Mapping[str, Any]) -> str:
+    """The names of what a page shows, in a sentence: ``its preview, table/fit and figures/fit.png``."""
+    return _listed([_plain(name) for name in shown])
+
+
+def _listed(names: list[str]) -> str:
+    names = [_line(name, 200) for name in names]
+    return " and ".join(names) if len(names) <= NAMED else f"{', '.join(names[:NAMED])} and {len(names) - NAMED} more"
 
 
 # What changed since -------------------------------------------------------------------------------------------------
@@ -432,18 +447,20 @@ def what_changed(review: Mapping[str, Any], target: Mapping[str, Any], definitio
         now = values_of(target)
         if VALUES in kept and now is not None:
             said = _values_changed(kept[VALUES], now)
-            shown_then, shown_now = kept.get(TEXT), text_of(target) or {}
+            shown_then = kept.get(SHOWN, kept.get(TEXT, {} if TITLE in kept else None))
+            shown_now = text_of(target)
             said += _text_changed_numbers(shown_then or {}, shown_now, own=not said)
             if said:
                 return _sentence("its numbers and its definition" if redefined else "its numbers", said)
             if redefined:
                 return Change("its definition changed since, and its numbers did not", True)
-            if shown_now and shown_then is None:  # its text shows numbers, and nobody kept which it showed then
+            unknown = shown_then is None or pages.ALL in shown_then
+            if (shown_now and unknown) or (shown_of(target) is None and (unknown or _numbers(shown_then))):  # nobody can say which its text showed then, or shows now
                 return Change("its text or its files were written again since, and its values are the same", True)
             return Change("its files were written again since, and its numbers are the same", True)
         if same_files:
             return _sentence("its definition", [])
-        return Change("its definition changed since, and its numbers may have", False) if redefined else _sentence("its numbers", [])
+        return Change("its definition changed since, and its numbers may have", False) if redefined else _sentence("its file" if _is_its_printed_file(target) else "its numbers", [])
     if same_files:
         return _sentence("its definition", _definition_changes(kept[DEFINITION], definition) if DEFINITION in kept and definition is not None else [])
     if kind == "Dataframe":

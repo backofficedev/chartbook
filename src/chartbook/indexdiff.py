@@ -32,7 +32,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Union
 
-from chartbook import jsonfile, reviewed
+from chartbook import jsonfile, shown
 from chartbook._say import short
 from chartbook.index import INDEX_FILE, published, published_view
 
@@ -197,11 +197,9 @@ class Change:
             # How its data is kept, said by its definition's hash where it matters
             handled |= {"tier", "data_format", "key_cols", "data_path", "preview_path"}
             # What its .tex file draws: read from the file, never declared
-            if ("tex" in self.fields or reviewed.PRINTED in self.fields) and not said:
+            if "tex" in self.fields and not said:
                 said.append("rendered differently")
-            elif reviewed.PREVIEW in self.fields and not said:
-                said.append("preview changed")
-            handled |= {"tex", *reviewed.SHOWN_BY}
+            handled |= {"tex"}
         elif self.kind == "Review":
             if "current" in self.fields or "status" in self.fields:
                 _, after_current = self.fields.get("current", (None, None))
@@ -213,6 +211,11 @@ class Change:
                 else:
                     said.append("review became historical")
                 handled |= {"current", "status"}
+        if "shown" in self.fields and not said:
+            before, after = (value if isinstance(value, dict) else {} for value in self.fields["shown"])
+            moved = {name for name in {*before, *after} if before.get(name) != after.get(name)}
+            said.append("rendered differently" if shown.PRINTED in moved else "preview changed" if shown.PREVIEW in moved else "what its text shows changed")
+        handled |= {"shown"}
         rest = sorted(name for name in self.fields if name not in handled)
         if rest:
             said.append("declared differently: " + ", ".join(rest))
@@ -368,11 +371,9 @@ def diff(before: dict, after: dict, *, snapshots: bool = False) -> IndexDiff:
         if key[0] == "Review":
             # Why it is out of date is no news of its own: `status` says that it became so, and each ChartBook says why in its words
             a, b = ({name: value for name, value in one.items() if name not in ("why", "hashed_before")} for one in (a, b))
-        if key[0] == "Table":
-            # An index made before 0.9.2 does not say them: nothing of the table is another for that
-            for which in reviewed.SHOWN_BY:
-                if (which in a) != (which in b):
-                    a, b = ({name: value for name, value in one.items() if name != which} for one in (a, b))
+        if ("shown" in a) != ("shown" in b):
+            # An index made before 0.9.2 does not say it: nothing of the asset is another for that
+            a, b = ({name: value for name, value in one.items() if name != "shown"} for one in (a, b))
         if key[0] == "Model" and a.get("metrics") != b.get("metrics"):
             from chartbook.reviews import same_scores
 

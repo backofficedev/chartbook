@@ -1018,15 +1018,15 @@ def get_docs_page(
 
 def _reviews_to_show(records: list, record: dict, manifest: dict, taken, stores, documents: Optional[dict] = None) -> list:
     """The reviews of an asset that its snapshot holds, newest first, each judged against the asset there; none where a site would show none."""
-    from chartbook import reviewed, reviews
+    from chartbook import reviewed, reviews, shown, snapshot
 
     whole = next((r for r in records if r.get("kind") == "Pipeline"), {})
     if whole.get("show_reviews") is False or not reviews.shown_on_sites(manifest):
         return []
     found = [r for r in records if r.get("kind") == "Review" and r.get("asset") == record.get("id") and isinstance(r.get("fields"), dict)]
     record = reviews.definitions_named(found, {record.get("id"): record}, taken, stores, documents).get(record.get("id"), record)
-    if record.get("kind") == "Table":
-        record = {**record, reviewed.SHOWN: reviews.shown_in(taken, stores, record)}
+    if found and shown.well_formed(record.get("shown")) is None:  # an index made before 0.9.2
+        record = {**record, reviewed.SHOWN_HERE: snapshot.shown_in_its_files(taken, stores, [record["id"]])(record["id"])}
     judged, now_of = [], [reviews.judged_again(review, record) for review in found]
     later = reviews.outdone([{**review, **now} for review, now in zip(found, now_of)], {record.get("id"): record}.get)
     for i, review in enumerate(found):

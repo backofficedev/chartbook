@@ -42,7 +42,7 @@ from datetime import date, datetime, time, timezone
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Optional, Union
 
-from chartbook import _say, hashing, jsonfile, looking, reviewed
+from chartbook import _say, hashing, jsonfile, looking, reviewed, shown
 from chartbook.__about__ import __version__
 from chartbook.identity import ID_COMPONENT_PATTERN, strip_url_credentials
 from chartbook.manifest import (
@@ -804,7 +804,7 @@ RECORDED_FACTS = (
     "content_hash", "size_bytes", "files", "file_count", "extensions", "columns", "row_count",
     "date_range", "glimpse", "last_dates", "preview", "definition_hash", "spec_hash",
     "links_out", "cited_by", "body", "values", "table", "key_col", "units", "bounds",
-    "verified_by", "provenance", "key_cols", "tier", "data_format", "data_path", "preview_path", "tex", *reviewed.SHOWN_BY,
+    "verified_by", "provenance", "key_cols", "tier", "data_format", "data_path", "preview_path", "tex",
 )
 
 
@@ -858,7 +858,7 @@ def _well_formed(key: str, value: object) -> bool:
     def count(v):
         return isinstance(v, int) and not isinstance(v, bool) and v >= 0
 
-    if key in ("content_hash", "definition_hash", "spec_hash", *reviewed.SHOWN_BY):
+    if key in ("content_hash", "definition_hash", "spec_hash"):
         return text(value, 200)
     if key == "body":
         return text(value, 200_000)
@@ -1248,7 +1248,6 @@ def _asset_records(
 
     if kind == "table":
         _table_facts(record, entry, base_dir, ref, name, stored)
-        skip = (*skip, *reviewed.SHOWN_BY)  # worked out of its files, and never what an entry says of them
 
     if kind != "claim" and not (kind == "table" and hashing.table_is_structured(entry)):
         try:
@@ -1289,14 +1288,6 @@ def _table_facts(
     _tex_facts(record, entry, base_dir, (stored or {}).get(str(ref)))
     if isinstance(entry.get("preview_path"), str) and entry["preview_path"].strip():
         record["preview_path"] = entry["preview_path"]
-    # What a reader sees of its numbers, in no hash of the table's own: a review of them is of this too
-    was = (stored or {}).get(str(ref))
-    for which in reviewed.SHOWN_BY:
-        record.pop(which, None)
-    for which, file in reviewed.shown_files({**record, "data_path": hashing.table_data_file(entry), "location": {"path": entry.get("path")}}).items():
-        shown = hashing.hash_printed(base_dir / file.path) or (was.get(which) if isinstance(was, dict) else None)
-        if isinstance(shown, str):
-            record[which] = shown
     if tier == 1:
         return
     key_cols = entry.get("key_cols") or ([entry["key_col"]] if isinstance(entry.get("key_col"), str) else None)
@@ -1565,6 +1556,8 @@ def pipeline_records(
         # A version laid out from the store: which snapshot this folder is
         record["from_snapshot"] = {"commit": laid_out["commit"], "made_at": laid_out["made_at"]}
 
+    _note_what_is_shown(assets, pipeline_manifest, base_dir, locked, stored)
+
     # Append-only, hash-bound, free-form [[review]] records (outside hashed asset bytes)
     review_records: list[dict] = []
     try:
@@ -1580,6 +1573,34 @@ def pipeline_records(
         warnings.warn(f"{base_dir / 'chartbook.toml'}: reviews skipped in index: {err}", stacklevel=2)
 
     return [record, *assets, *review_records]
+
+
+def _note_what_is_shown(assets: list[dict], manifest: dict, base_dir: Path, locked, stored: Mapping[str, dict]) -> None:
+    """Give each asset what its page shows that no hash of it is of (:mod:`chartbook.shown`): empty where it shows nothing more.
+
+    A version laid out from the store lacks files that its snapshot had when
+    it was made: of those its own index says what they were.
+    """
+    pinned = locked.assets if locked is not None else {}
+    names = {kind.capitalize(): kind for kind in KIND_TABLES}
+
+    def read(path: str) -> Optional[bytes]:
+        file = base_dir / path
+        return file.read_bytes() if file.is_file() else None
+
+    for record in assets:
+        kind = names.get(record["kind"])
+        name = (record.get("ref") or {}).get("name")
+        entry = (manifest.get(KIND_TABLES[kind]) or {}).get(name) if kind else None
+        if not isinstance(entry, dict):
+            continue
+        record.pop("shown", None)  # worked out of its files, and never what an entry says of them
+        try:
+            found = shown.of_asset(shown.Declared(kind, name, entry, manifest), read, pinned)
+        except OSError:
+            continue  # a text that is there and cannot be read: what it draws is not known
+        was = shown.well_formed((stored.get(record["id"]) or {}).get("shown") if stored else None) or {}
+        record["shown"] = {key: value if value is not None else was.get(key) for key, value in found.items()}
 
 
 def _add_snapshots(records: list[dict], store=None, notes=None) -> None:
@@ -1971,7 +1992,7 @@ def build_index(
         of_reviews[at].update({key: value for key, value in now.items() if value is not None})
         of_reviews[at].pop("hashed_before", None)
     for record in records:
-        for key in (reviewed.SHOWN, reviewed.WHOLE_TITLE, reviewed.DEFINITION_HERE):  # they were for this, and no page is made of them
+        for key in (reviewed.SHOWN_HERE, reviewed.WHOLE_TITLE, reviewed.DEFINITION_HERE):  # they were for this, and no page is made of them
             record.pop(key, None)
 
     crosslinks.populate_backlinks(records, unpublished_ids=unpublished_ids if published_only else None)

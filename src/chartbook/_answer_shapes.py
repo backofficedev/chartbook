@@ -211,6 +211,7 @@ KEYS = {
     "newest": ("time", "When the newest snapshot was made"),
     "newest_snapshot": ("object", "The snapshot that a pipeline which depends on this one gets by its next update"),
     "not_built": ("list", "What is declared and has no file yet"),
+    "not_covered": ("texts", "What the page of another project's asset shows that the pinned version has no copy of, so that the review is not of it; null where there is nothing"),
     "not_forgotten": ("list", "The notes that could not be removed"),
     "not_listed": ("list", "Records that this version of ChartBook cannot read, and folders of snapshots with no record yet"),
     "not_restored": ("list", "What could not be put back"),
@@ -253,8 +254,6 @@ KEYS = {
     "pipeline_ids": ("texts", "The pipelines with a snapshot in the store"),
     "pipelines": ("list", "The pipelines"),
     "position": ("count", "Where on the line `cited` starts, counted from 1 in characters; null where the line does not have it as written"),
-    "preview_hash": ("text", "The hash of a table's preview when its numbers were reviewed; null where the table has none, or the review has no record of it"),
-    "printed_hash": ("text", "The hash of a table's printed file when its numbers were reviewed; null where the table is printed in no file of its own, or the review has no record of it"),
     "problems": ("list", "What is wrong"),
     "project": ("text", "The project, by its pipeline's ID"),
     "query": ("text", "What was searched for"),
@@ -310,6 +309,7 @@ KEYS = {
     "shared_sources": ("list", "Sources that more than one of the things it is made from share"),
     "since": ("time", "When it was trusted"),
     "site": ("path", "The site's folder"),
+    "shown": ("any", "What the asset's page showed when it was reviewed that no hash of it is of: its printed file, its preview, the numbers, charts and pictures in its text, by name; null where there was nothing, or the review has no record of it"),
     "size_bytes": ("bytes", "The size"),
     "skill": ("object", "The skill for Claude Code"),
     "skipped": ("list", "Pipelines whose script did not run, and why"),
@@ -474,7 +474,7 @@ OBJECTS = {
         "id kind spec_hash? content_hash? current_definition[review] current_value[review] stale_definition[review] stale_value[review]"
         " unbuilt[review] stale_pipeline[review] open_hole value_refreshed_since_review unprovenanced"
     ),
-    "review": "review? id? scope? target_hash? current source? adopted why? hashed_before? scores_hash? scores? printed_hash? preview_hash? fields",
+    "review": "review? id? scope? target_hash? current source? adopted why? hashed_before? scores_hash? scores? shown? fields",
     "upstream_asset": "+reviews commit?",
     "review_state": "+reviews value_review definition_review",
     "verdict_not_counted": "verdict taken_back_by review_count",
@@ -558,7 +558,7 @@ RESULTS = {
     "publish": "pipeline path file_count asset_ids not_staged reviews_not_staged dead_links[dead_link]",
     "push": None,  # it was removed, and says so: always an error
     "restore": "restored[restored_asset] not_restored[about_asset] arriving",
-    "review add": "id review scope target_hash scores_hash? printed_hash? preview_hash? path changed",
+    "review add": "id review scope target_hash scores_hash? shown? not_covered? path changed",
     "review ls": "pipeline assets[review_state] problems[message] verdicts_not_counted[verdict_not_counted]",
     "run": "script ran[step] skipped[skipped_step] inputs[pipeline_pins] outputs[output] snapshots[made_snapshot]",
     "run --check": "path passed problems[manifest_problem] not_built[manifest_problem]",

@@ -172,6 +172,16 @@
       "pattern": "^[a-z0-9]+:[0-9a-f]+$",
       "description": "Hash of the asset's content. Absent when its file has not been built."
     },
+    "shown": {
+      "type": "object",
+      "additionalProperties": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "description": "What its page shows that no hash of it is of, which a review of its numbers covers too: `printed` (the file a table is printed from) and `preview`, each a hash with a text's line endings as LF; a number that its text cites, as typed, by its link (`cb:claim/peak#ten_year`); a chart, a table or a claim drawn in its text (`cb:chart/curve`) and a picture (`figures/fit.png`), by one hash each. Null for a file that is not there. Empty where it shows nothing more; missing in an index made before ChartBook 0.9.2."
+    },
     "spec_hash": {
       "type": "string",
       "pattern": "^[a-z0-9]+:[0-9a-f]+$",
