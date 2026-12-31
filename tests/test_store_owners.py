@@ -969,6 +969,64 @@ class TestMovingAPipeline:
         _say("move", "acme/rates", "--to", "course")
         assert _held(personal) == set()
 
+    @pytest.fixture(params=["read-only", "another person's"])
+    def beside_hers(self, request, stores, tmp_path, monkeypatch):
+        """`personal` with three snapshots of this user's; `lab`, somebody else's, with the last of them and one of hers; `course`, empty."""
+        personal, course = stores
+        lab, folder = FolderStore(tmp_path / "lab"), tmp_path / "rates"
+        snapshot.make(folder, store=lab, made_at=DATES[-1], complete=True)
+        _rates_value(folder, 9.0)
+        (folder / "notes.txt").write_text("hers\n", encoding="utf-8", newline="\n")
+        _commit(folder, "hers")
+        snapshot.make(folder, store=lab, made_at="2026-04-01T00:00:00.000000Z", complete=True)
+        lab.set_owner(PERSON if request.param == "read-only" else SAM)
+        configure(tmp_path, monkeypatch, {
+            "lab": {"url": str(lab), **({"read_only": True} if request.param == "read-only" else {})},
+            "personal": {"url": str(personal)}, "course": {"url": str(course)},
+        })
+        return personal, course, lab, "which you only read" if request.param == "read-only" else f"which is {SAM}'s"
+
+    def test_moves_what_is_yours_and_leaves_what_is_not(self, beside_hers):
+        """It stopped, and moved nothing of one's own either; `--keep` took hers along."""
+        personal, course, lab, whose = beside_hers
+        _use(lab, snapshot.all_snapshots(lab)[0], person="lee@example.edu")  # she reads it there, and there it stays
+        hers = {path: path.read_bytes() for path in lab.root.rglob("*") if path.is_file()}
+        said = _say("move", "acme/rates", "--to", "course", "--dry-run")
+        assert "Would move 3 snapshots" in said and f"Would be left in lab, {whose}: 2 snapshots of acme/rates.\n" in said
+        assert _held(personal) == set(DATES) and _held(course) == set()
+        said = _say("move", "acme/rates", "--to", "course", "--keep")
+        assert "Copied 3 snapshots" in said and f"\nNot copied from lab, {whose}: 2 snapshots of acme/rates.\n" in said
+        assert _held(personal) == set(DATES) == _held(course)
+        said = _say("move", "acme/rates", "--to", "course")
+        assert "Moved 3 snapshots" in said and f"\nLeft in lab, {whose}: 2 snapshots of acme/rates.\n" in said and "Used by" not in said
+        assert _held(personal) == set() and _held(course) == set(DATES)
+        assert {path: path.read_bytes() for path in lab.root.rglob("*") if path.is_file()} == hers
+        # Both are read still, and a second move has nothing to do
+        from chartbook.multi_store import Stores
+
+        assert {taken.made_at for taken in snapshot.all_snapshots(Stores.configured())} == {*DATES, "2026-04-01T00:00:00.000000Z"}
+        answered = json.loads(CliRunner().invoke(main, ["store", "move", "acme/rates", "--to", "course", "--json"]).stdout)["result"]
+        assert (answered["snapshot_count"], answered["left_in"]) == (0, [{"store": "lab", "snapshot_count": 2}])
+        said = _say("move", "acme/rates", "--to", "course")
+        assert said == f"Your snapshots of acme/rates are in course already: nothing to move.\nLeft in lab, {whose}: 2 snapshots of acme/rates.\n"
+
+    def test_where_only_hers_has_it_nothing_is_moved_and_keep_copies(self, beside_hers):
+        personal, course, lab, whose = beside_hers
+        for made in snapshot.all_snapshots(personal):
+            personal.remove_snapshot(made.path)
+        held = _held(lab)
+        said = _say("move", "acme/rates", "--to", "course", code=1)
+        assert "nothing was moved" in said and (whose != "which you only read" or "\n  chartbook store move acme/rates --to course --keep\n" in said)
+        assert _held(course) == set()
+        assert "Copied 2 snapshots" in _say("move", "acme/rates", "--to", "course", "--keep")
+        assert _held(course) == held == _held(lab)
+
+    def test_a_record_of_hers_that_cannot_be_read_stops_no_move_of_yours(self, beside_hers):
+        personal, course, lab, whose = beside_hers
+        _cut_short(snapshot.all_snapshots(lab)[0].path)
+        assert f"Left in lab, {whose}: 2 snapshots of acme/rates." in _say("move", "acme/rates", "--to", "course")
+        assert _held(course) == set(DATES) and _held(personal) == set()
+
     def test_undo_says_whose_trash_it_does_not_touch(self, stores):
         personal, course = stores
         _say("gc", "--yes", "--keep-days", "0")

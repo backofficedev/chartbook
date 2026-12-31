@@ -302,7 +302,7 @@ class TestAudit19StoreMoveRefusesWhileAStoreIsAway:
         second = snapshot.make(prod, store_names=["one", "two"], made_at=LATER, complete=True).snapshot
         source = FolderStore(one)
         size = sum(source.size_of(content_hash) for content_hash in first.hashes() | second.hashes())
-        assert transfer.move("acme/prod", Stores.configured(), "three", dry_run=True) == (2, size)
+        assert transfer.move("acme/prod", Stores.configured(), "three", dry_run=True) == (2, size, ())
         result = _run("store", "move", "acme/prod", "--to", "three")
         assert result.exit_code == 0, result.output
         assert "Moved 2 snapshots" in result.output

@@ -2,6 +2,7 @@
 from __future__ import annotations
 import os
 from pathlib import Path
+from typing import NamedTuple
 from chartbook import _say, jsonfile, snapshot
 from chartbook.store import BuiltOnGoneError, PathTooLongError, StoreError, _any_length, pipeline_folder, snapshot_parts
 
@@ -226,10 +227,79 @@ def _one_note(one, other):
     )
 
 
-def move(pipeline, stores, to, *, keep=False, dry_run=False, route=True):
+class LeftIn(NamedTuple):
+    """A store that holds a pipeline too and that a move left as it is, since it is not this user's: its name, whose it is (``which you only read``), and how many snapshots of the pipeline it has."""
+
+    store: str
+    whose: str
+    snapshot_count: int
+
+
+class Moved(NamedTuple):
+    """What a move took, or would take: how many snapshots, their bytes, and the stores it left as they are."""
+
+    snapshot_count: int
+    size_bytes: int
+    left: tuple[LeftIn, ...] = ()
+
+
+def _whose(entry, keep: bool) -> str:
+    """Why nothing is to be taken out of a store, where it is not this user's: read-only in the catalog, or another person's by its label; empty where it is theirs, or says nobody's.
+
+    As for ``store gc``: what is in a store is its owner's to take out.
+    """
     from chartbook.config import get_person, same_person
-    from chartbook.identity import validate_pipeline_id
     from chartbook.multi_store import why_unread
+
+    if entry.read_only:
+        return "which you only read"
+    try:
+        unread = why_unread(entry)  # its store.json, which says whose it is, may not be there yet
+        if unread:
+            raise StoreError(f"Whose store {entry.name!r} is cannot be told: {unread}. Nothing was moved; `--keep` copies.")
+        owner = entry.store.owner()
+    except StoreError:
+        if keep:
+            return ""  # nothing is taken out of it
+        raise
+    return f"which is {owner}'s" if owner and not same_person(owner, get_person()) else ""
+
+
+def _nothing_of_yours(entry, pipeline, to, route) -> StoreError:
+    """What is said where only a store that is not this user's holds the pipeline, and it was to be moved out of there."""
+    from chartbook.missing import _quoted
+
+    if entry.read_only:
+        copy = f"chartbook store move {_quoted(pipeline)} --to {_quoted(to)} --keep"
+        return StoreError(
+            f"{entry.name} is read-only for you, so nothing was moved out of it. To copy {pipeline} to {to}, and leave it in {entry.name} too:\n"
+            + (f"  {copy}" if route else f"  {copy} --no-route")
+        )
+    return StoreError(
+        f"The store {entry.name!r} is {entry.store.owner()}'s, and only its owner takes anything out of it: nothing was moved. "
+        f"`--keep` copies {pipeline} to {to!r} and leaves it there too. If the store is yours now, "
+        f"`chartbook store own {entry.name}` first."
+    )
+
+
+def _refuse_unread(entry, pipeline, unread) -> None:
+    if unread:
+        # Moved without it, it would be left there, and the files it shares with the others removed. In the
+        # store moved to, it may be one of those that are to be copied
+        raise StoreError(
+            f"A snapshot of {pipeline} in {entry.name!r} cannot be read, so nothing was moved: {str(unread[0][1]).rstrip('.')}. "
+            f"If a sync is still bringing it, move again once it has finished; `chartbook store verify` says more."
+        )
+
+
+def move(pipeline, stores, to, *, keep=False, dry_run=False, route=True) -> Moved:
+    """Copy a pipeline's snapshots to the store *to*, and take them out of the others that are this user's, unless *keep*.
+
+    A store that is somebody else's is left as it is, and stays in the
+    catalog, where it goes on serving what it has. Where no store of this
+    user's but *to* holds the pipeline, *keep* copies it from there.
+    """
+    from chartbook.identity import validate_pipeline_id
     validate_pipeline_id(pipeline)
     target_entry = stores.named(to)
     stores.for_writing(pipeline, [to])
@@ -274,65 +344,62 @@ def move(pipeline, stores, to, *, keep=False, dry_run=False, route=True):
                 if first is not None else ""
             )
         )
-    sources = []
-    # Each snapshot once, and each object's bytes once, however many of the stores hold a copy of it
-    moments: set = set()
-    sizes: dict = {}
+    sources, not_yours = [], []
     for entry in stores.entries:
         unread = _unread_of(entry.store, pipeline)
-        if unread:
-            # Moved without it, it would be left there, and the files it shares with the others removed. In the
-            # store moved to, it may be one of those that are to be copied
-            raise StoreError(
-                f"A snapshot of {pipeline} in {entry.name!r} cannot be read, so nothing was moved: {str(unread[0][1]).rstrip('.')}. "
-                f"If a sync is still bringing it, move again once it has finished; `chartbook store verify` says more."
-            )
         if entry is target_entry:
+            _refuse_unread(entry, pipeline, unread)
             continue
         waiting = entry.store.waiting(pipeline) if not keep and hasattr(entry.store, "waiting") else []
+        chosen = [t for t in _readable_snapshots(entry.store) if t.pipeline == pipeline]
+        if not (unread or waiting or chosen):
+            continue
+        if chosen and _same_place(entry.store, target):
+            # Its records would be taken for the copies, then removed with their files
+            raise StoreError(f"Stores {entry.name!r} and {to!r} are one store under two names; nothing was moved")
+        whose = _whose(entry, keep)
+        if whose:
+            if chosen or unread:
+                not_yours.append((entry, chosen, whose, unread))
+            continue
+        _refuse_unread(entry, pipeline, unread)
         if waiting:
             raise StoreError(
                 f"A snapshot of {pipeline} in {entry.name!r} {waiting[0].why}, so nothing was moved: {waiting[0].folder}. "
                 f"{entry.store.until_it_is_read(waiting[0])}. Then move again; or copy the others now, with --keep."
             )
-        found = _readable_snapshots(entry.store)
-        chosen = [t for t in found if t.pipeline == pipeline]
-        if chosen and _same_place(entry.store, target):
-            # Its records would be taken for the copies, then removed with their files
-            raise StoreError(f"Stores {entry.name!r} and {to!r} are one store under two names; nothing was moved")
-        if chosen and entry.read_only and not keep:
-            raise StoreError(f"Source store {entry.name!r} is read-only; use --keep")
-        if chosen and not keep:
-            # As for `store gc`: what is in a store is its owner's to take out. One of before owners has none
-            unread = why_unread(entry)  # its store.json, which says whose it is, may not be there yet
-            if unread:
-                raise StoreError(f"Whose store {entry.name!r} is cannot be told: {unread}. Nothing was moved; `--keep` copies.")
-            owner = entry.store.owner()
-            if owner and not same_person(owner, get_person()):
-                raise StoreError(
-                    f"The store {entry.name!r} is {owner}'s, and only its owner takes anything out of it: nothing was moved. "
-                    f"`--keep` copies {pipeline} to {to!r} and leaves it there too. If the store is yours now, "
-                    f"`chartbook store own {entry.name}` first."
-                )
-        if chosen and not keep:
+        if not keep:
             _check_writable(entry.store)  # nothing is removed from a store of 0.5: found out before anything is copied
-        if chosen:
+        sources.append((entry, chosen))
+    if keep and not sources:
+        for entry, chosen, _, unread in not_yours:
+            _refuse_unread(entry, pipeline, unread)
             sources.append((entry, chosen))
-            moments.update((t.commit, t.made_at) for t in chosen)
-            for content_hash in set().union(*(t.hashes() for t in chosen)):
-                if content_hash not in sizes:
-                    sizes[content_hash] = entry.store.size_of(content_hash)
+        not_yours = []
+    left = tuple(
+        LeftIn(entry.name, whose, len({(t.commit, t.made_at) for t in chosen}) + len(unread)) for entry, chosen, whose, unread in not_yours
+    )
+    # Each snapshot once, and each object's bytes once, however many of the stores hold a copy of it
+    moments: set = set()
+    sizes: dict = {}
+    for entry, chosen in sources:
+        moments.update((t.commit, t.made_at) for t in chosen)
+        for content_hash in set().union(*(t.hashes() for t in chosen)):
+            if content_hash not in sizes:
+                sizes[content_hash] = entry.store.size_of(content_hash)
     count, total = len(moments), sum(sizes.values())
     if not sources:
         held = _readable_snapshots(target)
         if not any(t.pipeline == pipeline for t in held):
+            if not_yours:
+                raise _nothing_of_yours(not_yours[0][0], pipeline, to, route)
             raise StoreError(f"No store has a snapshot of {pipeline}.")
-        # Every snapshot is in the target already. The catalog is rewritten only where it sends the pipeline's
-        # next snapshots somewhere else: a move with nothing to move, to where they go, changes nothing
+        # Every snapshot of this user's is in the target already. The catalog is rewritten only where it sends the
+        # pipeline's next snapshots somewhere else: a move with nothing to move, to where they go, changes nothing
         if sends_to(stores, pipeline) == [to]:
-            return 0, 0
+            return Moved(0, 0, left)
     if dry_run:
-        return count, total
+        return Moved(count, total, left)
     # Copy and verify every snapshot and note before removing anything.
     whole: set = set()
     for entry, chosen in sources:
@@ -410,4 +477,4 @@ def move(pipeline, stores, to, *, keep=False, dry_run=False, route=True):
                 stuck.append(f"{entry.name}: {error}")
     if stuck:
         raise StoreError(f"Moved {_say.count(count, 'snapshot')} of {pipeline} to {to}, but some of their files are left behind. {' '.join(stuck)}")
-    return count, total
+    return Moved(count, total, left)
