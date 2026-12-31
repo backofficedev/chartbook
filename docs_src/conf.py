@@ -195,6 +195,9 @@ redirects = {
     "guide/reading-a-warehouse": "../roadmap.html",
     "guide/vocabulary": "../reference/vocabulary.html",
     "examples": "tutorials/explore-a-catalog.html",
+    "upgrading-to-0.9.0": "upgrading.html#upgrading-to-0-9-0",
+    "upgrading-to-0.8.0": "upgrading.html#upgrading-to-0-8-0",
+    "upgrading-to-0.7.0": "upgrading.html#upgrading-to-0-7-0",
 }
 html_favicon = "_static/logo.png"
 

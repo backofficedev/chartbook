@@ -40,8 +40,7 @@ FINDS_IT = {
     ("src/chartbook/check.py", r"chartbook build\b"),
     ("docs_src/roadmap.md", r"chartbook build\b"),
     ("docs_src/roadmap.md", r"chartbook pin\b"),
-    ("docs_src/upgrading-to-0.7.0.md", r"chartbook pin\b"),
-    ("docs_src/upgrading-to-0.8.0.md", r"chartbook pin\b"),
+    ("docs_src/upgrading.md", r"chartbook pin\b"),
 }
 
 
