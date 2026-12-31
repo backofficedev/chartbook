@@ -541,6 +541,26 @@ def test_ones_own_review_of_a_dependencys_data_recorded_before_0_9_2_is_recorded
     assert _upstream(down, f"{UP}:dataframe/yields")["current_value"] == [None]
 
 
+def test_a_repository_that_is_away_is_asked_for_once(up, tmp_path, monkeypatch):
+    """Each file of a table asked for it again, over the network where an audit adopts its reviews."""
+    for name in ("fit.tex", "fit.txt"):  # with line ends that no review names, so that each has to be read
+        (up / "tables" / name).write_bytes(CRLF)
+    down = _depends(tmp_path, up, "by git", False)
+    _pinned_again(down, up)
+    for asset in ("table/fit", "dataframe/yields", "claim/peak"):
+        _review(down, f"{UP}:{asset}")
+    asked = []
+
+    def away(*given, **named):
+        asked.append(1)
+        raise OSError("no such host")
+
+    monkeypatch.setattr(reviews, "_tree_reader", away)
+    monkeypatch.setenv(config.STORE_ENV_VAR, str(tmp_path / "another"))
+    build_index(load_manifest(down))
+    assert len(asked) == 1
+
+
 def test_a_unit_nobody_can_look_up_is_not_said_to_be_the_one_reviewed(up, tmp_path, monkeypatch):
     """On a machine that has neither the snapshot nor the repository, the lockfile alone does not say it."""
     down = _depends(tmp_path, up, "by its ID", False)

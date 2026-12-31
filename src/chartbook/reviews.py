@@ -1808,6 +1808,7 @@ class _AtThePins:
         from chartbook.store import default_store
 
         if dep_id not in self._snapshots:
+            self._snapshots[dep_id] = None, {}, None  # and so it stays where looking fails: it is looked for once
             store = self._store if self._store is not None else default_store()
             taken = next(iter(lock.read_from(dict(entry), snapshot.readable_snapshots(store)[0])), None)
             held = {} if taken is None else {
@@ -1835,6 +1836,7 @@ class _AtThePins:
     def _its_tree(self, entry: Mapping[str, Any], dep_id: str):
         """The files of the pinned commit, and their reader (:func:`_tree_reader`); None where its repository is not here."""
         if dep_id not in self._trees:
+            self._trees[dep_id] = None  # the same: no second fetch of a repository that is away
             location = entry.get("location") if isinstance(entry.get("location"), Mapping) else {}
             commit = location.get("commit")
             named = location.get("kind") in ("git", "path") and isinstance(commit, str) and _FULL_COMMIT_RE.match(commit)
