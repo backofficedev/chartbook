@@ -11536,7 +11536,7 @@ def store_remove(name, catalog_path):
         raise click.ClickException(str(error)) from None
     click.echo(f"Removed {name}; its files are untouched.")
     if left and said and takes is not None:  # it was the one they went to: added again, it is the last
-        click.echo(f"New snapshots go to {takes} now, the first in {_near(path)}{'' if takes == left[0] else ' that is not read-only'}.")
+        click.echo(f"Your snapshots go to {takes} now, the first in {_near(path)}{'' if takes == left[0] else ' that is not read-only'}.")
     elif left and said:
         _say.warning(f"Every store in {_near(path)} is read-only now, so your snapshots need a store of your own.")
         offered = Stores.configured(path, ignore_env=True).own_to_open()

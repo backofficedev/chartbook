@@ -2086,13 +2086,19 @@ def create_global_catalog(title: str = "My Catalog", author: str = "") -> Path:
         from chartbook.store import store_for_url
 
         store_for_url(url)
+    from chartbook.multi_store import may_write
+    from chartbook.store import store_for_url
+
+    in_use = {"url": store_url_for_a_catalog(url)}
+    if store_kind(url) == "folder" and not may_write(store_for_url(url)):
+        in_use["read_only"] = True  # the settings name one that somebody shared: a snapshot is not sent there, to fail after its build
     catalog = {
         "project": {
             "type": "catalog",
             "name": title,
             "maintainer": author,
         },
-        "stores": {"default": {"url": store_url_for_a_catalog(url)}},
+        "stores": {"default": in_use},
     }
 
     # "x": two processes making it at once make one; the second gets

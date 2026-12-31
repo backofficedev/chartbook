@@ -690,7 +690,7 @@ class TestTheStoreThatTakesNewSnapshots:
             assert result.exit_code == 0, result.output
             return result.output
 
-        assert "New snapshots go to team now, the first in " in (said := removed("mine")) and "that is not read-only" in said
+        assert "Your snapshots go to team now, the first in " in (said := removed("mine")) and "that is not read-only" in said
         assert "New snapshots" not in removed("class")
         assert "is read-only now, so your snapshots need a store of your own." in (said := removed("team"))
         assert said.splitlines()[-2:] == ["To open a store:", f"  chartbook store add default {_quoted(tmp_path / 'home' / 'store')}"]
@@ -750,7 +750,7 @@ class TestTheStoreThatTakesNewSnapshots:
         (tmp_path / "team").mkdir()
         added = CliRunner().invoke(main, ["store", "add", name, str(tmp_path / "team")])
         assert added.exit_code == 0 and added.output.splitlines() == [
-            f"Added {name} to {path}.", f"Also listed {kept}, the store this catalog was using, at {before}.", f"New snapshots go to {name} now.",
+            f"Added {name} to {path}.", f"Also listed {kept}, the store this catalog was using, at {before}.", f"Your snapshots go to {name} now.",
         ]
         assert [(entry.name, entry.read_only) for entry in Stores.configured().entries] == [(name, False), (kept, False)]
         assert [str(one) for one in Stores.configured().for_writing("acme/any")] == [str(tmp_path / "team")]
@@ -776,7 +776,23 @@ class TestTheStoreThatTakesNewSnapshots:
             held.chmod(0o755)
         assert added.exit_code == 0 and f"at {held.parent}, read-only: you cannot write to its folder." in added.output, added.output
         assert Stores.configured().named("default").read_only
-        assert ("New snapshots go to team now." in added.output) is not bool(more)
+        assert ("Your snapshots go to team now." in added.output) is not bool(more)
+
+    @pytest.mark.posix
+    @pytest.mark.skipif(getattr(os, "geteuid", lambda: 1)() == 0, reason="the administrator may write anywhere")
+    def test_a_catalog_that_is_made_over_a_store_somebody_shared_marks_it(self, tmp_path, monkeypatch):
+        """The settings name the class's folder, and there is no catalog yet: snapshots were said to go there, and each failed after its build."""
+        shared = tmp_path / "class"
+        (shared / "_chartbook").mkdir(parents=True)
+        monkeypatch.delenv("CHARTBOOK_STORE", raising=False)
+        monkeypatch.setattr(config, "get_store_url", lambda: str(shared))
+        (shared / "_chartbook").chmod(0o555)
+        try:
+            path = config.create_global_catalog()
+        finally:
+            (shared / "_chartbook").chmod(0o755)
+        (entry,) = Stores.configured(path, ignore_env=True).entries
+        assert entry.read_only and str(entry.store) == str(shared)
 
     def test_ones_own_store_is_written_from_the_home_folder_in_every_catalog(self, tmp_path, monkeypatch):
         """A catalog may be shared or synced: the path of one person's home is wrong for the next."""

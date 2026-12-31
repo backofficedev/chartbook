@@ -349,7 +349,7 @@ def _edit_store(name, spec, path, said):
         else:
             tables[name] = spec
         if said is not None and takes_new_snapshots(tables) == name:
-            said.append(f"New snapshots go to {name} now.")
+            said.append(f"Your snapshots go to {name} now.")
     # Validate before replacement, including canonical duplicates and URLs.
     import uuid
     from chartbook.store import StoreNotAvailableError
