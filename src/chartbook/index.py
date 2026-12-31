@@ -802,7 +802,7 @@ DEFAULT_SIZE_THRESHOLD_MB = 50.0
 #: from the store has no file of: taken as it is, so no data is read.
 RECORDED_FACTS = (
     "content_hash", "size_bytes", "files", "file_count", "extensions", "columns", "row_count",
-    "date_range", "glimpse", "last_dates", "preview", "definition_hash", "spec_hash",
+    "date_range", "glimpse", "last_dates", "preview", "definition_hash", "spec_hash", "method_hash",
     "links_out", "cited_by", "body", "values", "table", "key_col", "units", "bounds",
     "verified_by", "provenance", "key_cols", "tier", "data_format", "data_path", "preview_path", "tex",
 )
@@ -858,7 +858,7 @@ def _well_formed(key: str, value: object) -> bool:
     def count(v):
         return isinstance(v, int) and not isinstance(v, bool) and v >= 0
 
-    if key in ("content_hash", "definition_hash", "spec_hash"):
+    if key in ("content_hash", "definition_hash", "spec_hash", "method_hash"):
         return text(value, 200)
     if key == "body":
         return text(value, 200_000)
@@ -1185,6 +1185,7 @@ def _asset_records(
         try:
             spec_hash, bundle_hash = hashing.hash_claim(entry, base_dir, body_text=body_text)
             record["spec_hash"] = spec_hash
+            record["method_hash"] = hashing.claim_hashes(hashing.claim_definition_bytes(entry, base_dir, body_text=body_text))["method_hash"]
             _note_the_other_hash(record, bundle_hash)
             record["content_hash"] = bundle_hash.content_hash
             record["size_bytes"] = bundle_hash.size_bytes

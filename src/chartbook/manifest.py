@@ -3910,9 +3910,12 @@ def _scope_of_a_rule(rule: dict, where: str) -> str:
 
     :raises ValueError: It is no kind of review, or one that an asset of the rule's kinds does not take: no review could ever meet it.
     """
+    from chartbook.config import stored_version_build
     from chartbook.reviews import REVIEW_SCOPES, scopes_of, word_of
 
     said, kinds = rule.get("scope"), rule["kinds"]
+    if stored_version_build():  # its owner is told; who builds a site of the snapshot can change nothing
+        return word_of(said, kinds[0])
     if said is not None and said not in REVIEW_SCOPES:
         raise ValueError(f"{where}: 'scope' must be 'method' or 'text', got {said!r}.")
     others = [kind for kind in kinds if word_of(said, kind) not in scopes_of(kind)]

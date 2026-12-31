@@ -748,12 +748,12 @@ def claim_record(
     ref: AssetRef,
     pipeline: str,
     entry: dict,
-    spec_hash: Optional[str],
+    hashes: Optional[Mapping[str, str]],
     content,
     keep: bool = False,
     locked: bool = False,
 ) -> dict:
-    """A claim asset as a snapshot and a lockfile record it; with its canonical bundle hash if stored."""
+    """A claim asset as a snapshot and a lockfile record it; with its canonical bundle hash if stored, and the *hashes* that a review of it names (:func:`chartbook.hashing.claim_hashes`)."""
     fmt = hashing.claim_data_format(entry)
     location: dict = {"kind": "claim", "data_format": fmt}
     if fmt == "toml" and isinstance(entry.get("data_path"), str) and entry["data_path"].strip():
@@ -771,8 +771,7 @@ def claim_record(
         "pipeline": pipeline,
         "location": location,
     }
-    if spec_hash:
-        record["spec_hash"] = spec_hash
+    record.update(hashes or {})
     if keep:
         record["keep"] = True
     if locked:
@@ -860,12 +859,13 @@ def materialize_claims(
 
         with _staged(staging, f"claims/{name}", store, prefix=f"chartbook-claim-{name}-") as scratch:
             bundle_dir = Path(scratch)
-            spec_hash, _ = hashing.stage_claim_bundle(entry, directory, bundle_dir)
+            hashing.stage_claim_bundle(entry, directory, bundle_dir)
+            hashes = hashing.claim_hashes((bundle_dir / "definition.json").read_bytes())
             if isinstance(store, PendingSnapshot):
                 stored = store.put(bundle_dir, place=f"{CLAIMS_DIR}/{name}", links=LINKS)
             else:
                 stored = store.put(bundle_dir, links=LINKS)
-            record = claim_record(ref, pipeline, entry, spec_hash, stored, keep=keep, locked=locked)
+            record = claim_record(ref, pipeline, entry, hashes, stored, keep=keep, locked=locked)
             if stored.stored:
                 record["stored"] = stored.stored
         found.append((local, record, None))

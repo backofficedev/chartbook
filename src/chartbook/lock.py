@@ -1209,7 +1209,7 @@ def raise_the_floor_to(project_dir: Union[str, Path], since: str) -> Optional[Fl
     return None if found is None else _raise_the_floor(manifest_file, *found, write=True)
 
 
-def floor_said(floor: Floor, shown: str, lockfile: str = LOCK_FILE, where: str = "", since: str = SINCE) -> str:
+def floor_said(floor: Floor, shown: str, lockfile: str = LOCK_FILE, where: str = "") -> str:
     """What to say of a manifest whose ``requires_chartbook`` admits a ChartBook that cannot read its lockfile (:func:`see_to_the_floor`).
 
     :param shown: The manifest's path, as it is to be printed.
@@ -1217,7 +1217,7 @@ def floor_said(floor: Floor, shown: str, lockfile: str = LOCK_FILE, where: str =
         manifest's: `` --project-dir FOLDER``, to follow ``chartbook lock inputs``
         (:func:`where_to_pin`).
     """
-    why = f"since a ChartBook from before {since} cannot read this {lockfile}"
+    why = f"since a ChartBook from before {SINCE} cannot read this {lockfile}"
     if floor.written:
         return f'{shown} now has requires_chartbook = "{floor.now}" (it was "{floor.was}"), {why}.{"" if kept_here_only(floor.manifest.parent) else " Commit both files."}'
     if floor.asked or not floor.by_pin:
@@ -6892,12 +6892,14 @@ def _pin_claims_from_tree(
                 records[asset_id] = snapshot.claim_record(ref, key, c_entry, None, None)
             continue
 
-        spec_hash, current = hashing.hash_claim(
+        _, current = hashing.hash_claim(
             c_entry,
             body_text=body_text,
             docs_text=docs_text,
             payload_bytes=payload_bytes,
+            reviewed=False,
         )
+        hashes = hashing.claim_hashes(hashing.claim_definition_bytes(c_entry, None, body_text=body_text, docs_text=docs_text))
 
         def _stage_and_put() -> StoredObject:
             safe_key = hashlib.sha256(key.encode("utf-8")).hexdigest()[:12]
@@ -6922,7 +6924,7 @@ def _pin_claims_from_tree(
                 # At the same commit its files are the same: only how they are hashed changed (a newer ChartBook)
                 status = "moved" if commit_moved else "rehashed"
             report.events.append(PinEvent(status, key, asset_id, old=old, new=stored.content_hash))
-            records[asset_id] = snapshot.claim_record(ref, key, c_entry, spec_hash, stored)
+            records[asset_id] = snapshot.claim_record(ref, key, c_entry, hashes, stored)
             continue
 
         same = current.content_hash == old
@@ -7881,7 +7883,8 @@ def _sync_dependency(
                     records[asset_id] = snapshot.claim_record(ref, key, c_entry, None, None)
                 continue
 
-            spec_hash, current = hashing.hash_claim(c_entry, Path(directory))
+            _, current = hashing.hash_claim(c_entry, Path(directory), reviewed=False)
+            hashes = hashing.claim_hashes(hashing.claim_definition_bytes(c_entry, Path(directory)))
 
             def _stage_dir_claim() -> StoredObject:
                 safe_key = hashlib.sha256(key.encode("utf-8")).hexdigest()[:12]
@@ -7895,7 +7898,7 @@ def _sync_dependency(
                 stored = _stage_dir_claim()
                 status = "pinned" if old is None else ("kept" if current.content_hash == old else "moved")
                 report.events.append(PinEvent(status, key, asset_id, old=old, new=stored.content_hash))
-                records[asset_id] = snapshot.claim_record(ref, key, c_entry, spec_hash, stored)
+                records[asset_id] = snapshot.claim_record(ref, key, c_entry, hashes, stored)
             else:
                 same = current.content_hash == old
                 unsynced = _incomplete(store, before, of) if store.has(old, of) else None

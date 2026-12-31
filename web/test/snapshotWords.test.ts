@@ -107,27 +107,24 @@ test("the count takes the place of the words that say only that the data changed
 });
 
 test("a review badge says the writer's word, the same beside a title and in a list, and judges nothing", () => {
-  assert.deepEqual(reviewWords({ state: "reviewed" }), { state: "reviewed", words: "Reviewed", tone: "good" });
-  assert.deepEqual(reviewWords({ state: "out_of_date" }), { state: "out_of_date", words: "Review out of date", tone: "warn" });
-  assert.deepEqual(reviewWords({ state: "not_approved" }), { state: "not_approved", words: "Not approved", tone: "warn" });
-  assert.deepEqual(reviewWords({ state: "none" }), { state: "none", words: "Not reviewed", tone: "neutral" });
+  assert.deepEqual(reviewWords({ state: "reviewed", words: "Reviewed: method, text" }), { state: "reviewed", words: "Reviewed: method, text", tone: "good" });
+  assert.deepEqual(reviewWords({ state: "out_of_date", words: "Out of date: text" }), { state: "out_of_date", words: "Out of date: text", tone: "warn" });
+  assert.deepEqual(reviewWords({ state: "not_approved", words: "Not approved: method" }), { state: "not_approved", words: "Not approved: method", tone: "warn" });
+  assert.deepEqual(reviewWords({ state: "none", words: "Not reviewed" }), { state: "none", words: "Not reviewed", tone: "neutral" });
   // nothing where the writer said nothing (the pipeline records no review, or the site shows none), nor for a word this does not know
   assert.equal(reviewWords(undefined), undefined);
-  assert.equal(reviewWords({ state: "constructor" }), undefined);
+  assert.equal(reviewWords({ state: "constructor", words: "Reviewed" }), undefined);
   // it once judged for itself, by the best of the reviews: one current review of the definition was green "Reviewed · current"
   // beside a review of the numbers that was out of date. Nothing in this file reads a review's `current` to say how an asset stands.
   const source = readFileSync(new URL("../src/snapshotWords.ts", import.meta.url), "utf8");
   assert.ok(!/export function reviewState\b/.test(source));
 });
 
-test("a review badge's tooltip says each of the numbers and the definition, and claims no more than the page knows", () => {
-  assert.equal(reviewTitle({ state: "none" }, false), "No review of this is recorded");
-  assert.equal(reviewTitle({ state: "none" }, true), "The snapshot shown here records no review of this");
-  assert.equal(reviewTitle({ state: "out_of_date", value: "out of date", definition: "current" }, false), "The review of its numbers is out of date; its definition was reviewed as it is here");
-  assert.equal(reviewTitle({ state: "reviewed", value: "current", definition: "none" }, true), "Its numbers were reviewed as they are here, as of the snapshot shown here");
-  // A chart has no numbers of its own: the page says "of its file" of the same review, and so does `chartbook audit`
-  assert.equal(reviewTitle({ state: "out_of_date", value: "out of date", definition: "none" }, false, "Chart"), "The review of its file is out of date");
-  assert.equal(reviewTitle({ state: "not_approved", value: "current", definition: "none" }, false), "A reviewer's last word on it is no approval; its numbers were reviewed as they are here");
+test("a review badge's tooltip is the line of the audit, and claims no more than the page knows", () => {
+  assert.equal(reviewTitle({ state: "none", title: "not reviewed" }, false), "No review of this is recorded");
+  assert.equal(reviewTitle({ state: "none", title: "not reviewed" }, true), "The snapshot shown here records no review of this");
+  assert.equal(reviewTitle({ state: "out_of_date", title: "method reviewed by lee (approved); the review of its text is out of date" }, false), "Method reviewed by lee (approved); the review of its text is out of date");
+  assert.equal(reviewTitle({ state: "reviewed", title: "text reviewed by sam (approved)" }, true), "Text reviewed by sam (approved), as of the snapshot shown here");
 });
 
 test("a review that a later one replaced is earlier, and one of another version is out of date", () => {

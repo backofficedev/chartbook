@@ -1,0 +1,320 @@
+"""A bank writes its outlook: Lee answers for how the numbers are made, Sam for what the sentences say, Kim signs.
+
+A review is of the *method*, how a thing is made, which covers its numbers
+since the method makes them; or of the *text*, what is written, typed
+numbers and all. So the data can be refreshed every month and Lee is not
+called back, while Sam reads again each sentence whose number was typed
+again. Each story here is asked of every place that says how reviews stand:
+`chartbook audit`, `chartbook review ls`, the site, and `chartbook get-docs`.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+import tomli
+from click.testing import CliRunner
+
+from chartbook.cli import main
+from chartbook.manifest import load_manifest
+from tests.fixtures import use_site
+
+MANIFEST = """\
+[project]
+id = "acme/outlook"
+name = "Outlook"
+
+[dataframes.jobs]
+name = "Jobs"
+path = "./_data/jobs.csv"
+date_col = "date"
+docs = "Monthly payrolls."
+
+[tables.payrolls]
+name = "Payrolls"
+path = "./tables/payrolls.csv"
+key_cols = ["month"]
+units = { jobs = "persons" }
+depends_on = ["dataframe/jobs"]
+
+[claims.payrolls]
+name = "Payrolls"
+body = "Employers added [175,000](#jobs) jobs in May, a strong month."
+data_path = "./claims/payrolls.toml"
+depends_on = ["dataframe/jobs"]
+docs = "The change in the level, seasonally adjusted."
+
+[notes.outlook]
+name = "Outlook"
+path = "./notes/outlook.md"
+"""
+LEE = ("--scope", "method", "--verdict", "approved", "--set", "reviewer=lee")
+SAM = ("--scope", "text", "--verdict", "approved", "--set", "reviewer=sam", "--set", "role=factcheck")
+TABLE, CLAIM, NOTE = "table/payrolls", "claim/payrolls", "note/outlook"
+
+
+def _write(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8", newline="\n")
+
+
+def _replace(path: Path, old: str, new: str) -> None:
+    text = path.read_text(encoding="utf-8")
+    assert old in text
+    _write(path, text.replace(old, new))
+
+
+def _git(folder: Path, *args: str) -> None:
+    subprocess.run(["git", "-c", "user.name=T", "-c", "user.email=t@example.org", *args], cwd=folder, check=True, capture_output=True)
+
+
+def _commit(folder: Path, said: str = "x") -> None:
+    if not (folder / ".git").exists():
+        _git(folder, "init", "--quiet", "-b", "main")
+    _git(folder, "add", "-A")
+    _git(folder, "commit", "--quiet", "--allow-empty", "-m", said)
+
+
+def _run(folder: Path, *args: str, ok: bool = True):
+    ran = CliRunner().invoke(main, [*args, "--project-dir", str(folder)])
+    assert not ok or ran.exit_code == 0, ran.output
+    return ran
+
+
+def _result(ran) -> dict:
+    return json.loads(ran.stdout[max(ran.stdout.find('{\n  "schema"'), 0):])["result"]
+
+
+def _data(folder: Path, jobs: int) -> None:
+    """The month's number, wherever a build writes it."""
+    _write(folder / "_data/jobs.csv", f"date,jobs\n2027-05-31,{jobs}\n")
+    _write(folder / "tables/payrolls.csv", f"month,jobs\n2027-05,{jobs}\n")
+    _write(folder / "claims/payrolls.toml", f'jobs = {{ value = {jobs}, unit = "persons" }}\n')
+
+
+@pytest.fixture
+def outlook(tmp_path) -> Path:
+    folder = tmp_path / "outlook"
+    _write(folder / "chartbook.toml", MANIFEST)
+    _write(folder / "README.md", "# Outlook\n")
+    _write(folder / ".gitignore", "_data/\n")
+    _write(folder / "src/payrolls.py", "RATE = 1\n")
+    _write(folder / "src/settings.py", "YEAR = 2027\n")
+    _write(folder / "notes/outlook.md", "# Outlook\n\nThe labor market is strong.\n\n![](cb:table/payrolls)\n")
+    _data(folder, 175000)
+    _commit(folder)
+    return folder
+
+
+@pytest.fixture
+def reviewed(outlook) -> Path:
+    """Lee approved how the table and the claim are made, Sam read the claim's sentence, and Kim signed the note."""
+    _run(outlook, "review", "add", TABLE, *LEE)
+    _run(outlook, "review", "add", CLAIM, *LEE)
+    _run(outlook, "review", "add", CLAIM, *SAM)
+    _run(outlook, "review", "add", NOTE, "--verdict", "approved", "--set", "reviewer=kim", "--set", "role=signoff")
+    _commit(outlook, "reviewed")
+    return outlook
+
+
+def _standing(said: str) -> dict[str, str]:
+    """What a line says of each kind of review: ``{"method": "current", "text": "out of date"}``."""
+    found = {word: "current" for word in ("method", "text", "numbers", "file") if f"{word} reviewed by" in said}
+    return {**found, **{word: "out of date" for word in re.findall(r"the review of its (\w+) is out of date", said)}}
+
+
+def everywhere(folder: Path) -> dict[str, dict[str, str]]:
+    """How the reviews of each asset stand, having asked every place that says it: they are to agree."""
+    use_site(writer="react")
+    _commit(folder)
+    assets = [f"{table[:-1]}/{name}" for table, entries in tomli.loads((folder / "chartbook.toml").read_text(encoding="utf-8")).items()
+              if table in ("dataframes", "tables", "claims", "notes", "models", "charts") for name in entries]
+    lines = _run(folder, "review", "ls", ok=False).output.splitlines()
+    listed = {one["id"].rpartition(":")[2].removeprefix("dataframe/"): one for one in _result(_run(folder, "review", "ls", "--json", ok=False))["assets"]}
+    site = folder.parent / "site"
+    _run(folder, "docs", "build", "-f", str(site))
+    pages = {page["id"].rpartition(":")[2].removeprefix("dataframe/"): page for page in json.loads((site / "site.js").read_text(encoding="utf-8").partition("=")[2].rstrip().rstrip(";"))["records"]}
+    _run(folder, "snapshot", "--as-is")
+    found = {}
+    for ref in assets:
+        key = ref.removeprefix("dataframe/")
+        said = {
+            "review ls": _standing(next(line for line in lines if line.split()[1:2] == [ref])),
+            "review ls --json": {word: listed[key][f"{word}_review"] for word in ("method", "text", "numbers") if listed[key][f"{word}_review"] not in (None, "none")},
+            "audit": _standing(_run(folder, "audit", ref, ok=False).output.split(" rests on:")[0]),
+            "the site": _standing(pages[key].get("review", {}).get("title", "")),
+            "get-docs": {
+                word: "out of date" if "out of date" in rest else "current"
+                for word, rest in re.findall(r"^- \w+: .*\((\w+)(.*)\)$", CliRunner().invoke(main, ["get-docs", f"acme/outlook:{ref}"]).output, re.M)
+            },
+        }
+        assert len({json.dumps(one, sort_keys=True) for one in said.values()}) == 1, f"{ref}: {json.dumps(said, indent=1)}"
+        badge = pages[key].get("review", {}).get("words", "Not reviewed")
+        states = said["audit"]
+        lead = "Out of date" if "out of date" in states.values() else "Reviewed"
+        assert badge == (f"{lead}: {', '.join(w for w, s in states.items() if (s == 'current') == (lead == 'Reviewed'))}" if states else "Not reviewed"), ref
+        found[ref] = states
+    return found
+
+
+HOLDS = {"dataframe/jobs": {}, TABLE: {"method": "current"}, CLAIM: {"method": "current", "text": "current"}, NOTE: {"text": "current"}}
+
+
+def test_each_review_is_of_the_method_or_of_the_text(reviewed):
+    assert everywhere(reviewed) == HOLDS
+    said = _run(reviewed, "review", "ls").output
+    assert f"{CLAIM}      method reviewed by lee (approved); text reviewed by sam (factcheck, approved)" in re.sub(r" {3,}", "      ", said)
+
+
+def test_a_refresh_of_the_data_calls_back_who_read_the_sentence_and_not_who_approved_the_method(reviewed):
+    _data(reviewed, 142000)
+    _replace(reviewed / "chartbook.toml", "[175,000]", "[142,000]")
+    assert everywhere(reviewed) == {**HOLDS, CLAIM: {"method": "current", "text": "out of date"}}
+    said = _run(reviewed, "audit", ok=False).output
+    assert "method reviewed by lee (approved); the review of its text is out of date: it said “175,000” and says “142,000”" in said
+
+
+def test_one_word_calls_back_the_reader_alone(reviewed):
+    _replace(reviewed / "chartbook.toml", "a strong month", "a weak month")
+    assert everywhere(reviewed) == {**HOLDS, CLAIM: {"method": "current", "text": "out of date"}}
+    assert "the review of its text is out of date: it said “strong” and says “weak”" in _run(reviewed, "review", "ls").output
+
+
+def test_a_number_typed_again_never_leaves_a_sentence_reviewed(outlook):
+    """`a -5 bps positive slope`: the review once held, since a checked number was no part of what it covered."""
+    _write(outlook / "claims/payrolls.toml", 'slope = { value = 79, unit = "bps" }\n')
+    _replace(outlook / "chartbook.toml", "Employers added [175,000](#jobs) jobs in May, a strong month.", "The slope is [79 bps](#slope), positive.")
+    _run(outlook, "review", "add", CLAIM, *SAM)
+    _write(outlook / "claims/payrolls.toml", 'slope = { value = -5, unit = "bps" }\n')
+    _replace(outlook / "chartbook.toml", "[79 bps]", "[-5 bps]")
+    assert everywhere(outlook)[CLAIM] == {"text": "out of date"}
+
+
+def test_a_value_that_rounds_to_the_number_typed_calls_nobody_back(outlook):
+    _write(outlook / "claims/payrolls.toml", 'rate = { value = 4.26, unit = "pct" }\n')
+    _replace(outlook / "chartbook.toml", "Employers added [175,000](#jobs) jobs in May, a strong month.", "The rate is [4.26%](#rate).")
+    _run(outlook, "review", "add", CLAIM, *LEE)
+    _run(outlook, "review", "add", CLAIM, *SAM)
+    _write(outlook / "claims/payrolls.toml", 'rate = { value = 4.262, unit = "pct" }\n')
+    assert everywhere(outlook)[CLAIM] == {"method": "current", "text": "current"}
+
+
+def test_the_write_up_of_a_claim_is_its_method(reviewed):
+    _replace(reviewed / "chartbook.toml", "seasonally adjusted", "not adjusted")
+    assert everywhere(reviewed) == {**HOLDS, CLAIM: {"method": "out of date", "text": "current"}}
+    assert "the review of its method is out of date: it changed since: its write-up said “seasonally” and says “not”" in _run(reviewed, "review", "ls").output
+
+
+def test_a_signed_note_is_signed_again_once_a_sentence_changes_and_not_when_a_table_in_it_is_drawn_anew(reviewed):
+    _data(reviewed, 142000)
+    _replace(reviewed / "chartbook.toml", "[175,000]", "[142,000]")
+    assert everywhere(reviewed)[NOTE] == {"text": "current"}
+    _replace(reviewed / "notes/outlook.md", "is strong", "has cooled")
+    assert everywhere(reviewed)[NOTE] == {"text": "out of date"}
+
+
+# What is typed ------------------------------------------------------------------------------------------------------
+
+
+def test_a_claim_is_asked_which_kind_and_each_line_can_be_typed(outlook):
+    ran = _run(outlook, "review", "add", CLAIM, "--verdict", "approved", "--set", "reviewer=sam", ok=False)
+    assert ran.exit_code == 1 and not (outlook / "reviews").exists()
+    lines = [line.strip() for line in ran.output.splitlines() if line.startswith("  chartbook review add")]
+    assert [line.split("--scope ")[1].split()[0] for line in lines] == ["method", "text"], ran.output
+    assert all("--verdict approved" in line and "reviewer=sam" in line for line in lines)
+
+
+@pytest.mark.parametrize(("ref", "typed", "said"), [
+    (TABLE, "value", "The numbers of table/payrolls are made by its method: `--scope method`."),
+    (TABLE, "numbers", "The numbers of table/payrolls are made by its method: `--scope method`."),
+    (TABLE, "text", "table/payrolls has no text of its own: `--scope method`."),
+    (NOTE, "method", "note/outlook is a text: `--scope text`."),
+    (CLAIM, "wording", "--scope is `method` or `text`, not 'wording'."),
+])
+def test_a_kind_that_an_asset_does_not_take_is_refused_with_the_one_it_takes(outlook, ref, typed, said):
+    ran = _run(outlook, "review", "add", ref, "--scope", typed, "--verdict", "approved", "--set", "reviewer=sam", ok=False)
+    assert ran.exit_code == 1 and said in ran.output, ran.output
+    assert not (outlook / "reviews").exists()
+
+
+@pytest.mark.parametrize(("typed", "word"), [("value", "text"), ("definition", "method")])
+def test_the_words_from_before_are_read_for_a_claim_with_a_line_that_names_the_new_one(outlook, typed, word):
+    ran = _run(outlook, "review", "add", CLAIM, "--scope", typed, "--verdict", "approved", "--set", "reviewer=sam")
+    assert f"`--scope {typed}` is `--scope {word}` since ChartBook 0.9.2." in ran.output
+    (entry,) = tomli.loads((outlook / "reviews/payrolls.toml").read_text(encoding="utf-8"))["review"]
+    assert entry["scope"] == word
+
+
+def test_what_a_review_keeps(reviewed):
+    method, text = (entry for entry in tomli.loads((reviewed / "reviews/payrolls.toml").read_text(encoding="utf-8"))["review"] if entry["asset"] == CLAIM)
+    assert "body" not in method["reviewed_definition"] and method["reviewed_definition"]["docs"].startswith("The change")
+    assert text["reviewed_body"] == "Employers added [175,000](#jobs) jobs in May, a strong month." and text["reviewed_text"] == {"#jobs": "175,000"}
+
+
+def test_a_project_that_admits_an_earlier_chartbook_asks_for_one_that_reads_the_review(outlook):
+    _replace(outlook / "chartbook.toml", 'name = "Outlook"\n\n[dataframes', 'name = "Outlook"\nrequires_chartbook = ">=0.8.0"\n\n[dataframes')
+    _write(outlook / "chartbook.toml", (outlook / "chartbook.toml").read_text(encoding="utf-8"))
+    said = _run(outlook, "review", "add", TABLE, *LEE).output
+    needs = tomli.loads((outlook / "chartbook.toml").read_text(encoding="utf-8"))["project"]["requires_chartbook"]
+    assert needs.startswith(">=0.9.2") and f'requires_chartbook = "{needs}" (it was ">=0.8.0")' in said
+    assert "requires_chartbook" not in _run(outlook, "review", "add", CLAIM, *LEE).output  # said once
+
+
+# Reviews from before ------------------------------------------------------------------------------------------------
+
+
+def _as_before(folder: Path, scope: str) -> None:
+    """The reviews of a table, as ChartBook 0.9.1 wrote one of its *scope*."""
+    from chartbook.index import build_index
+
+    record = next(r for r in build_index(load_manifest(folder))["records"] if r.get("id") == "acme/outlook:table/payrolls")
+    named = {"value": f'target_hash = "{record["content_hash"]}"\nspec_hash = "{record["spec_hash"]}"', "definition": f'target_hash = "{record["spec_hash"]}"'}
+    _write(folder / "reviews/old.toml", f'[[review]]\nasset = "{TABLE}"\nscope = "{scope}"\n{named[scope]}\nreviewer = "ann"\nverdict = "approved"\nreviewed_at = "2026-12-01"\n')
+
+
+def test_a_review_of_a_tables_numbers_from_before_is_still_read_and_still_lapses(outlook):
+    _as_before(outlook, "value")
+    assert everywhere(outlook)[TABLE] == {"numbers": "current"}
+    _data(outlook, 142000)
+    assert everywhere(outlook)[TABLE] == {"numbers": "out of date"}
+
+
+def test_a_definition_review_from_before_counts_as_one_of_the_method(outlook):
+    _as_before(outlook, "definition")
+    _data(outlook, 142000)
+    assert everywhere(outlook)[TABLE] == {"method": "current"}
+
+
+# The policy ---------------------------------------------------------------------------------------------------------
+
+
+def _policy(folder: Path, kinds: str, scope: str) -> None:
+    _write(folder / "chartbook.toml", MANIFEST + f'\n[[policy.reviews]]\nkinds = [{kinds}]\n{scope}\nlabel = "asked"\n')
+
+
+def test_a_rule_asks_for_a_review_of_the_method_or_of_the_text(outlook):
+    _run(outlook, "review", "add", CLAIM, *LEE)
+    _policy(outlook, '"claim"', 'scope = "method"')
+    assert _run(outlook, "audit").exit_code == 0
+    _policy(outlook, '"claim"', 'scope = "text"')
+    ran = _run(outlook, "audit", ok=False)
+    assert ran.exit_code == 1 and "asked" in ran.output
+
+
+@pytest.mark.parametrize(("kinds", "scope", "read_as"), [('"claim", "table"', "definition", "method"), ('"claim", "note"', "value", "text"), ('"note"', "", "text")])
+def test_a_rule_in_the_words_from_before_is_read_with_the_line_to_write(outlook, kinds, scope, read_as):
+    _policy(outlook, kinds, f'scope = "{scope}"' if scope else "")
+    with pytest.warns(UserWarning, match=f'read as `scope = "{read_as}"`. Write that.'):
+        assert load_manifest(outlook)["policy"]["reviews"][0]["scope"] == read_as
+
+
+@pytest.mark.parametrize(("kinds", "scope"), [('"table"', "value"), ('"claim", "dataframe"', "value"), ('"table"', "text"), ('"model"', "")])
+def test_a_rule_that_no_review_could_meet_is_refused(outlook, kinds, scope):
+    _policy(outlook, kinds, f'scope = "{scope}"' if scope else "")
+    ran = _run(outlook, "audit", ok=False)
+    assert ran.exit_code == 1 and 'takes a method review: write `scope = "method"`' in ran.output, ran.output

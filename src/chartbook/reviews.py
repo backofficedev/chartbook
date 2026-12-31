@@ -80,11 +80,13 @@ class ReviewEntry:
     scores_hash: Optional[str] = None
     scores: Optional[dict] = None
     #: What it was given for, as its file keeps it (:mod:`chartbook.reviewed`): the numbers, the rows, or the definition
-    kept: dict[str, dict] = field(default_factory=dict)
+    kept: dict[str, Any] = field(default_factory=dict)
     #: Why a review that is not current is not: what was what when it was given, where that is known
     why: Optional[str] = None
     #: Set by :func:`add_review` where the file held this review already, as its reviewer's newest: nothing was written
     already: bool = False
+    #: And what the manifest's ``requires_chartbook`` was raised to for it, or was to be (:class:`chartbook.lock.Floor`)
+    raised: Any = None
 
     def to_record(self) -> dict[str, Any]:
         """Serialize as a ``chartbook/v1`` ``Review`` index record."""
@@ -617,13 +619,26 @@ def _method_holds(review: Mapping[str, Any], target: Mapping[str, Any]) -> str:
 
 def _text_holds(review: Mapping[str, Any], target: Mapping[str, Any]) -> str:
     """Of what is written: while it is as it was, each typed number too."""
-    now = target.get("content_hash")
-    return "unbuilt" if not isinstance(now, str) or not now else "fresh" if now == review.get("target_hash") else "stale"
+    now = text_hash_of(target)
+    return "unbuilt" if not now else "fresh" if now == review.get("target_hash") else "stale"
+
+
+def text_hash_of(record: Mapping[str, Any]) -> Optional[str]:
+    """The hash of what is written, which a review of a text names: a claim's text as it is typed (its pin has the hash, its record the text), and any other's file."""
+    from chartbook import hashing
+
+    if record.get("kind") != "Claim":
+        found = record.get("content_hash")
+    else:
+        body = record.get("body")
+        found = record.get("text_hash") or (hashing.text_hash(body) if isinstance(body, str) and body.strip() else None)
+    return found if isinstance(found, str) and found else None
 
 
 def _value_holds(review: Mapping[str, Any], target: Mapping[str, Any]) -> str:
     """The rule of a review from before 0.9.2 that says ``value``: while the files and, where it names one, the definition are the ones reviewed. Of a model's scores :func:`judged` asks besides."""
-    status = _text_holds(review, target)
+    now = target.get("content_hash")
+    status = "unbuilt" if not isinstance(now, str) or not now else "fresh" if now == review.get("target_hash") else "stale"
     seen = review.get("spec_hash") or review.get("definition_hash")
     return "stale" if status == "fresh" and seen and reviewed.names_of_definition(target) and not reviewed.is_of_definition(seen, target) else status
 
@@ -1007,7 +1022,7 @@ class _ReviewReader:
             # Beside its hash, `scores` are the ones reviewed; with none, it is a field of the reviewer's own
             scores = item.get("scores") if scored and isinstance(item.get("scores"), Mapping) else None
             fields = normalize_review_fields({k: v for k, v in item.items() if k != "scores" or not scored}, where=where)
-            kept = {key: normalize_review_value(table, where=f"{where}.{key}") for key, table in reviewed.read(item).items()}
+            kept = {key: normalize_review_value(held, where=f"{where}.{key}") for key, held in reviewed.read(item).items()}
 
             # Duplicate-within-file disambiguation (seq = 0, 1, ...) so identical entries never collide
             fp_key = json.dumps(
@@ -1426,8 +1441,8 @@ def _reviews_in_the_pinned_snapshot(dep_id, entry, records_by_id, store) -> list
 def _resolve_target_hashes(
     project_dir: Path,
     asset_ref: str,
-) -> tuple[str, str, Optional[str], Optional[str], Mapping, Optional[dict]]:
-    """Resolve *asset_ref* in *project_dir* and return ``(pipeline_id, canonical_id, spec_hash, content_hash, record, definition)``."""
+) -> tuple[str, str, Optional[str], Mapping, Optional[dict]]:
+    """Resolve *asset_ref* in *project_dir* and return ``(pipeline_id, canonical_id, spec_hash, record, definition)``."""
     from chartbook import index, lock
     from chartbook.manifest import load_manifest
 
@@ -1442,16 +1457,14 @@ def _resolve_target_hashes(
     rec = by_id.get(canon_id)
     if rec is not None:
         spec_h = rec.get("spec_hash") or rec.get("definition_hash")
-        content_h = rec.get("content_hash")
-        return pipeline_id, canon_id, spec_h, content_h, rec, _definition_now(manifest, pipeline_id, canon_id, project_dir)
+        return pipeline_id, canon_id, spec_h, rec, _definition_now(manifest, pipeline_id, canon_id, project_dir)
 
     # Cross-pipeline asset: inspect chartbook.lock
     locked = lock.read_lock(project_dir)
     if locked is not None and canon_id in locked.assets:
         lrec = locked.assets[canon_id]
         spec_h = lrec.get("spec_hash") or lrec.get("definition_hash")
-        content_h = lrec.get("content_hash")
-        return pipeline_id, canon_id, spec_h, content_h, lrec, None
+        return pipeline_id, canon_id, spec_h, lrec, None
 
     from chartbook.run import in_its_folder
 
@@ -1466,6 +1479,8 @@ def _what_is_reviewed(base: Path, asset_ref: str, scope: Optional[str]) -> tuple
 
     :raises ValueError: *asset_ref* names no asset and no dependency, or one that has no hash for *scope*.
     """
+    from chartbook.run import in_its_folder
+
     dependency = _a_dependency_named(base, asset_ref)
     if dependency is not None:
         if scope is not None:
@@ -1486,17 +1501,22 @@ def _what_is_reviewed(base: Path, asset_ref: str, scope: Optional[str]) -> tuple
         with declared_in(base):  # a name with no kind is said with the kinds it is declared as
             parsed_input = parse_asset_ref(asset_ref.strip(), require_kind=True)
         scope = scope_typed(parsed_input.explicit_str(), parsed_input.kind, scope)
-        pipeline_id, canon_id, spec_h, content_h, record, definition = _resolve_target_hashes(base, parsed_input.explicit_str())
+        pipeline_id, canon_id, spec_h, record, definition = _resolve_target_hashes(base, parsed_input.explicit_str())
         if scope == "method":
             if not spec_h:
                 raise ValueError(f"chartbook.lock does not say how {canon_id} is defined, so its method cannot be reviewed here.")
-            target_hash = spec_h
+            target_hash = record.get("method_hash") or spec_h
         else:
-            if not content_h:
+            target_hash = text_hash_of(record)
+            if not target_hash and record.get("kind") == "Claim" and "body" not in record:
+                raise ValueError(
+                    f"chartbook.lock does not have the text of {canon_id}: a ChartBook from before {SINCE} pinned it. Pin it again:\n"
+                    f"  chartbook lock inputs --update{in_its_folder(base)}"
+                )
+            if not target_hash:
                 raise ValueError(
                     f"{canon_id} has no text to review yet: it is not built, or its file cannot be read. Build the pipeline first."
                 )
-            target_hash = content_h
         # Write explicit kind/name (local form `dataframe/x` or cross-pipeline `dep:dataframe/x`)
         canon_ref = parse_asset_ref(canon_id, require_kind=False)
         if canon_ref.pipeline_id == pipeline_id:
@@ -1626,6 +1646,7 @@ def add_review(
         )
 
     target_file.parent.mkdir(parents=True, exist_ok=True)
+    from chartbook import lock
     from chartbook.lock import _one_at_a_time
     from chartbook.manifest import load_manifest
 
@@ -1677,7 +1698,25 @@ def add_review(
         # index.json holds: the last one with what this call wrote, which no other `review add` follows yet
         entries = reader.entries(tomlfile.read(target_file), str(target_file), rel_posix, f"./{rel_posix}")
     written = _entry_written(entries, head_said, normalized_fields) or entries[-1]
-    return dataclasses.replace(written, current=True, status="fresh", why=None)
+    raised = lock.raise_the_floor_to(base, _reads_this()) if written.scope in WORDS else None
+    return dataclasses.replace(written, current=True, status="fresh", why=None, raised=raised)
+
+
+def _reads_this() -> str:
+    """The first ChartBook that reads ``method`` and ``text``: :data:`SINCE`, or the one that runs, a development version of it."""
+    from packaging.version import Version
+
+    from chartbook.__about__ import __version__
+
+    return __version__ if Version(__version__) < Version(SINCE) else SINCE
+
+
+def raised_said(raised: Any, shown: str) -> str:
+    """What to say of a manifest whose ``requires_chartbook`` a review asks more of (:func:`chartbook.lock.raise_the_floor_to`)."""
+    why = f"since a ChartBook from before {SINCE} cannot read this review"
+    if raised.written:
+        return f'{shown} now has requires_chartbook = "{raised.now}" (it was "{raised.was}"), {why}. Commit both files.'
+    return f'{shown}: write requires_chartbook = "{raised.now}" under [project], in place of "{raised.was}", {why}. It was not written for you: {raised.why_not}.'
 
 
 def _without_time(fields: Mapping[str, Any]) -> dict:

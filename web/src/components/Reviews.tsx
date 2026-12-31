@@ -3,7 +3,7 @@ import { dotted } from "../text";
 import { byId, fmtDate, fmtDateTime, site, type Rec, type ReviewRecord } from "../data";
 import { Check, CircleAlert, CircleX, MessageSquare } from "lucide-react";
 import type { ReactNode } from "react";
-import { latestVerdict, numbersOrFile, reviewedCommit, reviewStatusLabel, reviewTitle, reviewWords, standingCounts, verdictTone, verdictWords } from "../snapshotWords";
+import { latestVerdict, reviewedCommit, reviewStatusLabel, reviewTitle, reviewWords, standingCounts, verdictTone, verdictWords } from "../snapshotWords";
 import { counted } from "../text";
 import { Badge, Card, RecLink, SectionTitle, type Tone } from "./ui";
 
@@ -61,7 +61,7 @@ const STANDING_ICON: Record<string, ReactNode> = {
 export function ReviewBadge({ r, row = false, toReviews }: { r: Rec; row?: boolean; toReviews?: () => void }) {
   const s = reviewWords(r.review);
   if (!s || !r.review || (s.state === "none" && !REVIEWED_KINDS.has(r.kind))) return null;
-  const title = reviewTitle(r.review, site.mode === "catalog" || Boolean(r.from_store), r.kind);
+  const title = reviewTitle(r.review, site.mode === "catalog" || Boolean(r.from_store));
   const badge = (
     <Badge tone={s.tone} icon={own(STANDING_ICON, s.state)}>
       {s.words}
@@ -133,10 +133,9 @@ function sentence(said = ""): string {
 /** The fields a review's line says in its own words; any other is listed under them by its name. */
 const SAID = new Set(["reviewer", "role", "verdict", "reviewed_at", "reviewer_type", "notes", "comment"]);
 
-/** What a review is of: the numbers (of what has none, the file), the definition, or a whole other pipeline at one commit. */
+/** What a review is of, in the writer's word (its method, its text, its file), or a whole other pipeline at one commit. */
 function Of({ rev }: { rev: ReviewRecord }) {
-  if (rev.scope === "definition") return <span className="text-ink-3"> · of its definition</span>;
-  if (rev.scope !== "pipeline") return <span className="text-ink-3"> · of its {numbersOrFile(byId.get(rev.asset)?.kind)}</span>;
+  if (rev.scope !== "pipeline") return <span className="text-ink-3"> · of its {rev.scope}</span>;
   const whole = byId.get(rev.asset);
   const commit = reviewedCommit(rev.target_hash);
   return (

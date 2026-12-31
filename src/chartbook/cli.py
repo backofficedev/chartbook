@@ -11370,10 +11370,10 @@ def review_group():
 @click.argument("asset_ref")
 @click.option(
     "--scope",
-    type=click.Choice(["value", "definition"]),
     default=None,
-    help="What was reviewed. 'value' (the default): the numbers as they are now, so the review is out of date once one moves. "
-    "'definition': the words and what they rest on, so it stands when the data is refreshed. None for a whole dependency",
+    metavar="[method|text]",
+    help="What was reviewed. 'method': how it is made, so the review stands when the data is refreshed. 'text': what is written, "
+    "the numbers typed in it too, so it is out of date once a word or a number of it changes. Asked for of a claim, which has both",
 )
 @click.option(
     "--file",
@@ -11409,14 +11409,17 @@ def review_add(asset_ref, scope, file_path, set_strings, set_toml, verdict, proj
     ASSET_REF names an asset, or one of the pipeline's dependencies: a review of the whole dependency at the
     commit chartbook.lock pins, which vouches for every asset of it.
 
+    A claim takes two kinds of review, of its method and of its text, so --scope says which. Any other asset
+    takes one: a note and a file are text; a dataframe, a table, a chart, a model and a notebook have a method.
+
     A review says who it is by and what they found. --verdict is required. The reviewer is the name git has
     for you (`git config user.name`), unless --set reviewer=NAME names another; typed at a terminal, a review
     in git's name is also marked reviewer_type = "human".
 
     \b
     Examples:
-        chartbook review add claim/peak --verdict approved
-        chartbook review add table/fit --scope definition --verdict rejected --set note="wrong sample"
+        chartbook review add table/fit --verdict approved
+        chartbook review add claim/peak --scope text --verdict rejected --set note="May is a preliminary figure"
         chartbook review add acme/rates --verdict approved --set reviewer=desk --set reviewer_type=ai
     """
     from chartbook import config
@@ -11446,7 +11449,7 @@ def review_add(asset_ref, scope, file_path, set_strings, set_toml, verdict, proj
             raise click.UsageError(f"--set-toml {raw!r}: invalid TOML literal: {err}") from None
         extra[key] = parsed["v"]
 
-    def to_type(*more: str) -> str:
+    def to_type(*more: str, scope=scope) -> str:
         """The command as it was typed, with *more*: one line that can be pasted."""
         words = ["chartbook", "review", "add", asset_ref]
         words += ["--scope", scope] if scope else []
@@ -11456,12 +11459,19 @@ def review_add(asset_ref, scope, file_path, set_strings, set_toml, verdict, proj
         words += ["--project-dir", str(typed_folder)] if typed_folder else []
         return "  " + " ".join(_quoted(word) for word in [*words, *more])
 
+    def refused(error: Exception) -> click.ClickException:
+        """What *error* says; of a claim with no --scope, the line as it was typed, once with each."""
+        if not isinstance(error, reviews_mod.WhichScope):
+            return click.ClickException(_said(error))
+        found = [] if "verdict" in extra and verdict is None else ["--verdict", verdict or "approved"]
+        return click.ClickException("\n".join([reviews_mod.which_scope(asset_ref), *(to_type(*found, scope=word) for word in error.words)]))
+
     def asked_for(what: str) -> click.ClickException:
-        """What the review lacks, unless its asset is no asset or its date no date: that is said first, since the line to type has them again."""
+        """What the review lacks, unless its asset is no asset, its --scope is not said or its date is no date: that is said first, since the line to type has them again."""
         try:
             reviews_mod.check_target(base, asset_ref, scope, extra.get("reviewed_at"))
         except Exception as error:  # noqa: BLE001
-            return click.ClickException(_said(error))
+            return refused(error)
         return click.ClickException(what)
 
     if verdict is not None:
@@ -11498,7 +11508,7 @@ def review_add(asset_ref, scope, file_path, set_strings, set_toml, verdict, proj
             extra_fields=extra,
         )
     except Exception as error:  # noqa: BLE001
-        raise click.ClickException(_said(error)) from None
+        raise refused(error) from None
 
     if not getattr(entry, "already", False):
         for said in reviews_mod.misspelled(extra):
@@ -11514,17 +11524,17 @@ def review_add(asset_ref, scope, file_path, set_strings, set_toml, verdict, proj
             f"Added a review of all of {entry.asset}, at commit {_short_hash(entry.target_hash.partition('@')[0])}: {where}"
         )
     else:
-        from chartbook.refs import parse_asset_ref
-        from chartbook.reviewed import numbers_or_file
-
-        of = "definition" if entry.scope != "value" else "file and the scores" if entry.scores_hash and entry.scores != {} else numbers_or_file(parse_asset_ref(entry.asset).kind)
-        click.echo(
-            f"Added a review of the {of} of {entry.asset}, whose hash is {_short_hash(entry.target_hash)}: {where}"
-        )
+        if scope is not None and scope != entry.scope:
+            click.echo(f"`--scope {scope}` is `--scope {entry.scope}` since ChartBook {reviews_mod.SINCE}.", err=True)
+        of = {"file": "", "method": "the method of ", "text": "the text of "}[reviews_mod.called(entry.scope, reviews_mod.kind_in(entry.asset))]
+        click.echo(f"Added a review of {of}{entry.asset}, whose hash is {_short_hash(entry.target_hash)}: {where}")
+    if entry.raised is not None:
+        click.echo(reviews_mod.raised_said(entry.raised, "chartbook.toml"))
     if _answer:
         _answer.give(
-            id=entry.asset, review=entry.id, scope=entry.scope, target_hash=entry.target_hash, scores_hash=entry.scores_hash,
+            id=entry.asset, review=entry.id, scope=entry.scope, target_hash=entry.target_hash,
             path=base / entry.source_path, changed=not getattr(entry, "already", False),
+            requires_chartbook=entry.raised.now if entry.raised is not None and entry.raised.written else None,
         )
 
 

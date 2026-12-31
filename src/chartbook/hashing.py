@@ -1037,6 +1037,29 @@ def spec_hash_of_definition(definition: bytes, *, claim: bool = False) -> str:
     return format_hash(hashlib.sha256(definition if covered == written else _definition_bytes(covered)).hexdigest())
 
 
+def text_hash(text: str) -> str:
+    """The hash of a claim's text as it is typed, its numbers and all; line endings and a byte-order mark are no part of it."""
+    return format_hash(hashlib.sha256(_normalize_text(text).encode("utf-8", "surrogatepass")).hexdigest())
+
+
+def claim_hashes(definition: bytes) -> dict[str, str]:
+    """What a review of a claim names, from its ``definition.json``: the ``method_hash``, how its numbers are made, and the ``text_hash``, what it says.
+
+    Beside them the ``spec_hash``, of the two together with the checked
+    numbers left out, which a review from before 0.9.2 names. The method is
+    the definition as a review covers it (:func:`definition_reviewed`), less
+    the ``body``.
+    """
+    written = jsonfile.loads(definition.decode("utf-8"))
+    covered = definition_reviewed({key: value for key, value in written.items() if key != "body"}, claim=True)
+    body = str(written.get("body") or "")
+    return {
+        "spec_hash": spec_hash_of_definition(definition, claim=True),
+        "method_hash": format_hash(hashlib.sha256(_definition_bytes(covered)).hexdigest()),
+        **({"text_hash": text_hash(body)} if body.strip() else {}),
+    }
+
+
 def claim_bundle_files(
     entry: dict,
     base_dir: Optional[Union[str, Path]] = None,

@@ -102,7 +102,7 @@ export interface ReviewRecord {
   asset: string;
   target_hash: string;
   /** pipeline: of a whole dependency at one commit, shown on the page of the pipeline that recorded it */
-  scope: "value" | "definition" | "pipeline";
+  scope: "method" | "text" | "file" | "numbers" | "pipeline";
   current: boolean;
   status: "fresh" | "stale" | "unbuilt" | "unmatched";
   source_path?: string;

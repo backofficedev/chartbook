@@ -168,49 +168,27 @@ export function reviewedCommit(targetHash: string | undefined): string | undefin
 export type ReviewStanding = {
   /** reviewed: they hold and approve; out_of_date: one is of an earlier version with none current in its place; not_approved: a current reviewer's last word is no approval; none */
   state: string;
-  /** Of its numbers, and of its definition: "current", "out of date" or "none" */
-  value?: string;
-  definition?: string;
+  /** What the badge says, the kinds of review with it: "Reviewed: method, text", "Out of date: text" (chartbook.audit.badge) */
+  words?: string;
+  /** What an audit's line says of them: who approved what, and what changed since */
+  title?: string;
   /** How many reviews are in force (a reviewer's later review of one thing takes the place of the earlier), and how many of those are current */
   in_force?: number;
   current?: number;
 };
 
-const STANDING: Record<string, { words: string; tone: "good" | "warn" | "neutral" }> = {
-  reviewed: { words: "Reviewed", tone: "good" },
-  out_of_date: { words: "Review out of date", tone: "warn" },
-  not_approved: { words: "Not approved", tone: "warn" },
-  none: { words: "Not reviewed", tone: "neutral" },
-};
+const TONES: Record<string, "good" | "warn" | "neutral"> = { reviewed: "good", out_of_date: "warn", not_approved: "warn", none: "neutral" };
 
 /** The words and the colour of a review badge, the same beside a title and on a list's row; nothing for a state this does not know. */
 export function reviewWords(s: ReviewStanding | undefined): { state: string; words: string; tone: "good" | "warn" | "neutral" } | undefined {
-  const said = s && own(STANDING, s.state);
-  return said && { state: s.state, ...said };
+  const tone = s && own(TONES, s.state);
+  return tone && s.words ? { state: s.state, words: s.words, tone } : undefined;
 }
 
-const HAS_NUMBERS = new Set(["Claim", "Table", "Model", "Dataframe"]);
-
-/** What a review that is not of the definition is of: the numbers, or, of what has none, the file; the words of chartbook.reviewed.numbers_or_file. */
-export function numbersOrFile(kind = "Claim"): "numbers" | "file" {
-  return HAS_NUMBERS.has(kind) ? "numbers" : "file";
-}
-
-const OF_EACH: Record<string, Record<string, string>> = {
-  numbers: { current: "its numbers were reviewed as they are here", "out of date": "the review of its numbers is out of date" },
-  file: { current: "its file was reviewed as it is here", "out of date": "the review of its file is out of date" },
-  definition: { current: "its definition was reviewed as it is here", "out of date": "the review of its definition is out of date" },
-};
-
-/** What a review badge's tooltip says of an asset of *kind*: of its numbers (or its file) and of its definition, as the writer said each; on a page made from a snapshot, as that snapshot has them. */
-export function reviewTitle(s: ReviewStanding, fromSnapshot: boolean, kind?: string): string {
-  if (s.state === "none") return fromSnapshot ? "The snapshot shown here records no review of this" : "No review of this is recorded";
-  const said = [
-    s.state === "not_approved" && "a reviewer's last word on it is no approval",
-    own(numbersOrFile(kind) === "file" ? OF_EACH.file : OF_EACH.numbers, s.value ?? ""),
-    own(OF_EACH.definition, s.definition ?? ""),
-  ].filter(Boolean).join("; ");
-  return `${said.charAt(0).toUpperCase()}${said.slice(1)}${fromSnapshot ? ", as of the snapshot shown here" : ""}`;
+/** What a review badge's tooltip says: the writer's words, those of a line of the audit; on a page made from a snapshot, as that snapshot has them. */
+export function reviewTitle(s: ReviewStanding, fromSnapshot: boolean): string {
+  if (s.state === "none" || !s.title) return fromSnapshot ? "The snapshot shown here records no review of this" : "No review of this is recorded";
+  return `${s.title.charAt(0).toUpperCase()}${s.title.slice(1)}${fromSnapshot ? ", as of the snapshot shown here" : ""}`;
 }
 
 /** The states in the order a reader is told them, each with what a count of it is followed by. */

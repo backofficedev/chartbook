@@ -109,6 +109,11 @@
       "pattern": "^[a-z0-9]+:[0-9a-f]+$",
       "description": "SHA-256 of the canonical definition.json specification."
     },
+    "method_hash": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+:[0-9a-f]+$",
+      "description": "SHA-256 of that specification without the claim's text: how its numbers are made, which a review of its method names."
+    },
     "content_hash": {
       "type": "string",
       "pattern": "^[a-z0-9]+:[0-9a-f]+$",
