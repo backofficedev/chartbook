@@ -140,7 +140,7 @@ def test_the_lines_work_as_they_are_printed(tmp_path, monkeypatch):
 ])
 def test_an_address_that_only_lacks_its_beginning_is_given_whole(given, whole):
     assert _refused("export", "tex", "v.tex", "--catalog-url", given) == (
-        f"Error: A catalog's address begins with http:// or https://, and '{given}' does not.\nTo link to it:\n  chartbook export tex v.tex --catalog-url {whole}\n"
+        f"Error: A catalog's address begins with http:// or https://, and '{given}' does not.\nTo link to it:\n  chartbook export tex v.tex --catalog-url {_quoted(whole)}\n"
     )
     assert CliRunner().invoke(main, ["export", "tex", "v.tex", "--catalog-url", whole]).exit_code == 0
 
