@@ -22,6 +22,7 @@ from click.testing import CliRunner
 from chartbook import _surroundings
 from chartbook.cli import main
 from chartbook.config import get_global_catalog_path
+from chartbook.export_tex import _validate_catalog_url
 from chartbook.missing import _quoted
 
 MANIFEST = """\
@@ -134,6 +135,7 @@ def test_the_lines_work_as_they_are_printed(tmp_path, monkeypatch):
     # What a browser shows of a page of it, a name before an @, and a computer by its number
     ("example.org/index.html", "https://example.org"), ("example.org/catalog/index.html", "https://example.org/catalog"), ("example.org/a/page.html", "https://example.org/a/page.html"),
     ("example.org/catalog/#/p/acme--p", "https://example.org/catalog"), ("example.org#top", "https://example.org"), ("ana@example.org/x", "https://ana@example.org/x"),
+    ("example.org/catalog/index.html/", "https://example.org/catalog"), ("example.org/catalog/index.html?v=2", "https://example.org/catalog"),
     ("192.168.1.4:8000", "http://192.168.1.4:8000"), ("192.168.1.4/x", "https://192.168.1.4/x"),
 ])
 def test_an_address_that_only_lacks_its_beginning_is_given_whole(given, whole):
@@ -149,10 +151,18 @@ def test_one_with_marks_of_the_shell_is_given_in_quotes(given, whole):
     assert said.endswith(f" does not.\nTo link to it:\n  chartbook export tex v.tex --catalog-url {_quoted(whole)}\n") and _quoted(whole) != whole
 
 
-@pytest.mark.parametrize("given", ["https://example.org/catalog/index.html", "https://example.org/catalog/#/p/acme--p/claim/price", "https://example.org/catalog//"])
+@pytest.mark.parametrize("given", ["https://example.org/catalog/index.html", "https://example.org/catalog/#/p/acme--p/claim/price", "https://example.org/catalog//",
+    "https://example.org/catalog/index.html/", "https://example.org/catalog/index.html?v=2", "https://example.org/catalog/index.html?v=2#/p/acme--p",
+])
 def test_the_address_of_a_page_of_the_catalog_is_taken_for_that_of_the_catalog(given):
     assert CliRunner().invoke(main, ["export", "tex", "v.tex", "--catalog-url", given]).exit_code == 0
     assert "https://example.org/catalog/\\#/p/acme--p/claim/price?part=rise" in Path("v.tex").read_text(encoding="utf-8")
+
+
+def test_a_computer_named_index_html_keeps_its_name():
+    assert _validate_catalog_url("https://index.html") == "https://index.html"
+    assert _validate_catalog_url("http://index.html/index.html") == "http://index.html"
+    assert _validate_catalog_url("https://example.org/x?key=1") == "https://example.org/x?key=1"  # what a server asks for
 
 
 @pytest.mark.parametrize(("given", "said"), [

@@ -251,8 +251,11 @@ class CatalogAddressError(ValueError):
 
 
 def _to_the_site(address: str) -> str:
-    """The address of the catalog's site, from that of one of its pages: links are added to its end, so without ``index.html`` and what a ``#`` begins."""
-    return re.sub(r"/+(?:index\.html?)?$", "", address.partition("#")[0], flags=re.IGNORECASE)
+    """The address of the catalog's site, from that of one of its own pages: links are added to its end, so without ``index.html`` (and what is asked of it) and what a ``#`` begins."""
+    parsed = urllib.parse.urlsplit(address)
+    path = re.sub(r"/index\.html?/*$", "", parsed.path, flags=re.IGNORECASE)
+    query = parsed.query if path == parsed.path else ""
+    return parsed._replace(path=path.rstrip("/"), query=query, fragment="").geturl()
 
 
 def _validate_catalog_url(catalog_url: str) -> str:
@@ -284,7 +287,7 @@ def _validate_catalog_url(catalog_url: str) -> str:
     if host and not re.search(r"\s", cleaned) and not os.path.exists(cleaned):
         # A computer by its number, with a port, is one that somebody serves the site from: that has no certificate
         here = host[1].lower() in ("localhost", "[::1]") or host[1].startswith("127.") or (host[2] and re.match(r"\[|[\d.]+$", host[1]))
-        raise CatalogAddressError(f"{said}.", whole=f"{'http' if here else 'https'}://{_to_the_site(cleaned)}")
+        raise CatalogAddressError(f"{said}.", whole=_to_the_site(f"{'http' if here else 'https'}://{cleaned}"))
     raise CatalogAddressError(
         f"{said}: a PDF cannot open a folder on this computer.", folder=urllib.request.url2pathname(parsed.path) if scheme and parsed else os.path.expanduser(cleaned)
     )
