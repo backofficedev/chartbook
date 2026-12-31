@@ -21,7 +21,7 @@ Write snapshots of acme/rates to which stores? (default, team; comma-separated) 
 
 It remembers the answer in your catalog. To choose without the question, name the store: `chartbook snapshot --store team`. That is for the one snapshot, and is not remembered.
 
-Once the shared folder has synced, your teammates see the snapshot in `chartbook catalog open`, and `chartbook lock inputs --update` moves their projects to it. Add `--read-only` to `chartbook store add` for a store you only read.
+Once the shared folder has synced, your teammates see the snapshot in `chartbook catalog open`, and `chartbook lock inputs --update` moves their projects to it. Add `--read-only` to `chartbook store add` for a store you only read, such as a class's or a co-author's. Your snapshots then never go there: they go to the first store in your catalog that is not read-only.
 
 A script that only reads needs the `chartbook` package and no command. Name the store's folder in `CHARTBOOK_STORE`, and `data.load("acme/rates:yields")` reads the newest snapshot there:
 
@@ -142,7 +142,7 @@ It looks at every store in your catalog, and changes only the ones you own. It a
 
 A drive that is not mounted, a shared folder that has not synced, or a store's folder that you may not open does not stop your work. Reads, `chartbook ls` and `chartbook catalog build` use the stores that are there, and warn which one is not. What could go wrong without it does stop, and names the store: a snapshot into it, `chartbook restore`, `chartbook store gc`, and a run whose `keep = true` output is missing. Connect it and try again.
 
-An empty folder where a store was counts as a drive that is not mounted. So does a folder that `CHARTBOOK_STORE`, your settings or the first store of your catalog names and that is not there, for `chartbook restore` and for a run whose `keep = true` output is missing: if you mean a new store, make its folder first, with the line the message prints. With `CHARTBOOK_STORE`, a folder that is there and empty counts as a drive that is not mounted for a project whose snapshots went there, and as a new store for any other. To start a store again from nothing at the same place, or to stop using one that is gone:
+An empty folder where a store was counts as a drive that is not mounted. So does a folder that `CHARTBOOK_STORE`, your settings or your catalog names for new snapshots (its first store that is not read-only) and that is not there, for `chartbook restore` and for a run whose `keep = true` output is missing: if you mean a new store, make its folder first, with the line the message prints. With `CHARTBOOK_STORE`, a folder that is there and empty counts as a drive that is not mounted for a project whose snapshots went there, and as a new store for any other. To start a store again from nothing at the same place, or to stop using one that is gone:
 
 ```bash
 chartbook store remove team

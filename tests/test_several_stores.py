@@ -659,3 +659,54 @@ def test_a_catalog_that_is_no_toml_is_named_by_the_command_that_edits_it(tmp_pat
     path.write_text("[1, 2, 3]", encoding="utf-8")
     result = CliRunner().invoke(main, ["catalog", command, "acme/upstream"])
     assert result.exit_code == 1 and "catalog.toml is not valid TOML: " in result.output, result.output
+
+
+class TestTheStoreThatTakesNewSnapshots:
+    """The first of the catalog that is not read-only (#412)."""
+
+    def test_a_read_only_store_added_to_a_catalog_that_lists_none_leaves_one_to_write_to(self, tmp_path, monkeypatch):
+        path = configure(tmp_path, monkeypatch, {})
+        monkeypatch.setattr(config, "get_default_catalog_path", lambda: path)
+        (tmp_path / "class").mkdir()
+        before = str(Stores.configured().default())
+        added = CliRunner().invoke(main, ["store", "add", "class", str(tmp_path / "class"), "--read-only"])
+        assert added.exit_code == 0 and "new snapshots still go there" in added.output, added.output
+        stores = Stores.configured()
+        assert [entry.name for entry in stores.entries] == ["default", "class"]
+        assert str(stores.for_writing("acme/upstream")[0]) == before
+
+    def test_remove_says_where_new_snapshots_go_only_where_that_changed(self, tmp_path, monkeypatch):
+        path = configure(tmp_path, monkeypatch, {
+            "class": {"url": str(tmp_path / "class"), "read_only": True}, "mine": {"url": str(tmp_path / "mine")},
+            "team": {"url": str(tmp_path / "team")}, "old": {"url": str(tmp_path / "old"), "read_only": True},
+        })
+        monkeypatch.setattr(config, "get_default_catalog_path", lambda: path)
+
+        def removed(name):
+            result = CliRunner().invoke(main, ["store", "remove", name])
+            assert result.exit_code == 0, result.output
+            return result.output
+
+        assert "New snapshots go to team now, the first in " in (said := removed("mine")) and "that is not read-only" in said
+        assert "New snapshots" not in removed("class")
+        assert "each one it lists is read-only" in (said := removed("team")) and "chartbook store add team FOLDER" in said
+
+    def test_what_is_put_in_them_as_one_goes_there_too(self, tmp_path, monkeypatch):
+        """A git dependency's files, and the note of a lockfile."""
+        configure(tmp_path, monkeypatch, {"class": {"url": str(tmp_path / "class"), "read_only": True}, "mine": {"url": str(tmp_path / "mine")}})
+        stores = Stores.configured()
+        mine = stores.entries[1].store
+        assert stores.default() is mine and stores.for_writing("acme/any") == [mine]
+        mine.root.mkdir()
+        assert stores.note_targets(["sha256:" + "0" * 64]) == [mine]
+
+    def test_a_move_there_with_nothing_to_move_changes_no_route(self, tmp_path, monkeypatch):
+        folder = pipeline(tmp_path)
+        path = configure(tmp_path, monkeypatch, {"class": {"url": str(tmp_path / "class"), "read_only": True}, "mine": {"url": str(tmp_path / "mine")}})
+        snapshot.make(folder)
+        (tmp_path / "class").mkdir()  # one that is not there may hold some, and stops a move
+        from chartbook.transfer import move, sends_to
+
+        before = path.read_bytes()
+        assert sends_to(Stores.configured(), "acme/upstream") == ["mine"]
+        assert move("acme/upstream", Stores.configured(), "mine") == (0, 0) and path.read_bytes() == before

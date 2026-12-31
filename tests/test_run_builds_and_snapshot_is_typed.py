@@ -12,6 +12,7 @@ For two days a run ended with a snapshot wherever everything was committed.
 That was taken back on 2026-11-20, and the tests of it with it.
 """
 
+import json
 import os
 import shlex
 import sys
@@ -721,98 +722,122 @@ class TestRunSnapshot:
 
 
 class TestAFirstStoreThatIsOnlyRead:
-    """A class's store listed ahead of one's own stops a snapshot of a pipeline the catalog sends nowhere. The snapshot says the way out, as a run's last line did while a run made one."""
+    """A class's store listed ahead of one's own is passed over: a snapshot of a pipeline the catalog sends nowhere goes to the first store that may be written, and says so (#412)."""
 
     READ_ONLY = (
         "Error: Store 'first' is read-only.\nThis had to write it: a git dependency's first pin and a snapshot both put "
         "files into the store. A snapshot is made only in a store that can be written."
     )
     # Not `run --frozen`, which builds and writes nothing: no way to a snapshot (found by a bug hunt)
+    NOTE = "Note: first, the first store in your catalog, is read-only, so this went to second."
+    NONE = [
+        "No store in your catalog can be written: each one it lists is read-only.",
+        "Add one of yours, in a folder that exists:",
+        "  chartbook store add mine FOLDER",
+    ]
 
-    def test_the_snapshot_says_how_to_send_it_elsewhere(self, stores, demo, work):
-        stores(first={"url": str(work / "first"), "read_only": True}, second={"url": str(work / "second")})
+    @pytest.fixture
+    def class_first(self, stores, work):
+        def listed(**more):
+            stores(first={"url": str(work / "first"), "read_only": True}, second={"url": str(work / "second")}, **more)
+            return work / "home" / "catalog.toml"
+
+        return listed
+
+    def test_the_snapshot_goes_to_the_first_that_may_be_written(self, class_first, demo, work):
+        catalog = class_first(third={"url": str(work / "third")})
+        before = catalog.read_bytes()
         assert _run().exit_code == 0
         result = _snapshot()
-        assert result.exit_code == 1
-        assert result.output.splitlines() == [
-            *self.READ_ONLY.splitlines(),
-            "It is the catalog's first store, where a pipeline the catalog sends nowhere is written.",
-            # "Add", and not what the line is to be: the store may be sent other pipelines already
-            f'To send this one to second: add "acme/demo" to `pipelines` under [stores.second] in {work / "home" / "catalog.toml"}.',
-            "Or, for this one snapshot:",
-            "  chartbook snapshot --store second",
-        ]
-        # Typed from another folder, the command it names says which pipeline
-        os.chdir(work)
-        try:
-            elsewhere = _snapshot("--project-dir", str(demo))
-        finally:
-            os.chdir(demo)
-        assert elsewhere.output.splitlines()[-1] == f"  chartbook snapshot --store second --project-dir {missing._quoted(demo)}"
-        # The second of those, as it is given
-        once = _snapshot("--store", "second")
-        assert once.exit_code == 0 and said_made(once.output, COMPLETE), once.output
-        assert _stored(work, "first") == [] and _stored(work, "second") == ["acme/demo"]
-        (demo / "out.csv").write_text("c,d\n", encoding="utf-8", newline="\n")
-        # Done as the first says, the snapshot is made, there
-        stores(
-            first={"url": str(work / "first"), "read_only": True},
-            second={"url": str(work / "second"), "pipelines": ["acme/demo"]},
-        )
-        again = _snapshot("--as-is")  # a table written by hand, and not by a run
-        assert again.exit_code == 0, again.output
-        # The second of the pipeline there, its table another and its documents the same: an increment
-        assert said_made(again.output, INCREMENT) and ", in store second\n" in again.output
-        assert _stored(work, "first") == [] and _stored(work, "second") == ["acme/demo", "acme/demo"]
+        assert result.exit_code == 0 and said_made(result.output, COMPLETE), result.output
+        assert ", in store second\n" in result.output and self.NOTE in result.output.splitlines()
+        assert _stored(work, "first") == [] and _stored(work, "second") == ["acme/demo"] and _stored(work, "third") == []
+        assert catalog.read_bytes() == before, "only an answer is written to the catalog"
+        # Said each time, and not that a snapshot went there where none was made
+        again = _snapshot()
+        assert again.exit_code == 0 and self.NOTE.replace("this went", "its snapshots go") in again.output.splitlines()
 
-    def test_a_store_it_is_sent_to_that_is_only_read_is_not_told_to_be_sent(self, stores, demo, work):
-        stores(first={"url": str(work / "first"), "read_only": True, "pipelines": ["acme/demo"]}, second={"url": str(work / "second")})
+    def test_the_note_is_a_warning_of_the_json(self, class_first, demo):
+        class_first()
+        for command in (["run", "--snapshot", "--no-gc-reminder", "--json"], ["snapshot", "--no-gc-reminder", "--json"]):
+            told = CliRunner().invoke(main, command)
+            assert told.exit_code == 0, told.output
+            assert sum("the first store in your catalog, is read-only" in one for one in json.loads(told.stdout)["warnings"]) == 1
+
+    def test_a_run_asked_for_a_snapshot_does_the_same(self, class_first, demo, work):
+        class_first()
+        result = _run("--snapshot", "--no-gc-reminder")
+        assert result.exit_code == 0 and said_made(result.output, COMPLETE), result.output
+        assert self.NOTE in result.output.splitlines()
+        assert _stored(work, "first") == [] and _stored(work, "second") == ["acme/demo"] and _ran(demo) == 1
+
+    def test_so_does_an_upstream(self, class_first, demo, work, upstream):
+        class_first()
+        _depends_on_upstream(demo)
+        result = _run("--upstream")
+        assert result.exit_code == 0 and _ran(upstream) == 1 and _ran(demo) == 1, result.output
+        assert self.NOTE in result.output and _stored(work, "first") == [] and _stored(work, "second") == ["acme/up"]
+
+    def test_a_store_not_made_yet_is_made_by_it(self, class_first, demo, work):
+        """Only the catalog's first line could name a store yet to be made: one's own, listed after the class's, was "unreachable"."""
+        class_first()
+        (work / "second").rmdir()
         assert _run().exit_code == 0
-        assert _snapshot().output.splitlines() == self.READ_ONLY.splitlines()
+        result = _snapshot()
+        assert result.exit_code == 0 and _stored(work, "second") == ["acme/demo"], result.output
+
+    def test_one_that_was_there_and_is_away_is_not_passed_over(self, class_first, demo, work):
+        class_first(third={"url": str(work / "third")})
+        assert _run("--snapshot", "--no-gc-reminder").exit_code == 0
+        assert _snapshot().exit_code == 0  # the next command that reads the stores notes that this one was there
+        (work / "second").rename(work / "unmounted")
+        result = _snapshot("--as-is")
+        assert result.exit_code == 1 and "'second'" in result.output and not (work / "second").exists()
+        assert _stored(work, "third") == []
+
+    def test_where_the_catalog_sends_it_by_name_there_is_no_note(self, stores, demo, work):
+        stores(first={"url": str(work / "first"), "read_only": True}, second={"url": str(work / "second"), "pipelines": ["acme/demo"]})
+        result = _run("--snapshot", "--no-gc-reminder")
+        assert result.exit_code == 0 and "read-only" not in result.output and _stored(work, "second") == ["acme/demo"]
+
+    def test_several_are_named_together(self, stores, demo, work):
+        stores(
+            first={"url": str(work / "first"), "read_only": True}, other={"url": str(work / "other"), "read_only": True},
+            second={"url": str(work / "second")},
+        )
+        assert "Note: first and other, the first stores in your catalog, are read-only, so this went to second." in _run("--snapshot", "--no-gc-reminder").output
 
     @pytest.mark.parametrize("others", [{}, {"second": True}])
-    def test_with_no_store_that_can_be_written_there_is_nowhere_to_send_it(self, stores, demo, work, others):
+    def test_with_no_store_that_can_be_written_it_says_how_to_add_one(self, stores, demo, work, others):
         stores(
             first={"url": str(work / "first"), "read_only": True},
             **{name: {"url": str(work / name), "read_only": True} for name in others},
         )
+        run = _run("--snapshot", "--no-gc-reminder")
+        assert run.exit_code == 1 and _ran(demo) == 0
+        assert run.output.splitlines() == [f"Error: acme/demo cannot have a snapshot: {self.NONE[0]}", *self.NONE[1:], "Nothing was built."]
         assert _run().exit_code == 0
-        assert _snapshot().output.splitlines() == self.READ_ONLY.splitlines()
+        assert _snapshot().output.splitlines() == [f"Error: {self.NONE[0]}", *self.NONE[1:]]
 
-    def test_a_run_asked_for_a_snapshot_says_it_before_it_builds(self, stores, demo, work):
-        """The list of what is not in a store has a whole class type `chartbook run --snapshot`, and an hour of building mends nothing."""
-        stores(first={"url": str(work / "first"), "read_only": True}, second={"url": str(work / "second")})
-        result = _run("--snapshot", "--no-gc-reminder")
-        assert result.exit_code == 1
-        assert result.output.splitlines() == [
-            "Error: acme/demo cannot have a snapshot: Store 'first' is read-only.",
-            "It is the catalog's first store, where a pipeline the catalog sends nowhere is written.",
-            f'To send this one to second: add "acme/demo" to `pipelines` under [stores.second] in {work / "home" / "catalog.toml"}.',
-            "Nothing was built.",
-        ]
-        assert _ran(demo) == 0
-        # Done as it says, the run builds, and its snapshot is made, there
-        stores(
-            first={"url": str(work / "first"), "read_only": True},
-            second={"url": str(work / "second"), "pipelines": ["acme/demo"]},
-        )
-        again = _run("--snapshot", "--no-gc-reminder")
-        assert again.exit_code == 0 and said_made(again.output, COMPLETE), again.output
-        assert _stored(work, "first") == [] and _stored(work, "second") == ["acme/demo"] and _ran(demo) == 1
-
-    def test_with_nowhere_to_send_it_such_a_run_says_only_that(self, stores, demo, work):
+    def test_a_store_it_is_sent_to_that_is_only_read_refuses_it(self, stores, demo, work):
         stores(first={"url": str(work / "first"), "read_only": True, "pipelines": ["acme/demo"]}, second={"url": str(work / "second")})
         result = _run("--snapshot", "--no-gc-reminder")
         assert result.exit_code == 1 and _ran(demo) == 0
         assert result.output.splitlines() == ["Error: acme/demo cannot have a snapshot: Store 'first' is read-only.", "Nothing was built."]
+        assert _run().exit_code == 0
+        assert _snapshot().output.splitlines() == self.READ_ONLY.splitlines()
 
-    def test_an_upstream_that_could_not_be_snapshotted_is_not_built_either(self, stores, demo, work, upstream):
-        stores(first={"url": str(work / "first"), "read_only": True}, second={"url": str(work / "second")})
-        _depends_on_upstream(demo)
-        result = _run("--upstream")
-        assert result.exit_code == 1 and _ran(upstream) == 0 and _ran(demo) == 0
-        assert "Error: acme/up cannot have a snapshot: Store 'first' is read-only.\n" in result.output
-        assert f'add "acme/up" to `pipelines` under [stores.second] in {work / "home" / "catalog.toml"}.\nNothing was built.' in result.output
+    def test_so_does_one_of_two_though_the_other_is_away(self, stores, demo, work):
+        """The one that is away was met first, and left to the snapshot: the run built, and no snapshot could follow."""
+        stores(
+            first={"url": str(work / "first"), "pipelines": ["acme/demo"]},
+            second={"url": str(work / "second"), "pipelines": ["acme/demo"]},
+            third={"url": str(work / "third"), "read_only": True, "pipelines": ["acme/demo"]},
+        )
+        (work / "second").rmdir()
+        result = _run("--snapshot", "--no-gc-reminder")
+        assert result.exit_code == 1 and _ran(demo) == 0 and "Store 'third' is read-only." in result.output
+        assert _stored(work, "first") == []
 
     def test_a_store_that_is_away_is_left_to_the_snapshot_as_it_was(self, stores, demo, work):
         """Only a store that may only be read is found before the build: one that is away may be back by its end."""
@@ -822,17 +847,20 @@ class TestAFirstStoreThatIsOnlyRead:
         assert result.exit_code == 1 and "Store 'second' is unreachable" in result.output
         assert "cannot have a snapshot" not in result.output and _ran(demo) == 1
 
-    def test_a_plain_run_is_not_stopped_by_it(self, stores, demo, work):
-        """It writes to no store, so a store it could not write is nothing to it."""
-        stores(first={"url": str(work / "first"), "read_only": True}, second={"url": str(work / "second")})
+    def test_a_plain_run_says_nothing_of_it(self, class_first, demo):
+        class_first()
         result = _run()
         assert result.exit_code == 0 and _after_the_run(result) == _closing(committed=True) and _ran(demo) == 1
 
-    def test_a_store_named_by_hand_is_the_one_that_was_meant(self, stores, demo, work):
-        stores(first={"url": str(work / "first"), "read_only": True}, second={"url": str(work / "second")})
+    def test_a_store_named_by_hand_is_the_one_that_was_meant(self, class_first, demo, work):
+        class_first()
         assert _run().exit_code == 0
-        refused = _snapshot("--store", "first")
-        assert refused.exit_code == 1 and refused.output.splitlines() == self.READ_ONLY.splitlines() and "read-only" in refused.output
+        for named in (["first"], ["second", "first"]):
+            refused = _snapshot(*(word for name in named for word in ("--store", name)))
+            assert refused.exit_code == 1 and refused.output.splitlines() == self.READ_ONLY.splitlines()
+        assert _stored(work, "second") == []
+        chosen = _snapshot("--store", "second")
+        assert chosen.exit_code == 0 and "Note: first" not in chosen.output
 
 
 class TestWhatWasDeclared:

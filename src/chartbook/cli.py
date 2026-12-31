@@ -4997,13 +4997,15 @@ def _explain_os_error(error, snapshot: bool = False):
         `run --frozen`, which builds and writes nothing, is no way on, and is not named.
     """
     from chartbook import lock
-    from chartbook.store import ReadOnlyStoreError, StoreError, default_store
+    from chartbook.store import NoWritableStoreError, ReadOnlyStoreError, StoreError, default_store
 
     way_on = (
         "A snapshot is made only in a store that can be written." if snapshot else
         "Do it where the store can be written; or, if the store already has what the lockfile names, "
         "use `run --frozen` (or `chartbook lock inputs --check` to only check)."
     )
+    if isinstance(error, NoWritableStoreError):
+        return _said(error)  # which says what to do
     if isinstance(error, ReadOnlyStoreError):
         return _said(
             f"{str(error).rstrip('.')}. This had to write it: a git dependency's first pin and a "
@@ -5526,7 +5528,7 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
     """
     from chartbook import lock
     from chartbook import snapshot as snapshots
-    from chartbook.store import ReadOnlyStoreError, StoreError
+    from chartbook.store import StoreError
 
     project_dir = _enclosing_project(project_dir)
     here = _in_its_folder(project_dir)
@@ -5568,14 +5570,6 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
         if isinstance(e, snapshots.NothingToSnapshot) and not_built:
             # Its line names `chartbook run`, which stops for a kept asset the store has
             _say_kept_to_restore_first(project_dir, here)
-        if isinstance(e, ReadOnlyStoreError) and not store_names:
-            # A class's store listed ahead of one's own stops every snapshot of a pipeline the catalog
-            # sends nowhere, until the catalog says where this one goes: the way out, where there is one
-            sent = _a_store_to_send_it_to(project_dir)
-            if sent is not None:
-                way, other = sent
-                _say.line(f"It is the catalog's first store, where a pipeline the catalog sends nowhere is written.\n{way}", err=True)
-                _say.to_type("Or, for this one snapshot:", f"chartbook snapshot --store {other}{here}", err=True)
         marks = _a_merge_left_marks(project_dir)
         if marks is not None:
             click.echo(marks, err=True)
@@ -5767,26 +5761,6 @@ def _say_kept_to_restore_first(project_dir, here: str) -> None:
         + f"`chartbook run --remake{here}`, which makes {it} again.",
         err=True,
     )
-
-
-def _a_store_to_send_it_to(project_dir):
-    """For a snapshot refused because the catalog sends its pipeline nowhere and its first store may only be read: the sentence that says how to send it to the first store that may be written (:func:`chartbook.run.way_out_said`), and that store's name; None otherwise.
-
-    A catalog's first store is where everything goes that it sends nowhere
-    by name (a pin's copies, a lockfile's note, a snapshot), so a class's
-    read-only store listed ahead of one's own stops every snapshot until
-    the catalog says where this pipeline goes. Where no store of the
-    catalog may be written, there is nowhere to send it, and nothing to say.
-    """
-    from chartbook import run as runner
-    from chartbook import snapshot as snapshots
-
-    try:
-        pipeline = snapshots.pipeline_in(project_dir)
-    except Exception:  # noqa: BLE001 - only to say more of an error already said
-        return None
-    other = runner._a_store_to_send_it_to(None, pipeline)
-    return (runner.way_out_said(None, pipeline), other) if other is not None else None
 
 
 def _a_merge_left_marks(project_dir) -> "str | None":
@@ -6238,6 +6212,13 @@ def _echo_snapshot(report, upstream=False, folder=None):
     else:
         click.echo(
             f"No new snapshot: nothing has changed since the one made {_when(taken.made_at)}, of {_short_hash(taken.commit)}{where}."
+        )
+    passed = getattr(report, "passed_over", None)
+    if passed:
+        one = len(passed) == 1
+        _say.note(
+            f"{' and '.join(_printable(name) for name in passed)}, the first {'store' if one else 'stores'} in your catalog, "
+            f"{'is' if one else 'are'} read-only, so {'this went' if report.made else 'its snapshots go'} to {_printable(report.stores[0])}."
         )
     for line in _say.first(f"  not built: {_in_its_pipeline(asset)} ({declared_path})" for asset, declared_path in report.not_built):
         click.echo(line)
@@ -11410,17 +11391,21 @@ def store_add(name, url, pipelines, read_only, catalog_path):
 def store_remove(name, catalog_path):
     """Remove a store from the catalog; its files are untouched."""
     from chartbook import tomlfile
-    from chartbook.catalog_config import edit_store
+    from chartbook.catalog_config import edit_store, takes_new_snapshots
 
     said: list = []
     try:
         path = edit_store(name, catalog=catalog_path, said=said)
-        left = list(tomlfile.read(path).get("stores") or {})
+        tables = tomlfile.read(path).get("stores") or {}
+        left, takes = list(tables), takes_new_snapshots(tables)
     except (ValueError, OSError) as error:
         raise click.ClickException(str(error)) from None
     click.echo(f"Removed {name}; its files are untouched.")
-    if left and said:  # it was the first: added again, it is the last
-        click.echo(f"New snapshots go to {left[0]} now, the first in {_near(path)}.")
+    if left and said and takes is not None:  # it was the one they went to: added again, it is the last
+        click.echo(f"New snapshots go to {takes} now, the first in {_near(path)}{'' if takes == left[0] else ' that is not read-only'}.")
+    elif left and said:
+        _say.warning(f"No store in {_near(path)} can be written now: each one it lists is read-only.")
+        _say.to_type("To make snapshots, add one of yours, in a folder that exists:", f"chartbook store add {name} FOLDER", err=True)
     if _answer:
         _answer.give(store=name, catalog=path, store_names=left)
 

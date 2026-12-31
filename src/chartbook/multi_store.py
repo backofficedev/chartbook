@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Optional
 
 from chartbook import hashing, jsonfile, looking, tomlfile
-from chartbook.store import (FolderStore, ObjectNotFoundError, ReadOnlyStoreError, StoreError, StoreNotAvailableError,
+from chartbook.store import (FolderStore, NoWritableStoreError, ObjectNotFoundError, ReadOnlyStoreError, StoreError, StoreNotAvailableError,
                             StoreUnreachableError, store_for_url)
 
 
@@ -423,7 +423,7 @@ def note_where_a_snapshot_went(directory, root) -> None:
         if root in noted.get(folder, ()):
             return
         noted[folder] = [root, *noted.get(folder, [])][:MOST_WENT_TO]
-        # A project folder that is gone, in a folder that is there: not one on a drive that is away
+        # A project folder that is gone, in a folder that exists: not one on a drive that is away
         noted = {one: roots for one, roots in noted.items() if os.path.lexists(one) or not os.path.isdir(os.path.dirname(one) or os.sep)}
         path = get_cache_path() / WENT_TO_FILE
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -698,7 +698,12 @@ class Stores:
                     f"{error} It is the store {name!r} of the catalog {named or path}: `chartbook store remove {name}` takes it out "
                     f"of the catalog, and leaves the bucket as it is."
                 ) from None
-            entries.append(NamedStore(name, url, opened, read_only, tuple(pipelines), not entries))
+            entries.append(NamedStore(name, url, opened, read_only, tuple(pipelines)))
+        # The one that takes what the catalog sends nowhere by name is made by the first snapshot written to it, so
+        # its folder may be missing. Another that is missing is away
+        first = next((entry for entry in entries if not entry.read_only), None)
+        if first is not None:
+            first.create = True
         if len(entries) > 1:
             # A command a message prints for one of them names it: among several, the bare command cannot tell which
             for entry in entries:
@@ -742,8 +747,24 @@ class Stores:
     def snapshot_commit_prefixes(self):
         return set(self._collect("snapshot_commit_prefixes"))
 
+    def default_entry(self):
+        """The store that takes what the catalog sends nowhere by name: the first that is not read-only; None where every one is."""
+        return next((entry for entry in self.entries if not entry.read_only), None)
+
     def default(self):
-        return self.entries[0].store
+        entry = self.default_entry()
+        return (entry if entry is not None else self.entries[0]).store
+
+    def passed_over(self, pipeline) -> list:
+        """The names of the read-only stores listed before the one a pipeline's snapshots go to; empty where the catalog sends it to a store by name."""
+        if any(pipeline in entry.pipelines for entry in self.entries):
+            return []
+        names = []
+        for entry in self.entries:
+            if not entry.read_only:
+                return names
+            names.append(entry.name)
+        return []
 
     def in_order(self):
         return [entry.store for entry in self.entries]
@@ -765,11 +786,21 @@ class Stores:
 
     def for_writing(self, pipeline, names=None):
         self.refuse_a_missing_catalog()
-        chosen = ([self.named(name) for name in names] if names else
-                  [e for e in self.entries if pipeline in e.pipelines] or [self.entries[0]])
+        chosen = [self.named(name) for name in names] if names else [e for e in self.entries if pipeline in e.pipelines]
+        if not chosen:
+            default = self.default_entry()
+            if default is None:
+                name = "mine" if all(entry.name != "mine" for entry in self.entries) else "NAME"
+                raise NoWritableStoreError(
+                    f"No store in your catalog can be written: each one it lists is read-only.\n"
+                    f"Add one of yours, in a folder that exists:\n  chartbook store add {name} FOLDER"
+                )
+            chosen = [default]
+        # Before any is asked whether it is there: a run looks for this before it builds, and leaves the rest to the snapshot
         for entry in chosen:
             if entry.read_only:
                 raise ReadOnlyStoreError(f"Store {entry.name!r} is read-only")
+        for entry in chosen:
             if not entry.reachable:
                 other = next((e.name for e in self.entries if e is not entry and e.reachable and not e.read_only and not e.gone_from_here), None)
                 # An empty folder is plain to see at that path: why it is no store, and how to make one there, is said
@@ -1104,21 +1135,21 @@ class Stores:
         return problems
 
     def begin(self, *args, **kwargs):
-        self.for_writing("", [self.entries[0].name])
+        self.for_writing("")
         return self.default().begin(*args, **kwargs)
 
     def put(self, *args, **kwargs):
-        self.refuse_a_missing_catalog()
-        self.for_writing("", [self.entries[0].name])
+        self.for_writing("")
         return self.default().put(*args, **kwargs)
 
     def _root_entries(self, hashes, snapshots):
         targets = []
+        default = self.default_entry()
         for entry in self._available():
             if entry.read_only:
                 continue
-            if entry is self.entries[0]:
-                # Not while it is away: the note would make its folder anew where its drive is not mounted. A first
+            if entry is default:
+                # Not while it is away: the note would make its folder anew where its drive is not mounted. A default
                 # store that is not there for any reason the update takes for away (NamedStore.away) holds nothing a
                 # note would keep, and is not made by one: a new user's is made by the first snapshot
                 if not entry.away:

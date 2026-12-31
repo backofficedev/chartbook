@@ -100,10 +100,10 @@ def migrate(path=None):
 
 
 def _fallback_to_keep(name: str, spec: dict, catalog: Path):
-    """The store a catalog that lists none was reading, where the first store added to it would hide its snapshots; else None.
+    """The store a catalog that lists none was reading, where the first store added to it would hide its snapshots, or is read-only and would leave none to write to; else None.
 
     Only for this machine's own catalog (a shared one with no stores means each machine's own,
-    which no one path can say), and only when that store holds something.
+    which no one path can say), and only when that store holds something or the one added is read-only.
     """
     from chartbook.config import (
         get_default_catalog_path,
@@ -120,8 +120,8 @@ def _fallback_to_keep(name: str, spec: dict, catalog: Path):
         return None
     from chartbook.store import marker_there
 
-    if store_kind(fallback) == "folder" and not marker_there(fallback):
-        return None  # nothing there to hide
+    if store_kind(fallback) == "folder" and not marker_there(fallback) and not spec.get("read_only"):
+        return None  # nothing there to hide. Beside a store that is only read, it is still where snapshots go
     return fallback
 
 
@@ -135,6 +135,11 @@ def _same_store(one: str, other: str, catalog: Path) -> bool:
         return url.rstrip("/")
 
     return plain(one) == plain(other)
+
+
+def takes_new_snapshots(tables):
+    """The name of the store that takes the snapshots no store is named for, by a catalog's ``[stores]``: the first that is not read-only; None where every one is."""
+    return next((name for name, spec in tables.items() if not (isinstance(spec, dict) and spec.get("read_only"))), None)
 
 
 def edit_store(name, spec=None, catalog=None, said=None):
@@ -174,12 +179,17 @@ def _edit_store(name, spec, path, said):
             if not tables:
                 raise ValueError(f"No store is named {name!r}. {path} lists no store.")
             raise ValueError(f"No store is named {name!r}. You have: {', '.join(tables)}.")
-        if said is not None and name == next(iter(tables)):
-            said.append(name)  # the first store listed, which took every snapshot that no store is named for
+        if said is not None and name == takes_new_snapshots(tables):
+            said.append(name)
         del tables[name]
     else:
         if name in tables:
             raise ValueError(f"There is a store named {name!r} already.")
+        if kept_fallback is not None and spec.get("read_only"):
+            tables["default"] = {"url": kept_fallback}
+            if said is not None:
+                said.append(f"Also listed default ({kept_fallback}), the store this catalog was using; new snapshots still go there.")
+            kept_fallback = None
         tables[name] = spec
         if kept_fallback is not None:
             # After the one added, which is now where new snapshots go; listed so that the snapshots

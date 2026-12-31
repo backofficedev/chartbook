@@ -203,7 +203,8 @@ def _check_writable(store):
 
 def sends_to(stores, pipeline):
     """The names of the stores a pipeline's next snapshots are written to, as the catalog routes them."""
-    return [entry.name for entry in stores.entries if pipeline in entry.pipelines] or [stores.entries[0].name]
+    default = stores.default_entry()
+    return [entry.name for entry in stores.entries if pipeline in entry.pipelines] or ([default.name] if default is not None else [])
 
 
 def _one_note(one, other):

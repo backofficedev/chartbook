@@ -494,6 +494,9 @@ class SnapshotReport:
             or the one store it was given.
         new_store: The folder of a store that was not there and was made
             for this snapshot; empty for one that was.
+        passed_over: The read-only stores that the catalog lists before the
+            one it was written to, where nobody chose that one: neither
+            ``--store``, nor a store's ``pipelines``, nor an answer.
         several: Whether the catalog has more than one store, so that
             saying which it went to tells something.
         not_hashed: The dataframes whose rows have no hash, each with why
@@ -566,6 +569,7 @@ class SnapshotReport:
     index_skipped: Optional[str] = None
     documents_skipped: list[tuple[str, str]] = field(default_factory=list)
     stores: list[str] = field(default_factory=list)
+    passed_over: list[str] = field(default_factory=list)
     several: bool = False
     new_store: str = ""
     not_hashed: list[tuple[str, str]] = field(default_factory=list)
@@ -4984,6 +4988,7 @@ def make(
                 except (StoreError, SnapshotError, OSError) as error:
                     raise NotInEveryStore(f"Snapshot written to {targets[0]}, but copy to {target} failed: {error}. Rerun the snapshot to finish the remaining copies.") from error
         report.stores = [e.name for e in stores.entries if e.store in targets]
+        report.passed_over = [] if store_names else stores.passed_over(pipeline)
         report.several = len(stores.entries) > 1  # with one store there is nothing to tell apart
         report.without_displays = displays
         return report

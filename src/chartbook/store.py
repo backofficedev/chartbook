@@ -706,6 +706,10 @@ class ReadOnlyStoreError(StoreError):
     """
 
 
+class NoWritableStoreError(ReadOnlyStoreError):
+    """Every store of the catalog is read-only, so there is none to write to; the message says how to add one."""
+
+
 class BuiltOnGoneError(StoreError):
     """Raised when an increment is about to be written and the complete snapshot it builds on has gone from the store: whoever writes it has every file at hand, and writes it complete."""
 
