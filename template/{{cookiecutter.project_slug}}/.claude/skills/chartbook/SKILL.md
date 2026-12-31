@@ -59,6 +59,7 @@ chartbook run --check       # CI gate, runs NOTHING: missing metadata, broken pa
 # written the same way: `61 bps`, `4.37\%`, `March 31, 2026`). Put `expected` for `cited` at each place (from the right on a line),
 # READ every sentence you changed (a slope that changed sign needs new words; ChartBook rewrites none), and run the check again.
 # `expected` is null where no number would be right: `fault` and the message say why.
+# `missing_unit`: the value has no unit. Read in the script that makes it whether it is a share or a percent, and store that with it, never by the text
 # A unit typed right after the number is held to the stored one: `[341.2](#hy) percent`, `\cbcheck{341.2}{...}\%` and `\cbval{...}{hy}\%` fail for a
 # stored 341.2 bps. Change the words, or ask for the unit: `[3.41](#hy?as=pct) percent`
 # After `chartbook lock inputs --update` type `chartbook run`: until then `run --check` and `audit` fail, since the numbers are of the pins before
