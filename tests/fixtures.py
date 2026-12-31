@@ -22,6 +22,13 @@ import tomli_w
 THE_DAY = "TESTS_DAY"
 
 
+def copy_under_test(first="") -> str:
+    """``PYTHONPATH`` for a command in a program of its own: the chartbook these tests import, never another that is installed; after the folder *first*, if any."""
+    import chartbook
+
+    return os.pathsep.join(filter(None, [str(first), str(Path(chartbook.__file__).resolve().parents[1])]))
+
+
 @functools.lru_cache(maxsize=None)
 def symlinks_work() -> bool:
     """Whether this user may make a symlink: on Windows only with Developer Mode on, or as an administrator."""

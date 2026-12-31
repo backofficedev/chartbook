@@ -19,7 +19,7 @@ import pytest
 
 from chartbook.build_docs import generate_docs
 from chartbook.manifest import get_pipeline_ids, get_pipeline_manifest, load_manifest
-from tests.fixtures import remove_tree
+from tests.fixtures import copy_under_test, remove_tree
 from tests.snapshot_lines import INCREMENT, said_made
 
 
@@ -151,9 +151,7 @@ class TestMultiPipelineWorkflow:
     @staticmethod
     def _env(tmp_path: Path, store_dir: Path | None = None) -> dict[str, str]:
         env = os.environ.copy()
-        src_path = Path(__file__).parent.parent / "src"
-        existing = env.get("PYTHONPATH", "")
-        env["PYTHONPATH"] = f"{src_path}{os.pathsep}{existing}" if existing else str(src_path)
+        env["PYTHONPATH"] = os.pathsep.join(filter(None, [copy_under_test(), env.get("PYTHONPATH")]))
         env["HOME"] = str(tmp_path / "home")
         (tmp_path / "home").mkdir(parents=True, exist_ok=True)
         if store_dir is not None:
