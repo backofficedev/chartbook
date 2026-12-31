@@ -477,7 +477,7 @@ answer["result"]["path"]
 | `gc` | an object | The answer of `chartbook store gc`, where `--gc` ran it |
 | `git` | true or false | Whether it is a git repository with one commit |
 | `going` | a list of objects | The snapshots that go to the trash, or would |
-| `hashed_before` | text | `0.9.0` where the review is out of date only because it was recorded before that version: its definition is the one reviewed, or it is of a model's file and has no record of its scores; else null |
+| `hashed_before` | text | `0.9.0` where the review is out of date only because it was recorded before that version: it is of a model's file, which is the one reviewed, and has no record of its scores; else null |
 | `help` | text | The help, as a person reads it |
 | `hint` | text | What to do about it, a command to type on a line of its own; null where the message says it |
 | `holds` | a list of objects | The pipelines with a snapshot in the store |
@@ -659,7 +659,7 @@ answer["result"]["path"]
 | `tags` | a list of texts | The tags |
 | `taken_back_by` | text | The words of the verdict that take its approval back; `?` for a question mark |
 | `target` | text | What it points at |
-| `target_hash` | text | The hash of what was reviewed |
+| `target_hash` | text | The hash of what was reviewed; of a definition that has not changed, the one it has now, where a review from before 0.9.0 names another in its file |
 | `template_commit` | text | The commit of the project template; null where it is not known |
 | `tex_check_count` | a whole number | How many times LaTeX files cite it |
 | `tex_errors` | a list of texts | The citations that are wrong |

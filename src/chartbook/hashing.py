@@ -1523,8 +1523,8 @@ def definition_now(kind: str, entry: dict, base_dir: Optional[Union[str, Path]] 
 def spec_hash_as_typed(kind: str, entry: dict, base_dir: Optional[Union[str, Path]] = None) -> Optional[str]:
     """What ChartBook before 0.9.0 gave as an asset's ``spec_hash``: with its checked numbers as typed; None if unreadable.
 
-    For saying that a review was recorded before 0.9.0, and never for
-    judging one: a review that names this hash is out of date.
+    For a review recorded before 0.9.0 that names it: one that does is of
+    the definition there is now (:func:`chartbook.reviews.as_hashed_now`).
     """
     try:
         if str(kind).lower() == "table" and table_is_structured(entry):

@@ -654,8 +654,8 @@ class PolicyViolation:
     #: Of a review rule, for what a person reads (``message`` holds all of it, for ``--json``): what the rule asks,
     #: without how many it found
     asks: str = ""
-    #: The review the rule would count had it not been recorded before 0.9.0, which the report lists once with the
-    #: line that records it again; and whether recording it again is all the finding needs
+    #: The review of a model from before 0.9.0 that the rule would count, had it a record of the scores: the report
+    #: lists it once with the line that records it again; and whether recording it again is all the finding needs
     recorded_before: Optional[Mapping[str, Any]] = None
     settled_by_it: bool = False
 
@@ -1301,7 +1301,7 @@ def evaluate_review_policies(
                     if r.get("scope") == reviews_mod.PIPELINE_SCOPE and not r.get("current")
                     and reviews_mod.match_review_rule({**r, "current": True}, rule)
                 ]
-                # A review the rule would count, had it not been recorded before 0.9.0: said, with what to type
+                # A review of a model the rule would count, were it not from before 0.9.0, with no record of the scores: said, with what to type
                 before_0_9 = [
                     r for r in reviews_by_asset.get(aid, ())
                     if not r.get("current") and _from_before_0_9(r) and reviews_mod.match_review_rule({**r, "current": True}, rule)
@@ -2825,11 +2825,11 @@ def _reviews_said(of: AssetReviewSummary) -> str:
 
 
 def _what_changed(stale: Sequence[Mapping[str, Any]], what: str, it: str) -> str:
-    """What changed since reviews that are out of date; nothing where it was ChartBook's hashing, which the review says for itself.
+    """What changed since reviews that are out of date; nothing where one is so only for the version that recorded it, which the review says for itself.
 
-    One review from before 0.9.0 is enough: it names what is there now, so nothing has changed since it, whatever
-    older reviews beside it saw. Otherwise it is what the last review says of itself (:func:`chartbook.reviewed.what_changed`):
-    which number was what, which words were others.
+    One review of a model from before 0.9.0 is enough: its file is the one there now, whatever older reviews beside it
+    saw. Otherwise it is what the last review says of itself (:func:`chartbook.reviewed.what_changed`): which number was
+    what, which words were others.
 
     :param what: What the sentence before this has named, ``its numbers``, which is then *it*, ``they``.
     """
@@ -2861,12 +2861,8 @@ def _recorded_before(own) -> list:
         r for r in [*stale_value, *own.stale_definition][:1]
         if not own.current_value and r.get("why") and not _of_other_scores(r) and not _from_before_0_9(r)
     ]
-    # And one recorded before 0.9.0, of its numbers and of its definition: each has its own line to type, until that
-    # one is recorded again (its definition's was listed for good where nobody had reviewed its numbers)
-    old += [
-        r for stale, current in ((stale_value, own.current_value), (own.stale_definition, own.current_definition))
-        for r in [r for r in stale if _from_before_0_9(r)][-1:] if not current and r not in old
-    ]
+    # And one of a model recorded before 0.9.0, with no record of its scores
+    old += [r for r in [r for r in stale_value if _from_before_0_9(r)][-1:] if not own.current_value and r not in old]
     return [r for r in old if getattr(reviews_mod.recorded_before(r), "version", None) in _BEFORE]
 
 
@@ -2880,29 +2876,19 @@ def _old_said(review: Mapping[str, Any]) -> str:
 _BEFORE = ("0.9.0", "0.7.0")
 
 
-def _before_said(version: str, old: Sequence, there_too: bool = False) -> list[str]:
-    """What is said once of all the reviews recorded before a version, above the lines that record them again: two sentences, a line each.
-
-    Before 0.9.0 there are two causes, and one section for both: how a
-    definition is hashed, and that a model's scores are kept with a review of it.
-    """
+def _before_said(version: str, old: Sequence) -> list[str]:
+    """What is said once of all the reviews recorded before a version, above the lines that record them again: two sentences, a line each."""
     one = len(old) == 1
-    n, were, it, they = _say.count(len(old), "review"), "was" if one else "were", "it" if one else "them", "it" if one else "they"
+    n, were, it = _say.count(len(old), "review"), "was" if one else "were", "it" if one else "them"
     if version == "0.7.0":
         says = "it says" if one else "they say"
         return [f"{n} {were} recorded before 0.7.0 ({says} definition_hash), which hashes claims and tables anew.", f"No review from before it matches. To record {it} again:"]
-    hashed, scores = (any(found.why == why for found in old) for why in ("hashed", "scores"))
-    which = " and ".join(filter(None, [
-        "leaves the checked numbers out of a definition's hash" if hashed or not scores else "", "keeps a model's scores with a review of it" if scores else "",
-    ]))
-    if not scores:
-        return [f"{n} {were} recorded before 0.9.0, which {which}.", f"Nothing {they} reviewed has changed. To record {it} again:"]
-    if not hashed:
-        none = "it has none" if one else "they have none"
-        file = "The model's file has not changed" if one else "No model's file has changed"
-        return [f"{n} {were} recorded before 0.9.0, which {which}, and {none}.", f"{file}. If its scores are the ones reviewed, to record {it} again:"]
-    first = f"{n} {were} recorded before 0.9.0, which {which}."
-    return [first, "No file they reviewed has changed. To record them again (a model's, if its scores are the ones reviewed):"]
+    none = "it has none" if one else "they have none"
+    file = "The model's file has not changed" if one else "No model's file has changed"
+    return [
+        f"{n} {were} recorded before 0.9.0, which keeps a model's scores with a review of it, and {none}.",
+        f"{file}. If its scores are the ones reviewed, to record {it} again:",
+    ]
 
 
 def to_record_again(old: Sequence, there: str = "", wide: Optional[int] = None) -> str:
@@ -3056,7 +3042,7 @@ def _every_summary(report: Any) -> list:
 
 
 def _from_before_0_9(review: Mapping[str, Any]) -> bool:
-    """Whether a review is out of date for what 0.9.0 changed alone: how a definition is hashed, or that a model's scores are kept (:func:`chartbook.reviews.why_out_of_date`)."""
+    """Whether a review is out of date only since it was recorded before 0.9.0, which keeps a model's scores with a review of it (:func:`chartbook.reviews.why_out_of_date`)."""
     return review.get("hashed_before") == reviews_mod.BEFORE_0_9
 
 

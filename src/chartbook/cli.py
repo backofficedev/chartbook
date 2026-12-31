@@ -1861,7 +1861,7 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
         click.echo(line)
     again = list(dict.fromkeys(problem.again for problem in problems if problem.again is not None))
     if again:
-        # The reviews recorded before 0.9.0 that those lines name: the cause once, and the lines that record them again
+        # The reviews of models from before 0.9.0 that those lines name: the cause once, and the lines that record them again
         from chartbook import audit as audit_mod
 
         click.echo(audit_mod.to_record_again(again, _in_its_folder(project_dir), _say.columns()))

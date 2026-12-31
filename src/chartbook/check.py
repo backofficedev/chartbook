@@ -124,7 +124,7 @@ class Problem:
     snippet: Optional[str] = None
     #: Where on its line ``cited`` starts, counted from 1 in characters (:func:`placed`); None where the line does not have it as written
     position: Optional[int] = None
-    # Of a rule of the policy that a review recorded before 0.9.0 would meet (None for any other problem):
+    # Of a rule of the policy that a review of a model from before 0.9.0 would meet, had it a record of the scores (None for any other problem):
     #: The message as a person reads it, with a few words for that review: what to type is said once, after the problems.
     #: ``--json`` has ``message``, whole
     read: Optional[str] = None
@@ -356,10 +356,10 @@ def as_listed(problems: list) -> list:
 def as_read(problems: list, relative_to: Optional[Path] = None) -> list[str]:
     """The lines of problems as a person reads them (:meth:`Problem.format`), what a rule of the policy says alike of several assets as one line.
 
-    Ten claims whose reviews were all recorded before 0.9.0 were ten lines
+    Ten models whose reviews were all recorded before 0.9.0 were ten lines
     that differed by a name. They are one, which names the ten, where the
     first of them stood: ``chartbook.toml: [rule] acme/paper: each of 10
-    assets (claim/a, claim/b, ...): requires ...``. ``--json`` has a
+    assets (model/a, model/b, ...): requires ...``. ``--json`` has a
     problem for each.
     """
     import dataclasses

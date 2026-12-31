@@ -1021,6 +1021,7 @@ def _reviews_to_show(records: list, record: dict, manifest: dict) -> list:
     found = [r for r in records if r.get("kind") == "Review" and r.get("asset") == record.get("id") and isinstance(r.get("fields"), dict)]
     judged = []
     for review in found:
+        review = reviews.read_from_an_index(review, record, its_own=True)
         now = reviews.judged_again(review, record)
         # Why it is out of date, in few words: the line that records it again is for its owner, at its files
         why = None if now["current"] else reviews.why_in_short({**review, "why": now["why"], "hashed_before": now["hashed_before"]})

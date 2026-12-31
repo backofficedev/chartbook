@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import dataclasses
 import datetime as _dt
+import functools
 import hashlib
 import json
 import math
@@ -84,8 +85,8 @@ class ReviewEntry:
     kept: dict[str, dict] = field(default_factory=dict)
     #: Why a review that is not current is not: what was what when it was given, where that is known
     why: Optional[str] = None
-    #: The version (:data:`BEFORE_0_9`) before which it was recorded, where it is out of date only for how that
-    #: version hashed what it reviewed, and nothing it reviewed has changed: *why* then says what to type
+    #: The version (:data:`BEFORE_0_9`) before which it was recorded, where it is out of date only since it has no
+    #: record of the model's scores, which that version keeps: *why* then says what to type
     hashed_before: Optional[str] = None
     #: Set by :func:`add_review` where the file held this review already, as its reviewer's newest: nothing was written
     already: bool = False
@@ -666,9 +667,10 @@ def evaluate_review_freshness(
     return False, "unmatched"
 
 
-#: Why a review recorded before 0.9.0 is out of date though nothing it reviewed has changed: of a model with scores, and of a definition
+#: Why a review of a model with scores that was recorded before 0.9.0 is out of date, though the model's file is the one reviewed
 NO_SCORES_RECORDED = "it was recorded before ChartBook 0.9.0, which keeps a model's scores with a review of it, and it has none"
-HASHED_OTHERWISE = "it was recorded before ChartBook 0.9.0, which leaves the checked numbers out of a definition's hash"
+#: What 0.9.0 and 0.9.1 said, in the index of a snapshot too, of a review of a definition that had not changed: it counts now (:func:`as_hashed_now`)
+_SAID_BY_0_9_0 = "it was recorded before ChartBook 0.9.0, which leaves the checked numbers out of a definition's hash"
 
 
 def judged(review: Mapping[str, Any], target: Optional[Mapping[str, Any]], definition: Optional[Mapping[str, Any]] = None) -> dict[str, Any]:
@@ -684,9 +686,8 @@ def judged(review: Mapping[str, Any], target: Optional[Mapping[str, Any]], defin
     though its file is the same, and ``why`` says which changed. One with
     no record of the scores, of a model that has scores, was recorded
     before 0.9.0 and says nothing of them: it is out of date, and
-    ``hashed_before`` says so (:data:`BEFORE_0_9`), as of a definition
-    hashed before 0.9.0. Who reads a review file gives that one the line
-    that records it again (:func:`scores_not_recorded`).
+    ``hashed_before`` says so (:data:`BEFORE_0_9`). Who reads a review file
+    gives that one the line that records it again (:func:`scores_not_recorded`).
 
     :param definition: The definition there is now, as a review of one
         covers it, where who asks has it.
@@ -718,13 +719,16 @@ def judged(review: Mapping[str, Any], target: Optional[Mapping[str, Any]], defin
     return says("stale", why)
 
 
-#: What ``hashed_before`` says of a review recorded before 0.9.0 left the checked numbers out of a definition's hash,
-#: and before it kept a model's scores with a review of it
+#: What ``hashed_before`` says of a review recorded before 0.9.0 kept a model's scores with a review of it
 BEFORE_0_9 = "0.9.0"
 
 
 def as_hashed_now(
-    scope: str, target_hash: str, seen: Optional[str], record: Optional[Mapping[str, Any]], typed: Optional[str] = None,
+    scope: str,
+    target_hash: str,
+    seen: Optional[str],
+    record: Optional[Mapping[str, Any]],
+    typed: Optional[Callable[[], Optional[str]]] = None,
 ) -> tuple[str, Optional[str]]:
     """The hashes a review names, ``(target_hash, spec_hash)``, with that of the definition there is now as ChartBook hashes it since 0.9.0.
 
@@ -735,63 +739,40 @@ def as_hashed_now(
     One of any other text names another hash, and is left as it is.
 
     :param seen: The definition a value review saw (its ``spec_hash``).
-    :param typed: The hash 0.8 gave the asset's definition, where *record*
-        does not hold it (a claim's or a table's record does, as the hash
-        of its ``definition.json``).
+    :param record: The record of what it is of, as it is now.
+    :param typed: Gives the hash 0.8 gave the asset's definition, where
+        *record* does not hold it (a claim's or a table's pinned record
+        does, as the hash of its ``definition.json``). Asked only of a
+        review that names another hash than the record's.
     """
     named = target_hash if scope == "definition" else seen if scope == "value" else None
-    if not named or not isinstance(record, Mapping) or not isinstance(record.get("spec_hash"), str):
+    now = record.get("spec_hash") if isinstance(record, Mapping) else None
+    if not named or not isinstance(now, str) or not now or named == now:
         return target_hash, seen
-    in_bundle = next(
-        (f.get("content_hash") for f in record.get("files") or () if isinstance(f, Mapping) and f.get("path") == "definition.json"), None,
-    )
-    if named != (in_bundle or typed):
+    files = record.get("files") if isinstance(record.get("files"), (list, tuple)) else ()  # a store's index may hold anything
+    in_bundle = next((f.get("content_hash") for f in files if isinstance(f, Mapping) and f.get("path") == "definition.json"), None)
+    if named != (in_bundle or (typed() if typed is not None else None)):
         return target_hash, seen
-    return (record["spec_hash"], seen) if scope == "definition" else (target_hash, record["spec_hash"])
+    return (now, seen) if scope == "definition" else (target_hash, now)
 
 
-def hashed_before_0_9(
-    scope: str,
-    target_hash: str,
-    seen: Optional[str],
-    record: Optional[Mapping[str, Any]],
-    raw_asset: str,
-    owner: str,
-    adopted: bool = False,
-    typed: Optional[str] = None,
-    fields: Optional[Mapping[str, Any]] = None,
-) -> Optional[str]:
-    """Why a review is out of date, where how a definition is hashed is all that changed; None for every other.
+def read_from_an_index(review: Mapping[str, Any], record: Optional[Mapping[str, Any]], its_own: bool = False) -> dict[str, Any]:
+    """*review*, the record of one in an index, with the hashes it names as :func:`as_hashed_now` has them for *record*.
 
-    Before 0.9.0 a definition's hash held the text of its checked numbers.
-    A review that names that hash of the definition there is now was
-    recorded then, of the very words and numbers that are here: it is out
-    of date all the same (no review is read under two hashes), and this
-    says so, with what to type.
-
-    :param seen: The definition a value review saw (its ``spec_hash``).
-    :param typed: The hash 0.8 gave the asset's definition, where *record*
-        does not hold it (a claim's or a table's pinned record does, as the
-        hash of its ``definition.json``).
-    :param fields: What the review says (its reviewer, its verdict), which
-        the line to type says again: its verdict with ``--verdict``, which
-        ``chartbook review add`` asks for. Where it gave none, the line has
-        none and this says that it needs one: what was found is its
-        reviewer's to say.
+    :param record: The record of the asset it is of.
+    :param its_own: Whether *record* is of the same index as the review.
+        ``hashed_before`` then says that the review is of this very
+        definition: 0.9.0 and 0.9.1 worked that out from the text itself,
+        when they made the index, and called the review out of date.
     """
+    scope = review.get("scope") or "value"
+    seen_key = "spec_hash" if "spec_hash" in review else "definition_hash"  # 0.6 said definition_hash
+    target_hash, seen = review.get("target_hash"), review.get(seen_key)
+    seen = seen if isinstance(seen, str) else None
     named = target_hash if scope == "definition" else seen
-    if not isinstance(record, Mapping) or not named:
-        return None
-    if scope == "value" and record.get("content_hash") != target_hash:
-        return None  # its numbers changed since: out of date for that
-    in_bundle = next(
-        (f.get("content_hash") for f in record.get("files") or () if isinstance(f, Mapping) and f.get("path") == "definition.json"),
-        None,
-    )
-    typed = in_bundle or typed
-    if typed != named or typed == record.get("spec_hash"):
-        return None
-    return f"{HASHED_OTHERWISE}. Nothing it reviewed has changed: {_record_again(scope, raw_asset, owner, adopted, fields)}"
+    said = its_own and review.get("hashed_before") == BEFORE_0_9
+    target_now, seen_now = as_hashed_now(scope, target_hash, seen, record, (lambda: named) if said else None)
+    return {**review, "target_hash": target_now, **({seen_key: seen_now} if seen_now else {})}
 
 
 def scores_not_recorded(raw_asset: str, owner: str, adopted: bool = False, fields: Optional[Mapping[str, Any]] = None) -> str:
@@ -806,32 +787,22 @@ def scores_not_recorded(raw_asset: str, owner: str, adopted: bool = False, field
 def why_in_short(review: Mapping[str, Any]) -> Optional[str]:
     """Why a review is out of date, without the line that records it again: what a page says to a reader, who types nothing."""
     why = review.get("why")
-    if not isinstance(why, str) or not review.get("hashed_before"):
-        return why if isinstance(why, str) else None
-    return next((short for short in (NO_SCORES_RECORDED, HASHED_OTHERWISE) if why.startswith(short)), why)
+    if not isinstance(why, str) or why.startswith(_SAID_BY_0_9_0):
+        return None
+    return NO_SCORES_RECORDED if review.get("hashed_before") and why.startswith(NO_SCORES_RECORDED) else why
 
 
 def why_out_of_date(
-    now: Mapping[str, Any],
-    scope: str,
-    target_hash: str,
-    seen: Optional[str],
-    record: Optional[Mapping[str, Any]],
-    raw_asset: str,
-    owner: str,
-    adopted: bool = False,
-    typed: Optional[str] = None,
-    fields: Optional[Mapping[str, Any]] = None,
+    now: Mapping[str, Any], raw_asset: str, owner: str, adopted: bool = False, fields: Optional[Mapping[str, Any]] = None,
 ) -> tuple[Optional[str], Optional[str]]:
-    """Why a review that :func:`judged` found out of date is, and the version it was recorded before where that alone is why: ``(why, hashed_before)``."""
-    if now["status"] != "stale":
-        return now["why"], None
-    if now["hashed_before"]:
+    """Why a review that :func:`judged` found out of date is, and the version it was recorded before where that alone is why: ``(why, hashed_before)``.
+
+    :param fields: What the review says (its reviewer, its verdict), which
+        the line that records it again says too.
+    """
+    if now["status"] == "stale" and now["hashed_before"]:
         return scores_not_recorded(raw_asset, owner, adopted, fields), now["hashed_before"]
-    if now["named"]:
-        return now["why"], None  # a number of it changed, or a score: more than how it was hashed
-    why = hashed_before_0_9(scope, target_hash, seen, record, raw_asset, owner, adopted, typed, fields)
-    return why or now["why"], BEFORE_0_9 if why else None
+    return now["why"], None
 
 
 def judged_again(review: Mapping[str, Any], target: Mapping[str, Any]) -> dict[str, Any]:
@@ -843,7 +814,8 @@ def judged_again(review: Mapping[str, Any], target: Mapping[str, Any]) -> dict[s
     """
     now = judged(review, target)
     said = review.get("why")
-    if now["status"] == "stale" and isinstance(said, str) and said and review.get("status") == "stale" and (review.get("hashed_before") or not now["named"]):
+    kept = isinstance(said, str) and said and not said.startswith(_SAID_BY_0_9_0) and review.get("status") == "stale"
+    if now["status"] == "stale" and kept and (review.get("hashed_before") or not now["named"]):
         now = {**now, "why": said, "hashed_before": review.get("hashed_before")}
     return now
 
@@ -906,8 +878,6 @@ class RecordedBefore:
     owner: Optional[str] = None
     #: What else is said of this one review: that it gave no verdict, that a field cannot be typed in every shell
     more: str = ""
-    #: Which change of that version it is out of date for: ``hashed`` (:data:`HASHED_OTHERWISE`), ``scores`` (:data:`NO_SCORES_RECORDED`), or empty
-    why: str = ""
 
 
 _RECORDED_BEFORE = re.compile(r"it was recorded before ChartBook (\d+\.\d+\.\d+)\b")
@@ -926,7 +896,6 @@ def recorded_before(review: Mapping[str, Any]) -> Optional[RecordedBefore]:
     began = _RECORDED_BEFORE.match(why) if isinstance(why, str) else None
     if began is None:
         return None
-    which = "hashed" if why.startswith(HASHED_OTHERWISE) else "scores" if why.startswith(NO_SCORES_RECORDED) else ""
     rest, more = why, ""
     if rest.endswith(_BY_HAND):
         # ` Its tags and notes cannot be typed ...`, after the end of the line or of the sentence that asks for a verdict
@@ -942,11 +911,11 @@ def recorded_before(review: Mapping[str, Any]) -> Optional[RecordedBefore]:
         theirs = _BY_ITS_OWNER.search(rest)
         if theirs is None:
             return None
-        return RecordedBefore(began[1], rest[theirs.end(): -len(_THERE)], theirs["owner"], more, which)
+        return RecordedBefore(began[1], rest[theirs.end(): -len(_THERE)], theirs["owner"], more)
     said, lead, typed = rest.partition(" record it again, `")
     if not lead or not typed.endswith("`."):
         return None
-    return RecordedBefore(began[1], typed[:-2], None, more, which)
+    return RecordedBefore(began[1], typed[:-2], None, more)
 
 
 def _toml_literal(value: Any) -> str:
@@ -1208,8 +1177,11 @@ class _ReviewReader:
                 current, status, why = self._whole_dependency_state(asset_id, raw_asset, target_hash)
             else:
                 target_record = self.records_by_id.get(asset_id) if self.records_by_id is not None else None
-                typed = self._as_typed(asset_id) if self._as_typed is not None else None
-                target_hash, definition_hash = as_hashed_now(scope, target_hash, definition_hash, target_record, typed)
+                # After its ID, which is of what the file says: a review keeps its ID whatever its definition's hash is made of
+                target_hash, definition_hash = as_hashed_now(
+                    scope, target_hash, definition_hash, target_record,
+                    functools.partial(self._as_typed, asset_id) if self._as_typed is not None else None,
+                )
                 found_now = judged(
                     {"scope": scope, "target_hash": target_hash, "spec_hash": definition_hash, "scores_hash": scored, "scores": scores, **kept}, target_record,
                     self._definition_of(asset_id) if self._definition_of is not None and reviewed.DEFINITION in kept else None,
@@ -1225,9 +1197,7 @@ class _ReviewReader:
                         f"{_record_again(scope, raw_asset, self.pipeline_id, self.adopted, given)}"
                     )
                 elif status == "stale":
-                    why, before = why_out_of_date(
-                        found_now, scope, target_hash, definition_hash, target_record, raw_asset, self.pipeline_id, self.adopted, typed, fields,
-                    )
+                    why, before = why_out_of_date(found_now, raw_asset, self.pipeline_id, self.adopted, fields)
             found.append(
                 ReviewEntry(
                     id=review_id,
@@ -1519,12 +1489,7 @@ def _reviews_of_a_dependency(base, dep_id, entry, location, records_by_id, git_c
                         of, seen = as_hashed_now(review.scope, review.target_hash, review.spec_hash, records_by_id.get(asset))
                         review = dataclasses.replace(review, target_hash=of, spec_hash=seen)
                         now = judged(review.to_record(), records_by_id.get(asset))
-                        why, before = now["why"], None
-                        if now["status"] == "stale":
-                            why, before = why_out_of_date(
-                                now, review.scope, review.target_hash, review.spec_hash, records_by_id.get(asset), review.raw_asset, dep_id, True,
-                                fields=review.fields,
-                            )
+                        why, before = why_out_of_date(now, review.raw_asset, dep_id, True, review.fields)
                         found[i] = dataclasses.replace(review, asset=asset, current=now["current"], status=now["status"], why=why, hashed_before=before)
             return found
     if kind in ("store", "path"):
@@ -1573,14 +1538,17 @@ def _reviews_in_the_pinned_snapshot(dep_id, entry, records_by_id, store) -> list
     upstream = taken.pipeline or dep_id
     found: list[ReviewEntry] = []
     recorded = snapshot.stored_index(taken, store)[0]
-    defined = {one.get("id"): one.get("spec_hash") or one.get("definition_hash") for one in recorded if isinstance(one, Mapping)}
+    described = {one["id"]: one for one in recorded if isinstance(one, Mapping) and isinstance(one.get("id"), str)}
     for record in recorded:
         if not isinstance(record, Mapping) or record.get("kind") != "Review" or record.get("scope") not in REVIEW_SCOPES:
             continue
         asset, target_hash, scope = record.get("asset"), record.get("target_hash"), record.get("scope")
         if not (isinstance(asset, str) and isinstance(target_hash, str) and isinstance(record.get("id"), str)):
             continue
-        definition = defined.get(asset)
+        # First as the snapshot itself has the asset, which says of any kind whether the review is of its definition
+        own = described.get(asset, {})
+        record = read_from_an_index(record, own, its_own=True)
+        target_hash, definition = record["target_hash"], own.get("spec_hash") or own.get("definition_hash")
         if upstream != dep_id and asset.startswith(f"{upstream}:"):
             asset = dep_id + asset[len(upstream):]
         target = records_by_id.get(asset)
@@ -1590,15 +1558,12 @@ def _reviews_in_the_pinned_snapshot(dep_id, entry, records_by_id, store) -> list
         scored = record.get("scores_hash") if scope == "value" and isinstance(record.get("scores_hash"), str) else None
         scores = record.get("scores") if scored and isinstance(record.get("scores"), Mapping) else None
         kept = reviewed.read(record)
-        # What the owner's own build said of it: hashed as before 0.9.0, of the words that are there
-        typed = target_hash if scope == "definition" and record.get("hashed_before") == BEFORE_0_9 else None
-        if typed is None or target is None or target.get("spec_hash") == definition:
-            target_hash, seen = as_hashed_now(scope, target_hash, seen, target, typed)
+        target_hash, seen = as_hashed_now(scope, target_hash, seen, target)  # and as it is pinned, by the definition the pin holds
         now = judged(
             {"scope": scope, "target_hash": target_hash, "spec_hash": seen, "scores_hash": scored, "scores": scores, **kept}, target,
         )
         fields = record.get("fields") if isinstance(record.get("fields"), Mapping) else {}
-        why, before = why_out_of_date(now, scope, target_hash, seen, target, asset.rpartition(":")[2], dep_id, True, typed, fields)
+        why, before = why_out_of_date(now, asset.rpartition(":")[2], dep_id, True, fields)
         found.append(
             ReviewEntry(
                 id=record["id"],

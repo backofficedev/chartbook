@@ -151,8 +151,7 @@ compares `target_hash` against the asset's current hash:
   digit, and so does a number whose whole part alone is that long. `scores` keeps the numbers as the file had
   them. With no `scores_hash` (0.8.0 wrote none) a review of a model that has scores is out
   of date: nothing says which scores it was given for. While the model's file is the one reviewed, it
-  says so as a definition's review hashed before 0.9.0 does (`hashed_before = "0.9.0"`), with the line
-  that records it again. A model with no scores keeps such a review. A pin has the scores in its record in `chartbook.lock`, from
+  says so (`hashed_before = "0.9.0"`), with the line that records it again. A model with no scores keeps such a review. A pin has the scores in its record in `chartbook.lock`, from
   the snapshot, and a catalog has them from the snapshot's index: the same comparison is made there.
   A `definition` review is not concerned: `spec_hash` leaves out what a build makes.
 - **`scope = "definition"`:** matches iff `target_hash == asset.spec_hash` (falling back to legacy
@@ -174,6 +173,13 @@ compares `target_hash` against the asset's current hash:
       bundle's `definition.json` holds the text as typed, so `spec_hash` is its SHA-256 only
       where it cites no checked number; `chartbook.hashing.spec_hash_of_definition` gives it from the
       file.)*
+      *(A review recorded before 0.9.0 names the hash of the text as typed. Where that is the text there
+      is now, the review approved these words, and more: it counts, and an index names the new hash in it
+      (`chartbook.reviews.as_hashed_now`). The review's file is never written again, and its ID stays,
+      being made from what the file says. 0.9.0 and 0.9.1 called it out of date and asked for it once more
+      (`hashed_before = "0.9.0"` in the index of their snapshots). That asked a person to approve what they
+      had approved. A definition of any other text has another hash, so no review counts for words its
+      author did not see.)*
     - For a **Dataframe, Chart, Model, Notebook, Note, or File:** canonicalized manifest declaration
       (`inputs`/`trained_on`, declared `series` units/bounds, declared metadata, `docs`/`docs_path`
       text, excluding runtime `content_hash`, `rows`, `glimpse`, `last_dates`, and machine paths).

@@ -1906,11 +1906,6 @@ def build_index(
         if isinstance(rec, dict) and rec.get("kind") == "Review" and rec.get("scope") != reviews_mod.PIPELINE_SCOPE:
             target = all_by_id.get(rec.get("asset", ""))
             if target is not None:
-                kept = by_id.get(rec["asset"], {}).get("spec_hash")
-                if rec.get("hashed_before") and kept:
-                    # A snapshot made before 0.9.0 is held to the hashes of its own record, as the catalog
-                    # reads it: nobody can record a review again in it, and nothing reviewed has changed
-                    target = {**target, "spec_hash": kept}
                 now = reviews_mod.judged_again(rec, target)
                 rec["current"], rec["status"] = now["current"], now["status"]
                 for key in ("why", "hashed_before"):

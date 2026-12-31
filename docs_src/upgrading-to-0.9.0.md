@@ -144,31 +144,23 @@ Without uv: `pipx install cruft`.
 
 ## If you have reviews
 
-A `--scope definition` review now stands when the data is refreshed: the text of a number that the check holds to the data, `4.26%` in `[4.26%](#ten_year)`, is no longer part of a definition's hash ({doc}`guide/audit-a-result`). So the hash is new for every claim whose body cites a number, and for a table, a chart or another asset whose write-up cites one. A review of such an asset recorded before 0.9.0 names the old hash and is out of date, once. That holds for a review of its numbers too, which records the definition it saw. An asset that cites no checked number keeps its hash and its reviews.
+A `--scope definition` review now stands when the data is refreshed: the text of a number that the check holds to the data, `4.26%` in `[4.26%](#ten_year)`, is no longer part of a definition's hash ({doc}`guide/audit-a-result`). So the hash is new for every claim whose body cites a number, and for a table, a chart or another asset whose write-up cites one.
 
-`chartbook audit`, `chartbook review ls` and `chartbook run --check` say so once, for all of them, and list the lines that record them again. Paste them together:
+You have nothing to do for the reviews you have. One recorded before 0.9.0 counts as long as the definition is the one that was reviewed: it approved the same words, and the numbers in them too. Its file stays as it is. ChartBook 0.9.0 and 0.9.1 called such a review out of date and printed a line to record it again. If you see that line, take a newer version (`uv tool upgrade chartbook-cli`) and leave the review as it is.
 
-```text
-10 reviews were recorded before 0.9.0, which leaves the checked numbers out of a definition's hash.
-Nothing they reviewed has changed. To record them again:
-  chartbook review add claim/curve_slope --scope definition --verdict approved --set reviewer=maya --set reviewer_type=human
-  chartbook review add claim/error_growth --scope definition --verdict approved --set reviewer=maya --set reviewer_type=human
-  …
-```
+An old review covers the numbers in the text as well as the words. When the next refresh moves one of them and you type it again, the review is out of date like any other, and its reviewer looks again. A review recorded since 0.9.0 stands through a refresh.
 
-The line of each asset says only that its review is out of date. Each line to type carries the verdict the review gave and every other field of it. A review that gave no verdict has a line without one, and a sentence under it says to add `--verdict`: what was found is its reviewer's to say. A `[[policy.reviews]]` rule that fails only for these reviews is counted below them, with the rule once: `10 findings of the policy, which those reviews meet once they are recorded again`. In `--json`, such a review has `"hashed_before": "0.9.0"`, and its `why` is the reason and the line in one sentence.
+The same holds for the reviews you keep of a dependency's claims, for those you adopt from it (`[policy.dependencies] reviews = "adopt"`), and in a catalog, whichever version made the snapshot.
 
-The line is printed while the words and numbers are the ones that were reviewed. After the next refresh of the data, an old review is out of date like any other, and its reviewer looks again. So record them before you refresh.
+`chartbook.lock` holds as it is: no `content_hash` changed. The next `chartbook lock inputs --update` writes the new `spec_hash` of each claim and table you pin. `chartbook index diff` between a site built with 0.8.0 and one built with 0.9.0 lists those assets as declared differently. ChartBook 0.8.0 reads a review recorded with 0.9.0 as out of date, so upgrade together with those you share reviews with.
 
-Reviews you keep of a dependency's claims go out of date in the same way, when you pin a snapshot of it that 0.9.0 made. If its owner makes a snapshot right after the upgrade, as this page says, it has the same data as the last one before it: pin that one with `chartbook lock inputs --update` and record the lines the audit prints, before you take new data from it. Snapshots made before 0.9.0 stay as they are: their pages in a catalog show the reviews of claims and tables as they stood.
-
-`chartbook.lock` holds as it is: no `content_hash` changed. The next `chartbook lock inputs --update` writes the new `spec_hash` of each claim and table you pin. With `[policy.dependencies] reviews = "adopt"`, a dependency's reviews count until then; after it, they count once the owner has recorded them again and you pin that commit. `chartbook index diff` between a site built with 0.8.0 and one built with 0.9.0 lists those assets as declared differently. ChartBook 0.8.0 reads a review recorded with 0.9.0 as out of date, so upgrade together with those you share reviews with.
+A review of a model that has scores is the one kind to record again: see below.
 
 ## Tags, units and reviews
 
 - **Tags keep the capitals you write.** 0.8.0 changed `GDP` to `Gdp` and `repo` to `Repo`. If you wrote one tag in two ways, `chartbook run --check` names them. Write them one way, and commit. Build your catalog again: it then shows the tags of older snapshots as you wrote them too.
 - **Two units of your own that differ only in capitals no longer match.** `MW` and `mW` were taken for one unit. If a check now stops on such a pair and they are one unit, write both the same way.
-- **A review of a model is of its scores too, and those you have are out of date.** A review recorded with 0.8.0 names the model's file and says nothing of its scores (`metrics_path`), so nothing says which scores it approved. Of a model that has scores it no longer counts: a `[[policy.reviews]]` rule that asks for it fails, and `chartbook audit`, `chartbook review ls` and `chartbook run --check` say why and print the line that records it again, with its verdict and its other fields, in the same list as the reviews of definitions above:
+- **A review of a model is of its scores too, and those you have are out of date.** A review recorded with 0.8.0 names the model's file and says nothing of its scores (`metrics_path`), so nothing says which scores it approved. Of a model that has scores it no longer counts: a `[[policy.reviews]]` rule that asks for it fails, and `chartbook audit`, `chartbook review ls` and `chartbook run --check` say why, once for all such reviews, and print the line that records each again, with its verdict and its other fields:
 
   ```text
   1 review was recorded before 0.9.0, which keeps a model's scores with a review of it, and it has none.
@@ -176,7 +168,7 @@ Reviews you keep of a dependency's claims go out of date in the same way, when y
     chartbook review add model/forecaster --verdict approved --set reviewer=maya
   ```
 
-  Look at the scores first: the review you record is of the ones there now. The line is printed while the model's file is the one that was reviewed; a model with no scores keeps its reviews. From then on, a model scored again has a review out of date, and the audit says which score changed: `rmse was 0.214 and is 0.198`.
+  Look at the scores first: the review you record is of the ones there now. A review that gave no verdict has a line without one, and a sentence under it says to add `--verdict`. In `--json`, such a review has `"hashed_before": "0.9.0"`, and its `why` is the reason and the line in one sentence. The line is printed while the model's file is the one that was reviewed; a model with no scores keeps its reviews. From then on, a model scored again has a review out of date, and the audit says which score changed: `rmse was 0.214 and is 0.198`.
 - **A site made from `chartbook publish` shows its reviews,** with the reviewer's name and notes, as other sites do. To leave them out, write `show_reviews = false` under `[project]`.
 
 ## If you audit in CI, or record reviews
