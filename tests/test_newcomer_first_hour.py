@@ -62,8 +62,22 @@ class TestAReferenceWithNoKind:
 def test_no_manifest_names_both_ways_to_begin(tmp_path, monkeypatch):
     """`chartbook init` makes a new folder from the template: alone, it was the wrong advice for a folder that has its scripts already."""
     monkeypatch.chdir(tmp_path)
+    for command in ("run", "snapshot"):
+        said = _said(command)
+        assert f"  {OWN_FOLDER_URL}" in said and said[-1] == "  chartbook init"
+
+
+def test_run_prints_a_small_manifest_that_works(tmp_path, monkeypatch):
+    """It gave the address of a page alone. The lines are saved as they are printed, with a script's name and a file's in place of the two in capitals."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("CHARTBOOK_TRUST", "all")
     said = _said("run")
-    assert f"  {OWN_FOLDER_URL}" in said and said[-1] == "  chartbook init"
+    lines = said[said.index("  [scripts]"):said.index('  path = "YOUR_DATA.csv"') + 1]
+    text = "\n".join(lines).replace("python YOUR_SCRIPT.py", "python make.py").replace("YOUR_DATA.csv", "out.csv") + "\n"
+    (tmp_path / "chartbook.toml").write_text(text, encoding="utf-8", newline="\n")
+    (tmp_path / "make.py").write_text("open('out.csv', 'w').write('a\\n1\\n')\n", encoding="utf-8", newline="\n")
+    built = CliRunner().invoke(main, ["run"])
+    assert built.exit_code == 0 and "Built " in built.output, built.output
 
 
 def test_the_page_that_message_names_has_that_place():

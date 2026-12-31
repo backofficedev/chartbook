@@ -682,13 +682,26 @@ class NoSinglePathError(ValueError):
 OWN_FOLDER_URL = "https://backofficedev.github.io/chartbook/getting-started.html#own-folder"
 
 
-def no_manifest_said(directory) -> str:
+#: The shortest chartbook.toml that `chartbook run` builds, once its two names in capitals are a project's own
+STARTER = """\
+[scripts]
+build = "python YOUR_SCRIPT.py"
+
+[dataframes.my_data]
+path = "YOUR_DATA.csv"
+"""
+
+
+def no_manifest_said(directory, starter: bool = False) -> str:
     """Why a folder a command was pointed at holds no pipeline, and where one is, as far as can be told.
 
     ``No chartbook.toml in …``, then: that no such folder is there; that the
     path given is the manifest itself, whose folder is meant; or the folder
     above it whose ``chartbook.toml`` it is inside of (a command typed in
     ``src/``).
+
+    :param starter: Whether a small ``chartbook.toml`` to begin with is
+        printed, where there is no project: for the command that builds one.
     """
     directory = Path(directory)
     said = f"No chartbook.toml in {'this folder' if _is_here(directory) else directory}."
@@ -712,6 +725,14 @@ def no_manifest_said(directory) -> str:
             return f"{said} The folders in it that hold a pipeline: {shown}. Run the command in one of them."
     except OSError:
         pass
+    if starter:
+        shown = "".join(f"  {line}" if line.strip() else line for line in STARTER.splitlines(keepends=True))
+        return (
+            f"{said} Go to your project's folder, or name it with --project-dir.\n"
+            f"To make this folder a project, save this in it as chartbook.toml, and change the names in capitals:\n\n{shown}\n"
+            f"`build` is the command that makes everything, and `path` a file that it writes. More on it:\n  {OWN_FOLDER_URL}\n"
+            "To begin a new project from the template: `chartbook init`"
+        )
     return (
         f"{said} Go to your project's folder, or name it with --project-dir.\nTo begin with a folder that has your scripts "
         f"already, write a chartbook.toml in it:\n  {OWN_FOLDER_URL}\nTo begin a new project from the template: `chartbook init`"

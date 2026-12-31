@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **One project can be in two stores: one that somebody shared with you, and one of your own.** You read from both, and your snapshots go to the one you can write to, whichever is listed first. If there is none, `chartbook snapshot` and `chartbook run --snapshot` offer to open one, and Enter is enough. A script gets the command to type. The catalog names the store beside each snapshot of such a project. ([#412](https://github.com/backofficedev/chartbook/issues/412))
-- `chartbook store add` says where your snapshots go, or that the next one asks where you can write to several, and marks a store read-only by itself if you cannot write to its folder. `chartbook ls stores` shows which store takes new snapshots, as `takes_new_snapshots` with `--json`. A snapshot's `--json` has the read-only stores it went past in `passed_over`.
+- `chartbook store add` says where your snapshots go, or that the next one asks where you can write to several, and marks a store read-only by itself if you cannot write to its folder. `chartbook ls stores` shows the same, and which projects go to each store: `takes_new_snapshots` and `routed` with `--json`. A snapshot's `--json` has the read-only stores it went past in `passed_over`.
 - A catalog names the store in `~/.chartbook` as `~/.chartbook/store`, and not by the full path of your home folder. A catalog that is synced or shared then names each person's own.
 - `chartbook run` and `chartbook lock inputs` say why a git dependency needs a store you can write to, and how to open one. They name `chartbook run --frozen` where the lockfile is enough to build from.
 - **Five guides show a whole piece of work, with what each command prints.** ([#401](https://github.com/backofficedev/chartbook/issues/401))
@@ -32,6 +32,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `chartbook lock inputs --update`, where the pin moves and what you read is as it was: `moved to its snapshot at b9ee211; the 6 things you read are the same`. It said `6 already pinned`.
   - `chartbook audit`, of a claim made from two that rest on the same data: a `Note:`, with the line that shows which. It is no failure.
   - `chartbook lineage --project-dir FOLDER` names the folder. It said `this folder`.
+
+- **The first hour asks less and says more.** `chartbook store add` makes a catalog without a question. An empty store says that a shared one may not have synced. `chartbook ls` with nothing to list says how to begin, and `chartbook run` in a folder with no `chartbook.toml` prints a small one. A deleted file is said to be deleted, with the line that brings it back. The *Use it* tab begins with `chartbook add`. In your home folder, paths keep their `~`.
 
 ### Fixed
 

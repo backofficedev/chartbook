@@ -316,7 +316,7 @@ chartbook create-data-glimpses [OPTIONS]
 
 ### chartbook trust
 
-At a terminal, the first `chartbook run` or `docs build` of a folder that is not trusted asks once: `y` (it's mine: recorded at `run`, never asked again), `r` (render its site without its code; not for `run`), `n` or Enter (stop). A catalog asks once for all its untrusted folders. A script, a pipe, CI and a build ChartBook runs are never asked, and are refused (or rendered without the code) as before; `chartbook trust` says it beforehand.
+At a terminal, the first `chartbook run` or `docs build` of a folder that is not trusted asks once: `y` (I trust it: recorded at `run`, never asked again), `r` (render its site without its code; not for `run`), `n` or Enter (stop). A catalog asks once for all its untrusted folders. A script, a pipe, CI and a build ChartBook runs are never asked, and are refused (or rendered without the code) as before; `chartbook trust` says it beforehand.
 
 ```bash
 chartbook trust [PATH] [--render] [--repository] [--list] [--forget]
@@ -545,7 +545,7 @@ Canonical pipeline identity is a scoped name `scope/name` (e.g. `ftsfr/crsp_trea
 
 ### catalog.toml - Stores and pipeline notes
 
-A catalog lists stores and discovers every pipeline that has a snapshot in them. A store's `pipelines` list names the pipelines whose snapshots go there; for a pipeline in no list, `chartbook snapshot` asks once at a terminal and writes the answer, and otherwise it goes to the first store that is not `read_only`. So one project may be in two stores, one that somebody shared and you only read, and one of your own that your snapshots go to. A snapshot sent to a read-only store by name (`--store`, `pipelines`) is refused. Where every store is read-only, a snapshot asks at a terminal whether to open one of yours, and elsewhere stops with the command that does (`chartbook store add default ~/.chartbook/store`). `chartbook ls stores` shows which store takes new snapshots (`takes_new_snapshots` with `--json`). Folder URLs may be platform dictionaries. `CHARTBOOK_STORE` replaces all configured stores for the process.
+A catalog lists stores and discovers every pipeline that has a snapshot in them. A store's `pipelines` list names the pipelines whose snapshots go there; for a pipeline in no list, `chartbook snapshot` asks once at a terminal and writes the answer, and otherwise it goes to the first store that is not `read_only`. So one project may be in two stores, one that somebody shared and you only read, and one of your own that your snapshots go to. A snapshot sent to a read-only store by name (`--store`, `pipelines`) is refused. Where every store is read-only, a snapshot asks at a terminal whether to open one of yours, and elsewhere stops with the command that does (`chartbook store add default ~/.chartbook/store`). `chartbook ls stores` shows where snapshots go: the one store that takes them, or, where several can be written, the pipelines each has (`takes_new_snapshots` and `routed` with `--json`). Folder URLs may be platform dictionaries. `CHARTBOOK_STORE` replaces all configured stores for the process.
 
 ```toml
 [stores.mine]

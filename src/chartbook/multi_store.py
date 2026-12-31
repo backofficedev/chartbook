@@ -809,6 +809,12 @@ class Stores:
     def snapshot_commit_prefixes(self):
         return set(self._collect("snapshot_commit_prefixes"))
 
+    def goes(self):
+        """Which store a snapshot goes to (:class:`chartbook.catalog_config.Goes`)."""
+        from chartbook.catalog_config import Goes
+
+        return Goes.by((entry.name, entry.read_only, entry.pipelines) for entry in self.entries)
+
     def default_entry(self):
         """The store that takes what the catalog sends nowhere by name: the first that is not read-only; None where every one is."""
         return next((entry for entry in self.entries if not entry.read_only), None)

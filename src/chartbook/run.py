@@ -1022,7 +1022,7 @@ def plan(
     except FileNotFoundError:
         from chartbook.errors import no_manifest_said
 
-        raise RunError(no_manifest_said(start)) from None
+        raise RunError(no_manifest_said(start, starter=True)) from None
     if resolve_project_type(raw, source=str(start / MANIFEST_NAME)) == "catalog":
         raise RunError("A catalog lists stored snapshots. Run `chartbook run` in a pipeline, or orchestrate pipelines with doit.")
     roots = [start]

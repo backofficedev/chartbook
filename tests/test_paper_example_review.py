@@ -64,6 +64,28 @@ def test_2_other_changes_beside_them_are_listed_and_the_rewritten_named(tmp_path
     assert "README.md" in said and "The build rewrote claims/c.toml: review the diff" in said, said
 
 
+@pytest.mark.parametrize("staged", [False, True])
+def test_2_a_file_that_was_deleted_is_not_called_rewritten(tmp_path, staged):
+    """`the build rewrote claims/c.toml`, and `Review the diff`, of a claim's file that was deleted by hand."""
+    folder = _with_results(tmp_path / "paper")
+    (folder / "claims" / "c.toml").unlink()
+    if staged:
+        _git(folder, "rm", "--quiet", "claims/c.toml")
+    with pytest.raises(snapshot.SnapshotError) as refused:
+        snapshot.require_committed(folder, "acme/paper")
+    assert str(refused.value).splitlines() == [
+        "acme/paper has changes that are not committed: claims/c.toml is deleted.", "To bring it back:", "  git checkout HEAD -- claims/c.toml",
+        "If you meant to delete it, take it out of chartbook.toml too, and commit.",
+    ]
+    _write(folder / "README.md", "# Paper, changed\n")
+    with pytest.raises(snapshot.SnapshotError) as refused:
+        snapshot.require_committed(folder, "acme/paper")
+    said = str(refused.value)
+    assert "\nA file with a D is deleted. To bring it back:\n  git checkout HEAD -- claims/c.toml\n" in said and "rewrote" not in said, said
+    _git(folder, "checkout", "HEAD", "--", "claims/c.toml")
+    assert (folder / "claims" / "c.toml").is_file()
+
+
 def test_2_a_pipeline_below_its_repositorys_top(tmp_path):
     repo = tmp_path / "repo"
     folder = repo / "examples" / "paper"

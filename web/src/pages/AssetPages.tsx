@@ -400,6 +400,12 @@ function ReadEarlier({ r }: { r: Rec }) {
   );
 }
 
+/** What is typed once in the project that is to read this: without it, the Python below stops. An earlier snapshot's page has its own way (ReadEarlier). */
+function AddFirst({ r }: { r: Rec }) {
+  if (earlierCommit && !earlierRemade) return null;
+  return <CodeBlock title="First, once, in your project's folder" lang="sh" code={`chartbook add ${r.id.split(":")[0]}`} />;
+}
+
 /** How a script in another pipeline reads this: one line, and on an earlier snapshot's page what makes it read that one. */
 function UseInPython({ r, code }: { r: Rec; code: string }) {
   if (isGone(r)) return null; // the newest snapshot does not have it, so the line would fail
@@ -407,8 +413,9 @@ function UseInPython({ r, code }: { r: Rec; code: string }) {
     <section data-use-in-python="">
       <SectionTitle>Use in Python</SectionTitle>
       <div className="space-y-3">
+        <AddFirst r={r} />
         <ReadEarlier r={r} />
-        <CodeBlock lang="python" code={code} />
+        <CodeBlock title="Python" lang="python" code={code} />
       </div>
     </section>
   );
@@ -762,6 +769,7 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
           <p className="text-[14.5px] leading-relaxed text-ink-2">
             Read it from another pipeline. ChartBook pins the snapshot you read, so your results stay the same until you choose to update.
           </p>
+          <AddFirst r={r} />
           <ReadEarlier r={r} />
           <CodeBlock
             title="Python"

@@ -10,6 +10,7 @@ to a file that is there, to a heading of the page, a macro of the paper's own.
 from __future__ import annotations
 
 import json
+import subprocess
 
 import pytest
 from click.testing import CliRunner
@@ -179,6 +180,19 @@ def test_one_mistake_is_one_problem(project):
     about = [line for line in checked.output.splitlines() if "grwoth" in line]
     assert about == ["notes/outlook.md:6: broken cross-link 'cb:claim/grwoth#latest' — claim 'grwoth' is not declared in pipeline 'acme/p'; did you mean 'growth'?"], checked.output
     assert "1 problem in notes/outlook.md." in checked.output
+
+
+def test_a_file_that_was_deleted_is_said_to_be(project):
+    """`file does not exist`, with nothing to type, of files that git has."""
+    _put(project / "chartbook.toml", "[claims.growth.data]", '[claims.later]\nname = "Later"\nbody = "It is [1](#a)."\ndata_path = "claims/later.toml"\n\n[claims.growth.data]')
+    (project / "claims/later.toml").write_text("a = 1\n", encoding="utf-8", newline="\n")
+    git = ["git", "-C", str(project), "-c", "user.name=Ann", "-c", "user.email=ann@example.invalid"]
+    for args in (["init", "--quiet"], ["add", "-A"], ["commit", "--quiet", "-m", "First"]):
+        subprocess.run([*git, *args], check=True, capture_output=True)
+    for name in ("claims/later.toml", "notes/outlook.md"):
+        (project / name).unlink()
+    said = [line.split(": ", 2)[2] for line in _run("run", "--check").output.splitlines() if "is deleted" in line]
+    assert sorted(said) == [f"{name} is deleted (`git checkout HEAD -- {name}` brings it back)" for name in ("claims/later.toml", "notes/outlook.md")]
 
 
 def test_a_claim_not_built_yet_is_said_once(project):

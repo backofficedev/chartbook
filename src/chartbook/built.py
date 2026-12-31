@@ -1583,7 +1583,8 @@ def said_why(refusal: NotHeld, pipeline: str, here: str = "") -> list[str]:
     if refusal.why == "none":
         if refusal.detail:
             return [f"{pipeline}: whether `chartbook run` built it here cannot be told: {refusal.detail}."]
-        return [f"{pipeline} has not been built by `chartbook run` here."]
+        # A build before the folder was in git leaves no note (began): that it was not built at all would be untrue
+        return [f"{pipeline} has not been built by `chartbook run` here since it was put in git."]
     if refusal.why == "another" and refusal.former:
         return [id_changed_said(refusal.former, pipeline)]
     if refusal.why == "another":

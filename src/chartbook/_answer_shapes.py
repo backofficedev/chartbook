@@ -336,7 +336,7 @@ KEYS = {
     "tables": ("list", "The tables"),
     "tags": ("texts", "The tags"),
     "taken_back_by": ("text", "The words of the verdict that take its approval back; `?` for a question mark"),
-    "takes_new_snapshots": ("flag", "Whether a snapshot goes into it where nothing says otherwise: true for one store at most, and for none while that one is away"),
+    "takes_new_snapshots": ("flag", "Whether the snapshot of a project that no store names under `routed` may go into it. Where it is true of several stores, `chartbook snapshot` asks at a terminal which one, and elsewhere takes the first of them. False of a store that is read-only, or away"),
     "target": ("text", "What it points at"),
     "target_hash": ("text", "The hash of what was reviewed, as the review's file has it"),
     "template_commit": ("text", "The commit of the project template; null where it is not known"),
@@ -400,7 +400,7 @@ OBJECTS = {
     "dead_link": "page target",
     # Stores and snapshots
     "store": "store url read_only reachable",
-    "catalog_store": "+store takes_new_snapshots",
+    "catalog_store": "+store takes_new_snapshots routed",
     "listed_store": "store url reachable message?",
     "store_info": "+store message? owner? yours holds[held]? routed newest? unreadable_count? clearable{snapshots_size}? trash{trash}?",
     "held": "pipeline snapshot_count",

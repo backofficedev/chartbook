@@ -288,7 +288,7 @@ def said(compared: "rowhash.Compared", record: Mapping, than: str = "the pin", y
     parts = []
     if rowhash.ALL in compared.differ:
         # One hash of all its rows: with no date column, a row more is a difference like any other
-        parts.append("its rows differ (it has no date column, so a new row counts too)")
+        parts.append("some rows were added, removed or changed")
     if periods:
         shown = periods[:3]
         more = len(periods) - len(shown)

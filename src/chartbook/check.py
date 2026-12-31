@@ -323,6 +323,23 @@ def _at(kind, file: Path, table: str, field: str, where, message: str, **more):
     return kind(file, table, field, message, line=line, text_line=None if line is not None else text_line, **more)
 
 
+#: What is said of a file that git has and the folder does not
+_DELETED = " is deleted (`git checkout HEAD -- "
+
+
+def deleted_said(shown: str, file: Path, git_status) -> str:
+    """That a declared file which git tracks was deleted, and what brings it back; empty where git does not have it, as before a first build.
+
+    :param shown: The file as it is said and typed, from its project's folder.
+    :param git_status: The folder's :class:`chartbook.identity.GitFileStatus`.
+    """
+    from chartbook.missing import _quoted
+
+    if not git_status.tracked_names() or git_status.status(file) != "tracked":
+        return ""
+    return f"{shown}{_DELETED}{_quoted(shown)}` brings it back)"
+
+
 def without_repeats(problems: list) -> list:
     """The same problems, one for each mistake.
 
@@ -331,7 +348,8 @@ def without_repeats(problems: list) -> list:
     """
     broken = [one for one in problems if one.fault is None and one.snippet and one.message.startswith("broken ")]
     no_data = {
-        (one.file, one.table) for one in problems if one.field == "data_path" and one.message.startswith("file does not exist")
+        (one.file, one.table) for one in problems
+        if one.field == "data_path" and (one.message.startswith("file does not exist") or _DELETED in one.message)
     }
     if not broken and not no_data:
         return problems
@@ -609,6 +627,7 @@ def check_paths(
         count. The files kept in the repository are checked as ever.
     """
     from chartbook.conf_validation import FolderNotFileError
+    from chartbook.identity import GitFileStatus
 
     problems = []
     try:
@@ -626,6 +645,7 @@ def check_paths(
         and manifest["project"].get("type") == "pipeline"
         and built_nothing(manifest, missing_files)
     )
+    git_of: dict = {}  # git's answers for each folder, asked once
     for missing in missing_files:
         output = missing.file_type in OUTPUT_FILE_TYPES
         if output and skip_outputs and not gathered:
@@ -657,6 +677,10 @@ def check_paths(
             message = f"the folder holds no file: {shown}"
         else:
             message = f"file not found: {shown}"
+            if not output:  # kept in git, and not built
+                at = toml_file.parent
+                git_of.setdefault(at, GitFileStatus(at))
+                message = deleted_said(shown, Path(missing.file_path), git_of[at]) or message
         if missing.file_type == "readme" and not _declares_a_readme(toml_file):
             message += " (the default: [project] readme names no other)"
         if field == "path" and missing.file_type in DECLARED_FILES and _kept(manifest, missing):
@@ -3262,9 +3286,8 @@ def check_claims(
                     problems.append(Problem(src_toml, table_label, path_field, f"{declared} cannot be looked at ({error.strerror or error})"))
                     continue
                 if not there:
-                    problems.append(
-                        Problem(src_toml, table_label, path_field, f"file does not exist: {declared}")
-                    )
+                    said = deleted_said(declared, fp, git_status) or f"file does not exist: {declared}"
+                    problems.append(Problem(src_toml, table_label, path_field, said))
                     continue
                 if in_git:
                     status = git_status.status(fp)

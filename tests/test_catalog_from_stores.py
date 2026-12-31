@@ -35,7 +35,7 @@ def test_catalog_site_builds_from_stores(tmp_path, monkeypatch):
     remove_tree(folder)
     result = CliRunner().invoke(main, ["catalog", "build", "-f", "--clean"])
     assert result.exit_code == 0, result.output
-    assert "Building the pages of 1 snapshot, once each:" in result.output
+    assert "Building the pages of 1 snapshot" in result.output
     assert "1/1 acme/upstream at" in result.output
     docs = path.parent / "docs"
     assert (docs / "index.html").is_file()

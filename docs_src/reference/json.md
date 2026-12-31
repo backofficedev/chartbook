@@ -275,7 +275,7 @@ answer["result"]["path"]
 | audited_apart | `pipeline`, `message`, `hint`, `read_by` [read_by], `shared_by` |
 | audited_asset | `id`, `kind`, `name`?, `spec_hash`?, `content_hash`?, `passed`, `inline_passed`, `inline_errors`, `tex_check_count`, `tex_errors`, `lock_errors`, `older_ids`, `own_reviews`? {reviews}, `cone` [upstream_asset], `open_holes`, `shared_sources` [shared_source], `unprovenanced_ids`, `verifiers` [verifier], `licenses` [license], `unresolved` |
 | auditor | `auditor`, `passed`, `summary`?, `data`?, `findings` [finding] |
-| catalog_store | `store`, `url`, `read_only`, `reachable`, `takes_new_snapshots` |
+| catalog_store | `store`, `url`, `read_only`, `reachable`, `takes_new_snapshots`, `routed` |
 | changed_asset | `id`, `kind`, `said`, `changes` [changed_field] |
 | changed_field | `field`, `before`?, `after`? |
 | citation | `macro`, `number`?, `file`, `line`, `position`?, `cited`?, `ref`?, `passed`, `unchecked`, `message`?, `fault`?, `expected`?, `stored_value`?, `stored_unit`?, `content_hash`?, `warnings` |
@@ -659,7 +659,7 @@ answer["result"]["path"]
 | `tables` | a list of objects | The tables |
 | `tags` | a list of texts | The tags |
 | `taken_back_by` | text | The words of the verdict that take its approval back; `?` for a question mark |
-| `takes_new_snapshots` | true or false | Whether a snapshot goes into it where nothing says otherwise: true for one store at most, and for none while that one is away |
+| `takes_new_snapshots` | true or false | Whether the snapshot of a project that no store names under `routed` may go into it. Where it is true of several stores, `chartbook snapshot` asks at a terminal which one, and elsewhere takes the first of them. False of a store that is read-only, or away |
 | `target` | text | What it points at |
 | `target_hash` | text | The hash of what was reviewed, as the review's file has it |
 | `template_commit` | text | The commit of the project template; null where it is not known |

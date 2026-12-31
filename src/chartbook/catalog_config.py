@@ -148,9 +148,49 @@ def _same_store(one: str, other: str, catalog: Path) -> bool:
     return plain(one) == plain(other)
 
 
-def takes_new_snapshots(tables):
-    """The name of the store that takes the snapshots no store is named for, by a catalog's ``[stores]``: the first that is not read-only; None where every one is."""
-    return next((name for name, spec in tables.items() if not (isinstance(spec, dict) and spec.get("read_only"))), None)
+@dataclass(frozen=True)
+class Goes:
+    """Which store a snapshot goes to, by a catalog: one rule, for the command that asks and for those that say it.
+
+    A pipeline that stores name under ``pipelines`` goes to those. Any other
+    goes to the one store that is not read-only. Where there are several, a
+    person at a terminal is asked, once for each pipeline, and the answer is
+    kept as a name under ``pipelines``; where nobody can be asked, it goes to
+    the first of them.
+    """
+
+    writable: tuple  #: the names of the stores that are not read-only, in the catalog's order
+    chosen: dict  #: the pipelines that a store names, by their ID, each with the names of its stores
+
+    @classmethod
+    def by(cls, stores) -> "Goes":
+        """The rule for the stores given, each as its name, whether it is read-only, and the pipelines it names."""
+        writable, chosen = [], {}
+        for name, read_only, pipelines in stores:
+            if not read_only:
+                writable.append(name)
+            for pipeline in pipelines:
+                chosen.setdefault(pipeline, []).append(name)
+        return cls(tuple(writable), chosen)
+
+    @classmethod
+    def by_tables(cls, tables) -> "Goes":
+        """The rule for a catalog's ``[stores]`` as its file has them."""
+        specs = {name: spec if isinstance(spec, dict) else {} for name, spec in tables.items()}
+        return cls.by((name, spec.get("read_only"), spec.get("pipelines") or ()) for name, spec in specs.items())
+
+    def asks(self, pipeline: str = "") -> tuple:
+        """The stores to choose among for a pipeline, or for a new one; empty where there is no choice."""
+        return self.writable if len(self.writable) > 1 and pipeline not in self.chosen else ()
+
+    def next_one(self) -> str:
+        """What the next snapshot does where there are several stores to write to; empty where there is no choice."""
+        return f"The next snapshot of {'any other' if self.named() else 'each'} project asks which one it goes to." if self.asks() else ""
+
+    def named(self) -> list:
+        """The pipelines that have their store already, each with the names of its stores: those whose snapshots can go there."""
+        ours = ((pipeline, [name for name in names if name in self.writable]) for pipeline, names in self.chosen.items())
+        return [(pipeline, names) for pipeline, names in ours if names]
 
 
 def cannot_change(catalog, adding: bool = True) -> str:
@@ -330,7 +370,7 @@ def _edit_store(name, spec, path, said):
             if not tables:
                 raise ValueError(f"No store is named {name!r}. {path} lists no store.")
             raise ValueError(f"No store is named {name!r}. You have: {', '.join(tables)}.")
-        if said is not None and name == takes_new_snapshots(tables):
+        if said is not None and name in Goes.by_tables(tables).writable:
             said.append(name)
         del tables[name]
     else:
@@ -348,8 +388,6 @@ def _edit_store(name, spec, path, said):
                 said.append(f"Also listed {kept}, the store this catalog was using, at {near(os.path.expanduser(table['url']))}{marked}.")
         else:
             tables[name] = spec
-        if said is not None and takes_new_snapshots(tables) == name:
-            said.append(f"Your snapshots go to {name} now.")
     # Validate before replacement, including canonical duplicates and URLs.
     import uuid
     from chartbook.store import StoreNotAvailableError

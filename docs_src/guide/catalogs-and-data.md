@@ -38,7 +38,9 @@ Ana has a project in her catalog already ({doc}`convert-a-project`). She makes a
 $ mkdir ~/Dropbox/lab-store
 $ chartbook store add lab "~/Dropbox/lab-store"
 Added lab to ~/.chartbook/catalog.toml.
-You can write to default and lab. The next snapshot of each project asks which one it goes to.
+lab has no snapshots yet. If it is shared, its sync may not be done.
+You can write to default and lab.
+The next snapshot of each project asks which one it goes to.
 ```
 
 `lab` is her own name for it, and Ben may choose another. `default` is the store that ChartBook made on her own computer. At her next snapshot she types `lab`:
@@ -65,6 +67,8 @@ Added lab, read-only. It has 1 pipeline:
   ana/oil_prices
 Your snapshots go to default, at ~/.chartbook/store.
 ```
+
+If it says `lab has no snapshots yet`, Dropbox is not done: `chartbook ls` shows them once it is.
 
 The last line is the one to remember. Ana's folder is for reading, and what Ben makes goes to a store of his own. If he cannot write to her folder at all, ChartBook sees that by itself, with or without `--read-only`. (A *pipeline* is ChartBook's word for a project.)
 
@@ -206,6 +210,8 @@ lab       ~/Dropbox/lab-store   read-only
 | Yours, and some you only read | Yours. The order of the list does not matter. |
 | Two that you can write to | The one you choose. ChartBook asks once for each project, and remembers. |
 | Only stores that you read | A new one of your own. ChartBook offers to make it: press **Enter**. |
+
+With two that you can write to, `chartbook ls stores` shows which projects go to each.
 
 To send one snapshot somewhere else, name the store: `chartbook snapshot --store lab`. That is for this one time. A store you only read is refused:
 

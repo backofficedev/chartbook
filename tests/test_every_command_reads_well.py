@@ -32,16 +32,16 @@ LINES_AT_MOST = {
     "claims audit": 3, "claims check-tex": 1, "claims get": 1, "claims show": 7, "claims unlinked": 1, "claims write": 1, "config": 5, "create-data-glimpses": 1,
     "data get-docs": 15, "data get-docs-path": 1, "data get-path": 1, "docs build": 2, "docs open": 1, "export tex": 3, "get-docs": 15, "index diff": 15,
     "init": 11, "install agents": 2, "install claude-skill": 1, "lineage": 4, "link": 2, "lock": 23, "lock inputs": 6, "lock outputs": 1, "ls": 18,
-    "ls charts": 1, "ls claims": 1, "ls dataframes": 5, "ls files": 2, "ls models": 1, "ls notebooks": 1, "ls notes": 1, "ls pipelines": 3, "ls stores": 3, "ls tables": 1,
+    "ls charts": 1, "ls claims": 1, "ls dataframes": 5, "ls files": 2, "ls models": 1, "ls notebooks": 1, "ls notes": 1, "ls pipelines": 3, "ls stores": 4, "ls tables": 1,
     "ls versions": 13, "path": 1, "publish": 10,
-    "push": 3, "restore": 1, "review add": 1, "review ls": 9, "run": 8, "search": 3, "snapshot": 4, "store add": 2, "store export": 5, "store forget": 3, "store gc": 15,
+    "push": 3, "restore": 1, "review add": 1, "review ls": 9, "run": 8, "search": 3, "snapshot": 4, "store add": 4, "store export": 5, "store forget": 3, "store gc": 15,
     "store import": 2, "store info": 12, "store ls": 18, "store migrate": 2, "store move": 2, "store own": 1, "store remove": 1, "store verify": 3,
     "tables get": 1, "tables show": 6, "tables write": 1, "trust": 3, "upgrade": 23,
 }
 #: And how many a refusal may: what is wrong, and what to do
 A_REFUSAL_AT_MOST = 8
-#: But for one that lists each pipeline to build first, with its commands
-LONGER_REFUSALS = {"add acme/nobody": 18}
+#: But for one that lists each pipeline to build first, with its commands, and one that has a chartbook.toml to begin with
+LONGER_REFUSALS = {"add acme/nobody": 18, "run": 14}
 
 #: The mistakes that are made most, and where, with the exit code of each
 REFUSED = (

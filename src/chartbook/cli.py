@@ -1185,7 +1185,7 @@ def _ask_to_trust_a_folder(folder, command=None, may_render=True, script="build"
         if later:
             lines.append("Trusting it also lets `chartbook run` run its build command, without asking:")
             lines += [f"    {line}" for line in _shown_command(later)]
-    lines.append("  y  it's mine: trust this folder, the folders inside it and its git worktrees, and don't ask again")
+    lines.append("  y  I trust it: this folder, the folders inside it and its git worktrees, and don't ask again")
     if may_render:
         lines.append(
             "  r  render its site only, without running its code" if command
@@ -1230,7 +1230,7 @@ def _ask_to_trust_folders(folders: list, running: bool, script: str = "build") -
         "Rendering them as your own runs their manifests' SQL queries and reads the files they name, wherever they "
         "are; trusting them also lets `chartbook run` run their build commands, without asking."
     )
-    lines += ["  y  they're mine: trust them, the folders inside them and their git worktrees, and don't ask again", "  n  stop"]
+    lines += ["  y  I trust them: these folders, the folders inside them and their git worktrees, and don't ask again", "  n  stop"]
     click.echo("\n".join(lines), err=True)
     if _ask("Trust them?", "yn") != "y":
         return False
@@ -2551,6 +2551,9 @@ def ls(ctx, catalog):
     ctx.obj["catalog"] = catalog
 
     if ctx.invoked_subcommand is None:
+        if _nothing_yet(catalog):
+            _say_nothing_yet()
+            return
         manifest, catalog_path = _load_catalog_for_cli(catalog)
         if _answer:
             _answer.listed(catalog_path, _ls_records(manifest))
@@ -2603,6 +2606,56 @@ def _not_all_read(stores, unreadable=()) -> bool:
     return bool(unreadable) or any(entry.gone_from_here for entry in getattr(stores, "entries", None) or ())
 
 
+def _no_snapshots_said(names: list) -> str:
+    """Of stores that hold no snapshot: that, and that a shared one may not have come whole yet."""
+    if len(names) == 1:
+        return f"{_printable(names[0])} has no snapshots yet. If it is shared, its sync may not be done."
+    return f"{_printable(', '.join(names[:-1]))} and {_printable(names[-1])} have no snapshots yet. If they are shared, their sync may not be done."
+
+
+def _empty_and_may_be_shared(stores) -> list:
+    """The names of a catalog's stores with a folder that is there, but for the one ChartBook makes by itself: asked where no store has a snapshot."""
+    from chartbook.catalog_config import made_by_itself
+    from chartbook.store import FolderStore
+
+    return [
+        entry.name for entry in getattr(stores, "entries", None) or ()
+        if isinstance(entry.store, FolderStore) and looking.is_dir(entry.store.root) and not made_by_itself(entry.store.root)
+    ]
+
+
+def _nothing_yet(catalog=None) -> bool:
+    """Whether this computer has no catalog, and nothing in its store that one would show: a list is empty then, and no catalog is made, or asked about, to say so.
+
+    :param catalog: The catalog that was named, if any, which there is then.
+    """
+    from chartbook.config import get_store_url
+    from chartbook.multi_store import seen_and_missing
+    from chartbook.snapshot import readable_snapshots
+    from chartbook.store import FolderStore, StoreError, StoreNotAvailableError, marker_there, store_for_url
+
+    if catalog is not None or _answer or _default_catalog_path() is not None:
+        return False
+    try:
+        store = store_for_url(get_store_url())
+        if not isinstance(store, FolderStore) or seen_and_missing(store):
+            return False
+        if marker_there(store.root):
+            return not any(readable_snapshots(store))
+        return not looking.exists(store.root) or not any(store.root.iterdir())
+    except StoreNotAvailableError:
+        raise
+    except (ValueError, OSError, StoreError):
+        return False  # what is wrong with it is said by making the catalog
+
+
+def _say_nothing_yet() -> None:
+    """What a list says on a computer with nothing to list, and how something gets there."""
+    click.echo("There is nothing to list yet. A project is listed once it has a snapshot.")
+    _say.to_type("To make one, in the project's folder:", "chartbook snapshot")
+    _say.to_type("To list what somebody shares with you, add their folder:", "chartbook store add NAME FOLDER")
+
+
 def _say_nothing_listed(manifest, what) -> None:
     """That there is nothing to list, and, of a catalog with no pipeline in it, how one gets there."""
     is_catalog = manifest["project"]["type"] == "catalog"
@@ -2611,7 +2664,10 @@ def _say_nothing_listed(manifest, what) -> None:
             click.echo("No pipelines in what could be read of your stores.")
             return
         click.echo("The catalog has no pipelines yet.")
-        _say.to_type("To put one in it, in the pipeline's folder:", "chartbook snapshot")
+        empty = _empty_and_may_be_shared(manifest.get("stores"))
+        if empty:
+            _say.line(_no_snapshots_said(empty))
+        _say.to_type("To put one in the catalog, in the pipeline's folder:", "chartbook snapshot")
         return
     click.echo(f"No {'other ' if manifest.get('_left_out') else ''}{what} in " + ("the catalog." if is_catalog else f"{manifest['project']['id']}."))
 
@@ -2620,6 +2676,9 @@ def _say_nothing_listed(manifest, what) -> None:
 @click.pass_context
 def ls_pipelines(ctx):
     """List the pipelines."""
+    if _nothing_yet(ctx.obj.get("catalog")):
+        _say_nothing_yet()
+        return
     manifest, catalog_path = _load_catalog_for_cli(ctx.obj.get("catalog"))
     if _answer:
         _answer.listed(catalog_path, _ls_records(manifest, ("pipeline",)), "pipeline")
@@ -2710,7 +2769,11 @@ def _list_assets(ctx, kind, project_dir=None) -> None:
     here = _this_folders(kind, project_dir)
     own_id, own = here if here is not None else (None, [])
     catalog_arg = ctx.obj.get("catalog")
-    if here is not None and catalog_arg is None and _catalog_or_make_one(required=False) is None:
+    nothing_yet = _nothing_yet(catalog_arg)
+    if nothing_yet and here is None:
+        _say_nothing_yet()
+        return
+    if nothing_yet or here is not None and catalog_arg is None and _catalog_or_make_one(required=False) is None:
         manifest, catalog_path = None, None  # no catalog, and none wanted: the project's own are all there is to list
     else:
         manifest, catalog_path = _load_catalog_for_cli(catalog_arg)
@@ -5606,10 +5669,12 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
         if marks is not None:
             click.echo(marks, err=True)
         elif _only_the_lockfile_is_uncommitted(project_dir, e):
-            # A run wrote it. Its owner commits it. At a commit somebody else pinned, a commit would be one
-            # nobody else has, and a snapshot of that meets no pin: there the run that passes over the lockfile
-            _say.line("Only chartbook.lock is not committed: commit it.", err=True)
-            _say.to_type("Or, at a commit somebody else pinned, build it and take its snapshot with the lockfile as it is:", f"chartbook run --snapshot{here}", err=True)
+            # A run wrote it, and its owner commits it. On no branch, at a commit that somebody pinned, a commit would be
+            # one nobody else has, and a snapshot of that meets no pin: there the run that passes over the lockfile
+            if snapshots.on_a_branch(project_dir):
+                _say.line("Only chartbook.lock is not committed. Commit it, then snapshot again.", err=True)
+            else:
+                _say.to_type("Only chartbook.lock is not committed. This commit is on no branch, so leave it, and type:", f"chartbook run --snapshot{here}", err=True)
         raise SystemExit(1)
 
     _echo_snapshot(report, folder=project_dir)
@@ -10211,6 +10276,9 @@ def ls_stores(ctx):
     """List the stores, in the order the catalog has them."""
     from chartbook.multi_store import Stores
     catalog_arg = ctx.obj.get("catalog")
+    if _nothing_yet(catalog_arg):
+        _say_nothing_yet()
+        return
     if catalog_arg is None:
         _catalog_or_make_one()
         resolved = None
@@ -10226,13 +10294,20 @@ def ls_stores(ctx):
     if _answer:
         _answer.stores(stores, resolved or _default_catalog_path())
         return
-    takes = stores.default_entry() if len(stores.entries) > 1 else None
-    states = [
-        ", ".join([*(["read-only"] if entry.read_only else []), *(["new snapshots go here"] if entry is takes and not entry.gone_from_here else []), *([_gone_said(entry)] if entry.gone_from_here else [])])
-        for entry in stores.entries
-    ]
+    goes = stores.goes()
+
+    def takes(entry) -> str:
+        if not goes.asks():
+            return "new snapshots go here" if len(stores.entries) > 1 else ""
+        named = [_printable(pipeline) for pipeline in entry.pipelines]
+        return f"{_say.a_few(named, 3)} {'goes' if len(named) == 1 else 'go'} here" if named else "you can write to it"
+
+    states = ["read-only" if entry.read_only else "" if entry.gone_from_here else takes(entry) for entry in stores.entries]
+    states = [", ".join(filter(None, [state, _gone_said(entry) if entry.gone_from_here else ""])) for entry, state in zip(stores.entries, states)]
     for line in _table([(entry.name, _near(entry.store), state) for entry, state in zip(stores.entries, states)], indent=0):
         click.echo(line)
+    if goes.asks():
+        _say.line(goes.next_one())
 
 
 @ls.command("versions", short_help="List every snapshot, newest first, with its store")
@@ -10242,6 +10317,9 @@ def ls_versions(ctx):
     from chartbook.multi_store import Stores
     from chartbook.snapshot import readable_snapshots, unread_said
     catalog_arg = ctx.obj.get("catalog")
+    if _nothing_yet(catalog_arg):
+        _say_nothing_yet()
+        return
     if catalog_arg is None:
         _catalog_or_make_one()
         resolved = None
@@ -11531,8 +11609,8 @@ def store_add(name, url, pipelines, read_only, catalog_path):
             # As the catalog reads a name: refused before a catalog is made for it
             raise ValueError(f"Invalid store name {name!r}: a store's name is letters, digits, '.', '_' and '-'")
         if catalog_path is None and not made_catalog:
-            # The machine's own store is listed first, before the one added; made only once the store is known good
-            _catalog_or_make_one()
+            # The machine's own store is listed first, before the one added; made only once the store is known good. Whoever adds a store wants a catalog, and is not asked
+            _catalog_or_make_one(ask=False)
             made_catalog = True
         spec = {"url": url}
         if pipelines:
@@ -11544,7 +11622,7 @@ def store_add(name, url, pipelines, read_only, catalog_path):
             spec["read_only"] = True
         said: list = []
         path = edit_store(name, spec, catalog_path, said=said)
-        takes_them, goes = _where_snapshots_go(path, name, bool(pipelines) and not read_only)
+        goes = _where_snapshots_go(path)
         if isinstance(candidate, FolderStore):
             from chartbook.multi_store import forget_seen
 
@@ -11556,10 +11634,10 @@ def store_add(name, url, pipelines, read_only, catalog_path):
     click.echo(f"Added {name}{marked}." + (f" It has {_counted(len(held), 'pipeline')}:" if held else ""))
     for line in _say.first(f"  {_printable(pipeline)}" for pipeline in held):
         click.echo(line)
-    if goes and not takes_them:
-        said = [line for line in said if not read_only and line != f"Your snapshots go to {name} now."] + [goes]
+    empty = [] if found or not isinstance(candidate, FolderStore) or made_by_itself(candidate.root) else [_no_snapshots_said([name])]
+    said = [*([] if goes and read_only else said), *empty, *goes]
     for line in said:
-        click.echo(line)
+        _say.line(line)
     alone = os.environ.get("CHARTBOOK_STORE", "").strip()
     try:
         in_use = bool(alone) and str(store_for_url(alone)) == str(candidate)
@@ -11575,23 +11653,25 @@ def store_add(name, url, pipelines, read_only, catalog_path):
         )
 
 
-def _where_snapshots_go(catalog, added: str, routed: bool) -> tuple:
-    """Whether the store that was added takes new snapshots, and else where they go, in a sentence; empty where no store of the catalog takes one, which the next snapshot says.
-
-    :param routed: Whether the catalog sends pipelines to the one added: the line is of the others then.
-    """
+def _where_snapshots_go(catalog) -> list:
+    """Where your snapshots go, by a catalog as it is now, a sentence to a line (:class:`chartbook.catalog_config.Goes`); empty where no store of it takes one, which the next snapshot says."""
     from chartbook import tomlfile
-    from chartbook.catalog_config import takes_new_snapshots
+    from chartbook.catalog_config import Goes
 
     tables = tomlfile.read(catalog).get("stores") or {}
-    name = takes_new_snapshots(tables)
-    if name is None:
-        return False, ""
-    several = [one for one, spec in tables.items() if not (isinstance(spec, dict) and spec.get("read_only"))]
-    if len(several) > 1 and added in several and not routed:
-        # `chartbook snapshot` asks (snapshot._asked_which_stores): the first alone would be half of it
-        return False, f"You can write to {', '.join(several[:-1])} and {several[-1]}. The next snapshot of each project asks which one it goes to."
-    return name == added, f"Your {'other ' if routed else ''}snapshots go to {name}, at {_near(_url_here(tables[name]['url']))}."
+    goes = Goes.by_tables(tables)
+    if not goes.writable:
+        return []
+    if not goes.asks():
+        only = goes.writable[0]
+        return [f"Your snapshots go to {only}, at {_near(_url_here(tables[only]['url']))}."]
+    *others, last = goes.writable
+    set_already = [f"{_printable(pipeline)} {'to' if number else 'goes to'} {' and '.join(names)}" for number, (pipeline, names) in enumerate(goes.named())]
+    return [
+        f"You can write to {', '.join(others)} and {last}.",
+        *([f"Chosen already: {_say.a_few(set_already, 3)}."] if set_already else []),
+        goes.next_one(),
+    ]
 
 
 def _url_here(url) -> str:
@@ -11608,21 +11688,21 @@ def _url_here(url) -> str:
 def store_remove(name, catalog_path):
     """Remove a store from the catalog; its files are untouched."""
     from chartbook import tomlfile
-    from chartbook.catalog_config import edit_store, takes_new_snapshots
+    from chartbook.catalog_config import edit_store
     from chartbook.missing import _quoted
     from chartbook.multi_store import Stores
 
     said: list = []
     try:
         path = edit_store(name, catalog=catalog_path, said=said)
-        tables = tomlfile.read(path).get("stores") or {}
-        left, takes = list(tables), takes_new_snapshots(tables)
+        left = list(tomlfile.read(path).get("stores") or {})
+        goes = _where_snapshots_go(path)
     except (ValueError, OSError) as error:
         raise click.ClickException(str(error)) from None
     click.echo(f"Removed {name}; its files are untouched.")
-    if left and said and takes is not None:  # it was the one they went to: added again, it is the last
-        click.echo(f"Your snapshots go to {takes} now, the first in {_near(path)}{'' if takes == left[0] else ' that is not read-only'}.")
-    elif left and said:
+    if said and len(goes) == 1:  # one that could be written, and one is left; while there are several, each project is asked as before
+        _say.line(goes[0])
+    if left and said and not goes:
         _say.warning(f"Every store in {_near(path)} is read-only now, so your snapshots need a store of your own.")
         offered = Stores.configured(path, ignore_env=True).own_to_open()
         if offered is not None:

@@ -701,9 +701,12 @@ def render_listed(index: dict, store=None, echo=print, into=(), progress=None, a
         if to_build:
             from chartbook._say import count
 
-            progress(
-                f"Building the pages of {count(len(to_build), 'snapshot')}, once each:"
+            # `catalog open` has just counted every snapshot the site lacks, and most of them get no pages (wanted)
+            older = any(
+                (record["id"], entry.get("commit"), entry.get("made_at")) not in chosen
+                for record in index.get("records", []) if record.get("kind") == "Pipeline" for entry in record.get("snapshots") or []
             )
+            progress(f"Building the pages of {count(len(to_build), 'snapshot')}" + (". Older ones are only listed:" if older else ":"))
     for record in index.get("records", []):
         if record.get("kind") != "Pipeline" or not record.get("snapshots"):
             continue

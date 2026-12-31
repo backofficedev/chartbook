@@ -186,7 +186,7 @@ ChartBook has not run the code in this folder before:
   ~/GitRepositories/rates  (acme/rates, github.com/acme/rates)
 Its build command runs on this machine:
     doit
-  y  it's mine: trust this folder, the folders inside it and its git worktrees, and don't ask again
+  y  I trust it: this folder, the folders inside it and its git worktrees, and don't ask again
   r  render its site only, without running its code
   n  stop
 Trust this folder? [y/r/N]:
