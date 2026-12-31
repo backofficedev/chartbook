@@ -132,8 +132,8 @@ chartbook snapshot
 ```
 
 ```text
-Snapshot made: oil_prices at 968f599
-  2 assets; 6 files, 49.6 KB
+Snapshot made: oil_prices at fdbd3e4
+  2 assets; 6 files, 59.1 KB
 There was no store at ~/.chartbook/store, so a new one was made there.
 To see it in your catalog:
   chartbook catalog open
