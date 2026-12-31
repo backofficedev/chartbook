@@ -4,6 +4,18 @@
 
 Reading files directly from another project's folder (`../us-treasury-curve/_data/...`) breaks whenever that project is mid-edit or refreshed. With ChartBook, you read a **frozen snapshot** from your store, never the other folder's working tree. `chartbook.lock` records the exact content hash and commit in git, so nothing moves until you run `chartbook lock inputs --update`, which shows you what changed.
 
+:::{div} cb-diagram
+```{image} ../_static/diagrams/depending-light.svg
+:alt: The other project makes a snapshot, chartbook.lock pins it, and your project reads that copy and not the folder
+:class: only-light
+```
+
+```{image} ../_static/diagrams/depending-dark.svg
+:alt: The other project makes a snapshot, chartbook.lock pins it, and your project reads that copy and not the folder
+:class: only-dark
+```
+:::
+
 ## 1. Snapshot the upstream pipeline (`us_treasury_curve`)
 
 In `us-treasury-curve`, build the data, commit your code, and freeze a snapshot into your store:
@@ -40,6 +52,19 @@ chartbook store add team "/Volumes/Shared/chartbook-store"
 ```
 
 An asset that is made from the data says so in `chartbook.toml` by kind and name, as in `depends_on = ["us_treasury_curve:dataframe/fed_yield_curve"]`.
+
+(where-to-keep-repositories)=
+### Where to keep the repositories
+
+Keep each project in a git repository of its own, side by side, and not one inside another:
+
+```text
+projects/
+  us-treasury-curve/          # its own repository
+  treasury-rate-forecasts/    # yours, which reads the other's snapshot
+```
+
+Your project reads the snapshot in your store, and never the other folder. You need a clone only to build the other project yourself, and one that sits beside yours is found: when a snapshot is missing, ChartBook names that folder in the commands it prints. Where a colleague's store has the snapshot already, name the store and clone nothing. A repository inside another is easy to commit by mistake, and git then records a link to it in place of its files.
 
 ## 3. Load the pinned data in Python
 
