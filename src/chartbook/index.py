@@ -1236,7 +1236,7 @@ def _asset_records(
             record["preview_path"] = entry["preview_path"]
 
     if kind == "table":
-        _table_facts(record, entry, base_dir, ref, name)
+        _table_facts(record, entry, base_dir, ref, name, stored)
 
     if kind != "claim" and not (kind == "table" and hashing.table_is_structured(entry)):
         try:
@@ -1258,7 +1258,9 @@ def _note_the_other_hash(record: dict, bundle: hashing.ContentHash) -> None:
         record[reviewed.OTHER_HASH] = typed
 
 
-def _table_facts(record: dict, entry: dict, base_dir: Path, ref: AssetRef, name: str) -> None:
+def _table_facts(
+    record: dict, entry: dict, base_dir: Path, ref: AssetRef, name: str, stored: Optional[Mapping[str, dict]] = None
+) -> None:
     """What a ``[tables.*]`` record says beyond its display file: its tier, and a structured table's data and hashes.
 
     A Tier 1 table is the file it is. A structured one (Tier 2 and 3) is
@@ -1272,7 +1274,7 @@ def _table_facts(record: dict, entry: dict, base_dir: Path, ref: AssetRef, name:
     tier = 1 if data_format == "display" else (2 if hashing.table_data_file(entry) == entry.get("path") else 3)
     record["tier"] = tier
     record["data_format"] = data_format
-    _tex_facts(record, entry, base_dir)
+    _tex_facts(record, entry, base_dir, (stored or {}).get(str(ref)))
     if isinstance(entry.get("preview_path"), str) and entry["preview_path"].strip():
         record["preview_path"] = entry["preview_path"]
     if tier == 1:
@@ -1322,15 +1324,23 @@ def _table_facts(record: dict, entry: dict, base_dir: Path, ref: AssetRef, name:
         pass  # `chartbook run --check` says what is wrong with the data
 
 
-def _tex_facts(record: dict, entry: dict, base_dir: Path) -> None:
+def _tex_facts(record: dict, entry: dict, base_dir: Path, was: object = None) -> None:
     """A ``.tex`` table read into the IR a page draws without TeX (:mod:`chartbook.texir`), each ``\\cbcheck`` cell given a tip.
 
     The tip says what the checked value is and whether the number written
     matches it, as ``chartbook run --check`` would. A file past the IR's
     bounds, or with no table in it, is recorded with no IR: its page shows
     its ``preview_path``, if it has one.
+
+    :param was: The snapshot's own record of the table, when *base_dir* is a
+        version laid out from the store. Its tips are taken: a version has
+        no lockfile where git does not keep it, so a value of another
+        pipeline cannot be looked up there, and the tip said that
+        ``chartbook.lock`` was missing from a temporary folder of whoever
+        built the site.
     """
     from chartbook import texir
+    from chartbook.identity import read_version_file
     from chartbook.units import as_stored
 
     display = entry.get("path")
@@ -1344,6 +1354,11 @@ def _tex_facts(record: dict, entry: dict, base_dir: Path) -> None:
     except (OSError, texir.TexTableError):
         return
     checked = [cell for row in ir["rows"] for cell in row["cells"] if "check" in cell]
+    a_version = bool(checked) and bool(read_version_file(base_dir))
+    recorded = was.get("tex") if a_version and isinstance(was, dict) else None
+    if recorded is not None and texir.well_formed(recorded) and _without_tips(recorded) == ir:
+        record["tex"] = copy.deepcopy(recorded)
+        return
     if checked:
         try:
             from chartbook import claims as claims_mod
@@ -1376,10 +1391,19 @@ def _tex_facts(record: dict, entry: dict, base_dir: Path) -> None:
                 unit = f" {result.stored_unit}" if result.stored_unit else ""
                 said = f"{result.resolved_ref} = {as_stored(result.stored_value)}{unit}"
                 tip = f"{said} (checked)" if result.ok else f"{said}: {result.message}"
+            elif a_version:
+                continue  # not compared here, and nothing of the reader's to put right
             else:
                 tip = result.message
             cell["tip"] = texir.no_line_ends(tip)[: texir.MAX_TIP]
     record["tex"] = ir
+
+
+def _without_tips(ir: dict) -> dict:
+    """A table's IR as its file alone gives it."""
+    return {**ir, "rows": [
+        {**row, "cells": [{key: value for key, value in cell.items() if key != "tip"} for cell in row["cells"]]} for row in ir["rows"]
+    ]}
 
 
 def _model_staleness(base_dir: Path, name: str, entry: dict):

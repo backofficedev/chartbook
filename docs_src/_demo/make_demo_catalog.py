@@ -1,0 +1,144 @@
+"""The demo catalog on the web, and the example PDF whose numbers link into it.
+
+Run from the repository root: ``uv run python docs_src/_demo/make_demo_catalog.py``. It does what the
+tutorial says (docs_src/tutorials/explore-a-catalog.md), with the ChartBook of this checkout: it clones
+the four public projects, builds and snapshots them, and builds the catalog. It writes
+
+- ``_build/demo-catalog/``, the catalog's site, which a release copies to
+  https://backofficedev.github.io/chartbook/demo-catalog/ (docs_src/contributing.md, "Building a release");
+- ``docs_src/_static/examples/us-rates-outlook.pdf``, the paper, with a link into that catalog on each number.
+
+It publishes nothing. Before it writes either, it looks through both for what must not be public: this
+computer's folders and name, and email addresses. It stops where it finds one, or where a link of the
+PDF has no page in the catalog.
+
+It needs git, uv, the network, ``xelatex``, and the app that draws a site (``cd web && npm ci && npm run
+build``). Nothing under ``~/.chartbook`` is read or written: the home folder is a temporary one.
+"""
+import argparse
+import json
+import os
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import zlib
+from pathlib import Path
+from urllib.parse import unquote
+
+from chartbook.writers import react
+
+ADDRESS = "https://backofficedev.github.io/chartbook/demo-catalog"
+#: In the order the tutorial builds them, each after what it reads
+PROJECTS = ("us-treasury-curve", "treasury-rate-forecasts", "us-rates-outlook", "us-macro-indicators")
+SITE = Path("_build/demo-catalog")
+PDF = Path("docs_src/_static/examples/us-rates-outlook.pdf")
+#: Files of the shell and of Plotly, minified: no words of ours, and much that looks like an address
+_LIBRARIES = {"vendor", "assets"}
+_EMAIL = re.compile(rb"[A-Za-z0-9][A-Za-z0-9._%+-]*@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.(?:com|org|net|edu|gov|io|dev|local)\b")
+_LINK = re.compile(rb"/URI\s*\((.*?)(?<!\\)\)", re.S)
+
+
+def build(root: Path) -> tuple[Path, Path]:
+    """The tutorial's catalog and paper, made in *root*: the site's folder and the PDF."""
+    home, temporary = root / "home", root / "tmp"
+    home.mkdir()
+    temporary.mkdir()
+    env = {name: value for name, value in os.environ.items() if not name.startswith("CHARTBOOK_") and name != "VIRTUAL_ENV"}
+    env.update(HOME=str(home), USERPROFILE=str(home), CHARTBOOK_CATALOG_URL=ADDRESS, CHARTBOOK_NO_UPDATE_CHECK="1", TZ="UTC")
+    # Every temporary folder of a build is under *root* too, so that `check` finds the name of any that was written down
+    env.update(dict.fromkeys(("TMPDIR", "TEMP", "TMP"), str(temporary)))
+    env["PATH"] = str(Path(sys.executable).parent) + os.pathsep + env["PATH"]
+    # The build of each project has an environment of its own: it uses this checkout's ChartBook too
+    env["PYTHONPATH"] = str(Path(react.__file__).parents[2])
+    chartbook = str(Path(sys.executable).with_name("chartbook.exe" if os.name == "nt" else "chartbook"))
+
+    def typed(*command, cwd=root):
+        subprocess.run(command, cwd=cwd, env=env, check=True)
+
+    typed(chartbook, "catalog", "init", "--title", "ChartBook Demo Catalog")
+    for name in PROJECTS:
+        typed("git", "clone", "--quiet", f"https://github.com/backofficedev/{name}.git")
+        for command in (("trust", "."), ("run",), ("snapshot",)):
+            typed(chartbook, *command, cwd=root / name)
+    typed(chartbook, "catalog", "build")
+    return home / ".chartbook" / "docs", root / "us-rates-outlook" / "paper" / "main-proofread.pdf"
+
+
+def pdf_text(pdf: Path) -> bytes:
+    """A PDF's bytes with each compressed part written out, so that a search finds what is in it."""
+    raw = pdf.read_bytes()
+    parts = [raw]
+    for stream in re.finditer(rb"stream\r?\n", raw):
+        try:
+            parts.append(zlib.decompressobj().decompress(raw[stream.end():]))
+        except zlib.error:  # a picture, or a part that is not compressed: it is in *raw*
+            continue
+    return b"\n".join(parts)
+
+
+def not_public(root: Path) -> list[bytes]:
+    """What of this computer must be in neither: its folders, its name, and the address git signs with."""
+    email = subprocess.run(["git", "config", "user.email"], capture_output=True, text=True, encoding="utf-8").stdout.strip()
+    folders = {str(place) for path in (root, Path.home()) for place in (path, path.resolve())}
+    return [word.encode() for word in (*folders, *(folder.replace("\\", "/") for folder in folders), platform.node(), email) if word]
+
+
+def found_in(name: str, content: bytes, words: list[bytes], emails: bool = True) -> list[str]:
+    said = [f"{name}: {word.decode()}" for word in words if word in content]
+    if emails:
+        said += [f"{name}: {address.decode()}" for address in sorted(set(_EMAIL.findall(content)))]
+    return said
+
+
+def check(site: Path, pdf: Path, words: list[bytes]) -> list[str]:
+    """What is wrong with the two: something private in one, or a link of the PDF that leads nowhere."""
+    problems = []
+    for file in sorted(path for path in site.rglob("*") if path.is_file()):
+        relative = file.relative_to(site)
+        ours = not _LIBRARIES & set(relative.parts)
+        problems += found_in(relative.as_posix(), file.read_bytes(), words, emails=ours)
+    text = pdf_text(pdf)
+    problems += found_in(pdf.name, text, words)
+    links = [link.decode().replace("\\", "") for link in _LINK.findall(text)]
+    inside = [link for link in links if link.startswith(ADDRESS + "/")]
+    if not inside:
+        problems.append(f"{pdf.name}: no number links into {ADDRESS}")
+    index = json.loads((site / "index.json").read_text(encoding="utf-8"))
+    pages = {record["id"] for record in index["records"]}
+    for link in sorted(set(inside)):
+        _, _, route = unquote(link).partition("#/p/")
+        pipeline, _, asset = route.partition("?")[0].partition("/")
+        if f"{pipeline.replace('--', '/')}:{asset}" not in pages:
+            problems.append(f"{pdf.name}: no page in the catalog for {link}")
+    print(f"{len(links)} links in {pdf.name}, {len(set(inside))} different ones into the catalog")
+    return problems
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--site", type=Path, default=SITE, help=f"Where the catalog's site goes (default: {SITE.as_posix()})")
+    parser.add_argument("--pdf", type=Path, default=PDF, help=f"Where the PDF goes (default: {PDF.as_posix()})")
+    arguments = parser.parse_args()
+    if not react.is_installed():
+        sys.exit("The app that draws a site is not built. In web/: npm ci, then npm run build.")
+    if not shutil.which("xelatex"):
+        sys.exit("The PDF needs xelatex, and there is none on PATH.")
+    with tempfile.TemporaryDirectory(prefix="cbdemo-") as scratch:
+        root = Path(scratch)
+        site, pdf = build(root)
+        problems = check(site, pdf, not_public(root))
+        if problems:
+            sys.exit("\n".join(["Nothing was written. To put right first:", *problems]))
+        shutil.rmtree(arguments.site, ignore_errors=True)
+        shutil.copytree(site, arguments.site)
+        arguments.pdf.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(pdf, arguments.pdf)
+    size = sum(file.stat().st_size for file in arguments.site.rglob("*") if file.is_file())
+    print(f"Wrote {arguments.site.as_posix()} ({size / 1e6:.0f} MB) and {arguments.pdf.as_posix()} ({arguments.pdf.stat().st_size / 1e3:.0f} KB)")
+
+
+if __name__ == "__main__":
+    main()

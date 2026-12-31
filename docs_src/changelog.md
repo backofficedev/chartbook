@@ -10,11 +10,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **A review recorded before 0.9.0 counts while the definition it is of is unchanged.** 0.9.0 leaves the checked numbers out of a definition's hash, so it called each older review of an asset that cites one out of date: `chartbook audit` failed, said that nothing they reviewed had changed, and printed a line to record each again. Such a review now holds, for every kind of asset, while the words and the numbers its reviewer saw are the ones there: in the audit, `chartbook review ls`, `chartbook run --check`, a policy and a catalog, whichever version made the snapshot. Its file stays as it is, and there is nothing to type. Another word or another number, and it is out of date. A review of a model with scores still has to be recorded again, since it has no record of them ({doc}`upgrading-to-0.9.0`) ([#402](https://github.com/backofficedev/chartbook/issues/402)).
+- **The tutorial is written anew.** It shows what each command prints and says why you type it: when to commit, when you pin by hand, and what somebody who comes from an older ChartBook meets. You break a number in a paper on purpose, and see ChartBook find it. The guide says where to keep the repositories of projects that read each other. ([#404](https://github.com/backofficedev/chartbook/issues/404) to [#411](https://github.com/backofficedev/chartbook/issues/411))
+- **A demo catalog and an example paper are on the web.** Each number in the [PDF](https://backofficedev.github.io/chartbook/_static/examples/us-rates-outlook.pdf) links to its page in the [catalog](https://backofficedev.github.io/chartbook/demo-catalog/).
+- **The copy button of the docs copies the commands,** and leaves out the `$` and what they print. The videos in the Quickstart and the guides wait until you start them.
 
 ### Fixed
 
 - **A review of a dataframe's or a note's definition keeps what it was given for,** as one of a chart or a claim does, so `chartbook audit` can say which words changed since.
 - **`chartbook index diff` no longer lists a review with nothing said of it.** It did where a review was as out of date as before, for a reason in other words.
+- **A table's checked numbers say their value on the site of a snapshot too.** Where a LaTeX table cites another pipeline, and git does not keep the project's `chartbook.lock`, that site said of each number that the file does not exist, and named a temporary folder of the computer that built the catalog. It now says what was said when the snapshot was made.
 - **`chartbook snapshot` no longer asks you to commit a file in which only the line endings differ from the checkout.** Git on Windows checks a table out with CRLF. A build that writes it with LF, as git has it, left nothing to commit and nothing in `git diff`, and the snapshot was refused all the same. A file that git would commit otherwise than it has it is refused as before. ([#403](https://github.com/backofficedev/chartbook/issues/403))
 
 ## [0.9.1] - 2026-12-30
