@@ -167,6 +167,30 @@ def test_a_paper_may_define_cbcheck_after_it_inputs_the_export(paper):
 
 
 @pytest.mark.skipif(shutil.which("pdflatex") is None, reason="pdflatex is not installed")
+@pytest.mark.parametrize("catalog_url, before, after, warned", [
+    ("https://catalog.example", "", "", True),
+    ("https://catalog.example", "\\usepackage{hyperref}\n", "", False),
+    ("https://catalog.example", "", "\\usepackage{hyperref}\n", False),  # after the \input is early enough
+    ("https://catalog.example", "", "\\cbLinksfalse\n", False),
+    (None, "", "", False),
+])
+def test_a_paper_that_cannot_link_says_so(paper, catalog_url, before, after, warned):
+    """Without hyperref the PDF had no link in it, and nothing said why."""
+    export_tex(paper, paper / "paper" / "values.tex", catalog_url=catalog_url)
+    (paper / "paper" / "main.tex").write_text(
+        "\\documentclass{article}\n" + before + "\\input{values.tex}\n" + after
+        + "\\begin{document}\n\\cbcheck{0.31}{claim/fit\\#r2}\n\\end{document}\n", encoding="utf-8", newline="\n"
+    )
+    run = subprocess.run(
+        ["pdflatex", "-interaction=nonstopmode", "-halt-on-error", "main.tex"],
+        cwd=paper / "paper", capture_output=True, text=True, timeout=180,
+    )
+    log = (paper / "paper" / "main.log").read_text(encoding="utf-8", errors="replace").replace("\n", "")  # its lines end anywhere
+    assert run.returncode == 0, log[-3000:]
+    assert ("No number is linked: add \\usepackage{hyperref} to the preamble" in log) is warned
+
+
+@pytest.mark.skipif(shutil.which("pdflatex") is None, reason="pdflatex is not installed")
 def test_an_unknown_name_stops_the_paper(paper):
     export_tex(paper, paper / "paper" / "values.tex")
     (paper / "paper" / "main.tex").write_text(

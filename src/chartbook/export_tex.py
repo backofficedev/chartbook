@@ -332,6 +332,9 @@ MACROS = r"""\newif\ifcbLinks
   \pdfstringdefDisableCommands{{\let\cbLinkStyle\@firstofone}}\fi}}
 \newcommand\cb@href[2]{{%
   \ifcbLinks\ifdefined\href\href{{#1}}{{\cbLinkStyle{{#2}}}}\else#2\fi\else#2\fi}}
+% Links asked for, and no package to make them: the paper says so as it is compiled, and prints the numbers
+\AtBeginDocument{{\ifcbLinks\ifdefined\href\else\PackageWarningNoLine{{chartbook}}{{%
+  No number is linked: add \string\usepackage{{hyperref}} to the preamble}}\fi\fi}}
 \newcommand\cbval[2]{{%
   \ifcsname cb@val@\detokenize{{#1}}@\detokenize{{#2}}\endcsname
     \expandafter\@firstoftwo\else\expandafter\@secondoftwo\fi
