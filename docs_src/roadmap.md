@@ -230,6 +230,24 @@ Found while 0.9.2 was made:
 - `chartbook run --snapshot` can build first and only then say that a store of your own is away, where it is listed after one
   that is read-only. It could say so before.
 
+Found by three reviews of all that changed since 0.9.0, on 2026-12-31:
+
+- `chartbook lock inputs --update` says that a claim or a table changed (`0918be2 -> 4e1ade3`), and not how, as it does for a
+  dataframe's unit. `chartbook index diff` has the words. A key that a paper cites and that is gone could hold the pin, as a whole
+  claim that is gone does.
+- `[$8.1 billion](…)` could be read as it is. It is refused by the grammar, which now says what to write.
+- A minus typed before a link, `−[0.31%](…)`, is not read.
+- With a `path` dependency, `chartbook run` looks for the name of a claim in the other project's folder as it is now, and not at
+  the pin. A claim renamed there stops a project that has not moved. And after `path` is replaced by `{}`, as advised, the audit
+  fails until `chartbook lock inputs --update` is typed, which nothing says.
+- `chartbook add`, `chartbook path` and `data.load` outside a project take an older snapshot where the store that has the newest is
+  away. They warn that the store is away, and not that there may be a newer version, as `chartbook restore` does.
+- In a fresh clone with a git dependency whose data is not in git, `run --frozen` and `lock inputs` name each other. `chartbook run`
+  is what works.
+- With only read-only stores, `chartbook run` builds a git dependency before it says that a store of your own is needed.
+- `chartbook store move` could say which of the snapshots it moves were made by somebody else.
+- For `[$80.50](…)` and a stored `USD/bbl`, and for `[2.4M](…)` and a count, the message does not give the form that passes.
+
 Found by opening the pages of sites in a browser, on 2026-12-27:
 
 - On a Sphinx or an MkDocs site, a README's link to a file of the repository (`[licence](LICENSE)`) goes nowhere. A React

@@ -48,7 +48,7 @@ Once a project has a snapshot, `chartbook search` finds its assets from any fold
 chartbook search term premium
 chartbook search "10-year yield"
 chartbook search SVENY10 --type dataframe
-chartbook search DGS10
+chartbook search CPIAUCSL
 chartbook search curve --tag "Yield Curve"
 ```
 

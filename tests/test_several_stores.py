@@ -664,7 +664,7 @@ def test_a_catalog_that_is_no_toml_is_named_by_the_command_that_edits_it(tmp_pat
     assert result.exit_code == 1 and "catalog.toml is not valid TOML: " in result.output, result.output
 
 
-NEXT_ASKS = "The next snapshot of each project asks which one it goes to."
+NEXT_ASKS = "`chartbook snapshot` asks where each project goes; `chartbook run --snapshot` uses {}."
 
 
 class TestTheStoreThatTakesNewSnapshots:
@@ -756,14 +756,14 @@ class TestTheStoreThatTakesNewSnapshots:
         added = CliRunner().invoke(main, ["store", "add", name, str(tmp_path / "team")])
         assert added.exit_code == 0 and added.output.splitlines() == [
             f"Added {name} to {path}.", f"Also listed {kept}, the store this catalog was using, at {before}.",
-            f"{name} has no snapshots yet. If it is shared, its sync may not be done.", f"You can write to {name} and {kept}.", NEXT_ASKS,
+            f"{name} has no snapshots yet. If it is shared, its sync may not be done.", f"You can write to {name} and {kept}.", NEXT_ASKS.format(name),
         ]
         assert [(entry.name, entry.read_only) for entry in Stores.configured().entries] == [(name, False), (kept, False)]
         assert [str(one) for one in Stores.configured().for_writing("acme/any")] == [str(tmp_path / "team")]
         # One more changes nothing, and that is said too
         (tmp_path / "third").mkdir()
         more = CliRunner().invoke(main, ["store", "add", "third", str(tmp_path / "third")])
-        assert more.output.splitlines()[-2:] == [f"You can write to {name}, {kept} and third.", NEXT_ASKS]
+        assert more.output.splitlines()[-2:] == [f"You can write to {name}, {kept} and third.", NEXT_ASKS.format(name)]
 
     @pytest.mark.posix
     @pytest.mark.skipif(getattr(os, "geteuid", lambda: 1)() == 0, reason="the administrator may write anywhere")
@@ -873,7 +873,7 @@ class TestTheStoreThatTakesNewSnapshots:
         """`Your snapshots go to mine`, of a catalog that sent a project to lab, and where a new project was asked."""
         added = CliRunner().invoke(main, ["store", "add", "kim", str(tmp_path / "kim"), "--read-only"])
         assert added.exit_code == 0 and added.output.splitlines()[-3:] == [
-            "You can write to mine and lab.", "Chosen already: rainfall goes to lab.", "The next snapshot of any other project asks which one it goes to.",
+            "You can write to mine and lab.", "Chosen already: rainfall goes to lab.", "`chartbook snapshot` asks where any other project goes; `chartbook run --snapshot` uses mine.",
         ], added.output
         # And that is what a snapshot does, at a terminal
         import chartbook.resolve
@@ -891,7 +891,7 @@ class TestTheStoreThatTakesNewSnapshots:
             lines = CliRunner().invoke(main, ["ls", "stores"]).output.splitlines()
             return [line.split("   ")[-1].strip() for line in lines]
 
-        assert listed() == ["you can write to it", "rainfall goes here", "The next snapshot of any other project asks which one it goes to."]
+        assert listed() == ["you can write to it", "rainfall goes here", "`chartbook snapshot` asks where any other project goes; `chartbook run --snapshot` uses mine."]
         told = json.loads(CliRunner().invoke(main, ["ls", "stores", "--json"]).stdout)["result"]["stores"]
         assert [(one["store"], one["takes_new_snapshots"], one["routed"]) for one in told] == [("mine", True, []), ("lab", True, ["rainfall"])]
         from chartbook.catalog_config import route

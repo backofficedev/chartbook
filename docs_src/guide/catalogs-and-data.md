@@ -40,7 +40,7 @@ $ chartbook store add lab "~/Dropbox/lab-store"
 Added lab to ~/.chartbook/catalog.toml.
 lab has no snapshots yet. If it is shared, its sync may not be done.
 You can write to default and lab.
-The next snapshot of each project asks which one it goes to.
+`chartbook snapshot` asks where each project goes; `chartbook run --snapshot` uses default.
 ```
 
 `lab` is her own name for it, and Ben may choose another. `default` is the store that ChartBook made on her own computer. At her next snapshot she types `lab`:
@@ -53,7 +53,7 @@ Snapshot made: ana/oil_prices at a75247d, in store lab
 …
 ```
 
-It asks once for each project, and remembers the answer. So she shares what she wants to, project by project, and the others stay in `default`.
+`chartbook snapshot` asks once for each project, and remembers the answer. So she shares what she wants to, project by project, and the others stay in `default`.
 
 (join-a-store)=
 ## 2. Ben joins
@@ -209,7 +209,7 @@ lab       ~/Dropbox/lab-store   read-only
 |---|---|
 | One store, yours | That one. |
 | Yours, and some you only read | Yours. The order of the list does not matter. |
-| Two that you can write to | The one you choose. ChartBook asks once for each project, and remembers. |
+| Two that you can write to | The one you choose. `chartbook snapshot` asks once for each project, and remembers. |
 | Only stores that you read | A new one of your own. ChartBook offers to make it: press **Enter**. |
 
 With two that you can write to, `chartbook ls stores` shows which projects go to each.

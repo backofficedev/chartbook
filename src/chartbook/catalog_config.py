@@ -218,8 +218,16 @@ class Goes:
         return among if len(among) > 1 and pipeline not in self.chosen else ()
 
     def next_one(self) -> str:
-        """What the next snapshot does where there are several stores to write to; empty where there is no choice."""
-        return f"The next snapshot of {'any other' if self.named() else 'each'} project asks which one it goes to." if self.asks() else ""
+        """How a store is chosen where there are several to write to; empty where there is no choice. A run never stops to ask (docs_src/design/one-command.md), so where it goes is said."""
+        from chartbook._say import printable
+
+        among = self.asks()
+        if not among:
+            return ""
+        return (
+            f"`chartbook snapshot` asks where {'any other' if self.named() else 'each'} project goes; "
+            f"`chartbook run --snapshot` uses {printable(among[0])}."
+        )
 
     def named(self) -> list:
         """The pipelines that have their store already, each with the names of its stores: those whose snapshots can go there."""
