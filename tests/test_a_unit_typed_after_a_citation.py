@@ -144,11 +144,12 @@ def test_a_dash_or_the_next_item_of_a_list_is_no_unit(after, latex):
     (r"\$8.1 billion", True, r"'\$8.1B'", r"\$\cbcheck{8.1}{...?as=USD:B} billion."),
     ("€3.10 mn", False, "'€3.10M'", "€[3.10](...?as=EUR:M) mn."),
     ("-$8.1 billion", False, "'-$8.1B'", None),
+    (r"\textbf{\$8.1 billion}", True, None, r"\$\cbcheck{8.1}{...?as=USD:B} billion."),
 ])
 def test_money_with_its_word_in_the_link_is_told_both_ways_that_pass(label, latex, letter, outside):
     """`$8.1 billion` is how a report writes money. The two messages it met sent its author in a circle."""
     error = units.parse_prose_value(label, latex=latex).error
-    assert f"Write the scale as a letter: {letter}." in error
+    assert (f"Write the scale as a letter: {letter}." in error) if letter else ("letter" not in error)
     assert error.endswith(outside) if outside else "outside" not in error
 
 
@@ -163,8 +164,17 @@ def test_both_ways_do_pass(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("after, latex, caught", [
     ("M", False, True), ("**M", False, True), ("}$M", True, True), ("k", False, True),
-    ("B", False, False), (" M", False, False), ("Many", False, False), ("", False, False),
+    ("Mč", False, False), ("B", False, False), (" M", False, False), ("Many", False, False), ("", False, False),
 ])
 def test_a_letter_right_after_the_link_is_a_scale_and_a_word_is_not(after, latex, caught):
     """`$[8.1](#debt)M` for a stored 8.05 billion passed."""
     assert (units.other_unit_after(8.05, "8.1", after, 0, stored_unit="USD:B", latex=latex) is not None) is caught
+
+
+@pytest.mark.parametrize("stored, unit, label, after, latex", [(2, "count", "2", "K$ parameters", True), (3, None, "2", "T$ observations", True), (100, "count", "100", "M&A deals", False)])
+def test_a_letter_after_a_count_is_of_a_formula_or_a_name(stored, unit, label, after, latex):
+    assert units.other_unit_after(stored, label, after, 0, stored_unit=unit, latex=latex) is None
+
+
+def test_a_letter_after_a_currency_sign_in_the_link_is_a_scale():
+    assert "write LINK" in units.other_unit_after(8.05e9, "$7.9", "B", 0, stored_unit="USD").message("LINK")

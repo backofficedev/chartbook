@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **One project can be in two stores: one that somebody shared with you, and one of your own.** You read from both, and your snapshots go to the one that is not marked `read_only`, whichever is listed first. If the store they would go to cannot be written and has no such mark, nothing goes to another without a word: `chartbook snapshot` and `chartbook run --snapshot` stop before the build and say what to type. If every store is read-only, `chartbook snapshot` and `chartbook run --snapshot` offer to open one, and Enter is enough. A script gets the command to type. The catalog names the store beside each snapshot of such a project. ([#412](https://github.com/backofficedev/chartbook/issues/412))
-- `chartbook store add` says where your snapshots go, or that the next one asks where you can write to several, and marks a store read-only by itself if you cannot write to its folder. `chartbook ls stores` shows the same, and which projects go to each store: `takes_new_snapshots` and `routed` with `--json`. A snapshot's `--json` has the read-only stores it went past in `passed_over`.
+- `chartbook store add` says where your snapshots go, or that `chartbook snapshot` asks where you can write to several, and marks a store read-only by itself if you cannot write to its folder. `chartbook ls stores` shows the same, and which projects go to each store: `takes_new_snapshots` and `routed` with `--json`. A snapshot's `--json` has the read-only stores it went past in `passed_over`.
 - A catalog names the store in `~/.chartbook` as `~/.chartbook/store`, and not by the full path of your home folder. A catalog that is synced or shared then names each person's own.
 - `chartbook run` and `chartbook lock inputs` say why a git dependency needs a store you can write to, and how to open one. They name `chartbook run --frozen` where the lockfile is enough to build from.
 - **Five guides show a whole piece of work, with what each command prints.** ([#401](https://github.com/backofficedev/chartbook/issues/401))
@@ -39,7 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **A wrong `k`, `M`, `B` or `T` typed right after a linked number is found:** `$[8.1](…)M` passed where the data says 8.1 billion. The words `million` and `billion` were read already.
+- **A wrong `k`, `M`, `B` or `T` typed right after a linked amount of money is found:** `$[8.1](…)M` passed where the data says 8.1 billion. The words `million` and `billion` were read already.
 - **`chartbook snapshot` no longer asks you to commit a file in which only the line endings differ from the checkout,** as on Windows, where a build writes LF and git checked the file out with CRLF. There was nothing to commit, and it was refused all the same. ([#403](https://github.com/backofficedev/chartbook/issues/403))
 - `chartbook snapshot` no longer refuses a build because `chartbook install agents` wrote `AGENTS.md` after it.
 - **A git worktree has the ID of its main checkout, also where the repository has no remote.** It was named after its own folder. An agent's worktree then built another pipeline, and its snapshot stood apart in the catalog.

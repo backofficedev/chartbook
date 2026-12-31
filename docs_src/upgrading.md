@@ -26,7 +26,7 @@ uv add "chartbook>=0.9.2"
 chartbook install agents
 ```
 
-A project that installs with pip: `pip install --upgrade chartbook`. The second line is for a project that has ChartBook's files for agents already. Snapshots, stores, pins and reviews stay as they are.
+A project that installs with pip: `pip install --upgrade chartbook`. The second line is for a project that has ChartBook's files for agents already. Commit what the two changed. Snapshots, stores, pins and reviews stay as they are.
 
 ## Upgrading to 0.9.0
 

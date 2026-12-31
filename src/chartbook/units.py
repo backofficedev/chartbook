@@ -974,11 +974,13 @@ def parse_prose_value(label: str, *, latex: bool = False) -> ParsedLabel:
                 scale = next((s for s, spelled in _WORDS_OF_A_SCALE.items() if re.fullmatch(spelled, tail)), None)
                 if scale is not None:
                     # "$8.1 billion" is how a report writes money: both ways that pass are said, the one that keeps its words too
-                    said = f"{_in_quotes(label)} has a word in the link. Write the scale as a letter: {_in_quotes(label.strip()[:-len(tail)].rstrip() + scale)}."
+                    said = f"{_in_quotes(label)} has a word in the link."
+                    if label.strip().endswith(tail):  # and not in a group of LaTeX's, as in \textbf{\$8.1 billion}
+                        said += f" Write the scale as a letter: {_in_quotes(label.strip()[:-len(tail)].rstrip() + scale)}."
                     if not sign:  # a minus belongs in the link, with its currency sign after it
                         number, query = m.group("num"), f"...?as={iso}:{scale}"
                         outside = f"\\cbcheck{{{number}}}{{{query}}}" if latex else f"[{number}]({query})"
-                        said += f" Or keep the word, with it and the sign outside: {chr(92) if latex and curr_sym == '$' else ''}{curr_sym}{outside} {tail}."
+                        said += f" To keep the word, put it and the sign outside: {chr(92) if latex and curr_sym == '$' else ''}{curr_sym}{outside} {tail}."
                     return ParsedLabel(kind="mixed", raw=label, error=said)
                 return ParsedLabel(
                     kind="mixed",
@@ -1604,8 +1606,9 @@ _UNIT_AFTER = {
         rf"(?:\}}|\$|\\\)){{0,3}}(?:-|(?:~|\\[,;: ]|\{{\}}|[ \t\u00a0\u202f]|\n(?=[ \t]*\S))*)(?:\\(?=%)|(?!%))(?:{_WORDS_AFTER})(?![A-Za-z])"
     ),
 }
-#: A scale's letter is read only where nothing stands before it, ``[8.1](#debt)M``: after a space, a B or a T is as well a word or a name
-_LETTER_AFTER = {False: re.compile(r"[*_]{0,3}(?P<letter>[kKMBT])(?![A-Za-z])"), True: re.compile(r"(?:\}|\$|\\\)){0,3}(?P<letter>[kKMBT])(?![A-Za-z])")}
+#: A scale's letter is read only after an amount of money, and where nothing stands before it, ``$[8.1](#debt)M``:
+#: after a space it is as well a word or a name, and after a count one of a formula, ``$2K$``
+_LETTER_AFTER = {False: re.compile(r"[*_]{0,3}(?P<letter>[kKMBT])(?!\w)"), True: re.compile(r"(?:\}|\$|\\\)){0,3}(?P<letter>[kKMBT])(?!\w)")}
 _SAID_IN_PROSE = {"pct": "percent", "pp": "percentage points", "bps": "basis points", "k": "thousand", "M": "million", "B": "billion", "T": "trillion"}
 _SCALED = ("count", "oil_volume")
 
@@ -1691,6 +1694,18 @@ def _unit_goes_inside(
     return OtherUnitAfter(said=f"{said} {stored.canonical}.", word=None, as_unit=None, number=number, asked=tuple(query))
 
 
+def _is_money(label: Optional[str], stored_unit: Optional[Union[str, UnitSpec]], latex: bool) -> bool:
+    """Whether a cited number is an amount of money, by the sign in its label or by the stored unit."""
+    typed = parse_prose_value(label, latex=latex).unit if label is not None else None
+    if typed is not None:
+        return typed.currency is not None
+    try:
+        stored = parse_unit(stored_unit) if isinstance(stored_unit, str) else stored_unit
+    except UnitError:
+        return False
+    return stored is not None and stored.currency is not None
+
+
 def other_unit_after(
     stored_value: Any,
     label: Optional[str],
@@ -1724,6 +1739,8 @@ def other_unit_after(
     if after is None:
         return None
     name, words, ends = after
+    if words in _PROSE_SCALE_MAP and not _is_money(label, stored_unit, latex):
+        return None
     q = dict(query or {})
     if label is not None and not set(q) - {"tol", "as"}:
         inside = _unit_goes_inside(stored_value, label, name, words, text[ends:ends + 1] == "-", stored_unit, q, latex, kept_in)
