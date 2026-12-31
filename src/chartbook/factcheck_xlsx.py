@@ -77,10 +77,10 @@ def _format_reviews(summary: Optional[dict[str, Any]]) -> str:
     # The audit's own class, so that a list the audit gains is one the words can be made of here too
     of = AssetReviewSummary(asset_id=str(summary.get("asset_id") or ""), kind=str(summary.get("kind") or ""), content_hash=summary.get("content_hash"))
     for name, value in vars(of).items():
-        if isinstance(value, list):
-            value.extend(e for e in summary.get(name) or [] if isinstance(e, dict))
+        for into, said in ((value, name),) if isinstance(value, list) else ((revs, f"{name}_{word}") for word, revs in value.items()) if isinstance(value, dict) else ():
+            into.extend(e for e in summary.get(said) or [] if isinstance(e, dict))
     said = [_reviews_said(of)]
-    if not of.current_value and not of.current_definition:
+    if not of.holds:
         said += _stale_pipeline_said(of.stale_pipeline)
         if len(said) > 1 and said[0] == "not reviewed":
             del said[0]

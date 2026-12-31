@@ -1132,8 +1132,7 @@ class SphinxWriter:
         ]
         if not matched:
             return ""
-        from chartbook.reviewed import numbers_or_file
-        from chartbook.reviews import newest_first, why_in_short
+        from chartbook.reviews import called, is_of, newest_first, why_in_short
 
         lines = ["", "## Reviews", ""]
         for rev in newest_first(matched):
@@ -1153,10 +1152,8 @@ class SphinxWriter:
             who = ", ".join(one for one in (said.pop("role", ""), said.pop("reviewer_type", "")) if one)
             if scope == "pipeline":
                 of = f"of the whole pipeline at {_code(thash.partition(':')[2].partition('@')[0][:7])}"
-            elif scope == "definition":
-                of = "of its definition"
             else:
-                of = f"of its {numbers_or_file(record.get('kind'))}"
+                of = f"of its {called(is_of(rev), str(record.get('kind')).lower())}"
             # Why it is out of date, as a model scored again, without the line that records it again
             about = None if rev.get("current") else why_in_short(rev)
             line = f"- **{verdict[:1].upper()}{verdict[1:]}** by {by}{f' ({who})' if who else ''}{f' on {given}' if given else ''}, {of}: {stands}"

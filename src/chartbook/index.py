@@ -1941,11 +1941,11 @@ def build_index(
             if target is not None:
                 now = reviews_mod.judged_again(rec, target)
                 rec["current"], rec["status"] = now["current"], now["status"]
-                for key in ("why", "hashed_before"):
-                    if now[key]:
-                        rec[key] = now[key]
-                    else:
-                        rec.pop(key, None)
+                rec.pop("hashed_before", None)  # of an index made before 0.9.2
+                if now["why"]:
+                    rec["why"] = now["why"]
+                else:
+                    rec.pop("why", None)
 
     crosslinks.populate_backlinks(records, unpublished_ids=unpublished_ids if published_only else None)
     moment = generated_at or datetime.now(timezone.utc)

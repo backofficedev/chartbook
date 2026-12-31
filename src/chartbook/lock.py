@@ -1029,8 +1029,8 @@ class Floor:
     by_pin: bool = True
 
 
-def floor_of(manifest_file: Union[str, Path]) -> Optional[tuple[str, str, str]]:
-    """A manifest's text, what its ``requires_chartbook`` says, and what it is to say, where it admits a ChartBook from before :data:`SINCE`; None otherwise.
+def floor_of(manifest_file: Union[str, Path], since: str = SINCE) -> Optional[tuple[str, str, str]]:
+    """A manifest's text, what its ``requires_chartbook`` says, and what it is to say, where it admits a ChartBook from before *since*; None otherwise.
 
     A manifest that does not have the key says nothing of versions, and has
     nothing here to be kept true: None. So does one that cannot be read, or
@@ -1041,9 +1041,9 @@ def floor_of(manifest_file: Union[str, Path]) -> Optional[tuple[str, str, str]]:
             text = f.read()
         project = tomlfile.loads(text).get("project")
         was = project.get("requires_chartbook") if isinstance(project, dict) else None
-        if not isinstance(was, str) or not was.strip() or not admits_before(was, SINCE):
+        if not isinstance(was, str) or not was.strip() or not admits_before(was, since):
             return None
-        return text, was, raised_to(was, SINCE)
+        return text, was, raised_to(was, since)
     except Exception:  # noqa: BLE001 - packaging's errors among them; nothing of this stops a pin
         return None
 
@@ -1179,7 +1179,10 @@ def see_to_the_floor(project_dir: Union[str, Path], write: bool = False) -> Opti
     found = floor_wanted(project_dir)
     if found is None:
         return None
-    text, was, now = found
+    return _raise_the_floor(manifest_file, *found, write=write)
+
+
+def _raise_the_floor(manifest_file: Path, text: str, was: str, now: str, write: bool) -> Floor:
     floor = Floor(manifest_file, was, now, asked=write)
     floor.why_not = cannot_be_raised(manifest_file, text, now)
     if floor.why_not:
@@ -1194,12 +1197,19 @@ def see_to_the_floor(project_dir: Union[str, Path], write: bool = False) -> Opti
         return floor
     with contextlib.suppress(Exception):
         from chartbook import built
-        built.note_manifest_written(Path(project_dir), text)
+        built.note_manifest_written(manifest_file.parent, text)
     floor.written = True
     return floor
 
 
-def floor_said(floor: Floor, shown: str, lockfile: str = LOCK_FILE, where: str = "") -> str:
+def raise_the_floor_to(project_dir: Union[str, Path], since: str) -> Optional[Floor]:
+    """Have a manifest that says which ChartBook it needs ask for *since* or later, where it admits an earlier one: for what else than a lockfile such a one cannot read."""
+    manifest_file = Path(project_dir) / MANIFEST_NAME
+    found = floor_of(manifest_file, since)
+    return None if found is None else _raise_the_floor(manifest_file, *found, write=True)
+
+
+def floor_said(floor: Floor, shown: str, lockfile: str = LOCK_FILE, where: str = "", since: str = SINCE) -> str:
     """What to say of a manifest whose ``requires_chartbook`` admits a ChartBook that cannot read its lockfile (:func:`see_to_the_floor`).
 
     :param shown: The manifest's path, as it is to be printed.
@@ -1207,7 +1217,7 @@ def floor_said(floor: Floor, shown: str, lockfile: str = LOCK_FILE, where: str =
         manifest's: `` --project-dir FOLDER``, to follow ``chartbook lock inputs``
         (:func:`where_to_pin`).
     """
-    why = f"since a ChartBook from before {SINCE} cannot read this {lockfile}"
+    why = f"since a ChartBook from before {since} cannot read this {lockfile}"
     if floor.written:
         return f'{shown} now has requires_chartbook = "{floor.now}" (it was "{floor.was}"), {why}.{"" if kept_here_only(floor.manifest.parent) else " Commit both files."}'
     if floor.asked or not floor.by_pin:

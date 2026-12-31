@@ -222,14 +222,18 @@ class Results:
         )
 
     def reviews(self, pipeline: str, assets: list, problems: list) -> None:
-        """``review ls``: each asset a pipeline declares, with how the reviews of its numbers and of its definition stand."""
+        """``review ls``: each asset a pipeline declares, with how the reviews of its method and of its text stand."""
         from chartbook.audit import review_state, verdicts_not_counted
+        from chartbook.reviews import WORDS, scopes_of
+
+        def stands(of) -> dict:
+            asked = {*scopes_of(of.kind.lower()), *(word for word in WORDS if of.current[word] or of.stale[word])}
+            return {f"{word}_review": review_state(of, word) if word in asked else None for word in WORDS}
 
         self.give(
             pipeline=pipeline,
             assets=[
-                {**reviewed(of.to_dict()), "value_review": review_state(of, "value"), "definition_review": review_state(of, "definition")}
-                for of in assets
+                {**reviewed(of.to_dict()), **stands(of)} for of in assets
             ],
             problems=[{"message": said} for said in problems],
             verdicts_not_counted=verdicts_not_counted(assets),
@@ -617,15 +621,17 @@ def review_line(one: dict) -> dict:
     return {
         "review": one.get("id"), "id": asset_id(one.get("asset")) if one.get("asset") else None, "scope": one.get("scope"),
         "target_hash": one.get("target_hash"), "current": bool(one.get("current")), "source": one.get("source_path"),
-        "adopted": bool(one.get("adopted")), "why": one.get("why") or None, "hashed_before": one.get("hashed_before") or None,
+        "adopted": bool(one.get("adopted")), "why": one.get("why") or None,
         "scores_hash": one.get("scores_hash"), "scores": one.get("scores"), "fields": one.get("fields") or {},
     }
 
 
 def reviewed(found: dict) -> dict:
     """The reviews of one asset, current and stale."""
-    lists = ("current_definition", "current_value", "stale_definition", "stale_value", "unbuilt", "stale_pipeline")
-    flags = ("open_hole", "value_refreshed_since_review", "unprovenanced")
+    from chartbook.reviews import WORDS
+
+    lists = (*(f"{held}_{word}" for held in ("current", "stale") for word in WORDS), "unbuilt", "stale_pipeline")
+    flags = ("open_hole", "unprovenanced")
     return {
         "id": asset_id(found["asset_id"]), "kind": found["kind"].lower(), "spec_hash": found["spec_hash"], "content_hash": found["content_hash"],
         **{key: [review_line(one) for one in found[key]] for key in lists}, **{key: bool(found[key]) for key in flags},

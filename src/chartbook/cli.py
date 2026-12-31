@@ -1855,12 +1855,6 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
         _answer.checked(manifest_path, problems, not_built)
     for line in as_read(problems, relative_to=Path.cwd()):
         click.echo(line)
-    again = list(dict.fromkeys(problem.again for problem in problems if problem.again is not None))
-    if again:
-        # The reviews of models from before 0.9.0 that those lines name: the cause once, and the lines that record them again
-        from chartbook import audit as audit_mod
-
-        click.echo(audit_mod.to_record_again(again, _in_its_folder(project_dir), _say.columns()))
     outputs = (
         "" if not not_built
         else "1 output is not built yet" if len(not_built) == 1

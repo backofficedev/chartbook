@@ -123,12 +123,6 @@ class Problem:
     snippet: Optional[str] = None
     #: Where on its line ``cited`` starts, counted from 1 in characters (:func:`placed`); None where the line does not have it as written
     position: Optional[int] = None
-    # Of a rule of the policy that a review of a model from before 0.9.0 would meet, had it a record of the scores (None for any other problem):
-    #: The message as a person reads it, with a few words for that review: what to type is said once, after the problems.
-    #: ``--json`` has ``message``, whole
-    read: Optional[str] = None
-    #: What that review says to do (:class:`chartbook.reviews.RecordedBefore`)
-    again: Any = None
 
     def format(self, relative_to: Optional[Path] = None) -> str:
         """Render on one line, as every command says it: ``file:line: message`` where the line is known, else ``file: [table] field: message``.
@@ -371,34 +365,8 @@ def as_listed(problems: list) -> list:
 
 
 def as_read(problems: list, relative_to: Optional[Path] = None) -> list[str]:
-    """The lines of problems as a person reads them (:meth:`Problem.format`), what a rule of the policy says alike of several assets as one line.
-
-    Ten models whose reviews were all recorded before 0.9.0 were ten lines
-    that differed by a name. They are one, which names the ten, where the
-    first of them stood: ``chartbook.toml: [rule] acme/paper: each of 10
-    assets (model/a, model/b, ...): requires ...``. ``--json`` has a
-    problem for each.
-    """
-    import dataclasses
-
-    lines: list = []
-    alike: dict = {}
-    for problem in problems:
-        if problem.again is None or problem.line is not None or not problem.field:
-            lines.append(problem.format(relative_to))
-            continue
-        pipeline, _, name = problem.field.rpartition(":")
-        at, names = alike.setdefault((problem.file, problem.table, pipeline, problem.read), (len(lines), []))
-        if not names:
-            lines.append(problem)
-        names.append(name)
-    for at, names in alike.values():
-        first = lines[at]
-        if len(names) > 1:
-            pipeline = first.field.rpartition(":")[0]
-            first = dataclasses.replace(first, field=f"{pipeline}{': ' if pipeline else ''}each of {len(names):,} assets ({', '.join(names)})")
-        lines[at] = first.format(relative_to)
-    return _say.advice_once(lines)
+    """The lines of problems as a person reads them (:meth:`Problem.format`)."""
+    return _say.advice_once([problem.format(relative_to) for problem in problems])
 
 
 def _in_its_marks(link, shown: str, written: str) -> Optional[str]:
@@ -3865,8 +3833,7 @@ def check_reviews_and_verifiers(manifest: dict, base_dir: Union[str, Path]) -> l
     if policy.get("reviews") or policy.get("units"):
         built = index_mod.build_index(manifest)
         for v in audit_mod.policy_violations(manifest, base, built.get("records", []), policy):
-            old = reviews_mod.recorded_before(v.recorded_before) if v.recorded_before else None
-            problems.append(Problem(toml_file, v.rule, v.asset, v.message, read=v.said() if old else None, again=old))
+            problems.append(Problem(toml_file, v.rule, v.asset, v.message))
 
     return problems
 

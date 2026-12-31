@@ -2,12 +2,12 @@
 
 A review names a hash, and a hash that differs says only that something is
 another. So ``chartbook review add`` writes beside it, where it is short,
-what the reviewer had before them: the numbers of a claim or a table
-(``reviewed_values``), the numbers a claim's text shows
-(``reviewed_text``), the rows and last date of a dataframe
-(``reviewed_data``), the definition of any asset (``reviewed_definition``).
-A model's scores are kept by :mod:`chartbook.reviews` (``scores``), which
-also compares them for whether the review holds; nothing here decides that.
+what the reviewer had before them: of a method the definition
+(``reviewed_definition``), of a claim's text the numbers it shows
+(``reviewed_text``). A review from before 0.9.2 may have the numbers of a
+claim or a table (``reviewed_values``), the rows and last date of a dataframe
+(``reviewed_data``) or a model's scores (``scores``), which
+:mod:`chartbook.reviews` compares. Nothing here decides whether one holds.
 
 :func:`what_changed` is the one place that says why a review is out of
 date: ``chartbook audit``, ``chartbook review ls``, ``chartbook get-docs``
@@ -111,11 +111,7 @@ def definition_kept(definition: Optional[Mapping[str, Any]]) -> Optional[dict[st
 
 def to_keep(record: Mapping[str, Any], scope: str, definition: Optional[Mapping[str, Any]]) -> list[tuple[str, dict]]:
     """What a review of *record* writes of what it is given for, as ``(field, table)``; empty where there is nothing, or too much, to list."""
-    if scope == "definition":
-        found = [(DEFINITION, definition_kept(definition))]
-    else:
-        values = values_of(record) if record.get("kind") in ("Claim", "Table") else None
-        found = [(VALUES, values if values is not None and len(values) <= MOST and _fits(values) else None), (TEXT, text_of(record)), (DATA, data_of(record))]
+    found = [(DEFINITION, definition_kept(definition))] if scope == "method" else [(TEXT, text_of(record))]
     return [(key, jsonfile.in_words(kept)) for key, kept in found if kept and _fits(kept)]
 
 
@@ -185,9 +181,11 @@ def what_changed(review: Mapping[str, Any], target: Mapping[str, Any], definitio
         it; None where who asks has only the record of the asset.
     """
     kept = read(review)
-    if (review.get("scope") or "value") == "definition":
+    if review.get("scope") in ("method", "definition"):
         said = _definition_changes(kept[DEFINITION], definition) if DEFINITION in kept and definition is not None else []
-        return _sentence("its definition", said)
+        return _sentence("its method", said)
+    if review.get("scope") == "text":
+        return _sentence("its file" if target.get("kind") == "File" else "its text", _text_changed_numbers(kept.get(TEXT) or {}, text_of(target) or {}, own=True))
     seen = review.get("spec_hash") or review.get("definition_hash")
     redefined = bool(isinstance(seen, str) and seen and names_of_definition(target) and not is_of_definition(seen, target))
     same_files = target.get("content_hash") == review.get("target_hash")
@@ -213,11 +211,6 @@ def what_changed(review: Mapping[str, Any], target: Mapping[str, Any], definitio
     if kind == "Dataframe":
         return _data_changed(kept.get(DATA), data_of(target))
     return _sentence("its file" if isinstance(kind, str) else "it", [])
-
-
-def numbers_or_file(kind: Any) -> str:
-    """What a review that is not of an asset's definition is of: the ``numbers`` of a claim, a table, a model or a dataframe, and the ``file`` of any other."""
-    return "numbers" if str(kind).lower() in ("claim", "table", "model", "dataframe") else "file"
 
 
 def _sentence(what: str, said: list[str]) -> Change:

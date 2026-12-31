@@ -4,13 +4,13 @@ Implements Sections 2 and 6 of ``docs_src/design/reviews-and-audit.md``:
 
 - Reviews live in separate git-committed TOML files outside any asset's hashed
   bytes (default ``./reviews/*.toml``, customizable via ``[project] reviews``).
-- ChartBook Core validates only three fields: ``asset``, ``target_hash``, and
-  optional ``scope`` (``"value"`` default or ``"definition"``). Every other key
-  is 100% free-form TOML, preserved verbatim in ``index.json`` and sanitized
-  before rendering.
-- ``scope = "value"`` matches ``asset.content_hash``; ``scope = "definition"``
-  matches ``asset.spec_hash`` (falling back to legacy ``definition_hash`` on
-  0.6 table/query Dataframes).
+- ChartBook Core validates only ``asset``, ``target_hash`` and ``scope``:
+  ``"method"``, how a thing is made, or ``"text"``, what is written
+  (:data:`SCOPES`). Every other key is 100% free-form TOML, preserved
+  verbatim in ``index.json`` and sanitized before rendering.
+- A review recorded before 0.9.2 says ``"definition"``, read as ``method``,
+  or ``"value"``, or nothing (:func:`word_of`). Each holds by the rule it was
+  recorded under.
 - Every review gets a deterministic, single-colon ID:
   ``<pipeline_id>:review/<16-hex>``.
 """
@@ -40,17 +40,16 @@ from chartbook.snapshot import safe_relative
 #: Default directory scanned for ``*.toml`` review files when ``[project] reviews`` is omitted.
 DEFAULT_REVIEWS_DIR = "reviews"
 
-#: Valid review scope values.
-REVIEW_SCOPES = ("value", "definition")
+#: What a review file may say as its ``scope``: the two words, and the two that ChartBook wrote before 0.9.2
+REVIEW_SCOPES = ("method", "text", "definition", "value")
+#: The first ChartBook that reads ``method`` and ``text``
+SINCE = "0.9.2"
 
 #: The scope of a review of a whole dependency at one commit (``pipeline`` and ``commit`` in the file).
 PIPELINE_SCOPE = "pipeline"
 
 #: Fields validated by ChartBook Core (cannot be overridden via ``--set`` in ``review add``).
 RESERVED_REVIEW_KEYS = frozenset({"asset", "target_hash", "scope", "pipeline", "commit", "snapshot", "spec_hash", "definition_hash", "scores_hash", *reviewed.KEPT_KEYS})
-
-#: The most scores a review of a model lists, and the longest list of them: of more it keeps the hash alone
-MOST_SCORES, LONGEST_SCORES = 50, 2000
 
 _FULL_COMMIT_RE = re.compile(r"^[0-9a-f]{40}\Z")
 
@@ -84,9 +83,6 @@ class ReviewEntry:
     kept: dict[str, dict] = field(default_factory=dict)
     #: Why a review that is not current is not: what was what when it was given, where that is known
     why: Optional[str] = None
-    #: The version (:data:`BEFORE_0_9`) before which it was recorded, where it is out of date only since it has no
-    #: record of the model's scores, which that version keeps: *why* then says what to type
-    hashed_before: Optional[str] = None
     #: Set by :func:`add_review` where the file held this review already, as its reviewer's newest: nothing was written
     already: bool = False
 
@@ -116,8 +112,6 @@ class ReviewEntry:
         record.update(self.kept)
         if self.why:
             record["why"] = self.why
-        if self.hashed_before:
-            record["hashed_before"] = self.hashed_before
         return record
 
 
@@ -595,19 +589,6 @@ def scores_hash(metrics: Optional[Mapping[str, Any]]) -> str:
     return "sha256:" + hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-def _scores_to_keep(metrics: Mapping[str, Any]) -> Optional[dict]:
-    """*metrics* as a review lists them, so that it can say later what changed; None where they are too many, or no TOML can have them."""
-    kept = {str(name): jsonfile.in_words(value) for name, value in metrics.items()}
-    if len(kept) > MOST_SCORES or sum(len(name) + len(_score_said(value)) for name, value in kept.items()) > LONGEST_SCORES:
-        return None
-    try:
-        text = tomlkit.dumps({"scores": _inline(kept)})
-        text.encode("utf-8")
-        return kept if scores_hash(tomlfile.loads(text)["scores"]) == scores_hash(kept) else None
-    except (TypeError, ValueError):  # half of a character, which no file takes
-        return None
-
-
 def _inline(scores: Mapping[str, Any]):
     table = tomlkit.inline_table()
     for name, value in scores.items():
@@ -627,42 +608,73 @@ def _scores_changed(then: Mapping[str, Any], now: Mapping[str, Any]) -> list[str
     return reviewed.changes(then, now, same, lambda value: plain_line(cell_text(jsonfile.in_words(value)), 40))
 
 
-def evaluate_review_freshness(
-    scope: str,
-    target_hash: str,
-    target_record: Optional[Mapping[str, Any]],
-    definition_hash: Optional[str] = None,
-) -> tuple[bool, str]:
-    """Compare a review's ``target_hash`` against *target_record* for *scope*.
+def _method_holds(review: Mapping[str, Any], target: Mapping[str, Any]) -> str:
+    """Of how it is made: while the definition is the one reviewed (:func:`chartbook.reviewed.is_of_definition`). A refresh of the data is no change of it."""
+    if not reviewed.names_of_definition(target):
+        return "unbuilt"
+    return "fresh" if reviewed.is_of_definition(review.get("target_hash"), target) else "stale"
 
-    A value review vouches for these numbers as defined: with a
-    *definition_hash*, it is stale when the definition has changed too, even
-    on the same data (a dataframe's content hash covers its bytes only).
-    Which definition it names, :func:`chartbook.reviewed.is_of_definition` says.
-    A model's scores are judged after this, by :func:`judged`.
 
-    Returns ``(current, status)`` where ``status`` is one of:
-    - ``"fresh"``: ``target_hash`` matches the current hash.
-    - ``"stale"``: target asset exists and has a different current hash.
-    - ``"unbuilt"``: target asset exists but has no current hash for *scope*.
-    - ``"unmatched"``: target asset is not present in the index.
-    """
-    if target_record is None:
-        return False, "unmatched"
-    if scope == "value":
-        actual = target_record.get("content_hash")
-        if not isinstance(actual, str) or not actual:
-            return False, "unbuilt"
-        if actual != target_hash:
-            return False, "stale"
-        if definition_hash and reviewed.names_of_definition(target_record) and not reviewed.is_of_definition(definition_hash, target_record):
-            return False, "stale"
-        return True, "fresh"
-    if scope == "definition":
-        if not reviewed.names_of_definition(target_record):
-            return False, "unbuilt"
-        return (True, "fresh") if reviewed.is_of_definition(target_hash, target_record) else (False, "stale")
-    return False, "unmatched"
+def _text_holds(review: Mapping[str, Any], target: Mapping[str, Any]) -> str:
+    """Of what is written: while it is as it was, each typed number too."""
+    now = target.get("content_hash")
+    return "unbuilt" if not isinstance(now, str) or not now else "fresh" if now == review.get("target_hash") else "stale"
+
+
+def _value_holds(review: Mapping[str, Any], target: Mapping[str, Any]) -> str:
+    """The rule of a review from before 0.9.2 that says ``value``: while the files and, where it names one, the definition are the ones reviewed. Of a model's scores :func:`judged` asks besides."""
+    status = _text_holds(review, target)
+    seen = review.get("spec_hash") or review.get("definition_hash")
+    return "stale" if status == "fresh" and seen and reviewed.names_of_definition(target) and not reviewed.is_of_definition(seen, target) else status
+
+
+@dataclass(frozen=True)
+class Scope:
+    """One kind of review: its word, the kinds of asset it is of, whether ``chartbook review add`` offers it, and when a review of it holds."""
+
+    word: str
+    kinds: tuple[str, ...]
+    #: ``fresh``, ``stale`` or ``unbuilt``, of a review's record and the record of what it is of
+    holds: Callable[[Mapping[str, Any], Mapping[str, Any]], str]
+    offered: bool = True
+
+
+#: The kinds of review, in the order that every line, badge and list has them. A third is one entry here
+SCOPES = (
+    Scope("method", ("dataframe", "table", "chart", "model", "notebook", "claim"), _method_holds),
+    Scope("text", ("claim", "note", "file"), _text_holds),
+    # Of the data itself: what a review of a table, a dataframe, a chart or a model said before 0.9.2, unless it said `definition`
+    Scope("numbers", ("dataframe", "table", "chart", "model", "notebook"), _value_holds, offered=False),
+)
+WORDS = tuple(scope.word for scope in SCOPES)
+
+
+def scopes_of(kind: str) -> list[str]:
+    """The kinds of review an asset of *kind* takes, by their words."""
+    return [scope.word for scope in SCOPES if scope.offered and kind in scope.kinds]
+
+
+def word_of(scope: Any, kind: str) -> str:
+    """The kind of review that *scope*, as a file or a rule says it, is of an asset of *kind*: ``value``, or nothing, is of a claim's, a note's or a file's text, and of any other's numbers."""
+    if scope in ("method", "definition"):
+        return "method"
+    return "text" if scope == "text" or kind in SCOPES[1].kinds else "numbers"
+
+
+def kind_in(asset_id: Any) -> str:
+    """The kind that an asset's ID names, in small letters: a dataframe's names none."""
+    kind, slash, _ = str(asset_id or "").rpartition(":")[2].partition("/")
+    return kind if slash else "dataframe"
+
+
+def is_of(review: Mapping[str, Any]) -> str:
+    """What the record of a review is of: one of :data:`WORDS`, or :data:`PIPELINE_SCOPE`."""
+    return PIPELINE_SCOPE if review.get("scope") == PIPELINE_SCOPE else word_of(review.get("scope"), kind_in(review.get("asset")))
+
+
+def called(word: str, kind: str) -> str:
+    """What a line calls a kind of review of an asset of *kind*: a file's text, and what an old review of a chart is of, are its ``file``."""
+    return "file" if word != "method" and kind in ("file", "chart", "notebook") else word
 
 
 #: Why a review of a model with scores that was recorded before 0.9.0 is out of date, though the model's file is the one reviewed
@@ -670,39 +682,41 @@ NO_SCORES_RECORDED = "it was recorded before ChartBook 0.9.0, which keeps a mode
 
 
 def judged(review: Mapping[str, Any], target: Optional[Mapping[str, Any]], definition: Optional[Mapping[str, Any]] = None) -> dict[str, Any]:
-    """Whether *review*, a record of one, still holds for *target*, the record of what it is of: ``current``, ``status``, ``why`` and ``hashed_before``.
+    """Whether *review*, a record of one, still holds for *target*, the record of what it is of: ``current``, ``status`` and ``why``.
 
     Of one that is out of date, ``why`` says what changed since, by
     :func:`chartbook.reviewed.what_changed`, and ``named`` whether it names
     what was what, or only that something is another.
 
-    It holds as :func:`evaluate_review_freshness` says, and a value review
-    of a model, besides, while the model's scores are the ones it was given
-    for (``scores_hash``): a model scored again has numbers nobody approved,
-    though its file is the same, and ``why`` says which changed. One with
-    no record of the scores, of a model that has scores, was recorded
-    before 0.9.0 and says nothing of them: it is out of date, and
-    ``hashed_before`` says so (:data:`BEFORE_0_9`). Who reads a review file
-    gives that one the line that records it again (:func:`scores_not_recorded`).
+    It holds as its :class:`Scope` says. A review of a model from before
+    0.9.2 that says ``value`` holds, besides, while the model's scores are
+    the ones it was given for (``scores_hash``), and ``why`` says which
+    changed. One with no record of them, of a model that has scores, is
+    from before 0.9.0: it is out of date.
+
+    Its ``status`` is ``fresh``, ``stale``, ``unbuilt`` (there is nothing to
+    compare with) or ``unmatched`` (there is no such asset).
 
     :param definition: The definition there is now, as a review of one
         covers it, where who asks has it.
     """
     scope, of_hash = review.get("scope") or "value", review.get("target_hash")
-    current, status = evaluate_review_freshness(scope, of_hash, target, review.get("spec_hash") or review.get("definition_hash"))
+    holds = {"value": _value_holds}.get(scope) or next((one.holds for one in SCOPES if one.word == word_of(scope, "")), _value_holds)
+    status = "unmatched" if target is None else holds(review, target)
+    current = status == "fresh"
 
-    def says(status: str, why: Optional[str] = None, before: Optional[str] = None) -> dict[str, Any]:
+    def says(status: str, why: Optional[str] = None) -> dict[str, Any]:
         named = why is not None
         if why is None and status == "stale" and target is not None:
             why, named = reviewed.what_changed(review, target, definition)
-        return {"current": status == "fresh", "status": status, "why": why, "hashed_before": before, "named": named}
+        return {"current": status == "fresh", "status": status, "why": why, "named": named}
 
     if scope != "value" or status not in ("fresh", "stale") or target is None or target.get("kind") != "Model":
         return says(status)
     now = target["metrics"] if isinstance(target.get("metrics"), Mapping) else {}
     scored = review.get("scores_hash")
     if not scored:
-        return says("stale", NO_SCORES_RECORDED, BEFORE_0_9) if current and now else says(status)
+        return says("stale", NO_SCORES_RECORDED) if current and now else says(status)
     if scored == scores_hash(now):
         return says(status)
     then = review["scores"] if isinstance(review.get("scores"), Mapping) else None
@@ -713,10 +727,6 @@ def judged(review: Mapping[str, Any], target: Optional[Mapping[str, Any]], defin
     else:
         why = ("its scores changed since" if target.get("content_hash") == of_hash else "the model changed since, and its scores") + (f": {few}" if few else "")
     return says("stale", why)
-
-
-#: What ``hashed_before`` says of a review recorded before 0.9.0 kept a model's scores with a review of it
-BEFORE_0_9 = "0.9.0"
 
 
 def definitions_named(
@@ -745,7 +755,7 @@ def definitions_named(
         if both_since and reviewed.read(review):
             continue
         scope = review.get("scope") or "value"
-        named = review.get("target_hash") if scope == "definition" else (review.get("spec_hash") or review.get("definition_hash")) if scope == "value" else None
+        named = review.get("target_hash") if scope in ("method", "definition") else (review.get("spec_hash") or review.get("definition_hash")) if scope == "value" else None
         record = records.get(review["asset"])
         if named and record is not None and reviewed.names_of_definition(record) and not reviewed.is_of_definition(named, record):
             asked[review["asset"]] = record
@@ -753,157 +763,28 @@ def definitions_named(
     return {asset: {**asked[asset], "spec_hash": now, reviewed.OTHER_HASH: typed} for asset, (now, typed) in found.items()}
 
 
-def scores_not_recorded(raw_asset: str, owner: str, adopted: bool = False, fields: Optional[Mapping[str, Any]] = None) -> str:
-    """Why a review of a model with no record of its scores is out of date, with the line that records it again (:func:`judged`)."""
-    return (
-        f"{NO_SCORES_RECORDED}. The model's file has not changed; if its scores are the ones reviewed, "
-        # A `scores` of the reviewer's own is not said again: since 0.9.0 the name is for the model's scores
-        f"{_record_again('value', raw_asset, owner, adopted, {k: v for k, v in (fields or {}).items() if k != 'scores'})}"
-    )
+#: How ChartBook 0.9.1 and earlier ended a ``why``, in an index that a snapshot holds: with a line to type, which is refused now
+_ITS_LINE = re.compile(r"(: |, |\. The model's file has not changed; if its scores are the ones reviewed, )(record it again, `|its owner, .+?, records it again \(`).*", re.S)
 
 
 def why_in_short(review: Mapping[str, Any]) -> Optional[str]:
-    """Why a review is out of date, without the line that records it again: what a page says to a reader, who types nothing."""
+    """Why a review is out of date, less the line to type that an index made before 0.9.2 has in it."""
     why = review.get("why")
-    if not isinstance(why, str):
-        return None
-    return NO_SCORES_RECORDED if review.get("hashed_before") and why.startswith(NO_SCORES_RECORDED) else why
-
-
-def why_out_of_date(
-    now: Mapping[str, Any], raw_asset: str, owner: str, adopted: bool = False, fields: Optional[Mapping[str, Any]] = None,
-) -> tuple[Optional[str], Optional[str]]:
-    """Why a review that :func:`judged` found out of date is, and the version it was recorded before where that alone is why: ``(why, hashed_before)``.
-
-    :param fields: What the review says (its reviewer, its verdict), which
-        the line that records it again says too.
-    """
-    if now["status"] == "stale" and now["hashed_before"]:
-        return scores_not_recorded(raw_asset, owner, adopted, fields), now["hashed_before"]
-    return now["why"], None
+    return _ITS_LINE.sub("", why) if isinstance(why, str) and why.startswith("it was recorded before ChartBook ") else why if isinstance(why, str) else None
 
 
 def judged_again(review: Mapping[str, Any], target: Mapping[str, Any]) -> dict[str, Any]:
-    """:func:`judged`, for the record of a review in an index: with the ``why`` and ``hashed_before`` it is to have now.
+    """:func:`judged`, for the record of a review in an index: with the ``why`` it is to have now.
 
     Who read the review's file may have said more than its record alone
-    can: which words of a definition changed, or what to type. That is
-    kept, unless what is read here names what changed.
+    can: which words of a definition changed. That is kept, unless what is
+    read here names what changed.
     """
     now = judged(review, target)
-    said = review.get("why")
-    kept = isinstance(said, str) and said and review.get("status") == "stale"
-    if now["status"] == "stale" and kept and (review.get("hashed_before") or not now["named"]):
-        now = {**now, "why": said, "hashed_before": review.get("hashed_before")}
+    said = why_in_short(review)
+    if now["status"] == "stale" and said and review.get("status") == "stale" and not now["named"]:
+        now = {**now, "why": said}
     return now
-
-
-def _record_again(scope: str, raw_asset: str, owner: str, adopted: bool, fields: Optional[Mapping[str, Any]]) -> str:
-    """``record it again, `chartbook review add ...`.``: the line that says a review again, with every field its reviewer gave.
-
-    Its verdict goes with ``--verdict``, which ``chartbook review add`` asks
-    for. Where it gave none, the line has none and this says that it needs
-    one: what was found is its reviewer's to say.
-    """
-    from chartbook.missing import NOT_TEXT, _quoted
-
-    typed_again = f"chartbook review add {_quoted(raw_asset)}" + (" --scope definition" if scope == "definition" else "")
-    by_hand = []
-    verdict = (fields or {}).get("verdict")
-    verdict = verdict if isinstance(verdict, str) and verdict.strip() else None
-    if verdict is not None:
-        word = _quoted(verdict)
-        if word == NOT_TEXT:
-            by_hand.append("verdict")
-        else:
-            typed_again += f" --verdict {word}"
-    for key, value in (fields or {}).items():
-        if key in ("reviewed_at", "verdict") or value is None:
-            continue  # the time it is recorded again; and its verdict is said above
-        word = _quoted(f"{key}={value}" if isinstance(value, str) else f"{key}={_toml_literal(value)}")
-        if word == NOT_TEXT:
-            by_hand.append(str(key))  # a quote or a sign that no one spelling makes text in every shell of Windows
-        else:
-            typed_again += f" {'--set' if isinstance(value, str) else '--set-toml'} {word}"
-    again = f"its owner, {owner}, records it again (`{typed_again}{_THERE}" if adopted else f"record it again, `{typed_again}`."
-    needs = "" if verdict is not None else _NEEDS_A_VERDICT
-    more = f" Its {' and '.join(by_hand)}{_BY_HAND}" if by_hand else ""
-    return f"{again}{needs}{more}"
-
-
-#: What follows the line that records a review again, in the sentence that has it (:func:`_record_again`, read back by :func:`recorded_before`)
-_THERE = "` there): a review of a dependency is adopted from its own files."
-_NEEDS_A_VERDICT = (
-    " It gave no verdict, and a review now says what was found: add `--verdict` and the word for it "
-    "(approved, rejected, or a word of the reviewer's own)."
-)
-_BY_HAND = " cannot be typed in every shell: copy from the review above it in the file."
-
-
-@dataclass(frozen=True)
-class RecordedBefore:
-    """What a review that is out of date only for the version that recorded it says to do, taken from its ``why``.
-
-    A report of many such reviews says the cause once and lists these
-    lines, one under the other, in place of the sentence under each.
-    """
-
-    #: The version before which it was recorded: ``0.9.0``, ``0.7.0``
-    version: str
-    #: The line that records it again, as its ``why`` has it
-    typed: str
-    #: The pipeline whose owner types it, where the review is adopted from a dependency's own files; else None
-    owner: Optional[str] = None
-    #: What else is said of this one review: that it gave no verdict, that a field cannot be typed in every shell
-    more: str = ""
-
-
-_RECORDED_BEFORE = re.compile(r"it was recorded before ChartBook (\d+\.\d+\.\d+)\b")
-_BY_ITS_OWNER = re.compile(r"[:,] its owner, (?P<owner>.+?), records it again \(`")
-
-
-def recorded_before(review: Mapping[str, Any]) -> Optional[RecordedBefore]:
-    """The parts of a ``why`` that ends in :func:`_record_again` (and the one of a review from before 0.7.0); None of any other review.
-
-    The line holds what the reviewer wrote (a note, a verdict of their
-    own), which may be any text: a backtick, a full stop, a sentence of
-    this module. So it is found from both ends of the sentence, by what
-    this module wrote before it and after it, and never by what is in it.
-    """
-    why = review.get("why")
-    began = _RECORDED_BEFORE.match(why) if isinstance(why, str) else None
-    if began is None:
-        return None
-    rest, more = why, ""
-    if rest.endswith(_BY_HAND):
-        # ` Its tags and notes cannot be typed ...`, after the end of the line or of the sentence that asks for a verdict
-        at = rest.rfind(" Its ")
-        while at >= 0 and not rest[:at].endswith(("`.", _THERE, _NEEDS_A_VERDICT)):
-            at = rest.rfind(" Its ", 0, at)
-        if at < 0:
-            return None
-        rest, more = rest[:at], rest[at:].strip()
-    if rest.endswith(_NEEDS_A_VERDICT):
-        rest, more = rest[: -len(_NEEDS_A_VERDICT)], f"{_NEEDS_A_VERDICT.strip()} {more}".strip()
-    if rest.endswith(_THERE):
-        theirs = _BY_ITS_OWNER.search(rest)
-        if theirs is None:
-            return None
-        return RecordedBefore(began[1], rest[theirs.end(): -len(_THERE)], theirs["owner"], more)
-    said, lead, typed = rest.partition(" record it again, `")
-    if not lead or not typed.endswith("`."):
-        return None
-    return RecordedBefore(began[1], typed[:-2], None, more)
-
-
-def _toml_literal(value: Any) -> str:
-    """A review's field as ``--set-toml KEY=...`` takes it, on one line: ``95``, ``true``, ``["a", "b"]``, ``{ k = 1 }``."""
-    if isinstance(value, (list, tuple)):
-        return "[" + ", ".join(_toml_literal(item) for item in value if item is not None) + "]"
-    if isinstance(value, Mapping):
-        pairs = (f"{tomlkit.key(str(k)).as_string()} = {_toml_literal(v)}" for k, v in value.items() if v is not None)
-        return "{ " + ", ".join(pairs) + " }"
-    return tomlkit.item(value).as_string()
 
 
 def canonical_dependency_id(name: str, dependencies: Optional[Mapping[str, Any]]) -> Optional[str]:
@@ -1147,7 +1028,7 @@ class _ReviewReader:
                 fields=fields,
                 seq=seq,
             )
-            why = before = None
+            why = None
             if scope == PIPELINE_SCOPE:
                 current, status, why = self._whole_dependency_state(asset_id, raw_asset, target_hash)
             else:
@@ -1158,16 +1039,10 @@ class _ReviewReader:
                 )
                 current, status = found_now["current"], found_now["status"]
                 if not current and status != "unbuilt" and "definition_hash" in item and "spec_hash" not in item:
-                    # It says definition_hash: written before 0.7.0, which hashes claims and tables anew. The line
-                    # has the verdict and the fields its reviewer gave, as `chartbook review add` asks for a verdict
-                    given = {key: value for key, value in (fields or {}).items() if key != "definition_hash"}
-                    why = (
-                        "it was recorded before ChartBook 0.7.0 (it says definition_hash), and 0.7.0 hashes claims "
-                        f"and tables anew, so no review recorded before it matches: "
-                        f"{_record_again(scope, raw_asset, self.pipeline_id, self.adopted, given)}"
-                    )
+                    # It says definition_hash: written before 0.7.0, which hashes claims and tables anew
+                    why = "it was recorded before ChartBook 0.7.0, which hashes claims and tables anew, so no review from before it matches"
                 elif status == "stale":
-                    why, before = why_out_of_date(found_now, raw_asset, self.pipeline_id, self.adopted, fields)
+                    why = found_now["why"]
             found.append(
                 ReviewEntry(
                     id=review_id,
@@ -1186,7 +1061,6 @@ class _ReviewReader:
                     scores=None if scores is None else dict(scores),
                     kept=kept,
                     why=why,
-                    hashed_before=before,
                 )
             )
         return found
@@ -1241,7 +1115,9 @@ class _ReviewReader:
             )
         scope = item.get("scope", "value")
         if not isinstance(scope, str) or scope not in REVIEW_SCOPES:
-            raise ValueError(f"{where}: 'scope' must be 'value' or 'definition', got {scope!r}.")
+            raise ValueError(f"{where}: 'scope' must be 'method' or 'text', got {scope!r}.")
+        if scope in WORDS and scope not in scopes_of(kind_in(asset_id)) and require_kind:
+            raise ValueError(f"{where}: {_takes_another(scope, raw_asset.strip(), kind_in(asset_id))}")
         return asset_id, raw_asset.strip(), target_hash.strip(), scope
 
     def _of_a_pipeline(self, item: Mapping[str, Any], where: str) -> tuple[str, str, str, str]:
@@ -1453,8 +1329,7 @@ def _reviews_of_a_dependency(base, dep_id, entry, location, records_by_id, git_c
                     if review.asset.startswith(f"{own_id}:"):
                         asset = dep_id + review.asset[len(own_id):]
                         now = judged(review.to_record(), records_by_id.get(asset))
-                        why, before = why_out_of_date(now, review.raw_asset, dep_id, True, review.fields)
-                        found[i] = dataclasses.replace(review, asset=asset, current=now["current"], status=now["status"], why=why, hashed_before=before)
+                        found[i] = dataclasses.replace(review, asset=asset, current=now["current"], status=now["status"], why=now["why"])
             return found
     if kind in ("store", "path"):
         return _reviews_in_the_pinned_snapshot(dep_id, entry, records_by_id, store)
@@ -1514,7 +1389,7 @@ def _reviews_in_the_pinned_snapshot(dep_id, entry, records_by_id, store) -> list
         if upstream != dep_id and asset.startswith(f"{upstream}:"):
             asset = dep_id + asset[len(upstream):]
         target = records_by_id.get(asset)
-        if target is not None and scope == "definition" and not reviewed.names_of_definition(target):
+        if target is not None and scope in ("method", "definition") and not reviewed.names_of_definition(target):
             # chartbook.lock has the definition's hash of claims and tables alone
             target = {**target, **{key: own[key] for key in ("spec_hash", "definition_hash", reviewed.OTHER_HASH) if key in own}}
         seen = next((record[k] for k in ("spec_hash", "definition_hash") if isinstance(record.get(k), str)), None)  # 0.6 said definition_hash
@@ -1525,7 +1400,6 @@ def _reviews_in_the_pinned_snapshot(dep_id, entry, records_by_id, store) -> list
             {"scope": scope, "target_hash": target_hash, "spec_hash": seen, "scores_hash": scored, "scores": scores, **kept}, target,
         )
         fields = record.get("fields") if isinstance(record.get("fields"), Mapping) else {}
-        why, before = why_out_of_date(now, asset.rpartition(":")[2], dep_id, True, fields)
         found.append(
             ReviewEntry(
                 id=record["id"],
@@ -1543,8 +1417,7 @@ def _reviews_in_the_pinned_snapshot(dep_id, entry, records_by_id, store) -> list
                 scores_hash=scored,
                 scores=None if scores is None else dict(scores),
                 kept=kept,
-                why=why,
-                hashed_before=before,
+                why=now["why"],
             )
         )
     return found
@@ -1588,7 +1461,7 @@ def _resolve_target_hashes(
     )
 
 
-def _what_is_reviewed(base: Path, asset_ref: str, scope: Optional[str], scores_given: bool = False) -> tuple[list, str]:
+def _what_is_reviewed(base: Path, asset_ref: str, scope: Optional[str]) -> tuple[list, str]:
     """What a review of *asset_ref* is of, as its file says it first (asset or pipeline, hash, scope), and the name its file takes.
 
     :raises ValueError: *asset_ref* names no asset and no dependency, or one that has no hash for *scope*.
@@ -1597,8 +1470,8 @@ def _what_is_reviewed(base: Path, asset_ref: str, scope: Optional[str], scores_g
     if dependency is not None:
         if scope is not None:
             raise ValueError(
-                f"{asset_ref!r} is a dependency: a review of a whole dependency vouches for its definitions and "
-                f"values at the pinned commit, so it takes no --scope."
+                f"{asset_ref!r} is a dependency: a review of a whole dependency is of all of it at the pinned commit, "
+                f"methods and texts, so it takes no --scope."
             )
         dep_id, commit = dependency
         head = [("pipeline", asset_ref.strip()), ("commit", commit)]
@@ -1607,24 +1480,21 @@ def _what_is_reviewed(base: Path, asset_ref: str, scope: Optional[str], scores_g
             head.append(("snapshot", taken))
         default_name = dep_id.rpartition("/")[2]
     else:
-        scope = scope or "value"
-        if scope not in REVIEW_SCOPES:
-            raise ValueError(f"Invalid review scope {scope!r}. Must be 'value' or 'definition'.")
         # Enforce explicit kind/name on user-authored review targets
         from chartbook.refs import declared_in
 
         with declared_in(base):  # a name with no kind is said with the kinds it is declared as
             parsed_input = parse_asset_ref(asset_ref.strip(), require_kind=True)
+        scope = scope_typed(parsed_input.explicit_str(), parsed_input.kind, scope)
         pipeline_id, canon_id, spec_h, content_h, record, definition = _resolve_target_hashes(base, parsed_input.explicit_str())
-        if scope == "definition":
+        if scope == "method":
             if not spec_h:
-                raise ValueError(f"Asset {canon_id!r} has no spec_hash available to pin a definition review.")
+                raise ValueError(f"chartbook.lock does not say how {canon_id} is defined, so its method cannot be reviewed here.")
             target_hash = spec_h
         else:
             if not content_h:
                 raise ValueError(
-                    f"Asset {canon_id!r} has no content_hash: it has not been built yet, its file cannot be read, or it is a table or query in a "
-                    f"database, which has none. Build the pipeline first, or use --scope definition to review its specification."
+                    f"{canon_id} has no text to review yet: it is not built, or its file cannot be read. Build the pipeline first."
                 )
             target_hash = content_h
         # Write explicit kind/name (local form `dataframe/x` or cross-pipeline `dep:dataframe/x`)
@@ -1634,16 +1504,6 @@ def _what_is_reviewed(base: Path, asset_ref: str, scope: Optional[str], scores_g
         else:
             stored_asset = canon_ref.explicit_str()
         head = [("asset", stored_asset), ("target_hash", target_hash), ("scope", scope)]
-        if scope == "value" and spec_h:
-            head.append(("spec_hash", spec_h))
-        if scope == "value" and record.get("kind") == "Model":
-            # What it was approved for, and what a page shows of it: the file's hash says nothing of them
-            metrics = record["metrics"] if isinstance(record.get("metrics"), Mapping) else {}
-            head.append(("scores_hash", scores_hash(metrics)))
-            if (scores := _scores_to_keep(metrics)) is not None:
-                head.append(("scores", scores))
-            if scores_given:
-                raise ValueError("Reserved review key scores cannot be passed in extra fields; a review of a model records its scores there.")
         # What the reviewer had before them, so that a later reader is told what is another, and not only that something is
         head += reviewed.to_keep(record, scope, definition)
         default_name = parsed_input.name
@@ -1658,6 +1518,47 @@ def check_target(project_dir: Union[str, Path], asset_ref: str, scope: Optional[
     """
     _what_is_reviewed(Path(project_dir).resolve(), asset_ref, scope)
     _refuse_no_date(reviewed_at)
+
+
+def _takes_another(scope: str, asset: str, kind: str) -> str:
+    """Why an asset of *kind* takes no review of *scope*, and which it takes."""
+    if kind == "note":
+        return f"{asset} is a text: `--scope text`."
+    if kind == "file":
+        return f"{asset} is a file as it stands: `--scope text`."
+    return f"{asset} has no text of its own: `--scope method`." if scope == "text" else f"The numbers of {asset} are made by its method: `--scope method`."
+
+
+class WhichScope(ValueError):
+    """An asset that takes more than one kind of review, and none was named: ``words`` are those it takes."""
+
+    def __init__(self, asset: str, words: Sequence[str]) -> None:
+        self.words = list(words)
+        lines = "\n".join(f"  chartbook review add {asset} --scope {word} --verdict approved" for word in words)
+        super().__init__(f"{which_scope(asset)}\n{lines}")
+
+
+def which_scope(asset: str) -> str:
+    return f"Is this review of the method of {asset}, how its numbers are made, or of its text, what is written? Type one:"
+
+
+def scope_typed(asset: str, kind: str, typed: Optional[str]) -> str:
+    """The kind of review that *typed*, what ``--scope`` was given, is of an asset of *kind*.
+
+    :raises WhichScope: None was named, and the asset takes more than one.
+    :raises ValueError: It is no kind of review, or not one of such an asset.
+    """
+    takes = scopes_of(kind)
+    if typed is None:
+        if len(takes) > 1:
+            raise WhichScope(asset, takes)
+        return takes[0]
+    if typed not in (*REVIEW_SCOPES, "numbers"):
+        raise ValueError(f"--scope is `method` or `text`, not {typed!r}.")
+    word = typed if typed in WORDS else word_of(typed, kind)
+    if word not in takes:
+        raise ValueError(_takes_another(word, asset, kind))
+    return word
 
 
 def _refuse_no_date(reviewed_at: Any) -> None:
@@ -1676,9 +1577,10 @@ def add_review(
 ) -> ReviewEntry:
     """Append one hash-bound ``[[review]]`` table using ``tomlkit`` without reformatting existing content.
 
-    Computes ``spec_hash`` (when ``scope = "definition"``) or ``content_hash``
-    (when ``scope = "value"``, the default) automatically, fills ``reviewed_at``
-    as UTC RFC 3339 ``Z`` unless already provided, and writes atomically.
+    Works out the hash of what *scope* is of, fills ``reviewed_at`` as UTC
+    RFC 3339 ``Z`` unless already provided, and writes atomically. With no
+    *scope* it is the one that the asset takes; of a claim, which takes two,
+    it is asked for (:class:`WhichScope`).
 
     When *asset_ref* names one of the pipeline's dependencies rather than an
     asset, the review is of that whole dependency at the commit
@@ -1694,7 +1596,7 @@ def add_review(
             f"they are computed automatically from the target asset and --scope."
         )
 
-    head, default_name = _what_is_reviewed(base, asset_ref, scope, "scores" in fields_in)
+    head, default_name = _what_is_reviewed(base, asset_ref, scope)
 
     _refuse_no_date(fields_in.get("reviewed_at"))
     if "reviewed_at" not in fields_in:
@@ -1800,13 +1702,13 @@ def _entry_written(entries: list, head_said: dict, fields: Mapping[str, Any], ig
 def _already_recorded(raw: Mapping[str, Any], entries: list, head_said: dict, fields: Mapping[str, Any]) -> bool:
     """Whether a review file, *raw* and read as *entries*, holds this review, all but its ``reviewed_at``, as its reviewer's newest of the asset and scope."""
     # In the order they were said: a merge of two branches may leave the older of two below the newer
-    items = [raw["review"][i] for i in _in_order([e.to_record() for e in entries])]
+    items = [(raw["review"][i], is_of(entries[i].to_record())) for i in _in_order([e.to_record() for e in entries])]
     new = {**head_said, **_without_time(fields)}
     who = fields.get("reviewer")
     asset = head_said.get("asset", head_said.get("pipeline"))
     newest = None
-    for item in items:
-        if item.get("asset", item.get("pipeline")) != asset or item.get("scope", "value") != head_said.get("scope", item.get("scope", "value")):
+    for item, word in items:
+        if item.get("asset", item.get("pipeline")) != asset or word != head_said.get("scope", word):
             continue
         if item.get("reviewer") != who:
             continue
@@ -1950,8 +1852,8 @@ def match_review_rule(review: Mapping[str, Any], rule: Mapping[str, Any]) -> boo
     """Whether one *review* record satisfies a ``[[policy.reviews]]`` rule's scope & free-form match filters."""
     if not review.get("current"):
         return False
-    # A review of a whole dependency at the pinned commit vouches for all of it, definition and values
-    if review.get("scope", "value") not in (rule.get("scope", "value"), PIPELINE_SCOPE):
+    # A review of a whole dependency at the pinned commit is of all of it, methods and texts
+    if is_of(review) not in (rule["scope"], PIPELINE_SCOPE):
         return False
     match_spec = rule.get("match") or {}
     fields = review.get("fields") or {}
