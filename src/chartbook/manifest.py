@@ -1538,7 +1538,11 @@ def validate_dependencies(dependencies, base_dir: Union[str, Path]) -> dict:
                 and _a_working_folder(base_dir)
             ):
                 raise ValueError(_backslash_said(Path(base_dir) / "chartbook.toml", f"{where} path", entry["path"]))
-            entry["_resolved_path"] = (Path(base_dir) / entry["path"]).resolve()
+            from chartbook.config import stored_version_build
+
+            there = Path(base_dir) / entry["path"]
+            # A version from a store may name any folder, or another machine's: its name is made absolute, and no disk is asked
+            entry["_resolved_path"] = Path(os.path.abspath(there)) if stored_version_build() else there.resolve()
         if by_id:
             entry["_store"] = entry.get("id", key)
             if "repository" in entry:
@@ -1554,16 +1558,19 @@ def _refuse_one_pipeline_twice(validated: dict) -> None:
     """Refuse two keys of ``[dependencies]`` that name one pipeline: by its ID (in either letter case), or a path to its folder and its ID.
 
     Each would be pinned on its own and drift apart, and a read by the
-    pipeline's ID would take one of them without a word.
+    pipeline's ID would take one of them without a word. The folder of a
+    dependency is not looked in for a version from a store, whose manifest
+    may name any.
 
     :raises ValueError: Naming both keys, and which line to delete.
     """
+    from chartbook.config import stored_version_build
     from chartbook.identity import derive_pipeline_id
 
     named: dict = {}
     for key, entry in validated.items():
         pipeline_id = entry.get("_store")
-        if pipeline_id is None and entry.get("_resolved_path") is not None:
+        if pipeline_id is None and entry.get("_resolved_path") is not None and not stored_version_build():
             folder = entry["_resolved_path"]
             try:
                 pipeline_id = derive_pipeline_id(tomlfile.read(folder / "chartbook.toml").get("project") or {}, folder)

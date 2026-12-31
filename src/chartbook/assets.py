@@ -708,13 +708,15 @@ def _newest_snapshot(manifest: dict, pipeline_key: str):
 
 
 def _docs_info(
-    catalog_path: Path, pipeline: str, asset: Optional[Union[str, AssetRef]], manifest: Optional[dict] = None, newest=None
+    catalog_path: Path, pipeline: str, asset: Optional[Union[str, AssetRef]], manifest: Optional[dict] = None, newest=None,
+    documents: Optional[dict] = None,
 ) -> tuple[str, str, Path]:
     """Where a cataloged pipeline's write-up of an asset is, or its README with no asset.
 
     *manifest* is the catalog's, loaded, and *newest* the stores and the
     pipeline's newest snapshot (:func:`_newest_snapshot`), when the caller
-    has them already; each is read here if None.
+    has them already; each is read here if None. *documents* is as
+    :func:`chartbook.snapshot.stored_document` takes its ``kept``.
 
     :returns: ``("path", declared, file)`` for a write-up in a file, the
         file where it is: in the pipeline's folder, or where the store keeps
@@ -757,6 +759,8 @@ def _docs_info(
             raise KeyError(f"The newest snapshot of {pipeline_key} has no stored documents")
         with stores.reading():
             kept = stores.files(taken.documents["content_hash"], taken.pipeline, snapshot=(taken.commit, taken.made_at)).by_relative()
+            if documents is not None:
+                documents[str(taken.path)] = kept
             manifest_file = kept.get("chartbook.toml")
             if manifest_file is None:
                 raise KeyError(f"The newest snapshot of {pipeline_key} keeps no chartbook.toml among its documents")
@@ -994,8 +998,9 @@ def get_docs_page(
                 stacklevel=2,
             )
         series = {r["column"]: r for r in records if r.get("kind") == "Series" and r.get("dataframe") == asset_id and isinstance(r.get("column"), str)}
+        documents: dict = {}  # where the store has each of them, asked once: of a synced folder it takes seconds
         try:
-            write_up = _read_docs(*_docs_info(resolved, pipeline, ref, manifest, newest))
+            write_up = _read_docs(*_docs_info(resolved, pipeline, ref, manifest, newest, documents))
         except KeyError:
             if record is None:
                 raise
@@ -1008,10 +1013,10 @@ def get_docs_page(
             write_up = None
     if record is None:
         return write_up
-    return _page(record, taken, write_up, series, _reviews_to_show(records, record, manifest, taken, stores))
+    return _page(record, taken, write_up, series, _reviews_to_show(records, record, manifest, taken, stores, documents))
 
 
-def _reviews_to_show(records: list, record: dict, manifest: dict, taken, stores) -> list:
+def _reviews_to_show(records: list, record: dict, manifest: dict, taken, stores, documents: Optional[dict] = None) -> list:
     """The reviews of an asset that its snapshot holds, newest first, each judged against the asset there; none where a site would show none."""
     from chartbook import reviews
 
@@ -1019,7 +1024,7 @@ def _reviews_to_show(records: list, record: dict, manifest: dict, taken, stores)
     if whole.get("show_reviews") is False or not reviews.shown_on_sites(manifest):
         return []
     found = [r for r in records if r.get("kind") == "Review" and r.get("asset") == record.get("id") and isinstance(r.get("fields"), dict)]
-    record = reviews.definitions_named(found, {record.get("id"): record}, taken, stores).get(record.get("id"), record)
+    record = reviews.definitions_named(found, {record.get("id"): record}, taken, stores, documents).get(record.get("id"), record)
     judged = []
     for review in found:
         now = reviews.judged_again(review, record)

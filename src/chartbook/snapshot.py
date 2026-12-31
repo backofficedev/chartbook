@@ -9447,6 +9447,17 @@ def _read_tags_of_its_manifest(taken: Snapshot, store: Store) -> tuple:
     return written, whole
 
 
+def _since_0_9(version: object) -> bool:
+    """Whether a ChartBook that gives this version is 0.9.0 or later; not for a development version of 0.9.0, which may have been before any change of it."""
+    numbers = re.match(r"(\d+)\.(\d+)", version) if isinstance(version, str) and not version.startswith("0.9.0.dev") else None
+    return numbers is not None and (int(numbers[1]), int(numbers[2])) >= (0, 9)
+
+
+def hashes_words_alone(taken: Snapshot) -> bool:
+    """Whether the index of *taken* has each ``spec_hash`` without the checked numbers, as every ChartBook since 0.9.0 gives it."""
+    return _since_0_9(taken.built_with.get("chartbook")) if isinstance(taken.built_with, dict) else False
+
+
 def _with_tags_as_written(records: list, version: object, taken: Snapshot, store: Store) -> list:
     """An index's records with each tag as the snapshot's own ``chartbook.toml`` has it, for an index of a ChartBook that changed a tag's capitals.
 
@@ -9456,10 +9467,8 @@ def _with_tags_as_written(records: list, version: object, taken: Snapshot, store
     snapshotted since. A record's tags are taken from the manifest only
     where the two differ in capitals alone.
     """
-    if isinstance(version, str) and not version.startswith("0.9.0.dev"):
-        numbers = re.match(r"(\d+)\.(\d+)", version)
-        if numbers and (int(numbers[1]), int(numbers[2])) >= (0, 9):
-            return records
+    if _since_0_9(version):
+        return records
     changed = [tag for r in records if isinstance(r, dict) and isinstance(r.get("tags"), list) for tag in r["tags"] if isinstance(tag, str)]
     if not changed or any(re.sub(r"['\u2019]\w+", "", tag) != re.sub(r"['\u2019]\w+", "", tag.title()) for tag in changed):
         return records  # no tags; or one that such a ChartBook would have changed, so another made this index
@@ -9544,7 +9553,8 @@ def rehashed_definitions(taken: Snapshot, store: Store, records: Mapping, kept: 
     its bundle. Any other asset's is worked out as a project's is: its
     manifest is laid out with its write-up, and read by the loader. An asset
     is left out where what is read is not what its record in the index has,
-    or cannot be read.
+    or cannot be read, and so is every such asset of a manifest that names a
+    file outside its folder: whoever can write to the store wrote it.
 
     :param records: The asset records of the snapshot's index asked for, by ID.
     :param kept: As :func:`stored_document` takes it.
@@ -9578,28 +9588,48 @@ def rehashed_definitions(taken: Snapshot, store: Store, records: Mapping, kept: 
 
 
 def _declared_definitions(taken: Snapshot, store: Store, records: Mapping, documents: Mapping, folder: Path) -> dict[str, tuple[str, str]]:
-    """The two hashes of the definition of each of *records*, by its entry in the snapshot's ``chartbook.toml`` as the loader reads it from *folder*, where what that takes is laid out."""
+    """The two hashes of the definition of each of *records*, by its entry in the snapshot's ``chartbook.toml`` as the loader reads it from *folder*.
+
+    What that takes is laid out there, and nothing else: the manifest, the
+    files it includes, and the write-ups of these assets. The loader reads
+    them as the build of a version does (:func:`chartbook.config.reading_a_stored_version`),
+    so it opens nothing outside *folder*, whatever the manifest names.
+    """
+    from chartbook.config import reading_a_stored_version
     from chartbook.identity import VERSION_FILE
-    from chartbook.manifest import load_manifest
+    from chartbook.manifest import _PROJECT_PATH_KEYS, _read_manifest_file, load_manifest
+    from chartbook.utils import path_matches
 
     def lay_out(path: object, held: Optional[Path]) -> None:
         plain = safe_relative(path)
-        if plain is not None and held is not None and plain.split("/")[0] != VERSION_FILE:
-            _copy_regular_file(held, folder / plain)
+        if plain is None or held is None:
+            return
+        with contextlib.suppress(OSError):  # not there, too long, or not a file: what needs it is left out
+            text = _read_regular_file(held, STORED_INDEX_LIMIT)
+            (folder / plain).parent.mkdir(parents=True, exist_ok=True)
+            with open(folder / plain, "xb") as laid:
+                laid.write(text)
 
     (folder / VERSION_FILE).write_text(jsonfile.dumps({"pipeline": taken.pipeline, "commit": taken.commit, "made_at": taken.made_at}), encoding="utf-8", newline="\n")
-    for path, held in documents.items():
-        if path.endswith(".toml"):
-            lay_out(path, held)
-    for record in records.values():
-        if record.get("kind") in ("Note", "Notebook"):  # its text, or the heading that names it: kept as the asset it is
-            with contextlib.suppress(OSError, ValueError, KeyError, TypeError, StoreError):
-                location = record.get("location") if isinstance(record.get("location"), dict) else {}
-                lay_out(location.get("path"), store.files(record["content_hash"], taken.pipeline, snapshot=(taken.commit, taken.made_at)).one.location)
+    lay_out(MANIFEST_NAME, documents.get(MANIFEST_NAME))
     try:
-        with warnings.catch_warnings():
+        with reading_a_stored_version(), warnings.catch_warnings():
             warnings.simplefilter("ignore")  # its owner was told, and who reads the snapshot can change nothing
-            manifest = load_manifest(folder)
+            raw = _read_manifest_file(folder)  # refused if it is a catalog's, for which the loader would open the stores it names
+            project = raw["project"] if isinstance(raw.get("project"), dict) else {}
+            for key in _PROJECT_PATH_KEYS:
+                project.pop(key, None)  # of the site, and of no definition: not laid out
+            patterns = project.get("includes") or project.get("claims")
+            patterns = [pattern.strip().removeprefix("./") for pattern in patterns if isinstance(pattern, str)] if isinstance(patterns, list) else []
+            for path, held in documents.items():
+                if path != MANIFEST_NAME and any(path == pattern or path_matches(path, pattern) for pattern in patterns):
+                    lay_out(path, held)
+            for record in records.values():
+                if record.get("kind") in ("Note", "Notebook"):  # its text, or the heading that names it: kept as the asset it is
+                    with contextlib.suppress(OSError, ValueError, KeyError, TypeError, StoreError):
+                        location = record.get("location") if isinstance(record.get("location"), dict) else {}
+                        lay_out(location.get("path"), store.files(record["content_hash"], taken.pipeline, snapshot=(taken.commit, taken.made_at)).one.location)
+            manifest = load_manifest(folder, raw)
     except Exception:  # noqa: BLE001 - whatever is wrong with it, what it declares is not known: no review is said to be of it
         return {}
     found = {}

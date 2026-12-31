@@ -10,7 +10,10 @@ numbers its author saw: another word, or another number, and it is out of date.
 from __future__ import annotations
 
 import json
+import os
 import subprocess
+import sys
+import threading
 from pathlib import Path
 
 import polars as pl
@@ -18,8 +21,10 @@ import pytest
 import tomli_w
 from click.testing import CliRunner
 
+import chartbook
 from chartbook import config, hashing, index, reviewed, reviews, snapshot
 from chartbook.cli import main
+from chartbook.identity import VERSION_FILE
 from chartbook.manifest import load_manifest
 from chartbook.store import default_store
 
@@ -28,7 +33,7 @@ NOTEBOOK = {"cells": [{"cell_type": "markdown", "id": "a", "metadata": {}, "sour
 #: The files of the project that hold words, by their path
 FILES = {
     "chartbook.toml": tomli_w.dumps({
-        "project": {"id": "ann/rates", "name": "Rates", "description": "Every kind of asset.", "readme": "README.md", "includes": ["./more/*.toml"]},
+        "project": {"id": "ann/rates", "name": "Rates", "description": "Every kind of asset.", "readme": "README.md", "site_dir": "./site", "includes": ["./more/*.toml"]},
         "dataframes": {"yields": {"name": "Yields", "path": "./_data/yields.parquet", "date_col": "date", "docs_path": "./docs/said.md"}},
         "charts": {"curve": {"name": "The curve", "path": "./_output/curve.html", "depends_on": ["dataframe/yields"], "docs": SAID}},
         "models": {"net": {"name": "Net", "path": "./_output/net.txt", "depends_on": ["dataframe/yields"], "docs": SAID}},
@@ -57,6 +62,7 @@ FILES = {
         "notes": {"named": {"name": "A note with a name", "path": "./docs/named.md", "tags": ["method"]}},
     }),
     "README.md": "# Rates\n",
+    "site/about.md": "# About\n",
     "docs/said.md": SAID,
     "docs/method.md": f"# The method\n\n{SAID}",
     "docs/named.md": SAID,
@@ -217,6 +223,7 @@ def test_a_review_of_now_counts_beside_a_snapshot_that_0_8_0_made(tmp_path, monk
     _git(folder, "commit", "-qm", "Reviews")
     with monkeypatch.context() as as_it_was:
         as_it_was.setattr(hashing, "definition_reviewed", lambda definition, claim=False: definition)
+        as_it_was.setattr(chartbook, "__version__", "0.8.0")
         _snapshot(folder)
     for read in (catalog, _laid_out(tmp_path / "laid-out")):
         assert _counts(read) == {(_id(asset), "definition"): True for asset in BY_0_8_0}
@@ -253,3 +260,185 @@ def test_a_definition_is_hashed_alike_in_a_project_and_from_its_snapshot(tmp_pat
     # Where chartbook.toml gives neither hash that the index has, nothing is said of which definition a review is of
     neither = {asset: {**r, "spec_hash": "sha256:" + "f" * 64} for asset, r in stored.items() if r["kind"] not in ("Claim", "Table")}
     assert len(neither) > 8 and snapshot.rehashed_definitions(taken, store, neither) == {}
+
+
+# What is read of a snapshot to say so -------------------------------------------------------------------------------
+
+
+def test_only_what_an_asset_needs_is_laid_out_and_no_file_past_the_limit(tmp_path, monkeypatch, catalog):
+    _snapshot(_project(tmp_path / "rates"))
+    store = default_store()
+    (taken,) = snapshot.readable_snapshots(store)[0]
+    records = {r["id"]: r for r in snapshot.stored_index(taken, store)[0] if "id" in r}
+    documents = snapshot.document_files(taken, store)
+
+    def laid(name: str, *assets: str) -> tuple:
+        """The assets found, and the files laid out for them, in a folder that stays to be looked at."""
+        folder = tmp_path / name
+        folder.mkdir()
+        found = snapshot._declared_definitions(taken, store, {_id(asset): records[_id(asset)] for asset in assets}, documents, folder)
+        return set(found), {p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file()} - {VERSION_FILE}
+
+    manifests = {"chartbook.toml", "more/more.toml"}
+    assert laid("a", "chart/curve") == ({_id("chart/curve")}, manifests)
+    assert laid("b", "dataframe/yields") == ({_id("dataframe/yields")}, manifests | {"docs/said.md"})
+    assert laid("c", "note/method") == ({_id("note/method")}, manifests | {"docs/method.md"})
+    monkeypatch.setattr(snapshot, "STORED_INDEX_LIMIT", len(FILES["more/more.toml"].encode()) - 1)
+    assert laid("d", "chart/curve") == (set(), set())
+    monkeypatch.setattr(snapshot, "STORED_INDEX_LIMIT", 10**6)
+    held = documents["docs/said.md"]
+    os.chmod(held, 0o644)
+    with open(held, "ab") as more:
+        more.truncate(10**6 + 1)
+    assert laid("e", "dataframe/yields")[1] == manifests
+    asked = {_id(asset): records[_id(asset)] for asset in ("chart/curve", "dataframe/yields")}
+    assert set(snapshot.rehashed_definitions(taken, store, asked, {str(taken.path): documents})) == {_id("chart/curve")}
+
+
+def test_get_docs_asks_where_the_documents_are_once_and_reads_few_of_them(tmp_path, monkeypatch, catalog):
+    """A store may be a synced folder: a page asked it for each of 1,500 documents twice, and read every TOML file among them."""
+    from chartbook.multi_store import Stores
+
+    folder = _project(tmp_path / "rates")
+    for number in range(30):
+        _write(folder, f"claims/more/{number}.toml", f"[v]\nvalue = {number}\n")
+    _git(folder, "add", "-A")
+    _git(folder, "commit", "-qm", "More files")
+    _snapshot(_reviewed_with_0_8_0(folder))
+    (taken,) = snapshot.readable_snapshots(default_store())[0]
+    asked, read = [], []
+    files, reading = Stores.files, snapshot._read_regular_file
+    monkeypatch.setattr(Stores, "files", lambda self, content_hash, *a, **k: asked.append(content_hash) or files(self, content_hash, *a, **k))
+    monkeypatch.setattr(snapshot, "_read_regular_file", lambda path, limit: read.append(Path(path).name) or reading(path, limit))
+    page = CliRunner().invoke(main, ["get-docs", _id("dataframe/yields"), "--catalog", str(catalog / "catalog.toml")], catch_exceptions=False).output
+    assert page.count("- ann: approved, 2026-12-14") == 2 and "out of date" not in page, page
+    assert asked.count(taken.documents["content_hash"]) == 1
+    assert sorted(read) == sorted([snapshot.INDEX_FILE.split("/")[-1], *2 * ["chartbook.toml", "more.toml", "said.md"]])
+
+
+def test_nothing_is_laid_out_for_a_review_of_now_that_is_out_of_date(tmp_path, monkeypatch, catalog):
+    """It keeps the definition it is of, and names the hash that every index since 0.9.0 has: another there is another definition."""
+    folder = _project(tmp_path / "rates")
+    for asset in BY_0_8_0:
+        reviews.add_review(folder, asset, scope="definition", extra_fields={"verdict": "approved", "reviewer": "ann"})
+    _with(folder, *CHANGES["a word"])
+    _git(folder, "add", "-A")
+    _git(folder, "commit", "-qm", "Reviews")
+    _snapshot(folder)
+    monkeypatch.setattr(snapshot, "rehashed_definitions", lambda taken, store, records, kept=None: pytest.fail(f"worked out again: {sorted(records)}"))
+    counted = _counts(catalog)
+    assert len(counted) == len(BY_0_8_0) and {asset for (asset, _), current in counted.items() if not current} >= {_id(a) for a in BY_0_8_0 if a not in NOT_CHECKED}
+
+
+#: Reads the definitions of a manifest that names files outside its folder, and prints what was opened, listed or started
+WATCHED = """
+import json, os, sys, types
+from pathlib import Path
+from chartbook import snapshot
+
+top, cases = Path(sys.argv[1]), json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
+seen, on = [], False
+WATCH = ("open", "os.listdir", "os.scandir", "glob.glob", "subprocess.Popen", "os.system", "socket.connect", "socket.getaddrinfo", "sqlite3.connect")
+
+
+def hook(event, args):
+    if on and event in WATCH and not isinstance(args[0], int):
+        seen.append((event, os.fsdecode(args[0]) if isinstance(args[0], (str, bytes, os.PathLike)) else str(args[0])))
+
+
+sys.addaudithook(hook)
+said = {}
+for turn in ("warm", "watched"):  # the first imports what the second would open
+    for number, (name, text) in enumerate(cases.items()):
+        held, folder = top / f"{turn}-{number}-held", top / f"{turn}-{number}"
+        held.mkdir(), folder.mkdir()
+        documents = {"chartbook.toml": held / "chartbook.toml", "note": held / "note"}
+        documents["chartbook.toml"].write_text(text, encoding="utf-8", newline="\\n")
+        documents["note"].write_text("# A note\\n", encoding="utf-8", newline="\\n")
+        one = types.SimpleNamespace(one=types.SimpleNamespace(location=documents["note"]))
+        store = types.SimpleNamespace(files=lambda *a, **k: one)
+        taken = types.SimpleNamespace(pipeline="ann/x", commit="a" * 40, made_at="2026-12-31T00:00:00Z")
+        records = {
+            "ann/x:chart/c": {"kind": "Chart"},
+            "ann/x:note/n": {"kind": "Note", "content_hash": "sha256:1", "location": {"path": "./n.md"}},
+            "ann/x:notebook/n": {"kind": "Notebook", "content_hash": "sha256:1", "location": {"path": "catalog.toml"}},
+            # With these two the folder looks like a git repository, whose config would be the store's too
+            "ann/x:note/head": {"kind": "Note", "content_hash": "sha256:1", "location": {"path": "HEAD"}},
+            "ann/x:note/object": {"kind": "Note", "content_hash": "sha256:1", "location": {"path": "objects/a"}},
+        }
+        seen.clear()
+        on = turn == "watched"
+        found = snapshot._declared_definitions(taken, store, records, documents, folder)
+        on = False
+        inside = [os.path.realpath(held), os.path.realpath(folder)]
+        said[name] = sorted(found), [s for s in seen if s[0] not in WATCH[:4] or not os.path.realpath(s[1]).startswith(tuple(inside))]
+print(json.dumps(said))
+"""
+
+
+def test_nothing_outside_its_folder_is_opened_whatever_a_stored_manifest_names(tmp_path):
+    """A snapshot is somebody else's: its manifest is read here as the build of its version reads it, in a process of its own."""
+    outside = tmp_path / "outside"
+    _write(outside, "secret.md", "# Secret\n")
+    _write(outside, "secret.ipynb", json.dumps(NOTEBOOK))
+    _write(outside, "secret.toml", '[claims.leak]\nname = "L"\nbody = "x"\n')
+    _write(outside, "store/store.json", "{}")
+    chart = {"charts": {"c": {"name": "C", "path": "./c.html"}}}
+    cases = {"inside": {**chart, "notes": {"n": {"path": "./n.md"}}}}
+    for how, there in {
+        "absolute": outside.as_posix(),
+        "climbing": "../" * 3 + "outside",
+        "far": "../" * 30 + outside.as_posix().split(":")[-1].lstrip("/"),
+        "a share": "\\\\server\\share",
+        "a share in slashes": "//server/share",
+    }.items():
+        at = there + ("\\" if "\\" in there else "/")
+        for where, tables in {
+            "note": {"notes": {"n": {"path": f"{at}secret.md"}}},
+            "notebook": {"notebooks": {"n": {"path": f"{at}secret.ipynb"}}},
+            "claim": {"claims": {"k": {"name": "K", "body_path": f"{at}secret.md", "data": {"v": 1}}}},
+            "claim's data": {"claims": {"k": {"name": "K", "body": "x", "data_path": f"{at}secret.toml"}}},
+            "write-up": {"charts": {"c": {**chart["charts"]["c"], "docs_path": f"{at}secret.md"}}},
+            "include": {"project": {"includes": [f"{at}*.toml"]}},
+            "one include": {"project": {"includes": [f"{at}secret.toml"]}},
+            "reviews": {"project": {"reviews": [f"{at}*.toml"]}},
+            "site": {"project": {"readme": f"{at}secret.md", "logo": f"{at}secret.md", "favicon": f"{at}secret.md", "site_dir": there}},
+            "dataframe": {"dataframes": {"d": {"name": "D", "path": f"{at}*.parquet"}}},
+            "source": {
+                "sources": {"s": {"type": "duckdb", "path": f"{at}a.duckdb"}}, "dataframes": {"d": {"name": "D", "source": "s", "table": "t"}},
+            },
+            "dependency": {"dependencies": {"up": {"path": there}}},
+            "store": {"stores": {"s": f"{at}store"}},
+            "a catalog's store": {"project": {"type": "catalog"}, "stores": {"s": f"{at}store"}},
+        }.items():
+            cases[f"{where}, {how}"] = {**chart, **tables, "project": {"id": "ann/x", "name": "X", **tables.get("project", {})}}
+    cases["inside"]["project"] = {"id": "ann/x", "name": "X"}
+    _write(tmp_path, "cases.json", json.dumps({name: tomli_w.dumps(case) for name, case in cases.items()}))
+    _write(tmp_path, "watched.py", WATCHED)
+    (tmp_path / "top").mkdir()
+    done = subprocess.run(
+        [sys.executable, str(tmp_path / "watched.py"), str(tmp_path / "top"), str(tmp_path / "cases.json")],
+        capture_output=True, text=True, encoding="utf-8", env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)},
+    )
+    assert done.returncode == 0, done.stderr
+    said = json.loads(done.stdout)
+    assert said["inside"] == [["ann/x:chart/c", "ann/x:note/n"], []]
+    assert len(said) == len(cases) and {name: opened for name, (_, opened) in said.items() if opened} == {}
+    assert all(not found for name, (found, _) in said.items() if name.startswith(("note", "claim", "write-up", "include", "one include"))), said
+
+
+def test_a_stored_version_is_read_as_one_by_this_thread_alone_and_until_it_is_read(monkeypatch):
+    for name in (config.UNTRUSTED_ENV_VAR, config.STORED_VERSION_ENV_VAR):
+        monkeypatch.delenv(name, raising=False)
+
+    def now() -> tuple:
+        return config.untrusted_source(), config.stored_version_build()
+
+    elsewhere: list = []
+    with pytest.raises(ValueError), config.reading_a_stored_version():
+        assert now() == (True, True)
+        other = threading.Thread(target=lambda: elsewhere.append(now()))
+        other.start()
+        other.join()
+        raise ValueError
+    assert now() == (False, False) and elsewhere == [(False, False)]

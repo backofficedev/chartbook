@@ -728,7 +728,9 @@ def definitions_named(
     that of the definition as typed, and since then the one that leaves the
     checked numbers out. A review may name the other. Both are worked out
     from the snapshot's own files, for these alone: nothing is read where
-    the record has the hash.
+    the record has the hash, nor for a review that keeps what it was given
+    for, as those since 0.9.0 do, beside an index made since: the two name
+    one hash, so another is another definition's.
 
     :param records: The asset records of the snapshot's index, by ID.
     :param kept: As :func:`chartbook.snapshot.stored_document` takes it.
@@ -736,8 +738,11 @@ def definitions_named(
     from chartbook import snapshot
 
     asked = {}
+    both_since = snapshot.hashes_words_alone(taken)
     for review in reviews:
         if not isinstance(review, Mapping) or review.get("kind") != "Review" or not isinstance(review.get("asset"), str):
+            continue
+        if both_since and reviewed.read(review):
             continue
         scope = review.get("scope") or "value"
         named = review.get("target_hash") if scope == "definition" else (review.get("spec_hash") or review.get("definition_hash")) if scope == "value" else None
