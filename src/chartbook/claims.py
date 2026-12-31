@@ -51,7 +51,7 @@ from chartbook import hashing, jsonfile, looking, tomlfile, units
 from chartbook.identity import ID_COMPONENT_PATTERN
 from chartbook.refs import AssetRef, parse_asset_ref
 from chartbook.replacing import rewrite_when_let
-from chartbook.resolve import ClaimLocation, caller_start_dirs, resolve
+from chartbook.resolve import ClaimLocation, _own_id, caller_start_dirs, resolve
 
 __all__ = [
     "CSV_CELL_WARNING",
@@ -3490,14 +3490,11 @@ def check_tex_files(
             and isinstance(cv.value, (int, float)) and not isinstance(cv.value, bool) and cv.value >= 0
         ):
             written = paren.group(1)
-        match = units.check_prose_match(
-            cv.value,
-            written,
-            stored_unit=cv.unit,
-            query=hit.query or None,
-            latex=True,
-            kept_in=(kept_in := claim_data.unit_kept_in(asset.part) if cv.unit is None else None),
-        )
+        kept_in = None
+        if cv.unit is None:
+            theirs = asset.pipeline_id is not None and asset.pipeline_id != _own_id(base_dir)
+            kept_in = ("pipeline", asset.pipeline_id) if theirs else claim_data.unit_kept_in(asset.part)
+        match = units.check_prose_match(cv.value, written, stored_unit=cv.unit, query=hit.query or None, latex=True, kept_in=kept_in)
         # What to write in its place, with what stood round the number put back: 0.38\sym{***}, (0.091)
         expected, found = match.expected_written, hit.written.find(written)
         if expected is not None and written != hit.written:

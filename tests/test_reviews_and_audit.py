@@ -1649,12 +1649,11 @@ class TestReviewsOfDependencies:
 
     def test_a_paper_cloned_with_its_lockfile_is_told_to_fetch_and_not_to_move_its_pins(self, isolated_env, monkeypatch):
         """The audit said that the dependency declares no such dataframe, and to type `lock inputs --update`: the pins would have moved."""
-        import shutil
-
         from click.testing import CliRunner
 
         from chartbook.cli import main
         from chartbook.gitcache import default_git_cache
+        from tests.fixtures import remove_tree
 
         root, store = isolated_env["root"], isolated_env["store"]
         rates = _upstream_with_a_claim(root)
@@ -1669,7 +1668,7 @@ class TestReviewsOfDependencies:
         _write_toml(report / "chartbook.toml", raw)
         assert not lock.pin(report, store=store).problems
         pinned = (report / "chartbook.lock").read_bytes()
-        shutil.rmtree(default_git_cache().root)  # another computer
+        remove_tree(default_git_cache().root)  # another computer
 
         monkeypatch.chdir(report)
         said = CliRunner().invoke(main, ["audit"]).output

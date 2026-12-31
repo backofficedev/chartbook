@@ -302,6 +302,8 @@ def move(pipeline, stores, to, *, keep=False, dry_run=False, route=True) -> Move
     from chartbook.identity import validate_pipeline_id
     validate_pipeline_id(pipeline)
     target_entry = stores.named(to)
+    if target_entry.read_only:
+        raise StoreError(f"{to} is read-only for you, so nothing is moved into it.")
     stores.for_writing(pipeline, [to])
     if route and stores.catalog:
         # The catalog is rewritten once the copies are made: found out now that it can be read, edited and

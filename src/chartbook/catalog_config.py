@@ -214,7 +214,8 @@ class Goes:
 
     def asks(self, pipeline: str = "") -> tuple:
         """The stores to choose among for a pipeline, or for a new one; empty where there is no choice."""
-        return self.writable if len(self.writable) > 1 and pipeline not in self.chosen and not self.stopped_by else ()
+        among = self.takes_new()
+        return among if len(among) > 1 and pipeline not in self.chosen else ()
 
     def next_one(self) -> str:
         """What the next snapshot does where there are several stores to write to; empty where there is no choice."""

@@ -35,6 +35,7 @@ from chartbook.identity import (
     RESERVED_ON_WINDOWS,
     UnsupportedRevisionError,
     derive_pipeline_id,
+    folder_name,
     get_git_remote_url,
     git_environment_for,
     remote_to_web_url,
@@ -2034,7 +2035,7 @@ def _resolve_project(raw_manifest: dict, base_dir: Path, project_type: str) -> d
                 f'Write one relative to the pipeline\'s folder, e.g. scratch = "./_data/_scratch".'
             )
     if not project["name"]:
-        project["name"] = Path(base_dir).resolve().name
+        project["name"] = folder_name(Path(base_dir).resolve())
     if not project["copyright"]:
         project["copyright"] = str(datetime.now().year)  # noqa: DTZ005 - the year it is here
     if not project["maintainer"] and project["contributors"]:

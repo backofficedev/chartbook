@@ -70,7 +70,7 @@ Your snapshots go to default, at ~/.chartbook/store.
 
 If it says `lab has no snapshots yet`, Dropbox is not done: `chartbook ls` shows them once it is.
 
-The last line is the one to remember. Ana's folder is for reading, and what Ben makes goes to a store of his own. If he cannot write to her folder at all, ChartBook sees that by itself, with or without `--read-only`. (A *pipeline* is ChartBook's word for a project.)
+The last line is the one to remember. Ana's folder is for reading, and what Ben makes goes to a store of his own. If he cannot write to her folder at all, ChartBook sees that by itself as he adds it, with or without `--read-only`. (A *pipeline* is ChartBook's word for a project.)
 
 He sees what she has made right away, with `chartbook ls` or in the browser:
 

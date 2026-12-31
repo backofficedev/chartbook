@@ -4,7 +4,9 @@ Rosa's ``rainfall`` has a table and two claims, and is in a store that Kim's ``p
 """
 
 import json
+import os
 import re
+import stat
 import sys
 
 import pytest
@@ -87,6 +89,7 @@ def _pins(paper):
 def _half_synced(folder):
     for file in (folder.parent / "store").rglob("*"):
         if file.is_file() and file.read_bytes() == b"a,b\n1,2\n":
+            os.chmod(file, stat.S_IWRITE | stat.S_IREAD)  # the store's files are read-only, and Windows removes none that is
             file.unlink()
 
 
@@ -251,7 +254,7 @@ def undeclared(two):
 def test_a_paper_that_cites_two_undeclared_projects_is_told_once(undeclared, capfd):
     result = _typed("run")
     said = capfd.readouterr()
-    everything = result.output + said.out + said.err
+    everything = (result.output + said.out + said.err).replace("\r\n", "\n")  # the build is a program of its own, which ends its lines as Windows does
     assert result.exit_code == 1 and "refuses this read" not in everything
     assert everything.count("the paper cites 2 pipelines that chartbook.toml does not declare") == 1, everything
     assert "To declare them:\n  chartbook add rainfall\n  chartbook add soil\n" in everything

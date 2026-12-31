@@ -220,3 +220,11 @@ def test_a_stored_text_with_marks_is_offered_as_markdown_takes_it(tmp_path, monk
     project(tmp_path, monkeypatch, note=f"[{typed}](cb:claim/c#model)")
     code, output = answer("run", "--check")
     assert code == 0, output
+
+
+@pytest.mark.parametrize("latex", [False, True])
+def test_of_another_pipelines_value_what_this_author_can_do_is_said(latex):
+    """The line that stores it with a unit is for its owner to add: here it is pinned."""
+    match = units.check_prose_match(0.31, r"31\%" if latex else "31%", stored_unit=None, latex=latex, kept_in=("pipeline", "rainfall"))
+    assert not match.ok and match.message.endswith("with no unit. Write 0.31, or have rainfall store it with a unit.")
+    assert units.check_prose_match(0.31, "0.31", stored_unit=None).ok

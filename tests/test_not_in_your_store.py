@@ -662,11 +662,11 @@ class TestALine:
         _ready(_pipeline(work, "report", {"acme/mid": {}}), theirs)
         mine()
         said = _said(_run(work, monkeypatch, "run"))
-        assert said[3:7] == [
+        assert said[3:8] == [
             f"1. acme/mid at {commit[:7]}    its repository is not recorded",
-            "     In a clone of the repository of acme/mid:", f"       git checkout {commit[:12]}", "       chartbook run --snapshot",
+            "     In a clone of the repository of acme/mid:", "       git fetch", f"       git checkout {commit[:12]}", "       chartbook run --snapshot",
         ]
-        assert said[7:9] == TO_SAY_WHERE
+        assert said[8:10] == TO_SAY_WHERE
 
     def test_whose_folder_is_not_on_this_machine(self, work, theirs, mine, monkeypatch):
         """Found by review: the words this list takes the place of said where it was looked for."""
@@ -1968,7 +1968,7 @@ class TestEachKindOfLine:
     def test_one_whose_repository_is_not_recorded_is_said_in_words(self, work):
         """No folder to name: where to type the two commands is said above them, each on its own line."""
         assert self._commands(work, missing.Wanted("acme/mid", self.COMMIT)) == [
-            "     In a clone of the repository of acme/mid:", f"       git checkout {self.COMMIT[:12]}", "       chartbook run --snapshot",
+            "     In a clone of the repository of acme/mid:", "       git fetch", f"       git checkout {self.COMMIT[:12]}", "       chartbook run --snapshot",
         ]
         assert self._commands(work, missing.Wanted("acme/mid", None)) == ["     In a clone of the repository of acme/mid:", "       chartbook run --snapshot"]
         # An ID with no owner in it is the folder's name: built in a clone of another name, it was another pipeline

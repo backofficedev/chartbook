@@ -243,7 +243,10 @@ class TestARunMakesNoSnapshot:
         monkeypatch.chdir(_committed(directory))
         result = _run()
         assert result.exit_code == 0, result.output
-        assert _after_the_run(result) == _closing() and _snapshots(store) == []
+        # Its snapshot is refused until a build changes none of them
+        assert _after_the_run(result) == [
+            "Built acme/demo.", "Commit, then build once more and put it in your catalog, where other projects can read it too:", "  chartbook run", "  chartbook snapshot",
+        ] and _snapshots(store) == []
 
     def test_with_pipelines_worked_on_together(self, demo, store):
         (demo / "chartbook.links.toml").write_text("", encoding="utf-8")

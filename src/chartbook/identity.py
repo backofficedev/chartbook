@@ -368,6 +368,9 @@ def get_git_remote_url(base_dir: Path | str) -> Optional[str]:
 # Cache of repository tops, keyed as the remote lookups are
 _git_top_cache: dict[str, Optional[Path]] = {}
 
+# Cache of the names of pipelines' folders (folder_name), keyed as the remote lookups are
+_folder_name_cache: dict[str, str] = {}
+
 
 def _same_folder(first: Path | str, second: Path | str) -> bool:
     """Whether two paths are one folder however they are written: a case-insensitive disk may give either spelling."""
@@ -629,6 +632,7 @@ def clear_git_remote_cache() -> None:
     """Clear the cached git remote and repository top lookups (mainly for tests)."""
     _git_remote_cache.clear()
     _git_top_cache.clear()
+    _folder_name_cache.clear()
 
 
 #: Latin letters that are no letter and an accent, as Unicode decomposes none of them.
@@ -868,6 +872,22 @@ def git_ignores(repo_dir: Path | str, file_path: Path | str) -> bool:
     return result.returncode == 0
 
 
+def folder_name(base_dir: Path) -> str:
+    """The name of a pipeline's folder; for the top of a git worktree, that of the main checkout, since it is another copy of the same pipeline.
+
+    :param base_dir: The folder, resolved.
+    """
+    key = str(base_dir)
+    if key not in _folder_name_cache:
+        worktree = None
+        if (base_dir / ".git").is_file():
+            from chartbook.env import _main_checkout  # here, as reading it takes time and few folders are worktrees
+
+            worktree = _main_checkout(base_dir)
+        _folder_name_cache[key] = worktree[1].name if worktree is not None else base_dir.name
+    return _folder_name_cache[key]
+
+
 def derive_pipeline_id(project: dict, base_dir: Path | str) -> str:
     """Derive a pipeline's canonical ID.
 
@@ -883,7 +903,7 @@ def derive_pipeline_id(project: dict, base_dir: Path | str) -> str:
        called, and each pipeline in a repository's subfolders is named by
        its subfolder. A ``repo_url`` comes first, so a fork whose
        manifest names its upstream keeps the upstream's ID.
-    4. Bare directory name.
+    4. Bare directory name (:func:`folder_name`): in a git worktree, the main checkout's.
 
     A name is lowercase snake_case, from the folder or from the remote:
     ``first-pipeline`` is ``first_pipeline``; a scope is in lowercase.
@@ -911,7 +931,6 @@ def derive_pipeline_id(project: dict, base_dir: Path | str) -> str:
     # Resolved, because the name comes from the directory's own name and a
     # relative "." does not have one
     base_dir = Path(base_dir).resolve()
-    name_part = _sanitize_component(base_dir.name)
 
     # A repo_url that names no host ("TBD") gives way to the remote
     written = project.get("repo_url", "")
@@ -919,16 +938,11 @@ def derive_pipeline_id(project: dict, base_dir: Path | str) -> str:
     if parts is None:
         remote = get_git_remote_url(base_dir)
         parts = _address_parts(remote) if remote else None
-    if parts is not None:
-        scope, repository_name = parts
-        if repository_name and is_repository_top(base_dir):
-            # The pipeline is the repository: named as the repository is,
-            # not as the folder this copy of it happens to be in
-            name_part = repository_name
-        if scope:
-            return validate_pipeline_id(f"{scope}/{name_part}")
-
-    return validate_pipeline_id(name_part)
+    scope, repository_name = parts if parts is not None else ("", "")
+    # At its top the pipeline is the repository: named as the repository is,
+    # not as the folder this copy of it happens to be in
+    name_part = repository_name if repository_name and is_repository_top(base_dir) else _sanitize_component(folder_name(base_dir))
+    return validate_pipeline_id(f"{scope}/{name_part}" if scope else name_part)
 
 
 def previous_derived_pipeline_id(project: dict, base_dir: Path | str) -> Optional[str]:
@@ -944,7 +958,7 @@ def previous_derived_pipeline_id(project: dict, base_dir: Path | str) -> Optiona
         return None
 
     resolved = Path(base_dir).resolve()
-    old_name = _sanitize_component_pre_07(resolved.name)
+    old_name = ""
 
     written = project.get("repo_url", "")
     address = written if isinstance(written, str) and written and _address_parts(written) is not None else None
@@ -968,6 +982,7 @@ def previous_derived_pipeline_id(project: dict, base_dir: Path | str) -> Optiona
                     if old_repo:
                         old_name = old_repo
 
+    old_name = old_name or _sanitize_component_pre_07(folder_name(resolved))
     candidate = f"{scope}/{old_name}" if scope else old_name
     try:
         old_id = validate_pipeline_id(candidate)

@@ -975,6 +975,22 @@ class TestTheStoreThatTakesNewSnapshots:
         assert CliRunner().invoke(main, ["store", "add", "default", str(own)]).exit_code == 0
         assert snapshot.make(folder).stores == ["default"]
 
+    def test_one_that_may_not_be_written_is_no_choice(self, tmp_path, monkeypatch):
+        """`ls stores` said that you cannot write to it, and the question offered it. A move into one marked read-only spoke of `--store`."""
+        from chartbook import multi_store
+
+        stores = {name: {"url": str(tmp_path / name)} for name in ("mine", "team", "other")}
+        for name in stores:
+            (tmp_path / name).mkdir()
+        configure(tmp_path, monkeypatch, stores)
+        monkeypatch.setattr(multi_store, "may_write", lambda store: store.root.name != "team")
+        assert Stores.configured().goes().asks("acme/p") == ("mine", "other")
+        configure(tmp_path, monkeypatch, {name: stores[name] for name in ("mine", "team")})
+        assert Stores.configured().goes().asks("acme/p") == () and Stores.configured().goes().next_one() == ""
+        configure(tmp_path, monkeypatch, {"mine": stores["mine"], "team": {**stores["team"], "read_only": True}})
+        said = CliRunner().invoke(main, ["store", "move", "acme/p", "--to", "team"])
+        assert said.exit_code == 1 and said.output == "Error: team is read-only for you, so nothing is moved into it.\n"
+
     def test_an_answer_that_names_a_store_that_may_not_be_written_is_not_kept(self, tmp_path, monkeypatch):
         """Kept in the catalog, each later snapshot failed on it, and nothing asked again."""
         import click

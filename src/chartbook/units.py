@@ -1143,7 +1143,10 @@ def _give_it_a_unit(value: Any, unit: UnitSpec, kept_in: Optional[tuple[str, str
 
     Of an entry that holds more than the number (its ``se``, the other values
     of a vector), only what to add: a line that left the rest out would lose it.
+    One of another pipeline (*kept_in* is ``("pipeline", its ID)``) is not this author's to change.
     """
+    if kept_in is not None and kept_in[0] == "pipeline":
+        return f"Write {_said_plainly(value)}, or have {kept_in[1]} store it with a unit."
     numerator, slash, period = unit.canonical.partition("/")
     name, _, scale = numerator.partition(":")
     ways = [("it is a share", "decimal")] if unit.dimension == "ratio" else []

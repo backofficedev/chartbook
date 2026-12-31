@@ -6783,6 +6783,8 @@ def _run_script(
             _say.to_type(f"Put this folder in git and commit. Then, to put it in your catalog, {readable}", f"chartbook run{there}", f"chartbook snapshot{there}")
         elif step.id in report.older:
             pass  # a snapshot of it would be refused, as was just said
+        elif step.id in report.build_again:
+            _say.to_type(f"Commit, then build once more and put it in your catalog, {readable}", f"chartbook run{there}", f"chartbook snapshot{there}")
         elif step.id not in report.not_as_locked and _all_committed(step.directory):
             _say.to_type(f"To put it in your catalog, {readable}", f"chartbook snapshot{there}")
         else:

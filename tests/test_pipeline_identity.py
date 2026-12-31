@@ -54,6 +54,19 @@ class TestTheRule:
         folder = _repository(tmp_path / "first-copy")
         assert derive_pipeline_id({}, folder) == "first_copy"
 
+    def test_with_no_remote_a_worktree_is_named_as_the_main_checkout(self, tmp_path):
+        """An agent's worktree was another pipeline: its lockfile was written anew, and its snapshot stood apart in the catalog."""
+        from chartbook.identity import previous_derived_pipeline_id
+
+        main = _repository(tmp_path / "Harvest")
+        (main / "part").mkdir()
+        _git(main, "worktree", "add", "--quiet", str(tmp_path / "agent-7f3a"), "-b", "work")
+        agent = tmp_path / "agent-7f3a"
+        assert derive_pipeline_id({}, agent) == derive_pipeline_id({}, main) == "harvest"
+        assert previous_derived_pipeline_id({}, agent) is None
+        (agent / "part").mkdir()
+        assert derive_pipeline_id({}, agent / "part") == "part"
+
     def test_an_explicit_id_wins(self, tmp_path):
         folder = _repository(tmp_path / "first-copy", "https://github.com/testorg/first_pipeline")
         assert derive_pipeline_id({"id": "acme/rates"}, folder) == "acme/rates"

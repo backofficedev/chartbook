@@ -1576,7 +1576,7 @@ def said(
             if not within and "/" not in line.pipeline:
                 within = f", in a folder named {_plain(line.pipeline)}"
             commands = [
-                f"In a clone of the repository of {_plain(line.pipeline)}{within}:", *([f"  git checkout {commit}"] if pinned else []), f"  {make}",
+                f"In a clone of the repository of {_plain(line.pipeline)}{within}:", *(["  git fetch", f"  git checkout {commit}"] if pinned else []), f"  {make}",
                 *(["To have its address in this list, give it in chartbook.toml, under [dependencies]:", f"  {line.entry}"] if line.entry else []),
             ]
             unknown = ""

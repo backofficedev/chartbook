@@ -589,6 +589,8 @@ class RunReport:
     not_noted: dict[str, str] = field(default_factory=dict)
     #: Of *to_snapshot*, by ID, those in no git repository
     not_in_git: list[str] = field(default_factory=list)
+    #: Of *to_snapshot*, by ID, those whose build changed their source, of which a snapshot is taken after one more build
+    build_again: list[str] = field(default_factory=list)
     #: Pipelines built whose outputs differ from chartbook.lock, of which a snapshot would be refused
     not_as_locked: list[str] = field(default_factory=list)
     #: Of *to_snapshot*, by ID, the `keep = true` outputs that its build left in another version than this branch's
@@ -2676,6 +2678,8 @@ def run(
                 # would find the source changed since the build began, whatever is committed, each time
                 changed = built.changed_by_the_build(noted)
                 resolved = [name for name in changed if name in built.ENVIRONMENT_LOCKS]
+                if changed:
+                    report.build_again.append(step.id)
                 changed = [name for name in changed if name not in resolved]
                 if resolved:
                     echo(
@@ -2686,7 +2690,7 @@ def run(
                     shown = ", ".join(changed[:5]) + (f" and {len(changed) - 5} more" if len(changed) > 5 else "")
                     echo(
                         f"{step.id}: its build changed source files: {shown}. `chartbook snapshot` takes no build "
-                        f"whose source changed under it, so it will refuse this one each time: have the build write "
+                        f"whose source changed under it, so commit and build once more. If every build changes them, have it write "
                         f"them elsewhere, or take them out of git's view (`git rm --cached` one git tracks, then add "
                         f"them to .gitignore), or declare them in chartbook.toml if they are what it makes."
                     )

@@ -4173,7 +4173,7 @@ def require_lineage(directory: Union[str, Path], pipeline: str, store: Optional[
         raise SnapshotError(f"{pipeline} cannot have a snapshot: {error}") from None
     if gaps:
         said, here_only = gaps_said(gaps, directory), kept_here_only(directory)
-        again = "commit chartbook.lock, and snapshot again" if not here_only else "snapshot again" if here_only in said else f"snapshot again ({here_only})"
+        again = "commit chartbook.lock if it changed, and snapshot again" if not here_only else "snapshot again" if here_only in said else f"snapshot again ({here_only})"
         raise SnapshotError(
             f"{pipeline} cannot have a snapshot: its pins do not account for every dependency.\n{said}\nThen {again}."
         )
@@ -6537,7 +6537,7 @@ def readme_missing(directory: Path, raw: Optional[dict] = None) -> Optional[str]
             return None
     return (
         f"it has no {named.strip()}, which is its site's front page: this version will have no site in a "
-        f"catalog. Write one (a title and a line on what the pipeline makes will do), commit, and snapshot again."
+        f"catalog. Write one (a title and a line on what the pipeline makes will do), commit, then `chartbook run` and `chartbook snapshot` again."
     )
 
 

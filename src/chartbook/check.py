@@ -3546,7 +3546,7 @@ def check_claims(
             if noted is not None:
                 noted.cited.append((source_file, table, field, link, str(qref), cv.value, cv.unit))
             shown = crosslinks.text_of(link)
-            kept_in = target_data.unit_kept_in(qref.part) if cv.unit is None else None
+            kept_in = None if cv.unit is not None else target_data.unit_kept_in(qref.part) if qref.pipeline_id == pipeline_id else ("pipeline", qref.pipeline_id)
             match = units_mod.check_prose_match(cv.value, shown, stored_unit=cv.unit, query=link.query or None, latex=False, kept_in=kept_in)
             other = units_mod.other_unit_after(cv.value, shown, text, link.end, stored_unit=cv.unit, query=link.query, kept_in=kept_in)
             if other is not None:
