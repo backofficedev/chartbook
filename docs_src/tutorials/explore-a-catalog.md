@@ -50,6 +50,7 @@ The four stay side by side, each a git repository of its own. Do the same with y
 
 :::{note} Coming from an older ChartBook?
 - **A catalog from before 0.4** (`~/.chartbook/chartbook.toml`) stops `chartbook snapshot`. Type `chartbook catalog migrate` once, before step 2. It keeps a backup of the old file.
+- **A store from 0.5 or earlier** has to be moved to today's layout once. `chartbook store migrate --dry-run` shows what would be done, and `chartbook store migrate` does it.
 - **A note that your Claude Code skill is for an older ChartBook** stops nothing. `chartbook install claude-skill` brings the skill up to date, if you use Claude Code.
 :::
 
@@ -82,7 +83,7 @@ git commit -m "Update the lockfile"
 chartbook snapshot
 ```
 
-`chartbook.lock` belongs in git because it says which data your numbers came from: anyone with the commit can build from the same data, and a change of data shows in the diff. The tutorial repositories leave it out because they pull live data, which differs on each computer and each day. So there is nothing to commit here.
+`chartbook.lock` belongs in git because it says which data your numbers came from. It holds a fingerprint of each file, not the data. So a co-author can tell whether they have the same data as you, and a change of data shows in the diff. The tutorial repositories leave it out, because each computer that builds them pulls live data or pins its own snapshots. So there is nothing to commit here.
 :::
 
 ## 3. Build and snapshot `treasury-rate-forecasts`
@@ -102,7 +103,7 @@ The first pin is automatic, and stays where it is: when `us_treasury_curve` has 
 chartbook lock inputs --update
 ```
 
-It lists what changed. Then run again, to build with it. {doc}`../guide/depending-on-pipelines` has more, such as staying on one commit.
+It lists what changed. Then type `chartbook run` again, to build with it. New data usually changes your own results too. If the run says so and the change is what you expect, `chartbook lock outputs --update` accepts them; then commit and snapshot as before. {doc}`../guide/depending-on-pipelines` has more, such as staying on one commit.
 
 ## 4. Build and snapshot `us-macro-indicators`
 
@@ -201,7 +202,7 @@ chartbook lineage --project-dir ../treasury-rate-forecasts
 
 - `chartbook ls` lists everything in your catalog.
 - `chartbook get-docs` prints the documentation of one thing: what it is, its columns and where it comes from.
-- `chartbook lineage` shows what a project was made from, back to the first source.
+- `chartbook lineage` shows which snapshots of other projects this one was made from.
 
 An agent, or a script of yours, adds `--json` to any of these and gets an answer it can take apart: {doc}`../reference/json`.
 
