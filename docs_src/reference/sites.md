@@ -10,17 +10,27 @@ $ cat _docs/cb/dataframes/acme--rates/repo_public.md    # 2. the page, as the wr
 $ open docs/index.html                                  # 3. the site
 ```
 
+:::{div} cb-diagram
 ```{image} ../_static/diagrams/chain-light.svg
 :alt: repository, resolved into an index, written into pages, built into a site
-:class: only-light
-:align: center
+:class: only-light cb-wide
+```
+
+```{image} ../_static/diagrams/chain-tall-light.svg
+:alt: repository, resolved into an index, written into pages, built into a site
+:class: only-light cb-tall
 ```
 
 ```{image} ../_static/diagrams/chain-dark.svg
 :alt: repository, resolved into an index, written into pages, built into a site
-:class: only-dark
-:align: center
+:class: only-dark cb-wide
 ```
+
+```{image} ../_static/diagrams/chain-tall-dark.svg
+:alt: repository, resolved into an index, written into pages, built into a site
+:class: only-dark cb-tall
+```
+:::
 
 1. **Resolve.** Read `chartbook.toml` and the files it names, and write the **index**: one record
    for every pipeline, every asset and every column.

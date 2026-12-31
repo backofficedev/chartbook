@@ -7,12 +7,22 @@ Reading files directly from another project's folder (`../us-treasury-curve/_dat
 :::{div} cb-diagram
 ```{image} ../_static/diagrams/depending-light.svg
 :alt: The other project makes a snapshot, chartbook.lock pins it, and your project reads that copy and not the folder
-:class: only-light
+:class: only-light cb-wide
+```
+
+```{image} ../_static/diagrams/depending-tall-light.svg
+:alt: The other project makes a snapshot, chartbook.lock pins it, and your project reads that copy and not the folder
+:class: only-light cb-tall
 ```
 
 ```{image} ../_static/diagrams/depending-dark.svg
 :alt: The other project makes a snapshot, chartbook.lock pins it, and your project reads that copy and not the folder
-:class: only-dark
+:class: only-dark cb-wide
+```
+
+```{image} ../_static/diagrams/depending-tall-dark.svg
+:alt: The other project makes a snapshot, chartbook.lock pins it, and your project reads that copy and not the folder
+:class: only-dark cb-tall
 ```
 :::
 

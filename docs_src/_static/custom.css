@@ -17,7 +17,14 @@ html[data-theme="dark"] {
 
 /* --- Light / Dark image & diagram switching ------------------------------- */
 html[data-theme="dark"] .only-light,
-html[data-theme="light"] .only-dark {
+html[data-theme="light"] .only-dark,
+html[data-theme="dark"] a:has(> .only-light),
+html[data-theme="light"] a:has(> .only-dark) {
+    display: none !important;
+}
+
+/* A picture that is a link needs no icon after it */
+a.image-reference::after {
     display: none !important;
 }
 
@@ -31,15 +38,19 @@ img[src*="/diagrams/"],
     margin: 1.5rem auto;
 }
 
-/* On a phone a diagram keeps a size that can be read, and is moved sideways */
-.cb-diagram {
-    overflow-x: auto;
+/* A diagram is drawn twice: on a phone its cards stand under each other, at a size that can be read */
+.cb-diagram img.cb-tall {
+    display: none;
 }
 
 @media (max-width: 640px) {
-    .cb-diagram img {
-        width: 660px;
-        max-width: none;
+    .cb-diagram img.cb-wide {
+        display: none;
+    }
+
+    .cb-diagram img.cb-tall {
+        display: block;
+        max-width: 340px;
     }
 }
 
