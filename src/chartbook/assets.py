@@ -1008,10 +1008,10 @@ def get_docs_page(
             write_up = None
     if record is None:
         return write_up
-    return _page(record, taken, write_up, series, _reviews_to_show(records, record, manifest))
+    return _page(record, taken, write_up, series, _reviews_to_show(records, record, manifest, taken, stores))
 
 
-def _reviews_to_show(records: list, record: dict, manifest: dict) -> list:
+def _reviews_to_show(records: list, record: dict, manifest: dict, taken, stores) -> list:
     """The reviews of an asset that its snapshot holds, newest first, each judged against the asset there; none where a site would show none."""
     from chartbook import reviews
 
@@ -1019,9 +1019,9 @@ def _reviews_to_show(records: list, record: dict, manifest: dict) -> list:
     if whole.get("show_reviews") is False or not reviews.shown_on_sites(manifest):
         return []
     found = [r for r in records if r.get("kind") == "Review" and r.get("asset") == record.get("id") and isinstance(r.get("fields"), dict)]
+    record = reviews.definitions_named(found, {record.get("id"): record}, taken, stores).get(record.get("id"), record)
     judged = []
     for review in found:
-        review = reviews.read_from_an_index(review, record, its_own=True)
         now = reviews.judged_again(review, record)
         # Why it is out of date, in few words: the line that records it again is for its owner, at its files
         why = None if now["current"] else reviews.why_in_short({**review, "why": now["why"], "hashed_before": now["hashed_before"]})

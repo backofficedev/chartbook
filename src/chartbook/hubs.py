@@ -24,7 +24,7 @@ from typing import Optional
 from chartbook import reviewed, snapshot
 from chartbook.identity import plain_line
 from chartbook.refs import parse_asset_ref
-from chartbook.reviews import PIPELINE_SCOPE, read_from_an_index, why_in_short
+from chartbook.reviews import PIPELINE_SCOPE, definitions_named, why_in_short
 
 #: How much of a stored record a catalog's page is given: whoever can write to the store chose its size
 STORED_TEXT = 20_000
@@ -127,7 +127,7 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
     pipelines = [r for r in records if r.get("kind") == "Pipeline"]
     pins = _pins(pipelines)
     documents: dict = {}  # where each snapshot keeps its documents, asked once for all its assets
-    defined: dict = {}  # the definition each asset has in its newest snapshot: its hash, and the files its record lists
+    shown_of: dict = {}  # the assets listed here of each snapshot, by its path: the snapshot, and each asset's record
     for pipeline in pipelines:
         versions = sorted(selected_snapshots(found, pipeline["id"], **said_which((notes or {}).get(pipeline["id"])), complete=whole), key=lambda t: t.made_at, reverse=True)
         if not versions:
@@ -151,7 +151,7 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
             for taken, listed in indexes if not listed
             for why in [snapshot.stored_index(taken, stores)[1]] if why
         }
-        held = [{record.get("id") for record in _own_records(taken)} for taken in versions]
+        held = [{record.get("id"): record for record in _own_records(taken)} for taken in versions]
         # What each snapshot's index says of an asset, found once for all the assets
         by_id = [_by_id(listed) for _, listed in indexes]
         columns = {id(listed): _columns_of(listed) for _, listed in indexes}
@@ -228,8 +228,7 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
                     entry.update(_facts(own))
                 elif entry["present"]:
                     # Held, by the snapshot's own record, and described by no index: its hash and size are in that record
-                    kept = next((r for r in _own_records(taken) if r.get("id") == asset_id), {})
-                    entry.update(_facts(kept))
+                    entry.update(_facts(held[i][asset_id]))
                     if (taken.commit, taken.made_at) in no_index:
                         entry["no_index"] = no_index[(taken.commit, taken.made_at)]
                 if own is not None and i + 1 < len(indexes) and _records_of(indexes[i + 1][1]):
@@ -367,16 +366,12 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
             if hub.get("links_out"):
                 # A link is written by the dependency's key too (`cb:r:claim/band#low`): the part after # is not of the name
                 hub["links_out"] = [canonical(whole) + mark + part for whole, mark, part in (v.partition("#") for v in hub["links_out"])]
-            # The snapshot's own record has the files of a claim's or a table's bundle, its definition among them; an index has not
-            defined[asset_id] = {
-                "spec_hash": hub.get("spec_hash"), "files": next((r.get("files") for r in _own_records(history[0][0]) if r.get("id") == asset_id), None),
-            }
+            shown_of.setdefault(str(history[0][0].path), (history[0][0], {}))[1][asset_id] = hub
             hub.pop("trained_from", None)  # computed from verified snapshot identities below
             records.append(hub)
 
         # Propagate sanitized Review records from this pipeline's newest indexed snapshot
         newest_indexed = next((listed for _, listed in indexes if listed), [])
-        described = {r["id"]: r for r in newest_indexed if isinstance(r, dict) and isinstance(r.get("id"), str) and r.get("kind") != "Review"}
         seen_review_ids = {r.get("id") for r in records if isinstance(r, dict) and r.get("kind") == "Review"}
         # A pipeline's index names a dependency's asset by its key in [dependencies], as its lock
         # does; the catalog names it by the dependency's ID, as its page is named
@@ -408,9 +403,6 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
             if resolved_asset.split("#", 1)[0] in unpublished_here:
                 continue
             seen_review_ids.add(rid)
-            # What it was given for, by the asset as this very index has it: of a snapshot that ChartBook 0.9.0 made too
-            raw_rec = read_from_an_index(raw_rec, described.get(asset), its_own=True)
-            target_hash = raw_rec["target_hash"]
             fields_clean = kept_for_a_page(raw_rec.get("fields") if isinstance(raw_rec.get("fields"), dict) else {})
             if not isinstance(fields_clean, dict):
                 fields_clean = {}
@@ -442,10 +434,15 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
                 if isinstance(raw_rec.get("hashed_before"), str):
                     review["hashed_before"] = plain_line(raw_rec["hashed_before"], 20)
             records.append(review)
-    # A review of another pipeline's asset, by the definition the newest snapshot of that asset holds
+    # Each review is judged by the assets as they are listed here, whichever snapshot it is from: those need both hashes of a definition
+    given: dict = {}
     for review in records:
-        if review.get("kind") == "Review" and review.get("asset") in defined:
-            review.update(read_from_an_index(review, defined[review["asset"]]))
+        if review.get("kind") == "Review":
+            given.setdefault(review["asset"], []).append(review)
+    for taken, hubs in shown_of.values():
+        of_these = [review for asset_id in hubs for review in given.get(asset_id, ())]
+        for asset_id, found in definitions_named(of_these, hubs, taken, stores, documents).items():
+            hubs[asset_id].update({key: found[key] for key in ("spec_hash", reviewed.AS_TYPED)})
     result = []
     for entry in stores.entries:
         from chartbook.store import StoreUnreachableError

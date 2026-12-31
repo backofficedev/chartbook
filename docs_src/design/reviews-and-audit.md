@@ -173,13 +173,15 @@ compares `target_hash` against the asset's current hash:
       bundle's `definition.json` holds the text as typed, so `spec_hash` is its SHA-256 only
       where it cites no checked number; `chartbook.hashing.spec_hash_of_definition` gives it from the
       file.)*
-      *(A review recorded before 0.9.0 names the hash of the text as typed. Where that is the text there
-      is now, the review approved these words, and more: it counts, and an index names the new hash in it
-      (`chartbook.reviews.as_hashed_now`). The review's file is never written again, and its ID stays,
-      being made from what the file says. 0.9.0 and 0.9.1 called it out of date and asked for it once more
-      (`hashed_before = "0.9.0"` in the index of their snapshots). That asked a person to approve what they
-      had approved. A definition of any other text has another hash, so no review counts for words its
-      author did not see.)*
+      *(A review recorded before 0.9.0 names the hash of the text as typed. One rule judges it wherever it is read,
+      `chartbook.reviewed.is_of_definition`: it is of the definition whose text as typed has that hash, words
+      and numbers, and a review recorded since is of the one whose words have the hash it names. An index
+      stores the hash that the review's file names, never another: which definition it is of is worked out when
+      it is judged. While an index is made, each asset's record has both hashes; for an asset of a stored
+      snapshot they are worked out from the snapshot's own files, whichever version made it
+      (`chartbook.snapshot.definition_hashes`). 0.9.0 and 0.9.1 called such a review out of date and asked
+      for it once more (`hashed_before = "0.9.0"` in the index of their snapshots). That asked a person to
+      approve what they had approved.)*
     - For a **Dataframe, Chart, Model, Notebook, Note, or File:** canonicalized manifest declaration
       (`inputs`/`trained_on`, declared `series` units/bounds, declared metadata, `docs`/`docs_path`
       text, excluding runtime `content_hash`, `rows`, `glimpse`, `last_dates`, and machine paths).

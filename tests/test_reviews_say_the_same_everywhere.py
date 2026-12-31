@@ -296,7 +296,7 @@ def _refreshed(folder: Path) -> None:
 def _recorded_by_0_8(folder: Path) -> None:
     """The claim's reviews as ChartBook 0.8 wrote them: of the hash of its definition with its number as typed."""
     entry = load_manifest(folder)["claims"]["headline"]
-    now, typed = hashing.hash_asset_spec("claim", entry, folder), hashing.spec_hash_as_typed("claim", entry, folder)
+    now, typed = hashing.hash_asset_spec("claim", entry, folder), hashing.definition_hashes("claim", entry, folder)[1]
     assert typed and typed != now
     _replace(folder / "reviews/headline.toml", now, typed)
 

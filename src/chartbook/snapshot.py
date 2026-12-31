@@ -7054,6 +7054,49 @@ def _not_told_private(name: str, error: Exception) -> str:
     return f"The snapshot's {name} cannot be read, so what it does not publish is not known: {error}"
 
 
+def _merged_manifest_of(kept: Mapping) -> tuple[dict, set[str]]:
+    """A snapshot's stored ``chartbook.toml`` with its ``[project] includes`` merged in, as written, and the paths of those files.
+
+    :param kept: Where the store has each document, by its path.
+    :raises SnapshotError: If one of those files cannot be read.
+    """
+    from chartbook import tomlfile
+    from chartbook.manifest import ENTITY_SECTIONS
+    from chartbook.utils import path_matches
+
+    def read(name: str) -> object:
+        try:
+            return with_normal_paths(tomlfile.loads(tomlfile.text_of(_read_regular_file(Path(kept[name]), STORED_INDEX_LIMIT))))
+        except Exception as error:  # noqa: BLE001 - whatever it is, what the file declares is not known
+            raise SnapshotError(_not_told_private(name, error)) from error
+
+    raw = read(MANIFEST_NAME)
+    if not isinstance(raw, dict):
+        return {}, set()
+    merged: dict = dict(raw)
+    for section_name in ENTITY_SECTIONS:
+        if isinstance(merged.get(section_name), dict):
+            merged[section_name] = dict(merged[section_name])
+    proj = raw.get("project") if isinstance(raw.get("project"), dict) else {}
+    patterns = proj.get("includes") or proj.get("claims")
+    included: set[str] = set()
+    for pat in patterns if isinstance(patterns, list) else ():
+        if not isinstance(pat, str) or not pat.strip():
+            continue
+        norm_pat = pat.strip().removeprefix("./")
+        for rel_doc in sorted(kept):
+            if rel_doc == MANIFEST_NAME or rel_doc in included or not (rel_doc == norm_pat or path_matches(rel_doc, norm_pat)):
+                continue
+            included.add(rel_doc)
+            inc_data = read(rel_doc)
+            for section_name in ENTITY_SECTIONS if isinstance(inc_data, dict) else ():
+                target = merged.setdefault(section_name, {}) if isinstance(inc_data.get(section_name), dict) else None
+                if isinstance(target, dict):
+                    for name, entry in inc_data[section_name].items():
+                        target.setdefault(name, entry)
+    return merged, included
+
+
 def _unpublished_in_documents(kept: dict) -> tuple[set[str], set[str]]:
     """Inspect a snapshot's stored ``chartbook.toml`` (+ ``[project] includes``) for ``publish = false`` assets.
 
@@ -7067,63 +7110,20 @@ def _unpublished_in_documents(kept: dict) -> tuple[set[str], set[str]]:
     :raises SnapshotError: If one of those files cannot be read. Taken to
         declare nothing, a site would show what its owner keeps private.
     """
-    from chartbook import tomlfile
-    from chartbook.manifest import ENTITY_SECTIONS, keep_back_what_is_declared_twice
+    from chartbook.manifest import keep_back_what_is_declared_twice
     from chartbook.refs import KIND_TABLES
-    from chartbook.utils import path_matches
 
-    manifest_file = kept.get(MANIFEST_NAME)
-    if manifest_file is None:
+    if kept.get(MANIFEST_NAME) is None:
         return set(), set()
-    try:
-        raw = with_normal_paths(tomlfile.loads(tomlfile.text_of(_read_regular_file(Path(manifest_file), STORED_INDEX_LIMIT))))
-    except Exception as error:  # noqa: BLE001 - whatever it is, what is private is not known
-        raise SnapshotError(_not_told_private(MANIFEST_NAME, error)) from error
-    if not isinstance(raw, dict):
-        return set(), set()
+    merged, included = _merged_manifest_of(kept)
 
-    merged: dict = dict(raw)
-    for section_name in ENTITY_SECTIONS:
-        if isinstance(merged.get(section_name), dict):
-            merged[section_name] = dict(merged[section_name])
-
-    public_docs: set[str] = {MANIFEST_NAME, "chartbook.lock"}
-    proj = raw.get("project") if isinstance(raw.get("project"), dict) else {}
+    public_docs: set[str] = {MANIFEST_NAME, "chartbook.lock", *included}
+    proj = merged.get("project") if isinstance(merged.get("project"), dict) else {}
     for k, default in (("readme", "README.md"), ("logo", ""), ("favicon", "")):
         val = proj.get(k) if isinstance(proj.get(k), str) and proj[k].strip() else default
         plain = safe_relative(val) if val else None
         if plain:
             public_docs.add(plain)
-
-    include_patterns = proj.get("includes") or proj.get("claims")
-    if isinstance(include_patterns, list):
-        seen_inc: set[str] = set()
-        for pat in include_patterns:
-            if not isinstance(pat, str) or not pat.strip():
-                continue
-            norm_pat = pat.strip().removeprefix("./")
-            for rel_doc in sorted(kept):
-                if rel_doc == MANIFEST_NAME or rel_doc in seen_inc:
-                    continue
-                if rel_doc == norm_pat or path_matches(rel_doc, norm_pat):
-                    seen_inc.add(rel_doc)
-                    public_docs.add(rel_doc)
-                    try:
-                        inc_data = with_normal_paths(tomlfile.loads(
-                            tomlfile.text_of(_read_regular_file(Path(kept[rel_doc]), STORED_INDEX_LIMIT))
-                        ))
-                    except Exception as error:  # noqa: BLE001 - as of the manifest itself
-                        raise SnapshotError(_not_told_private(rel_doc, error)) from error
-                    if not isinstance(inc_data, dict):
-                        continue
-                    for section_name in ENTITY_SECTIONS:
-                        sec = inc_data.get(section_name)
-                        if isinstance(sec, dict):
-                            target = merged.setdefault(section_name, {})
-                            if isinstance(target, dict):
-                                for k, v in sec.items():
-                                    if k not in target:
-                                        target[k] = v
 
     if isinstance(merged.get("files"), dict):
         merged["files"] = {name: dict(entry) if isinstance(entry, dict) else entry for name, entry in merged["files"].items()}
@@ -9525,6 +9525,53 @@ def stored_document(taken: Snapshot, store: Store, path: object, limit: int = 10
         return _read_regular_file(held, limit).decode("utf-8") if held is not None else None
     except (OSError, ValueError, KeyError, TypeError, StoreError):
         return None
+
+
+def definition_hashes(taken: Snapshot, store: Store, records: Mapping, kept: Optional[dict] = None) -> dict[str, tuple[str, str]]:
+    """The two hashes of the definition of each asset, as *taken* holds it: its ``spec_hash``, and that of it as typed (:func:`chartbook.hashing.definition_hashes`).
+
+    For a review that names the one which the snapshot's index does not
+    have. From the snapshot's own files: a claim's or a table's
+    ``definition.json``, and of any other asset its entry in
+    ``chartbook.toml`` with its write-up. An asset is left out where what is
+    read is not what its record in the index has, or cannot be read.
+
+    :param records: The asset records of the snapshot's index asked for, by ID.
+    :param kept: As :func:`stored_document` takes it.
+    """
+    kept = kept if kept is not None else {}
+    merged: Optional[dict] = None
+    found: dict[str, tuple[str, str]] = {}
+    for asset_id, record in records.items():
+        try:
+            ref = parse_asset_ref(asset_id)
+            own = taken.assets.get(asset_id) if isinstance(taken.assets, dict) else None
+            listed = own.get("files") if isinstance(own, dict) and isinstance(own.get("files"), list) else ()
+            typed = next((file.get("content_hash") for file in listed if isinstance(file, dict) and file.get("path") == "definition.json"), None)
+            if typed is not None and record.get("spec_hash") != typed:
+                hashes = record["spec_hash"], typed  # an index made since 0.9.0: nothing to read
+            elif typed is not None:
+                held = store.files(own["content_hash"], taken.pipeline, snapshot=(taken.commit, taken.made_at)).by_relative()["definition.json"]
+                definition = _read_regular_file(held, STORED_INDEX_LIMIT)
+                hashes = hashing.spec_hash_of_definition(definition, claim=ref.kind == "claim"), hashing.format_hash(hashlib.sha256(definition).hexdigest())
+            else:
+                if merged is None:
+                    at = str(taken.path)
+                    if at not in kept:
+                        kept[at] = document_files(taken, store)
+                    merged = {}  # asked once, whatever comes of it
+                    merged = _merged_manifest_of(kept[at])[0] if MANIFEST_NAME in kept[at] else {}
+                entry = merged[KIND_TABLES[ref.kind]][ref.name]
+                written_in = hashing.write_up_file(ref.kind, entry)
+                text = stored_document(taken, store, written_in, kept=kept)
+                if text is None and written_in is not None and ref.kind == "note":
+                    text = stored_asset_text(taken, store, record.get("content_hash"))  # kept as the asset it is
+                hashes = hashing.definition_hashes(ref.kind, entry, docs_text=text)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError, StoreError, SnapshotError):
+            continue
+        if record.get("spec_hash") in hashes:
+            found[asset_id] = hashes
+    return found
 
 
 def stored_pictures(taken: Snapshot, store: Store) -> dict:

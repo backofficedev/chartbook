@@ -145,7 +145,7 @@ def made(tmp_path_factory) -> Path:
     # The reviews 0.8 wrote: a definition's by the hash of its text with the numbers as typed, a model's with no record of its scores
     manifest = load_manifest(folder)
     for name in CLAIMS:
-        typed = hashing.spec_hash_as_typed("claim", manifest["claims"][name], folder)
+        typed = hashing.definition_hashes("claim", manifest["claims"][name], folder)[1]
         _toml(folder / "reviews" / f"{name}.toml", {"review": [
             {"asset": f"claim/{name}", "target_hash": typed, "scope": "definition", **PERSON, "reviewed_at": "2026-12-14T05:34:17Z"},
         ]})
@@ -284,7 +284,7 @@ def test_a_dependencys_claim_reviewed_here_with_0_8_counts(made, tmp_path):
     _toml(folder / "chartbook.toml", raw)
     assert "curve:claim/curve_at_end: A person approved how the claim is defined: " in _said(folder, "audit")  # nobody did, here
     up = made / "curve"
-    typed = hashing.spec_hash_as_typed("claim", load_manifest(up)["claims"]["curve_at_end"], up)
+    typed = hashing.definition_hashes("claim", load_manifest(up)["claims"]["curve_at_end"], up)[1]
     _toml(folder / "reviews" / "curve_at_end.toml", {"review": [
         {"asset": "curve:claim/curve_at_end", "target_hash": typed, "scope": "definition", **PERSON, "reviewed_at": "2026-12-14T05:34:17Z"},
     ]})

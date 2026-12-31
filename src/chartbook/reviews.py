@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import dataclasses
 import datetime as _dt
-import functools
 import hashlib
 import json
 import math
@@ -639,6 +638,7 @@ def evaluate_review_freshness(
     A value review vouches for these numbers as defined: with a
     *definition_hash*, it is stale when the definition has changed too, even
     on the same data (a dataframe's content hash covers its bytes only).
+    Which definition it names, :func:`chartbook.reviewed.is_of_definition` says.
     A model's scores are judged after this, by :func:`judged`.
 
     Returns ``(current, status)`` where ``status`` is one of:
@@ -655,21 +655,19 @@ def evaluate_review_freshness(
             return False, "unbuilt"
         if actual != target_hash:
             return False, "stale"
-        spec = target_record.get("spec_hash") or target_record.get("definition_hash")
-        if definition_hash and isinstance(spec, str) and spec and spec != definition_hash:
+        if definition_hash and reviewed.definition_hashes(target_record) and not reviewed.is_of_definition(definition_hash, target_record):
             return False, "stale"
         return True, "fresh"
     if scope == "definition":
-        actual = target_record.get("spec_hash") or target_record.get("definition_hash")
-        if not isinstance(actual, str) or not actual:
+        if not reviewed.definition_hashes(target_record):
             return False, "unbuilt"
-        return (True, "fresh") if actual == target_hash else (False, "stale")
+        return (True, "fresh") if reviewed.is_of_definition(target_hash, target_record) else (False, "stale")
     return False, "unmatched"
 
 
 #: Why a review of a model with scores that was recorded before 0.9.0 is out of date, though the model's file is the one reviewed
 NO_SCORES_RECORDED = "it was recorded before ChartBook 0.9.0, which keeps a model's scores with a review of it, and it has none"
-#: What 0.9.0 and 0.9.1 said, in the index of a snapshot too, of a review of a definition that had not changed: it counts now (:func:`as_hashed_now`)
+#: What 0.9.0 and 0.9.1 said, in the index of a snapshot too, of a review of a definition that had not changed: it counts now (:func:`chartbook.reviewed.is_of_definition`)
 _SAID_BY_0_9_0 = "it was recorded before ChartBook 0.9.0, which leaves the checked numbers out of a definition's hash"
 
 
@@ -723,56 +721,33 @@ def judged(review: Mapping[str, Any], target: Optional[Mapping[str, Any]], defin
 BEFORE_0_9 = "0.9.0"
 
 
-def as_hashed_now(
-    scope: str,
-    target_hash: str,
-    seen: Optional[str],
-    record: Optional[Mapping[str, Any]],
-    typed: Optional[Callable[[], Optional[str]]] = None,
-) -> tuple[str, Optional[str]]:
-    """The hashes a review names, ``(target_hash, spec_hash)``, with that of the definition there is now as ChartBook hashes it since 0.9.0.
+def definitions_named(
+    reviews: Iterable[Any], records: Mapping[str, Mapping[str, Any]], taken: Any, store: Any, kept: Optional[dict] = None,
+) -> dict[str, dict[str, Any]]:
+    """The assets that a review names by a hash which their record does not have, each with both hashes of its definition, as *taken* holds it.
 
-    Before 0.9.0 a definition's hash held the text of its checked numbers.
-    A review that names that hash of the definition there is now approved
-    these very words, and these numbers too, which is more than a review of
-    a definition covers today: it holds, and nobody is asked for it again.
-    One of any other text names another hash, and is left as it is.
+    A stored index has the ``spec_hash`` its ChartBook gave: before 0.9.0
+    that of the definition as typed, and since then the one that leaves the
+    checked numbers out. A review may name the other. Both are worked out
+    from the snapshot's own files, for these alone: nothing is read where
+    the record has the hash.
 
-    :param seen: The definition a value review saw (its ``spec_hash``).
-    :param record: The record of what it is of, as it is now.
-    :param typed: Gives the hash 0.8 gave the asset's definition, where
-        *record* does not hold it (a claim's or a table's pinned record
-        does, as the hash of its ``definition.json``). Asked only of a
-        review that names another hash than the record's.
+    :param records: The asset records of the snapshot's index, by ID.
+    :param kept: As :func:`chartbook.snapshot.stored_document` takes it.
     """
-    named = target_hash if scope == "definition" else seen if scope == "value" else None
-    now = record.get("spec_hash") if isinstance(record, Mapping) else None
-    if not named or not isinstance(now, str) or not now or named == now:
-        return target_hash, seen
-    files = record.get("files") if isinstance(record.get("files"), (list, tuple)) else ()  # a store's index may hold anything
-    in_bundle = next((f.get("content_hash") for f in files if isinstance(f, Mapping) and f.get("path") == "definition.json"), None)
-    if named != (in_bundle or (typed() if typed is not None else None)):
-        return target_hash, seen
-    return (now, seen) if scope == "definition" else (target_hash, now)
+    from chartbook import snapshot
 
-
-def read_from_an_index(review: Mapping[str, Any], record: Optional[Mapping[str, Any]], its_own: bool = False) -> dict[str, Any]:
-    """*review*, the record of one in an index, with the hashes it names as :func:`as_hashed_now` has them for *record*.
-
-    :param record: The record of the asset it is of.
-    :param its_own: Whether *record* is of the same index as the review.
-        ``hashed_before`` then says that the review is of this very
-        definition: 0.9.0 and 0.9.1 worked that out from the text itself,
-        when they made the index, and called the review out of date.
-    """
-    scope = review.get("scope") or "value"
-    seen_key = "spec_hash" if "spec_hash" in review else "definition_hash"  # 0.6 said definition_hash
-    target_hash, seen = review.get("target_hash"), review.get(seen_key)
-    seen = seen if isinstance(seen, str) else None
-    named = target_hash if scope == "definition" else seen
-    said = its_own and review.get("hashed_before") == BEFORE_0_9
-    target_now, seen_now = as_hashed_now(scope, target_hash, seen, record, (lambda: named) if said else None)
-    return {**review, "target_hash": target_now, **({seen_key: seen_now} if seen_now else {})}
+    asked = {}
+    for review in reviews:
+        if not isinstance(review, Mapping) or review.get("kind") != "Review" or not isinstance(review.get("asset"), str):
+            continue
+        scope = review.get("scope") or "value"
+        named = review.get("target_hash") if scope == "definition" else (review.get("spec_hash") or review.get("definition_hash")) if scope == "value" else None
+        record = records.get(review["asset"])
+        if named and record is not None and reviewed.definition_hashes(record) and not reviewed.is_of_definition(named, record):
+            asked[review["asset"]] = record
+    found = snapshot.definition_hashes(taken, store, asked, kept) if asked else {}
+    return {asset: {**asked[asset], "spec_hash": now, reviewed.AS_TYPED: typed} for asset, (now, typed) in found.items()}
 
 
 def scores_not_recorded(raw_asset: str, owner: str, adopted: bool = False, fields: Optional[Mapping[str, Any]] = None) -> str:
@@ -1076,14 +1051,11 @@ class _ReviewReader:
         commits: Optional[Mapping[str, str]] = None,
         commits_from: Optional[Path] = None,
         adopted: bool = False,
-        as_typed: Optional[Callable[[str], Optional[str]]] = None,
         definition_of: Optional[Callable[[str], Optional[dict]]] = None,
     ) -> None:
         self.pipeline_id = pipeline_id
         self.dependencies = dependencies
         self.records_by_id = records_by_id
-        #: The hash ChartBook before 0.9.0 gave an asset's definition, where its record does not hold it
-        self._as_typed = as_typed
         #: The definition an asset of this pipeline has now, as a review of one covers it
         self._definition_of = definition_of
         self._commits = commits
@@ -1177,11 +1149,6 @@ class _ReviewReader:
                 current, status, why = self._whole_dependency_state(asset_id, raw_asset, target_hash)
             else:
                 target_record = self.records_by_id.get(asset_id) if self.records_by_id is not None else None
-                # After its ID, which is of what the file says: a review keeps its ID whatever its definition's hash is made of
-                target_hash, definition_hash = as_hashed_now(
-                    scope, target_hash, definition_hash, target_record,
-                    functools.partial(self._as_typed, asset_id) if self._as_typed is not None else None,
-                )
                 found_now = judged(
                     {"scope": scope, "target_hash": target_hash, "spec_hash": definition_hash, "scores_hash": scored, "scores": scores, **kept}, target_record,
                     self._definition_of(asset_id) if self._definition_of is not None and reviewed.DEFINITION in kept else None,
@@ -1359,14 +1326,8 @@ def load_reviews(
     dependencies = manifest.get("dependencies") if isinstance(manifest.get("dependencies"), Mapping) else {}
     dependencies = with_pinned_ids(dependencies, base)
 
-    def as_typed(asset_id: str) -> Optional[str]:
-        from chartbook import hashing
-
-        declared = _declared(manifest, pipeline_id, asset_id)
-        return hashing.spec_hash_as_typed(declared[0], declared[1], base) if declared is not None else None
-
     reader = _ReviewReader(
-        pipeline_id, dependencies, records_by_id, commits=commits, commits_from=base, as_typed=as_typed,
+        pipeline_id, dependencies, records_by_id, commits=commits, commits_from=base,
         definition_of=lambda asset_id: _definition_now(manifest, pipeline_id, asset_id, base),
     )
 
@@ -1387,11 +1348,13 @@ def load_reviews(
 
 def _declared(manifest: Mapping[str, Any], pipeline_id: str, asset_id: str) -> Optional[tuple[str, dict]]:
     """The kind and the ``chartbook.toml`` entry of an asset this pipeline declares; None of any other."""
-    owner, _, local = asset_id.rpartition(":")
-    kind, _, name = local.partition("/")
-    section = manifest.get(KIND_TABLES.get(kind, ""))
-    entry = section.get(name) if owner == pipeline_id and isinstance(section, Mapping) else None
-    return (kind, dict(entry)) if isinstance(entry, Mapping) else None
+    try:
+        ref = parse_asset_ref(asset_id)  # a dataframe's ID names no kind
+    except ValueError:
+        return None
+    section = manifest.get(KIND_TABLES[ref.kind])
+    entry = section.get(ref.name) if ref.pipeline_id == pipeline_id and isinstance(section, Mapping) else None
+    return (ref.kind, dict(entry)) if isinstance(entry, Mapping) else None
 
 
 def _definition_now(manifest: Mapping[str, Any], pipeline_id: str, asset_id: str, base: Path) -> Optional[dict]:
@@ -1486,8 +1449,6 @@ def _reviews_of_a_dependency(base, dep_id, entry, location, records_by_id, git_c
                 for i, review in enumerate(found):
                     if review.asset.startswith(f"{own_id}:"):
                         asset = dep_id + review.asset[len(own_id):]
-                        of, seen = as_hashed_now(review.scope, review.target_hash, review.spec_hash, records_by_id.get(asset))
-                        review = dataclasses.replace(review, target_hash=of, spec_hash=seen)
                         now = judged(review.to_record(), records_by_id.get(asset))
                         why, before = why_out_of_date(now, review.raw_asset, dep_id, True, review.fields)
                         found[i] = dataclasses.replace(review, asset=asset, current=now["current"], status=now["status"], why=why, hashed_before=before)
@@ -1538,27 +1499,25 @@ def _reviews_in_the_pinned_snapshot(dep_id, entry, records_by_id, store) -> list
     upstream = taken.pipeline or dep_id
     found: list[ReviewEntry] = []
     recorded = snapshot.stored_index(taken, store)[0]
-    described = {one["id"]: one for one in recorded if isinstance(one, Mapping) and isinstance(one.get("id"), str)}
+    described = {one["id"]: one for one in recorded if isinstance(one, Mapping) and isinstance(one.get("id"), str) and one.get("kind") != "Review"}
+    described.update(definitions_named(recorded, described, taken, store))
     for record in recorded:
         if not isinstance(record, Mapping) or record.get("kind") != "Review" or record.get("scope") not in REVIEW_SCOPES:
             continue
         asset, target_hash, scope = record.get("asset"), record.get("target_hash"), record.get("scope")
         if not (isinstance(asset, str) and isinstance(target_hash, str) and isinstance(record.get("id"), str)):
             continue
-        # First as the snapshot itself has the asset, which says of any kind whether the review is of its definition
         own = described.get(asset, {})
-        record = read_from_an_index(record, own, its_own=True)
-        target_hash, definition = record["target_hash"], own.get("spec_hash") or own.get("definition_hash")
         if upstream != dep_id and asset.startswith(f"{upstream}:"):
             asset = dep_id + asset[len(upstream):]
         target = records_by_id.get(asset)
-        if target is not None and scope == "definition" and isinstance(definition, str) and not (target.get("spec_hash") or target.get("definition_hash")):
-            target = {**target, "spec_hash": definition}  # chartbook.lock has the definition's hash of claims and tables alone
+        if target is not None and scope == "definition" and not reviewed.definition_hashes(target):
+            # chartbook.lock has the definition's hash of claims and tables alone
+            target = {**target, **{key: own[key] for key in ("spec_hash", "definition_hash", reviewed.AS_TYPED) if key in own}}
         seen = next((record[k] for k in ("spec_hash", "definition_hash") if isinstance(record.get(k), str)), None)  # 0.6 said definition_hash
         scored = record.get("scores_hash") if scope == "value" and isinstance(record.get("scores_hash"), str) else None
         scores = record.get("scores") if scored and isinstance(record.get("scores"), Mapping) else None
         kept = reviewed.read(record)
-        target_hash, seen = as_hashed_now(scope, target_hash, seen, target)  # and as it is pinned, by the definition the pin holds
         now = judged(
             {"scope": scope, "target_hash": target_hash, "spec_hash": seen, "scores_hash": scored, "scores": scores, **kept}, target,
         )

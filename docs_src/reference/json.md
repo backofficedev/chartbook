@@ -659,7 +659,7 @@ answer["result"]["path"]
 | `tags` | a list of texts | The tags |
 | `taken_back_by` | text | The words of the verdict that take its approval back; `?` for a question mark |
 | `target` | text | What it points at |
-| `target_hash` | text | The hash of what was reviewed; of a definition that has not changed, the one it has now, where a review from before 0.9.0 names another in its file |
+| `target_hash` | text | The hash of what was reviewed, as the review's file has it |
 | `template_commit` | text | The commit of the project template; null where it is not known |
 | `tex_check_count` | a whole number | How many times LaTeX files cite it |
 | `tex_errors` | a list of texts | The citations that are wrong |

@@ -211,7 +211,6 @@ class Change:
                 else:
                     said.append("review became historical")
                 handled |= {"current", "status"}
-            handled |= {"why", "hashed_before"}  # what `status` says, in words
         rest = sorted(name for name in self.fields if name not in handled)
         if rest:
             said.append("declared differently: " + ", ".join(rest))
@@ -365,9 +364,8 @@ def diff(before: dict, after: dict, *, snapshots: bool = False) -> IndexDiff:
             # out of it), and nothing of the claim or table changed
             a, b = {**a, "spec_hash": None}, {**b, "spec_hash": None}
         if key[0] == "Review":
-            # Its ID is of what its file says, the hash it names too: one that differs under the same ID is the same
-            # one, as ChartBook hashes a definition since 0.9.0 (`chartbook.reviews.as_hashed_now`)
-            a, b = {**a, "target_hash": None, "spec_hash": None}, {**b, "target_hash": None, "spec_hash": None}
+            # Why it is out of date is no news of its own: `status` says that it became so, and each ChartBook says why in its words
+            a, b = ({name: value for name, value in one.items() if name not in ("why", "hashed_before")} for one in (a, b))
         if key[0] == "Model" and a.get("metrics") != b.get("metrics"):
             from chartbook.reviews import same_scores
 
