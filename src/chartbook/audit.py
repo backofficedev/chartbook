@@ -1320,11 +1320,11 @@ def evaluate_review_policies(
                     if r.get("scope") == reviews_mod.PIPELINE_SCOPE and not r.get("current")
                     and reviews_mod.match_review_rule({**r, "current": True}, rule)
                 ]
-                # The last review of the asset that the rule would count, were it current: said with why it is not. One that
-                # is out of date only for the version that recorded it is said with what to type, unless a later one says more
+                # The last review of the asset that the rule would count, were it current and not taken back since: said with why
+                # it is not. One out of date only for the version that recorded it is said with what to type, unless a later one says more
                 would_count = [
-                    r for r in reviews_by_asset.get(aid, ())
-                    if not r.get("current") and _reviewer_of(r) not in reviewers and reviews_mod.match_review_rule({**r, "current": True}, rule)
+                    r["was"] for r in _without_withdrawn([{**r, "current": True, "was": r} for r in reviews_by_asset.get(aid, ())])
+                    if not r["was"].get("current") and _reviewer_of(r) not in reviewers and reviews_mod.match_review_rule(r, rule)
                 ]
                 too_early = [r for r in would_count if _recorded_too_early(r)]
                 lapsed = [r for r in reviews_mod.newest_first(would_count) if _why_not_counted(r)]

@@ -237,6 +237,10 @@ def test_a_rule_of_the_policy_says_why_a_review_does_not_count(up, change, why):
     _declare(up, {**said, "policy": ruled})
     (line,) = [one for one in _run(up, "run", "--check", code=1).splitlines() if "requires" in one]
     assert "found 0. The review by ann (approved) is out of date: " in line and why in line, line
+    # An approval that its reviewer has taken back since is not the one to look at again
+    _run(up, "review", "add", "table/fit", "--verdict", "rejected", "--set", "reviewer=ann")
+    (line,) = [one for one in _run(up, "run", "--check", code=1).splitlines() if "requires" in one]
+    assert "found 0" in line and "out of date" not in line, line
 
 
 def test_a_table_that_is_its_own_data_or_only_shown_names_no_printed_file(up):
