@@ -200,6 +200,17 @@ def test_llms_txt_links_every_page_of_the_site(page):
     assert f"](docs_src/{page}.md)" in text, f"docs_src/{page}.md is in the site's list of pages and not in llm/llms.txt"
 
 
+def test_a_page_that_moved_still_answers_at_its_old_address():
+    """A released ChartBook prints the address of an upgrade page, and the README on PyPI links one: both are read for years."""
+    conf = (ROOT / "docs_src" / "conf.py").read_text(encoding="utf-8")
+    moved = dict(re.findall(r'^    "([^"]+)": "([^"]+\.html[^"]*)",$', conf[conf.index("\nredirects = {"):], re.M))
+    assert {f"upgrading-to-{version}" for version in ("0.7.0", "0.8.0", "0.9.0")} <= set(moved)
+    for old, new in moved.items():
+        assert not (ROOT / "docs_src" / f"{old}.md").exists(), f"{old}.md is a page, and conf.py sends its readers elsewhere"
+        page = (ROOT / "docs_src" / old).parent / new.partition("#")[0]
+        assert page.with_suffix(".md").resolve().is_file(), f"{old} is sent to {new}, which is no page"
+
+
 #: Commands that change nothing, so that a guide may leave them to the command reference
 ONLY_READS = {
     ("audit",), ("claims", "audit"), ("claims", "get"), ("claims", "show"), ("data", "get-docs"), ("data", "get-docs-path"),

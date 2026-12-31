@@ -1,10 +1,20 @@
-# Upgrading to 0.9.0
+# Upgrading
+
+Find the version you have, and start with the first line that fits:
+
+- **0.8:** [Upgrading to 0.9.0](#upgrading-to-090).
+- **0.7:** [Upgrading to 0.8.0](#upgrading-to-080), then 0.9.0.
+- **0.6 or earlier:** [Upgrading to 0.7.0](#upgrading-to-070), then 0.8.0, then 0.9.0.
+
+Everything that changed in each version is in the {doc}`changelog`.
+
+## Upgrading to 0.9.0
 
 ChartBook is now two packages. **`chartbook-cli`** is the `chartbook` command, which you install once. **`chartbook`** is a small package for a project's own environment, which its scripts read data with. A project no longer takes ChartBook's versions of polars, DuckDB and the rest.
 
-Stores and `chartbook.toml` need no change. Coming from 0.7 or earlier, do {doc}`upgrading-to-0.8.0` first.
+Stores and `chartbook.toml` need no change. Coming from 0.7 or earlier, do [Upgrading to 0.8.0](#upgrading-to-080) first.
 
-## Once on your computer
+### Once on your computer
 
 Install the command. The first line is only for someone who had installed ChartBook as a tool before:
 
@@ -26,7 +36,7 @@ chartbook --version
 
 Later, `uv tool upgrade chartbook-cli` or `pipx upgrade chartbook-cli` brings a newer one. From 0.9.0 on, `chartbook` tells you when there is one, at most once a day ({ref}`how, and how to turn it off <update-notice>`). The `chartbook` in a project stays as it is pinned there.
 
-## Once in each project
+### Once in each project
 
 **1. List what your scripts use.** ChartBook used to bring these. Add yours before you upgrade:
 
@@ -92,7 +102,7 @@ If you ran `chartbook install agents` there, run that again too. Then commit, an
 
 If the project reads a folder or a table from another pipeline, `chartbook run` writes `chartbook.lock` once more in a new form and says so. A folder has one hash in place of a list of its files, so git may show many deleted lines. No pin has moved.
 
-## In CI
+### In CI
 
 Add a line that installs the command, before the first `chartbook`:
 
@@ -102,7 +112,7 @@ Add a line that installs the command, before the first `chartbook`:
 
 GitHub's runners have pipx. Where the job installs uv first, `uv tool install chartbook-cli` works too.
 
-## To keep everything in one environment
+### To keep everything in one environment
 
 Install `chartbook-cli` in the project's environment where you had `chartbook`, and change the name in `pyproject.toml` or `requirements.txt`. It brings `chartbook` at the same version, and DuckDB, pyarrow, numpy and openpyxl as 0.8.0 did. pyarrow must now be 23.0.1 or newer, where 0.8.0 took 16: if your `requirements.txt` names an older one, raise it. It does not bring pandas: list that yourself.
 
@@ -110,29 +120,29 @@ An Arrow or Feather file built again with a newer pyarrow can have other bytes f
 
 If you later go back to `chartbook` alone, uninstalling the other one takes the `chartbook` command out of that environment. `uv sync --reinstall-package chartbook`, or `pip install --force-reinstall chartbook`, puts it back. To go back to 0.8.0, uninstall `chartbook-cli` first, then type `pip install chartbook==0.8.0`.
 
-## If a CSV of `[tables.*]` has codes in it
+### If a CSV of `[tables.*]` has codes in it
 
 A column that has a code such as `01001` or `912828E4` is text now, every cell of it, so `claims.get` and `tables.get` give `"48001"` where 0.8.0 gave the number 48001. No hash changes and no review has to be made again: both are of the file's own bytes.
 
-## If a script reads `--json`
+### If a script reads `--json`
 
 Every command has the flag now, and all of them answer in one form: what was printed before is under `result`, beside `ok` and `warnings`. `chartbook ls --json` has a list for each kind of asset, as `result.dataframes`. `chartbook ls claims` and `chartbook ls tables` list those of every pipeline in the catalog, after the project's own. A few keys have another name: the {doc}`changelog` lists them, and {doc}`reference/json` has the keys of every command.
 
-## If you build sites with Sphinx or MkDocs
+### If you build sites with Sphinx or MkDocs
 
 The extra belongs to the command now: `uv tool install "chartbook-cli[sphinx]"`, or `"chartbook-cli[mkdocs]"`. Name every extra you use in that one line, as in `"chartbook-cli[sphinx,databricks]"`: each install replaces the one before. Take `[sphinx]` out of the project's own line for `chartbook`: pip and uv only warn about it, and install no Sphinx.
 
 `chartbook docs build` has no `--publish-dir` any more. It did nothing: take it out of a script. `chartbook publish --publish-dir` is the one that stages files.
 
-## If you publish a site
+### If you publish a site
 
 Build it again with `chartbook docs build`, and publish that. In a site that 0.8.0 built, a Plotly chart has a button that sends the chart and its data to Plotly's servers when a reader clicks it. The first build over such a site asks before it replaces it: type `y`.
 
-## If you work with others
+### If you work with others
 
 Upgrade together. ChartBook 0.8.0 reads the new lockfile, but its `chartbook lock inputs --update` writes the long lists back and takes out the hashes of display files. A site or a catalog that 0.8.0 builds shows the reviews that `show_reviews = false` leaves out, and for a catalog it does not say so.
 
-## If you use `cruft update`
+### If you use `cruft update`
 
 ChartBook no longer brings cruft either. Install it once, as a tool:
 
@@ -142,7 +152,7 @@ uv tool install cruft
 
 Without uv: `pipx install cruft`.
 
-## If you have reviews
+### If you have reviews
 
 A `--scope definition` review now stands when the data is refreshed: the text of a number that the check holds to the data, `4.26%` in `[4.26%](#ten_year)`, is no longer part of a definition's hash ({doc}`guide/audit-a-result`). So the hash is new for every claim whose body cites a number, and for a table, a chart or another asset whose write-up cites one.
 
@@ -162,7 +172,7 @@ If you see it, type none of the lines under it. Take a newer version, which coun
 
 `chartbook.lock` holds as it is: no `content_hash` changed. A claim's or a table's new `spec_hash` is in it once you pin a snapshot that 0.9.0 or later made. `chartbook index diff` between a site built with 0.8.0 and one built since lists a chart, a dataframe or another asset whose write-up cites a number with a new `spec_hash`, though nothing of it changed. ChartBook 0.8.0 reads a review recorded with 0.9.0 as out of date, so upgrade together with those you share reviews with.
 
-## Tags, units and reviews
+### Tags, units and reviews
 
 - **Tags keep the capitals you write.** 0.8.0 changed `GDP` to `Gdp` and `repo` to `Repo`. If you wrote one tag in two ways, `chartbook run --check` names them. Write them one way, and commit. Build your catalog again: it then shows the tags of older snapshots as you wrote them too.
 - **Two units of your own that differ only in capitals no longer match.** `MW` and `mW` were taken for one unit. If a check now stops on such a pair and they are one unit, write both the same way.
@@ -177,7 +187,7 @@ If you see it, type none of the lines under it. Take a newer version, which coun
   Look at the scores first: the review you record is of the ones there now. A review that gave no verdict has a line without one, and a sentence under it says to add `--verdict`. In `--json`, such a review has `"hashed_before": "0.9.0"`, and its `why` is the reason and the line in one sentence. The line is printed while the model's file is the one that was reviewed; a model with no scores keeps its reviews. From then on, a model scored again has a review out of date, and the audit says which score changed: `rmse was 0.214 and is 0.198`.
 - **A site made from `chartbook publish` shows its reviews,** with the reviewer's name and notes, as other sites do. To leave them out, write `show_reviews = false` under `[project]`.
 
-## If you audit in CI, or record reviews
+### If you audit in CI, or record reviews
 
 - **`chartbook audit` exits 1 where it prints `FAILED`.** Take `--check` off the line: it is refused, with these words. A job that ran `chartbook audit` with no option and went on after a failure now stops there.
 - **`chartbook review add` needs a verdict:** `chartbook review add claim/peak --verdict approved`. The reviewer is the name git has for you, unless `--set reviewer=NAME` names another. A script that added reviews with `--set verdict=approved` works as before.
@@ -187,7 +197,7 @@ If you see it, type none of the lines under it. Take a newer version, which coun
 - **A review of an asset that is not there fails the audit.** Of an asset the project no longer declares, of one `chartbook.lock` does not pin from a dependency, or of one of a pipeline that is no dependency, the audit names the file: the review counts for nothing. Correct the name in the file, or take the entry out.
 - **The audit's lines read differently.** A tick is for checks that pass and reviews that hold; `!` marks a review out of date and `·` what nobody reviewed, and each line says `numbers match` before the reviews. The fact-check workbook's column `Current Reviews` is `Reviews`, with the audit's words.
 
-## If a check now fails
+### If a check now fails
 
 `chartbook run --check` and `chartbook audit` now fail what they passed over:
 
@@ -212,3 +222,115 @@ If your settings name a catalog on a drive or a synced folder that is not there,
 If you wrote a store plugin, `Store.listing` takes one more argument, `pipeline=None`.
 
 The {doc}`changelog` has the rest.
+
+## Upgrading to 0.8.0
+
+ChartBook 0.8.0 locks what your project makes as well as what it reads, and gives every store an owner. Stores from 0.7 work as they are, and `chartbook.toml` keeps its format. Coming from 0.6 or earlier, do [Upgrading to 0.7.0](#upgrading-to-070) first.
+
+### Once in each project
+
+Install 0.8.0 in the project's environment (`uv add "chartbook==0.8.0"`, or `pip install "chartbook==0.8.0"`), build, and commit:
+
+```bash
+chartbook run
+chartbook lock inputs
+git add chartbook.lock chartbook.toml
+git commit -m "Move to ChartBook 0.8"
+chartbook snapshot
+```
+
+- `chartbook run` writes `chartbook.lock` in the new format, adds the hashes of your dataframes to it, and tells each store you read from that this project uses it.
+- `chartbook lock inputs` moves no pin unless you say yes. If your `chartbook.toml` has a `requires_chartbook` line, it raises it, so that an older ChartBook says to upgrade and does not stumble on the lockfile.
+- Everyone who works on the project needs 0.8.0 from then on, since 0.7 cannot read the new lockfile. If the `chartbook` you type is not the one in the project's environment (one installed with `uv tool`, say), upgrade both.
+
+If a build takes hours, or the project has no build script, lock what is on disk instead of running it. This tells the stores too:
+
+```bash
+chartbook lock inputs
+chartbook lock outputs --as-is
+git add chartbook.lock chartbook.toml
+git commit -m "Move to ChartBook 0.8"
+chartbook snapshot --as-is
+```
+
+If you ran `chartbook install agents` in the project, run it again, so that your agent learns the new commands. A project made by `chartbook init` also has its own copy of the Claude skill: `chartbook install claude-skill --project` brings that one up to date. Commit what they change.
+
+### Once for each store
+
+After your projects have run once, take the stores that are yours:
+
+```bash
+chartbook store info
+chartbook store own default
+chartbook store gc
+```
+
+The first lists your stores, and who owns each. The second takes the one named `default`: use the name from the list. The third shows what can go, and asks. With only one store, `chartbook store own` needs no name. A store made before 0.8.0 has no owner, and `gc` skips it until someone takes it. Do not skip the first part: `gc` keeps what the store's notes say is in use, and a project that you have not moved to 0.8.0 may have no note yet.
+
+`store own` may list old notes it could not change, because their projects are not on this computer or have no `chartbook.lock` there, and ask to remove them. Answer no if any of them may still be in use. Until they are removed, they keep their snapshots.
+
+Everyone who uses a shared store should upgrade, and run their own projects once, before its owner's first gc. ChartBook 0.7 knows nothing of owners, and its `store gc` stops at the new notes: do not remove a note because it says so.
+
+A mistake can be put back with `chartbook store gc --undo` for 30 days. See {ref}`clean-up-stores`.
+
+### Commands that changed
+
+Look for these in your scripts, CI and READMEs:
+
+| Before | Now |
+|---|---|
+| `chartbook pin` | `chartbook lock inputs` |
+| `chartbook pin --update` | `chartbook lock inputs --update` |
+| `chartbook pin --check` | `chartbook lock --check` |
+| `chartbook store gc --store NAME` | `chartbook store gc`: one gc for all your stores |
+| `chartbook store gc --forget-missing`, `--forget-note` | `chartbook store forget EMAIL [PROJECT]` |
+
+### What you may notice
+
+- **CI that runs `chartbook run --frozen` fails until the outputs are locked.** Commit the new `chartbook.lock` first.
+- **`chartbook snapshot` stops when your data no longer matches the lockfile.** If you meant the change, run `chartbook lock outputs`, commit `chartbook.lock`, and snapshot again. Newer rows alone are not a mismatch where the dataframe has a `date_col`.
+- **A project that should not lock its outputs** sets `lock_outputs = false` under `[project]`, and runs `chartbook lock outputs --clear` if some are locked already.
+- **`chartbook.plotting` is removed.** Projects that called `chartbook.plotting.line(...)` should generate `.html`, `.png`, `.svg`, or `.pdf` files directly with `plotly`, `matplotlib`, or any other plotting library and declare `path` (and optional `preview_path` for LaTeX) in `[charts.<name>]`.
+- **ChartBook no longer brings `plotly`, `matplotlib`, `kaleido`, `fredapi` or `pandas-datareader` with it.** A project that imports one of them and does not list it stops with `ModuleNotFoundError` in a fresh environment: add it to the project's own `pyproject.toml` or `requirements.txt` (`uv add plotly`).
+
+See {doc}`guide/depending-on-pipelines` for how output locks work, and {doc}`changelog` for everything else.
+
+## Upgrading to 0.7.0
+
+This part is for a project on 0.6 or earlier. When you are done, go on to [Upgrading to 0.8.0](#upgrading-to-080).
+
+ChartBook 0.7.0 unifies the `chartbook.toml` manifest grammar across all asset kinds and adds claims, tables, LaTeX checking, and hash-bound reviews. Old manifest keys are refused with a clear message telling you what to write or to run `chartbook upgrade`.
+
+### Upgrade a manifest with `chartbook upgrade`
+
+Preview the diff for your project's `chartbook.toml`:
+
+```bash
+chartbook upgrade
+```
+
+Apply the changes:
+
+```bash
+chartbook upgrade --write
+```
+
+If your `chartbook.toml` has `[notebooks.*]` sections that do not set `publish` or `publishable`, `--write` asks you to choose explicitly—because in 0.7.0, **every asset defaults to `publish = true`** (including notebooks, which previously defaulted to `publishable = false`):
+
+```bash
+chartbook upgrade --write --private-notebooks
+```
+
+That writes `publish = false` on each notebook without the key. To write `publish = true` instead:
+
+```bash
+chartbook upgrade --write --publish-notebooks
+```
+
+### What changed in 0.7.0
+
+- **`publish` replaces `publishable`:** All asset kinds (`dataframes`, `charts`, `tables`, `claims`, `models`, `notebooks`, `notes`, `files`) use `publish = true | false` and default to `true`.
+- **`depends_on` replaces `dataframe`, `dataframes`, `inputs`, `trained_on`, and `derived_from`:** Dependencies on local or upstream assets use explicit kinds: `depends_on = ["dataframe/yields"]` or `depends_on = ["acme/rates:dataframe/yields"]`.
+- **`mode = "results"` replaces `mode = "claims"`:** In `[dependencies]`, pin another pipeline's committed claims and tables with `mode = "results"`.
+- **Reviews move to `./reviews/*.toml`:** If you used a pre-0.7.0 development build that wrote `./claims/reviews/*.toml`, move them with `git mv claims/reviews/*.toml reviews/` and re-record any review whose `definition_hash` was replaced by `spec_hash`.
+- **Stores:** Stores from 0.6 work unchanged. A store from 0.5 must be moved once, or `chartbook snapshot` stops: when everyone who uses it has upgraded, type `chartbook store migrate --dry-run` and then `chartbook store migrate`, on one computer. See {doc}`changelog` for the full list of changes.
