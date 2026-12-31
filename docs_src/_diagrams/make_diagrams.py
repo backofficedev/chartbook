@@ -136,23 +136,23 @@ def caption(w, y, parts, p):
 TALL = 340
 
 
-def stack(p, cards, links=(), notes=(), gutter=0):
+def stack(p, cards, links=(), notes=(), gutter=0, left=0):
     """The cards of a diagram under each other, for a phone.
 
     *cards* are the arguments of `card` after the palette, *links* what stands on the arrow from each
     card to the next ("" for no arrow there), and *notes* the lines under them, each as `caption` takes it. *gutter* is room
-    kept free at the right. Returns the drawing without its end, and the top and bottom of each card.
+    kept free at the right, and *left* at the left. Returns the drawing without its end, and the top and bottom of each card.
     """
-    bw, gap = TALL - 24 - gutter, 46 if links else 16
-    y, places, s = 8, [], ""
+    bw, gap = TALL - 24 - gutter - left, 46 if links else 16
+    x, y, places, s = 12 + left, 8, [], ""
     for title, kind, options in cards:
         bh = card_height(options.get("mono"), options.get("sub", ()))
-        s += card(12, y, bw, bh, p, title, kind, **options)
+        s += card(x, y, bw, bh, p, title, kind, **options)
         places.append((y, y + bh))
         y += bh + gap
     for (_, bottom), (top, _), label in zip(places, places[1:], links):
         if label:
-            s += arrow(12 + bw / 2, bottom + 4, 12 + bw / 2, top - 5, p, label, at=0.45)
+            s += arrow(x + bw / 2, bottom + 4, x + bw / 2, top - 5, p, label, at=0.45)
     bottom = places[-1][1]
     for i, parts in enumerate(notes):
         s += caption(TALL, bottom + 32 + 20 * i, parts, p)
@@ -377,7 +377,7 @@ SHARED = [
     ("Ana's store", "store", dict(label="lab · you may only read", mono="a shared folder", sub=["what Ana has built", "and snapshotted"])),
     ("your store", "pipeline", dict(label="default · yours", mono="~/.chartbook/store", sub=["every snapshot that", "you make goes here"])),
 ]
-SHARED_READERS = ("your catalog", "reader", dict(label="you see both", sub=["one site over both, and", "the newest of the two where", "both have the same project"]))
+SHARED_READERS = ("your catalog", "reader", dict(label="you see both", sub=["one site over both stores;", "a project that is in both", "is shown once"]))
 
 
 def sharing(p):
@@ -404,15 +404,20 @@ def sharing(p):
 
 
 def sharing_tall(p):
-    """The same under each other: both stores run down to the catalog, and only one's own takes snapshots."""
+    """The same under each other: both stores run down to the catalog, and only one's own takes snapshots; the line at the left never is."""
     theirs, yours = SHARED
     project = ("your project", "source", dict(label="you work here", sub=["your own, or your clone of Ana's"]))
-    s, places = stack(p, [project, yours, theirs, SHARED_READERS], ("snapshot", "", "read"), gutter=48)
+    s, places = stack(p, [project, yours, theirs, SHARED_READERS], ("snapshot", "", "read"), gutter=48, left=48)
     top, bottom = (sum(places[i]) / 2 for i in (1, 3))
     edge, rail = TALL - 12 - 48, TALL - 26
     s += (f"<path d='M {edge + 4} {top} H {rail - 12} Q {rail} {top} {rail} {top + 12} V {bottom - 12} Q {rail} {bottom} {rail - 12} {bottom} H {edge + 5}'"
           f" fill='none' stroke='{p['arrow']}' stroke-width='1.6' marker-end='url(#a)'/>\n")
-    return s + pill(rail - 4, (top + bottom) / 2, "read", p) + "</svg>\n"
+    s += pill(rail - 4, (top + bottom) / 2, "read", p)
+    start, end = (sum(places[i]) / 2 for i in (0, 2))
+    edge, rail = 12 + 48, 26
+    s += (f"<path d='M {edge - 4} {start} H {rail + 12} Q {rail} {start} {rail} {start + 12} V {end - 12} Q {rail} {end} {rail + 12} {end} H {edge - 5}'"
+          f" fill='none' stroke='{p['warn']}' stroke-width='1.6' stroke-dasharray='6 5' marker-end='url(#w)'/>\n")
+    return s + pill(rail + 4, (start + end) / 2, "never", p, warn=True) + "</svg>\n"
 
 
 DIAGRAMS = {

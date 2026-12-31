@@ -2,7 +2,7 @@
 
 > "A co-author shared a folder of snapshots with me. I can read it and cannot write to it."
 
-That is all you need. You read from their folder and write to your own, and ChartBook shows you both as one. It works the same when both folders have the same project in them. This is the usual way to work together.
+That is all you need. You read from their folder, and what you make goes to a folder of your own. The same project can be in both: their results in theirs, yours in yours. Your catalog shows the two together.
 
 :::{div} cb-diagram
 ```{image} ../_static/diagrams/sharing-light.svg
@@ -26,7 +26,7 @@ That is all you need. You read from their folder and write to your own, and Char
 ```
 :::
 
-A folder of snapshots is a **store**. It can be in Dropbox, Google Drive or OneDrive, or on a network drive. There is no server, and nothing to keep running.
+A **snapshot** is a copy of what one build of a project made, named by its git commit. A folder of snapshots is a **store**. It can be in Dropbox, Google Drive or OneDrive, or on a network drive. There is no server, and nothing to keep running.
 
 On this page Ana shares a folder, and Ben joins. Did somebody share one with you? Begin at [step 2](join-a-store).
 
@@ -41,7 +41,7 @@ Added lab to ~/.chartbook/catalog.toml.
 You can write to default and lab. The next snapshot of each project asks which one it goes to.
 ```
 
-`lab` is her own name for it, and Ben may choose another. At her next snapshot she types `lab`:
+`lab` is her own name for it, and Ben may choose another. `default` is the store that ChartBook made on her own computer. At her next snapshot she types `lab`:
 
 ```console
 $ chartbook snapshot
@@ -51,7 +51,7 @@ Snapshot made: ana/oil_prices at a75247d, in store lab
 …
 ```
 
-It asks once for each project, and remembers the answer. What she shares is up to her, project by project: the others stay in `default`, on her own computer.
+It asks once for each project, and remembers the answer. So she shares what she wants to, project by project, and the others stay in `default`.
 
 (join-a-store)=
 ## 2. Ben joins
@@ -66,7 +66,7 @@ Added lab, read-only. It has 1 pipeline:
 Your snapshots go to default, at ~/.chartbook/store.
 ```
 
-The last line is the one to remember. Ana's folder is for reading, and what Ben makes goes to a store of his own. If he cannot write to her folder at all, ChartBook sees that by itself, with or without `--read-only`.
+The last line is the one to remember. Ana's folder is for reading, and what Ben makes goes to a store of his own. If he cannot write to her folder at all, ChartBook sees that by itself, with or without `--read-only`. (A *pipeline* is ChartBook's word for a project.)
 
 He sees what she has made right away, with `chartbook ls` or in the browser:
 
@@ -99,15 +99,15 @@ Ask the owner to keep ana/oil_prices at a75247d.
 Added to [dependencies] in chartbook.toml: "ana/oil_prices" = {}
 ```
 
-His script now reads them by name, and they stay the same until he asks for newer ones ({doc}`depending-on-pipelines`):
+There is nothing to do today. The note is for the day when Ana [clears old snapshots](#clean-up-stores), since her computer cannot see what Ben reads. He tells her, and she tags that commit in her clone, `git tag ben-reads a75247d`. A clean-up leaves what a tag names.
+
+His script reads the prices by name. They are *pinned*: they stay the same until he asks for newer ones ({doc}`depending-on-pipelines`):
 
 ```python
 from chartbook import data
 
 prices = data.load("ana/oil_prices:prices").collect()
 ```
-
-The note is about a clean-up. If Ana ever [clears old snapshots](#clean-up-stores), she cannot see that Ben needs this one, so he tells her.
 
 His own snapshot goes to his own store. There is nothing to choose:
 
@@ -118,9 +118,9 @@ Snapshot made: fuel_costs at ed367e7, in store default
 …
 ```
 
-## 4. Both work on the same project
+## 4. Ben changes Ana's project, and his snapshots stay his
 
-Now Ben wants to change Ana's chart. The code comes from git, as always, and he builds it on his computer:
+Now Ben wants to change Ana's chart. The code comes from git, as always, and he builds it on his computer. `chartbook trust` says that this code may run there, once for each clone:
 
 ```console
 $ git clone https://github.com/ana/oil-prices.git
@@ -142,7 +142,7 @@ Snapshot made: ana/oil_prices at 2d57350, in store default
 …
 ```
 
-One project is now in two stores: Ana's snapshots in `lab`, and Ben's in `default`. That is fine. Nothing of hers was touched, and he sees them in one list, the newest first:
+One project is now in two stores: Ana's snapshots in `lab`, and Ben's in `default`. Nothing of hers was touched, and he sees them in one list, the newest first:
 
 ```console
 $ chartbook ls versions
@@ -154,14 +154,16 @@ ana/oil_prices   a75247d   2026-12-31 07:28 UTC   lab
 His catalog shows the project once. Under it are both snapshots, each with the name of its store and with what changed:
 
 ```{image} ../_static/screenshots/shared-snapshots-light.png
-:alt: The page of the project Oil Prices in Ben's catalog, with Ana's snapshot and his own newer one in one list
+:alt: The snapshots of the project Oil Prices in Ben's catalog: his own, 2d57350, in default and the newest, and under it Ana's, a75247d, in lab
 :class: only-light cb-screenshot
+:width: 500px
 :align: center
 ```
 
 ```{image} ../_static/screenshots/shared-snapshots-dark.png
-:alt: The page of the project Oil Prices in Ben's catalog, with Ana's snapshot and his own newer one in one list
+:alt: The snapshots of the project Oil Prices in Ben's catalog: his own, 2d57350, in default and the newest, and under it Ana's, a75247d, in lab
 :class: only-dark cb-screenshot
+:width: 500px
 :align: center
 ```
 
@@ -169,7 +171,7 @@ Ana does not see Ben's snapshot, since it is on his computer. She gets his work 
 
 ## 5. Get what is new
 
-Ana's new snapshot reaches Ben with the next sync of the folder. `chartbook ls` shows it at once. The site asks to be brought up to date:
+Ana has pulled Ben's commit, run it, and taken her own snapshot of it. So `2d57350` is now in `lab` too, and reaches Ben with the next sync of the folder. `chartbook ls versions` shows it at once. The site asks to be brought up to date:
 
 ```console
 $ chartbook catalog open
@@ -190,7 +192,7 @@ Here only the chart had changed, and the prices he reads are the same.
 
 ## Where does my snapshot go?
 
-The first line that `chartbook snapshot` prints says which store it went to, if you have more than one. To know it before, type:
+The first line that `chartbook snapshot` prints says which store it went to, if you have more than one. To know it beforehand, type:
 
 ```console
 $ chartbook ls stores
@@ -201,9 +203,9 @@ lab       ~/Dropbox/lab-store   read-only
 | Your stores | Your snapshot goes to |
 |---|---|
 | One store, yours | That one. |
-| Yours, and some you only read | Yours, in whatever order they are listed. |
+| Yours, and some you only read | Yours. The order of the list does not matter. |
 | Two that you can write to | The one you choose. ChartBook asks once for each project, and remembers. |
-| Only stores that you read | A new one of your own. ChartBook offers to open it: press **Enter**. |
+| Only stores that you read | A new one of your own. ChartBook offers to make it: press **Enter**. |
 
 To send one snapshot somewhere else, name the store: `chartbook snapshot --store lab`. That is for this one time. A store you only read is refused:
 
@@ -224,6 +226,7 @@ Opened your store, default, at ~/.chartbook/store.
 …
 ```
 
+(site-to-look-at)=
 ## Send results to somebody without the folder
 
 **A site to look at.** Copy what the project may show into a folder of its own, and build a site there:
@@ -235,12 +238,7 @@ chartbook docs build --project-dir ~/public-site/ana/oil_prices
 
 `publish` copies the declared files, the README and the manifest into `~/public-site/<pipeline ID>`, and leaves out every asset marked `publish = false`. `docs build` then makes the site in the `docs/` folder there: plain HTML that you can host anywhere. Nothing is sent anywhere by either command. The staged folder is a new one to ChartBook, so the first build asks whether you trust it: type `y`.
 
-`publish` stops, and stages nothing, where the site would have a hole in it:
-
-- **A declared file is not there.** Run `chartbook run` first, then publish.
-- **A published page links to an asset with `publish = false`.** Take the link out, or publish the asset. `--allow-unpublished-links` stages the page with the link's words and no link. A page that embeds such an asset is refused all the same.
-
-Reviews are staged and shown, with the names in them. To leave them out, see {doc}`audit-a-result`.
+Where a declared file is missing, or a page links to something left out, `publish` stops and says what to do ({ref}`the rules <publish-stops>`). Reviews are in it, with the names; to leave them out, see {doc}`audit-a-result`.
 
 **The snapshots themselves.** Write them into a folder that you can send:
 
@@ -250,9 +248,36 @@ chartbook store export ana/oil_prices --latest --to ~/for-lee
 
 It holds everything the snapshot does, assets marked `publish = false` too. It then says which folder to send. Lee takes it into a store of theirs with `chartbook store import FOLDER`. Without `--latest`, every snapshot goes.
 
+(catalog-on-the-web)=
+## Put the catalog on the web
+
+Your catalog's site is one folder of plain HTML, `~/.chartbook/docs`. Bring it up to date:
+
+```console
+$ chartbook catalog build
+…
+Built the catalog's site: ~/.chartbook/docs/index.html
+…
+```
+
+Then copy the whole folder to any place that shows web pages, such as GitHub Pages or your university's server. After new snapshots, build and copy again.
+
+:::{admonition} Whoever has the address sees everything in it
+:class: warning
+
+That is every project in your catalog, your co-authors' too, with the charts and their numbers, the notes, the first values of each dataset, and the reviews with their names. The data files are not in it. The site asks for no password: if it is not for everybody, put it where the host asks for one.
+:::
+
+To leave something out, do it before you build:
+
+- **A whole project:** `chartbook catalog disable ana/oil_prices`. You do not see it in your catalog then either, until `chartbook catalog enable ana/oil_prices`.
+- **One chart, table or dataset:** write `publish = false` under it in `chartbook.toml`, and take a new snapshot. An older snapshot that a project still uses goes on showing it, on that snapshot's own pages.
+
+With the site on the web, {ref}`each number in a PDF can open its page there <links-in-the-pdf>`.
+
 ## A script that only reads
 
-A script needs the small `chartbook` package and no command. Name the store's folder in `CHARTBOOK_STORE`, and `data.load("ana/oil_prices:prices")` reads the newest snapshot there:
+It needs `pip install chartbook` and nothing else: no `chartbook` command, and no catalog. Name the store's folder in `CHARTBOOK_STORE`, and `data.load("ana/oil_prices:prices")` reads the newest snapshot there:
 
 ```bash
 export CHARTBOOK_STORE="$HOME/Dropbox/lab-store"
@@ -292,31 +317,11 @@ No project uses these, and each pipeline keeps a newer one.
 Move these 9 snapshots to the trash for 30 days? [y/N]:
 ```
 
-It looks at every store in your catalog, and changes only the ones you own. It also keeps every snapshot made in the last 7 days, those that a git branch, a git tag or a model label names, and every version of a `keep = true` output ({doc}`keeping-costly-outputs`). What your own project uses is counted on each branch and tag of your clone; a branch that is only on GitHub is not. To put everything back, run `chartbook store gc --undo` within 30 days. `--dry-run` only shows the screen, and `--verbose` lists each snapshot and who uses it.
-
-- **How it knows what is in use.** When you run a project that reads a snapshot, the store keeps a note: your git email, the project, and the day. A project that has not been run since you moved to 0.8.0 has no such note yet, so run it once before the first gc.
-- **Whose store it is.** A store belongs to whoever made it, which for a shared folder is whoever first runs `chartbook snapshot` into it. A store made before 0.8.0 has no owner: `chartbook store own NAME` makes it yours (`chartbook store info` lists the names). That is a label, not a lock, and it does not change who can open the store. `chartbook store move PIPELINE --to NAME` takes snapshots only out of a store that is yours or has no owner; with `--keep` it copies them, whoever owns it. When it takes snapshots out, it names the other people's projects that read them, with `--dry-run` too: they need the new store in their catalog.
-- **Someone has moved on.** `chartbook store forget sam@example.edu` takes their notes out of your stores. The next gc can then move what only they used.
-- **A store you may only read.** ChartBook cannot leave a note there, so its owner cannot see what you use, and `chartbook store gc` there could clear a snapshot you are pinned to. `chartbook run` says so once for each snapshot, with its name and commit. Ask the owner to keep those.
+It changes only the stores you own, and keeps everything that a project uses, as far as it can see. To put it all back, type `chartbook store gc --undo` within 30 days. The reference has {ref}`how it knows, whose a store is, and what else it keeps <store-owners>`.
 
 ### When a store is away
 
-A drive that is not mounted, a shared folder that has not synced, or a store's folder that you may not open does not stop your work. Reads, `chartbook ls` and `chartbook catalog build` use the stores that are there, and warn which one is not. What could go wrong without it does stop, and names the store: a snapshot into it, `chartbook restore`, `chartbook store gc`, and a run whose `keep = true` output is missing. Connect it and try again.
-
-An empty folder where a store was counts as a drive that is not mounted. So does a folder that `CHARTBOOK_STORE`, your settings or the first store of your catalog names and that is not there, for `chartbook restore` and for a run whose `keep = true` output is missing: if you mean a new store, make its folder first, with the line the message prints. With `CHARTBOOK_STORE`, a folder that is there and empty counts as a drive that is not mounted for a project whose snapshots went there, and as a new store for any other. Where the first store is read-only, the same goes for the first that is not. To start a store again from nothing at the same place, or to stop using one that is gone:
-
-```bash
-chartbook store remove lab
-chartbook store add lab "~/Dropbox/lab-store"
-```
-
-`store remove` takes the store off your list and deletes nothing in it.
-
-### Tidy what your catalog shows
-
-`chartbook ls versions` lists every snapshot in your stores, and `chartbook ls stores` the stores. To hide a pipeline from your own catalog without deleting anything, type `chartbook catalog disable acme/old_rates`; `chartbook catalog enable acme/old_rates` shows it again.
-
-For `catalog.toml`, for sending a pipeline to several stores, and for a store in a synced folder, see {doc}`../reference/configuration`.
+A drive that is not connected, or a folder that has not synced, does not stop your work. Reads and the catalog use the stores that are there, and say which one is not. A snapshot into the missing store stops and names it. {ref}`What else stops, and what to do <store-away>` is in the reference.
 
 ## Next
 
