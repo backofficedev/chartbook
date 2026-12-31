@@ -25,7 +25,7 @@ class TestCliAndConfigAudit11:
             patch.object(config, "make_default_catalog", side_effect=PermissionError("read-only home")),
             patch.object(cli, "_can_ask", return_value=False),
         ):
-            assert cli._catalog_or_make_one(required=False, to_show_a_snapshot=True) is None
+            assert cli._catalog_or_make_one(required=False) is None
 
         with (
             patch.object(config, "get_store_url", return_value="/tmp/store"),
@@ -33,7 +33,7 @@ class TestCliAndConfigAudit11:
             patch.object(config, "make_default_catalog", side_effect=ValueError("bad catalog")),
             patch.object(cli, "_can_ask", return_value=False),
         ):
-            assert cli._catalog_or_make_one(required=False, to_show_a_snapshot=True) is None
+            assert cli._catalog_or_make_one(required=False) is None
 
     def test_install_claude_skill_catches_oserror_during_inspection(self, tmp_path):
         runner = CliRunner()

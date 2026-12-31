@@ -418,12 +418,13 @@ def test_path_of_a_name_with_no_kind_keeps_its_pipeline(tmp_path, monkeypatch):
     assert "write it as acme/rates:<kind>/yields" in said, said
 
 
-@pytest.mark.parametrize("label, stored, said", [("5%", 0.05, True), ("50 bps", 0.005, True), ("5%", 0.06, False), ("5 USD", 0.05, False)])
+@pytest.mark.parametrize("label, stored, said", [("5%", 0.05, True), ("50 bps", 0.005, True), ("5%", 0.06, True), ("5 USD", 0.05, False)])
 def test_a_share_stored_with_no_unit(label, stored, said):
     """`5%` for a stored 0.05 was told only that 0 pct was expected."""
     found = units.check_prose_match(stored, label)
     assert not found.ok and (f'{{ value = {stored}, unit = "decimal" }}' in found.message) is said, found.message
-    assert not said or units.check_prose_match(stored, label, stored_unit="decimal").ok
+    if said and stored != 0.06:  # 6%: the unit is missing, and the number is an old one too
+        assert units.check_prose_match(stored, label, stored_unit="decimal").ok
 
 
 def test_the_format_given_with_no_name(tmp_path, monkeypatch):
