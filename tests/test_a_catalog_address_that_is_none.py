@@ -130,7 +130,11 @@ def test_the_lines_work_as_they_are_printed(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize(("given", "whole"), [
     ("example.org/catalog", "https://example.org/catalog"), ("docs.example.org", "https://docs.example.org"),
-    ("localhost:8000", "http://localhost:8000"), ("127.0.0.1:8000/", "http://127.0.0.1:8000/"), ("example.org:8443/x", "https://example.org:8443/x"),
+    ("localhost:8000", "http://localhost:8000"), ("127.0.0.1:8000/", "http://127.0.0.1:8000"), ("example.org:8443/x", "https://example.org:8443/x"),
+    # What a browser shows of a page of it, a name before an @, and a computer by its number
+    ("example.org/index.html", "https://example.org"), ("example.org/catalog/index.html", "https://example.org/catalog"), ("example.org/a/page.html", "https://example.org/a/page.html"),
+    ("example.org/catalog/#/p/acme--p", "https://example.org/catalog"), ("example.org#top", "https://example.org"), ("ana@example.org/x", "https://ana@example.org/x"),
+    ("192.168.1.4:8000", "http://192.168.1.4:8000"), ("192.168.1.4/x", "https://192.168.1.4/x"),
 ])
 def test_an_address_that_only_lacks_its_beginning_is_given_whole(given, whole):
     assert _refused("export", "tex", "v.tex", "--catalog-url", given) == (
@@ -139,7 +143,21 @@ def test_an_address_that_only_lacks_its_beginning_is_given_whole(given, whole):
     assert CliRunner().invoke(main, ["export", "tex", "v.tex", "--catalog-url", whole]).exit_code == 0
 
 
+@pytest.mark.parametrize(("given", "whole"), [("example.org/x?a=1&b=2", "https://example.org/x?a=1&b=2"), ("[::1]:8000", "http://[::1]:8000")])
+def test_one_with_marks_of_the_shell_is_given_in_quotes(given, whole):
+    said = _refused("export", "tex", "v.tex", "--catalog-url", given)
+    assert said.endswith(f" does not.\nTo link to it:\n  chartbook export tex v.tex --catalog-url {_quoted(whole)}\n") and _quoted(whole) != whole
+
+
+@pytest.mark.parametrize("given", ["https://example.org/catalog/index.html", "https://example.org/catalog/#/p/acme--p/claim/price", "https://example.org/catalog//"])
+def test_the_address_of_a_page_of_the_catalog_is_taken_for_that_of_the_catalog(given):
+    assert CliRunner().invoke(main, ["export", "tex", "v.tex", "--catalog-url", given]).exit_code == 0
+    assert "https://example.org/catalog/\\#/p/acme--p/claim/price?part=rise" in Path("v.tex").read_text(encoding="utf-8")
+
+
 @pytest.mark.parametrize(("given", "said"), [
+    ("https://ex.org/\x1b[31m", "Error: A catalog's address has no control characters in it, and 'https://ex.org/\\x1b[31m' does.\n"),
+    ("ex.org/\x1b[31m", "Error: A catalog's address has no control characters in it, and 'ex.org/\\x1b[31m' does.\n"),
     ("https://a b", "Error: A catalog's address has no space in it, and 'https://a b' does.\n"),
     ("https://", "Error: A catalog's address is whole, such as https://example.org/catalog, and 'https://' is not.\n"),
     ("http://[::1", "Error: A catalog's address is whole, such as https://example.org/catalog, and 'http://[::1' is not.\n"),

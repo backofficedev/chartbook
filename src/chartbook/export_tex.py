@@ -250,8 +250,13 @@ class CatalogAddressError(ValueError):
         self.folder, self.whole = folder, whole
 
 
+def _to_the_site(address: str) -> str:
+    """The address of the catalog's site, from that of one of its pages: links are added to its end, so without ``index.html`` and what a ``#`` begins."""
+    return re.sub(r"/+(?:index\.html?)?$", "", address.partition("#")[0], flags=re.IGNORECASE)
+
+
 def _validate_catalog_url(catalog_url: str) -> str:
-    """*catalog_url* without a slash at its end. :raises CatalogAddressError: Where it is no address on the web."""
+    """*catalog_url* without a slash at its end (:func:`_to_the_site`). :raises CatalogAddressError: Where it is no address on the web."""
     cleaned = catalog_url.strip()
     if not cleaned:
         raise CatalogAddressError("The catalog's address is empty. Give it whole, such as https://example.org/catalog.")
@@ -261,20 +266,25 @@ def _validate_catalog_url(catalog_url: str) -> str:
         parsed = urllib.parse.urlsplit(cleaned)
     except ValueError:  # http://[::1
         parsed = None
-    if re.match(r"https?:", cleaned, re.IGNORECASE):
-        if any(ord(c) < 32 or ord(c) == 127 or c.isspace() for c in cleaned):
+    whole = re.match(r"https?:", cleaned, re.IGNORECASE)
+    host = re.match(r"(?:[^\s/?#@]+@)?(localhost|\[[0-9A-Fa-f:.]+\]|\d+(?:\.\d+){3}|[\w-]+(?:\.[\w-]+)*\.(?!html?\b)[A-Za-z]{2,})(:\d+)?(?=[/?#]|\Z)", cleaned, re.IGNORECASE)
+    if whole or (host and not os.path.exists(cleaned)):
+        if any((ord(c) < 32 or ord(c) == 127) and not c.isspace() for c in cleaned):
+            raise CatalogAddressError(f"A catalog's address has no control characters in it, and {shown} does.")
+    if whole:
+        if any(c.isspace() for c in cleaned):
             raise CatalogAddressError(f"A catalog's address has no space in it, and {shown} does.")
         if parsed is None or not parsed.netloc:
             raise CatalogAddressError(f"A catalog's address is whole, such as https://example.org/catalog, and {shown} is not.")
-        return cleaned.rstrip("/")
+        return _to_the_site(cleaned)
     said = f"A catalog's address begins with http:// or https://, and {shown} does not"
     scheme = re.match(r"([A-Za-z][A-Za-z0-9+.-]+):(?!\d)", cleaned)  # C:\docs is a folder, and localhost:8000 a host with its port
     if scheme and scheme[1].lower() != "file":
         raise CatalogAddressError(f"{said}.")
-    host = re.match(r"(localhost|\d+(?:\.\d+){3}|[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,})(?::\d+)?(?=/|\Z)", cleaned)
-    if host and not re.search(r"\s", cleaned) and not cleaned.lower().endswith((".html", ".htm")) and not os.path.exists(cleaned):
-        here = host[1] == "localhost" or host[1].startswith("127.")
-        raise CatalogAddressError(f"{said}.", whole=f"{'http' if here else 'https'}://{cleaned}")
+    if host and not re.search(r"\s", cleaned) and not os.path.exists(cleaned):
+        # A computer by its number, with a port, is one that somebody serves the site from: that has no certificate
+        here = host[1].lower() in ("localhost", "[::1]") or host[1].startswith("127.") or (host[2] and re.match(r"\[|[\d.]+$", host[1]))
+        raise CatalogAddressError(f"{said}.", whole=f"{'http' if here else 'https'}://{_to_the_site(cleaned)}")
     raise CatalogAddressError(
         f"{said}: a PDF cannot open a folder on this computer.", folder=urllib.request.url2pathname(parsed.path) if scheme and parsed else os.path.expanduser(cleaned)
     )
