@@ -1414,6 +1414,15 @@ def _canonical_spec_value(value):
     return _json_canonical(value)
 
 
+def write_up_file(kind: str, entry: dict) -> Optional[str]:
+    """The file an asset's write-up is in, as its entry names it; None where the text is in the entry, or it has none. A note is its own write-up."""
+    if kind == "note" and entry.get("path") and "docs" not in entry and not str(entry["path"]).lower().endswith(".ipynb"):
+        return str(entry["path"])
+    if isinstance(entry.get("docs"), str) and entry["docs"]:
+        return None
+    return entry["docs_path"] if isinstance(entry.get("docs_path"), str) and entry["docs_path"].strip() else None
+
+
 def asset_spec_dict(
     kind: str,
     entry: dict,
@@ -1477,8 +1486,8 @@ def asset_spec_dict(
         resolved_docs = _normalize_text(docs_text)
     elif isinstance(entry.get("docs"), str) and entry["docs"]:
         resolved_docs = _normalize_text(entry["docs"])
-    elif isinstance(entry.get("docs_path"), str) and entry["docs_path"].strip() and base is not None:
-        dp = base / entry["docs_path"]
+    elif base is not None and (written_in := write_up_file(kind_lower, entry)) is not None:
+        dp = base / written_in
         if _is_file(dp):
             try:
                 resolved_docs = _normalize_text(dp.read_text(encoding="utf-8"))
@@ -1490,15 +1499,7 @@ def asset_spec_dict(
     return spec
 
 
-def hash_asset_spec(
-    kind: str,
-    entry: dict,
-    base_dir: Optional[Union[str, Path]] = None,
-    *,
-    body_text: Optional[str] = None,
-    docs_text: Optional[str] = None,
-    inputs: Optional[Iterable[str]] = None,
-) -> str:
+def hash_asset_spec(kind: str, entry: dict, base_dir: Optional[Union[str, Path]] = None) -> str:
     """Compute canonical ``spec_hash`` (``sha256:<hex>``) for any asset kind.
 
     Distinct from v1's table/query ``definition_hash``. Routine data refreshes
@@ -1506,7 +1507,7 @@ def hash_asset_spec(
     inputs, or write-up text change: a number its write-up cites by a
     checked link is no part of it (:func:`definition_reviewed`).
     """
-    return _spec_hash(kind, entry, base_dir, body_text=body_text, docs_text=docs_text, inputs=inputs)
+    return definition_hashes(kind, entry, base_dir)[0]
 
 
 def definition_now(kind: str, entry: dict, base_dir: Optional[Union[str, Path]] = None) -> Optional[dict]:
@@ -1520,39 +1521,18 @@ def definition_now(kind: str, entry: dict, base_dir: Optional[Union[str, Path]] 
         return None
 
 
-def spec_hash_as_typed(kind: str, entry: dict, base_dir: Optional[Union[str, Path]] = None) -> Optional[str]:
-    """What ChartBook before 0.9.0 gave as an asset's ``spec_hash``: with its checked numbers as typed; None if unreadable.
+def definition_hashes(kind: str, entry: dict, base_dir: Optional[Union[str, Path]] = None) -> tuple[str, str]:
+    """The hash of an asset's definition, its ``spec_hash``, and that of it as typed, which was its ``spec_hash`` before 0.9.0.
 
-    For saying that a review was recorded before 0.9.0, and never for
-    judging one: a review that names this hash is out of date.
+    The two differ where its text cites a checked number: the number is in
+    the second (:func:`definition_reviewed`). A review recorded before
+    0.9.0 names the second (:func:`chartbook.reviewed.is_of_definition`).
     """
-    try:
-        if str(kind).lower() == "table" and table_is_structured(entry):
-            return format_hash(hashlib.sha256(_definition_bytes(table_definition_dict(entry, base_dir))).hexdigest())
-        return _spec_hash(kind, entry, base_dir, as_typed=True)
-    except (OSError, ValueError, TypeError):
-        return None
-
-
-def _spec_hash(
-    kind: str,
-    entry: dict,
-    base_dir: Optional[Union[str, Path]] = None,
-    *,
-    body_text: Optional[str] = None,
-    docs_text: Optional[str] = None,
-    inputs: Optional[Iterable[str]] = None,
-    as_typed: bool = False,
-) -> str:
-    claim = str(kind).lower() == "claim"
-    spec = asset_spec_dict(
-        kind,
-        entry,
-        base_dir,
-        body_text=body_text,
-        docs_text=docs_text,
-        inputs=inputs,
-    )
-    if not as_typed:
-        spec = definition_reviewed(spec, claim=claim)
-    return format_hash(hashlib.sha256(_definition_bytes(spec)).hexdigest())
+    kind = str(kind).lower()
+    if kind == "table" and table_is_structured(entry):
+        definition = table_definition_dict(entry, base_dir)
+    else:
+        definition = asset_spec_dict(kind, entry, base_dir)
+    covered = definition_reviewed(definition, claim=kind == "claim")
+    typed = format_hash(hashlib.sha256(_definition_bytes(definition)).hexdigest())
+    return typed if covered == definition else format_hash(hashlib.sha256(_definition_bytes(covered)).hexdigest()), typed

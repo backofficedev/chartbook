@@ -10,17 +10,27 @@ $ cat _docs/cb/dataframes/acme--rates/repo_public.md    # 2. the page, as the wr
 $ open docs/index.html                                  # 3. the site
 ```
 
+:::{div} cb-diagram
 ```{image} ../_static/diagrams/chain-light.svg
 :alt: repository, resolved into an index, written into pages, built into a site
-:class: only-light
-:align: center
+:class: only-light cb-wide
+```
+
+```{image} ../_static/diagrams/chain-tall-light.svg
+:alt: repository, resolved into an index, written into pages, built into a site
+:class: only-light cb-tall
 ```
 
 ```{image} ../_static/diagrams/chain-dark.svg
 :alt: repository, resolved into an index, written into pages, built into a site
-:class: only-dark
-:align: center
+:class: only-dark cb-wide
 ```
+
+```{image} ../_static/diagrams/chain-tall-dark.svg
+:alt: repository, resolved into an index, written into pages, built into a site
+:class: only-dark cb-tall
+```
+:::
 
 1. **Resolve.** Read `chartbook.toml` and the files it names, and write the **index**: one record
    for every pipeline, every asset and every column.
@@ -28,7 +38,7 @@ $ open docs/index.html                                  # 3. the site
    index and the write-ups the index names, and nothing else.
 3. **Build.** The site tool turns the pages into HTML: the React shell by default, or Sphinx or MkDocs when the settings name one. The published index is
    written beside the site. It is your own site, so it also has the assets marked `publish = false`;
-   {doc}`../guide/catalogs-and-data` says how to make one without them.
+   {ref}`publish-stops` says how to make one without them.
 
 The site shows what is on disk. Where the last `chartbook run` failed or was stopped, or left an output
 older than its data ({ref}`more <older-than-its-data>`), or the pins moved and nothing was built since, a warning after `Built the site` says so.
@@ -133,6 +143,18 @@ earlier, and a site of another project. `-f` answers yes, for a script. A folder
 anything but a ChartBook site is refused, and nothing in it changes. `chartbook catalog build` never
 asks. `.git`, `.gitkeep`, `.gitignore`, `.gitattributes` and `CNAME` at the top of the
 site's folder are yours, and every build leaves them there.
+
+(publish-stops)=
+## A site without some of the assets: `chartbook publish`
+
+`chartbook publish` copies the declared files, the README and the manifest into a folder of their own, without the
+assets marked `publish = false`, and `chartbook docs build` makes a site there ({doc}`../guide/catalogs-and-data`).
+It stops, and stages nothing, where the site would have a hole in it:
+
+- **A declared file is not there.** Run `chartbook run` first, then publish.
+- **A published page links to an asset with `publish = false`.** Take the link out, or publish the asset.
+  `--allow-unpublished-links` stages the page with the link's words and no link. A page that embeds such an asset is
+  refused all the same.
 
 ## Incremental builds and watch mode
 

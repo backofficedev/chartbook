@@ -104,8 +104,8 @@ class TestAPipelineNotDeclared:
         with pytest.warns(UnrecordedReadWarning) as said:
             assert _value("acme/rates:treasury") == [4.2]
         message = str(said[0].message)
-        assert f"newest snapshot, {second.commit[:7]}, and recording nothing" in message
-        assert "`chartbook add acme/rates` declares it" in message
+        assert f"its newest snapshot, {second.commit[:7]}, is read, and nothing records that" in message
+        assert "To declare it:\n  chartbook add acme/rates" in message and "refuses" not in message
         assert said[0].filename == __file__  # the line that read, not ChartBook's
         assert (forecast / "chartbook.toml").read_text(encoding="utf-8") == manifest and not (forecast / lock.LOCK_FILE).exists()
 
@@ -1053,7 +1053,7 @@ class TestWhatTheReleaseReviewFound:
         assert result["a"] == result["b"] == [4.2]
         messages = [str(w.message) for w in said if issubclass(w.category, UnrecordedReadWarning)]
         assert len(messages) == 2 and len(set(messages)) == 1
-        assert f"newest snapshot, {second.commit[:7]}, and recording nothing" in messages[0]
+        assert f"its newest snapshot, {second.commit[:7]}, is read, and nothing records that" in messages[0]
         assert not (forecast / lock.LOCK_FILE).exists()
 
     def test_a_batch_run_refuses_every_form_alike(self, together, monkeypatch):

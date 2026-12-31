@@ -38,16 +38,65 @@ range = { min = 0, max = 25 }
 - A number linked to a whole claim fails, since it is held to nothing: `[4.26%](cb:claim/curve)`. The message lists the claim's keys and has the link to write, `[4.26%](cb:claim/curve#ten_year)`. Words linked to a claim (`[the slope](cb:claim/curve)`) are a reference to it. In LaTeX, `\cbcheck{4.26\%}{claim/curve}` fails too.
 - `chartbook audit` fails each link that `chartbook run --check` fails, wherever it is written: a claim, a note, a page of the site, the README, a notebook.
 - A page that is there and cannot be read fails both: a notebook that is no whole JSON, or a page that is no UTF-8 text. So does one that a merge left git's conflict marks in (`<<<<<<<`, outside a code block), and a LaTeX file. A PDF or a Word file is no note: declare it under `[files]`.
-- A name that is not declared is one problem, with the nearest name: `broken cross-link 'cb:claim/grwoth#latest' — claim 'grwoth' is not declared in pipeline 'acme/p'; did you mean 'growth'?`
+- A name that is not declared is one problem, with the nearest name: `broken cross-link 'cb:claim/grwoth#latest' — claim 'grwoth' is not declared in pipeline 'acme/p'. Did you mean 'growth'?`
 - The dollar sign may stand in the link or before it: `[$31.20](cb:claim/pay#now)`, `$[31.20](cb:claim/pay#now)`. A `$` right before a link opens no mathematics.
 - `?tol=0.05` widens the numeric match tolerance.
 - `?as=bps` checks against a converted value when the stored value has a unit.
 - **A unit typed right after the number is checked too,** where the label has none: `[341.2](#hy) percent` fails for a stored `341.2 bps`, and `[341.2](#hy) basis points` and `[3.41](#hy?as=pct) percent` are right. So after `\cbcheck` and `\cbval`. Read are `%`, percent, per cent, pct, percentage points, pp, basis points, bps and bp for a rate, and thousand, million, billion and trillion (mn, bn, tn) for a count or an amount of money. Only the scale is compared, so a period (`percent a year`) and percent for percentage points pass. Nothing is said for a value with no unit, or whose unit is a label ChartBook does not convert. With `--json`, `fault` is `unit` and `expected` is null, since the words or the link have to change and not the number alone.
 - `?scale=100` checks a unitless value multiplied by that factor (`[42](cb:claim/fit#share?scale=100)` for a stored `0.42`). A value with a unit ChartBook converts takes `?as=`, never `?scale=`; one whose unit is a label takes `?scale=`.
 - Only digits are checked; a label with no digit (`[the peak](#peak)`) checks only that the key exists. Mixing digits and words (`[about 5 percent](#peak)`) is refused, except where the stored value is that very text: a stored `"AR(1)"` is cited as `[AR(1)](#model)`. A label is read as its reader sees it: `[**5%**](#peak)` is `5%`.
-- A number is checked to the decimals you wrote: `[4.3%](#peak)` passes for a stored `4.312`, and `[4.31%](#peak)` too. A negative value that rounds to zero is written with its minus or without: a stored `-0.02` is `[0.0%](#low)` or `[-0.0%](#low)`. A positive one never takes a minus. The message of a number that does not match says the one to write, `expected 0.0 pct`. For a number rounded further, `[2,300](#jobs?tol=50)` for a stored `2344`, give the tolerance: the message of a round figure that does not match names it (`If '2,300' is a round figure, say how round it is: ?tol=50 after the key.`).
+- A number is checked to the decimals you wrote: `[4.3%](#peak)` passes for a stored `4.312`, and `[4.31%](#peak)` too. A negative value that rounds to zero is written with its minus or without: a stored `-0.02` is `[0.0%](#low)` or `[-0.0%](#low)`. A positive one never takes a minus. The message of a number that does not match has the one to type, as your text writes it: `the data says '0.0%'`. For a number rounded further, `[2,300](#jobs?tol=50)` for a stored `2344`, give the tolerance: the message of a round figure that does not match names it (`If '2,300' is a round figure, say how round it is: ?tol=50 after the key.`).
 - `chartbook run --check` lists the numbers that do not match. `chartbook docs build` builds the site all the same, and warns of how many there are.
 - A standalone `![Caption](cb:chart/curve)` embeds a chart, table, or claim in place (up to 50 embeds per page; notes cannot be embedded).
+
+### A link that only looks like one
+
+A number is checked only where its link names a value. A link that reads as a reference and is none fails, with the form to write:
+
+| Where | Written | To write |
+|---|---|---|
+| a claim's body | `[4.31%](ten_year)`: the key, with no `#` | `[4.31%](#ten_year)` |
+| a claim's body or write-up | `{ten_year}` or `{ten_year:.2f}`: the key in braces, which a reader sees as they are | `[4.31%](#ten_year)` |
+| a claim's body, a note, a notebook | `[4.31%](claim/forecast_band#ten_year)`: no `cb:` | `[4.31%](cb:claim/forecast_band#ten_year)` |
+| a note, a notebook | `[4.31%](#ten_year)`: a key, where only a claim's own body has keys | `[4.31%](cb:claim/forecast_band#ten_year)` |
+| anywhere | `[4.31%](cb:claim/forecast_band)`: the claim, and none of its values | `[4.31%](cb:claim/forecast_band#ten_year)` |
+| a `.tex` file that git tracks | `\cbcheck{4.31\%}{claim/forecast_band\#ten_year}`, in a file that is not in `tex_files` and that no file there reads in | `tex_files = ["paper/outlook.tex"]` under `[project]` in `chartbook.toml` |
+
+```console
+$ chartbook run --check
+notes/outlook.md:5: [9.9%](claim/growth#latest): this reads as a reference, and without cb: it is no link to one: nothing is checked. Write [9.9%](cb:claim/growth#latest).
+```
+
+A link to a file that is there, to a heading of the page (`[Growth](#growth)`), to a web address or a footnote is left alone. Words linked to a whole claim, `[the forecast](cb:claim/forecast_band)`, are a reference to it, and pass.
+
+### Before the first build
+
+Until the build has written a claim's data file, `chartbook run --check` says once that it is not there, and compares no number of the claim. The first `chartbook run` builds, and then stops on the numbers that are not the stored ones. So a sentence can be written before its numbers exist, with a placeholder in the form each will have: `[0.0%](#ten_year)`, `[January 1, 2000](#as_of)`, `[0 bps](#half_width)`. The message gives the value to write, to the decimals of the placeholder.
+
+### The unit after a number
+
+A unit may stand in the link or right after it, and is checked in both places: `[341.2 bps](#hy)`, `[341.2](#hy) basis points`. When a provider goes from percent to basis points, the words after the link are wrong and the number may be right. The check says so, with the two ways to put it right:
+
+```text
+notes/outlook.md:12: [341.2](cb:claim/credit#hy): the text after the number says percent, and the stored value is 341.2 bps. Write basis points after it, or [3.412](cb:claim/credit#hy?as=pct).
+```
+
+So it does for `\cbcheck{341.2}{claim/credit\#hy}\%` and for `\cbval{claim/credit}{hy}\%`, which prints the stored number as it is. `chartbook lock inputs --update` says it first, where the column is another pipeline's: `the unit of 'hy' was pct and is bps`.
+
+With a currency sign in the link, the word after it goes inside. For `[$3.1](cb:claim/debt#total) billion` and a stored `4.2e9` in USD, the check says to write `[$4.2B](cb:claim/debt#total)`. A `?tol=` is read in the unit of the number, so with one the check says in words what to change, and gives no link to copy.
+
+(a-value-with-no-unit)=
+### A stored value with no unit
+
+A share stored as `0.1432` is checked against `14.3%` where its unit says so: `claims.val(0.1432, unit="decimal")`. Without the unit nobody can tell whether it is a share or a percent. The check then offers no number to type. It says how to store the unit:
+
+```text
+notes/outlook.md:12: [12.0%](cb:claim/credit#recovery): the text says '12.0%', and the stored value is 0.1432, with no unit. If it is a share, store it with one: { value = 0.1432, unit = "decimal" }. If it is in percent: unit = "pct".
+```
+
+For a cell of a table it gives the line for its column: `units = { recovery = "decimal" }`. For a value stored with more beside it, such as its standard error, it says what to add there: `add unit = "decimal" to recovery, beside its value`. Once the unit is stored, the check says what to type.
+
+A fall is stored with its minus, so `fell [0.3%](#change)` does not match a stored `-0.3`. Have your script write the size of the fall under a key of its own, `decline = { value = 0.3, unit = "pct" }`, and link that.
 
 ## How a number is written
 
@@ -95,19 +144,56 @@ A value stored with no unit, as `4.3` is here, is matched as the bare number und
 A number that is wrong is named by its file and line, in the same words by `chartbook run`, `chartbook run --check`, `chartbook claims check-tex` and `chartbook audit`. They are listed in one order, in `--json` too: `chartbook.toml` (and the files it includes), then the notes and pages by the names of their files, then the paper, each from its first line to its last.
 
 ```text
-notes/yield_outlook.md:7: [79 bps](cb:us_treasury_curve:claim/curve_at_end#slope_10y_2y): Value mismatch: prose wrote '79 bps', expected 61 bps (exact 60.73 bps, stored 0.6073 pp).
+notes/yield_outlook.md:7: [79 bps](cb:us_treasury_curve:claim/curve_at_end#slope_10y_2y): the text says '79 bps', the data says '61 bps' (exactly 0.6073 pp).
 ```
 
-`expected` is the stored value in the unit and to the decimals written, `exact` the same in full where it has more digits, and `stored` the value as it is kept where its unit is another. A stored number is shown without the noise of binary arithmetic: `3.5746`, where a script left `3.5746000000000007`. `chartbook claims get` and `--json` give it with every digit. With `--json` each has `cited`, the text as written, and `expected`, the stored value written the same way (`61 bps`), at its `file`, `line` and `position`: {doc}`../guide/numbers-in-a-paper` says how to bring a paper up to date with them, and {doc}`json` has every key.
+What `the data says` in quotes is what to type there, as it stands: in the unit, to the decimals and in the form of your text, `4.37\%` in LaTeX and `March 31, 2026` for a date written so. In parentheses is the stored value, where it tells you more: digits that were rounded away, or the day of a quarter. Where nothing you could type would be right, as for a `5%` whose stored `0.05` {ref}`has no unit <a-value-with-no-unit>`, the message has `the stored value is 0.05, with no unit` in its place, and what to do. A stored number is shown without the noise of binary arithmetic: `3.5746`, where a script left `3.5746000000000007`. `chartbook claims get` and `--json` give it with every digit. With `--json` each has `cited`, the text as written, and `expected`, the stored value written the same way (`61 bps`), at its `file`, `line` and `position`: {doc}`../guide/numbers-in-a-paper` says how to bring a paper up to date with them, and {doc}`json` has every key.
 
+(numbers-with-no-link)=
 ### Numbers with no link
 
 `chartbook claims unlinked [PATHS...]` lists the numbers typed without a link that sit beside a cited value, by file and line, each with the citation, the value stored now, and whether the number matches it. It reads what `chartbook run --check` reads, or only the files you name, and a LaTeX file that is named is read whether or not `tex_files` has it. It exits 0 whatever it finds, and warns of a page it could not read, and of citations with no stored value, as before the first build. {doc}`../guide/numbers-in-a-paper` says when to use it.
 
 - **Beside a cited value** is a number that a citation in the same file writes too, to the same decimals and in the same unit; or one in the unit of a citation, within 5% of the value stored for it. With no unit it must have as many decimals as the citation. Written as several citations are that hold different values, it may be a copy of any: up to three are named, one it differs from first, and all are in `also_beside` with `--json`. In a table only the first counts, since the rows of a column are often close to each other. For LaTeX, the citations are those of the whole paper.
+- **Before or after a correction.** A copy is written as its citation is until the citation is corrected, and so is listed however far the value has moved. After the correction, a copy more than 5% away is only in `--all`. `chartbook snapshot` looks too, and warns: a pipeline with no build script, or one built another way and snapshotted with `--as-is`, never passes `chartbook run`.
 - **`--all`** lists every number typed with a unit, with decimals or with grouped thousands (`1,250`).
 - **Never listed:** years, dates and counts; the number of a table, a figure or a section; what is in code, mathematics, a comment, an address, a label or a reference, a link or a citation; the list of references; a LaTeX length; and a file that the build or `chartbook export tex` writes.
 - **`--json`** gives each with `file`, `line`, `position`, `typed`, and `beside`, with `ref`, `stored_value` and `matches`: {doc}`json`.
+
+(findings-as-data)=
+### The findings as data
+
+`chartbook run --check --json` gives each number that is wrong as an entry of `problems` in its `result`, for a script or an agent that types the new ones in:
+
+```json
+{"file": "/work/oil-note/paper.tex", "line": 6, "position": 19,
+ "cited": "15.0\\%", "expected": "13.0\\%", "fault": "value",
+ "ref": "claim/price_rise#rise",
+ "stored_value": 13.0, "stored_unit": "pct", "message": "..."}
+```
+
+`cited` is what the text has, character for character, and `expected` is the stored value written the same way: the same unit words, decimals and LaTeX, so `79 basis points` comes back as `61 basis points` and `December 31, 2025` as `March 31, 2026`. `position` is where `cited` starts on the line, counted from 1.
+
+`expected` is null where no number would be right by itself: a unit that cannot be converted, a key that is not there, or another unit typed after the number. `fault` says which, and the message says what to do. `chartbook claims check-tex --json` and `chartbook audit --json` give the same fields.
+
+(pins-of-cited-numbers)=
+### Numbers of another project
+
+`chartbook lock inputs` reads the claims and tables of a dependency with `mode = "results"` from the commit it pins: no store, no build and no raw data.
+
+**Until a dependency is pinned,** none of the numbers cited from it is compared with anything. `chartbook run --check` and `chartbook audit` warn of it, and the audit's first line counts them: `1 number linked in its text, 1 more not compared`.
+
+**A pin stays where it is until you move it.** Where a store of yours has a snapshot of that project which is newer than the commit pinned, `chartbook run` and `chartbook lock inputs` say what changed and the line that moves the pin:
+
+```text
+backofficedev/us_treasury_curve: 3 already pinned, 1 changed upstream (claim/curve_at_end)
+To move the pins to what is newest:
+  chartbook lock inputs --update
+```
+
+Where claims of your own rest on that project, type `chartbook run` next. Until then their numbers are the ones made before the pins moved, and `chartbook run --check` and `chartbook audit` fail on the computer you build on, and say so.
+
+Only the store is asked, never the network. A commit pushed upstream that is in no store of yours is not known of until you type `chartbook lock inputs --update`. A snapshot whose commit its owner has not pushed cannot be moved to yet, and the update says so. A dependency with a `rev` that is a tag or a commit is told nothing, since that version was chosen.
 
 ## Tables: display, data, and `.tex` limits
 
@@ -146,6 +232,46 @@ Common regression-table decorations are stripped when parsing `written`:
 - **Exporting macros:** `chartbook export tex paper/chartbook-values.tex` writes `\cbval{claim/...}{key}`, `\cbvallink{claim/...}{key}`, `\cbtable{...}`, and `\cbchart{...}` macros for `\input` in LaTeX. Pass `--catalog-url https://catalog.example/` to enable clickable `\href` links in `\cbvallink` and `\cbcheck` (toggleable in LaTeX with `\cbLinkstrue` / `\cbLinksfalse`; `\cbval` stays purely expandable). `--underline-links` draws a line under each linked number, in the link's colour (`\cbUnderlinetrue` / `\cbUnderlinefalse`; `\cbLinkStyle` is the macro each link's text is set in, to redefine). (With `--json`, `chartbook claims check-tex` lists each citation with its `macro`: `cbcheck`, `cbval`, `cbtable` or `cbchart`. See {doc}`json`.)
 - **Splitting manifests:** `[project] includes = ["./claims/*.toml"]` lets you split asset declarations across TOML files; paths inside them remain relative to the pipeline folder.
 
+### A paper's files, and what the check says of them
+
+`tex_files = ["paper/main.tex"]` under `[project]` names the paper. The check reads it and the files it reads in. A `.tex` file that git tracks and that cites, and that is reached from nowhere, fails once for the file, with the line to write:
+
+```console
+$ chartbook run --check
+paper/outlook.tex:3: 2 \cbcheck citations here are not checked: the file is not in tex_files, and no file there reads it in. To check them, under [project] in chartbook.toml: tex_files = ["paper/main.tex", "paper/outlook.tex"]
+```
+
+To keep an old draft out of the check, do not track it in git, or take the macros out of it.
+
+A paper may be put together by the build: git tracks `sections/intro.tex` and others, the build writes `_output/sections_01.tex` of them, and `paper/main.tex` reads that in. The sections need not be in `tex_files`. A citation of theirs that is also in a file that is read, the same macro with the same number and the same reference, is checked there. A section the build leaves out is said, once the build has run.
+
+In a clone that is not built yet, the files that the build writes are not there. That is a note and no failure, and until then no other `.tex` file fails for being outside `tex_files`:
+
+```console
+$ chartbook run --check
+Warning: paper/main.tex reads in 6 files that git ignores and the build has not written yet, so their citations are unchecked: _output/sections_01.tex, _output/sections_02.tex, _output/t1.tex, _output/t2.tex and 2 more.
+To build:
+  chartbook run
+```
+
+Add the file that `chartbook export tex` writes to `.gitignore`: the build writes it, and `chartbook snapshot` refuses a build that changed a file git tracks. Where it is older than the values it holds, the paper would print the old ones. `chartbook run --check`, `chartbook audit` and `chartbook claims check-tex` fail then: run the build again. In a fresh clone the file is not there yet, and that is no failure.
+
+A slip that LaTeX would report only as an undefined macro, and a draft with a macro of your own would not report at all, fails the check as well:
+
+```console
+$ chartbook claims check-tex
+FAIL paper.tex:2: \cbchek{7.5\%}{claim/inflation_now\#peak}: \cbchek is no macro of ChartBook's, so nothing here is checked; did you mean \cbcheck?
+```
+
+(links-of-your-own-look)=
+### The values and the links of a paper
+
+- **`\cbval`** gives the stored value as it is, not rounded and with no unit (`4.2568`). Only the noise of binary arithmetic is left out (`310.4` for `310.40000000000003`). It works in captions and inside siunitx's `\num`, which can round it: `\num[round-mode=places,round-precision=2]{\cbval{...}{...}}`.
+- **`\cbvallink`** is the same value with a link to the catalog, where `--catalog-url` was given to `chartbook export tex`. `\cbcheck` links the number you typed.
+- **Links need `hyperref`.** Where the export has links and the paper does not load `\usepackage{hyperref}`, the numbers are printed with no link, and LaTeX warns: `Package chartbook Warning: No number is linked: add \usepackage{hyperref} to the preamble.`
+- **`--catalog-url`** is the address of a catalog's site on the web ({ref}`how to put it there <catalog-on-the-web>`), and begins with `http://` or `https://`. Given a folder or a `file://` address, which a PDF cannot open, `chartbook export tex` and `chartbook claims check-tex` stop, and print the lines that serve your catalog's site on your own computer, to try the links there. Each link is that address and the page of the claim or the table: `https://catalog.example.com/#/p/oil_note/claim/price_rise?part=rise`.
+- **A look of your own:** `\renewcommand\cbLinkStyle[1]{\textbf{#1}}` after the `\input`. In a citation of several words, set them with `\textbf{...}` and not `\bfseries`: each word is underlined by itself, so that the line can break, and a declaration ends with the first.
+
 ## Reading claims and tables from Python or CLI
 
 ```python
@@ -169,11 +295,11 @@ CLI commands: `chartbook ls claims`, `chartbook claims show <name>`, `chartbook 
 | `definition` | the method: text, lineage, units, and checks | the definition changes; a data refresh leaves it current |
 
 - **What a definition is:** the body and the write-up (`docs`), `depends_on`, `units`, `bounds`, `verified_by`, the format of the data and a table's key columns; for a chart, a dataframe or another asset, what its entry declares and its write-up. Never the data, a path, or `publish`, `keep` and `lock`.
-- **A checked number is not in it.** In the body and the write-up, the text of a link to one value, `[4.26%](#ten_year)` or `[4.26%](cb:claim/curve#ten_year)` or `[0.42](cb:table/fit#ar1/rmse)`, is left out of the definition's hash (`spec_hash`) when it has a digit in it: a number, a date, a name such as `AR(1)`. `chartbook run --check` holds that text to the stored value, and you type it again at each refresh. The link's key stays in, and so does a link whose text is words, a link to a whole claim or to a chart, and every word outside the links. The store's `definition.json` and a pin hold the text as typed; `content_hash` covers it.
+- **A checked number is not in it.** In the body and the write-up, the text of a link to one value, `[4.26%](#ten_year)` or `[4.26%](cb:claim/curve#ten_year)` or `[0.42](cb:table/fit#ar1/rmse)`, is left out of the definition's hash (`spec_hash`) when it has a digit in it: a number, a date, a name such as `AR(1)`. `chartbook run --check` holds that text to the stored value, and you type it again at each refresh. The link's key stays in, and so does a link whose text is words, a link to a whole claim or to a chart, and every word outside the links. The store's `definition.json` and a pin hold the text as typed; `content_hash` covers it. Before 0.9.0 the hash covered that text too. A review recorded then counts while the definition is the one it approved, numbers included.
 - **The tool works it out.** `claims.get()` and `tables.get()` in a project that has only the `chartbook` package give a claim or table of the project's own folder with its `content_hash` and with `spec_hash` as `None`: finding the checked numbers of a text takes the tool's reader of Markdown. One read from a snapshot has both.
 
 - **Where reviews live:** `./reviews/<asset>.toml` by default (or `[project] reviews`: e.g., `reviews = ["./audit/*.toml"]` writes `./audit/<asset>.toml`). Files are append-only in git and never change the asset's own hash.
-- **A review of a model is of its scores too.** `chartbook review add model/net` writes their hash (`scores_hash`), and the scores themselves (`scores`) where they are at most 50 and short. Score the model again, on newer test data say, and the review is out of date, though the model's file is the same: the audit, the model's page and `chartbook get-docs` say which score changed, `rmse was 0.214 and is 0.198`. A score added or taken away counts, and so does a metrics file that is not there. One written another way does not (`0.50` for `0.5`, another order). The last digits that a sum leaves in a number are no change either: a score with a fraction is compared at 12 significant digits, so `0.30000000000000004` is `0.3`, and `0.3000000001` is another score. No digit of a whole number is dropped. A review made before 0.9.0 has no record of the scores. Of a model that has scores it is out of date, and `chartbook audit`, `chartbook review ls` and `chartbook run --check` print the line that records it again, as they do for a definition reviewed before 0.9.0: `chartbook review add model/net --verdict approved --set reviewer=maya`. Look at the scores before you type it: the new review is of the ones there now. A model with no scores keeps its reviews.
+- **A review of a model is of its scores too.** `chartbook review add model/net` writes their hash (`scores_hash`), and the scores themselves (`scores`) where they are at most 50 and short. Score the model again, on newer test data say, and the review is out of date, though the model's file is the same: the audit, the model's page and `chartbook get-docs` say which score changed, `rmse was 0.214 and is 0.198`. A score added or taken away counts, and so does a metrics file that is not there. One written another way does not (`0.50` for `0.5`, another order). The last digits that a sum leaves in a number are no change either: a score with a fraction is compared at 12 significant digits, so `0.30000000000000004` is `0.3`, and `0.3000000001` is another score. No digit of a whole number is dropped. A review made before 0.9.0 has no record of the scores. Of a model that has scores it is out of date, and `chartbook audit`, `chartbook review ls` and `chartbook run --check` print the line that records it again: `chartbook review add model/net --verdict approved --set reviewer=maya`. Look at the scores before you type it: the new review is of the ones there now. A model with no scores keeps its reviews.
 - **A review says what it was given for.** `chartbook review add` writes it beside the hash: `reviewed_values`, each number of a claim or a table by its key (`ten_year`, `ar1/rmse`), where they are at most 50 and short; `reviewed_text`, the numbers a claim's text shows, those it cites from another claim among them; `reviewed_data`, a dataframe's rows and last date; `reviewed_definition`, the definition, a long text by its hash. Once the review is out of date, `chartbook audit`, `chartbook review ls`, `chartbook get-docs` and every site say in the same words what changed: `ten_year was 4.31 pct and is 4.26 pct`; `the cited ten_year was 2.07% and is 1.95%`; `it had 1,040 rows through 2026-10-30 and has 1,061 rows through 2026-11-28`; `its text said “above” and says “below”`. The hash alone decides whether the review holds. A review without these fields works as before; a catalog then finds the reviewed version among the snapshots in the store, where one has it.
 - **Which fields a review has:** any you like, and each is shown. ChartBook reads `verdict` (what a policy matches and what gives the line its mark), `reviewer`, `role` and `reviewed_at`. A name that is nearly one of these, `verdit`, is said by `chartbook run --check` and by `chartbook review add`, and so is `status = "approved"` in a review written by hand with no `verdict`.
 - **Which review is a person's last word:** the one with the latest `reviewed_at`, whatever its time zone. One written by hand may leave its moment open, with no `reviewed_at`, a day alone, or a time with no zone. It is then after the reviews above it in its file and before those below, as far as their times allow. So a rejection added below an approval takes it back. Where that does not settle it, as between two files, the approval counts as the earlier: give both a time with a zone, `2026-12-01T10:00:00Z`. A `reviewed_at` that is no date (`yesterday`) is refused, by `chartbook review add` and by every command that reads the file; `chartbook review add` writes the time it is where you give none.
@@ -209,5 +335,7 @@ verified_by = [
 ```
 
   `chartbook run --check` verifies the files exist; `chartbook audit --run-verifiers` executes them (only in trusted folders; dependency verifiers are never run). A `pytest` verifier runs in the Python ChartBook runs in. Where ChartBook was installed by itself (`uv tool install`, `pipx` or `uvx`), it runs in the project's `.venv` or pixi environment, else in the one you have active.
+
+- **Things that share a source.** `Note: claim/both rests on things that share a source, so those do not confirm each other.` is no failure. Two claims it is made from rest on the same dataframe, say: that they agree is one piece of evidence, not two. `chartbook audit claim/both` names the source.
 
 - **Auditor plugins:** Packages can register `chartbook.auditors` entry points, run via `chartbook audit --auditor NAME` or enabled in `~/.chartbook/settings.toml` (`[auditors] enabled = ["my_auditor"]`). A plugin has to be in the environment ChartBook runs in: `uv tool install chartbook-cli --with my-auditor`.

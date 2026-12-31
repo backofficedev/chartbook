@@ -9,8 +9,8 @@ such review went out of date at every refresh.
 
 from __future__ import annotations
 
+import dataclasses
 import json
-import os
 import re
 import shutil
 import subprocess
@@ -21,7 +21,7 @@ import tomli
 import tomli_w
 from click.testing import CliRunner
 
-from chartbook import audit, check, crosslinks, hashing, index, lock, reviews, units
+from chartbook import audit, check, config, crosslinks, hashing, index, lock, reviewed, reviews, units
 from chartbook.cli import main
 from chartbook.manifest import load_manifest
 
@@ -91,7 +91,7 @@ def _refresh(folder: Path) -> None:
     """The data moves, and the author types each number again, as the check asks."""
     _write(folder / "claims" / "curve_slope.toml", DATA_REFRESHED)
     wrong = _check(folder)
-    assert wrong.exit_code != 0 and "[4.26%](#ten_year): Value mismatch" in wrong.output, wrong.output
+    assert wrong.exit_code != 0 and "[4.26%](#ten_year): the text says" in wrong.output, wrong.output
     _edit(folder, lambda raw: raw["claims"]["curve_slope"].update(body=BODY_REFRESHED))
 
 
@@ -393,7 +393,7 @@ def _recorded_before_0_9(folder: Path, asset: str = "claim/curve_slope", **said)
     kind, _, name = asset.partition("/")
     manifest = load_manifest(folder)
     entry = manifest[f"{kind}s"][name]
-    typed = hashing.spec_hash_as_typed(kind, entry, folder)
+    typed = hashing.definition_hashes(kind, entry, folder)[1]
     assert typed != _spec(folder, kind, name)
     (record,) = [r for r in index.build_index(manifest)["records"] if r["id"] == f"ann/rates:{asset}"]
     _write(folder / "reviews" / f"{name}.toml", {"review": [
@@ -403,104 +403,118 @@ def _recorded_before_0_9(folder: Path, asset: str = "claim/curve_slope", **said)
     _commit(folder, "Reviews, recorded with 0.8")
 
 
-def _typed(printed: str) -> list[str]:
-    """The lines a report prints that record a review again: each on a line of its own, and none inside a sentence."""
-    assert "record it again, `" not in printed and "`chartbook review add" not in printed
-    return sorted({re.sub(r" --project-dir .*$", "", words) for words in re.findall(r"^  chartbook (review add .+)$", printed, re.M)})
+def _answer(folder: Path, *args: str) -> dict:
+    said = CliRunner().invoke(main, [*args, "--json", "--project-dir", str(folder)]).stdout
+    return json.loads(said[said.index('{\n  "schema"'):])["result"]
 
 
-#: Said once of all the reviews recorded before 0.9.0, above the lines that record them again
-ONE_BEFORE = "1 review was recorded before 0.9.0, which leaves the checked numbers out of a definition's hash.\nNothing it reviewed has changed. To record it again:\n"
-TWO_BEFORE = "2 reviews were recorded before 0.9.0, which leaves the checked numbers out of a definition's hash.\nNothing they reviewed has changed. To record them again:\n"
+def _reviews_in_the_index(folder: Path) -> list[dict]:
+    return [r for r in index.build_index(load_manifest(folder))["records"] if r["kind"] == "Review"]
 
 
-def test_a_review_recorded_before_0_9_is_out_of_date_and_says_what_to_type(tmp_path):
+#: What no command says of a review whose definition has not changed: that it is old, or that somebody should type it again
+NOTHING_TO_DO = ("out of date", "recorded before", "0.9.0", "review add")
+
+
+def test_a_review_recorded_before_0_9_of_an_unchanged_definition_counts_everywhere(tmp_path):
+    """It approved these very words, and the numbers in them too: nobody is asked for it again, and its file is left as it is."""
     paper = _project(tmp_path / "paper")
-    more = {"notes": "Read against the source; it's right.", "score": 95, "tags": ["method", "units"], "blind": True}
-    _recorded_before_0_9(paper, **more)
-    assert _standing(paper) == {"definition": False, "value": False}  # no review is read under two hashes
-
-    said = _check(paper)
-    assert said.exit_code != 0
-    # The problem names the review in a few words; why, once, and the line to paste are below the problems
-    asks = "requires >= 1 current definition review matching reviewer_type='human', found 0."
-    assert f"{asks} The review by ann (approved) was recorded before 0.9.0: see below.\n{ONE_BEFORE}  chartbook review add claim/curve_slope --scope definition" in said.output
-    (rule,) = _typed(said.output)
-    report = audit.format_audit_report(audit.audit_claims(paper))
-    assert "changed since" not in report  # nothing did
-    # a line to type for the review of its numbers, and one for the review of its definition, under why, said once
-    typed = _typed(report)
-    assert report.count(TWO_BEFORE) == 1 and report.count("recorded before") == 1
-    assert len(typed) == 2 and sum("--scope definition" in words for words in typed) == 1 and rule in typed
-    # what the policy asks is met once they are recorded again: counted, and not said again in full
-    assert "\n1 finding of the policy, which those reviews meet once they are recorded again:\n  ✗ " in report
-    assert report.endswith(": requires >= 1 current definition review matching reviewer_type='human' (1 claim)") and "found 0" not in report
-    # each with the verdict the review gave, as `chartbook review add` asks for it
-    assert all(" --verdict approved " in words and "verdict=" not in words for words in typed)
-    # `chartbook review ls` says the same lines, and each review says in a field why it is out of date
-    listed = CliRunner().invoke(main, ["review", "ls", "--project-dir", str(paper)], catch_exceptions=False).output
-    assert _typed(listed) == typed and listed.count(TWO_BEFORE) == 1
-    answer = json.loads(CliRunner().invoke(main, ["audit", "--json", "--project-dir", str(paper)]).stdout)["result"]["assets"][0]["own_reviews"]
-    assert [r["hashed_before"] for r in (*answer["stale_definition"], *answer["stale_value"])] == ["0.9.0", "0.9.0"]
-    records = [r for r in index.build_index(load_manifest(paper))["records"] if r["kind"] == "Review"]
-    assert [r.get("hashed_before") for r in records] == ["0.9.0", "0.9.0"]
-
-    # Typed as printed, each line records the review again, and the rule is met
-    import shlex
-
-    for words in typed:
-        done = CliRunner().invoke(main, [*shlex.split(words), "--project-dir", str(paper)], catch_exceptions=False)
-        assert done.exit_code == 0, done.output
+    _recorded_before_0_9(paper, notes="Read against the source; it's right.", score=95)
+    held = (paper / "reviews" / "curve_slope.toml").read_bytes()
     assert _standing(paper) == {"definition": True, "value": True}
-    assert _check(paper).exit_code == 0
-    # with everything the reviewer had said, whatever its type: but for a quote on Windows, which the line says
-    again = tomli.loads((paper / "reviews" / "curve_slope.toml").read_text(encoding="utf-8"))["review"][2:]
-    by_hand = {"tags"} if os.name == "nt" else set()
-    assert ("Its tags cannot be typed in every shell" in report) is bool(by_hand)
-    assert [{key: review.get(key) for key in (*PERSON, *more)} for review in again] == [{**PERSON, **{k: None if k in by_hand else v for k, v in more.items()}}] * 2
+
+    checked = _check(paper)  # the rule asks for a current review of the definition by a person
+    assert checked.exit_code == 0, checked.output
+    report = audit.audit_claims(paper)
+    assert report.policy_violations == []
+    listed = CliRunner().invoke(main, ["review", "ls", "--project-dir", str(paper)], catch_exceptions=False).output
+    for said in (checked.output, audit.format_audit_report(report), listed):
+        assert not [words for words in NOTHING_TO_DO if words in said], said
+    for said in (audit.format_audit_report(report), listed):
+        assert "  ✓ claim/curve_slope " in said and "numbers reviewed by ann (approved); definition reviewed by ann (approved)" in said
+
+    # and for a program: current, with no reason, and no version to have been recorded before
+    for found in (_answer(paper, "audit")["assets"][0]["own_reviews"], _answer(paper, "review", "ls")["assets"][0]):
+        assert found["stale_definition"] == found["stale_value"] == []
+        for review in (*found["current_definition"], *found["current_value"]):
+            assert (review["current"], review["why"], review["hashed_before"]) == (True, None, None)
+    records = _reviews_in_the_index(paper)
+    assert [(r["current"], r["status"]) for r in records] == [(True, "fresh")] * 2
+    assert not any(key in r for r in records for key in ("why", "hashed_before"))
+    # Each names the definition as its file does: the words and the numbers its author saw
+    typed = hashing.definition_hashes("claim", load_manifest(paper)["claims"]["curve_slope"], paper)[1]
+    assert {r["target_hash"] if r["scope"] == "definition" else r["spec_hash"] for r in records} == {typed} != {_spec(paper)}
+    assert (paper / "reviews" / "curve_slope.toml").read_bytes() == held
 
 
-def test_an_old_review_that_gave_no_verdict_is_said_to_need_one(tmp_path):
-    """`chartbook review add` asks for a verdict: the line makes none up, and says that one is to be added."""
-    import shlex
+def test_an_old_review_keeps_its_id(tmp_path):
+    """The ID is of what the file says, the hash it names too: links to a review, and a catalog's list of them, go by it."""
+    paper = _project(tmp_path / "paper")
+    _recorded_before_0_9(paper)
+    written = tomli.loads((paper / "reviews" / "curve_slope.toml").read_text(encoding="utf-8"))["review"]
+    ids = [
+        reviews.deterministic_review_id(
+            pipeline_id="ann/rates", source_path="reviews/curve_slope.toml", asset_id="ann/rates:claim/curve_slope",
+            target_hash=one["target_hash"], scope=one["scope"], fields={**PERSON, "reviewed_at": one["reviewed_at"]}, seq=0,
+        )
+        for one in written
+    ]
+    assert [r["id"] for r in _reviews_in_the_index(paper)] == ids
+    # And it keeps it when it goes out of date
+    _edit(paper, _body(lambda body: body.replace("positive slope", "steep slope")))
+    assert [r["id"] for r in _reviews_in_the_index(paper)] == ids
 
+
+def test_an_old_review_is_out_of_date_once_the_words_change(tmp_path):
+    """No review counts for a definition other than the one it approved: the reason is the change, and nothing says to type it again as it is."""
+    paper = _project(tmp_path / "paper")
+    _recorded_before_0_9(paper)
+    _edit(paper, _body(lambda body: body.replace("positive slope", "steep slope")))
+    assert _standing(paper) == {"definition": False, "value": False}
+    checked = _check(paper)
+    assert checked.exit_code != 0 and "requires >= 1 current definition review matching reviewer_type='human', found 0." in checked.output
+    said = audit.format_audit_report(audit.audit_claims(paper))
+    assert "the review of its definition is out of date: it changed since" in said
+    assert "recorded before" not in said + checked.output and "--set reviewer=ann" not in said + checked.output
+    assert not any("hashed_before" in r for r in _reviews_in_the_index(paper))
+    # The words back as they were, it holds again
+    _edit(paper, _body(lambda body: body.replace("steep slope", "positive slope")))
+    assert _standing(paper) == {"definition": True, "value": True}
+
+
+def test_an_old_review_with_no_verdict_is_current_and_approves_nothing(tmp_path):
+    """That it holds says nothing of what it found: a rule counts approvals, of an old review as of any."""
     paper = _project(tmp_path / "paper")
     _recorded_before_0_9(paper)
     path = paper / "reviews" / "curve_slope.toml"
-    _write(path, {"review": [{key: value for key, value in review.items() if key != "verdict"} for review in tomli.loads(path.read_text(encoding="utf-8"))["review"]]})
-
-    report = audit.format_audit_report(audit.audit_claims(paper))
-    typed = _typed(report)
-    assert len(typed) == 2 and not any("verdict" in words for words in typed)
-    # said once, under the two lines that lack it
-    assert report.count("It gave no verdict, and a review now says what was found: add `--verdict` and the word for it") == 1
-    for words in typed:
-        refused = CliRunner().invoke(main, [*shlex.split(words), "--project-dir", str(paper)])
-        assert refused.exit_code != 0 and "this one has no verdict" in refused.output
-        done = CliRunner().invoke(main, [*shlex.split(words), "--verdict", "approved", "--project-dir", str(paper)])
-        assert done.exit_code == 0, done.output
-    assert _standing(paper) == {"definition": True, "value": True}
-    # a review that was never from before 0.9.0 says nothing of it
-    assert not any("hashed_before" in r for r in index.build_index(load_manifest(paper))["records"] if r["kind"] == "Review" and r["current"])
+    (of_the_definition, _) = tomli.loads(path.read_text(encoding="utf-8"))["review"]
+    _write(path, {"review": [{key: value for key, value in of_the_definition.items() if key != "verdict"}]})
+    assert _standing(paper) == {"definition": True, "value": False}
+    said = _check(paper)
+    assert said.exit_code != 0 and "found 0. Not counted: ann (no verdict)." in said.output, said.output
 
 
-def test_a_field_no_shell_of_windows_takes_is_left_to_be_copied(monkeypatch):
-    import functools
+@pytest.mark.parametrize("by_0_8", [False, True], ids=["a review of now", "another of 0.8"])
+def test_a_later_review_of_another_verdict_supersedes_an_old_one(tmp_path, by_0_8):
+    """The last word of a reviewer is what counts: an old approval that holds does not come before a rejection since."""
+    paper = _project(tmp_path / "paper")
+    _recorded_before_0_9(paper)
+    assert _check(paper).exit_code == 0
+    path = paper / "reviews" / "curve_slope.toml"
+    if by_0_8:
+        old = tomli.loads(path.read_text(encoding="utf-8"))["review"]
+        _write(path, {"review": [*old, {**old[0], "verdict": "rejected", "reviewed_at": "2026-12-20T00:00:00Z"}]})
+    else:
+        reviews.add_review(paper, "claim/curve_slope", scope="definition", extra_fields={**PERSON, "verdict": "rejected"})
+        assert len(tomli.loads(path.read_text(encoding="utf-8"))["review"]) == 3  # written beside the old ones, which stay
+    refused = _check(paper)
+    assert refused.exit_code != 0 and "found 0. Not counted: ann (rejected)." in refused.output, refused.output
+    said = audit.format_audit_report(audit.audit_claims(paper))
+    assert "definition reviewed by ann (rejected)" in said and "  ✓ " not in said
 
-    from chartbook import missing
 
-    monkeypatch.setattr(missing, "_quoted", functools.partial(missing._quoted, windows=True))
-    record = {"content_hash": "sha256:" + "c" * 64, "spec_hash": "sha256:" + "d" * 64, "files": [{"path": "definition.json", "content_hash": "sha256:" + "a" * 64}]}
-    said = reviews.hashed_before_0_9("definition", "sha256:" + "a" * 64, None, record, "claim/peak", "acme/rates", fields={"reviewer": "Ann Lee", "tags": ["a"], "score": 9})
-    assert '`chartbook review add claim/peak --scope definition --set "reviewer=Ann Lee" --set-toml "score=9"`' in said
-    assert "It gave no verdict" in said
-    again = reviews.hashed_before_0_9("definition", "sha256:" + "a" * 64, None, record, "claim/peak", "acme/rates", fields={"verdict": "needs work", "reviewer": "Ann"})
-    assert '`chartbook review add claim/peak --scope definition --verdict "needs work" --set "reviewer=Ann"`' in again and "It gave no verdict" not in again
-    assert missing.NOT_TEXT not in said and said.endswith("Its tags cannot be typed in every shell: copy from the review above it in the file.")
-
-
-def test_an_older_review_of_another_text_hides_no_line_to_type(tmp_path):
-    """A project reviewed twice before 0.9.0, of two texts: the later review is of what is there, and its line is shown."""
+def test_of_two_old_reviews_the_one_of_this_text_counts(tmp_path):
+    """A project reviewed twice before 0.9.0, of two texts: the later review is of what is there, and the first of what is gone."""
     paper = _project(tmp_path / "paper")
     _recorded_before_0_9(paper)
     path = paper / "reviews" / "curve_slope.toml"
@@ -510,10 +524,11 @@ def test_an_older_review_of_another_text_hides_no_line_to_type(tmp_path):
     _write(path, {"review": [*first, *later]})
     _commit(paper, "An earlier review")
 
-    report = audit.format_audit_report(audit.audit_claims(paper))
-    assert "changed since" not in report
-    typed = _typed(report)
-    assert len(typed) == 2 and sum("--scope definition" in words for words in typed) == 1
+    assert [r["current"] for r in _reviews_in_the_index(paper)] == [False, False, True, True]
+    assert _standing(paper) == {"definition": True, "value": True} and _check(paper).exit_code == 0
+    assert "out of date" not in audit.format_audit_report(audit.audit_claims(paper))
+    _write(path, {"review": first})  # that one alone counts for nothing
+    assert _standing(paper) == {"definition": False, "value": False}
 
 
 def test_after_a_refresh_an_old_review_is_out_of_date_like_any_other(tmp_path):
@@ -525,29 +540,165 @@ def test_after_a_refresh_an_old_review_is_out_of_date_like_any_other(tmp_path):
     assert "0.9.0" not in report and "the review of its definition is out of date: it changed since" in report
 
 
-def test_a_chart_reviewed_before_0_9_says_so_too(tmp_path):
+def test_an_old_review_of_a_chart_or_a_table_counts_too(tmp_path):
+    """The definition of any kind holds a write-up, which may cite a checked number; no record of a chart keeps the text itself."""
     paper = _with_a_write_up(tmp_path / "paper")
     _reviewed(paper)
-    _recorded_before_0_9(paper, "chart/curve")
-    said = _check(paper).output
-    assert "ann/rates:chart/curve: " in said and "The review by ann (approved) was recorded before 0.9.0: see below.\n" in said
-    assert f"\n{ONE_BEFORE}  chartbook review add chart/curve --scope definition" in said
-    assert len(_typed(said)) == 1
+    for asset in ("chart/curve", "table/errors"):
+        _recorded_before_0_9(paper, asset)
+        assert _standing(paper, f"ann/rates:{asset}") == {"definition": True, "value": True}
+    said = _check(paper)
+    assert said.exit_code == 0, said.output
+    _edit(paper, lambda raw: raw["charts"]["curve"].update(docs=raw["charts"]["curve"]["docs"].replace("the ten-year yield", "the yield")))
+    assert _standing(paper, "ann/rates:chart/curve") == {"definition": False, "value": False}
 
 
-def test_the_page_of_a_snapshot_made_before_0_9_says_of_its_reviews_what_the_catalog_says(tmp_path):
+def test_no_index_that_is_written_has_the_hash_of_a_definition_as_typed(tmp_path):
+    """It is there while an index is made and its reviews are judged, and is no part of what an index says of an asset."""
+    paper = _with_a_write_up(tmp_path / "paper")
+    made = index.build_index(load_manifest(paper))
+    assert {r["id"] for r in made["records"] if reviewed.OTHER_HASH in r} == {f"ann/rates:{name}" for name in ("claim/curve_slope", "chart/curve", "table/errors")}
+    for written in (index.published(made), index.published_view(made), index._published_by_copy(made)):
+        assert reviewed.OTHER_HASH not in json.dumps(written, default=str)
+
+
+def test_two_indexes_that_differ_in_why_a_review_is_out_of_date_say_nothing_of_it(tmp_path):
+    """`index diff` listed such a review with nothing after its ID: each ChartBook says why in its own words, and the review is as out of date as it was."""
+    import copy
+
+    from chartbook import indexdiff
+
+    paper = _project(tmp_path / "paper")
+    _recorded_before_0_9(paper)
+    now = index.build_index(load_manifest(paper))
+    before, other = copy.deepcopy(now), copy.deepcopy(now)
+    for made, why in ((before, "it was recorded before"), (other, "its scores changed since")):
+        for record in (r for r in made["records"] if r["kind"] == "Review"):
+            record.update(current=False, status="stale", why=why, **({"hashed_before": "0.9.0"} if made is before else {}))
+    assert indexdiff.diff(before, other).empty
+    # One that 0.9.0 called out of date is said to hold, and no more
+    for record in (r for r in before["records"] if r["kind"] == "Review"):
+        record.update(current=False, status="stale", why=BY_0_9_0, hashed_before="0.9.0")
+    assert [c.words for c in indexdiff.diff(before, now).changed if c.kind == "Review"] == [["review is current"]] * 2
+
+
+# The index of a snapshot that an earlier ChartBook made ------------------------------------------------
+
+#: What 0.9.0 and 0.9.1 wrote in the index of such a review
+BY_0_9_0 = (
+    "it was recorded before ChartBook 0.9.0, which leaves the checked numbers out of a definition's hash. Nothing it reviewed has changed: "
+    "record it again, `chartbook review add claim/curve_slope --scope definition --verdict approved`."
+)
+MADE_BY = ["0.8", "0.9.0", "now"]
+
+
+def _snapshot_made_by(version: str, folder: Path, monkeypatch) -> None:
+    """A snapshot whose index is as that version made it: 0.8 hashed a definition as typed, and 0.9.0 and 0.9.1 called an old review of it out of date."""
+    with monkeypatch.context() as as_it_was:
+        if version == "0.8":
+            as_it_was.setattr(hashing, "definition_reviewed", lambda definition, claim=False: definition)
+        elif version == "0.9.0":
+            read = reviews._ReviewReader.entries
+
+            def entries(self, *args):
+                return [
+                    dataclasses.replace(one, why=BY_0_9_0, hashed_before="0.9.0") if one.status == "stale" else one for one in read(self, *args)
+                ]
+
+            as_it_was.setattr(reviewed, "names_of_definition", lambda record: (record["spec_hash"],) if record.get("spec_hash") else ())
+            as_it_was.setattr(reviews._ReviewReader, "entries", entries)
+        done = CliRunner().invoke(main, ["snapshot", "--as-is", "--no-gc-reminder", "--project-dir", str(folder)], catch_exceptions=False)
+        assert done.exit_code == 0, done.output
+
+
+@pytest.fixture
+def scratch_store(tmp_path, monkeypatch):
+    monkeypatch.setenv(config.STORE_ENV_VAR, str(tmp_path / "store"))
+    monkeypatch.setenv(config.CACHE_ENV_VAR, str(tmp_path / "cache"))
+    return tmp_path / "store"
+
+
+def _stored_reviews(store: Path) -> list[dict]:
+    """The reviews in the index of the newest snapshot, as the store has them."""
+    from chartbook import snapshot
+    from chartbook.store import default_store
+
+    taken = snapshot.readable_snapshots(default_store())[0][-1]
+    return [r for r in snapshot.stored_index(taken, default_store())[0] if r["kind"] == "Review"]
+
+
+def _catalog(folder: Path, store: Path) -> Path:
+    folder.mkdir(exist_ok=True)
+    (folder / "catalog.toml").write_text(f'[project]\nname = "C"\n[stores]\nmine = {json.dumps(str(store))}\n', encoding="utf-8", newline="\n")
+    return folder
+
+
+def _in_the_catalog(catalog: Path, asset: str, pipeline: str = "ann/rates") -> list[tuple]:
+    records = index.build_index(load_manifest(catalog))["records"]
+    return [(r["scope"], r["current"], r.get("why"), r.get("hashed_before")) for r in records if r["kind"] == "Review" and r["asset"] == asset and r["pipeline"] == pipeline]
+
+
+HOLDS = [("definition", True, None, None), ("value", True, None, None)]
+
+
+@pytest.mark.parametrize("made_by", MADE_BY)
+def test_a_catalog_counts_an_old_review_whichever_version_made_the_snapshot(tmp_path, monkeypatch, scratch_store, made_by):
+    paper = _with_a_write_up(tmp_path / "paper")
+    for asset in ("claim/curve_slope", "chart/curve", "table/errors"):
+        _recorded_before_0_9(paper, asset)
+    _snapshot_made_by(made_by, paper, monkeypatch)
+    stored = _stored_reviews(scratch_store)
+    assert len(stored) == 6 and {r["current"] for r in stored} == {made_by != "0.9.0"}
+    # 0.9.0's reason is in the file, and is withdrawn where the file is read
+    assert any(BY_0_9_0[:80] in path.read_text(encoding="utf-8") for path in scratch_store.rglob("index.json")) == (made_by == "0.9.0")
+    assert not any(key in r for r in stored for key in ("why", "hashed_before"))
+
+    catalog = _catalog(tmp_path / "catalog", scratch_store)
+    for asset in ("claim/curve_slope", "chart/curve", "table/errors"):
+        assert _in_the_catalog(catalog, f"ann/rates:{asset}") == HOLDS
+        page = CliRunner().invoke(main, ["get-docs", f"ann/rates:{asset}", "--catalog", str(catalog / "catalog.toml")], catch_exceptions=False).output
+        assert page.count("- ann: approved, 2026-12-14") == 2 and "out of date" not in page and "0.9.0" not in page, page
+
+    # The next snapshot, of other words, is not the one that was approved
+    _edit(paper, _body(lambda body: body.replace("positive slope", "steep slope")))
+    _commit(paper, "Other words")
+    _snapshot_made_by("now", paper, monkeypatch)
+    assert [(scope, current) for scope, current, _, _ in _in_the_catalog(catalog, "ann/rates:claim/curve_slope")] == [("definition", False), ("value", False)]
+    assert _in_the_catalog(catalog, "ann/rates:chart/curve") == HOLDS
+
+
+def test_a_stale_review_of_0_9_0s_index_is_not_said_to_be_of_what_is_there(tmp_path):
+    """0.9.0 said that nothing it reviewed has changed: true of the definition in its own index, and of no later one."""
+    paper = _project(tmp_path / "paper")
+    _recorded_before_0_9(paper)
+    typed = hashing.definition_hashes("claim", load_manifest(paper)["claims"]["curve_slope"], paper)[1]
+    review = {"scope": "definition", "target_hash": typed, "current": False, "status": "stale", "why": BY_0_9_0, "hashed_before": "0.9.0"}
+    from chartbook import snapshot
+
+    review = snapshot._without_a_reason_withdrawn({"kind": "Review", **review})  # as a stored index is read
+    then = {"kind": "Claim", "spec_hash": _spec(paper)}
+    assert reviews.judged_again(review, {**then, "files": [{"path": "definition.json", "content_hash": typed}]})["current"]
+    # Of a record that does not say how the definition was typed, 0.9.0's word is not enough
+    now = reviews.judged_again(review, then)
+    assert (now["current"], now["why"], now["hashed_before"]) == (False, "its definition changed since", None)
+    assert reviews.why_in_short(review) is None
+
+
+@pytest.mark.parametrize("made_by", ["0.8", "0.9.0"])
+def test_the_page_of_a_snapshot_made_by_an_earlier_version_says_of_its_reviews_what_the_catalog_says(tmp_path, made_by):
     """A catalog called a claim reviewed, from the snapshot's record, and the snapshot's own page called the review
     out of date, from a definition hashed again. In a finished snapshot nobody can record it again."""
     from chartbook.identity import VERSION_FILE
 
     paper = _project(tmp_path / "paper")
     _recorded_before_0_9(paper)
-    typed = hashing.spec_hash_as_typed("claim", load_manifest(paper)["claims"]["curve_slope"], paper)
+    typed = hashing.definition_hashes("claim", load_manifest(paper)["claims"]["curve_slope"], paper)[1]
     kept = index.build_index(load_manifest(paper))["records"]
     for record in kept:
-        if record["id"] == "ann/rates:claim/curve_slope":
+        if record["id"] == "ann/rates:claim/curve_slope" and made_by == "0.8":
             record["spec_hash"] = typed  # as the snapshot made with 0.8 has it
-    assert _standing(paper) == {"definition": False, "value": False}  # a project says so, and what to type
+        elif record["kind"] == "Review" and made_by == "0.9.0":
+            record.update(current=False, status="stale", why=BY_0_9_0, hashed_before="0.9.0")
     laid_out = tmp_path / "laid-out"
     shutil.copytree(paper, laid_out, ignore=shutil.ignore_patterns(".git"))
     (laid_out / VERSION_FILE).write_text(json.dumps({"pipeline": "ann/rates"}), encoding="utf-8")
@@ -568,7 +719,7 @@ def test_a_claim_with_no_number_keeps_its_hash_and_its_reviews():
         ("chart", {"name": "c", "docs": "Yields by maturity, from [the claim](cb:claim/curve_slope#slope)."}),
         ("dataframe", {"name": "d", "description": "Yields, 4.26% at the end of 2025."}),
     ):
-        assert hashing.hash_asset_spec(kind, entry) == hashing.spec_hash_as_typed(kind, entry)
+        assert hashing.hash_asset_spec(kind, entry) == hashing.definition_hashes(kind, entry)[1]
 
 
 # A pipeline that pins the claim -----------------------------------------------------------------------
@@ -609,14 +760,156 @@ def test_a_pin_of_the_claim_adopts_its_review_across_a_refresh(tmp_path):
     assert "the 10-year yield was [4.37%](#ten_year)" in shown.output
 
 
-def test_a_pin_of_a_claim_reviewed_before_0_9_names_its_owner(tmp_path):
+@pytest.mark.parametrize("named", ["claim/curve_slope", "ann/rates:claim/curve_slope"])
+def test_a_git_pin_of_a_claim_reviewed_before_0_9_adopts_the_review(tmp_path, named):
+    """Whichever way the owner's file names the claim: alone, or with the pipeline's own ID, which is not its name here."""
     paper = _project(tmp_path / "paper")
     _recorded_before_0_9(paper)
+    path = paper / "reviews" / "curve_slope.toml"
+    _write(path, {"review": [{**one, "asset": named} for one in tomli.loads(path.read_text(encoding="utf-8"))["review"]]})
+    if _git(paper, "status", "--porcelain"):
+        _commit(paper, "The claim, by its whole name")
     report = _report_on(tmp_path / "report", paper)
     assert not lock.pin(report).problems
+    assert _findings(report) == []
+    # Other words upstream: the pin reads the review of the claim as it was until it moves, and none after
+    _edit(paper, _body(lambda body: body.replace("positive slope", "steep slope")))
+    _commit(paper, "Other words")
+    assert _findings(report) == []
+    assert not lock.update(report).problems
     (said,) = _findings(report)
-    assert "recorded before ChartBook 0.9.0" in said
-    assert "its owner, rates, records it again (`chartbook review add claim/curve_slope --scope definition --verdict approved" in said
+    assert "found 0" in said and "recorded before" not in said
     # and what to type to review it here, last and on a line of its own
     assert said.splitlines()[-2].endswith("To review it here:"), said
     assert said.splitlines()[-1].strip().startswith("chartbook review add rates:claim/curve_slope --scope definition --verdict approved"), said
+
+
+@pytest.mark.parametrize("made_by", MADE_BY)
+def test_a_pinned_snapshot_gives_its_old_reviews_whichever_version_made_it(tmp_path, monkeypatch, scratch_store, made_by):
+    """A pin of a model does not hold its definition: the snapshot has it, in its chartbook.toml, and that tells what the review is of."""
+    paper = _with_a_write_up(tmp_path / "paper")
+    (paper / "net.bin").write_bytes(b"weights")
+    _edit(paper, lambda raw: raw.update(models={"net": {"name": "Net", "path": "./net.bin", "docs": "Fitted to a slope of [79 bps](cb:claim/curve_slope#slope)."}}))
+    _recorded_before_0_9(paper)
+    _recorded_before_0_9(paper, "model/net")
+    _recorded_before_0_9(paper, "table/errors")
+    _snapshot_made_by(made_by, paper, monkeypatch)
+    report = _report_on(tmp_path / "report", paper)
+    _edit(report, lambda raw: raw.update(dependencies={"rates": {"id": "ann/rates"}}))
+    _edit(report, lambda raw: raw["policy"]["reviews"][0].update(kinds=["claim", "model", "table"]))
+    _commit(report, "The report")
+    assert not lock.pin(report).problems
+    assert _findings(report) == []
+    adopted, unread = reviews.adopted_reviews(report, lock.read_lock(report).assets)
+    assert not unread and len(adopted) == 6 and {r.hashed_before for r in adopted} == {None}
+    assert [r.id for r in adopted] == [r["id"] for r in _stored_reviews(scratch_store)]
+    # Whichever version wrote the pin's hash: the definition it holds is the same file
+    pinned = lock.read_lock(report).assets
+    anew = {**pinned, "rates:claim/curve_slope": {**pinned["rates:claim/curve_slope"], "spec_hash": _spec(paper)}}
+    assert all(r.current for r in reviews.adopted_reviews(report, anew)[0] if r.asset == "rates:claim/curve_slope")
+    assert [(r.asset, r.status, r.why) for r in adopted if r.scope == "definition" and not r.current] == []
+
+    # The pin moves to other words: the owner's review is of the ones before
+    _edit(paper, _body(lambda body: body.replace("positive slope", "steep slope")))
+    _commit(paper, "Other words")
+    _snapshot_made_by("now", paper, monkeypatch)
+    assert not lock.update(report).problems
+    (said,) = _findings(report)
+    assert "found 0" in said and "recorded before" not in said
+
+
+@pytest.mark.parametrize("pinned_by", ["0.8", "now"])
+def test_a_review_kept_here_of_a_dependencys_claim_counts_when_the_pin_moves_to_the_same_words(tmp_path, monkeypatch, scratch_store, pinned_by):
+    """Recorded here with 0.8 of a snapshot of 0.8. The owner's next snapshot, made since, has the same claim under another hash."""
+    paper = _project(tmp_path / "paper")
+    _snapshot_made_by("0.8", paper, monkeypatch)
+    report = _report_on(tmp_path / "report", paper)
+    _edit(report, lambda raw: raw.update(dependencies={"rates": {"id": "ann/rates"}}, files={"note": {"name": "Note", "path": "./README.md"}}))
+    typed = hashing.definition_hashes("claim", load_manifest(paper)["claims"]["curve_slope"], paper)[1]
+    _write(report / "reviews" / "curve_slope.toml", {"review": [
+        {"asset": "rates:claim/curve_slope", "target_hash": typed, "scope": "definition", **PERSON, "reviewed_at": "2026-12-14T05:34:17Z"},
+    ]})
+    _commit(report, "The report")
+    assert not lock.pin(report).problems
+    assert _findings(report) == []
+    _commit(report, "Its pin")
+    _snapshot_made_by(pinned_by, report, monkeypatch)
+
+    (paper / "README.md").write_text("# Rates, again\n", encoding="utf-8", newline="\n")
+    _commit(paper, "The same claim")
+    _snapshot_made_by("now", paper, monkeypatch)
+    # A catalog, which has the report's snapshot from before and the claim's from after
+    catalog = _catalog(tmp_path / "catalog", scratch_store)
+    assert _in_the_catalog(catalog, "ann/rates:claim/curve_slope", "ann/report") == HOLDS[:1]
+    assert not lock.update(report).problems
+    assert lock.read_lock(report).assets["rates:claim/curve_slope"]["spec_hash"] == _spec(paper) != typed
+    assert _findings(report) == []
+
+    _edit(paper, _body(lambda body: body.replace("positive slope", "steep slope")))
+    _commit(paper, "Other words")
+    _snapshot_made_by("now", paper, monkeypatch)
+    assert _in_the_catalog(catalog, "ann/rates:claim/curve_slope", "ann/report") == [("definition", False, "its definition changed since", None)]
+    assert not lock.update(report).problems
+    assert len(_findings(report)) == 1
+
+
+def _reviews_of_the_dependency(report: Path, typed: str, content: str) -> None:
+    """What 0.8 wrote in the report's own files of a claim of its dependency."""
+    said = {"asset": "rates:claim/curve_slope", **PERSON, "reviewed_at": "2026-12-14T05:34:17Z"}
+    _write(report / "reviews" / "curve_slope.toml", {"review": [
+        {"target_hash": typed, "scope": "definition", **said}, {"target_hash": content, "scope": "value", "spec_hash": typed, **said},
+    ]})
+
+
+@pytest.mark.parametrize("made_by", MADE_BY)
+def test_in_a_catalog_an_old_review_of_a_dependency_is_not_of_a_number_typed_since(tmp_path, monkeypatch, scratch_store, made_by):
+    """Its author saw 4.26%. It counted for the text that says 4.37%, where the report's snapshot was made since: its record named the
+    words alone. The owner's own old review of the same text was out of date beside it."""
+    paper = _project(tmp_path / "paper")
+    _recorded_before_0_9(paper)
+    _snapshot_made_by(made_by, paper, monkeypatch)
+    report = _report_on(tmp_path / "report", paper)
+    _edit(report, lambda raw: raw.update(dependencies={"rates": {"id": "ann/rates"}}, files={"note": {"name": "Note", "path": "./README.md"}}))
+    _commit(report, "The report")
+    assert not lock.pin(report).problems
+    pinned = lock.read_lock(report).assets["rates:claim/curve_slope"]
+    typed = hashing.definition_hashes("claim", load_manifest(paper)["claims"]["curve_slope"], paper)[1]
+    _reviews_of_the_dependency(report, typed, pinned["content_hash"])
+    _commit(report, "Its pin, and its reviews")
+    _snapshot_made_by(made_by, report, monkeypatch)
+    # What is stored is what the file says, whoever stores it
+    assert {r["target_hash"] if r["scope"] == "definition" else r["spec_hash"] for r in _stored_reviews(scratch_store) if r["pipeline"] == "ann/report"} == {typed}
+    catalog = _catalog(tmp_path / "catalog", scratch_store)
+    for reviewer in ("ann/rates", "ann/report"):
+        assert _in_the_catalog(catalog, "ann/rates:claim/curve_slope", reviewer) == HOLDS
+
+    _refresh(paper)
+    _commit(paper, "Refreshed")
+    _snapshot_made_by("now", paper, monkeypatch)
+    for reviewer in ("ann/rates", "ann/report"):
+        assert [(scope, current) for scope, current, _, _ in _in_the_catalog(catalog, "ann/rates:claim/curve_slope", reviewer)] == [("definition", False), ("value", False)]
+    # and so it is in the report itself, once its pin moves
+    assert not lock.update(report).problems
+    assert len(_findings(report)) == 1
+
+
+@pytest.mark.parametrize("recorded", ["with 0.8", "now"])
+def test_in_a_catalog_a_review_counts_beside_a_snapshot_that_0_8_made(tmp_path, monkeypatch, scratch_store, recorded):
+    """The report pins the claim from git, which gives it the hash of now, and the only snapshot of the claim has 0.8's: the definition is the same one."""
+    paper = _project(tmp_path / "paper")
+    _snapshot_made_by("0.8", paper, monkeypatch)
+    report = _report_on(tmp_path / "report", paper)
+    _edit(report, lambda raw: raw.update(files={"note": {"name": "Note", "path": "./README.md"}}))
+    assert not lock.pin(report).problems
+    pinned = lock.read_lock(report).assets["rates:claim/curve_slope"]
+    typed = hashing.definition_hashes("claim", load_manifest(paper)["claims"]["curve_slope"], paper)[1]
+    assert pinned["spec_hash"] == _spec(paper) != typed
+    if recorded == "now":
+        for scope in ("definition", "value"):
+            reviews.add_review(report, "rates:claim/curve_slope", scope=scope, extra_fields=PERSON)
+    else:
+        _reviews_of_the_dependency(report, typed, pinned["content_hash"])
+    _commit(report, "The report")
+    _snapshot_made_by("now", report, monkeypatch)
+    catalog = _catalog(tmp_path / "catalog", scratch_store)
+    assert _in_the_catalog(catalog, "ann/rates:claim/curve_slope", "ann/report") == HOLDS

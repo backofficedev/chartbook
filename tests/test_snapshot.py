@@ -770,7 +770,7 @@ class TestPinning:
         report = lock.update(user)
         assert _statuses(report) == {"rates": "lost", "chart/curve": "kept"}
         assert len(report.problems) == 1
-        assert "nothing was moved" in report.problems[0].detail
+        assert report.absent_said["acme/maker"][0].startswith(f"not moved: its newest snapshot, at {second.commit[:7]}, is in ")
         assert not report.written and (user / lock.LOCK_FILE).read_bytes() == before
         (listed,) = lock.read_lock(user).dependencies
         assert listed["location"]["commit"] == first.commit and listed["snapshot"] == first.made_at
@@ -1315,10 +1315,10 @@ class TestCommands:
             f"  2 assets; 4 files, {_format_bytes(size)}",
             "  Taken with --as-is: acme/maker has no build script, and declares files that are not committed: _data/rates.parquet, _output/curve.html.",
             f"There was no store at {_say.near(config.get_store_url())}, so a new one was made there.",
-            "To see it in your catalog:",
-            "  chartbook catalog open",
             # By default a store and a catalog are one unit: the first snapshot makes the catalog that shows it
             f"Made a catalog, {_say.near(config.get_global_catalog_path())}, of your store at {config.get_store_url()}.",
+            "To see it in your catalog:",
+            "  chartbook catalog open",
         ]
         assert config.get_global_catalog_path().is_file()
 
@@ -1401,6 +1401,40 @@ class TestCommands:
         assert moves.exit_code == 0, moves.output
         assert "acme/maker: 1 moved, 1 already pinned" in moves.output
         assert "Wrote chartbook.lock." in moves.output
+
+    def test_an_update_to_a_snapshot_with_the_same_files_says_that_the_pin_moved(self, user, maker, work, monkeypatch):
+        """It said `2 already pinned`, and then that it wrote the lockfile."""
+        snapshot.make(maker)
+        monkeypatch.chdir(user)
+        self._run("lock", "inputs")
+        _git(work, "commit", "--quiet", "--allow-empty", "-m", "nothing that is read")
+        taken = snapshot.make(maker).snapshot
+
+        moves = self._run("lock", "inputs", "--update")
+        assert moves.exit_code == 0, moves.output
+        assert moves.output.splitlines() == [
+            f"acme/maker: moved to its snapshot at {taken.commit[:7]}; the 2 things you read are the same",
+            f"  It was made {taken.made_at[:10]} {taken.made_at[11:16]} UTC.",
+            "Wrote chartbook.lock.",
+        ]
+        again = self._run("lock", "inputs", "--update")
+        assert "acme/maker: 2 already pinned" in again.output and "chartbook.lock is unchanged." in again.output
+
+    def test_an_update_says_that_the_pin_moved_beside_a_chart_that_no_lockfile_holds(self, user, maker, work, monkeypatch):
+        """It said `1 already pinned` where the project also declares a chart, which almost every project does."""
+        manifest = maker / "chartbook.toml"
+        manifest.write_text(manifest.read_text(encoding="utf-8").replace("lock = true", ""), encoding="utf-8", newline="\n")
+        _git(work, "commit", "--quiet", "-am", "the chart is not locked")
+        snapshot.make(maker)
+        monkeypatch.chdir(user)
+        self._run("lock", "inputs")
+        _git(work, "commit", "--quiet", "--allow-empty", "-m", "nothing that is read")
+        taken = snapshot.make(maker).snapshot
+
+        moves = self._run("lock", "inputs", "--update")
+        assert moves.output.splitlines()[0] == (
+            f"acme/maker: moved to its snapshot at {taken.commit[:7]}; the 1 thing you read is the same"
+        )
 
     def test_update_says_what_was_let_go(self, user, maker, monkeypatch):
         snapshot.make(maker)

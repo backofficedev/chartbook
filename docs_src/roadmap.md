@@ -222,6 +222,14 @@ checks that are made already.
 
 ## Smaller things, noted so they are not lost
 
+Found while 0.9.2 was made:
+
+- A script that is started from another folder (`python ../rates/src/pull.py`, or a scheduled job) gets the `.env` of its own
+  project, and `BASE_DIR` and `DATA_DIR` still follow the folder it was started in. They could follow the script too. That
+  changes where such a script writes its data, so it needs a decision first.
+- `chartbook run --snapshot` can build first and only then say that a store of your own is away, where it is listed after one
+  that is read-only. It could say so before.
+
 Found by opening the pages of sites in a browser, on 2026-12-27:
 
 - On a Sphinx or an MkDocs site, a README's link to a file of the repository (`[licence](LICENSE)`) goes nowhere. A React
@@ -237,14 +245,14 @@ Found by a review of 0.8.0:
   commit that a newer snapshot's commit follows should not count as the newest.
 - Two builds of one Sphinx or MkDocs site at once share their working folders, and one can fail or
   leave pages out.
-- **`store move` where someone else's store holds the pipeline too.** It refuses, and moves nothing out
-  of your own store either. It could move yours, leave theirs, and say so.
 - Where a pinned snapshot is in the trash of a store that is yours, a run says how to build it
   again, and not that `chartbook store gc --undo` brings it back.
 - `chartbook store gc --undo` can refuse for 15 minutes after a gc was killed outright.
 - With no terminal, `chartbook lock outputs` keeps a lock that differs and exits 0. A script has to use
   `chartbook lock --check` to be told. `chartbook lock inputs` keeps a pin whose pipeline has a newer
   snapshot, says so and exits 0, and `lock --check` does not mention it.
+- The template's `src/settings.py` reads a `.env` in any folder above the project too, where `chartbook.env.get` reads the
+  project's own and no other.
 - Git LFS files are not fetched for a `git` dependency. They are refused, by name.
 - `chartbook run` does not stop for a `keep = true` chart whose `preview_path` alone is missing, as it does for a
   table's picture, though `chartbook restore` puts it back. `lock_output = true` on a chart locks the chart, not its preview.

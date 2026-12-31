@@ -51,7 +51,7 @@ from chartbook import hashing, jsonfile, looking, tomlfile, units
 from chartbook.identity import ID_COMPONENT_PATTERN
 from chartbook.refs import AssetRef, parse_asset_ref
 from chartbook.replacing import rewrite_when_let
-from chartbook.resolve import ClaimLocation, caller_start_dirs, resolve
+from chartbook.resolve import ClaimLocation, _own_id, caller_start_dirs, resolve
 
 __all__ = [
     "CSV_CELL_WARNING",
@@ -728,6 +728,24 @@ class ClaimData:
         if not rest:
             return item
         return item.subfield(rest)
+
+    def unit_kept_in(self, part: str) -> Optional[tuple[str, str]]:
+        """Where the unit of the value at *part* is given, as :func:`chartbook.units.check_prose_match` takes it; None for a number by itself.
+
+        That of a cell of a CSV is its column's, in ``chartbook.toml``; that
+        of an estimate or of one of several values is beside them.
+        """
+        segments = validate_part(part)
+        if self.table is not None:
+            keys = len(self.table.key_cols or [self.table.key_col])
+            return ("column", segments[keys]) if len(segments) > keys else None
+        item, walked = self.items.get(segments[0]), segments[:1]
+        while isinstance(item, ClaimGroup) and len(walked) < len(segments):
+            walked = segments[: len(walked) + 1]
+            item = item[walked[-1]]
+        if isinstance(item, ClaimVector):
+            return "values", "/".join(walked)
+        return None if isinstance(item, ClaimValue) and item.is_plain_untyped() else ("value", "/".join(walked))
 
     def to_dataframe(self):
         """Return a :class:`polars.DataFrame` for CSV-backed claims."""
@@ -3340,9 +3358,9 @@ def _unchecked_said(error: BaseException, asset: AssetRef) -> tuple[str, str]:
     )
 
 
-def _with_as(ref: str, unit: str) -> str:
-    """A ``\\cbcheck`` reference that asks for the value in *unit*, as LaTeX takes it: ``claim/credit\\#hy?as=pct``."""
-    return f"{ref}?as={unit}".replace("#", "\\#").replace("_", "\\_")
+def _with_as(ref: str, unit: Optional[str]) -> str:
+    """A ``\\cbcheck`` reference that asks for the value in *unit*, if in one, as LaTeX takes it: ``claim/credit\\#hy?as=pct``."""
+    return f"{ref}?as={unit}".replace("#", "\\#").replace("_", "\\_") if unit else ref.replace("#", "\\#").replace("_", "\\_")
 
 
 def check_tex_files(
@@ -3472,13 +3490,11 @@ def check_tex_files(
             and isinstance(cv.value, (int, float)) and not isinstance(cv.value, bool) and cv.value >= 0
         ):
             written = paren.group(1)
-        match = units.check_prose_match(
-            cv.value,
-            written,
-            stored_unit=cv.unit,
-            query=hit.query or None,
-            latex=True,
-        )
+        kept_in = None
+        if cv.unit is None:
+            theirs = asset.pipeline_id is not None and asset.pipeline_id != _own_id(base_dir)
+            kept_in = ("pipeline", asset.pipeline_id) if theirs else claim_data.unit_kept_in(asset.part)
+        match = units.check_prose_match(cv.value, written, stored_unit=cv.unit, query=hit.query or None, latex=True, kept_in=kept_in)
         # What to write in its place, with what stood round the number put back: 0.38\sym{***}, (0.091)
         expected, found = match.expected_written, hit.written.find(written)
         if expected is not None and written != hit.written:
@@ -3489,11 +3505,11 @@ def check_tex_files(
                 f"{hit.raw_ref!r} is written with significance stars, and its p-value is {units.as_stored(cv.p_value)}: "
                 f"past 0.10, where a table puts none."
             )
-        other = units.other_unit_after(cv.value, written, hit.after, 0, stored_unit=cv.unit, query=hit.query, latex=True)
+        other = units.other_unit_after(cv.value, written, hit.after, 0, stored_unit=cv.unit, query=hit.query, latex=True, kept_in=kept_in)
         if other is not None:
             shown = other.number if written == hit.written else None
             link = f"\\cbcheck{{{shown}}}{{{_with_as(hit.raw_ref, other.as_unit)}}}" if shown is not None else None
-            match = units.MatchResult(ok=False, message=other.message(link), expected_display=match.expected_display, fault="unit")
+            match = units.MatchResult(ok=False, message=other.message(link), expected_display=match.expected_display, fault=other.fault)
             expected = None  # the number alone would still be read in the unit after it
         results.append(
             TexCheckResult(

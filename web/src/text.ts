@@ -177,3 +177,20 @@ export function publicationOf(written: string): { words: string; href?: string }
 export function crossHref(href: string | undefined): string | undefined {
   return href && /^(https?:\/\/|versions\/)/i.test(href) ? href : undefined;
 }
+
+/** What a page gathers of claims and tables, before how their reviews stand: "Its 1 claim is", "Of its 5 claims and tables:". */
+export function claimsAndTablesLead(claims: number, tables: number): string {
+  if (claims + tables === 1) return `Its ${claims ? "1 claim" : "1 table"} is`;
+  if (!tables) return `Of its ${claims.toLocaleString("en-US")} claims:`;
+  if (!claims) return `Of its ${tables.toLocaleString("en-US")} tables:`;
+  return `Of its ${(claims + tables).toLocaleString("en-US")} claims and tables:`;
+}
+
+/** What a site is, for the line under its name: nothing where the name says it, as "My Catalog" does of a catalog. */
+export function kindUnderName(name: string, kind: string): string | undefined {
+  return new RegExp(`\\b${kind}\\b`, "i").test(name) ? undefined : kind;
+}
+
+/** Whether a site is open on the computer that built it, from its files or its own server: whoever reads it there can add to it. */
+export const openedAtHome = (at: { protocol: string; hostname: string }) =>
+  at.protocol === "file:" || ["localhost", "127.0.0.1", "[::1]"].includes(at.hostname);

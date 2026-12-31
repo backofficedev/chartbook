@@ -54,11 +54,20 @@ SKILL_PAGES = [
     "src/chartbook/skills/SKILL.md", ".claude/skills/chartbook/SKILL.md",
     "template/{{cookiecutter.project_slug}}/.claude/skills/chartbook/SKILL.md",
 ]
-#: Overhauled 0.6.0 landing, quickstart, CLI reference, and llms.txt pages
-SITE_PAGES = [
-    "README.md", "docs_src/index.md", "docs_src/getting-started.md",
-    "docs_src/reference/cli.md", "llm/llms.txt", "llms.txt",
-]
+#: What a person reads first has fewer of them, in plainer words, and those of every day first
+FOR_PEOPLE = """\
+| You type | It does |
+|---|---|
+| `chartbook run` | Builds this project with your own build command, and checks that it made everything you declared |
+| `chartbook snapshot` | After a commit: keeps a copy of what was built, where your other projects and the catalog find it |
+| `chartbook catalog open` | Opens the catalog in your browser: every snapshot in your stores |
+| `chartbook init` | Once: starts a project from the template, in a new folder |
+| `chartbook lock inputs --update` | Moves this project to newer data of the projects it reads |
+| `chartbook install agents` | Once per project: teaches your coding agent ChartBook |
+"""
+PEOPLE_PAGES = ["README.md", "docs_src/index.md", "docs_src/getting-started.md"]
+#: The CLI reference, and what an agent reads, have all seven
+SITE_PAGES = PEOPLE_PAGES + ["docs_src/reference/cli.md", "llm/llms.txt", "llms.txt"]
 #: Where a person, or an agent, starts reading
 FIRST_PAGES = SITE_PAGES + SKILL_PAGES
 _EVERYDAY_HEADING = re.compile(
@@ -165,16 +174,19 @@ class TestThePagesReadFirst:
         assert re.findall(r"^\| `(chartbook [^`]+)` \|", found.group(1), re.M) == KNOWN
 
     @pytest.mark.parametrize("page", SITE_PAGES)
-    def test_each_site_page_names_all_six_commands(self, page):
-        """Overhauled landing/quickstart/CLI/llms.txt pages present all six commands."""
-        text = (ROOT / page).read_text(encoding="utf-8")
-        for command in KNOWN:
-            assert command in text, f"{page} does not mention `{command}`"
-        if page != "docs_src/getting-started.md":
-            found = _EVERYDAY_HEADING.search(text)
-            assert found, f"{page} has no everyday-commands section"
-            for command in KNOWN:
-                assert command in found.group(1), f"{page}: everyday-commands section omits `{command}`"
+    def test_each_site_page_has_a_section_with_them(self, page):
+        """The pages for people hold one table word for word; the reference and llms.txt name all seven."""
+        found = _EVERYDAY_HEADING.search((ROOT / page).read_text(encoding="utf-8"))
+        assert found, f"{page} has no everyday-commands section"
+        if page in PEOPLE_PAGES:
+            assert FOR_PEOPLE in found.group(1), f"{page}: its table is not the one the pages for people have"
+            assert "Three commands for every day, and three for now and then" in found.group(1)
+        else:
+            assert TABLE in found.group(1), f"{page}: its table is not the one every first page has"
+
+    def test_a_page_for_people_names_only_commands_the_help_opens_with(self):
+        named = re.findall(r"^\| `(chartbook [^`]+)` \|", FOR_PEOPLE, re.M)
+        assert {name.removesuffix(" --update") for name in named} < set(KNOWN) and len(named) == 6
 
     def test_the_table_and_the_help_are_of_the_same_commands(self):
         assert re.findall(r"^\| `(chartbook [^`]+)` \|", TABLE, re.M) == KNOWN == [line[2:26].strip() for line in HELP]

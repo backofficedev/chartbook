@@ -12,6 +12,7 @@ import pytest
 from click.testing import CliRunner
 
 from chartbook.cli import main
+from tests.fixtures import _git
 from tests.test_run_builds_and_snapshot_is_typed import (  # noqa: F401 - fixtures among them
     DEMO,
     _committed,
@@ -35,6 +36,22 @@ def test_a_build_that_changes_its_own_source_is_told_so(work, store, monkeypatch
     assert result.exit_code == 0, result.output
     assert "acme/demo: its build changed source files: stamp.txt." in result.output
     assert "add them to .gitignore" in result.output
+    assert "Commit, then build once more and put it in your catalog" in result.output
+
+
+@posix
+def test_after_one_more_build_that_changes_nothing_the_snapshot_is_taken(work, store, monkeypatch):
+    """The run ended with `chartbook snapshot`, which was then refused."""
+    demo = _folder(work / "demo", {**DEMO, "scripts": {"build": "echo a,b > out.csv; cp out.csv picture.txt"}})
+    (demo / "picture.txt").write_text("old\n", encoding="utf-8")
+    _committed(demo)
+    monkeypatch.chdir(demo)
+    said = _run().output
+    assert said.index("  chartbook run\n") < said.index("  chartbook snapshot\n")
+    _git(demo, "commit", "-qam", "The picture")
+    assert _run().exit_code == 0
+    result = _snapshot()
+    assert result.exit_code == 0, result.output
 
 
 @posix

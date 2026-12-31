@@ -141,6 +141,38 @@ def _hashed(text: str) -> str:
     return "sha256:" + hashlib.sha256(text.encode("utf-8", "surrogatepass")).hexdigest()
 
 
+# Which definition a review is of --------------------------------------------------------------------------------------
+
+#: Where the record of an asset has the other hash of its definition while an index is made and judged: as typed, its
+#: checked numbers with it, or without them in a record made before 0.9.0. No index that is written has it
+OTHER_HASH = "_other_spec_hash"
+#: How 0.9.0 and 0.9.1 began to say, in the index of a snapshot too, that a review of a definition that had not changed is out of date
+SAID_BY_0_9_0 = "it was recorded before ChartBook 0.9.0, which leaves the checked numbers out of a definition's hash"
+
+
+def names_of_definition(record: Mapping[str, Any]) -> tuple[str, ...]:
+    """The hashes by which a review may name the definition *record* has: its ``spec_hash``, and the other one where the record has it.
+
+    Before 0.9.0 the ``spec_hash`` was of the definition as typed. A claim's
+    or a table's pinned record has it as the hash of ``definition.json``.
+    """
+    files = record.get("files") if isinstance(record.get("files"), (list, tuple)) else ()  # a store's index may hold anything
+    bundled = next((f.get("content_hash") for f in files if isinstance(f, Mapping) and f.get("path") == "definition.json"), None)
+    found = (record.get("spec_hash") or record.get("definition_hash"), record.get(OTHER_HASH), bundled)
+    return tuple(one for one in found if isinstance(one, str) and one)
+
+
+def is_of_definition(named: Optional[str], record: Mapping[str, Any]) -> bool:
+    """Whether a review that names *named* as the definition's hash is of the definition *record* has.
+
+    The one rule, wherever a review is read. A review recorded since 0.9.0
+    names the ``spec_hash``, and is of the definition's words; one from
+    before names the hash of what its author saw, the words and the checked
+    numbers, and is of those very ones.
+    """
+    return named in names_of_definition(record)
+
+
 # What changed since -------------------------------------------------------------------------------------------------
 
 
@@ -157,8 +189,7 @@ def what_changed(review: Mapping[str, Any], target: Mapping[str, Any], definitio
         said = _definition_changes(kept[DEFINITION], definition) if DEFINITION in kept and definition is not None else []
         return _sentence("its definition", said)
     seen = review.get("spec_hash") or review.get("definition_hash")
-    spec = target.get("spec_hash") or target.get("definition_hash")
-    redefined = bool(isinstance(seen, str) and isinstance(spec, str) and seen and spec and seen != spec)
+    redefined = bool(isinstance(seen, str) and seen and names_of_definition(target) and not is_of_definition(seen, target))
     same_files = target.get("content_hash") == review.get("target_hash")
     kind = target.get("kind")
     if kind in ("Claim", "Table"):
@@ -255,14 +286,23 @@ _CALLED = {"body": "its text", "docs": "its write-up", "key_col": "its key", "ke
 
 
 def _definition_changes(then: Mapping[str, Any], now: Mapping[str, Any]) -> list[str]:
-    """What differs between two definitions, the words of a claim first."""
+    """What differs between two definitions, the words of a claim first.
+
+    0.9.0 and 0.9.1 left a note's text out of what a review keeps, though the
+    hash was of it. Of such a review the text is said to have changed only
+    where nothing else did, which leaves nothing else that could have.
+    """
     said: list[str] = []
+    note = now.get("kind") == "note"
+    not_kept = note and "docs" not in then and "docs" in now
+    if not_kept:
+        now = {name: value for name, value in now.items() if name != "docs"}
     for name in sorted({*then, *now}, key=lambda n: (n != "body", n != "depends_on", n != "units", n)):
         was, is_now = then.get(name), now.get(name)
         if was == is_now or jsonfile.in_words(was) == jsonfile.in_words(is_now):
             continue
         if name in ("body", "docs"):
-            said += _text_changed(_CALLED[name], was, is_now)
+            said += _text_changed("its text" if note else _CALLED[name], was, is_now)  # a note is its own write-up
         elif name == "depends_on":
             before, after = ([str(v) for v in value] if isinstance(value, (list, tuple)) else [] for value in (was, is_now))
             said += [f"it is made from {_line(ref, 80)} too" for ref in after if ref not in before]
@@ -280,7 +320,7 @@ def _definition_changes(then: Mapping[str, Any], now: Mapping[str, Any]) -> list
         else:
             called = _CALLED.get(name, f"its {_line(name).replace('_', ' ')}")
             said.append(f"{called} {_was_and_is(was, is_now)}")
-    return said
+    return said or (["its text changed"] if not_kept else [])
 
 
 def _fields_changed(then: Mapping[str, Any], now: Mapping[str, Any]) -> list[tuple[str, str]]:

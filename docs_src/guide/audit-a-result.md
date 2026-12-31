@@ -32,10 +32,10 @@ The asset's page on your site and in a catalog shows its reviews, with the names
 
 ```console
 $ chartbook audit
-Audit of backofficedev/us_rates_outlook: OK (10 claims, 3 tables, 54 \cbcheck citations)
+Audit of backofficedev/us_rates_outlook: OK (10 claims, 3 tables, 59 \cbcheck citations)
   ✓ claim/band_asymmetry_check      numbers match; definition reviewed by jeremy (approved)
   …
-  ✓ claim/error_growth              numbers match; definition reviewed by jeremy (approved), maya (approved)
+  ✓ claim/forecast_band             numbers match; numbers reviewed by factcheck-agent (approved); definition reviewed by jeremy (approved)
   …
   · table/rmse_by_horizon           numbers match; not reviewed
 ```
@@ -51,11 +51,11 @@ Each line starts with a mark:
 | `·` | Its checks pass, and nobody has reviewed it. |
 | `✗` | A check failed, or a policy asks more of it. Its line says what in a few words, and the rest is under it or in a list below all the lines: a number in the text, a license, a pin, something it is made from. |
 
-If a data refresh changes the numbers, a review of them (`--scope value`) is out of date, while a review of the definition holds. Say the numbers of `claim/forecast_band` were reviewed too, and then changed. Its line says so, and the first line counts the reviews that no longer hold:
+If a data refresh changes the numbers, a review of them (`--scope value`) is out of date, while a review of the definition holds. Say the numbers of `claim/forecast_band` changed since they were reviewed. Its line says so, and the first line counts the reviews that no longer hold:
 
 ```console
 $ chartbook audit
-Audit of backofficedev/us_rates_outlook: OK, 1 review out of date (10 claims, 3 tables, 54 \cbcheck citations)
+Audit of backofficedev/us_rates_outlook: OK, 1 review out of date (10 claims, 3 tables, 59 \cbcheck citations)
   …
   ! claim/forecast_band             numbers match; definition reviewed by jeremy (approved); the review of its numbers is out of date: they changed since: forecast was 4.25 pct and is 4.31 pct
   …
@@ -88,12 +88,12 @@ Name one asset, and the audit is of it alone, with what it rests on drawn below:
 
 ```console
 $ chartbook audit claim/forecast_band
-Audit of backofficedev/us_rates_outlook: OK (1 claim, 8 \cbcheck citations)
-  ✓ claim/forecast_band   numbers match; definition reviewed by jeremy (approved)
+Audit of backofficedev/us_rates_outlook: OK (1 claim, 9 \cbcheck citations)
+  ✓ claim/forecast_band   numbers match; numbers reviewed by factcheck-agent (approved); definition reviewed by jeremy (approved)
 claim/forecast_band rests on:
-  ├── backofficedev/us_treasury_curve:claim/curve_at_end at ea8fd73              ✓ definition reviewed by jeremy (approved)
-  │   └── backofficedev/us_treasury_curve:dataframe/fed_yield_curve at ea8fd73   · not reviewed here
-  └── backofficedev/treasury_rate_forecasts:table/forecast_eval at 39f205f       · not reviewed here
+  ├── backofficedev/us_treasury_curve:claim/curve_at_end at 7b18df4              ✓ definition reviewed by jeremy (approved)
+  │   └── backofficedev/us_treasury_curve:dataframe/fed_yield_curve at 7b18df4   · not reviewed here
+  └── backofficedev/treasury_rate_forecasts:table/forecast_eval at 67388ce       · not reviewed here
 ```
 
 A dependency's asset is `not reviewed here` where this project has no review of it: its owner may have one, which counts where the policy adopts it ({doc}`../reference/configuration`).
@@ -102,18 +102,18 @@ Below the lines the audit says what there is to do, each thing once, the most ur
 
 ```console
 $ chartbook audit
-Audit of backofficedev/us_rates_outlook: FAILED (10 claims, 3 tables, 54 \cbcheck citations)
+Audit of backofficedev/us_rates_outlook: FAILED (10 claims, 3 tables, 59 \cbcheck citations)
   …
   ✗ claim/curve_slope               1 value written is not the stored one; definition reviewed by jeremy (approved)
   …
 2 values written in the text are not the stored ones:
-  ✗ paper/main.tex:95: \cbcheck{61 bps}{claim/curve_slope#slope}: Value mismatch: prose wrote '61 bps', expected 79 bps.
-  ✗ notes/yield_outlook.md:8: [5.46 bps](cb:treasury_rate_forecasts:table/forecast_eval#h1/rmse): Value mismatch: prose wrote '5.46 bps', expected 5.47 bps.
+  ✗ paper/main.tex:95: \cbcheck{61 bps}{claim/curve_slope#slope}: the text says '61 bps', the data says '79 bps'.
+  ✗ notes/yield_outlook.md:8: [5.46 bps](cb:treasury_rate_forecasts:table/forecast_eval#h1/rmse): the text says '5.46 bps', the data says '5.47 bps'.
 ```
 
 Numbers that agree with the text may still be old. Move the pins with `chartbook lock inputs --update` and do not build, and the claims have the numbers of the data before. The audit fails then, marks each such claim and table `made before the pins moved`, and prints `chartbook run`, which makes them again. It knows this from your last build on this computer, so a fresh clone, or a CI job that does not build, cannot tell.
 
-After the wrong numbers come the reviews, where there are two kinds to tell apart: those that are out of date because what they reviewed changed, which someone has to look at again, and those that only have to be recorded again after an upgrade, with the lines that do it, one under the other, to paste ({doc}`../upgrading-to-0.9.0`). A cause that explains many lines is said once, above them all: with no `chartbook.lock`, the audit says so first, with the line that pins, and not under each claim.
+After the wrong numbers come the reviews, where there are two kinds to tell apart: those that are out of date because what they reviewed changed, which someone has to look at again, and those of a model that were recorded before 0.9.0 and so say nothing of its scores, with the lines that record them again, one under the other, to paste ({doc}`../upgrading-to-0.9.0`). A cause that explains many lines is said once, above them all: with no `chartbook.lock`, the audit says so first, with the line that pins, and not under each claim.
 
 With a policy, a claim or table that a rule finds wanting is marked `✗`, and the findings are listed last. A finding about another pipeline's asset ends with the line that reviews it here. Findings that the reviews listed above meet once they are recorded again are counted, with the rule once. `chartbook run --check` says the same in its own form, a line for each problem, and one line for a rule that fails several assets alike.
 
@@ -216,8 +216,8 @@ To inspect the exact upstream commits and snapshot hashes a pipeline depends on:
 ```console
 $ chartbook lineage
 backofficedev/us_rates_outlook (this folder)
-├── backofficedev/treasury_rate_forecasts: pinned from its git clone at c9b694b; not walked further
-└── backofficedev/us_treasury_curve: pinned from its git clone at 18b51f3; not walked further
+├── backofficedev/treasury_rate_forecasts: pinned from its git clone at 67388ce; not walked further
+└── backofficedev/us_treasury_curve: pinned from its git clone at 7b18df4; not walked further
 No gaps.
 ```
 

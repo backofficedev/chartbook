@@ -125,7 +125,7 @@ def test_after_a_refresh_the_number_that_stayed_is_listed_beside_the_new_value(p
         text = text.replace("value = 95.19", "value = 94.83").replace("[95.2 basis points](", "[94.8 basis points](")
         (project / name).write_text(text.replace("\\cbcheck{95.2 basis points}", "\\cbcheck{94.8 basis points}"), encoding="utf-8", newline="\n")
     checked = CliRunner().invoke(main, ["run", "--check"])
-    assert "mismatch" not in checked.output, checked.output
+    assert "the text says" not in checked.output, checked.output
     said = _run().output
     assert "paper.tex:4: 95.2 basis points: differs from claim/curve#slope, now 94.83 bps (linked on line 6)" in said
     assert "chartbook.toml:12: [claims.curve] body: 95.2 basis points: differs from claim/curve#slope, now 94.83 bps (linked on line 12)" in said

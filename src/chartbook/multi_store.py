@@ -360,17 +360,17 @@ def named_and_not_there(store) -> bool:
 
 
 def away_said(entry) -> str:
-    """A store that is away (:attr:`NamedStore.away`), as a warning or a refusal says it: unreachable, and, for the catalog's default store whose folder is missing, that the folder is not there."""
+    """A store that is away (:attr:`NamedStore.away`), as a warning or a refusal says it: that it cannot be reached, and, for the catalog's default store whose folder is missing, that the folder is not there."""
     if emptied(entry.store):
         return (
-            f"Store {entry.name!r} is unreachable: nothing of a store is in its folder, {entry.store} (a drive that is not "
+            f"The store {entry.name} cannot be reached: nothing of a store is in its folder, {entry.store} (a drive that is not "
             f"mounted, a sync not started)"
         )
     if not entry.reachable:
         closed = why_not_looked_at(entry.store)
-        return f"Store {entry.name!r} is unreachable: {entry.store}" + (f" ({closed})" if closed else "")
+        return f"The store {entry.name} cannot be reached: {entry.store}" + (f" ({closed})" if closed else "")
     return (
-        f"Store {entry.name!r} is unreachable: its folder, {entry.store}, is not there (a drive that is not "
+        f"The store {entry.name} cannot be reached: its folder, {entry.store}, is not there (a drive that is not "
         f"mounted, a sync not started)"
     )
 
@@ -379,10 +379,10 @@ def seen_and_missing_said(name, store) -> str:
     """Why nothing is written to a store whose folder is missing where this machine has seen one (:func:`seen_and_missing`), and what to do."""
     from chartbook.missing import _quoted
 
-    named = f"The store {name!r} ({store})" if name else f"The store at {store}"
+    named = f"The store {name} cannot be reached" if name else "Your store cannot be reached"
     there = emptied(store)
     return (
-        f"{named} {'is unreachable: nothing of a store is in its folder' if there else 'is not there'}, though this machine has seen a store there before.\n"
+        f"{named}: {f'nothing of a store is in its folder, {store}' if there else f'its folder, {store}, is not there'}, though this machine has seen a store there before.\n"
         "Its drive may not be mounted, or its sync not started. Nothing was written, since a write would make the store anew in that place.\n"
         f"Mount it and try again. Or, to start the store again from nothing, take it out of your catalog{'' if there else ', make its folder'} and add it again:\n"
         f"  chartbook store remove {_quoted(name) if name else 'NAME'}\n"
@@ -765,7 +765,9 @@ class Stores:
         if first is not None:
             from chartbook.catalog_config import made_by_itself
 
-            first.create = first is entries[0] or (isinstance(first.store, FolderStore) and made_by_itself(first.store.root))
+            first.create = first is entries[0]
+            for entry in entries:
+                entry.create |= not entry.read_only and isinstance(entry.store, FolderStore) and made_by_itself(entry.store.root)
         if len(entries) > 1:
             # A command a message prints for one of them names it: among several, the bare command cannot tell which
             for entry in entries:
@@ -808,6 +810,12 @@ class Stores:
 
     def snapshot_commit_prefixes(self):
         return set(self._collect("snapshot_commit_prefixes"))
+
+    def goes(self):
+        """Which store a snapshot goes to (:class:`chartbook.catalog_config.Goes`)."""
+        from chartbook.catalog_config import Goes
+
+        return Goes.by((entry.name, entry.read_only, entry.pipelines, entry.store) for entry in self.entries)
 
     def default_entry(self):
         """The store that takes what the catalog sends nowhere by name: the first that is not read-only; None where every one is."""
@@ -889,7 +897,33 @@ class Stores:
                 )
             if entry.gone_from_here:
                 raise StoreUnreachableError(seen_and_missing_said(entry.name, entry.store))
+            if pipeline and self.catalog and not self.from_settings and not may_write(entry.store):
+                raise ReadOnlyStoreError(self._cannot_write_said(entry, pipeline, bool(names)))
         return [e.store for e in chosen]
+
+    def _cannot_write_said(self, entry, pipeline: str, named: bool) -> str:
+        """Why no snapshot goes into a store that the catalog does not mark read-only, and that the system does not let this user write to; and the two ways on.
+
+        :param named: Whether ``--store``, or `chartbook store move`, named it.
+        """
+        from chartbook._say import near, printable
+        from chartbook.catalog_config import mark_said
+        from chartbook.missing import _quoted
+
+        said = f"You cannot write to {printable(entry.name)}, so no snapshot goes into it."
+        if named:
+            return said
+        other = next((e.name for e in self.entries if not e.read_only and not e.gone_from_here and may_write(e.store)), None)
+        if other:
+            said += f"\nTo send this one to {printable(other)}:\n  chartbook snapshot --store {_quoted(other)}"
+        else:
+            offered = self.own_to_open()
+            said += "\nAsk its owner to let you, or open a store of your own:\n" + (
+                f"  chartbook store add {_quoted(offered.name)} {offered.typed()}" if offered else f"  chartbook store add {_quoted(self.free_name())} FOLDER"
+            )
+        if pipeline in entry.pipelines:
+            return f"{said}\nYour catalog sends {pipeline} there: to end that, take it out of `pipelines` under [stores.{entry.name}] in {near(self.catalog)}."
+        return f"{said}\n{mark_said(entry.name, self.catalog)}"
 
     def own_to_open(self):
         """The store to offer where every one listed is read-only (:class:`OwnStore`), or None.
@@ -1001,7 +1035,7 @@ class Stores:
     def _unreachable(self, entry, error):
         entry.unavailable = True
         if entry.name not in self._warned:
-            warnings.warn(f"Store {entry.name!r} is unreachable: {error}", stacklevel=3)
+            warnings.warn(f"The store {entry.name} cannot be reached: {error}", stacklevel=3)
             self._warned.add(entry.name)
 
     def _collect(self, method, *args):

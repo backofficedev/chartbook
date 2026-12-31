@@ -41,7 +41,7 @@ def test_more_problems_than_are_shown_end_with_the_command_that_lists_them(tmp_p
     assert report.exit_code == 1
     lines = report.reason.split("\n")
     assert lines[0] == "post-build check failed:"
-    assert len(lines) == 1 + 5 + 2 and all("Value mismatch" in line for line in lines[1:6])
+    assert len(lines) == 1 + 5 + 2 and all("the text says" in line for line in lines[1:6])
     assert all(line.endswith(".") for line in lines[1:6])
     assert lines[6:] == ["  and 2 more. To see them all:", "  chartbook run --check"]
 

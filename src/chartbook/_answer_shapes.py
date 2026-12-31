@@ -154,7 +154,7 @@ KEYS = {
     "gc": ("object", "The answer of `chartbook store gc`, where `--gc` ran it"),
     "git": ("flag", "Whether it is a git repository with one commit"),
     "going": ("list", "The snapshots that go to the trash, or would"),
-    "hashed_before": ("text", "`0.9.0` where the review is out of date only because it was recorded before that version: its definition is the one reviewed, or it is of a model's file and has no record of its scores; else null"),
+    "hashed_before": ("text", "`0.9.0` where the review is out of date only because it was recorded before that version: it is of a model's file, which is the one reviewed, and has no record of its scores; else null"),
     "help": ("text", "The help, as a person reads it"),
     "hint": ("text", "What to do about it, a command to type on a line of its own; null where the message says it"),
     "holds": ("list", "The pipelines with a snapshot in the store"),
@@ -178,6 +178,7 @@ KEYS = {
     "last_used": ("day", "The day the project was last run"),
     "lead_id": ("text", "The ID of the note a match in a collection is shown under"),
     "left_alone": ("list", "Pipelines of which nothing goes, as a file is missing, or a snapshot has no record yet"),
+    "left_in": ("list", "The stores that hold the pipeline too and were left as they are, being somebody else's or ones you only read"),
     "left_over": ("list", "Files in a store that no snapshot names"),
     "let_through": ("texts", "Why the snapshot would have been refused, had it not been made with `--as-is`, in the words of the refusal; empty where nothing was let through, and of a snapshot made before 0.9.0, whose record does not say"),
     "level": ("text", "`run`, `render`, or null for not trusted"),
@@ -336,9 +337,9 @@ KEYS = {
     "tables": ("list", "The tables"),
     "tags": ("texts", "The tags"),
     "taken_back_by": ("text", "The words of the verdict that take its approval back; `?` for a question mark"),
-    "takes_new_snapshots": ("flag", "Whether a snapshot goes into it where nothing says otherwise: true for one store at most, and for none while that one is away"),
+    "takes_new_snapshots": ("flag", "Whether the snapshot of a project that no store names under `routed` may go into it. Where it is true of several stores, `chartbook snapshot` asks at a terminal which one, and elsewhere takes the first of them. False of a store that is read-only, that is away, or that you cannot write to; and of every store where the first that is not read-only is such a one, since nothing goes to another by itself"),
     "target": ("text", "What it points at"),
-    "target_hash": ("text", "The hash of what was reviewed"),
+    "target_hash": ("text", "The hash of what was reviewed, as the review's file has it"),
     "template_commit": ("text", "The commit of the project template; null where it is not known"),
     "tex_check_count": ("count", "How many times LaTeX files cite it"),
     "tex_errors": ("texts", "The citations that are wrong"),
@@ -400,7 +401,7 @@ OBJECTS = {
     "dead_link": "page target",
     # Stores and snapshots
     "store": "store url read_only reachable",
-    "catalog_store": "+store takes_new_snapshots",
+    "catalog_store": "+store takes_new_snapshots routed",
     "listed_store": "store url reachable message?",
     "store_info": "+store message? owner? yours holds[held]? routed newest? unreadable_count? clearable{snapshots_size}? trash{trash}?",
     "held": "pipeline snapshot_count",
@@ -417,6 +418,7 @@ OBJECTS = {
     "gc_store": "store url? yours message",
     "gc_snapshot": "+snapshot size_bytes message",
     "left_alone": "store pipeline path missing missing_count",
+    "left_in": "store snapshot_count",
     "left_over": "store size_bytes",
     "after_all": "+snapshot message",
     "old_note": "lockfile host? status",
@@ -572,7 +574,7 @@ RESULTS = {
     "store info": "catalog? cache set_by stores[store_info]",
     "store ls": "pipeline? stores[listed_store] snapshots[stored_snapshot] not_listed[unread_record]",
     "store migrate": "store? url? needed moved pipeline_count? snapshot_count? missing_count old_folder?",
-    "store move": "pipeline store dry_run moved copied snapshot_count size_bytes rerouted used_by[person_project]",
+    "store move": "pipeline store dry_run moved copied snapshot_count size_bytes rerouted used_by[person_project] left_in[left_in]",
     "store own": "store url owner? changed converted_count old_notes[old_note]",
     "store remove": "store catalog store_names",
     "store verify": "passed stores[verified_store]",
@@ -611,7 +613,7 @@ STATUSES = {
     "output_check": "exact match appended mismatch unbuilt unverifiable",
     "pin": (
         "pinned kept moved stale dropped not_built restored removed held renamed other_side both_sides redrawn unlocked stood_in differs lost unsynced display_away outside passed_over"
-        " unchecked id_changed let_go relocated glob_name lfs no_snapshot store_away unreachable fetched unfetched behind at_snapshot"
+        " unchecked id_changed let_go relocated glob_name lfs no_snapshot store_away still_used unreachable fetched unfetched behind at_snapshot"
     ),
     "store_problem": "wrong_file no_record unreadable_record",
     "verifier": "passed failed skipped static_ok static_error",

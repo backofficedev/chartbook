@@ -8,7 +8,7 @@ import { ago, byId, changedIn, fmtDataDate, fmtDate, fmtDateTime, fmtInt, linkOf
 import { boundedTraceCone, buildPipelineGraph, computeInitialLineageState, lineageColumns } from "../lineageScale";
 import { drawnEdges, edgePath } from "../lineageEdges";
 import { advancedSearch } from "../search";
-import { assetChangeWords, changeWordsGrown, grownWords, notNamed } from "../snapshotWords";
+import { assetChangeWords, changeWordsGrown, grownWords, notNamed, severalStores } from "../snapshotWords";
 import { ChartPreview } from "./Thumb";
 import { Badge, cx, RecLink } from "./ui";
 
@@ -67,6 +67,7 @@ function ChangedAsset({ x }: { x: { r: Rec; now: Snapshot; before?: Snapshot } }
 /** A pipeline's or an asset's snapshots, newest first. Under each of a pipeline's (*of*), what it changed is named. */
 export function Snapshots({ snaps, of }: { snaps?: Snapshot[]; of?: Rec }) {
   const changed = useMemo(() => (of ? changedIn(of) : undefined), [of]);
+  const stores = severalStores(snaps);
   if (!snaps?.length)
     return (
       <p className="text-[13.5px] text-ink-3">
@@ -92,6 +93,7 @@ export function Snapshots({ snaps, of }: { snaps?: Snapshot[]; of?: Rec }) {
               <span className="text-[13px] text-ink-3" title={fmtDateTime(s.made_at)}>
                 {ago(s.made_at)}
               </span>
+              {stores && s.store && <span className="text-[13px] text-ink-3">in {s.store}</span>}
               {i === 0 && <Badge tone="accent">Newest</Badge>}
               {s.changed && <Badge tone="warn">Changed</Badge>}
               {s.href && (

@@ -283,7 +283,7 @@ def _replace(path: Path, old: str, new: str) -> None:
     _write(path, text.replace(old, new))
 
 
-NUMBERS, BOTH = ("out of date", "current"), ("out of date", "out of date")
+NEITHER, NUMBERS, BOTH = ("current", "current"), ("out of date", "current"), ("out of date", "out of date")
 
 
 def _refreshed(folder: Path) -> None:
@@ -296,9 +296,14 @@ def _refreshed(folder: Path) -> None:
 def _recorded_by_0_8(folder: Path) -> None:
     """The claim's reviews as ChartBook 0.8 wrote them: of the hash of its definition with its number as typed."""
     entry = load_manifest(folder)["claims"]["headline"]
-    now, typed = hashing.hash_asset_spec("claim", entry, folder), hashing.spec_hash_as_typed("claim", entry, folder)
+    now, typed = hashing.hash_asset_spec("claim", entry, folder), hashing.definition_hashes("claim", entry, folder)[1]
     assert typed and typed != now
     _replace(folder / "reviews/headline.toml", now, typed)
+
+
+def _recorded_by_0_8_of_other_words(folder: Path) -> None:
+    _recorded_by_0_8(folder)
+    _replace(folder / "chartbook.toml", "The spread is", "The spread was")
 
 
 def _recorded_with_no_scores(folder: Path) -> None:
@@ -317,8 +322,9 @@ CHANGES = [
     # A review of a definition is of its words and its method: it stands when a checked number is typed again
     ("claim/headline", "its data, and the number typed again", _refreshed, NUMBERS),
     ("claim/headline", "the same number, rounded otherwise", lambda f: _replace(f / "chartbook.toml", "[14.0 bps]", "[14 bps]"), NUMBERS),
-    # Its reviews, not the claim: recorded before 0.9.0 left a checked number out of a definition's hash, none is read
-    ("claim/headline", "its reviews are those 0.8 recorded", _recorded_by_0_8, BOTH),
+    # Its reviews, not the claim: 0.8 hashed the checked number too, and the claim is the one they approved
+    ("claim/headline", "its reviews are those 0.8 recorded", _recorded_by_0_8, NEITHER),
+    ("claim/headline", "its reviews are those 0.8 recorded, and the words of its text changed", _recorded_by_0_8_of_other_words, BOTH),
     ("claim/headline", "what it is made from", lambda f: _replace(f / "chartbook.toml", '"chart/curve", "table/fit"]', '"table/fit"]'), BOTH),
     ("table/fit", "a cell", lambda f: _replace(f / "tables/fit.csv", "23.8", "23.9"), NUMBERS),
     ("table/fit", "a column's unit", lambda f: _replace(f / "chartbook.toml", 'rmse = "bps"', 'rmse = "pct"'), BOTH),
@@ -550,7 +556,7 @@ def test_a_review_counted_out_of_date_is_counted_once(paper):
 
 
 #: A line of an audit with the names taken out: its mark, and its words
-_NAMES = [(r"by \w+ \(\w+\)(, \w+ \(\w+\))*", "by WHO"), (r"^  (\S) \S+ +", r"\1 "), (r"^Audit of \S+: ", ""), (r" \(\d.*\)$", ""), (r"\d+ reviews?", "N reviews"), (r"changed since: .*", "changed since: WHAT")]
+_NAMES = [(r"by [\w-]+ \(\w+\)(, [\w-]+ \(\w+\))*", "by WHO"), (r"^  (\S) \S+ +", r"\1 "), (r"^Audit of \S+: ", ""), (r" \(\d.*\)$", ""), (r"\d+ reviews?", "N reviews"), (r"changed since: .*", "changed since: WHAT")]
 
 
 def _shape(line: str) -> str:
@@ -574,6 +580,7 @@ def test_the_guide_shows_lines_the_audit_prints(paper):
         lambda: _run(paper, "review", "add", "claim/headline", "--scope", "definition", "--verdict", "approved", "--set", "reviewer=maya"),
         lambda: _run(paper, "review", "add", "claim/headline", "--scope", "definition", "--verdict", "approved", "--set", "reviewer=ana"),
         lambda: _replace(paper / "paper/main.tex", "14.0", "99.9"),  # a wrong number in the paper: FAILED, and the claim's line says how many
+        lambda: _replace(paper / "paper/main.tex", "99.9", "14.0") or _run(paper, "review", "add", "claim/headline", "--verdict", "approved", "--set", "reviewer=lee"),
     ]
     for step in steps:
         step()
@@ -862,11 +869,11 @@ def test_a_wrong_number_in_a_note_is_of_the_claim_it_cites(paper):
     (claim,) = [line for line in lines if line.startswith("  ✗ claim/headline")]
     assert "   1 value written is not the stored one; " in claim
     at = lines.index("1 value written in the text is not the stored one:")
-    assert lines[at + 1].startswith("  ✗ notes/method.md:5: [99 bps](cb:claim/headline#spread): Value mismatch") and ran.output.count("Value mismatch") == 1
+    assert lines[at + 1].startswith("  ✗ notes/method.md:5: [99 bps](cb:claim/headline#spread): the text says") and ran.output.count("the text says") == 1
     # It is that claim's: the table's audit passes, and the claim's own does not, and says it under the claim
     assert _run(paper, "audit", "table/fit").exit_code == 0
     own = _run(paper, "audit", "claim/headline")
-    assert own.exit_code == 1 and "\n      ✗ notes/method.md:5: [99 bps](cb:claim/headline#spread): Value mismatch" in own.output
+    assert own.exit_code == 1 and "\n      ✗ notes/method.md:5: [99 bps](cb:claim/headline#spread): the text says" in own.output
 
 
 # What a policy finds ------------------------------------------------------------------------------------

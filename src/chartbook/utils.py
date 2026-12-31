@@ -28,8 +28,9 @@ def and_also(error: object, more: str = "") -> str:
         return "\n".join([*lines, f"{more.rstrip('.')}."])
     if any(line.startswith("  ") for line in lines[1:]):  # one with a list or a command below it: after its first sentence
         first = lines[0].rstrip(".:")
-        end = ":" if lines[0].endswith(":") and not more else "."
-        return "\n".join([f"{first}. {more.rstrip('.')}." if more else f"{first}{end}", *lines[1:]])
+        stop = "" if first.endswith(("?", "!")) else "."
+        end = ":" if lines[0].endswith(":") and not more else stop
+        return "\n".join([f"{first}{stop} {more.rstrip('.')}." if more else f"{first}{end}", *lines[1:]])
     typed = next((n for n, line in enumerate(lines) if n and line.startswith(("Upgrade: ", "Install: "))), len(lines))
     said = "\n".join(lines[:typed]).rstrip(".")
     return "\n".join([f"{said}. {more.rstrip('.')}." if more else f"{said}.", *lines[typed:]])

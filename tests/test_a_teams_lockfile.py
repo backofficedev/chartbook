@@ -422,10 +422,11 @@ def test_a_snapshot_into_a_store_that_may_only_be_read_says_so(work, monkeypatch
     finally:
         for one in folders:
             one.chmod(0o755)
-    for one in (alone, said):
-        assert f"The store at {work / 'store'} is read-only for you." in " ".join(one.split()) and "Errno" not in one
+    assert f"The store at {work / 'store'} is read-only for you." in " ".join(alone.split()) and "Errno" not in alone
+    # One of a catalog's is said by its name, and what makes it stay so
+    assert "You cannot write to team, so no snapshot goes into it." in said and "read_only = true" in said and "Errno" not in said, said
     assert "or set CHARTBOOK_STORE to the folder of a store of yours." in alone and not _typed(alone), "a store added is not seen while it is set"
-    assert _typed(said) == ["chartbook store add NAME FOLDER", "chartbook snapshot --store NAME"]
+    assert _typed(said) == [f"chartbook store add default {shlex.quote(str(home / 'store'))}"]
     (work / "mine").mkdir()
     _say_in(folder, monkeypatch, f"store add mine {shlex.quote(str(work / 'mine'))}")
     assert "Snapshot made: acme/a" in _say_in(folder, monkeypatch, "snapshot --as-is --store mine")

@@ -20,6 +20,11 @@ export function changeWords(s: Said, oldest: boolean): string {
   return oldest ? "First snapshot in this store" : "Not compared with the snapshot before.";
 }
 
+/** Whether the snapshots listed are in more than one store: a line then names its own, as `chartbook ls versions` does. */
+export function severalStores(snaps?: { store?: string }[]): boolean {
+  return new Set((snaps ?? []).map((s) => s.store).filter(Boolean)).size > 1;
+}
+
 type Grew = { present?: boolean; row_count?: number; last?: string };
 
 /**

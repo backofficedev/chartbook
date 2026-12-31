@@ -3,10 +3,10 @@
 name = "{{ cookiecutter.project_slug }}{% if not cookiecutter.project_slug.endswith('project') %}_project{% endif %}"
 version = "0.1.0"
 description = "{{ cookiecutter.project_description | replace('\\', '\\\\') | replace('"', '\\"') }}"
-authors = [
-    { name = "{{ cookiecutter.author_name | replace('\\', '\\\\') | replace('"', '\\"') }}", email = "{{ cookiecutter.author_email | replace('\\', '\\\\') | replace('"', '\\"') }}" }
+{% if cookiecutter.author_name or cookiecutter.author_email %}authors = [
+    { {% if cookiecutter.author_name %}name = "{{ cookiecutter.author_name | replace('\\', '\\\\') | replace('"', '\\"') }}"{% endif %}{% if cookiecutter.author_name and cookiecutter.author_email %}, {% endif %}{% if cookiecutter.author_email %}email = "{{ cookiecutter.author_email | replace('\\', '\\\\') | replace('"', '\\"') }}"{% endif %} }
 ]
-requires-python = ">={{ cookiecutter.python_version }}"
+{% endif %}requires-python = ">={{ cookiecutter.python_version }}"
 dependencies = [
     "colorama",
     "doit>=0.36.0",

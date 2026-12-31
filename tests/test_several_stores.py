@@ -69,7 +69,7 @@ def test_missing_named_store_is_not_created(tmp_path, monkeypatch):
     missing = tmp_path / "missing"
     configure(tmp_path, monkeypatch, {"one": {"url": str(tmp_path / "default")}, "two": {"url": str(missing)}})
     stores = Stores.configured()
-    with pytest.warns(UserWarning, match="unreachable"):
+    with pytest.warns(UserWarning, match="cannot be reached"):
         assert stores.all_snapshot_files() == []
     with pytest.raises(StoreUnreachableError):
         stores.for_writing("acme/upstream", ["two"])
@@ -126,9 +126,9 @@ def test_move_copies_verifies_and_routes_before_source_disappears(tmp_path, monk
     destination.mkdir()
     path = configure(tmp_path, monkeypatch, {"one": {"url": str(source)}, "two": {"url": str(destination)}})
     stores = Stores.configured()
-    count, size = move("acme/upstream", stores, "two", dry_run=True)
+    count, size, _ = move("acme/upstream", stores, "two", dry_run=True)
     assert count == 1 and size > 0 and taken.path.exists()
-    count, _ = move("acme/upstream", stores, "two")
+    count, *_ = move("acme/upstream", stores, "two")
     assert count == 1
     assert not source.all_snapshot_files()
     target = FolderStore(destination)
@@ -166,7 +166,7 @@ def test_move_leaves_no_files_of_the_pipeline_in_its_source(tmp_path):
     os.utime(stray, (0, 0))
     before = _files_under(source.root / "snapshots" / pipeline_folder("acme/other"))
     stores = Stores([NamedStore("one", str(source), source), NamedStore("two", str(target), target)])
-    count, _ = move("acme/upstream", stores, "two")
+    count, *_ = move("acme/upstream", stores, "two")
     assert count == 2
     assert not _files_under(source.root / "snapshots" / pipeline_folder("acme/upstream"))
     assert _files_under(source.root / "snapshots" / pipeline_folder("acme/other")) == before
@@ -407,7 +407,7 @@ def test_an_unavailable_remote_does_not_hide_a_second_copy(tmp_path):
         def has(self, key):
             raise StoreUnreachableError("Disconnected")
     stores = Stores([NamedStore("offline", "plugin://offline", Offline()), NamedStore("good", str(good), good)])
-    with pytest.warns(UserWarning, match="offline.*unreachable") as messages:
+    with pytest.warns(UserWarning, match="offline.*cannot be reached") as messages:
         assert stores.snapshots()[0].commit == taken.commit
         assert all(f.location.exists() for f in stores.files(next(iter(taken.hashes()))).files)
         stores.snapshots()
@@ -603,7 +603,7 @@ def test_verify_of_named_objects_says_what_no_store_holds_past_an_unreachable_fi
     taken = snapshot.make(folder, one).snapshot
     stores = Stores([NamedStore("away", str(tmp_path / "away"), Disconnected(tmp_path / "away")), NamedStore("one", str(one), one)])
     nowhere = "sha256:" + "0" * 64
-    with pytest.warns(UserWarning, match="unreachable"):
+    with pytest.warns(UserWarning, match="cannot be reached"):
         (problem,) = stores.verify(list(taken.hashes()) + [nowhere])
     assert problem.content_hash == nowhere and problem.message == "not in the store"
 
@@ -664,6 +664,9 @@ def test_a_catalog_that_is_no_toml_is_named_by_the_command_that_edits_it(tmp_pat
     assert result.exit_code == 1 and "catalog.toml is not valid TOML: " in result.output, result.output
 
 
+NEXT_ASKS = "The next snapshot of each project asks which one it goes to."
+
+
 class TestTheStoreThatTakesNewSnapshots:
     """The first of the catalog that is not read-only (#412)."""
 
@@ -673,7 +676,9 @@ class TestTheStoreThatTakesNewSnapshots:
         (tmp_path / "class").mkdir()
         before = str(Stores.configured().default())
         added = CliRunner().invoke(main, ["store", "add", "class", str(tmp_path / "class"), "--read-only"])
-        assert added.exit_code == 0 and added.output.splitlines() == ["Added class, read-only.", f"Your snapshots go to default, at {before}."], added.output
+        assert added.exit_code == 0 and added.output.splitlines() == [
+            "Added class, read-only.", "class has no snapshots yet. If it is shared, its sync may not be done.", f"Your snapshots go to default, at {before}.",
+        ], added.output
         stores = Stores.configured()
         assert [entry.name for entry in stores.entries] == ["default", "class"]
         assert str(stores.for_writing("acme/upstream")[0]) == before
@@ -690,8 +695,8 @@ class TestTheStoreThatTakesNewSnapshots:
             assert result.exit_code == 0, result.output
             return result.output
 
-        assert "Your snapshots go to team now, the first in " in (said := removed("mine")) and "that is not read-only" in said
-        assert "New snapshots" not in removed("class")
+        assert removed("mine").splitlines() == ["Removed mine; its files are untouched.", f"Your snapshots go to team, at {tmp_path / 'team'}."]
+        assert removed("class").splitlines() == ["Removed class; its files are untouched."]
         assert "is read-only now, so your snapshots need a store of your own." in (said := removed("team"))
         assert said.splitlines()[-2:] == ["To open a store:", f"  chartbook store add default {_quoted(tmp_path / 'home' / 'store')}"]
         # The line works as it is typed
@@ -717,7 +722,7 @@ class TestTheStoreThatTakesNewSnapshots:
 
         before = path.read_bytes()
         assert sends_to(Stores.configured(), "acme/upstream") == ["mine"]
-        assert move("acme/upstream", Stores.configured(), "mine") == (0, 0) and path.read_bytes() == before
+        assert move("acme/upstream", Stores.configured(), "mine") == (0, 0, ()) and path.read_bytes() == before
 
     def test_so_does_one_that_is_named_default(self, tmp_path, monkeypatch):
         path = configure(tmp_path, monkeypatch, {})
@@ -750,14 +755,15 @@ class TestTheStoreThatTakesNewSnapshots:
         (tmp_path / "team").mkdir()
         added = CliRunner().invoke(main, ["store", "add", name, str(tmp_path / "team")])
         assert added.exit_code == 0 and added.output.splitlines() == [
-            f"Added {name} to {path}.", f"Also listed {kept}, the store this catalog was using, at {before}.", f"Your snapshots go to {name} now.",
+            f"Added {name} to {path}.", f"Also listed {kept}, the store this catalog was using, at {before}.",
+            f"{name} has no snapshots yet. If it is shared, its sync may not be done.", f"You can write to {name} and {kept}.", NEXT_ASKS,
         ]
         assert [(entry.name, entry.read_only) for entry in Stores.configured().entries] == [(name, False), (kept, False)]
         assert [str(one) for one in Stores.configured().for_writing("acme/any")] == [str(tmp_path / "team")]
         # One more changes nothing, and that is said too
         (tmp_path / "third").mkdir()
         more = CliRunner().invoke(main, ["store", "add", "third", str(tmp_path / "third")])
-        assert more.output.splitlines()[-1] == f"Your snapshots go to {name}, at {tmp_path / 'team'}."
+        assert more.output.splitlines()[-2:] == [f"You can write to {name}, {kept} and third.", NEXT_ASKS]
 
     @pytest.mark.posix
     @pytest.mark.skipif(getattr(os, "geteuid", lambda: 1)() == 0, reason="the administrator may write anywhere")
@@ -776,7 +782,7 @@ class TestTheStoreThatTakesNewSnapshots:
             held.chmod(0o755)
         assert added.exit_code == 0 and f"at {held.parent}, read-only: you cannot write to its folder." in added.output, added.output
         assert Stores.configured().named("default").read_only
-        assert ("Your snapshots go to team now." in added.output) is not bool(more)
+        assert (f"Your snapshots go to team, at {tmp_path / 'team'}." in added.output) is not bool(more)
 
     @pytest.mark.posix
     @pytest.mark.skipif(getattr(os, "geteuid", lambda: 1)() == 0, reason="the administrator may write anywhere")
@@ -854,6 +860,82 @@ class TestTheStoreThatTakesNewSnapshots:
         assert added.exit_code == 0 and added.output.splitlines()[0] == "Added class, read-only: you cannot write to its folder. It has 1 pipeline:"
         assert Stores.configured().named("class").read_only
 
+    @pytest.fixture
+    def rosas(self, tmp_path, monkeypatch):
+        """A catalog of two stores to write to, one of which has a project of its own already, and a third folder that a friend shares."""
+        path = configure(tmp_path, monkeypatch, {"mine": {"url": str(tmp_path / "mine")}, "lab": {"url": str(tmp_path / "lab"), "pipelines": ["rainfall"]}})
+        monkeypatch.setattr(config, "get_default_catalog_path", lambda: path)
+        for name in ("mine", "lab", "kim"):
+            (tmp_path / name).mkdir()
+        return path
+
+    def test_a_store_that_is_added_says_which_projects_have_theirs_already(self, rosas, tmp_path, monkeypatch):
+        """`Your snapshots go to mine`, of a catalog that sent a project to lab, and where a new project was asked."""
+        added = CliRunner().invoke(main, ["store", "add", "kim", str(tmp_path / "kim"), "--read-only"])
+        assert added.exit_code == 0 and added.output.splitlines()[-3:] == [
+            "You can write to mine and lab.", "Chosen already: rainfall goes to lab.", "The next snapshot of any other project asks which one it goes to.",
+        ], added.output
+        # And that is what a snapshot does, at a terminal
+        import chartbook.resolve
+
+        monkeypatch.setattr("sys.stdin.isatty", lambda: True, raising=False)
+        monkeypatch.setattr(config, "in_ci", lambda: False)
+        monkeypatch.setattr(chartbook.resolve, "batch", lambda: False)
+        stores = Stores.configured()
+        assert [one.name for one in snapshot._asked_which_stores(stores, "new", None)] == ["mine", "lab"]
+        assert snapshot._asked_which_stores(stores, "rainfall", None) == [] and stores.for_writing("rainfall") == [stores.named("lab").store]
+
+    def test_ls_stores_says_which_projects_go_to_each(self, rosas, tmp_path, monkeypatch):
+        """`new snapshots go here` beside one of two, and nothing beside the one that a project went to."""
+        def listed():
+            lines = CliRunner().invoke(main, ["ls", "stores"]).output.splitlines()
+            return [line.split("   ")[-1].strip() for line in lines]
+
+        assert listed() == ["you can write to it", "rainfall goes here", "The next snapshot of any other project asks which one it goes to."]
+        told = json.loads(CliRunner().invoke(main, ["ls", "stores", "--json"]).stdout)["result"]["stores"]
+        assert [(one["store"], one["takes_new_snapshots"], one["routed"]) for one in told] == [("mine", True, []), ("lab", True, ["rainfall"])]
+        from chartbook.catalog_config import route
+
+        for pipeline_id in ("a", "b", "c", "d"):
+            route(pipeline_id, ["mine"], rosas)
+        assert listed()[0] == "a, b, c and 1 more go here"
+
+    def test_a_first_store_that_cannot_be_written_and_is_not_marked_stops_a_snapshot_before_the_build(self, tmp_path, monkeypatch):
+        """`ls stores` said that new snapshots go there, and `run --snapshot` failed after the whole build, with the advice to add a store: one's own was listed."""
+        from chartbook import multi_store
+        from chartbook._say import near
+
+        path = configure(tmp_path, monkeypatch, {"prof": {"url": str(tmp_path / "prof")}, "mine": {"url": str(tmp_path / "mine")}})
+        monkeypatch.setattr(config, "get_default_catalog_path", lambda: path)
+        monkeypatch.setenv("CHARTBOOK_TRUST", "all")
+        for name in ("prof", "mine", "more"):
+            (tmp_path / name).mkdir()
+        folder = pipeline(tmp_path)
+        with open(folder / "chartbook.toml", "a", encoding="utf-8", newline="\n") as manifest:
+            manifest.write('\n[scripts]\nbuild = "python build.py"\n')
+        _git(folder, "commit", "--quiet", "-am", "Build")
+        monkeypatch.chdir(folder)
+        monkeypatch.setattr(multi_store, "may_write", lambda store: getattr(store, "root", None) != tmp_path / "prof")
+        mark = [f"If prof is only for reading, write this under [stores.prof] in {near(path)}:", "  read_only = true"]
+        lines = CliRunner().invoke(main, ["ls", "stores"]).output.splitlines()
+        assert lines[0].endswith("   you cannot write to it") and lines[1].endswith("   you can write to it") and lines[2:] == mark
+        told = json.loads(CliRunner().invoke(main, ["ls", "stores", "--json"]).stdout)["result"]["stores"]
+        assert [one["takes_new_snapshots"] for one in told] == [False, False]
+        why = "Error: You cannot write to prof, so no snapshot goes into it."
+        said = CliRunner().invoke(main, ["snapshot"])
+        assert said.exit_code == 1 and said.output.splitlines() == [why, "To send this one to mine:", "  chartbook snapshot --store mine", *mark]
+        said = CliRunner().invoke(main, ["run", "--snapshot"])
+        assert said.exit_code == 1 and said.output.splitlines() == [
+            why, "Nothing was built.", "To send this one to mine:", "  chartbook run", "  chartbook snapshot --store mine", *mark,
+        ]
+        added = CliRunner().invoke(main, ["store", "add", "more", str(tmp_path / "more"), "--read-only"])
+        assert added.output.splitlines()[-3:] == ["You cannot write to prof, where your snapshots would go.", *mark]
+        # Each of the two ways works, and nothing went anywhere before it was typed
+        assert not Stores.configured().snapshots()
+        assert snapshot.make(folder, store_names=["mine"]).stores == ["mine"]
+        path.write_text(path.read_text(encoding="utf-8").replace("[stores.prof]\n", "[stores.prof]\nread_only = true\n"), encoding="utf-8", newline="\n")
+        assert [str(one) for one in Stores.configured().for_writing("acme/new")] == [str(tmp_path / "mine")]
+
     def test_ls_stores_says_which_takes_new_snapshots(self, tmp_path, monkeypatch):
         path = configure(tmp_path, monkeypatch, {"class": {"url": str(tmp_path / "class"), "read_only": True}, "mine": {"url": str(tmp_path / "mine")}})
         monkeypatch.setattr(config, "get_default_catalog_path", lambda: path)
@@ -892,6 +974,22 @@ class TestTheStoreThatTakesNewSnapshots:
         assert seen_and_missing(FolderStore(own))
         assert CliRunner().invoke(main, ["store", "add", "default", str(own)]).exit_code == 0
         assert snapshot.make(folder).stores == ["default"]
+
+    def test_one_that_may_not_be_written_is_no_choice(self, tmp_path, monkeypatch):
+        """`ls stores` said that you cannot write to it, and the question offered it. A move into one marked read-only spoke of `--store`."""
+        from chartbook import multi_store
+
+        stores = {name: {"url": str(tmp_path / name)} for name in ("mine", "team", "other")}
+        for name in stores:
+            (tmp_path / name).mkdir()
+        configure(tmp_path, monkeypatch, stores)
+        monkeypatch.setattr(multi_store, "may_write", lambda store: store.root.name != "team")
+        assert Stores.configured().goes().asks("acme/p") == ("mine", "other")
+        configure(tmp_path, monkeypatch, {name: stores[name] for name in ("mine", "team")})
+        assert Stores.configured().goes().asks("acme/p") == () and Stores.configured().goes().next_one() == ""
+        configure(tmp_path, monkeypatch, {"mine": stores["mine"], "team": {**stores["team"], "read_only": True}})
+        said = CliRunner().invoke(main, ["store", "move", "acme/p", "--to", "team"])
+        assert said.exit_code == 1 and said.output == "Error: team is read-only for you, so nothing is moved into it.\n"
 
     def test_an_answer_that_names_a_store_that_may_not_be_written_is_not_kept(self, tmp_path, monkeypatch):
         """Kept in the catalog, each later snapshot failed on it, and nothing asked again."""

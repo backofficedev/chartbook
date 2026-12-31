@@ -4,6 +4,7 @@ Run from the repository root: ``python docs_src/_screenshots/make_screenshots.py
 Quickstart's project (``docs_src/_examples/quickstart/``, the files the Quickstart page shows) in a
 temporary folder, runs and snapshots it as the page says, builds the catalog, and photographs pages
 of that catalog with a headless Chrome or Edge.
+The two small projects of the guides, ``oil-prices`` and ``oil-note`` beside it, are done the same way.
 The PNGs under ``docs_src/_static/screenshots/`` are what the pages show (``only-light`` /
 ``only-dark``); this script is how they are changed. Nothing imports it.
 
@@ -13,6 +14,12 @@ us-treasury-curve, treasury-rate-forecasts, and us-rates-outlook) were cloned, b
 as the tutorial says; ``DOCS`` is that site's folder, ``~/.chartbook/docs`` for the default catalog.
 For ``tutorial-versions``, us-treasury-curve has two older snapshots there, of earlier commits (with
 an ``END_DATE`` some months before, the first one's data is shorter).
+
+With ``--template DOCS``, it photographs the site of a project made from the template: the ``docs/``
+folder of the one that ``docs_src/guide/starting-a-project.md`` makes, which downloads its data, as it is after the first build.
+
+With ``--shared DOCS``, it photographs a catalog over two stores: Ben's of ``docs_src/guide/catalogs-and-data.md``,
+after his snapshot of Ana's project. Its project is ``oil-prices``, with the remote ``https://github.com/ana/oil-prices``.
 
 It needs the ChartBook of this checkout (``uv run python ...``) and Chrome or Edge installed;
 ``CHROME`` names the browser's executable where it is somewhere else. Nothing under ``~/.chartbook``
@@ -32,19 +39,39 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-EXAMPLE = Path("docs_src/_examples/quickstart")
+EXAMPLES = Path("docs_src/_examples")
 OUT = Path("docs_src/_static/screenshots")
 
 #: How long a page has to draw its charts, in seconds.
 WAIT = 8
 
-#: Each screenshot: its name, the page (React hash route), the window's size, and how many pixels
-#: of the top to cut.
+#: Each screenshot: its name, the page (React hash route), the window's size, how many pixels of
+#: the top to cut, and, where it is not one, how many pixels of the picture make one of the page.
 SHOTS = [
     ("quickstart-site", "#/", (1440, 900), 0),
     # The chart, its write-up and what it was made from, down to the hash it was made from
     ("quickstart-chart", "#/p/my_pipeline/chart/random_walks", (1280, 960), 0),
     ("quickstart-dataframe", "#/p/my_pipeline/data/walks", (1280, 900), 0),
+]
+
+#: The guides' own small projects, each by its folder under EXAMPLES, as SHOTS.
+GUIDE_SHOTS = {
+    "oil-prices": [
+        ("convert-chart", "#/p/oil_prices/chart/oil", (1280, 860), 0),
+        ("convert-home", "#/", (1280, 760), 0),
+    ],
+    "oil-note": [("note-claim", "#/p/oil_note/claim/price_rise?part=rise", (1280, 900), 0)],
+}
+
+#: The site of the project that the template guide makes, as SHOTS.
+TEMPLATE_SHOTS = [
+    ("template-chart", "#/p/bank_lending/chart/treasury_yields", (1280, 900), 0),
+]
+
+#: The catalog of somebody who reads a co-author's store and writes to one of their own, as SHOTS. Only the list of the
+#: snapshots, in a narrow window and at twice the pixels, so that it can be read on a phone too.
+SHARED_SHOTS = [
+    ("shared-snapshots", "#/p/ana--oil_prices?tab=snapshots", (500, 230), 280, 2),
 ]
 
 #: The tutorial catalog's pages, as SHOTS.
@@ -138,10 +165,10 @@ def browser() -> str:
     sys.exit("No Chrome or Edge found: set CHROME to the browser's executable.")
 
 
-def build(root: Path) -> Path:
-    """The Quickstart's project, built and snapshotted as the page says, in *root*: its catalog's site."""
-    project = root / "my-pipeline"
-    shutil.copytree(EXAMPLE, project, ignore=shutil.ignore_patterns("__pycache__", "_data", "_output", "docs"))
+def build(root: Path, example: str = "quickstart", folder: str = "my-pipeline") -> Path:
+    """An example's project, built and snapshotted as its page says, in *root*: its catalog's site."""
+    project = root / folder
+    shutil.copytree(EXAMPLES / example, project, ignore=shutil.ignore_patterns("__pycache__", "_data", "_output", "docs"))
     home = root / "home"
     home.mkdir()
     settings = root / "settings.toml"
@@ -211,23 +238,26 @@ def served(site: Path) -> ThreadingHTTPServer:
 def photograph(chrome: str, site: Path, scratch: Path, shots) -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     server = served(site)
-    for name, page, (width, height), cut in shots:
+    for name, page, (width, height), cut, *scale in shots:
+        pixels = scale[0] if scale else 1
         for mode in ("light", "dark"):
             raw = scratch / f"{name}-{mode}.png"
             command = [
                 chrome, "--headless=new", "--disable-gpu", "--hide-scrollbars",
+                # Plotly draws a long series with WebGL, which a browser with no GPU has only when asked
+                "--enable-unsafe-swiftshader",
                 # A profile of its own in the temporary folder, and no keychain: the person's browser is left alone
                 f"--user-data-dir={scratch / 'browser'}", "--use-mock-keychain", "--password-store=basic",
                 "--no-first-run", "--no-default-browser-check",
                 # It looks at a site on this machine, and asks nothing of anywhere else
                 "--disable-background-networking", "--disable-component-update", "--disable-sync", "--disable-default-apps",
-                f"--window-size={width},{height + cut}", f"--screenshot={raw}",
+                f"--window-size={width},{height + cut}", f"--force-device-scale-factor={pixels}", f"--screenshot={raw}",
                 *(["--force-dark-mode"] if mode == "dark" else []),
                 f"http://127.0.0.1:{server.server_port}/{page}",
             ]
             subprocess.run(command, check=True, capture_output=True)
             with Image.open(raw) as image:
-                cropped = image.crop((0, cut, width, height + cut))
+                cropped = image.crop((0, cut * pixels, width * pixels, (height + cut) * pixels))
                 annotate(cropped, name, mode)
                 cropped.save(OUT / f"{name}-{mode}.png", optimize=True)
             print(OUT / f"{name}-{mode}.png")
@@ -239,6 +269,8 @@ def main() -> None:
 
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--catalog", type=Path, help="The tutorial catalog's built site, to photograph too")
+    parser.add_argument("--template", type=Path, help="The docs/ folder of a project made from the template, to photograph too")
+    parser.add_argument("--shared", type=Path, help="The site of a catalog over two stores, to photograph too")
     parser.add_argument("--only", nargs="*", help="Only photograph shots whose name matches")
     arguments = parser.parse_args()
     chrome = browser()
@@ -249,6 +281,15 @@ def main() -> None:
         quick_shots = [s for s in SHOTS if not only or s[0] in only]
         if quick_shots:
             photograph(chrome, build(root), root, quick_shots)
+        for example, shots in GUIDE_SHOTS.items():
+            guide_shots = [s for s in shots if not only or s[0] in only]
+            if guide_shots:
+                (root / f"{example}-root").mkdir()
+                photograph(chrome, build(root / f"{example}-root", example, example), root, guide_shots)
+        if arguments.template and (shots := [s for s in TEMPLATE_SHOTS if not only or s[0] in only]):
+            photograph(chrome, arguments.template.resolve(), root, shots)
+        if arguments.shared and (shots := [s for s in SHARED_SHOTS if not only or s[0] in only]):
+            photograph(chrome, arguments.shared.resolve(), root, shots)
         if arguments.catalog:
             cat_shots = [s for s in CATALOG_SHOTS if not only or s[0] in only]
             if cat_shots:

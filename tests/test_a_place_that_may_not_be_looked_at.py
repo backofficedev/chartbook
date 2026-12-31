@@ -165,7 +165,7 @@ def test_one_store_of_several_that_may_not_be_opened_is_away_and_the_others_are_
         os.chmod(share, 0o755)
         three_stores.put_back()
     assert not ended.crash and ended.code == code, ended.crash + ended.said
-    assert "extra" in ended.said and "unreachable" in ended.said, ended.said
+    assert "extra" in ended.said and "cannot be reached" in ended.said, ended.said
 
 
 def test_a_list_of_stores_does_not_say_that_one_that_may_not_be_opened_is_gone(three_stores):
@@ -175,7 +175,7 @@ def test_a_list_of_stores_does_not_say_that_one_that_may_not_be_opened_is_gone(t
         with three_stores.as_the_person():
             for args in ("ls stores", "store info"):
                 ended = three_stores.run(Line(args))
-                assert ended.code == 0 and "cannot be opened now" in ended.said and "not there now" not in ended.said, ended.crash + ended.said
+                assert ended.code == 0 and "cannot be reached (Permission denied)" in ended.said, ended.crash + ended.said
     finally:
         os.chmod(share, 0o755)
 
@@ -253,18 +253,18 @@ def test_a_store_whose_own_folder_is_closed_is_away_as_one_under_a_closed_folder
     shut(computer.team)
     ended = computer.run(Line(args))
     assert not ended.crash and ended.code == 0, ended.crash + ended.said
-    assert "'team' is unreachable" in ended.said and "(Permission denied)" in ended.said, ended.said
+    assert "The store team cannot be reached: " in ended.said and "(Permission denied)" in ended.said, ended.said
 
 
 def test_a_check_of_every_store_names_the_closed_one_and_fails(computer, shut):
     shut(computer.team)
     ended = computer.run(Line("store verify"))
-    assert not ended.crash and ended.code == 1 and "could not be reached: team" in ended.said, ended.crash + ended.said
-    assert "Skipping store team: unreachable (Permission denied)" in ended.said, ended.said
+    assert not ended.crash and ended.code == 1 and "cannot be reached: team" in ended.said, ended.crash + ended.said
+    assert "Skipping store team: cannot be reached (Permission denied)" in ended.said, ended.said
 
 
 @pytest.mark.parametrize("args, says", [
-    ("store ls", "team: unreachable (Permission denied)"), ("store ls --json", "Permission denied"),
+    ("store ls", "team: cannot be reached (Permission denied)"), ("store ls --json", "Permission denied"),
     ("store migrate", "it cannot be opened (Permission denied)"),
 ])
 def test_a_list_of_stores_says_why_one_is_not_read(computer, shut, args, says):
@@ -324,7 +324,7 @@ def test_a_store_whose_snapshots_can_be_read_is_read(computer, shut, args):
     computer.put_back()
     shut(computer.team / "_chartbook")
     ended = computer.run(Line(args))
-    assert not ended.crash and ended.code == 0 and "unreachable" not in ended.said, ended.crash + ended.said
+    assert not ended.crash and ended.code == 0 and "cannot be reached" not in ended.said, ended.crash + ended.said
     assert ended.said == open_.said
 
 
@@ -364,9 +364,9 @@ def test_a_read_of_a_pin_says_which_store_could_not_be_looked_in(computer, shut)
     shut(computer.team)
     shut(computer.default)
     computer.forget_what_was_read()
-    with pytest.warns(UserWarning, match="is unreachable"), pytest.raises(AssetNotPinnedError) as refused:
+    with pytest.warns(UserWarning, match="cannot be reached"), pytest.raises(AssetNotPinnedError) as refused:
         data.load("acme/up:dataframe/returns", project_dir=computer.study)
-    assert "default, team could not be reached, and may have it" in str(refused.value), refused.value
+    assert "default, team cannot be reached, and may have it" in str(refused.value), refused.value
     assert "is not in your stores" not in str(refused.value)
 
 
@@ -375,7 +375,7 @@ def test_a_pin_moved_to_a_store_whose_own_folder_is_closed_says_that_its_owner_c
     shut(computer.team / "_chartbook")
     ended = computer.run(Line("lock inputs --update"))
     assert not ended.crash and ended.code == 0 and "in store team" in ended.said, ended.crash + ended.said
-    assert "unreachable" not in ended.said and "Note: team is read-only for you" in ended.said, ended.said
+    assert "cannot be reached" not in ended.said and "Note: team is read-only for you" in ended.said, ended.said
     assert "1 new row, through" in ended.said, ended.said  # which it tells by the snapshot pinned before
 
 

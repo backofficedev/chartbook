@@ -304,7 +304,7 @@ def behind(catalog: Path) -> Behind:
         unknown = refused
     elif built and (shown - now or not index_read) and away:
         named = ", ".join(str(entry.store) for entry in away)
-        unknown = f"the store at {named} is not there now" if len(away) == 1 else f"stores are not there now ({named})"
+        unknown = f"the store at {named} cannot be reached" if len(away) == 1 else f"stores cannot be reached ({named})"
     elif built and (shown - now or not index_read) and unreadable:
         unknown = (
             "1 snapshot's record in the stores cannot be read now" if len(unreadable) == 1
@@ -701,9 +701,12 @@ def render_listed(index: dict, store=None, echo=print, into=(), progress=None, a
         if to_build:
             from chartbook._say import count
 
-            progress(
-                f"Building the pages of {count(len(to_build), 'snapshot')}, once each:"
+            # `catalog open` has just counted every snapshot the site lacks, and most of them get no pages (wanted)
+            older = any(
+                (record["id"], entry.get("commit"), entry.get("made_at")) not in chosen
+                for record in index.get("records", []) if record.get("kind") == "Pipeline" for entry in record.get("snapshots") or []
             )
+            progress(f"Building the pages of {count(len(to_build), 'snapshot')}" + (". Older ones are only listed:" if older else ":"))
     for record in index.get("records", []):
         if record.get("kind") != "Pipeline" or not record.get("snapshots"):
             continue

@@ -35,6 +35,7 @@ from chartbook.identity import (
     RESERVED_ON_WINDOWS,
     UnsupportedRevisionError,
     derive_pipeline_id,
+    folder_name,
     get_git_remote_url,
     git_environment_for,
     remote_to_web_url,
@@ -1538,7 +1539,11 @@ def validate_dependencies(dependencies, base_dir: Union[str, Path]) -> dict:
                 and _a_working_folder(base_dir)
             ):
                 raise ValueError(_backslash_said(Path(base_dir) / "chartbook.toml", f"{where} path", entry["path"]))
-            entry["_resolved_path"] = (Path(base_dir) / entry["path"]).resolve()
+            from chartbook.config import stored_version_build
+
+            there = Path(base_dir) / entry["path"]
+            # A version from a store may name any folder, or another machine's: its name is made absolute, and no disk is asked
+            entry["_resolved_path"] = Path(os.path.abspath(there)) if stored_version_build() else there.resolve()
         if by_id:
             entry["_store"] = entry.get("id", key)
             if "repository" in entry:
@@ -1554,16 +1559,19 @@ def _refuse_one_pipeline_twice(validated: dict) -> None:
     """Refuse two keys of ``[dependencies]`` that name one pipeline: by its ID (in either letter case), or a path to its folder and its ID.
 
     Each would be pinned on its own and drift apart, and a read by the
-    pipeline's ID would take one of them without a word.
+    pipeline's ID would take one of them without a word. The folder of a
+    dependency is not looked in for a version from a store, whose manifest
+    may name any.
 
     :raises ValueError: Naming both keys, and which line to delete.
     """
+    from chartbook.config import stored_version_build
     from chartbook.identity import derive_pipeline_id
 
     named: dict = {}
     for key, entry in validated.items():
         pipeline_id = entry.get("_store")
-        if pipeline_id is None and entry.get("_resolved_path") is not None:
+        if pipeline_id is None and entry.get("_resolved_path") is not None and not stored_version_build():
             folder = entry["_resolved_path"]
             try:
                 pipeline_id = derive_pipeline_id(tomlfile.read(folder / "chartbook.toml").get("project") or {}, folder)
@@ -1606,6 +1614,12 @@ def with_dependency(text: str, key: str, entry: dict, there: str = "") -> str:
     raw = tomlfile.loads(text)
     dependencies = raw.get("dependencies")
     if isinstance(dependencies, dict) and key in dependencies:
+        if "commit" in entry and isinstance(dependencies[key], dict) and "path" not in dependencies[key]:
+            line = dependency_line(key, {**dependencies[key], "commit": entry["commit"]})
+            raise ValueError(
+                f"[dependencies] has {key!r} already. To pin it at {entry['commit']}, write its line in chartbook.toml so:\n  {line}\n"
+                f"Then:\n  chartbook lock inputs --update {key}{there}"
+            )
         raise ValueError(f"[dependencies] has {key!r} already. `chartbook lock inputs{there}` pins what chartbook.lock does not have of it.")
     line = dependency_line(key, entry)
     newline = "\r\n" if "\r\n" in text else "\n"
@@ -2021,7 +2035,7 @@ def _resolve_project(raw_manifest: dict, base_dir: Path, project_type: str) -> d
                 f'Write one relative to the pipeline\'s folder, e.g. scratch = "./_data/_scratch".'
             )
     if not project["name"]:
-        project["name"] = Path(base_dir).resolve().name
+        project["name"] = folder_name(Path(base_dir).resolve())
     if not project["copyright"]:
         project["copyright"] = str(datetime.now().year)  # noqa: DTZ005 - the year it is here
     if not project["maintainer"] and project["contributors"]:

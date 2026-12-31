@@ -654,8 +654,8 @@ class PolicyViolation:
     #: Of a review rule, for what a person reads (``message`` holds all of it, for ``--json``): what the rule asks,
     #: without how many it found
     asks: str = ""
-    #: The review the rule would count had it not been recorded before 0.9.0, which the report lists once with the
-    #: line that records it again; and whether recording it again is all the finding needs
+    #: The review of a model from before 0.9.0 that the rule would count, had it a record of the scores: the report
+    #: lists it once with the line that records it again; and whether recording it again is all the finding needs
     recorded_before: Optional[Mapping[str, Any]] = None
     settled_by_it: bool = False
 
@@ -1019,14 +1019,23 @@ def _shown(asset_id: str) -> str:
         return asset_id
 
 
-def _unresolved_said(asset_id: str, nodes: Sequence[str], parents_map: Mapping[str, list[str]]) -> str:
-    """What to say of an upstream asset a ``depends_on`` names and nothing describes."""
+#: What to do about a repository that no command here has fetched: the pins stay where they are
+_FETCH_IT = "Run `chartbook lock inputs`."
+
+
+def _unresolved_said(asset_id: str, nodes: Sequence[str], parents_map: Mapping[str, list[str]], unfetched: Collection[str] = ()) -> str:
+    """What to say of an upstream asset a ``depends_on`` names and nothing describes.
+
+    :param unfetched: The dependencies whose repository is not on this computer: what they declare is not known here.
+    """
     named_by = [_shown(n) for n in nodes if asset_id in parents_map.get(n, ())]
     by = f" (in the depends_on of {', '.join(named_by)})" if named_by else ""
     try:
         ref = parse_asset_ref(asset_id)
     except ValueError:
         ref = None
+    if ref is not None and ref.pipeline_id in unfetched:
+        return f"{_shown(asset_id)}{by}: the repository of {ref.pipeline_id} is not on this computer yet. {_FETCH_IT}"
     if ref is not None and not ref.is_local:
         return (
             f"{_shown(asset_id)}{by}: {ref.pipeline_id} declares no {ref.kind} {ref.name!r} at its pin, its folder or "
@@ -1301,7 +1310,7 @@ def evaluate_review_policies(
                     if r.get("scope") == reviews_mod.PIPELINE_SCOPE and not r.get("current")
                     and reviews_mod.match_review_rule({**r, "current": True}, rule)
                 ]
-                # A review the rule would count, had it not been recorded before 0.9.0: said, with what to type
+                # A review of a model the rule would count, were it not from before 0.9.0, with no record of the scores: said, with what to type
                 before_0_9 = [
                     r for r in reviews_by_asset.get(aid, ())
                     if not r.get("current") and _from_before_0_9(r) and reviews_mod.match_review_rule({**r, "current": True}, rule)
@@ -1565,7 +1574,7 @@ def _load_pinned_claim_records(
 UPSTREAM_FIELDS = ("license_expiration", "license", "depends_on", "verified_by", "name")
 
 
-def _upstream_records(project_dir: Path, manifest: Mapping[str, Any], wanted: Iterable[str], store=None) -> dict[str, dict[str, Any]]:
+def _upstream_records(project_dir: Path, manifest: Mapping[str, Any], wanted: Iterable[str], store=None, unfetched: Optional[set] = None) -> dict[str, dict[str, Any]]:
     """The records of other pipelines' assets an audit's cone reaches, read from where each dependency is.
 
     For each dependency, in order: the index of the snapshot its lockfile
@@ -1575,6 +1584,9 @@ def _upstream_records(project_dir: Path, manifest: Mapping[str, Any], wanted: It
     from the bare clone with no checkout. Nothing is built and nothing is
     trusted to run. An asset none of them describes is left out: the audit
     says what it can of it from the lockfile alone.
+
+    :param unfetched: Filled with the dependencies whose repository is not here to be read, as after a clone of a
+        project whose lockfile git keeps.
     """
     from chartbook import snapshot as snapshot_mod
     from chartbook.manifest import read_merged_manifest, validate_dependencies
@@ -1663,7 +1675,8 @@ def _upstream_records(project_dir: Path, manifest: Mapping[str, Any], wanted: It
                 if "chartbook.toml" in blobs:
                     from_entries(missing, tomlfile.loads(tomlfile.text_of(blobs["chartbook.toml"], "chartbook.toml")))
             except Exception:  # noqa: BLE001 - a clone that is not fetched says nothing here
-                pass
+                if unfetched is not None:
+                    unfetched.add(key)
     return found
 
 
@@ -1813,6 +1826,7 @@ def _audit(
     lock_errors_global: list[str] = []
     #: For the text: whether there is no lockfile, and the dependencies nothing pins yet
     no_lockfile, not_pinned = 0, frozenset()
+    unfetched: set[str] = set()
     locked: Any = None
 
     if is_pipeline:
@@ -1990,7 +2004,7 @@ def _audit(
             if not unknown:
                 break
             reached |= unknown
-            upstream = _upstream_records(base, manifest, unknown, store=store)
+            upstream = _upstream_records(base, manifest, unknown, store=store, unfetched=unfetched)
             for aid, urec in upstream.items():
                 records_by_id.setdefault(aid, urec)
             frontier = [p for aid in upstream for p in _extract_parents(aid, records_by_id, provenance_by_id)]
@@ -2049,7 +2063,7 @@ def _audit(
             arec = records_by_id.get(aid)
             if arec is None and is_pipeline:
                 # Named by a depends_on, and described by nothing: not declared there, or not readable
-                unresolved.append(_unresolved_said(aid, [cid, *cone_order], parents_map))
+                unresolved.append(_unresolved_said(aid, [cid, *cone_order], parents_map, unfetched))
                 unresolved_ids.append(aid)
             owner_pipe = (arec or {}).get("pipeline") or aid.rpartition(":")[0]
             kind = (arec or {}).get("kind") or _guess_kind(aid)
@@ -2825,11 +2839,11 @@ def _reviews_said(of: AssetReviewSummary) -> str:
 
 
 def _what_changed(stale: Sequence[Mapping[str, Any]], what: str, it: str) -> str:
-    """What changed since reviews that are out of date; nothing where it was ChartBook's hashing, which the review says for itself.
+    """What changed since reviews that are out of date; nothing where one is so only for the version that recorded it, which the review says for itself.
 
-    One review from before 0.9.0 is enough: it names what is there now, so nothing has changed since it, whatever
-    older reviews beside it saw. Otherwise it is what the last review says of itself (:func:`chartbook.reviewed.what_changed`):
-    which number was what, which words were others.
+    One review of a model from before 0.9.0 is enough: its file is the one there now, whatever older reviews beside it
+    saw. Otherwise it is what the last review says of itself (:func:`chartbook.reviewed.what_changed`): which number was
+    what, which words were others.
 
     :param what: What the sentence before this has named, ``its numbers``, which is then *it*, ``they``.
     """
@@ -2861,12 +2875,8 @@ def _recorded_before(own) -> list:
         r for r in [*stale_value, *own.stale_definition][:1]
         if not own.current_value and r.get("why") and not _of_other_scores(r) and not _from_before_0_9(r)
     ]
-    # And one recorded before 0.9.0, of its numbers and of its definition: each has its own line to type, until that
-    # one is recorded again (its definition's was listed for good where nobody had reviewed its numbers)
-    old += [
-        r for stale, current in ((stale_value, own.current_value), (own.stale_definition, own.current_definition))
-        for r in [r for r in stale if _from_before_0_9(r)][-1:] if not current and r not in old
-    ]
+    # And one of a model recorded before 0.9.0, with no record of its scores
+    old += [r for r in [r for r in stale_value if _from_before_0_9(r)][-1:] if not own.current_value and r not in old]
     return [r for r in old if getattr(reviews_mod.recorded_before(r), "version", None) in _BEFORE]
 
 
@@ -2880,29 +2890,19 @@ def _old_said(review: Mapping[str, Any]) -> str:
 _BEFORE = ("0.9.0", "0.7.0")
 
 
-def _before_said(version: str, old: Sequence, there_too: bool = False) -> list[str]:
-    """What is said once of all the reviews recorded before a version, above the lines that record them again: two sentences, a line each.
-
-    Before 0.9.0 there are two causes, and one section for both: how a
-    definition is hashed, and that a model's scores are kept with a review of it.
-    """
+def _before_said(version: str, old: Sequence) -> list[str]:
+    """What is said once of all the reviews recorded before a version, above the lines that record them again: two sentences, a line each."""
     one = len(old) == 1
-    n, were, it, they = _say.count(len(old), "review"), "was" if one else "were", "it" if one else "them", "it" if one else "they"
+    n, were, it = _say.count(len(old), "review"), "was" if one else "were", "it" if one else "them"
     if version == "0.7.0":
         says = "it says" if one else "they say"
         return [f"{n} {were} recorded before 0.7.0 ({says} definition_hash), which hashes claims and tables anew.", f"No review from before it matches. To record {it} again:"]
-    hashed, scores = (any(found.why == why for found in old) for why in ("hashed", "scores"))
-    which = " and ".join(filter(None, [
-        "leaves the checked numbers out of a definition's hash" if hashed or not scores else "", "keeps a model's scores with a review of it" if scores else "",
-    ]))
-    if not scores:
-        return [f"{n} {were} recorded before 0.9.0, which {which}.", f"Nothing {they} reviewed has changed. To record {it} again:"]
-    if not hashed:
-        none = "it has none" if one else "they have none"
-        file = "The model's file has not changed" if one else "No model's file has changed"
-        return [f"{n} {were} recorded before 0.9.0, which {which}, and {none}.", f"{file}. If its scores are the ones reviewed, to record {it} again:"]
-    first = f"{n} {were} recorded before 0.9.0, which {which}."
-    return [first, "No file they reviewed has changed. To record them again (a model's, if its scores are the ones reviewed):"]
+    none = "it has none" if one else "they have none"
+    file = "The model's file has not changed" if one else "No model's file has changed"
+    return [
+        f"{n} {were} recorded before 0.9.0, which keeps a model's scores with a review of it, and {none}.",
+        f"{file}. If its scores are the ones reviewed, to record {it} again:",
+    ]
 
 
 def to_record_again(old: Sequence, there: str = "", wide: Optional[int] = None) -> str:
@@ -3056,7 +3056,7 @@ def _every_summary(report: Any) -> list:
 
 
 def _from_before_0_9(review: Mapping[str, Any]) -> bool:
-    """Whether a review is out of date for what 0.9.0 changed alone: how a definition is hashed, or that a model's scores are kept (:func:`chartbook.reviews.why_out_of_date`)."""
+    """Whether a review is out of date only since it was recorded before 0.9.0, which keeps a model's scores with a review of it (:func:`chartbook.reviews.why_out_of_date`)."""
     return review.get("hashed_before") == reviews_mod.BEFORE_0_9
 
 
@@ -3395,11 +3395,13 @@ def format_audit_report(report: AuditReport, there: str = "", wide: Optional[int
             lines += [(line, None) for line in _chain_said(c, root)]
         several = [name for name, c in shown if len(c.shared_sources) > 1 and not c.rests_on]
         if several:
+            # No fault of theirs, and nothing failed: worth knowing where two results are read as two pieces of evidence
             one = len(several) == 1
             lines.append((
-                f"{len(several):,} of these rest{'s' if one else ''} on evidence that is not independent in several ways, "
-                f"which {'its own audit' if one else 'the audit of each'} says: {', '.join(several)}", 2,
+                f"Note: {several[0] if one else f'{len(several):,} of these'} rest{'s' if one else ''} on things that share a source, "
+                f"so those do not confirm each other. To see which:", 0,
             ))
+            lines += [(line, None) for line in _say.first((f"  chartbook audit {name}{there}" for name in several), 3)]
         if not reviewed and not drawn:
             # With no review of anything, what is upstream is not reviewed either: once, and not under each line
             bare = dict(
@@ -3454,7 +3456,9 @@ def format_audit_report(report: AuditReport, there: str = "", wide: Optional[int
     if unread:
         typed = "Correct the name, or run `chartbook lock inputs --update "
         lines.append((f"{_say.count(len(unread), 'asset')} upstream could not be read:", 0))
-        lines += [(f"  ✗ {said.partition(f' {typed}')[0]}", 4) for said in unread.values()]
+        lines += [(f"  ✗ {said.partition(f' {typed}')[0].removesuffix(f' {_FETCH_IT}')}", 4) for said in unread.values()]
+        if any(said.endswith(_FETCH_IT) for said in unread.values()):
+            lines += [("To fetch it, at the commit that is pinned:", 0), (f"  chartbook lock inputs{there}", None)]
         update = list(dict.fromkeys(said.partition(typed)[2].removesuffix("`.") for said in unread.values() if typed in said))
         if update:
             lines.append(("Correct the name, or update the pin:", 0))

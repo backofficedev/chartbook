@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 
 import pytest
 import tomli_w
@@ -207,6 +208,54 @@ def test_a_review_with_no_record_of_the_scores_is_out_of_date_and_says_what_to_t
     _run(model, "review", "add", "model/net", "--verdict", "approved", "--set", "reviewer=ann")
     assert [r["current"] for r in _reviews(model)] == [False, True]
     assert _run(model, "audit", "model/net").splitlines()[1:] == ["  ✓ model/net   checks pass; numbers reviewed by ann (approved)"]
+
+
+def test_an_old_review_that_gave_no_verdict_is_said_to_need_one(model):
+    """`chartbook review add` asks for a verdict: the line makes none up, and says that one is to be added."""
+    import shlex
+
+    _add(model, "reviewer=ann", "verdict=approved")
+    _without_the_record(model)
+    file = model / "reviews" / "net.toml"
+    held = tomlfile.read(file)["review"]
+    file.write_text(tomli_w.dumps({"review": [{k: v for k, v in r.items() if k != "verdict"} for r in held]}), encoding="utf-8", newline="\n")
+    said = _run(model, "audit")
+    (typed,) = [line.partition(" --project-dir ")[0] for line in said.splitlines() if line.startswith("  chartbook ")]
+    assert "verdict" not in typed and said.count("It gave no verdict, and a review now says what was found: add `--verdict` and the word for it") == 1
+    words = shlex.split(typed)[1:]
+    refused = CliRunner().invoke(main, [*words, "--project-dir", str(model)])
+    assert refused.exit_code != 0 and "this one has no verdict" in refused.output
+    _run(model, *words, "--verdict", "approved")
+    assert [r["current"] for r in _reviews(model)] == [False, True]
+
+
+def test_a_field_no_shell_of_windows_takes_is_left_to_be_copied(monkeypatch):
+    import functools
+
+    from chartbook import missing
+
+    monkeypatch.setattr(missing, "_quoted", functools.partial(missing._quoted, windows=True))
+    said = reviews.scores_not_recorded("model/net", "acme/up", fields={"reviewer": "Ann Lee", "tags": ["a"], "score": 9})
+    assert '`chartbook review add model/net --set "reviewer=Ann Lee" --set-toml "score=9"`' in said
+    assert "It gave no verdict" in said
+    again = reviews.scores_not_recorded("model/net", "acme/up", fields={"verdict": "needs work", "reviewer": "Ann"})
+    assert '`chartbook review add model/net --verdict "needs work" --set "reviewer=Ann"`' in again and "It gave no verdict" not in again
+    assert missing.NOT_TEXT not in said and said.endswith("Its tags cannot be typed in every shell: copy from the review above it in the file.")
+
+
+def test_the_line_says_again_every_field_of_the_review_whatever_its_type(model):
+    import shlex
+
+    more = {"notes": "Read against the source; it's right.", "score": 95, "tags": ["method", "units"], "blind": True}
+    reviews.add_review(model, "model/net", extra_fields={"reviewer": "ann", "verdict": "approved", **more})
+    _without_the_record(model)
+    said = _run(model, "audit")
+    (typed,) = [line.partition(" --project-dir ")[0] for line in said.splitlines() if line.startswith("  chartbook ")]
+    _run(model, *shlex.split(typed)[1:])
+    again = tomlfile.read(model / "reviews" / "net.toml")["review"][1]
+    by_hand = {"tags"} if os.name == "nt" else set()  # a quote, which no one spelling makes text in every shell there: the line says so
+    assert ("Its tags cannot be typed in every shell" in said) is bool(by_hand)
+    assert {key: again.get(key) for key in more} == {k: None if k in by_hand else v for k, v in more.items()}
 
 
 def test_a_review_with_no_record_of_the_scores_holds_for_a_model_that_has_none(model):

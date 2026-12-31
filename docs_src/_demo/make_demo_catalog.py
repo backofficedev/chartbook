@@ -33,6 +33,8 @@ from chartbook.writers import react
 ADDRESS = "https://backofficedev.github.io/chartbook/demo-catalog"
 #: In the order the tutorial builds them, each after what it reads
 PROJECTS = ("us-treasury-curve", "treasury-rate-forecasts", "us-rates-outlook", "us-macro-indicators")
+#: The paper's title, as LaTeX, for the PDF's own record of it
+TITLE = r"U.S. Treasury Yields \& Rate Forecast"
 SITE = Path("_build/demo-catalog")
 PDF = Path("docs_src/_static/examples/us-rates-outlook.pdf")
 #: Files of the shell and of Plotly, minified: no words of ours, and much that looks like an address
@@ -64,7 +66,12 @@ def build(root: Path) -> tuple[Path, Path]:
         for command in (("trust", "."), ("run",), ("snapshot",)):
             typed(chartbook, *command, cwd=root / name)
     typed(chartbook, "catalog", "build")
-    return home / ".chartbook" / "docs", root / "us-rates-outlook" / "paper" / "main-proofread.pdf"
+    # The paper gives its PDF no title, and a browser's tab then shows the file's name. One more pass, after the
+    # snapshots, gives it one: the project's own files stay as they are
+    paper = root / "us-rates-outlook" / "paper"
+    titled = rf"\AtBeginDocument{{\hypersetup{{pdftitle={{{TITLE}}}}}}}\input{{main.tex}}"
+    typed("xelatex", "-interaction=batchmode", "-halt-on-error", "-jobname=main-proofread", titled, cwd=paper)
+    return home / ".chartbook" / "docs", paper / "main-proofread.pdf"
 
 
 def pdf_text(pdf: Path) -> bytes:

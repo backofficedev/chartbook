@@ -23,6 +23,7 @@ def test_depends_on_a_name_that_the_pinned_snapshot_lacks_is_refused(monkeypatch
     """A dataset renamed upstream left `depends_on` naming nothing, and the catalog drew the data from what was gone."""
     from chartbook import check
     from chartbook.refs import parse_asset_ref
+    from chartbook.run import in_its_folder
 
     held = {"curve", "summary_2", "claim/peak", "model/fit@champion", "table/summary"}
     monkeypatch.setattr(check, "_pinned_asset_names", lambda folder, key: held)
@@ -31,10 +32,10 @@ def test_depends_on_a_name_that_the_pinned_snapshot_lacks_is_refused(monkeypatch
         return check._not_pinned_said(tmp_path, "acme/bonds", entry or {}, parse_asset_ref(f"acme/bonds:{name}"))
 
     assert said("dataframe/yields") == (
-        "'acme/bonds:dataframe/yields' names a dataframe that the snapshot of 'acme/bonds' pinned in chartbook.lock does not have. "
-        "Its dataframes are: curve, summary_2. If a newer snapshot has it: chartbook lock inputs --update acme/bonds"
+        "'acme/bonds:dataframe/yields': the snapshot of 'acme/bonds' pinned in chartbook.lock has no dataframe 'yields'. "
+        "Its dataframes: curve, summary_2.\nIf it has one since:\n  chartbook lock inputs --update acme/bonds" + in_its_folder(tmp_path)
     )
-    assert "Its claims are: peak." in said("claim/top")
+    assert "Its claims: peak." in said("claim/top")
     assert not said("dataframe/curve") and not said("claim/peak") and not said("model/fit")
     # Not told of what a lockfile need not hold, nor where only claims and tables are pinned
     assert not said("chart/nope") and not said("note/nope") and not said("dataframe/yields", {"mode": "results"})
@@ -91,7 +92,7 @@ def test_a_chart_has_no_button_that_uploads_it():
 
 
 def test_a_name_that_cannot_be_told_offers_no_id_that_may_not_exist():
-    with pytest.raises(ValueError, match="once every store can be read") as refused:
+    with pytest.raises(ValueError, match="The store class cannot be reached, and may have a pipeline named bike_share") as refused:
         _bare_name_in_stores("bike_share", _stored(unreachable=["class"]), None)
     assert "`chartbook add SCOPE/" not in str(refused.value)
 

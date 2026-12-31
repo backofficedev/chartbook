@@ -36,6 +36,7 @@ import contextlib
 import os
 import re
 import urllib.parse
+import urllib.request
 import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -44,7 +45,8 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, Iterator, Optional, Union
 
-from chartbook import units
+from chartbook import _say, units
+from chartbook.errors import DependencyNotDeclaredError
 from chartbook.replacing import replace_when_let
 
 #: The files LaTeX includes: ``\\input`` the first, ``\\includegraphics`` the rest
@@ -182,6 +184,26 @@ def _cited_tables(tex_files: list[Path]) -> set[str]:
     return {m.group(1).strip() for text in _paper_text(tex_files) for m in _CBTABLE_RE.finditer(text)}
 
 
+def _undeclared_said(undeclared: dict) -> list[str]:
+    """What is said of the pipelines that a paper cites and chartbook.toml does not declare: one message for those that can be declared now, and one for each other.
+
+    :param undeclared: Each with its :class:`~chartbook.errors.DependencyNotDeclaredError` and what is cited of it.
+    """
+    known = {pipeline: (error.to_add, cited) for pipeline, (error, cited) in undeclared.items() if error.to_add}
+    said = [
+        f"{cited[0]}: cited in the paper and not exported: {error}" for pipeline, (error, cited) in undeclared.items() if pipeline not in known
+    ]
+    if known:
+        one = len(known) == 1
+        said.append("\n".join([
+            f"the paper cites {'a pipeline' if one else f'{len(known)} pipelines'} that chartbook.toml does not declare, "
+            f"so what it cites of {'it' if one else 'them'} is not exported:",
+            *(f"  {pipeline}: {_say.a_few((ref.split(':', 1)[-1] for ref in cited), 3)}" for pipeline, (_, cited) in known.items()),
+            f"To declare {'it' if one else 'them'}:", *(f"  {to_add}" for to_add, _ in known.values()),
+        ]))
+    return said
+
+
 def _load(ref_text: str, base: Path):
     from chartbook import claims as claims_mod
     from chartbook import tables as tables_mod
@@ -236,15 +258,60 @@ def _exhibit(
     return None, None, f"LaTeX cannot include {shown}. Give it a preview_path that is a .pdf, .png, .eps or .jpg file."
 
 
+class CatalogAddressError(ValueError):
+    """What was given as the catalog's address is none that a link can open.
+
+    ``folder`` is the folder on this computer that it names, "" where it
+    names none; ``whole`` is the address with the ``https://`` that was left
+    out, "" where nothing else is missing.
+    """
+
+    def __init__(self, said: str, *, folder: str = "", whole: str = ""):
+        super().__init__(said)
+        self.folder, self.whole = folder, whole
+
+
+def _to_the_site(address: str) -> str:
+    """The address of the catalog's site, from that of one of its own pages: links are added to its end, so without ``index.html`` (and what is asked of it) and what a ``#`` begins."""
+    parsed = urllib.parse.urlsplit(address)
+    path = re.sub(r"/index\.html?/*$", "", parsed.path, flags=re.IGNORECASE)
+    query = parsed.query if path == parsed.path else ""
+    return parsed._replace(path=path.rstrip("/"), query=query, fragment="").geturl()
+
+
 def _validate_catalog_url(catalog_url: str) -> str:
-    """Validate and normalize *catalog_url* to a base ``http(s)://`` URL without trailing slash."""
+    """*catalog_url* without a slash at its end (:func:`_to_the_site`). :raises CatalogAddressError: Where it is no address on the web."""
     cleaned = catalog_url.strip()
-    if not cleaned or any(ord(c) < 32 or ord(c) == 127 or c.isspace() for c in cleaned):
-        raise ValueError(f"Invalid catalog URL {catalog_url!r}: must be an http:// or https:// URL without whitespace.")
-    parsed = urllib.parse.urlsplit(cleaned)
-    if parsed.scheme not in ("http", "https") or not parsed.netloc:
-        raise ValueError(f"Invalid catalog URL {catalog_url!r}: must start with http:// or https://.")
-    return cleaned.rstrip("/")
+    if not cleaned:
+        raise CatalogAddressError("The catalog's address is empty. Give it whole, such as https://example.org/catalog.")
+    shown = units._in_quotes(cleaned)
+    parsed: Optional[urllib.parse.SplitResult]
+    try:
+        parsed = urllib.parse.urlsplit(cleaned)
+    except ValueError:  # http://[::1
+        parsed = None
+    whole = re.match(r"https?:", cleaned, re.IGNORECASE)
+    host = re.match(r"(?:[^\s/?#@]+@)?(localhost|\[[0-9A-Fa-f:.]+\]|\d+(?:\.\d+){3}|[\w-]+(?:\.[\w-]+)*\.(?!html?\b)[A-Za-z]{2,})(:\d+)?(?=[/?#]|\Z)", cleaned, re.IGNORECASE)
+    if whole or (host and not os.path.exists(cleaned)):
+        if any((ord(c) < 32 or ord(c) == 127) and not c.isspace() for c in cleaned):
+            raise CatalogAddressError(f"A catalog's address has no control characters in it, and {shown} does.")
+    if whole:
+        if any(c.isspace() for c in cleaned):
+            raise CatalogAddressError(f"A catalog's address has no space in it, and {shown} does.")
+        if parsed is None or not parsed.netloc:
+            raise CatalogAddressError(f"A catalog's address is whole, such as https://example.org/catalog, and {shown} is not.")
+        return _to_the_site(cleaned)
+    said = f"A catalog's address begins with http:// or https://, and {shown} does not"
+    scheme = re.match(r"([A-Za-z][A-Za-z0-9+.-]+):(?!\d)", cleaned)  # C:\docs is a folder, and localhost:8000 a host with its port
+    if scheme and scheme[1].lower() != "file":
+        raise CatalogAddressError(f"{said}.")
+    if host and not re.search(r"\s", cleaned) and not os.path.exists(cleaned):
+        # A computer by its number, with a port, is one that somebody serves the site from: that has no certificate
+        here = host[1].lower() in ("localhost", "[::1]") or host[1].startswith("127.") or (host[2] and re.match(r"\[|[\d.]+$", host[1]))
+        raise CatalogAddressError(f"{said}.", whole=_to_the_site(f"{'http' if here else 'https'}://{cleaned}"))
+    raise CatalogAddressError(
+        f"{said}: a PDF cannot open a folder on this computer.", folder=urllib.request.url2pathname(parsed.path) if scheme and parsed else os.path.expanduser(cleaned)
+    )
 
 
 def catalog_asset_url(
@@ -332,6 +399,9 @@ MACROS = r"""\newif\ifcbLinks
   \pdfstringdefDisableCommands{{\let\cbLinkStyle\@firstofone}}\fi}}
 \newcommand\cb@href[2]{{%
   \ifcbLinks\ifdefined\href\href{{#1}}{{\cbLinkStyle{{#2}}}}\else#2\fi\else#2\fi}}
+% Links asked for, and no package to make them: the paper says so as it is compiled, and prints the numbers
+\AtBeginDocument{{\ifcbLinks\ifdefined\href\else\PackageWarningNoLine{{chartbook}}{{%
+  No number is linked: add \string\usepackage{{hyperref}} to the preamble}}\fi\fi}}
 \newcommand\cbval[2]{{%
   \ifcsname cb@val@\detokenize{{#1}}@\detokenize{{#2}}\endcsname
     \expandafter\@firstoftwo\else\expandafter\@secondoftwo\fi
@@ -436,13 +506,17 @@ def export_tex(
             add(f"table/{name}", tables_mod.load(f"table/{name}", project_dir=base))
         except Exception as err:  # noqa: BLE001
             warnings.append(f"table/{name}: not exported: {err}")
+    undeclared: dict = {}  # each pipeline once, however much of it the paper cites
     for written in _cited(scanned):
         if any(asset == written for asset, _part in values):
             continue
         try:
             add(written, _load(written, base))
+        except DependencyNotDeclaredError as err:
+            undeclared.setdefault(err.pipeline, (err, []))[1].append(written)
         except Exception as err:  # noqa: BLE001 - the paper then stops at it, with \PackageError
             warnings.append(f"{written}: cited in the paper and not exported: {err}")
+    warnings += _undeclared_said(undeclared)
 
     lines = [HEADER.format(pipeline=pipeline_id, relative_to=rel_dir)]
     url_defs: dict[str, str] = {}

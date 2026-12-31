@@ -388,6 +388,9 @@ def render(
 
     The questions are asked as cookiecutter asks them (``no_input`` takes
     the defaults, and *answers*, by name), and the template's hooks run.
+    The author's name and email are git's by default (:func:`git_author`),
+    and empty where it has none, never a placeholder: the project's files
+    then leave the author out.
     The project's environment files ask for the template's
     ``_chartbook_version``, which is this ChartBook's version (a test keeps
     the two equal). Then ``.cruft.json`` is written as ``cruft create``
@@ -428,6 +431,10 @@ def render(
             for key, value in context["cookiecutter"].items():
                 if isinstance(value, str) and not key.startswith("_"):
                     context["cookiecutter"][key] = _of_one_line(value)
+            # Whose project it is, as git knows it, where neither *answers* nor the person's own cookiecutter settings say
+            for key, value in git_author(Path(output_dir)).items():
+                if context["cookiecutter"].get(key) == "":
+                    context["cookiecutter"][key] = value
             # What was given, before cookiecutter fills in the rest: it would read a brace in it as part of the template
             _refuse_names_the_site_does_not_take({key: context["cookiecutter"][key] for key in answers or {} if key in context["cookiecutter"]}, asked=not no_input)
             with _answers_of_one_line():
@@ -482,7 +489,13 @@ def _answers_of_one_line() -> Iterator[None]:
     """While cookiecutter asks its questions, each answer is cleaned as it is given (:func:`_of_one_line`), since the next question's default is made from it: the folder's name from the project's. One with nothing left is the default."""
     from cookiecutter import prompt
 
-    asks = prompt.read_user_variable
+    asks, shows = prompt.read_user_variable, prompt.Prompt
+
+    class Prompt(shows):
+        def render_default(self, default):
+            """What Enter gives, after the question. Of nothing, cookiecutter's own shows ``()``."""
+            shown = super().render_default(default)
+            return shown if default != "" else type(shown)("(Enter leaves it empty)", "prompt.default")
 
     def ask(name, default, *args, **kwargs):
         answer = asks(name, default, *args, **kwargs)
@@ -491,11 +504,35 @@ def _answers_of_one_line() -> Iterator[None]:
         kept = _of_one_line(answer)
         return kept if kept.strip() or not answer.strip() else default
 
-    prompt.read_user_variable = ask
+    prompt.read_user_variable, prompt.Prompt = ask, Prompt
     try:
         yield
     finally:
-        prompt.read_user_variable = asks
+        prompt.read_user_variable, prompt.Prompt = asks, shows
+
+
+def git_author(folder: Path) -> dict:
+    """The answers ``author_name`` and ``author_email`` as git has them in *folder*, ``user.name`` and ``user.email``.
+
+    "" where git has none, is not there, or has one that the new project's
+    files or its site would not take: nobody typed it here, so nothing
+    stops for it.
+    """
+    from chartbook.check import site_text_refused
+
+    found = {}
+    for answer, key in (("author_name", "user.name"), ("author_email", "user.email")):
+        try:
+            result = _run(["git", "config", "--get", key], cwd=folder)
+        except OSError:  # no git
+            return {"author_name": "", "author_email": ""}
+        found[answer] = _of_one_line(result.stdout.strip()) if result.returncode == 0 else ""
+    name, email = found["author_name"], found["author_email"]
+    if re.search(r"\{\{|\{%|\{#", name) or list(site_text_refused({"maintainer": name})):
+        found["author_name"] = ""
+    if not re.fullmatch(r"""[^\s<>"\\{}@(),;:]+@[\w.-]+""", email):
+        found["author_email"] = ""
+    return found
 
 
 def _instead(asked: bool, at_the_question: str, from_the_name: bool = True) -> str:

@@ -13,7 +13,11 @@ Type `chartbook ls --json | jq -c '[.result[] | arrays[]][0:8][] | {kind, id}'` 
 Sleep 3s
 Type "chartbook get-docs treasury_rate_forecasts:model/rate_forecast" Sleep 300ms Enter
 Sleep 4s
-Type "clear && chartbook add backofficedev/us_treasury_curve" Sleep 300ms Enter
+Hide
+Type "clear" Enter
+Sleep 300ms
+Show
+Type "chartbook add backofficedev/us_treasury_curve" Sleep 300ms Enter
 Wait+Screen@60s /Added to/
 Sleep 2.5s
 Type "chartbook lineage" Sleep 300ms Enter

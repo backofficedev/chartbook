@@ -31,7 +31,7 @@ A **catalog**, in `catalog.toml`, has project metadata and stores:
 [policy]           # Optional: metadata policy for snapshot diagnostics
 ```
 
-Each of these files, and `~/.chartbook/settings.toml`, `chartbook.lock` and `chartbook.links.toml`, is UTF-8 text. A byte-order mark at its start ("UTF-8 with BOM", as Windows PowerShell 5.1's `-Encoding utf8` and Visual Studio save) is read past. A file saved in another encoding (PowerShell 5.1's `>` and `Out-File` write UTF-16) is refused by every command, in one line that names the file and says to save it as UTF-8. A project's `.env`, which `chartbook.env` reads, is taken the same way, and is said only where a value is asked of it.
+Each of these files, and `~/.chartbook/settings.toml`, `chartbook.lock` and `chartbook.links.toml`, is UTF-8 text. A byte-order mark at its start ("UTF-8 with BOM", as Windows PowerShell 5.1's `-Encoding utf8` and Visual Studio save) is read past. A file saved in another encoding (PowerShell 5.1's `>` and `Out-File` write UTF-16) is refused by every command, in one line that names the file and says to save it as UTF-8. A project's `.env` is taken the same way, and is said only where a value is asked of it.
 
 ## Project Types
 
@@ -124,7 +124,7 @@ Every pipeline has a canonical ID, ideally scoped: `scope/name` (e.g. `ftsfr/crs
 
 - **At the top of a git repository with a remote**, the pipeline is named after the repository: its `repo_url`, or else its git `origin` remote, `https://github.com/ftsfr/crsp_treasury`, gives `ftsfr/crsp_treasury`, whatever the folder it is in is called. A clone from that address into another folder, a git worktree of it and a renamed folder are the same pipeline.
 - **In a subfolder of such a repository**, the scope comes from the remote and the name from the subfolder: `yield-curve/` in `github.com/acme/monorepo` is `acme/yield_curve`.
-- **With no remote**, the folder's name, bare: `first-pipeline/` is `first_pipeline`. A clone of a folder on disk has that folder's path for its remote, which names no repository, so it takes its own folder's name too. A folder outside any git repository that sets `repo_url` takes the scope from `repo_url` and the name from the folder: `scope/folder`.
+- **With no remote**, the folder's name, bare: `first-pipeline/` is `first_pipeline`. A clone of a folder on disk has that folder's path for its remote, which names no repository, so it takes its own folder's name too. A git worktree has the ID of the main checkout, whatever its own folder is called. A folder outside any git repository that sets `repo_url` takes the scope from `repo_url` and the name from the folder: `scope/folder`.
 
 The remote may be written in any form git takes (`https://`, `ssh://`, `git@host:path`, `host:path`, with any user), and gives one ID however it is written: the scope in lowercase, and the name written as a folder's is, in lowercase with `_` for `-` and spaces (`github.com/Acme/CRSP-Treasury` is `acme/crsp_treasury`). The ID is the last two parts of the address's path, so a GitLab subgroup gives its last group (`gitlab.com/grp/sub/rates` is `sub/rates`), an Azure DevOps address `_git/<repository>` (https) or `<project>/<repository>` (ssh), and a name of nothing but dots gives the folder's; set `id` for any of these. An SSH host alias from `~/.ssh/config` (`git@github.com-work:acme/rates.git`) is another host: the ID is the same, `acme/rates`, but its address is not `github.com`'s, so snapshots made through it are taken for another repository's wherever a dependency keeps to one.
 
@@ -161,7 +161,7 @@ A registry prefix is the first of exactly three components, and looks like a hos
 
 ## `catalog.toml` and several stores
 
-A catalog lists stores, independently of pipeline manifests. To share one with a team, see {doc}`../guide/catalogs-and-data`. `chartbook store add` writes it for you.
+A catalog lists stores, independently of pipeline manifests. To share one with co-authors, see {doc}`../guide/catalogs-and-data`. `chartbook store add` writes it for you.
 
 ```toml
 [project]
@@ -185,9 +185,9 @@ disabled = true
 repository = "https://github.com/acme/rates"
 ```
 
-A pipeline in one or several `pipelines` lists is written to those stores. For a pipeline in none, `chartbook snapshot` asks once at a terminal, and writes the answer here; where nobody can be asked, it goes to the first store that is not `read_only`. `chartbook ls stores` shows which that is. So one project can be in two stores: one that somebody shared and you only read, and one of yours, where your snapshots go. `chartbook snapshot --store NAME` says it for one snapshot; reads always search all stores, with newest snapshots chosen within a repository. `read_only` prevents writes: a snapshot sent by name to such a store, with `--store` or `pipelines`, is refused. Where every store is read-only, `chartbook snapshot` and `chartbook run --snapshot` ask at a terminal whether to open a store of yours, and add it here; elsewhere they stop, with the command that does. A store that says it is another person's (`chartbook store own`) is not offered. `chartbook store add --read-only` sets `read_only`, and so does a plain `chartbook store add` of a store whose folder you may not write to. The first store added to a catalog that lists none takes new snapshots, unless it is read-only; the store that was in use is listed too if it holds any. Commands write your own store as `~/.chartbook/store`, which is right for each person who reads the file. A relative URL names a folder relative to this file. Duplicate locations are rejected. `CHARTBOOK_STORE` overrides the catalog with one isolated store. Without catalog stores the settings' `[store] url`, then `~/.chartbook/store`, remain the fallback.
+A pipeline in one or several `pipelines` lists is written to those stores. For a pipeline in none, `chartbook snapshot` asks once at a terminal, and writes the answer here; where nobody can be asked, it goes to the first store that is not `read_only`. `chartbook ls stores` shows which store that is, or, where there are several to write to, the pipelines that go to each. If you cannot write to that first store and it is not marked `read_only`, a snapshot stops before the build, with what to type: it goes to no other store without a word. So one project can be in two stores: one that somebody shared and you only read, and one of yours, where your snapshots go. `chartbook snapshot --store NAME` says it for one snapshot; reads always search all stores, with newest snapshots chosen within a repository. `read_only` prevents writes: a snapshot sent by name to such a store, with `--store` or `pipelines`, is refused. Where every store is read-only, `chartbook snapshot` and `chartbook run --snapshot` ask at a terminal whether to open a store of yours, and add it here; elsewhere they stop, with the command that does. A store that says it is another person's (`chartbook store own`) is not offered. `chartbook store add --read-only` sets `read_only`, and so does a plain `chartbook store add` of a store whose folder you may not write to. The first store added to a catalog that lists none takes new snapshots, unless it is read-only; the store that was in use is listed too if it holds any. Commands write your own store as `~/.chartbook/store`, which is right for each person who reads the file. A relative URL names a folder relative to this file. Duplicate locations are rejected. `CHARTBOOK_STORE` overrides the catalog with one isolated store. Without catalog stores the settings' `[store] url`, then `~/.chartbook/store`, remain the fallback.
 
-`[pipelines."ID"]` accepts only `disabled`, `repository` and `first_commit`. One ID is one pipeline: where snapshots from several repositories claim an ID, `chartbook ls`, `chartbook search` and `chartbook catalog build` leave that pipeline out, list the rest, and print, for each repository, the line that says which the catalog shows. What reads or pins by that ID stops until you choose. The same note says which one a read from no pipeline means (`data.load("acme/rates:yields")` in a script outside any pipeline, or `chartbook path`); inside a pipeline, its `[dependencies]` entry says it. A repository with a remote is named by its address (`repository = "https://github.com/acme/rates"`). One with no remote is told from another by its first commit alone, so it is named by that, in full: `first_commit = "4f2a91c…"`, which `git rev-list --max-parents=0 HEAD` prints in the pipeline's folder. Amending the first commit of a pipeline with no remote, or running `git init` in its folder anew, makes its next snapshot one of another repository, and `chartbook snapshot` says so when it makes it, with the line to write. Working-folder paths and member globs are replaced by snapshots. Use `chartbook catalog migrate` to upgrade a former catalog file. `chartbook.links.toml` beside a consumer's manifest supplies explicit local working-copy overrides; never commit it. The `.gitignore` that `chartbook init` writes lists it; in a pipeline made another way, add `/chartbook.links.toml` to its `.gitignore`.
+`[pipelines."ID"]` accepts only `disabled`, `repository` and `first_commit`. `chartbook catalog disable acme/hidden` writes `disabled = true`: the pipeline is hidden from your catalog, and nothing is deleted. `chartbook catalog enable acme/hidden` shows it again. One ID is one pipeline: where snapshots from several repositories claim an ID, `chartbook ls`, `chartbook search` and `chartbook catalog build` leave that pipeline out, list the rest, and print, for each repository, the line that says which the catalog shows. What reads or pins by that ID stops until you choose. The same note says which one a read from no pipeline means (`data.load("acme/rates:yields")` in a script outside any pipeline, or `chartbook path`); inside a pipeline, its `[dependencies]` entry says it. A repository with a remote is named by its address (`repository = "https://github.com/acme/rates"`). One with no remote is told from another by its first commit alone, so it is named by that, in full: `first_commit = "4f2a91c…"`, which `git rev-list --max-parents=0 HEAD` prints in the pipeline's folder. Amending the first commit of a pipeline with no remote, or running `git init` in its folder anew, makes its next snapshot one of another repository, and `chartbook snapshot` says so when it makes it, with the line to write. Working-folder paths and member globs are replaced by snapshots. Use `chartbook catalog migrate` to upgrade a former catalog file. `chartbook.links.toml` beside a consumer's manifest supplies explicit local working-copy overrides; never commit it. The `.gitignore` that `chartbook init` writes lists it; in a pipeline made another way, add `/chartbook.links.toml` to its `.gitignore`.
 
 **When the ID changes.** An ID that comes from the git remote changes when the repository is renamed, moved, or first given a remote. `chartbook run` then says what the pipeline was called at its last build. To keep its snapshots in one list, write the old name under `[project]`, `id = "acme/rates"`.
 
@@ -541,7 +541,7 @@ unit = "pp"
 
 The column a table names may be spelled any way at all, which is how one called `10Y 2Y Spread` gets an address when the data cannot be changed. Every field is optional, and you may add fields of your own.
 
-You do not have to declare a series for it to exist. Every column except the `date_col` is listed in the build's `index.json` whether or not it has a table; a table only documents one. The dataframe's page shows each column's `unit` and `description` in its Columns tab.
+You do not have to declare a series for it to exist. Every column except the `date_col` is listed in the build's `index.json` whether or not it has a table; a table only documents one. The dataframe's page shows each column's `unit` and `description` in its Columns tab. Its `name` is in `index.json`, and is not on the site yet.
 
 **A series address is for documentation, not for loading.** `treasury_rates#dgs10` names the column so that a name, units and a write-up can be attached to it. It does not load it: `data.load("treasury_rates#dgs10")` is refused, on purpose. ChartBook says where a dataframe is and which copy you get; picking columns and rows is for polars or SQL.
 
@@ -897,7 +897,7 @@ The **key** is the name this pipeline knows the other one by. It is a pipeline I
 | `store` | The URL of a store to look in besides your own, for a kind of store that a plugin supplies. A folder is refused (add it with `chartbook store add`), and so is an S3 bucket: ChartBook keeps a store in a folder |
 | `path` | A directory holding the other pipeline's `chartbook.toml`. Relative to this pipeline's root, or absolute |
 | `git` | A git repository holding it. Any host: an `https://` or `ssh://` URL, `git@host:owner/name`, or a path on disk (relative to this pipeline's root) |
-| `mode` | `"results"`, with `git` or `path`: pin only the dependency's committed claims and tables with data (a `.csv`, a `.toml` or `data`), read from git at that commit, with no build, no store and no trust asked. A claim or table added there later is taken by `chartbook lock inputs --update`. Any other asset of it is refused, with a message. `"claims"`, its name before 0.7.0, is refused with a message to write `"results"`. See {doc}`../guide/numbers-in-a-paper` |
+| `mode` | `"results"`, with `git` or `path`: pin only the dependency's committed claims and tables with data (a `.csv`, a `.toml` or `data`), read from git at that commit, with no build, no store and no trust asked. A claim or table added there later is taken by `chartbook lock inputs --update`. Any other asset of it is refused, with a message. `"claims"`, its name before 0.7.0, is refused with a message to write `"results"`. See {doc}`../guide/a-whole-paper` |
 | `rev` | With `git`: the branch, tag or commit to use. Optional; without it, the repository's default branch. With neither `path` nor `git`: a branch or tag of the pipeline's repository (the one `repository` names, or on `[resolve] default_host`); `chartbook lock inputs` asks the repository what commit it is, and takes the newest snapshot of that repository at or before it, or, with none, the repository at that commit. Not with `commit` |
 
 An entry has `path` or `git`, not both, or neither. Named by its ID alone, "newest" means the snapshot made last, by its owner's clock, on any branch; one dated after now (more than ten minutes ahead of this machine's clock) is never taken.
@@ -1060,7 +1060,7 @@ accent_color = "#1f6feb"  # the React site's accent; "" (the default) for the lo
 | `writer` | `"react"` (default, bundled React shell), `"sphinx"` (`uv tool install "chartbook-cli[sphinx]"`), or `"mkdocs"` (`uv tool install "chartbook-cli[mkdocs]"`) | `"react"` |
 | `theme` | React: `"mono"`, `"navy"`, `"slate"`, `"warm"`. Sphinx: `"classic"`, `"report"`. MkDocs: `"material"` | `"mono"` / `"classic"` / `"material"` |
 | `accent_color` | CSS hex colour (`#rgb` or `#rrggbb`) for React links, tags, and highlights | `""` |
-| `catalog_url` | The web address of a published catalog. A pipeline's React site links to it, and opens a dependency's assets there | `""` |
+| `catalog_url` | The address of a catalog's site on the web ({ref}`how to put it there <catalog-on-the-web>`). A pipeline's React site links to it, and opens a dependency's assets there | `""` |
 | `show_reviews` | `true` or `false`: whether the sites you build show the reviews recorded with `chartbook review add` | `true` |
 
 Keys are resolved in order: `CHARTBOOK_SITE_WRITER` / `CHARTBOOK_SITE_THEME` / `CHARTBOOK_SITE_ACCENT_COLOR` / `CHARTBOOK_SITE_CATALOG_URL` / `CHARTBOOK_SITE_SHOW_REVIEWS` env vars → `~/.chartbook/settings.toml` → system settings (`/etc/chartbook/settings.toml` or `%ProgramData%\chartbook\settings.toml` or `CHARTBOOK_SYSTEM_SETTINGS`) → defaults. Putting `[site]` or `writer`/`theme`/`accent_color` inside `chartbook.toml` or `catalog.toml` is refused; `logo` and `favicon` stay in `[project]`.
@@ -1091,16 +1091,16 @@ recent_count = 10     # 1 to 100
 url = "/a/bigger/disk/chartbook-store"
 ```
 
-Resolved in layers: `CHARTBOOK_STORE` → `~/.chartbook/settings.toml` → system settings → `~/.chartbook/store/`. Values can be a local path, `file://`, or a plugin scheme. `chartbook store verify` checks integrity, and `chartbook store gc` moves the snapshots nothing needs out of the stores you own ({doc}`cli`).
+Resolved in layers: `CHARTBOOK_STORE` → `~/.chartbook/settings.toml` → system settings → `~/.chartbook/store/`. Values can be a local path, `file://`, or a plugin scheme. `chartbook store verify` checks integrity, and `chartbook store gc` moves the snapshots nothing needs out of the stores you own ({ref}`store-owners`).
 
-A store's owner and its notes name people by their git email (`git config --global user.email`), in plain text that everyone who can open the store can read ({ref}`clean-up-stores`).
+A store's owner and its notes name people by their git email (`git config --global user.email`), in plain text that everyone who can open the store can read ({ref}`store-owners`).
 
 **Synced folders (Google Drive, Dropbox, OneDrive):**
 - Keep files mirrored locally (not online-only / streamed) and point each machine's `[store] url` at the synced folder.
 - ChartBook checks file names and byte sizes before reading or pinning, and skips OS/sync metadata (`.DS_Store`, `Thumbs.db`, `desktop.ini`, dotfiles, conflict copies).
 - While a sync has brought the newest snapshot of a pipeline only in part, so that its record is not there or cannot be read, whatever would choose the newest (`chartbook lock inputs`, a first read, `chartbook store export --latest`, `chartbook restore`, and `chartbook run` where a `keep = true` output is missing) stops and says so, and takes no older one. Where the record is not there, they stop for a day at most: once nothing in the folder has changed for that long, they take the older snapshot, and a warning names the folder. A `chartbook snapshot` that was killed on this computer (a kill, the power) is told at once and stops nothing: a warning names what it left, which `chartbook store gc` clears a day later. Make the snapshot again. One case does not end with the day, nor at once on the computer of a killed snapshot: a `keep = true` output that is missing, where no older snapshot holds it. Then `chartbook run` stops and `chartbook restore` exits 1 for as long as the folder is there, and the message ends with `chartbook run --remake`, which makes the output again. `chartbook restore` and `chartbook run` ask only about snapshots of your own branch, where it has one that holds the output. A plain `chartbook store export` leaves such a snapshot out, with a warning. `chartbook store move` stops too. `chartbook store gc` moves nothing of that pipeline where the record is not there, and nothing of any pipeline where a record is there and cannot be read. Wait for the sync to finish, and try again.
 - A folder with files and no record is not always on its way: it is also what is left where making a snapshot was stopped. `chartbook store ls` and `chartbook store verify` name it, and `verify` says what to do. Do not remove it by hand, as other snapshots may keep files in it: `chartbook store gc` clears it, if you own the store, a day after its last change. Where a sync gave a folder a second name (`acme+rates (1)`), nothing under that name is read, and `gc` leaves it. With a record in it, a second folder of a snapshot also keeps what it needs, and a second folder of a pipeline stops `gc` for every pipeline, with the line to type next, `chartbook store verify`. A kept output whose only snapshot is in one is never made again without your word, however old the folder is. `chartbook store verify` says where its contents belong. The names known are ` (1)`, ` 2`, `(Case Conflict)` and `(… conflicted copy …)`. A folder that you rename in another way, to withdraw a snapshot (`… BAD`), is passed over without a word.
-- An empty folder where a store was counts as a drive that is not mounted: nothing is written there ({doc}`../guide/catalogs-and-data`, "When a store is away").
+- An empty folder where a store was counts as a drive that is not mounted: nothing is written there ({ref}`store-away`).
 - A store's folder that you named, in `CHARTBOOK_STORE`, in the settings, or in the catalog as the first store or the first that is not read-only, and that is not there, stops `chartbook restore` where a kept output is missing, and a run whose `keep = true` output is missing. `chartbook snapshot` makes a new store there, unless a read-only store is listed before it: then the folder may be on a drive that is away, and the snapshot stops. For a new store, make the folder first: the message has the line that makes it, and `chartbook run --remake`. A folder that `CHARTBOOK_STORE` names and that is there and empty stops them too in a project whose snapshots went there, since a drive that is not mounted leaves such a folder; it stops no project that made no snapshot there.
 - The notes of who uses a snapshot are in the store, under `_chartbook/roots/`, one for each clone on each computer. `~/.chartbook/machine-id` (or `CHARTBOOK_MACHINE_ID` in CI) tells computers apart: never copy it, and never sync `~/.chartbook` itself.
 - If the store's folder has snapshots in it but no `store.json`, or a drive is not connected, `chartbook store gc` and `chartbook store own` stop and change nothing. Wait for the sync to finish, and try again.
@@ -1110,6 +1110,40 @@ A store that ChartBook 0.5 made is read, and not written. `chartbook store migra
 If `chartbook store gc --undo` says that a pipeline lacks files, they were moved to another store since; it names the `chartbook store move` that brings them back.
 
 **A store in S3 is not available.** Use a folder, shared or synced. A command that meets an `s3://` address stops and says so, and `chartbook store remove NAME` takes such a store out of your catalog. A bucket is on the {doc}`roadmap <../roadmap>`.
+
+(store-owners)=
+#### Whose store it is, and what a clean-up keeps
+
+`chartbook store gc` ({ref}`how to clean up <clean-up-stores>`) looks at every store in your catalog, and changes only the ones you own. It keeps:
+
+- every snapshot that a project uses, and the newest of each pipeline;
+- every snapshot made in the last 7 days;
+- those that a git branch, a git tag or a model label names;
+- every version of a `keep = true` output ({doc}`../guide/keeping-costly-outputs`).
+
+What your own project uses is counted on each branch and tag of your clone; a branch that is only on GitHub is not. `--dry-run` only shows the screen, and `--verbose` lists each snapshot and who uses it.
+
+- **How it knows what is in use.** When you run a project that reads a snapshot, the store keeps a note: your git email, the project, and the day. A project that was last run with a ChartBook older than 0.8.0 has no such note, so run it once before the first gc.
+- **Whose store it is.** A store belongs to whoever made it, which for a shared folder is whoever first runs `chartbook snapshot` into it. A store made before 0.8.0 has no owner: `chartbook store own NAME` makes it yours (`chartbook store info` lists the names). That is a label, not a lock, and it does not change who can open the store.
+- **Moving snapshots.** `chartbook store move PIPELINE --to NAME` takes snapshots only out of a store that is yours or has no owner. A store that is somebody else's, or that you only read, stays as it is, and the move says so: `Left in lab, which you only read: 2 snapshots of acme/rates.` Your projects go on reading them there. With `--keep` nothing is taken out: your snapshots are copied, or somebody else's where no other store of yours has the pipeline. When it takes snapshots out, it names the other people's projects that read them, with `--dry-run` too: they need the new store in their catalog.
+- **Someone has moved on.** `chartbook store forget sam@example.edu` takes their notes out of your stores. The next gc can then move what only they used.
+- **A store you may only read.** ChartBook cannot leave a note there, so its owner cannot see what you use, and `chartbook store gc` there could clear a snapshot you are pinned to. `chartbook run` says so once for each snapshot, with its name and commit. Send the owner the `git tag` line it prints: a clean-up keeps what a tag names, in the owner's clone.
+
+(store-away)=
+#### When a store is away
+
+A drive that is not mounted, a shared folder that has not synced, or a store's folder that you may not open does not stop your work. Reads, `chartbook ls` and `chartbook catalog build` use the stores that are there, and warn which one is not. What could go wrong without it does stop, and names the store: a snapshot into it, `chartbook restore`, `chartbook store gc`, and a run whose `keep = true` output is missing. Connect it and try again.
+
+An empty folder where a store was counts as a drive that is not mounted. So does a folder that `CHARTBOOK_STORE`, your settings or the first store of your catalog names and that is not there, for `chartbook restore` and for a run whose `keep = true` output is missing: if you mean a new store, make its folder first, with the line the message prints. With `CHARTBOOK_STORE`, a folder that is there and empty counts as a drive that is not mounted for a project whose snapshots went there, and as a new store for any other. Where the first store is read-only, the same goes for the first that is not.
+
+To start a store again from nothing at the same place, or to stop using one that is gone (then type only the first line):
+
+```bash
+chartbook store remove lab
+chartbook store add lab "~/Dropbox/lab-store"
+```
+
+`store remove` takes the store off your list and deletes nothing in it.
 
 ### Git cache: `[git]`
 
@@ -1172,6 +1206,40 @@ default_host = "github.com"          # acme/rates resolves to https://github.com
 ```
 
 When a store has no snapshot for an ID-only dependency (`"acme/rates" = {}`), `chartbook lock inputs` and `chartbook run` clone from `default_host` (or `repository` if set) and verify the repo's first commit and `[project] id`. Set `default_host = ""` to disable.
+
+(the-env-file)=
+## The `.env` File: Keys and User Names
+
+A key or a user name that a script needs goes in a file named `.env`, which git leaves out:
+
+```
+FRED_API_KEY=...
+```
+
+The script asks for it by name:
+
+```python
+import chartbook
+
+key = chartbook.env.get("FRED_API_KEY")
+```
+
+A variable of the same name in the environment, or `--FRED_API_KEY=...` after the script's name, goes before the file. Otherwise a `.env` is looked for in these folders, and the first that has the name gives it:
+
+1. The folder you are in, and those above it up to the top of the project. The top is that of the git repository. Without git, it is the folder of the `chartbook.toml`, or the one above it where several pipelines stand side by side and share a `.env`.
+2. In a git worktree, the same folders in the repository's main checkout. Git leaves the `.env` out of a worktree too, so you need no copy there. From the main checkout no `BASE_DIR` is taken, and no path in that checkout (`DATA_DIR=/home/me/rates/_data`), so a build in the worktree writes in the worktree.
+3. The same two for the project of the script that runs, where that is another: `python ../rates/src/pull.py`.
+
+When `chartbook run` builds a git dependency, in ChartBook's own copy, that build gets the keys in your project's `.env` (after its own, if it has one), and none of your project's folders. So keep no key there that the code of a dependency should not have.
+
+With `BASE_DIR` set in the environment, that folder is the project's top, and the third is not looked at. No `.env` is read above a project's top or above ChartBook's installation. Your home folder's is read only if you are in that folder, or the project is (its `chartbook.toml` or `pyproject.toml` is there).
+
+A name that is nowhere stops the script. The message says which files were read, and never what is in them:
+
+```
+FRED_API_KEY not found. It is not in the environment, nor in /home/me/rates/.env. Add a line to that file:
+  FRED_API_KEY=...
+```
 
 ## Best Practices
 

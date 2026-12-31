@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { activityWords, changeWords, changeWordsGrown, grownWords, latestVerdict, pinWords, reviewCoverage, reviewedCommit, reviewStatusLabel, reviewTitle, reviewWords, standingCounts, takenBackBy, verdictTone, verdictWords } from "../src/snapshotWords.ts";
+import { activityWords, changeWords, changeWordsGrown, grownWords, latestVerdict, pinWords, reviewCoverage, reviewedCommit, reviewStatusLabel, reviewTitle, reviewWords, severalStores, standingCounts, takenBackBy, verdictTone, verdictWords } from "../src/snapshotWords.ts";
 
 test("a snapshot says what changed in it", () => {
   assert.equal(changeWords({ changes: 0 }, false), "Nothing changed.");
@@ -156,4 +156,11 @@ test("a catalog counts, by kind, what is reviewed, and lists what is not, by the
     { state: "out_of_date", said: "with a review out of date", count: 1 },
     { state: "none", said: "not reviewed", count: 1 },
   ]);
+});
+
+test("a snapshot's store is named only where a project is in more than one", () => {
+  assert.equal(severalStores([{ store: "lab" }, { store: "default" }, { store: "lab" }]), true);
+  assert.equal(severalStores([{ store: "lab" }, { store: "lab" }]), false);
+  assert.equal(severalStores([{ store: "lab" }, {}]), false);
+  assert.equal(severalStores(undefined), false);
 });

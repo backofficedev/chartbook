@@ -42,6 +42,22 @@ def test_the_rule_finds_such_a_title(text, found):
 # --- The demo catalog and the example PDF (docs_src/_demo/make_demo_catalog.py) ---------------------
 
 
+def test_a_diagram_is_shown_in_a_drawing_for_each_screen():
+    """Four images: for a wide screen and a phone, each light and dark. A wide one alone cannot be read on a phone."""
+    image = re.compile(r"\{image\} \S*/diagrams/(\S+?)(-tall)?-(light|dark)\.svg\n:alt: .*\n:class: only-(light|dark) cb-(wide|tall)\n")
+    shown = {}
+    for page in SOURCES:
+        text = page.read_text(encoding="utf-8")
+        found = image.findall(text)
+        assert len(found) == len(re.findall(r"\{image\} \S*/diagrams/", text)), page
+        for name, tall, mode, only, shape in found:
+            assert (only, shape) == (mode, "tall" if tall else "wide"), (page, name)
+            shown.setdefault((page.name, name), []).append((mode, shape))
+    assert shown
+    every = [(mode, shape) for mode in ("dark", "light") for shape in ("tall", "wide")]
+    assert {which: sorted(drawings) for which, drawings in shown.items()} == dict.fromkeys(shown, every)
+
+
 def _demo():
     spec = importlib.util.spec_from_file_location("make_demo_catalog", ROOT / "docs_src" / "_demo" / "make_demo_catalog.py")
     script = importlib.util.module_from_spec(spec)

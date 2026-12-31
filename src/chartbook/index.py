@@ -42,7 +42,7 @@ from datetime import date, datetime, time, timezone
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Optional, Union
 
-from chartbook import _say, hashing, jsonfile, looking
+from chartbook import _say, hashing, jsonfile, looking, reviewed
 from chartbook.__about__ import __version__
 from chartbook.identity import ID_COMPONENT_PATTERN, strip_url_credentials
 from chartbook.manifest import (
@@ -1185,6 +1185,7 @@ def _asset_records(
         try:
             spec_hash, bundle_hash = hashing.hash_claim(entry, base_dir, body_text=body_text)
             record["spec_hash"] = spec_hash
+            _note_the_other_hash(record, bundle_hash)
             record["content_hash"] = bundle_hash.content_hash
             record["size_bytes"] = bundle_hash.size_bytes
         except OSError:
@@ -1237,17 +1238,24 @@ def _asset_records(
     if kind == "table":
         _table_facts(record, entry, base_dir, ref, name, stored)
 
-    if kind != "claim" and "spec_hash" not in record:
+    if kind != "claim" and not (kind == "table" and hashing.table_is_structured(entry)):
         try:
-            record["spec_hash"] = hashing.hash_asset_spec(
-                kind,
-                entry,
-                base_dir,
-            )
+            spec_hash, typed = hashing.definition_hashes(kind, entry, base_dir)
+            # A version laid out from the store has the hash that was recorded of it, by the ChartBook of its day
+            other = {spec_hash: typed, typed: spec_hash}.get(record.setdefault("spec_hash", spec_hash))
+            if other and spec_hash != typed:
+                record[reviewed.OTHER_HASH] = other
         except OSError:
             pass
 
     return [_finish(record, entry, skip=skip, base_dir=base_dir, cache=cache), *series]
+
+
+def _note_the_other_hash(record: dict, bundle: hashing.ContentHash) -> None:
+    """Note, while the index is made, the hash of a claim's or a table's definition as typed, where it is another than its ``spec_hash`` (:data:`chartbook.reviewed.OTHER_HASH`)."""
+    typed = next((file.content_hash for file in bundle.files if file.path == "definition.json"), None)
+    if typed and typed != record["spec_hash"]:
+        record[reviewed.OTHER_HASH] = typed
 
 
 def _table_facts(
@@ -1282,6 +1290,7 @@ def _table_facts(
     except OSError:
         return
     record["spec_hash"] = spec_hash
+    _note_the_other_hash(record, bundle)
     if data_file is None or (base_dir / data_file).is_file():
         record["content_hash"] = bundle.content_hash
         record["size_bytes"] = bundle.size_bytes
@@ -1930,11 +1939,6 @@ def build_index(
         if isinstance(rec, dict) and rec.get("kind") == "Review" and rec.get("scope") != reviews_mod.PIPELINE_SCOPE:
             target = all_by_id.get(rec.get("asset", ""))
             if target is not None:
-                kept = by_id.get(rec["asset"], {}).get("spec_hash")
-                if rec.get("hashed_before") and kept:
-                    # A snapshot made before 0.9.0 is held to the hashes of its own record, as the catalog
-                    # reads it: nobody can record a review again in it, and nothing reviewed has changed
-                    target = {**target, "spec_hash": kept}
                 now = reviews_mod.judged_again(rec, target)
                 rec["current"], rec["status"] = now["current"], now["status"]
                 for key in ("why", "hashed_before"):
@@ -2072,7 +2076,7 @@ def published_view(index: dict) -> dict:
     for record in public["records"]:
         # What a catalog's page of an asset is made of, the stored record and its write-up's text:
         # the published index says of an asset what its own record says, and the snapshot's index has the rest
-        record = _without(record, "stored", "write_up", "_notebook_text", "_notebook_too_large", "_notebook_pictures", "_pinned")
+        record = _without(record, "stored", "write_up", "_notebook_text", "_notebook_too_large", "_notebook_pictures", "_pinned", reviewed.OTHER_HASH)
         records.append(record)
         if "stores" in record:
             record["stores"] = _public_store_entries(record["stores"])
@@ -2134,6 +2138,7 @@ def _published_by_copy(index: dict) -> dict:
         record.pop("_notebook_too_large", None)
         record.pop("_notebook_pictures", None)
         record.pop("_pinned", None)
+        record.pop(reviewed.OTHER_HASH, None)
         location = record.get("location")
         if not isinstance(location, dict):
             continue

@@ -32,16 +32,16 @@ LINES_AT_MOST = {
     "claims audit": 3, "claims check-tex": 1, "claims get": 1, "claims show": 7, "claims unlinked": 1, "claims write": 1, "config": 5, "create-data-glimpses": 1,
     "data get-docs": 15, "data get-docs-path": 1, "data get-path": 1, "docs build": 2, "docs open": 1, "export tex": 3, "get-docs": 15, "index diff": 15,
     "init": 11, "install agents": 2, "install claude-skill": 1, "lineage": 4, "link": 2, "lock": 23, "lock inputs": 6, "lock outputs": 1, "ls": 18,
-    "ls charts": 1, "ls claims": 1, "ls dataframes": 5, "ls files": 2, "ls models": 1, "ls notebooks": 1, "ls notes": 1, "ls pipelines": 3, "ls stores": 3, "ls tables": 1,
+    "ls charts": 1, "ls claims": 1, "ls dataframes": 5, "ls files": 2, "ls models": 1, "ls notebooks": 1, "ls notes": 1, "ls pipelines": 3, "ls stores": 4, "ls tables": 1,
     "ls versions": 13, "path": 1, "publish": 10,
-    "push": 3, "restore": 1, "review add": 1, "review ls": 9, "run": 8, "search": 3, "snapshot": 4, "store add": 2, "store export": 5, "store forget": 3, "store gc": 15,
+    "push": 3, "restore": 1, "review add": 1, "review ls": 9, "run": 8, "search": 3, "snapshot": 4, "store add": 4, "store export": 5, "store forget": 3, "store gc": 15,
     "store import": 2, "store info": 12, "store ls": 18, "store migrate": 2, "store move": 2, "store own": 1, "store remove": 1, "store verify": 3,
     "tables get": 1, "tables show": 6, "tables write": 1, "trust": 3, "upgrade": 23,
 }
 #: And how many a refusal may: what is wrong, and what to do
 A_REFUSAL_AT_MOST = 8
-#: But for one that lists each pipeline to build first, with its commands
-LONGER_REFUSALS = {"add acme/nobody": 18}
+#: But for one that lists each pipeline to build first, with its commands, and one that has a chartbook.toml to begin with
+LONGER_REFUSALS = {"add acme/nobody": 18, "run": 14}
 
 #: The mistakes that are made most, and where, with the exit code of each
 REFUSED = (
@@ -126,6 +126,7 @@ def wrong_with(said: str, wide: int = 100) -> list[str]:
     lines = said.split("\n")
     if "Usage: " not in said:  # and no help, which has examples
         wrong.extend(f"nothing says what this command is for: {command}" for lead, command in to_type(said) if not lead.endswith(":"))
+    wrong.extend(f"a full stop behind a command: {command}" for _, command in to_type(said) if re.search(r" .*[^.]\.$", command))
     for line, after in zip(lines, [*lines[1:], ""]):
         if len(line) > wide and not A_COMMAND.match(line) and len(_without_paths(line)) > wide:
             wrong.append(f"{len(line)} columns: {line}")
@@ -310,7 +311,7 @@ def test_when_the_stores_cannot_be_read(computer, said_by, state):
             found.append(f"{lines} lines")
         if line.args.startswith("ls") and re.search(r"\byet\b", ended.said):
             found.append("it says there is nothing yet, of what could not be read")
-        if not re.search(r"unreachable|cannot be read|cannot be reached|is not there|not there now|not listed|not in your stores|Cannot read|could not be read|unreadable", ended.said):
+        if not re.search(r"cannot be read|cannot be reached|is not there|not listed|not in your stores|Cannot read|could not be read|unreadable", ended.said):
             found.append("it does not say that something could not be read")
         if found:
             wrong.append("\n".join([f"chartbook {line.args}:", *(f"  {one}" for one in found), ended.said]))
@@ -342,6 +343,7 @@ def test_help_has_a_whole_line_for_each_command():
     ("Done. \n", "spaces at the end"),
     ("Error: There is no pin. Run `chartbook lock inputs`.\n", "not alone"),
     ("To make one: `chartbook snapshot`\n", "not alone"),
+    ("To move it:\n  chartbook lock inputs --update.\n", "a full stop behind a command"),
     ("3 snapshot(s)\n", "neither one nor many"),
     ("Snapshot of " + "0123456789" * 4 + "\n", "a whole hash"),
     ("Name: \x1b[31mred\n", "a control character"),

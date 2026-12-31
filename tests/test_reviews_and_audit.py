@@ -903,6 +903,13 @@ class TestLayer1PedigreeAudit:
         rep_chain = audit.audit_claims(proj, target="claim/c_chain").claims[0]
         assert rep_chain.shared_sources == []
 
+        # Under all of them, one note, which is no failure, with the line that says which sources they are
+        said = CliRunner().invoke(cli_main, ["audit", "--project-dir", str(proj)]).output.splitlines()
+        at = said.index("Note: claim/c_extended rests on things that share a source, so those do not confirm each other. To see which:")
+        assert said[at + 1].startswith("  chartbook audit claim/c_extended")
+        one = CliRunner().invoke(cli_main, ["audit", "claim/c_extended", "--project-dir", str(proj)]).output
+        assert "- not independent: claim/a and claim/b both rest on " in one and "do not confirm each other" not in one
+
     def test_reverse_impact_with_cyclic_cb_links_and_tex_hits(self, isolated_env):
         proj = isolated_env["root"] / "impact"
         proj.mkdir()
@@ -1639,6 +1646,37 @@ class TestReviewsOfDependencies:
         # A review here of the pinned claim meets it
         reviews.add_review(report, "rates:claim/peak", scope="definition", extra_fields=_APPROVED)
         assert _violations(report, store) == []
+
+    def test_a_paper_cloned_with_its_lockfile_is_told_to_fetch_and_not_to_move_its_pins(self, isolated_env, monkeypatch):
+        """The audit said that the dependency declares no such dataframe, and to type `lock inputs --update`: the pins would have moved."""
+        from click.testing import CliRunner
+
+        from chartbook.cli import main
+        from chartbook.gitcache import default_git_cache
+        from tests.fixtures import remove_tree
+
+        root, store = isolated_env["root"], isolated_env["store"]
+        rates = _upstream_with_a_claim(root)
+        raw = tomli.loads((rates / "chartbook.toml").read_text(encoding="utf-8"))
+        raw["dataframes"] = {"curve": {"path": "./_data/curve.parquet", "docs": "The curve."}}
+        raw["claims"]["peak"]["depends_on"] = ["dataframe/curve"]
+        _write_toml(rates / "chartbook.toml", raw)
+        _init_git(rates)
+        report = _report_on(root, {"git": str(rates), "mode": "results"}, {})
+        raw = tomli.loads((report / "chartbook.toml").read_text(encoding="utf-8"))
+        raw["claims"] = {"high": {"name": "High", "body": "Rates were high.", "depends_on": ["rates:claim/peak"]}}
+        _write_toml(report / "chartbook.toml", raw)
+        assert not lock.pin(report, store=store).problems
+        pinned = (report / "chartbook.lock").read_bytes()
+        remove_tree(default_git_cache().root)  # another computer
+
+        monkeypatch.chdir(report)
+        said = CliRunner().invoke(main, ["audit"]).output
+        assert "is not on this computer yet." in said and "declares no dataframe" not in said and "--update" not in said, said
+        assert "To fetch it, at the commit that is pinned:\n  chartbook lock inputs\n" in said, said
+        fetched = CliRunner().invoke(main, ["lock", "inputs"])
+        assert fetched.exit_code == 0 and (report / "chartbook.lock").read_bytes() == pinned, fetched.output
+        assert "could not be read" not in CliRunner().invoke(main, ["audit"]).output
 
     def test_adopt_counts_the_reviews_a_dependency_commits_and_own_does_not(self, isolated_env):
         root, store = isolated_env["root"], isolated_env["store"]

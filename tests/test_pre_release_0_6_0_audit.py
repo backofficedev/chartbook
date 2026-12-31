@@ -574,6 +574,10 @@ def test_write_note_cleans_stale_store_and_goes_on_past_one_it_cannot_write(tmp_
     s2.remove_root(lf, m)
     s1.remove_root(lf, m)
     with patch.object(s1, "add_root", side_effect=ReadOnlyStoreError("Permission denied")):
+        locked_both.dependencies = [
+            {"id": one, "via": "store", "snapshot": "2026-01-01T00:00:00Z", "location": {"kind": "store", "pipeline": one, "commit": "a" * 40}}
+            for one in ("acme/p1", "acme/p2")
+        ]
         said = lock.write_note(lf, locked_both, stores)
     assert said .startswith(f"The store at {s1} is read-only for you, so its owner cannot see that consumer uses it, ") and "Ask the owner to keep " in said
     assert s2.root_of(lf, m) is not None

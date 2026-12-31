@@ -5,12 +5,22 @@ In about fifteen minutes you build three small projects that read each other. Th
 :::{div} cb-diagram
 ```{image} ../_static/diagrams/tutorial-light.svg
 :alt: us-treasury-curve downloads the data, treasury-rate-forecasts reads it, and us-rates-outlook, the paper, cites both. A snapshot of each goes to your catalog.
-:class: only-light
+:class: only-light cb-wide
+```
+
+```{image} ../_static/diagrams/tutorial-tall-light.svg
+:alt: us-treasury-curve downloads the data, treasury-rate-forecasts reads it, and us-rates-outlook, the paper, cites both. A snapshot of each goes to your catalog.
+:class: only-light cb-tall
 ```
 
 ```{image} ../_static/diagrams/tutorial-dark.svg
 :alt: us-treasury-curve downloads the data, treasury-rate-forecasts reads it, and us-rates-outlook, the paper, cites both. A snapshot of each goes to your catalog.
-:class: only-dark
+:class: only-dark cb-wide
+```
+
+```{image} ../_static/diagrams/tutorial-tall-dark.svg
+:alt: us-treasury-curve downloads the data, treasury-rate-forecasts reads it, and us-rates-outlook, the paper, cites both. A snapshot of each goes to your catalog.
+:class: only-dark cb-tall
 ```
 :::
 
@@ -19,11 +29,25 @@ At the end you have:
 - **a catalog** on your computer, with every chart, table and number of the three. [See the one this tutorial makes](https://backofficedev.github.io/chartbook/demo-catalog/).
 - **a paper** as a PDF, in which each number can link to its source. [Open ours](https://backofficedev.github.io/chartbook/_static/examples/us-rates-outlook.pdf), and click an underlined number.
 
-All the data is public, and you need no account. Under each command is what it printed for us, with `…` where we left something out. Your commits and times will differ, and so may some numbers.
+```{image} ../_static/screenshots/tutorial-catalog-home-light.png
+:alt: The first page of the catalog, with the projects worked on last and their charts
+:class: only-light cb-screenshot
+:target: https://backofficedev.github.io/chartbook/demo-catalog/
+:align: center
+```
+
+```{image} ../_static/screenshots/tutorial-catalog-home-dark.png
+:alt: The first page of the catalog, with the projects worked on last and their charts
+:class: only-dark cb-screenshot
+:target: https://backofficedev.github.io/chartbook/demo-catalog/
+:align: center
+```
+
+The picture has a fourth project, which you can add at the end. All the data is public, and you need no account. Under each command is what it printed for us, with `…` where we left something out. Your commits and times will differ, and so may some numbers.
 
 ## 1. Get the three projects
 
-You need git and [uv](https://docs.astral.sh/uv/). Then install the `chartbook` command, once for all your projects:
+You need git, [uv](https://docs.astral.sh/uv/) and about 2 GB of free disk, most of it for Python packages. LaTeX is optional: without it you get everything but the PDF. Install the `chartbook` command, once for all your projects:
 
 ```bash
 uv tool install chartbook-cli
@@ -39,7 +63,7 @@ git clone https://github.com/backofficedev/treasury-rate-forecasts.git
 git clone https://github.com/backofficedev/us-rates-outlook.git
 ```
 
-Each project is a git repository of its own, and the three lie side by side. Keep your own the same way.
+Each project is a git repository of its own, and the three lie side by side.
 
 ## 2. Build the first project
 
@@ -70,38 +94,50 @@ Built backofficedev/us_treasury_curve.
 …
 ```
 
-That ran the project's own build script, and checked that it made what the file `chartbook.toml` says it makes. *Locked* means that `chartbook.lock` now holds a fingerprint of each dataset. If one changes later, the next run tells you.
+That ran the project's own build script, and checked that it made what the file `chartbook.toml` says it makes. *Locked* means that `chartbook.lock` now holds a fingerprint of each dataset. If one changes later, the next run tells you. A project that ChartBook builds is a *pipeline* in its messages and in the catalog.
 
-**Keep a copy of the results.** It asks whether to create your catalog, if you have none yet. Press **Enter**:
+**Keep a copy of the results.** If you have no catalog yet, it asks whether to make one. Press **Enter**:
 
 ```console
 $ chartbook snapshot
 Snapshot made: backofficedev/us_treasury_curve at 7b18df4
   13 assets; 31 files, 36.0 MB
 …
-Create one over your store at ~/.chartbook/store? [Y/n]:
+You have no catalog yet, the site that shows your snapshots.
+Make one for your store at ~/.chartbook/store? [Y/n]:
 Made ~/.chartbook/catalog.toml.
+…
 ```
 
-A snapshot is a copy that never changes, named by the git commit that made it: here `7b18df4`. It is in your *store*, a folder on your computer. Other projects read it there, and your catalog shows it.
+A snapshot is a copy that never changes, named by the git commit that made it: here `7b18df4`. It is in your *store*, the folder `~/.chartbook/store`. Other projects read it there, and your catalog shows it. If the command stops because of an old catalog, see {ref}`tutorial-stops`.
 
 ## 3. Build a project that reads the first
 
-`treasury-rate-forecasts` forecasts the 10-year yield. It reads the yields from the snapshot you just made, and never from the other folder:
+`treasury-rate-forecasts` forecasts the 10-year yield. It reads the yields from the snapshot you just made:
 
 :::{div} cb-diagram
-```{image} ../_static/diagrams/depending-light.svg
-:alt: The other project makes a snapshot, chartbook.lock pins it, and your project reads that copy and not the folder
-:class: only-light
+```{image} ../_static/diagrams/tutorial-pin-light.svg
+:alt: us-treasury-curve makes a snapshot, chartbook.lock pins it, and treasury-rate-forecasts reads that copy and not the folder
+:class: only-light cb-wide
 ```
 
-```{image} ../_static/diagrams/depending-dark.svg
-:alt: The other project makes a snapshot, chartbook.lock pins it, and your project reads that copy and not the folder
-:class: only-dark
+```{image} ../_static/diagrams/tutorial-pin-tall-light.svg
+:alt: us-treasury-curve makes a snapshot, chartbook.lock pins it, and treasury-rate-forecasts reads that copy and not the folder
+:class: only-light cb-tall
+```
+
+```{image} ../_static/diagrams/tutorial-pin-dark.svg
+:alt: us-treasury-curve makes a snapshot, chartbook.lock pins it, and treasury-rate-forecasts reads that copy and not the folder
+:class: only-dark cb-wide
+```
+
+```{image} ../_static/diagrams/tutorial-pin-tall-dark.svg
+:alt: us-treasury-curve makes a snapshot, chartbook.lock pins it, and treasury-rate-forecasts reads that copy and not the folder
+:class: only-dark cb-tall
 ```
 :::
 
-So somebody can go on working in the first project, and your forecast does not move. The commands are the same three:
+So work can go on in the first project, and the forecast does not move. The commands are the same three:
 
 ```console
 $ cd ../treasury-rate-forecasts
@@ -119,17 +155,21 @@ Snapshot made: backofficedev/treasury_rate_forecasts at 67388ce
 …
 ```
 
-New here is the **pin**. The run wrote down which snapshot it read: six things of it, which are four datasets, a model and a claim. It did so by itself, and reads that same snapshot at every run from now on, until you ask for a newer one. {ref}`How to do that <tutorial-newer-data>` is at the end of this page.
+New here is the **pin**. The run wrote down by itself which snapshot it read, and the six things in it: four datasets, a model and a claim (a sentence with its numbers). Every later run reads the same one, until you {ref}`ask for a newer one <tutorial-newer-data>`.
 
 ## 4. Build the paper, and break a number
 
-`us-rates-outlook` is a short LaTeX paper. Its numbers come from the two projects above, and each is tied to its source.
+`us-rates-outlook` is a short LaTeX paper that cites numbers of the first two projects. It does not read your snapshots. It needs only the other projects' published numbers, their claims and tables, which are small files in git. ChartBook fetches those from GitHub, at a commit that it pins:
 
 ```console
 $ cd ../us-rates-outlook
 $ chartbook trust .
 …
 $ chartbook run
+backofficedev/treasury_rate_forecasts: fetched https://github.com/… at 67388ce
+backofficedev/treasury_rate_forecasts: 3 pinned
+backofficedev/us_treasury_curve: fetched https://github.com/… at 7b18df4
+backofficedev/us_treasury_curve: 1 pinned
 …
 OK: 59 \cbcheck citations verified.
 …
@@ -139,7 +179,9 @@ Built backofficedev/us_rates_outlook.
 …
 ```
 
-`\cbcheck` is how the paper ties a number to its value, and all 59 are right. The PDF is `paper/main.pdf`. It needs LaTeX with `xelatex`. If you have none, the build says so and makes everything else, and [our PDF](https://backofficedev.github.io/chartbook/_static/examples/us-rates-outlook.pdf) is the same paper.
+Reading them from git is a choice, made with `mode = "results"` in the paper's `chartbook.toml`: a co-author can build the paper without building the other two. A project that needs the data itself reads a snapshot, as in step 3.
+
+`\cbcheck` is how the paper ties a number to its value, and all 59 are right. The PDF is `paper/main.pdf`. Without `xelatex`, the build says that it skips the PDF, and [ours](https://backofficedev.github.io/chartbook/_static/examples/us-rates-outlook.pdf) is the same paper.
 
 ### Make a number wrong
 
@@ -147,12 +189,12 @@ Open `paper/main.tex` in an editor. On line 91, change `4.26` to `4.30`, and sav
 
 ```console
 $ chartbook claims check-tex
-FAIL [3] paper/main.tex:91: \cbcheck{4.30\%}{us_treasury_curve:claim/curve_at_end#ten_year}: Value mismatch: prose wrote '4.30\%', expected 4.26 pct (exact 4.2568 pct).
+FAIL paper/main.tex:91: \cbcheck{4.30\%}{us_treasury_curve:claim/curve_at_end#ten_year}: the text says '4.30\%', the data says '4.26\%' (exactly 4.2568 pct).
 
 1 of 59 \cbcheck citations failed.
 ```
 
-It names the line, what you wrote, and what the data says. `chartbook run` would stop here too, so a paper with a wrong number is not built. The same happens when the data changes and the text does not.
+It names the line, what you wrote, and what the data says. `chartbook run` would stop here too, so a paper with a wrong number is not built. A number that was right fails in the same way once the paper pins newer results that differ.
 
 Put the number back:
 
@@ -164,7 +206,7 @@ OK: 59 \cbcheck citations verified.
 
 ### Link each number to its source
 
-This step needs LaTeX. Give the build the address of a catalog on the web, and it makes a second PDF for proofreading, in which you can click each number. Here the address is that of our demo catalog:
+This step needs LaTeX. Give the build the web address of a catalog, and it makes a second PDF, in which you can click each number. Your own catalog is a folder on your computer and has no such address, so here it is our demo catalog's:
 
 ::::{tab-set}
 :::{tab-item} macOS and Linux
@@ -200,6 +242,8 @@ The variable is this project's own: its build script passes the address to `char
 
 ### See what the paper rests on
 
+`chartbook audit` says of each claim and table whether its numbers match their source, and whether somebody has reviewed it:
+
 ```console
 $ chartbook audit
 Audit of backofficedev/us_rates_outlook: OK (10 claims, 3 tables, …)
@@ -207,10 +251,12 @@ Audit of backofficedev/us_rates_outlook: OK (10 claims, 3 tables, …)
   ✓ claim/curve_slope               numbers match; definition reviewed by …
 …
   · table/rmse_by_horizon           numbers match; not reviewed
-…
+Note: 2 of these rest on things that share a source, so those do not confirm each other. To see which:
+  chartbook audit claim/band_asymmetry_check
+  chartbook audit claim/headline_risk_summary
 ```
 
-A *claim* is a statement with its numbers. `✓` means that somebody has read how it is computed and approved it. `·` means that nobody has yet, which is no error.
+`✓` means that somebody has read how it is computed and approved it, and `·` that nobody has yet, which is no error. The note is none either. Each of the two claims it names was made from several things that come from the same data, so it proves little that those agree.
 
 Then keep the results of this project too:
 
@@ -233,7 +279,7 @@ Your browser shows one site, with everything from the three projects. Three thin
 
 ::::{tab-set}
 :::{tab-item} A claim
-Open **Claims**, then **A band around the twenty-day forecast**. You see the sentence, its exact values, and what they were made from. The numbers in the PDF link to pages like this one.
+Open **Claims**, then **A band around the twenty-day forecast**. You see the sentence, its exact values, and what they were made from. The PDF links to pages like this one.
 
 ```{image} ../_static/screenshots/guide-claim-light.png
 :alt: The page of a claim, with its sentence, its values and what they were made from
@@ -293,29 +339,17 @@ backofficedev/treasury_rate_forecasts   Treasury Rate Forecasts
 …
 ```
 
-`chartbook get-docs` says what one of them is:
+`chartbook get-docs` says what one of them is, with its exact values:
 
 ```bash
 chartbook get-docs backofficedev/us_treasury_curve:claim/curve_at_end
 ```
 
-```text
-# The yield curve at the end of the sample
-…
-On the last day of the sample, the 10-year zero-coupon yield was above the 2-year: …
-
-## Values
-
-- as_of = 2025-12-31
-- slope_10y_2y = 0.7851 pp
-- ten_year = 4.2568 pct
-- two_year = 3.4717 pct
-```
-
-`chartbook lineage` says what a project was made from:
+`chartbook lineage` says which snapshots the project in this folder was made from:
 
 ```console
-$ chartbook lineage --project-dir ../treasury-rate-forecasts
+$ cd ../treasury-rate-forecasts
+$ chartbook lineage
 backofficedev/treasury_rate_forecasts (this folder)
 └── backofficedev/us_treasury_curve at 7b18df4, made 2026-12-31 05:07 UTC
 No gaps: 1 snapshot upstream.
@@ -325,7 +359,7 @@ This is how a coding agent finds your data as well: {doc}`../guide/agents`.
 
 ### One more project
 
-`us-macro-indicators` has charts of growth, inflation and unemployment, and two notebooks. Add it in the same way, and open the catalog again:
+`us-macro-indicators` has charts of growth, inflation and unemployment. Add it in the same way:
 
 ```bash
 cd ..
@@ -339,48 +373,61 @@ chartbook catalog open
 
 ## When it is your own project
 
-You have now typed the commands you need every day. A few things are different in a project of your own.
+You have now typed the commands you need every day. The {doc}`Quickstart <../getting-started>` starts a new project in five minutes. One that works already needs only one more file: {doc}`../guide/convert-a-project`.
+
+### Read another project's data
+
+Name it once, in the folder of your project. `treasury-rate-forecasts` came with its line under `[dependencies]` in `chartbook.toml`. This writes yours, and pins the newest snapshot:
+
+```bash
+chartbook add us_treasury_curve
+```
 
 ### Commit before the snapshot
 
-A snapshot is named by a commit, so `chartbook snapshot` asks you to commit first:
+`chartbook snapshot` asks you to commit first:
 
 ```bash
 chartbook run
-git add chartbook.lock
-git commit -m "Update the lockfile"
+git add -A
+git commit -m "Say what changed"
 chartbook snapshot
 ```
 
-`chartbook.lock` belongs in git. It holds fingerprints and not the data, so a co-author can tell whether they have the same data as you, and `git diff` shows when it changed. The tutorial's projects leave it out of git, because everybody who builds them pins snapshots of their own. That is why you had nothing to commit.
+The snapshot is named by that commit, so a year from now you, or a co-author, can get the code that made exactly these files. Commit `chartbook.lock` too: it holds fingerprints, and `git diff` shows when the data changed. The data itself stays out of git, by a line in `.gitignore`. You had nothing to commit today because the tutorial's projects leave `chartbook.lock` out: everybody who builds them pins snapshots of their own.
 
 (tutorial-newer-data)=
 ### Ask for newer data
 
-The first pin is made for you. When the other project has a newer snapshot, `chartbook run` says so and goes on reading the one you pinned. To move to the newer one:
+When the other project has a newer snapshot, `chartbook run` says so and goes on reading the one you pinned. To move to the newer one:
 
 ```bash
 chartbook lock inputs --update
 chartbook run
 ```
 
-The first line lists what changed. Your own results usually change with it, and the run says so. If that is what you expect, accept them with `chartbook lock outputs --update`, then commit and snapshot. {doc}`../guide/depending-on-pipelines` has more, such as how to stay on one version.
+The first line lists what changed. Your own results usually change with it, and the run says so. If that is what you expect, accept them with `chartbook lock outputs --update`, then commit and snapshot. More is in {doc}`../guide/depending-on-pipelines`.
 
 ### Keep your projects side by side
 
-Clone a project that yours reads beside it, and never inside it. If a co-author's snapshot is in a store that you both use, you need no clone at all. {ref}`where-to-keep-repositories` says why.
+Clone a project that yours reads beside it, and never inside it: {ref}`where-to-keep-repositories`. If a co-author's snapshot is in a store that you both use, you need no clone at all.
 
 ### Keep your build tool
 
-`chartbook run` runs whatever you type today, such as `make` or `uv run doit`: it is the `build` line under `[scripts]` in `chartbook.toml`. You can also build without ChartBook and type `chartbook snapshot --as-is`. The catalog marks that snapshot to show that its files were not built with `chartbook run`.
+`chartbook run` runs whatever you type today, such as `make` or `uv run doit`: it is the `build` line under `[scripts]` in `chartbook.toml`. You can also build without ChartBook and type `chartbook snapshot --as-is`. The catalog then shows that the files were not built with `chartbook run`.
+
+## When you are done
+
+You can delete the folder `chartbook-tutorial`: with the Python packages of each project, it takes about 1.6 GB, and 2.4 GB with the fourth project. The snapshots stay in `~/.chartbook/store`, and your catalog shows them as before. To hide a project there, type `chartbook catalog disable` and its name, such as `backofficedev/us_rates_outlook`.
 
 ## Next
 
-- {doc}`../getting-started`: a first project of your own, in five minutes
+- {doc}`../guide/starting-a-project`: a folder that is set up for you and your coding agent
 - {doc}`../guide/numbers-in-a-paper`: tie the numbers in your own paper to your data
-- {doc}`../guide/catalogs-and-data`: share a catalog with your co-authors
+- {doc}`../guide/catalogs-and-data`: share your results with your co-authors
 - {doc}`../guide/audit-a-result`: record that you reviewed a result
 
+(tutorial-stops)=
 ## If a command stops
 
 ::::{dropdown} `chartbook` is not found

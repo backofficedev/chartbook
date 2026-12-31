@@ -39,17 +39,27 @@ Two roles, named by what each does and not by what it produces:
 Four files, one record format. Each answers a different question, and none is another in
 disguise.
 
+:::{div} cb-diagram
 ```{image} ../_static/diagrams/documents-light.svg
 :alt: The manifest, the lockfile, the snapshot and the index: what each records, who writes it, where it lives
-:class: only-light
-:align: center
+:class: only-light cb-wide
+```
+
+```{image} ../_static/diagrams/documents-tall-light.svg
+:alt: The manifest, the lockfile, the snapshot and the index: what each records, who writes it, where it lives
+:class: only-light cb-tall
 ```
 
 ```{image} ../_static/diagrams/documents-dark.svg
 :alt: The manifest, the lockfile, the snapshot and the index: what each records, who writes it, where it lives
-:class: only-dark
-:align: center
+:class: only-dark cb-wide
 ```
+
+```{image} ../_static/diagrams/documents-tall-dark.svg
+:alt: The manifest, the lockfile, the snapshot and the index: what each records, who writes it, where it lives
+:class: only-dark cb-tall
+```
+:::
 
 | Document | File | Records | Written by | Where it lives |
 |---|---|---|---|---|

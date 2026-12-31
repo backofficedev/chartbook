@@ -15,7 +15,7 @@ from click.testing import CliRunner
 from chartbook import _say, cli, config, snapshot
 from chartbook.cli import main
 from chartbook.store import FolderStore, default_store
-from tests.snapshot_lines import COMPLETE, made_at, said_made
+from tests.snapshot_lines import COMPLETE, made_at, said_made_for_this_run
 from tests.test_several_stores import configure, pipeline
 
 
@@ -69,8 +69,9 @@ class TestWhereNothingCanAsk:
         result = CliRunner().invoke(main, ["snapshot"])
         assert result.exit_code == 0, result.output
         lines = result.output.splitlines()
-        assert made_at(lines, COMPLETE) is not None and made_at(lines, COMPLETE) < lines.index(_made_line())  # a pipeline's first: complete
-        assert lines.count("  chartbook catalog open") == 1 and "renders its site" not in result.output  # the way to see it, once
+        assert made_at(lines, COMPLETE) is not None  # a pipeline's first: complete
+        assert lines[-3:] == [_made_line(), "To see it in your catalog:", "  chartbook catalog open"]  # the way to see it, once
+        assert lines.count("  chartbook catalog open") == 1
         assert config.get_global_catalog_path().is_file()
 
 
@@ -82,18 +83,67 @@ class TestAtATerminal:
     def test_enter_says_yes(self, stored):
         result = CliRunner().invoke(main, ["ls"], input="\n")
         assert result.exit_code == 0, result.output
-        assert "No catalog yet." in result.output
-        assert f"Create one over your store at {config.get_store_url()}? [Y/n]: " in result.output
+        assert "You have no catalog yet, the site that shows your snapshots.\n" in result.output
+        assert f"Make one for your store at {config.get_store_url()}? [Y/n]: " in result.output
         assert f"Made {_say.near(config.get_global_catalog_path())}." in result.output
         assert config.get_global_catalog_path().is_file()
         assert "acme/upstream   Test Pipeline\n" in result.output
 
     def test_the_places_in_your_home_are_said_from_it(self, stored, monkeypatch):
         """The question gave the store's whole path, two lines below one that gave it from ``~``."""
-        monkeypatch.setenv("CHARTBOOK_STORE", str(Path("~/.chartbook/store").expanduser()))
+        own = Path("~/.chartbook/store").expanduser()
+        monkeypatch.setenv("CHARTBOOK_STORE", str(own))
+        snapshot.make(stored, default_store())
         result = CliRunner().invoke(main, ["ls"], input="\n")
-        assert f"Create one over your store at {Path('~/.chartbook/store')}? [Y/n]: " in result.output
+        assert f"Make one for your store at {Path('~/.chartbook/store')}? [Y/n]: " in result.output
         assert f"Made {Path('~/.chartbook/catalog.toml')}." in result.output
+
+    def test_nor_do_they_lose_it_in_the_home_folder_itself(self, stored, monkeypatch):
+        """A new terminal opens there, and `~/.chartbook/store` read `.chartbook/store`."""
+        monkeypatch.setenv("CHARTBOOK_STORE", str(Path("~/.chartbook/store").expanduser()))
+        snapshot.make(stored, default_store())
+        monkeypatch.chdir(Path.home())
+        result = CliRunner().invoke(main, ["ls"], input="\n")
+        assert f"Make one for your store at {Path('~/.chartbook/store')}? [Y/n]: " in result.output
+        assert f"Made {Path('~/.chartbook/catalog.toml')}." in result.output
+        lab = Path("~/Dropbox/lab-store")
+        refused = CliRunner().invoke(main, ["store", "add", "lab", "~/Dropbox/lab-store"])
+        assert f"Error: There is no folder {lab}." in refused.output
+
+    def test_a_store_is_added_with_no_question(self, tmp_path, monkeypatch):
+        """Whoever has only a co-author's folder was asked to make a catalog "for your store", and has none."""
+        lab = tmp_path / "lab"
+        lab.mkdir()
+        result = CliRunner().invoke(main, ["store", "add", "lab", str(lab), "--read-only"])
+        assert result.exit_code == 0 and "[Y/n]" not in result.output, result.output
+        assert result.output.splitlines() == [
+            _made_line(), "Added lab, read-only.", "lab has no snapshots yet. If it is shared, its sync may not be done.",
+            f"Your snapshots go to default, at {config.get_store_url()}.",
+            "CHARTBOOK_STORE is set, so commands here use that store alone, and not the catalog's: unset it to use this one.",
+        ]
+        monkeypatch.delenv("CHARTBOOK_STORE")
+        listed = CliRunner().invoke(main, ["ls"])
+        assert listed.output.splitlines() == [
+            "The catalog has no pipelines yet.", "lab has no snapshots yet. If it is shared, its sync may not be done.",
+            "To put one in the catalog, in the pipeline's folder:", "  chartbook snapshot",
+        ]
+
+    @pytest.mark.parametrize("args", [["ls"], ["ls", "pipelines"], ["ls", "charts"], ["ls", "stores"], ["ls", "versions"]], ids=" ".join)
+    def test_a_list_on_a_computer_with_nothing_yet_asks_nothing(self, args, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+        result = CliRunner().invoke(main, args)
+        assert result.exit_code == 0 and result.output.splitlines() == [
+            "There is nothing to list yet. A project is listed once it has a snapshot.",
+            "To make one, in the project's folder:", "  chartbook snapshot",
+            "To list what somebody shares with you, add their folder:", "  chartbook store add NAME FOLDER",
+        ]
+        assert not config.get_global_catalog_path().exists()
+
+    def test_nor_does_one_in_a_project_that_has_no_snapshot(self, tmp_path, monkeypatch):
+        folder = pipeline(tmp_path)
+        monkeypatch.chdir(folder)
+        result = CliRunner().invoke(main, ["ls", "dataframes"])
+        assert result.exit_code == 0 and "[Y/n]" not in result.output and "this folder" in result.output, result.output
 
     def test_no_stops_a_command_that_needs_one(self, stored):
         result = CliRunner().invoke(main, ["ls"], input="n\n")
@@ -101,16 +151,30 @@ class TestAtATerminal:
         assert not config.get_global_catalog_path().exists()
         assert "Run `chartbook catalog init` to make one, or `chartbook config` to point at one you have." in result.output
 
+    def test_after_a_first_snapshot_how_to_see_it_comes_last(self, tmp_path, monkeypatch):
+        """The way to see it was said first, and the question after it said that there was no catalog."""
+        folder = pipeline(tmp_path)
+        monkeypatch.chdir(folder)
+        result = CliRunner().invoke(main, ["snapshot"], input="\n")
+        assert result.exit_code == 0, result.output
+        asked, after = result.output.split("? [Y/n]: ")
+        assert asked.endswith(f"You have no catalog yet, the site that shows your snapshots.\nMake one for your store at {config.get_store_url()}")
+        assert "chartbook catalog open" not in asked
+        assert after.split("\n", 1)[1] == f"Made {_say.near(config.get_global_catalog_path())}.\nTo see it in your catalog:\n  chartbook catalog open\n"
+
     def test_no_after_a_snapshot_is_not_an_error(self, tmp_path, monkeypatch):
         folder = pipeline(tmp_path)
         monkeypatch.chdir(folder)
         result = CliRunner().invoke(main, ["snapshot"], input="n\n")
         assert result.exit_code == 0, result.output
-        assert "No catalog yet, to show it in." in result.output
+        assert "You have no catalog yet, the site that shows your snapshots.\n" in result.output
+        assert "chartbook catalog open" not in result.output  # there is none to open
+        assert result.output.endswith("? [Y/n]: n\nTo make one later:\n  chartbook catalog init\n")
         assert not config.get_global_catalog_path().exists()
         # Nor is the end of input, or Ctrl-C there
         result = CliRunner().invoke(main, ["snapshot"], input="")
         assert result.exit_code == 0, result.output
+        assert result.output.endswith("? [Y/n]: \nTo make one later:\n  chartbook catalog init\n")
         assert not config.get_global_catalog_path().exists()
 
 
@@ -180,7 +244,7 @@ class TestWhatTheReviewFound:
         monkeypatch.chdir(folder)
         result = CliRunner().invoke(main, ["snapshot"])
         assert result.exit_code == 0, result.output
-        assert said_made(result.output, COMPLETE)  # a pipeline's first: complete
+        assert said_made_for_this_run(result.output, COMPLETE)  # a pipeline's first: complete
         assert "Note: no catalog to show it in:" in result.output and "chartbook catalog migrate" in result.output
         assert not config.get_global_catalog_path().exists()
 

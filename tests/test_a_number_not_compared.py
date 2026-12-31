@@ -55,7 +55,7 @@ def test_of_a_dependency_added_after_the_pins(two):
 
     assert _typed(note, "lock", "inputs").exit_code == 0
     pinned = _typed(note, "audit")
-    assert pinned.exit_code == 1 and "not compared" not in pinned.output and "expected 2.5 pct" in pinned.output, pinned.output
+    assert pinned.exit_code == 1 and "not compared" not in pinned.output and "the data says '2.5%'" in pinned.output, pinned.output
 
 
 def test_before_anything_is_pinned(two):
@@ -129,7 +129,7 @@ def test_of_a_linked_folder_the_numbers_are_compared(two):
     linked = _typed(note, "link", "acme/alpha", str(two / "alpha"))
     assert linked.exit_code == 0, linked.output
     said = " ".join(_typed(note, "run", "--check").output.split())
-    assert "not pinned yet" in said and "expected 1.5 pct" in said and "Until then" not in said, said
+    assert "not pinned yet" in said and "the data says '1.5%'" in said and "Until then" not in said, said
 
 
 @pytest.mark.parametrize("mode", ["", "results"])
@@ -142,7 +142,7 @@ def test_of_a_pinned_repository_that_another_machine_has_not_fetched(two, tmp_pa
     assert _typed(note, "lock", "inputs").exit_code == 0
     monkeypatch.setenv("CHARTBOOK_GIT_CACHE", str(tmp_path / "another"))
     said = " ".join(_typed(note, "run", "--check").output.split())
-    assert "has not been fetched here" in said and "expected 1.5 pct" in said and "no number that the text cites" not in said, said
+    assert "has not been fetched here" in said and "the data says '1.5%'" in said and "no number that the text cites" not in said, said
     of_the_store = "Until then, a number that the text cites from it is checked only where the store has its value."
     assert (of_the_store in said) == bool(mode), said
     # And with a store that has no value: passed over for results, and said; a problem for the other

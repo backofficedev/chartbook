@@ -287,7 +287,8 @@ BUDGETS = [
     # One kind: the catalog, as `ls` reads it, and the project's own manifest; a claim's and a table's values are hashed
     *(Budget(f"ls {kind}", opens=54, each=7, stats=(385, 50), git=(1, 0)) for kind in KIND_TABLES.values()),
     Budget("ls versions", opens=31, each=4, stats=(90, 12)),
-    Budget("ls stores", opens=3, stats=(10, 0)),
+    # Of each store: whether it is there, and whether this user may write to it
+    Budget("ls stores", opens=3, stats=(18, 0)),
     Budget("search returns", opens=61, each=7, stats=(620, 50)),
     Budget("get-docs acme/up", opens=15, stats=(125, 0)),
     Budget("get-docs acme/up:dataframe/returns", opens=15, stats=(170, 0)),

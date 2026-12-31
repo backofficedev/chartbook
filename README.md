@@ -30,17 +30,18 @@ That is the `chartbook` command, installed once for every project (without uv: `
 
 ## The everyday commands
 
+Three commands for every day, and three for now and then:
+
 | You type | It does |
 |---|---|
-| `chartbook init` | Once: starts a project from the template, in a new folder |
-| `chartbook run` | Builds this pipeline: locks inputs and outputs, runs its build script, and checks declared assets |
-| `chartbook lock inputs` | Locks unlocked upstream dependencies in `chartbook.lock` (`--update` moves existing locks forward) |
-| `chartbook lock outputs` | Updates or clears this pipeline's own output data hashes in `chartbook.lock` |
-| `chartbook snapshot` | Puts that build in your store, labelled with its commit, where other pipelines read it and the catalog shows it. Commit first |
+| `chartbook run` | Builds this project with your own build command, and checks that it made everything you declared |
+| `chartbook snapshot` | After a commit: keeps a copy of what was built, where your other projects and the catalog find it |
 | `chartbook catalog open` | Opens the catalog in your browser: every snapshot in your stores |
+| `chartbook init` | Once: starts a project from the template, in a new folder |
+| `chartbook lock inputs --update` | Moves this project to newer data of the projects it reads |
 | `chartbook install agents` | Once per project: teaches your coding agent ChartBook |
 
-## Minimal by design: a pipeline in three files
+## A pipeline in three files
 
 A pipeline is just a git folder with a `chartbook.toml` manifest, your code, and a `README.md`. The [5-Minute Quickstart](https://backofficedev.github.io/chartbook/getting-started.html) walks through this example.
 
@@ -110,12 +111,13 @@ chartbook snapshot
 chartbook catalog open
 ```
 
-Any other pipeline—or any coding agent—can now load that dataset by name, pinned to those exact bytes:
+Any other project, or a coding agent, now loads that dataset by name, pinned to those exact bytes:
 
 ```python
 from chartbook import data
 
-walks = data.load("my_pipeline:walks").collect()  # a polars DataFrame; add .to_pandas() for pandas
+# a polars DataFrame; add .to_pandas() for pandas
+walks = data.load("my_pipeline:walks").collect()
 ```
 
 ## One catalog for your team and your agents
@@ -125,16 +127,18 @@ walks = data.load("my_pipeline:walks").collect()  # a polars DataFrame; add .to_
 | **What exists?** | Catalog home page & search | `chartbook ls --json` or `llms.txt` |
 | **What is it?** | Dataset or chart page | `chartbook get-docs us_treasury_curve:repo_public` |
 | **How do I use it?** | Copy-paste snippet on the page | `data.load("us_treasury_curve:repo_public")` or `chartbook path` |
-| **Can I trust it?** | Provenance table & Versions page | `chartbook lineage --json` & `chartbook.lock` |
+| **Can I trust it?** | Provenance table & Snapshots tab | `chartbook lineage --json` & `chartbook.lock` |
 
 ## Documentation
 
 Full documentation is at [backofficedev.github.io/chartbook](https://backofficedev.github.io/chartbook).
 
 - [Quickstart](https://backofficedev.github.io/chartbook/getting-started.html) — build, snapshot, and browse your first pipeline in 5 minutes
-- [Working with AI Agents](https://backofficedev.github.io/chartbook/guide/agents.html) — turn your catalog into a skills layer for coding agents
-- [Linking Pipelines Together](https://backofficedev.github.io/chartbook/guide/depending-on-pipelines.html) — snapshots, pins, and `chartbook.lock`
-- [Share With Your Team](https://backofficedev.github.io/chartbook/guide/catalogs-and-data.html) — shared stores, who owns one, and cleaning up old snapshots
+- [Bring a Project You Already Have](https://backofficedev.github.io/chartbook/guide/convert-a-project.html) — one file beside the scripts you have, and nothing rewritten
+- [Start a New Project From the Template](https://backofficedev.github.io/chartbook/guide/starting-a-project.html) — set up for you and your coding agent
+- [Let Your Agent Use It](https://backofficedev.github.io/chartbook/guide/agents.html) — how a coding agent finds and reads what your projects made
+- [Use Another Project's Data](https://backofficedev.github.io/chartbook/guide/depending-on-pipelines.html) — snapshots, pins, and `chartbook.lock`
+- [Share With Your Co-authors](https://backofficedev.github.io/chartbook/guide/catalogs-and-data.html) — read a store somebody shared, write to your own, and clean up old snapshots
 - [Keep the Numbers in Your Paper True](https://backofficedev.github.io/chartbook/guide/numbers-in-a-paper.html) — claims and table cells, checked against the build after every data refresh
 - [Audit What a Result Rests On](https://backofficedev.github.io/chartbook/guide/audit-a-result.html) — what a number rests on, and who reviewed it
 - [Upgrading to 0.9.0](https://backofficedev.github.io/chartbook/upgrading-to-0.9.0.html) — two packages: what to do once on your computer and in each project

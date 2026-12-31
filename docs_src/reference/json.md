@@ -254,7 +254,7 @@ answer["result"]["path"]
 | `chartbook store info` | `catalog`?, `cache`, `set_by`, `stores` [store_info] |
 | `chartbook store ls` | `pipeline`?, `stores` [listed_store], `snapshots` [stored_snapshot], `not_listed` [unread_record] |
 | `chartbook store migrate` | `store`?, `url`?, `needed`, `moved`, `pipeline_count`?, `snapshot_count`?, `missing_count`, `old_folder`? |
-| `chartbook store move` | `pipeline`, `store`, `dry_run`, `moved`, `copied`, `snapshot_count`, `size_bytes`, `rerouted`, `used_by` [person_project] |
+| `chartbook store move` | `pipeline`, `store`, `dry_run`, `moved`, `copied`, `snapshot_count`, `size_bytes`, `rerouted`, `used_by` [person_project], `left_in` [left_in] |
 | `chartbook store own` | `store`, `url`, `owner`?, `changed`, `converted_count`, `old_notes` [old_note] |
 | `chartbook store remove` | `store`, `catalog`, `store_names` |
 | `chartbook store verify` | `passed`, `stores` [verified_store] |
@@ -275,7 +275,7 @@ answer["result"]["path"]
 | audited_apart | `pipeline`, `message`, `hint`, `read_by` [read_by], `shared_by` |
 | audited_asset | `id`, `kind`, `name`?, `spec_hash`?, `content_hash`?, `passed`, `inline_passed`, `inline_errors`, `tex_check_count`, `tex_errors`, `lock_errors`, `older_ids`, `own_reviews`? {reviews}, `cone` [upstream_asset], `open_holes`, `shared_sources` [shared_source], `unprovenanced_ids`, `verifiers` [verifier], `licenses` [license], `unresolved` |
 | auditor | `auditor`, `passed`, `summary`?, `data`?, `findings` [finding] |
-| catalog_store | `store`, `url`, `read_only`, `reachable`, `takes_new_snapshots` |
+| catalog_store | `store`, `url`, `read_only`, `reachable`, `takes_new_snapshots`, `routed` |
 | changed_asset | `id`, `kind`, `said`, `changes` [changed_field] |
 | changed_field | `field`, `before`?, `after`? |
 | citation | `macro`, `number`?, `file`, `line`, `position`?, `cited`?, `ref`?, `passed`, `unchecked`, `message`?, `fault`?, `expected`?, `stored_value`?, `stored_unit`?, `content_hash`?, `warnings` |
@@ -296,6 +296,7 @@ answer["result"]["path"]
 | inputs_check | `passed`, `dependency_count`, `pin_count`, `problems` [lock_problem] |
 | installed | `path`, `version`?, `changed`, `version_before`? |
 | left_alone | `store`, `pipeline`, `path`, `missing`, `missing_count` |
+| left_in | `store`, `snapshot_count` |
 | left_over | `store`, `size_bytes` |
 | license | `id`, `expiration`?, `expired`, `message` |
 | lineage | `label`?, `pipeline`?, `commit`?, `made_at`?, `checked`?, `status`, `seen`, `stands_in`, `tags`, `let_through`, `gaps`, `children` [lineage] |
@@ -365,7 +366,7 @@ answer["result"]["path"]
 | old_note | `elsewhere`, `gone`, `unreadable` |
 | output | `locked`, `updated`, `unchanged`, `removed`, `skipped_lfs`, `skipped_source`, `skipped_unbuilt`, `skipped_unreadable` |
 | output_check | `exact`, `match`, `appended`, `mismatch`, `unbuilt`, `unverifiable` |
-| pin | `pinned`, `kept`, `moved`, `stale`, `dropped`, `not_built`, `restored`, `removed`, `held`, `renamed`, `other_side`, `both_sides`, `redrawn`, `unlocked`, `stood_in`, `differs`, `lost`, `unsynced`, `display_away`, `outside`, `passed_over`, `unchecked`, `id_changed`, `let_go`, `relocated`, `glob_name`, `lfs`, `no_snapshot`, `store_away`, `unreachable`, `fetched`, `unfetched`, `behind`, `at_snapshot` |
+| pin | `pinned`, `kept`, `moved`, `stale`, `dropped`, `not_built`, `restored`, `removed`, `held`, `renamed`, `other_side`, `both_sides`, `redrawn`, `unlocked`, `stood_in`, `differs`, `lost`, `unsynced`, `display_away`, `outside`, `passed_over`, `unchecked`, `id_changed`, `let_go`, `relocated`, `glob_name`, `lfs`, `no_snapshot`, `store_away`, `still_used`, `unreachable`, `fetched`, `unfetched`, `behind`, `at_snapshot` |
 | store_problem | `wrong_file`, `no_record`, `unreadable_record` |
 | verifier | `passed`, `failed`, `skipped`, `static_ok`, `static_error` |
 
@@ -477,7 +478,7 @@ answer["result"]["path"]
 | `gc` | an object | The answer of `chartbook store gc`, where `--gc` ran it |
 | `git` | true or false | Whether it is a git repository with one commit |
 | `going` | a list of objects | The snapshots that go to the trash, or would |
-| `hashed_before` | text | `0.9.0` where the review is out of date only because it was recorded before that version: its definition is the one reviewed, or it is of a model's file and has no record of its scores; else null |
+| `hashed_before` | text | `0.9.0` where the review is out of date only because it was recorded before that version: it is of a model's file, which is the one reviewed, and has no record of its scores; else null |
 | `help` | text | The help, as a person reads it |
 | `hint` | text | What to do about it, a command to type on a line of its own; null where the message says it |
 | `holds` | a list of objects | The pipelines with a snapshot in the store |
@@ -501,6 +502,7 @@ answer["result"]["path"]
 | `last_used` | a day | The day the project was last run |
 | `lead_id` | text | The ID of the note a match in a collection is shown under |
 | `left_alone` | a list of objects | Pipelines of which nothing goes, as a file is missing, or a snapshot has no record yet |
+| `left_in` | a list of objects | The stores that hold the pipeline too and were left as they are, being somebody else's or ones you only read |
 | `left_over` | a list of objects | Files in a store that no snapshot names |
 | `let_through` | a list of texts | Why the snapshot would have been refused, had it not been made with `--as-is`, in the words of the refusal; empty where nothing was let through, and of a snapshot made before 0.9.0, whose record does not say |
 | `level` | text | `run`, `render`, or null for not trusted |
@@ -659,9 +661,9 @@ answer["result"]["path"]
 | `tables` | a list of objects | The tables |
 | `tags` | a list of texts | The tags |
 | `taken_back_by` | text | The words of the verdict that take its approval back; `?` for a question mark |
-| `takes_new_snapshots` | true or false | Whether a snapshot goes into it where nothing says otherwise: true for one store at most, and for none while that one is away |
+| `takes_new_snapshots` | true or false | Whether the snapshot of a project that no store names under `routed` may go into it. Where it is true of several stores, `chartbook snapshot` asks at a terminal which one, and elsewhere takes the first of them. False of a store that is read-only, that is away, or that you cannot write to; and of every store where the first that is not read-only is such a one, since nothing goes to another by itself |
 | `target` | text | What it points at |
-| `target_hash` | text | The hash of what was reviewed |
+| `target_hash` | text | The hash of what was reviewed, as the review's file has it |
 | `template_commit` | text | The commit of the project template; null where it is not known |
 | `tex_check_count` | a whole number | How many times LaTeX files cite it |
 | `tex_errors` | a list of texts | The citations that are wrong |

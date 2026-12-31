@@ -753,6 +753,8 @@ class Computer:
 @functools.lru_cache(maxsize=None)
 def a_process_that_is_gone() -> int:
     """The number of a process that has ended: whose what a killed command left is."""
+    if sys.platform == "win32":
+        return 0x7FFFFFF0  # one that Windows never comes to: it gives the number of a process that ended to the next one
     gone = subprocess.Popen([sys.executable, "-c", ""])
     gone.wait()
     return gone.pid

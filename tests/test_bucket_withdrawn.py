@@ -181,7 +181,9 @@ class TestThroughACatalog:
             listed = CliRunner().invoke(main, ["store", "ls"])
             assert listed.exit_code == 1 and f"`chartbook store remove {name}` takes it out" in _joined(listed.output), listed.output
             removed = CliRunner().invoke(main, ["store", "remove", name])
-            assert removed.exit_code == 0 and removed.output == f"Removed {name}; its files are untouched.\n", removed.output
+            # With the second store that could be written gone, the next snapshot no longer asks: where it goes is said
+            goes = f"Your snapshots go to mine, at {tmp_path / 'local'}.\n" if name == "team" else ""
+            assert removed.exit_code == 0 and removed.output == f"Removed {name}; its files are untouched.\n{goes}", removed.output
             assert sorted(tomli.loads(path.read_text(encoding="utf-8"))["stores"]) == left
         assert CliRunner().invoke(main, ["store", "ls"]).exit_code == 0
 

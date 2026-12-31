@@ -5,6 +5,7 @@
 import { own } from "./own";
 import { isGone } from "./gone";
 import type { ReviewStanding } from "./snapshotWords";
+import { hueOf, huesOf } from "./pipelineHues";
 import { counted, dayOf, localDate } from "./text";
 
 export type Kind = "Catalog" | "Pipeline" | "Dataframe" | "Chart" | "Model" | "Notebook" | "Note" | "NoteCollection" | "File" | "Claim" | "Table";
@@ -299,11 +300,10 @@ export function useNativePlot(r: Rec): boolean {
 export const boxedMath = Boolean(site.untrusted || site.mode === "catalog");
 export const siteName = site.name || (site.mode === "catalog" ? site.catalog?.name : pipelines[0]?.name) || "ChartBook";
 
-/** Each pipeline keeps one categorical hue, in a fixed order, everywhere it appears. */
-const pipelineOrder = pipelines.map((p) => p.id);
+/** Each pipeline has one categorical hue everywhere it appears, and keeps it when another is added (pipelineHues.ts). */
+const pipelineHues = huesOf(pipelines);
 export function pipelineColor(id?: string) {
-  const i = Math.max(0, pipelineOrder.indexOf(id ?? ""));
-  return `var(--s${(i % 8) + 1})`;
+  return `var(--s${(pipelineHues.get(id ?? "") ?? hueOf(id ?? "")) + 1})`;
 }
 
 /** Whether the catalog's own catalog.toml requires any field: with no policy, what Diagnostics lists is a suggestion and no fault. */

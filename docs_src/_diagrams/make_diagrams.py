@@ -6,7 +6,9 @@ script is how they are changed. Nothing imports it.
 
 Every diagram is drawn from the same few pieces (a card, a chip, an arrow, a group), so that they
 read as one set: rounded cards with a soft shadow, a chip naming what kind of thing each is, and
-arrows labelled with the command that makes the step.
+arrows labelled with the command that makes the step. A diagram that a page shows has a second,
+``-tall`` drawing for a phone, with its cards under each other: a page shows one of the two by the
+classes ``cb-wide`` and ``cb-tall``.
 """
 from pathlib import Path
 
@@ -130,6 +132,33 @@ def caption(w, y, parts, p):
     return f"<text x='{w / 2}' y='{y}' text-anchor='middle' fill='{p['muted']}' font-size='13'>{spans}</text>\n"
 
 
+#: The width of a drawing for a phone: it is shown at its own size, so that its text can be read
+TALL = 340
+
+
+def stack(p, cards, links=(), notes=(), gutter=0, left=0):
+    """The cards of a diagram under each other, for a phone.
+
+    *cards* are the arguments of `card` after the palette, *links* what stands on the arrow from each
+    card to the next ("" for no arrow there), and *notes* the lines under them, each as `caption` takes it. *gutter* is room
+    kept free at the right, and *left* at the left. Returns the drawing without its end, and the top and bottom of each card.
+    """
+    bw, gap = TALL - 24 - gutter - left, 46 if links else 16
+    x, y, places, s = 12 + left, 8, [], ""
+    for title, kind, options in cards:
+        bh = card_height(options.get("mono"), options.get("sub", ()))
+        s += card(x, y, bw, bh, p, title, kind, **options)
+        places.append((y, y + bh))
+        y += bh + gap
+    for (_, bottom), (top, _), label in zip(places, places[1:], links):
+        if label:
+            s += arrow(x + bw / 2, bottom + 4, x + bw / 2, top - 5, p, label, at=0.45)
+    bottom = places[-1][1]
+    for i, parts in enumerate(notes):
+        s += caption(TALL, bottom + 32 + 20 * i, parts, p)
+    return head(TALL, bottom + (24 + 20 * len(notes) if notes else 12), p) + s, places
+
+
 # --- The diagrams --------------------------------------------------------------------------
 
 
@@ -183,25 +212,49 @@ def provenance(p):
     return s + "</svg>\n"
 
 
+CHAIN = [
+    ("repository", "doc", dict(label="step", mono="a folder in git", sub=["manifest, code,", "write-ups, data"])),
+    ("index", "doc", dict(label="step", mono="index.json", sub=["the facts: IDs, hashes,", "inputs, pins"])),
+    ("pages", "doc", dict(label="step", mono="Markdown", sub=["text for one site tool,", "written from the index"])),
+    ("site", "reader", dict(label="result", mono="HTML", sub=["built by the site tool:", "Sphinx or MkDocs"])),
+]
+CHAIN_STEPS = ("resolve", "write", "build")
+
+
+def chain_tall(p):
+    notes = [["", "chartbook docs build", " does all three."], ["When anything disagrees with the"], ["repository, the repository is right."]]
+    return stack(p, CHAIN, CHAIN_STEPS, notes)[0] + "</svg>\n"
+
+
 def chain(p):
     """How the build works: repository, index, pages, site."""
     w, h = 920, 210
     s = head(w, h, p)
     xs, bw, bh, y = [20, 260, 500, 740], 160, 0, 20
-    items = [
-        ("repository", "doc", "a folder in git", ["manifest, code,", "write-ups, data"]),
-        ("index", "doc", "index.json", ["the facts: IDs, hashes,", "inputs, pins"]),
-        ("pages", "doc", "Markdown", ["text for one site tool,", "written from the index"]),
-        ("site", "reader", "HTML", ["built by the site tool:", "Sphinx or MkDocs"]),
-    ]
-    for x, (title, kind, mono, sub) in zip(xs, items):
-        s += card(x, y, bw, bh, p, title, kind, label="step" if kind == "doc" else "result", mono=mono, sub=sub)
+    for x, (title, kind, options) in zip(xs, CHAIN):
+        s += card(x, y, bw, bh, p, title, kind, **options)
     bh = card_height("x", ("x", "x"))
-    for (x1, x2), label in zip(zip(xs[:-1], xs[1:]), ("resolve", "write", "build")):
+    for (x1, x2), label in zip(zip(xs[:-1], xs[1:]), CHAIN_STEPS):
         s += arrow(x1 + bw + 4, y + bh / 2, x2 - 6, y + bh / 2, p, label)
     s += caption(w, h - 20, ["One command, ", "chartbook docs build",
                              ", does all three. When anything disagrees with the repository, the repository is right."], p)
     return s + "</svg>\n"
+
+
+DOCUMENTS = [
+    ("manifest", "chartbook.toml", ["asks: which assets,", "where, and what it", "depends on"], "people", "in git"),
+    ("lockfile", "chartbook.lock", ["inputs: pinned upstream", "outputs: own dataframe", "hashes (no store needed)"], "chartbook lock", "in git, no timestamp"),
+    ("snapshot", "_chartbook/snapshot.json", ["records what was made:", "every asset built at", "one commit, by hash"], "chartbook snapshot", "in the store, not git"),
+    ("index", "index.json", ["records what a site", "shows: every record,", "pins reported"], "chartbook docs build", "beside the site"),
+]
+
+
+def documents_tall(p):
+    cards = [
+        (title, "doc", dict(label="document", mono=mono, sub=[*sub, "", f"written by {by},", where]))
+        for title, mono, sub, by, where in DOCUMENTS
+    ]
+    return stack(p, cards)[0] + "</svg>\n"
 
 
 def documents(p):
@@ -210,39 +263,94 @@ def documents(p):
     s = head(w, h, p)
     xs, bw, y = [20, 245, 470, 695], 185, 16
     bh = card_height("x", ("x", "x", "x"))
-    items = [
-        ("manifest", "chartbook.toml", ["asks: which assets,", "where, and what it", "depends on"], ("people",), "in git"),
-        ("lockfile", "chartbook.lock", ["inputs: pinned upstream", "outputs: own dataframe", "hashes (no store needed)"], ("chartbook lock",), "in git, no timestamp"),
-        ("snapshot", "_chartbook/snapshot.json", ["records what was made:", "every asset built at", "one commit, by hash"], ("chartbook snapshot",), "in the store, not git"),
-        ("index", "index.json", ["records what a site", "shows: every record,", "pins reported"], ("chartbook docs build",), "beside the site"),
-    ]
-    for x, (title, mono, sub, by, where) in zip(xs, items):
+    for x, (title, mono, sub, by, where) in zip(xs, DOCUMENTS):
         s += card(x, y, bw, bh, p, title, "doc", label="document", mono=mono, sub=sub)
         cx = x + bw / 2
         s += text(cx, y + bh + 26, "written by", p, fill="muted", size=11.5)
-        for i, line in enumerate(by):
-            s += pill(cx, y + bh + 46 + 24 * i, line, p)
+        s += pill(cx, y + bh + 46, by, p)
         s += text(cx, y + bh + 84, where, p, fill="muted", size=12.5)
     s += caption(w, h - 12, ["A manifest asks, a lockfile records what was got, a snapshot records what was made, and an index records what a site shows."], p)
     return s + "</svg>\n"
 
 
-def depending(p):
-    """Depending on another pipeline: their folder, a snapshot in the store, your folder."""
+def reading(p, theirs, copy, yours, never, note):
+    """One project reads the snapshot of another, and never its folder: the three cards, and a line under them."""
     w, h = 900, 280
     s = head(w, h, p)
-    bw, y = 200, 30
+    bw, y = 226, 30
+    xs = [12, 337, 662]
     bh = card_height("x", ("x", "x"))
-    s += card(20, y, bw, bh, p, "us_treasury_curve", "pipeline", label="their folder", sub=["they build it;", "it may be mid-change"])
-    s += card(350, y, bw, bh, p, "snapshot", "store", label="in the store", mono="4f2a91c · sha256 each",
-              sub=["what they built at that", "commit, declared ready"])
-    s += card(680, y, bw, bh, p, "treasury_rate_forecasts", "pipeline", label="your folder", sub=["chartbook.lock pins it;", "data.load() reads the copy"])
-    s += arrow(20 + bw + 4, y + bh / 2, 350 - 6, y + bh / 2, p, "snapshot")
-    s += arrow(350 + bw + 4, y + bh / 2, 680 - 6, y + bh / 2, p, "pin")
-    s += arrow(120, y + bh + 6, 780, y + bh + 6, p, "never: one pipeline reads another's folder", warn=True, dashed=True, curve=(450, 262))
-    s += caption(w, h - 12, ["A newer snapshot moves nothing until you run ", "chartbook lock inputs --update",
-                             "; a ", "git diff", " of the lockfile shows the move."], p)
+    for x, (title, kind, options) in zip(xs, (theirs, copy, yours)):
+        s += card(x, y, bw, bh, p, title, kind, **options)
+    s += arrow(xs[0] + bw + 4, y + bh / 2, xs[1] - 6, y + bh / 2, p, "snapshot")
+    s += arrow(xs[1] + bw + 4, y + bh / 2, xs[2] - 6, y + bh / 2, p, "pin")
+    s += arrow(120, y + bh + 6, 780, y + bh + 6, p, never, warn=True, dashed=True, curve=(450, 262))
+    s += caption(w, h - 12, note, p)
     return s + "</svg>\n"
+
+
+def reading_tall(p, theirs, copy, yours, notes):
+    s, places = stack(p, [theirs, copy, yours], ("snapshot", "pin"), notes, gutter=48)
+    top, bottom = sum(places[0]) / 2, sum(places[2]) / 2
+    edge, rail = TALL - 12 - 48, TALL - 26
+    s += (f"<path d='M {edge + 4} {top} H {rail - 12} Q {rail} {top} {rail} {top + 12} V {bottom - 12} Q {rail} {bottom} {rail - 12} {bottom} H {edge + 5}'"
+          f" fill='none' stroke='{p['warn']}' stroke-width='1.6' stroke-dasharray='6 5' marker-end='url(#w)'/>\n")
+    return s + pill(rail - 4, (top + bottom) / 2, "never", p, warn=True) + "</svg>\n"
+
+
+DEPENDING = [
+    ("us_treasury_curve", "pipeline", dict(label="their folder", sub=["they build it;", "it may be mid-change"])),
+    ("snapshot", "store", dict(label="in the store", mono="4f2a91c · sha256 each", sub=["what they built at that", "commit, declared ready"])),
+    ("treasury_rate_forecasts", "pipeline", dict(label="your folder", sub=["chartbook.lock pins it;", "data.load() reads the copy"])),
+]
+
+
+def depending(p):
+    """Depending on another pipeline: their folder, a snapshot in the store, your folder."""
+    return reading(p, *DEPENDING, "never: one pipeline reads another's folder",
+                   ["A newer snapshot moves nothing until you run ", "chartbook lock inputs --update", "; a ", "git diff", " of the lockfile shows the move."])
+
+
+def depending_tall(p):
+    return reading_tall(p, *DEPENDING, [["A newer snapshot moves nothing until you run"], ["", "chartbook lock inputs --update"]])
+
+
+#: The same of the tutorial's first two projects, which are both the reader's own, with the commit its page shows
+TUTORIAL_PIN = [
+    ("us-treasury-curve", "store", dict(label="1 · its folder", sub=["work goes on here", "whenever you like"])),
+    ("snapshot", "source", dict(label="in your store", mono="7b18df4", sub=["what you built at that", "commit; it never changes"])),
+    ("treasury-rate-forecasts", "pipeline", dict(label="2 · its folder", sub=["each run reads the copy", "that it has pinned"])),
+]
+
+
+def tutorial_pin(p):
+    """The tutorial's second project reads a snapshot of the first."""
+    return reading(p, *TUTORIAL_PIN, "never: one project reads another's folder",
+                   ["A newer snapshot changes nothing here until you ask for it with ", "chartbook lock inputs --update"])
+
+
+def tutorial_pin_tall(p):
+    return reading_tall(p, *TUTORIAL_PIN, [["A newer snapshot changes nothing here until"], ["you type ", "chartbook lock inputs --update"]])
+
+
+TUTORIAL = [
+    ("us-treasury-curve", "store", dict(label="1 · the data", sub=["downloads the US Treasury", "yield curve, day by day"])),
+    ("treasury-rate-forecasts", "pipeline", dict(label="2 · the forecast", sub=["forecasts the 10-year yield,", "up to 20 days ahead"])),
+    ("us-rates-outlook", "reader", dict(label="3 · the paper", sub=["each number in it is", "checked against 1 and 2"])),
+]
+
+
+def tutorial_tall(p):
+    """The three under each other, with one line down their right side for the snapshots."""
+    catalog = ("your catalog", "source", dict(label="on your computer", sub=["one site, with every chart,", "table and number of all three"]))
+    s, places = stack(p, [*TUTORIAL, catalog], ("reads", "cites 1 and 2"), gutter=48)
+    edge, rail = TALL - 12 - 48, TALL - 26
+    ys = [sum(place) / 2 for place in places]
+    for y in ys[1:3]:
+        s += f"<line x1='{edge + 4}' y1='{y}' x2='{rail}' y2='{y}' stroke='{p['arrow']}' stroke-width='1.6'/>\n"
+    s += (f"<path d='M {edge + 4} {ys[0]} H {rail - 12} Q {rail} {ys[0]} {rail} {ys[0] + 12} V {ys[3] - 12} Q {rail} {ys[3]} {rail - 12} {ys[3]} H {edge + 5}'"
+          f" fill='none' stroke='{p['arrow']}' stroke-width='1.6' marker-end='url(#a)'/>\n")
+    return s + pill(TALL - 46, (places[2][1] + places[3][0]) / 2, "snapshot", p) + "</svg>\n"
 
 
 def tutorial(p):
@@ -252,12 +360,8 @@ def tutorial(p):
     bw, y = 226, 62
     xs = [12, 337, 662]
     bh = card_height(None, ("x", "x"))
-    for x, (title, kind, label, sub) in zip(xs, [
-        ("us-treasury-curve", "store", "1 · the data", ["downloads the US Treasury", "yield curve, day by day"]),
-        ("treasury-rate-forecasts", "pipeline", "2 · the forecast", ["forecasts the 10-year yield,", "up to 20 days ahead"]),
-        ("us-rates-outlook", "reader", "3 · the paper", ["each number in it is", "checked against 1 and 2"]),
-    ]):
-        s += card(x, y, bw, bh, p, title, kind, label=label, sub=sub)
+    for x, (title, kind, options) in zip(xs, TUTORIAL):
+        s += card(x, y, bw, bh, p, title, kind, **options)
         s += arrow(x + bw / 2, y + bh + 5, x + bw / 2, 232, p, "snapshot")
     s += arrow(xs[0] + bw + 4, y + bh / 2, xs[1] - 6, y + bh / 2, p, "reads")
     s += arrow(xs[1] + bw + 4, y + bh / 2, xs[2] - 6, y + bh / 2, p, "cites")
@@ -268,13 +372,69 @@ def tutorial(p):
     return s + "</svg>\n"
 
 
+#: Two people and their stores, as docs_src/guide/catalogs-and-data.md names them: Ben may read Ana's and writes to his own
+SHARED = [
+    ("Ana's store", "store", dict(label="lab · you may only read", mono="a shared folder", sub=["what Ana has built", "and snapshotted"])),
+    ("your store", "pipeline", dict(label="default · yours", mono="~/.chartbook/store", sub=["every snapshot that", "you make goes here"])),
+]
+SHARED_READERS = ("your catalog", "reader", dict(label="you see both", sub=["one site over both stores;", "a project that is in both", "is shown once"]))
+
+
+def sharing(p):
+    """A co-author's store that one may only read, one's own beside it, and the catalog over both."""
+    w, h = 900, 322
+    s = head(w, h, p)
+    bw, xs, ys = 214, [12, 343, 674], [16, 172]
+    bh = card_height("x", ("x", "x"))
+    top = (ys[0] + ys[1] + bh) / 2
+    work = ("your project", "source", dict(label="you work here", sub=["your own, or your", "clone of Ana's"]))
+    wh = card_height(None, ("x", "x"))
+    for y, (title, kind, options) in zip(ys, SHARED):
+        s += card(xs[1], y, bw, bh, p, title, kind, **options)
+    title, kind, options = work
+    s += card(xs[0], ys[1] + (bh - wh) / 2, bw, wh, p, title, kind, **options)
+    title, kind, options = SHARED_READERS
+    ch = card_height(None, ("x", "x", "x"))
+    s += card(xs[2], top - ch / 2, bw, ch, p, title, kind, **options)
+    s += arrow(xs[0] + bw + 4, ys[1] + bh / 2, xs[1] - 6, ys[1] + bh / 2, p, "snapshot")
+    s += arrow(xs[0] + bw / 2, ys[1] + (bh - wh) / 2 - 5, xs[1] - 6, ys[0] + bh / 2, p, "never", warn=True, dashed=True, curve=(xs[0] + bw / 2, ys[0] + bh / 2))
+    for y, to in zip(ys, (top - 18, top + 18)):
+        s += arrow(xs[1] + bw + 4, y + bh / 2, xs[2] - 6, to, p, "read")
+    return s + "</svg>\n"
+
+
+def sharing_tall(p):
+    """The same under each other: both stores run down to the catalog, and only one's own takes snapshots; the line at the left never is."""
+    theirs, yours = SHARED
+    project = ("your project", "source", dict(label="you work here", sub=["your own, or your clone of Ana's"]))
+    s, places = stack(p, [project, yours, theirs, SHARED_READERS], ("snapshot", "", "read"), gutter=48, left=48)
+    top, bottom = (sum(places[i]) / 2 for i in (1, 3))
+    edge, rail = TALL - 12 - 48, TALL - 26
+    s += (f"<path d='M {edge + 4} {top} H {rail - 12} Q {rail} {top} {rail} {top + 12} V {bottom - 12} Q {rail} {bottom} {rail - 12} {bottom} H {edge + 5}'"
+          f" fill='none' stroke='{p['arrow']}' stroke-width='1.6' marker-end='url(#a)'/>\n")
+    s += pill(rail - 4, (top + bottom) / 2, "read", p)
+    start, end = (sum(places[i]) / 2 for i in (0, 2))
+    edge, rail = 12 + 48, 26
+    s += (f"<path d='M {edge - 4} {start} H {rail + 12} Q {rail} {start} {rail} {start + 12} V {end - 12} Q {rail} {end} {rail + 12} {end} H {edge - 5}'"
+          f" fill='none' stroke='{p['warn']}' stroke-width='1.6' stroke-dasharray='6 5' marker-end='url(#w)'/>\n")
+    return s + pill(rail + 4, (start + end) / 2, "never", p, warn=True) + "</svg>\n"
+
+
 DIAGRAMS = {
     "ecosystem": ecosystem,
     "provenance": provenance,
     "chain": chain,
+    "chain-tall": chain_tall,
     "documents": documents,
+    "documents-tall": documents_tall,
     "depending": depending,
+    "depending-tall": depending_tall,
+    "sharing": sharing,
+    "sharing-tall": sharing_tall,
     "tutorial": tutorial,
+    "tutorial-tall": tutorial_tall,
+    "tutorial-pin": tutorial_pin,
+    "tutorial-pin-tall": tutorial_pin_tall,
 }
 
 if __name__ == "__main__":

@@ -47,7 +47,7 @@ posix = pytest.mark.posix
 
 def _closing(pipeline: str = "acme/demo", where: str = "", committed: bool = False) -> list:
     """The last three lines of a run that built and was not asked for a snapshot: to commit comes first, unless there is nothing to."""
-    return [f"Built {pipeline}.", f"For other pipelines to read it{'' if committed else ', commit, then'}:", f"  chartbook snapshot{where}"]
+    return [f"Built {pipeline}.", f"{'To' if committed else 'Commit, then'} put it in your catalog, where other projects can read it too:", f"  chartbook snapshot{where}"]
 
 
 @pytest.fixture
@@ -203,9 +203,9 @@ class TestARunMakesNoSnapshot:
     def test_once_it_is_committed_the_line_no_longer_says_to(self, demo, store):
         """It said "commit, then" to someone who had, whose `git commit` then answers that there is nothing to."""
         (demo / "notes.txt").write_text("to do\n", encoding="utf-8", newline="\n")
-        assert "For other pipelines to read it, commit, then:" in _run().output.splitlines()
+        assert "Commit, then put it in your catalog, where other projects can read it too:" in _run().output.splitlines()
         _committed(demo)
-        assert "For other pipelines to read it:" in _run().output.splitlines()
+        assert "To put it in your catalog, where other projects can read it too:" in _run().output.splitlines()
 
     def test_where_git_does_not_say_it_says_to_commit(self, demo, store, monkeypatch):
         def refused(*arguments, **more):
@@ -220,7 +220,7 @@ class TestARunMakesNoSnapshot:
         assert result.exit_code == 0, result.output
         assert _after_the_run(result) == [
             "Built acme/demo.",
-            "For other pipelines to read it, put this folder in git, commit, then:",
+            "Put this folder in git and commit. Then, to put it in your catalog, where other projects can read it too:",
             "  chartbook run",
             "  chartbook snapshot",
         ]
@@ -243,7 +243,10 @@ class TestARunMakesNoSnapshot:
         monkeypatch.chdir(_committed(directory))
         result = _run()
         assert result.exit_code == 0, result.output
-        assert _after_the_run(result) == _closing() and _snapshots(store) == []
+        # Its snapshot is refused until a build changes none of them
+        assert _after_the_run(result) == [
+            "Built acme/demo.", "Commit, then build once more and put it in your catalog, where other projects can read it too:", "  chartbook run", "  chartbook snapshot",
+        ] and _snapshots(store) == []
 
     def test_with_pipelines_worked_on_together(self, demo, store):
         (demo / "chartbook.links.toml").write_text("", encoding="utf-8")
@@ -521,10 +524,7 @@ class TestASnapshotIsTyped:
             "Error: acme/demo has changes that are not committed:",
             "  ?? chartbook.lock",
             "A snapshot is labelled with the commit it was built from, so everything in the pipeline's folder must be committed first.",
-            # Its owner commits it. In a clone at a commit somebody else pinned, a commit would be one nobody else has
-            "Only chartbook.lock is not committed: commit it.",
-            "Or, at a commit somebody else pinned, build it and take its snapshot with the lockfile as it is:",
-            "  chartbook run --snapshot",
+            "Only chartbook.lock is not committed. Commit it, then snapshot again.",
         ]
         assert refused.output.splitlines()[-1] in refused.stderr and "Only chartbook.lock" not in refused.stdout
         assert [taken.pipeline for taken in _snapshots(store)] == ["acme/up"]
@@ -533,18 +533,31 @@ class TestASnapshotIsTyped:
         both = _snapshot()
         assert both.exit_code == 1 and "Only chartbook.lock" not in both.output
         (demo / "notes.txt").unlink()
-        # Typed from another folder, the command it names says which pipeline
+        # At a commit somebody else pinned, a commit would be one nobody else has. Typed from another folder, the command it names says which pipeline
+        _git(demo, "checkout", "--quiet", "--detach")
         os.chdir(demo.parent)
         try:
             elsewhere = _snapshot("--project-dir", str(demo))
         finally:
             os.chdir(demo)
+            _git(demo, "checkout", "--quiet", "-")
+        assert elsewhere.output.splitlines()[-2] == "Only chartbook.lock is not committed. This commit is on no branch, so leave it, and type:"
         assert elsewhere.output.splitlines()[-1] == f"  chartbook run --snapshot --project-dir {missing._quoted(demo)}"
         _committed(demo)
         made = _snapshot()
         assert made.exit_code == 0 and said_made(made.output, COMPLETE)
         (taken,) = [taken for taken in _snapshots(store) if taken.pipeline == "acme/demo"]
         assert [entry["id"] for entry in taken.inputs] == ["acme/up"] and _ran(demo) == 1
+
+    def test_a_build_before_the_folder_was_in_git_is_not_denied(self, demo, store):
+        """`acme/demo has not been built by chartbook run here`, a minute after it was: a build outside git leaves no note."""
+        (demo / ".git").rename(demo.parent / "git-of-demo")
+        assert _run().exit_code == 0
+        (demo.parent / "git-of-demo").rename(demo / ".git")
+        _committed(demo)
+        refused = _snapshot()
+        assert refused.exit_code == 1
+        assert refused.output.splitlines()[0] == "Error: acme/demo has not been built by `chartbook run` here since it was put in git."
 
     def test_a_lockfile_that_was_removed_is_not_one_to_commit(self, demo, store, upstream):
         """Found by review: "commit it" committed the deletion, and the run it named pinned again from nothing."""
@@ -792,7 +805,7 @@ class TestAFirstStoreThatIsOnlyRead:
         result = _snapshot()
         assert result.exit_code == 0 and _stored(work / "home", "store") == ["acme/demo"], result.output
 
-    @pytest.mark.filterwarnings("always:Store .* is unreachable")
+    @pytest.mark.filterwarnings("always:The store .* cannot be reached")
     def test_another_that_is_missing_is_away_on_a_computer_that_never_saw_it(self, class_first, demo, work, monkeypatch):
         """A catalog that is synced to a new computer: one's own store, on a drive not mounted there, was made anew, and the class's older version read as the newest."""
         snapshot.make(_built(demo), FolderStore(work / "first"))
@@ -801,7 +814,7 @@ class TestAFirstStoreThatIsOnlyRead:
         assert _snapshot("--as-is").exit_code == 0
         monkeypatch.setenv(config.CACHE_ENV_VAR, str(work / "another cache"))
         (work / "second").rename(work / "unmounted")
-        assert "Store 'second' is unreachable" in CliRunner().invoke(main, ["ls", "versions"]).output
+        assert "The store second cannot be reached" in CliRunner().invoke(main, ["ls", "versions"]).output
         assert "new snapshots go here" not in CliRunner().invoke(main, ["ls", "stores"]).output
         result = _snapshot("--as-is")
         assert result.exit_code == 1 and not (work / "second").exists()
@@ -815,7 +828,7 @@ class TestAFirstStoreThatIsOnlyRead:
         assert _snapshot().exit_code == 0  # the next command that reads the stores notes that this one was there
         (work / "second").rename(work / "unmounted")
         result = _snapshot("--as-is")
-        assert result.exit_code == 1 and "'second'" in result.output and not (work / "second").exists()
+        assert result.exit_code == 1 and "The store second cannot be reached: " in result.output and not (work / "second").exists()
         assert _stored(work, "third") == []
 
     def test_where_the_catalog_sends_it_by_name_there_is_no_note(self, stores, demo, work):
@@ -878,7 +891,7 @@ class TestAFirstStoreThatIsOnlyRead:
         stores(first={"url": str(work / "first")}, second={"url": str(work / "second"), "pipelines": ["acme/demo"]})
         (work / "second").rmdir()
         result = _run("--snapshot", "--no-gc-reminder")
-        assert result.exit_code == 1 and "Store 'second' is unreachable" in result.output
+        assert result.exit_code == 1 and "The store second cannot be reached" in result.output
         assert "cannot have a snapshot" not in result.output and _ran(demo) == 1
 
     def test_a_plain_run_says_nothing_of_it(self, class_first, demo):
@@ -1077,7 +1090,7 @@ class TestNowhereToWrite:
         away.rename(work / "unmounted")
         person("~/drive", "n")
         result = _snapshot("--as-is")
-        assert f"  The store that was at {os.path.join('~', 'drive')} is not there now. Its drive may not be mounted." in result.output.splitlines()
+        assert f"  The store that was at {os.path.join('~', 'drive')} cannot be reached. Its drive may not be mounted." in result.output.splitlines()
         assert not away.exists()
 
     @posix

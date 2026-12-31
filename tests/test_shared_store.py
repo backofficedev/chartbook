@@ -300,11 +300,10 @@ class TestAnObjectNotThereYet:
         default_store().delete(second.assets["treasury"]["content_hash"])  # not synced to B at all
         result = CliRunner().invoke(main, ["lock", "inputs", "--update", "--project-dir", str(forecast)])
         assert result.exit_code == 1
-        assert "lost: treasury: the snapshot at" in result.output
+        assert f"acme/rates: not moved: its newest snapshot, at {second.commit[:7]}, is in " in result.output and " without treasury" in result.output
         assert "(None)" not in result.output
-        assert "a sync that has not finished" in result.output
-        assert "on the machine that put it in the store, see that its sync has sent everything" in result.output
-        assert "Making the snapshot again" not in result.output
+        assert "  The snapshot is there. If the store is shared, its sync may not be done: wait for it, and try again.\n" in result.output
+        assert "lost" not in result.output
 
 
 class TestASyncServicesCopies:

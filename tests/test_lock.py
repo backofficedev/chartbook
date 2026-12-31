@@ -283,8 +283,8 @@ class TestFrozen:
         # What to do is said once for the dependency, with each way on in a line
         header, wait, lost, *ways = checked.not_in_store["acme/rates"]
         assert header.startswith("1 of its 4 pins is not in the store at ") and header.endswith(": treasury")
-        assert wait == "  The snapshot it is of is there. If the store is shared, its sync may not be done, here or where it was made."
-        assert lost == f"  If it is lost, a build of the same bytes puts it back. In its folder, at {commit}:"
+        assert wait == "  The snapshot is there. If the store is shared, its sync may not be done: wait for it, and try again."
+        assert lost == f"  If it never comes, its owner makes the snapshot again, in its folder at {commit}:"
         assert ways == ["    chartbook snapshot"], "the store has no other snapshot to move the pin to"
         # A pin that names no commit, as one in a lockfile changed by hand
         name_no_snapshot(downstream, "acme/rates")
@@ -311,7 +311,7 @@ class TestFrozen:
         finally:
             os.chmod(roots, mode)
         assert report.written
-        assert report.unrooted .startswith(f"The store at {store} is read-only for you, so its owner cannot see that downstream uses it, and `chartbook store gc` there could clear what you are pinned to. Ask the owner to keep rates at ")
+        assert report.unrooted .startswith(f"The store at {store} is read-only for you, so its owner cannot see that downstream uses it, and `chartbook store gc` there could clear what you are pinned to.\nAsk the owner to keep rates at ")
         assert set(_statuses(report).values()) == {"pinned"}
         assert lock.verify(downstream, store).problems == []
 
@@ -484,7 +484,7 @@ class TestPin:
             store.delete(content_hash)
         # `pin` reads nothing of the other pipeline's folder to put them back from
         lost = lock.pin(downstream, store).problems
-        assert {p.status for p in lost} == {"lost"} and "a snapshot puts it there" in lost[0].detail
+        assert {p.status for p in lost} == {"lost"} and "its owner makes the snapshot again" in lost[0].detail
 
         report = pin_from_snapshots(downstream, store)  # its owner makes the snapshot again
         assert _statuses(report)["treasury"] == "kept"
@@ -505,8 +505,8 @@ class TestPin:
         # The store has the snapshot that was pinned: its owner's new snapshot of that commit does not stand in
         assert problem.status == "lost" and problem.asset == "acme/rates:treasury"
         assert problem.old == HELLO
-        assert "it is not in the store at " in problem.detail and "a sync that has not finished" in problem.detail
-        assert f"Otherwise a snapshot puts it there: `chartbook lock inputs --update{in_its_folder(downstream)}`" in problem.detail
+        assert problem.detail.startswith("The snapshot is there. If the store is shared, its sync may not be done: wait for it, and try again.\n")
+        assert problem.detail.endswith(f"To move the pin to another snapshot the store has:\n  chartbook lock inputs --update acme/rates{in_its_folder(downstream)}")
         assert "build it yourself" not in problem.detail
         # The pin is not quietly moved to what the newest snapshot has
         assert (downstream / LOCK_FILE).read_bytes() == before

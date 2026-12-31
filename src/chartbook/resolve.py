@@ -1172,14 +1172,8 @@ def _resolve_pinned(asset: AssetRef, manifest_dir: Path) -> Location:
             for other in of_dependency.values()
             if other.get("ref", {}).get("kind") == pinned.kind
         )
-        close = difflib.get_close_matches(pinned.name, same_kind, n=1)
         raise AssetNotPinnedError(
-            asset_id,
-            "not_in_lockfile",
-            f"{dependency.id!r} had no {pinned.kind} {pinned.name!r} when it was pinned."
-            f"{f' Did you mean {close[0]!r}?' if close else ''}\nIts {KIND_TABLES[pinned.kind]} in "
-            f"{manifest_dir / 'chartbook.lock'}: {_say.a_few(same_kind, 10) or 'none'}.\nIf it has one since:\n"
-            f"  chartbook lock inputs --update{_in_its_folder(manifest_dir)}",
+            asset_id, "not_in_lockfile", _not_when_pinned(pinned, dependency.id, same_kind, str(manifest_dir / "chartbook.lock"), manifest_dir),
         )
     content_hash = record.get("content_hash")
     if not content_hash and record.get("label"):
@@ -1277,11 +1271,9 @@ def _resolve_pinned(asset: AssetRef, manifest_dir: Path) -> Location:
             raise AssetNotPinnedError(
                 asset_id,
                 "not_in_store",
-                f"{asset_id!r} is pinned at {content_hash[:19]}…, and no store that could be read has it.\n"
-                f"The store{'s' if several else ''} {', '.join(away)} could not be reached, and may have it. "
-                f"Read it again once {'they' if several else 'it'} can be (a drive to mount, a sync to start, a folder to open).\n"
-                "To see what can be done without:\n"
-                f"  chartbook lock inputs{_in_its_folder(manifest_dir)}",
+                f"{asset_id!r} is pinned at {content_hash[:19]}…, and no store that can be reached has it.\n"
+                f"The store{'s' if several else ''} {', '.join(away)} cannot be reached, and may have it. "
+                f"Read it again once {'they' if several else 'it'} can be (a drive to mount, a sync to start).",
             )
         raise AssetNotPinnedError(
             asset_id,
@@ -1609,14 +1601,8 @@ def _read_unlocked(pinned: AssetRef, dependency: PipelineLocation, entry: dict, 
                 if local.startswith(f"{pinned.kind}/")
             }
         )
-        close = difflib.get_close_matches(pinned.name, same_kind, n=1)
         raise AssetNotPinnedError(
-            asset_id,
-            "not_in_lockfile",
-            f"{dependency.id!r} had no {pinned.kind} {pinned.name!r} when it was pinned."
-            f"{f' Did you mean {close[0]!r}?' if close else ''}\nIts {KIND_TABLES[pinned.kind]} in the "
-            f"snapshot at {commit[:7]}: {_say.a_few(same_kind, 10) or 'none'}.\nIf it has one since:\n"
-            f"  chartbook lock inputs --update{_in_its_folder(manifest_dir)}",
+            asset_id, "not_in_lockfile", _not_when_pinned(pinned, dependency.id, same_kind, f"the snapshot at {commit[:7]}", manifest_dir),
         )
     path = location.get("path") if location.get("kind") == "path" else None
     where = location.get("repository") or (locks.folder_said(path, folder) if path else None) or "its repository"
@@ -2682,6 +2668,20 @@ class UnrecordedReadWarning(UserWarning):
     """A read of another pipeline that nothing records: it is not in ``[dependencies]``."""
 
 
+#: The pipelines already said to be undeclared, by the build or the check that is reading: not said again of a read
+_undeclared_and_said: "contextvars.ContextVar[frozenset]" = contextvars.ContextVar("chartbook_undeclared_said", default=frozenset())
+
+
+@contextlib.contextmanager
+def undeclared_said(pipelines: Iterable[str]):
+    """Read with no warning of the pipelines that were already said to be undeclared."""
+    token = _undeclared_and_said.set(_undeclared_and_said.get() | set(pipelines))
+    try:
+        yield
+    finally:
+        _undeclared_and_said.reset(token)
+
+
 class WorkingVersionWarning(UserWarning):
     """A read of another pipeline's working folder, as it is now, and not of a snapshot."""
 
@@ -2823,6 +2823,69 @@ def _refuse_this_pipeline_by_name(asset: AssetRef, manifest_dir: Path, raw: dict
 # were read at: a notebook that reads another pipeline in a loop reads each
 # record once
 _snapshot_cache: dict[str, tuple[tuple[int, int], object]] = {}
+
+
+def _not_when_pinned(pinned: AssetRef, key: str, names: list, where: str, manifest_dir: Path) -> str:
+    """That a dependency had no asset of that name when it was pinned: the nearest name or those it has, and a snapshot that has it."""
+    close = difflib.get_close_matches(pinned.name, names, n=1)
+    return "\n".join([
+        f"{key!r} had no {pinned.kind} {pinned.name!r} when it was pinned.{f' Did you mean {close[0]!r}?' if close else ''}",
+        *([] if close else [f"Its {KIND_TABLES[pinned.kind]} in {where}: {_say.a_few(names, 10) or 'none'}."]),
+        *which_snapshot_has_it(pinned, key, manifest_dir),
+    ])
+
+
+def which_snapshot_has_it(wanted: AssetRef, key: str, manifest_dir: Path) -> list[str]:
+    """Where an asset is that the pinned snapshot of a dependency does not have, and what to type to read it, in lines; none where no snapshot of it here has one.
+
+    The newest snapshot has it, and the pin is to move there; or an older one
+    has it, as after an update, and the way back is said: git's, where the
+    lockfile that was committed pins one that has it, else a line of
+    ``[dependencies]`` that names the commit. An update is not offered where
+    the newest lacks it too.
+    """
+    from chartbook import lock as locks
+    from chartbook import tomlfile
+    from chartbook.manifest import dependency_line
+    from chartbook.multi_store import with_dependencies
+
+    there = _in_its_folder(manifest_dir)
+    update = f"  chartbook lock inputs --update {key}{there}"
+    locked = _read_lock(manifest_dir)
+    entry = next((one for one in locked.dependencies if one.get("id") == key), None) if locked else None
+    theirs = []
+    pipeline = locks.pinned_pipeline(entry) if locks.from_a_snapshot(entry) else None
+    if pipeline is not None:
+        theirs = [taken for taken in _snapshots_in(with_dependencies(manifest_dir)) if taken.pipeline == pipeline]
+    if not theirs:  # a repository, or a store that is away: what it has now is not known here
+        return ["If it has one since:", update]
+    having = [taken for taken in theirs if (taken.assets.get(wanted.local_name) or {}).get("content_hash")]
+    if not having:
+        return []
+    try:
+        declared = tomlfile.loads((manifest_dir / MANIFEST_NAME).read_text(encoding="utf-8")).get("dependencies", {}).get(key)
+    except (OSError, ValueError):
+        declared = None
+    declared = dict(declared) if isinstance(declared, dict) else {}
+    if having[-1] is theirs[-1]:
+        if "commit" not in declared:
+            return ["Its newest snapshot has it. To move the pin there:", update]
+        del declared["commit"]
+        return ["Its newest snapshot has it. To move the pin there, write its line in chartbook.toml so:", f"  {dependency_line(key, declared)}", "Then:", update]
+    committed = locks.committed(manifest_dir)
+    before = next((one for one in committed.dependencies if one.get("id") == key), None) if committed else None
+    if before is not None and any(taken.same_moment((before.get("location") or {}).get("commit"), before.get("snapshot")) for taken in having):
+        return [
+            "Its newest snapshot does not have it. The one your last commit pinned does. To go back to that:",
+            f"  {locks.git_begins(manifest_dir)} checkout {locks.LOCK_FILE}",
+        ]
+    line = {name: value for name, value in declared.items() if name in ("id", "repository", "first_commit", "mode")}
+    if "path" in declared and pipeline != key:
+        line["id"] = pipeline
+    return [
+        f"Its newest snapshot does not have it. The one at {having[-1].commit[:7]} does.", "To go back to that one, write its line in chartbook.toml so:",
+        f"  {dependency_line(key, {**line, 'commit': having[-1].commit[:7]})}", "Then:", update,
+    ]
 
 
 def _snapshots_in(store) -> list:
@@ -3157,7 +3220,7 @@ def _read_outside_a_pipeline(asset: AssetRef, working) -> Location:
         advice = "."
     elif away:
         why += (
-            f"; and the store{'s' if len(away) > 1 else ''} {', '.join(away)} could not be reached, and may have it. Read it again "
+            f"; and the store{'s' if len(away) > 1 else ''} {', '.join(away)} cannot be reached, and may have it. Read it again "
             f"once {'they' if len(away) > 1 else 'it'} can be (a drive to mount, a sync to start)"
         )
         advice = "."
@@ -3367,6 +3430,8 @@ def _read_in_a_pipeline(asset: AssetRef, manifest_dir: Path, working, store=None
             if settled:
                 raise AssetNotPinnedError(str(asset), "no_snapshot", and_also(f"{asset} cannot be read: {why}")) from None
             return working(asset, why, error)
+        if asset.pipeline_id in _undeclared_and_said.get():
+            return location
         from chartbook.manifest import validate_dependencies
 
         unknown = sorted(
@@ -3381,9 +3446,8 @@ def _read_in_a_pipeline(asset: AssetRef, manifest_dir: Path, working, store=None
         )
         _warn(
             UnrecordedReadWarning(
-                f"{asset.pipeline_id} is not known to be a dependency of this pipeline: reading its newest "
-                f"snapshot, {newest.commit[:7]}, and recording nothing. `chartbook add "
-                f"{newest.pipeline}{_in_its_folder(manifest_dir)}` declares it; until then a build under `chartbook run` refuses this read.{perhaps}"
+                f"{asset.pipeline_id} is not declared in chartbook.toml: its newest snapshot, {newest.commit[:7]}, is read, "
+                f"and nothing records that.{perhaps}\nTo declare it:\n  chartbook add {newest.pipeline}{_in_its_folder(manifest_dir)}"
             )
         )
         return location
@@ -3464,7 +3528,7 @@ def _read_in_a_pipeline(asset: AssetRef, manifest_dir: Path, working, store=None
                     reason = "not_synced" if not_whole[0].status == "unsynced" else "not_in_store"
                     raise AssetNotPinnedError(
                         not_pinned.asset, reason,
-                        f"{not_pinned.asset!r} cannot be pinned yet: {not_whole[0].asset}: {not_whole[0].detail}.",
+                        _say.ended(f"{not_pinned.asset!r} cannot be pinned yet: the store does not have all of {not_whole[0].asset}. {not_whole[0].detail}"),
                     ) from None
                 if error.reason != "no_lockfile" or not no_snapshot:
                     raise
@@ -3508,13 +3572,13 @@ def _read_in_a_pipeline(asset: AssetRef, manifest_dir: Path, working, store=None
                 f"({converted['_from']}); a read never fetches."
             )
     if has_snapshots:
-        raise AssetNotPinnedError(not_pinned.asset, "no_snapshot", f"{not_pinned.asset!r} cannot be pinned: {why}.{clone}")
+        raise AssetNotPinnedError(not_pinned.asset, "no_snapshot", and_also(f"{not_pinned.asset!r} cannot be pinned: {why}", clone.strip()))
     if dependency.kind == "path" and dependency.path is not None:
         return _read_working(asset, Path(dependency.path), why, manifest_dir)
     return working(
         real,
         why,
-        AssetNotPinnedError(not_pinned.asset, "no_snapshot", f"{not_pinned.asset!r} cannot be pinned: {why}.{clone}"),
+        AssetNotPinnedError(not_pinned.asset, "no_snapshot", and_also(f"{not_pinned.asset!r} cannot be pinned: {why}", clone.strip())),
     )
 
 

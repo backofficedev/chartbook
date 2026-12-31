@@ -37,6 +37,7 @@ every pipeline and catalog one user or one organization builds
 """
 
 import contextlib
+import contextvars
 import functools
 import os
 import re
@@ -73,6 +74,27 @@ STORED_VERSION_ENV_VAR = "CHARTBOOK_STORED_VERSION"
 #: their Series, Reviews, and cross-link references are hard-excluded from version sites.
 PUBLISHED_ONLY_ENV_VAR = "CHARTBOOK_PUBLISHED_ONLY"
 
+#: Set by a run for the build of a git dependency, and for no other: ChartBook's copy of it, and the folder of the
+#: project that depends on it, whose ``.env`` has the keys (:func:`chartbook.env.get`). It says nothing outside that copy
+ASKED_BY_ENV_VAR = "CHARTBOOK_BUILD_ASKED_BY"
+
+_reading_a_version: "contextvars.ContextVar[bool]" = contextvars.ContextVar("chartbook_reading_a_stored_version", default=False)
+
+
+@contextlib.contextmanager
+def reading_a_stored_version():
+    """While files laid out from a store are read in this process: they are read as the build of a version reads them.
+
+    A build says so to the process it starts, with :data:`UNTRUSTED_ENV_VAR`
+    and :data:`STORED_VERSION_ENV_VAR`. This holds for the code inside it
+    alone: another thread reads the user's own files as before.
+    """
+    token = _reading_a_version.set(True)
+    try:
+        yield
+    finally:
+        _reading_a_version.reset(token)
+
 
 def untrusted_source() -> bool:
     """Whether this build is of files that came from a store, not from a folder of the user's.
@@ -81,12 +103,12 @@ def untrusted_source() -> bool:
     pages and pictures of its site folder, and lets no page take in a file
     from outside the site (``docs_src/design/versioned-catalog.md``).
     """
-    return os.environ.get(UNTRUSTED_ENV_VAR, "").strip() == "1"
+    return _reading_a_version.get() or os.environ.get(UNTRUSTED_ENV_VAR, "").strip() == "1"
 
 
 def stored_version_build() -> bool:
     """Whether this build is of a version laid out from the store by a catalog build (:data:`STORED_VERSION_ENV_VAR`)."""
-    return untrusted_source() and os.environ.get(STORED_VERSION_ENV_VAR, "").strip() == "1"
+    return _reading_a_version.get() or (untrusted_source() and os.environ.get(STORED_VERSION_ENV_VAR, "").strip() == "1")
 
 
 def published_only_build() -> bool:

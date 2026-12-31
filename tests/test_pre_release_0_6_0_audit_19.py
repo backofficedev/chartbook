@@ -201,7 +201,7 @@ def pinned_in_a_store_that_goes_away(request, tmp_path, monkeypatch):
     return {"consumer": consumer, "prod": prod, "older": older, "newest": newest, "team": team, "away": tmp_path / "team.not-mounted"}
 
 
-@pytest.mark.filterwarnings("ignore:Store 'team' is unreachable")
+@pytest.mark.filterwarnings("ignore:The store team cannot be reached")
 class TestAudit19AnUpdateDoesNotMoveAPinBackForAStoreThatIsAway:
     """Finding 2: ``chartbook lock inputs --update`` took the newest snapshot of the stores it could reach, which was older than the pin."""
 
@@ -212,13 +212,13 @@ class TestAudit19AnUpdateDoesNotMoveAPinBackForAStoreThatIsAway:
         assert _pinned(consumer, "acme/prod") == (newest.commit, newest.made_at), result.output
         assert (consumer / "chartbook.lock").read_bytes() == before
         said = " ".join(result.output.split())
-        assert "acme/prod: not moved: the store team could not be reached" in said
+        assert "acme/prod: not moved: the store team cannot be reached" in said
         assert f"at {older.commit[:7]}, is older, so the pin was left as it was." in said
         lines = [line.strip() for line in result.output.splitlines()]
         assert f"chartbook lock inputs --update acme/prod --project-dir {_quoted(consumer)}" in lines and "chartbook store remove team" in lines
         assert "1 already pinned" in said and "moved," not in said
         # As for anything an update could not take: said, counted, and the command fails
-        assert result.exit_code == 1 and "1 pin could not be made." in said
+        assert result.exit_code == 1 and "1 pin was not moved." in said
 
     def test_a_snapshot_newer_than_the_pin_is_still_taken(self, pinned_in_a_store_that_goes_away):
         consumer, prod = pinned_in_a_store_that_goes_away["consumer"], pinned_in_a_store_that_goes_away["prod"]
@@ -275,9 +275,9 @@ class TestAudit19StoreMoveRefusesWhileAStoreIsAway:
         result = _run("store", "move", "acme/prod", "--to", "default", *options)
         said = " ".join(result.output.split())
         assert result.exit_code != 0, result.output
-        assert "The store 'team'" in said and "is unreachable, and may hold snapshots of acme/prod" in said
-        assert "nothing was moved, and the catalog's routing is as it was" in said
-        assert "`chartbook store remove team`" in said
+        assert "The store team" in said and "cannot be reached, and may hold snapshots of acme/prod" in said
+        assert "Nothing was moved." in said and "chartbook store move acme/prod --to default" in said
+        assert "chartbook store remove team" in said
         assert "Moved" not in said and "Would move" not in said and "Copied" not in said
         assert catalog.read_text(encoding="utf-8") == before
         assert sorted(path.relative_to(local).as_posix() for path in local.rglob("*") if path.is_file()) == held
@@ -302,7 +302,7 @@ class TestAudit19StoreMoveRefusesWhileAStoreIsAway:
         second = snapshot.make(prod, store_names=["one", "two"], made_at=LATER, complete=True).snapshot
         source = FolderStore(one)
         size = sum(source.size_of(content_hash) for content_hash in first.hashes() | second.hashes())
-        assert transfer.move("acme/prod", Stores.configured(), "three", dry_run=True) == (2, size)
+        assert transfer.move("acme/prod", Stores.configured(), "three", dry_run=True) == (2, size, ())
         result = _run("store", "move", "acme/prod", "--to", "three")
         assert result.exit_code == 0, result.output
         assert "Moved 2 snapshots" in result.output
@@ -575,7 +575,7 @@ class TestAudit19TheFirstStoreCanBeAwayToo:
         result = _run("lock", "inputs", "--update", "--project-dir", str(consumer))
         said = " ".join(result.output.split())
         assert _pinned(consumer, "acme/prod") == (newest.commit, newest.made_at), result.output
-        assert result.exit_code == 1 and "acme/prod: not moved: the store first could not be reached" in said
+        assert result.exit_code == 1 and "acme/prod: not moved: the store first cannot be reached" in said
         assert not there["first"].exists(), "the first store's folder was made anew where its drive is not mounted"
 
     def test_a_read_does_not_make_the_stores_folder_anew(self, pinned_in_the_first_store_which_goes_away, monkeypatch):
@@ -595,8 +595,8 @@ class TestAudit19TheFirstStoreCanBeAwayToo:
         result = _run("store", "move", "acme/prod", "--to", "second", *options)
         said = " ".join(result.output.split())
         assert result.exit_code != 0, result.output
-        assert "The store 'first'" in said and "is unreachable, and may hold snapshots of acme/prod" in said
-        assert "If 'first' is a new store that has never been made, make its folder" in said
+        assert "The store first" in said and "cannot be reached, and may hold snapshots of acme/prod" in said
+        assert "If first is a new store that has never been made, make its folder" in said
         assert "Moved" not in said and "Would move" not in said
         assert there["catalog"].read_text(encoding="utf-8") == before and not there["first"].exists()
 
@@ -607,7 +607,7 @@ class TestAudit19TheFirstStoreCanBeAwayToo:
             pytest.skip("a move into a store this machine has not seen makes it: TestAudit19AMoveIntoANewFirstStoreMakesIt")
         result = _run("store", "move", "acme/prod", "--to", "first")
         said = " ".join(result.output.split())
-        assert result.exit_code != 0 and "The store 'first'" in said and "this machine has seen a store there before" in said
+        assert result.exit_code != 0 and "The store first" in said and "this machine has seen a store there before" in said
         assert not there["first"].exists()
         assert snapshot.all_snapshots(FolderStore(there["second"]))  # and nothing left the store it is in
 
@@ -635,7 +635,7 @@ class TestAudit19TheFirstStoreCanBeAwayToo:
         assert moved.exit_code == 0 and "Moved 1 snapshot" in moved.output, moved.output
 
 
-@pytest.mark.filterwarnings("ignore:Store .* is unreachable")
+@pytest.mark.filterwarnings("ignore:The store .* cannot be reached")
 class TestAudit19AnUpdateLeftForAStoreAwayNamesTheWaysOn:
     """The review of the fixes: ``pin --check`` sent the user to ``chartbook lock inputs --update``, which refused while any store was away and named no way to take what the stores at hand have."""
 
@@ -664,7 +664,7 @@ class TestAudit19AnUpdateLeftForAStoreAwayNamesTheWaysOn:
         result = _run("lock", "inputs", "--update", "--project-dir", str(consumer))
         said, lines = " ".join(result.output.split()), [line.strip() for line in result.output.splitlines()]
         assert result.exit_code == 1, result.output
-        assert "acme/prod: not moved: the store second could not be reached, and no other has the snapshot it is pinned to" in said
+        assert "acme/prod: not moved: the store second cannot be reached, and no other has the snapshot it is pinned to" in said
         update = f"chartbook lock inputs --update acme/prod --project-dir {_quoted(consumer)}"
         assert lines[lines.index("Once it can be reached (a drive to mount, a sync to start):") + 1] == update
         assert lines[lines.index("If second is gone for good, take it out of your catalog, and then type that:") + 1] == "chartbook store remove second"
@@ -697,12 +697,15 @@ class TestAudit19AnUpdateLeftForAStoreAwayNamesTheWaysOn:
     def test_pin_check_says_beside_its_advice_that_a_store_is_away(self, from_a_colleague):
         consumer = from_a_colleague["consumer"]
         lines = _run("lock", "inputs", "--check", "--project-dir", str(consumer)).output.splitlines()
-        offered = lines.index(f"    chartbook lock inputs --update acme/prod --project-dir {_quoted(consumer)}")
-        beside = " ".join(lines[offered + 1].split())
-        assert beside == "(While the store second cannot be reached, that moves a pin only to a newer snapshot.)"
+        at = lines.index("  The store second cannot be reached, and may have it.")
+        # That store is asked first: what else could be done is not said with it
+        assert [line.strip() for line in lines[at + 1:]] == [
+            "Once it can be reached (a drive to mount, a sync to start):", f"chartbook lock inputs --check --project-dir {_quoted(consumer)}",
+            "If second is gone for good, take it out of your catalog, and then type that:", "chartbook store remove second",
+        ]
 
-    def test_a_plain_pin_says_it_too_where_it_offers_the_update(self, tmp_path, monkeypatch):
-        """A pin whose bytes the store has lost, with a newer snapshot to move to: the lost line offers the update, and says a store is away."""
+    def test_a_plain_pin_says_it_too(self, tmp_path, monkeypatch):
+        """A pin whose bytes the store has lost, with a newer snapshot to move to: the store that is away is what is said."""
         from chartbook.run import in_its_folder
 
         local, team = tmp_path / "local", tmp_path / "team"
@@ -722,10 +725,8 @@ class TestAudit19AnUpdateLeftForAStoreAwayNamesTheWaysOn:
         team.rename(tmp_path / "team.not-mounted")
         # An update of the other dependency: this one is not moved, and is said as a plain pin says it
         said = " ".join(_run("lock", "inputs", "--update", "acme/other", "--project-dir", str(consumer)).output.split())
-        assert (
-            f"`chartbook lock inputs --update{in_its_folder(consumer)}` moves to the newest one (while the store team cannot be reached, that moves "
-            "a pin only to a newer snapshot)"
-        ) in said
+        assert "The store team cannot be reached, and may have it. Once it can be reached (a drive to mount, a sync to start):" in said
+        assert "--update" not in said.partition("The store team")[2]
 
     def test_with_no_store_away_the_advice_is_as_it_was(self, from_a_colleague, tmp_path):
         (tmp_path / "second.not-mounted").rename(tmp_path / "second")
@@ -793,7 +794,7 @@ class TestAudit19NothingMakesAFirstStoreSeenHereAnew:
         with pytest.raises(StoreError) as refused:
             snapshot.make(other, made_at=LATER)
         said = " ".join(str(refused.value).split())
-        assert f"The store 'first' ({there['first']}) is not there, though this machine has seen a store there before" in said
+        assert f"The store first cannot be reached: its folder, {there['first']}, is not there, though this machine has seen a store there before" in said
         assert (
             "Mount it and try again. Or, to start the store again from nothing, take it out of your catalog, make its folder and add it again: "
             "chartbook store remove first chartbook store add first "
@@ -829,7 +830,7 @@ class TestAudit19NothingMakesAFirstStoreSeenHereAnew:
         with pytest.raises(StoreError, match="(?s)nothing of a store is in its folder.*\n  chartbook store remove first\n  chartbook store add first "):
             snapshot.make(other, made_at=LATER)
         removed = _run("store", "remove", "first")
-        assert removed.exit_code == 0 and "Your snapshots go to second now, the first in " in removed.output
+        assert removed.exit_code == 0 and "Your snapshots go to second, at " in removed.output
         assert _run("store", "add", "first", str(there["first"])).exit_code == 0
         second = _run("store", "remove", "second"), _run("store", "add", "second", str(there["second"]))
         assert [done.exit_code for done in second] == [0, 0]
@@ -851,7 +852,7 @@ class TestAudit19NothingMakesAFirstStoreSeenHereAnew:
             listed = _run("store", "ls")
         finally:
             theirs.chmod(0o755)
-        assert "acme/prod" in listed.output and "theirs: unreachable (Permission denied)" in listed.output, listed.output
+        assert "acme/prod" in listed.output and "theirs: cannot be reached (Permission denied)" in listed.output, listed.output
 
     def test_a_folder_that_answers_with_another_error_is_away_too(self, tmp_path, monkeypatch):
         """A drive that is not ready, or a mount whose server is gone, does not say "no such file"."""
@@ -922,7 +923,7 @@ class TestAudit19AMoveIntoANewFirstStoreMakesIt:
         assert first.is_dir() is not bool(options)
 
 
-@pytest.mark.filterwarnings("ignore:Store .* is unreachable")
+@pytest.mark.filterwarnings("ignore:The store .* cannot be reached")
 class TestAudit19TheLineToPasteSaysWhatItLeaves:
     """The second review: the ``CHARTBOOK_STORE=... chartbook lock inputs --update KEY`` line a pin left for a store away prints exited 1, saying another dependency's pin lost, where that one is in a third store of the catalog; and it left out ``--project-dir``."""
 

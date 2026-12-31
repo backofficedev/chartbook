@@ -7,12 +7,22 @@ Reading files directly from another project's folder (`../us-treasury-curve/_dat
 :::{div} cb-diagram
 ```{image} ../_static/diagrams/depending-light.svg
 :alt: The other project makes a snapshot, chartbook.lock pins it, and your project reads that copy and not the folder
-:class: only-light
+:class: only-light cb-wide
+```
+
+```{image} ../_static/diagrams/depending-tall-light.svg
+:alt: The other project makes a snapshot, chartbook.lock pins it, and your project reads that copy and not the folder
+:class: only-light cb-tall
 ```
 
 ```{image} ../_static/diagrams/depending-dark.svg
 :alt: The other project makes a snapshot, chartbook.lock pins it, and your project reads that copy and not the folder
-:class: only-dark
+:class: only-dark cb-wide
+```
+
+```{image} ../_static/diagrams/depending-tall-dark.svg
+:alt: The other project makes a snapshot, chartbook.lock pins it, and your project reads that copy and not the folder
+:class: only-dark cb-tall
 ```
 :::
 
@@ -98,6 +108,19 @@ backofficedev/us_treasury_curve: 6 moved
   yield_slopes: 129 new rows, through 2026-06-30; earlier rows unchanged
   From its snapshot at b5dd3e8, made 2026-12-28 10:58 UTC, which says it was made in https://github.com/backofficedev/us-treasury-curve, in store default.
 Wrote chartbook.lock.
+```
+
+The newest snapshot may no longer have a number that you cite. Then that pin stays, the others move, and you see the lines that cite it:
+
+```console
+$ chartbook lock inputs --update
+…
+rainfall: not moved: its newest snapshot, at dc8ab2e, no longer has what this project uses; 2 already pinned
+  claim/north_year: notes/summary.md:3, paper.tex:6
+  Take it out of these lines, or use something else there. Then:
+    chartbook lock inputs --update rainfall
+chartbook.lock is unchanged.
+Error: 1 pin was not moved.
 ```
 
 A snapshot that somebody makes on another branch of `us_treasury_curve`, or of an old commit, is the newest until the next one, and `chartbook snapshot` says so as it makes it. To make `main`'s files the newest again, type `chartbook snapshot` in its folder on `main`.
@@ -313,9 +336,9 @@ chartbook run
 
 If your build makes only what is out of date (`doit`, `make`), first delete the files that the linked build made, or it leaves them as they are. The last lines of the linked run name them.
 
-For incremental/partitioned datasets, model aliases, and `mode = "results"` dependencies, see {doc}`../reference/configuration` and {doc}`numbers-in-a-paper`.
+For incremental/partitioned datasets, model aliases, and `mode = "results"` dependencies, see {doc}`../reference/configuration` and {doc}`a-whole-paper`.
 
 ## Next
 
-- {doc}`catalogs-and-data` — share one store across your team
+- {doc}`catalogs-and-data` — read a co-author's snapshots, and keep yours beside them
 - {doc}`audit-a-result` — trace a result's full upstream lineage

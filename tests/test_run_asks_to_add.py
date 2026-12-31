@@ -135,7 +135,7 @@ class TestAtATerminal:
         assert said.count("acme/report: build") == 2 and _built(report) == 1
         assert "Built acme/report." in said and "Error" not in result.output
         # It ends as any run does: built, with the command that makes a snapshot, and nothing of what is not committed
-        assert said[-3:] == ["Built acme/report.", "For other pipelines to read it, commit, then:", "  chartbook snapshot"]
+        assert said[-3:] == ["Built acme/report.", "Commit, then put it in your catalog, where other projects can read it too:", "  chartbook snapshot"]
 
     def test_enter_is_yes(self, work, store, monkeypatch, at_a_terminal):
         _stored(work, store, "acme/rates")
@@ -166,7 +166,7 @@ class TestAtATerminal:
         assert result.output.count("its code reads from a pipeline that chartbook.toml does not declare:") == 2
         assert _declared(report) == {"acme/rates": {}, "acme/prices": {}} and _built(report) == 1
 
-    def test_the_first_read_refused_is_the_one_asked_of(self, work, store, monkeypatch, at_a_terminal):
+    def test_one_question_for_all_that_were_refused(self, work, store, monkeypatch, at_a_terminal):
         _stored(work, store, "acme/rates")
         _stored(work, store, "acme/prices")
         report = _reading(work, monkeypatch)
@@ -174,7 +174,7 @@ class TestAtATerminal:
         found = run.run(report, echo=lambda line: None)
         assert found.undeclared == ["acme/rates", "acme/prices"]  # each once, in the order they were refused
         result = CliRunner().invoke(main, ["run"], input="n\n")
-        assert "  acme/rates   (in your store: " in result.output and "  acme/prices   " not in result.output
+        assert "  acme/rates    (in your store: " in result.output and "  acme/prices   (in your store: " in result.output
 
     def test_a_build_that_went_on_past_the_read_and_wrote_less_is_asked_of_too(self, work, store, monkeypatch, at_a_terminal):
         """Found by review: a build that swallowed the refusal and exited 0 failed for the output it then lacked, and its note was thrown away."""
