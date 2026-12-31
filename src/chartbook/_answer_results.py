@@ -69,6 +69,14 @@ def problem(one) -> dict:
     }
 
 
+def to_review(pipeline: str, todo: list) -> list:
+    """The reviews left to give, as ``review ls`` lists them."""
+    return [
+        {"id": item.asset, "scope": item.scope, "state": item.state, "why": item.why, "rule": "; ".join(item.rules) or None, "to_type": item.to_type(pipeline)}
+        for item in todo
+    ]
+
+
 class Results:
     """The answers that take more than a line, a method for each."""
 
@@ -221,6 +229,11 @@ class Results:
             pipeline=found["pipeline"] or None,
         )
 
+    def nobody_to_ask(self, pipeline: str, todo: list) -> None:
+        """``review add`` with no asset where nobody is at a terminal: what it would have asked about."""
+        self.code = "not_at_a_terminal"
+        self.beside = {"todo": to_review(pipeline, todo)}
+
     def reviews(self, pipeline: str, assets: list, problems: list, todo: list) -> None:
         """``review ls``: what is left to review, and each asset a pipeline declares, with how the reviews of its method and of its text stand."""
         from chartbook.audit import review_state, verdicts_not_counted
@@ -232,10 +245,7 @@ class Results:
 
         self.give(
             pipeline=pipeline,
-            todo=[
-                {"id": item.asset, "scope": item.scope, "state": item.state, "why": item.why, "rule": "; ".join(item.rules) or None, "to_type": item.to_type(pipeline)}
-                for item in todo
-            ],
+            todo=to_review(pipeline, todo),
             assets=[
                 {**reviewed(of.to_dict()), **stands(of)} for of in assets
             ],

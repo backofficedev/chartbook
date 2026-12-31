@@ -21,6 +21,7 @@ import pytest
 import tomli
 from click.testing import CliRunner
 
+from chartbook import cli, config
 from chartbook.cli import main
 from chartbook.manifest import load_manifest
 from tests.fixtures import use_site
@@ -410,3 +411,86 @@ def test_what_a_reviewer_rejected_is_its_authors_until_it_changes(outlook):
     assert _list(outlook) == "acme/outlook: nothing to review\nNot approved: 1\n  ! claim/payrolls   sam (rejected)\n"
     _replace(outlook / "chartbook.toml", "a strong month", "a fair month")
     assert "Text, to read again: 1\n  ! claim/payrolls   since sam reviewed it: " in _list(outlook)
+
+
+# One after the other, by the person who answers --------------------------------------------------------------------
+
+
+@pytest.fixture
+def at_a_terminal(monkeypatch):
+    """Sam is at a terminal, in a repository where git has Sam's name."""
+    monkeypatch.setattr(cli, "_can_ask", lambda: True)
+    monkeypatch.setattr(config, "get_person_name", lambda folder=None: "Sam")
+
+
+def _walk(folder: Path, typed: str, *args: str):
+    ran = CliRunner().invoke(main, ["review", "add", *args, "--project-dir", str(folder)], input=typed)
+    assert ran.exit_code == 0, ran.output
+    return ran.output
+
+
+def _recorded(folder: Path) -> list[dict]:
+    return [one for file in sorted((folder / "reviews").glob("*.toml")) for one in tomli.loads(file.read_text(encoding="utf-8"))["review"]]
+
+
+def test_each_is_shown_and_each_answer_is_recorded_as_a_persons(outlook, at_a_terminal):
+    _bank(outlook)
+    _run(outlook, "review", "add", "dataframe/jobs", *LEE)
+    before = _recorded(outlook)
+    # Enter is no answer, and nor is a key held down; quitting keeps what was recorded
+    said = _walk(outlook, "\naaaa\na\nr\nThe source is wrong\ns\nq\n")
+    first, second = said.split("[2 of 5] ")
+    assert first.startswith("[1 of 5] table/payrolls: method\n") and first.count("Approve, reject, skip or quit?") == 3
+    assert "Units: jobs: persons" in first and "Made from dataframe/jobs (method reviewed by lee)." in first
+    assert "[3 of 5] claim/payrolls: text, as factcheck\n  Employers added [175,000](#jobs) jobs in May, a strong month.\n  jobs = 175,000 persons\n" in second
+    assert "Recorded 2: 1 approved, 1 rejected. 1 skipped.\n" in said and "Commit " in said.splitlines()[-1]
+    new = [one for one in _recorded(outlook) if one not in before]
+    assert sorted((one["asset"], one["scope"], one["verdict"], one["reviewer"], one["reviewer_type"], one.get("notes")) for one in new) == [
+        (CLAIM, "method", "rejected", "Sam", "human", "The source is wrong"), (TABLE, "method", "approved", "Sam", "human", None),
+    ]
+
+
+def test_what_changed_is_shown_and_a_role_goes_through_its_own(reviewed, at_a_terminal):
+    _bank(reviewed)
+    _data(reviewed, 142000)
+    _replace(reviewed / "chartbook.toml", "175,000", "142,000")
+    said = _walk(reviewed, "a\n", "--set", "role=factcheck")
+    assert said.startswith("[1 of 1] claim/payrolls: text, as factcheck\n") and "it said “175,000” and says “142,000”.\n" in said and "Since sam approved (20" in said
+    assert _walk(reviewed, "a\n", "--scope", "text").startswith("[1 of 1] claim/payrolls: text, as compliance\n")
+    assert _walk(reviewed, "") == "Nothing to review.\n"
+
+
+def test_what_changes_while_it_is_shown_is_shown_again(outlook, at_a_terminal, monkeypatch):
+    _run(outlook, "review", "add", CLAIM, *SAM)
+    _replace(outlook / "chartbook.toml", "a strong month", "a fair month")
+    typed = iter(["a", "s"])
+
+    def read(prompt):
+        if (answer := next(typed)) == "a":
+            _replace(outlook / "chartbook.toml", "a fair month", "a weak month")
+        return answer
+
+    monkeypatch.setattr(cli, "_read_answer", read)
+    said = _walk(outlook, "")
+    assert "claim/payrolls changed while it was shown. Here it is as it is now.\n" in said and said.index("a fair month") < said.index("a weak month")
+    assert len(_recorded(outlook)) == 1
+
+
+def test_an_agent_records_nothing_as_a_person(outlook, monkeypatch):
+    monkeypatch.setattr(config, "get_person_name", lambda folder=None: "Sam")
+    _bank(outlook)
+    ran = _run(outlook, "review", "add", ok=False)
+    assert ran.exit_code == 1 and "Text, not yet read: 2" in ran.output and "A review is recorded one at a time:" in ran.output
+    ran = CliRunner().invoke(main, ["review", "add", "--json", "--project-dir", str(outlook)])
+    error = json.loads(ran.stdout)["error"]
+    assert (ran.exit_code, error["code"], len(error["todo"])) == (1, "not_at_a_terminal", 5)
+    typed = ("review", "add", CLAIM, "--scope", "text", "--verdict", "approved")
+    ran = _run(outlook, *typed, ok=False)
+    assert ran.exit_code == 1 and "Git's name here is a person's, and nobody is at a terminal." in ran.output
+    line = ran.output.splitlines()[-1].strip()
+    assert line.startswith("chartbook review add claim/payrolls ") and "--set reviewer=NAME --set reviewer_type=ai" in line
+    ran = _run(outlook, *typed, "--set", "reviewer=sam", "--set", "reviewer_type=human", ok=False)
+    assert ran.exit_code == 1 and "A person's review is typed at a terminal" in ran.output
+    assert not (outlook / "reviews").exists()
+    assert CliRunner().invoke(main, shlex.split(line)[1:]).exit_code == 0
+    assert [one["reviewer_type"] for one in _recorded(outlook)] == ["ai"]

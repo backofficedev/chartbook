@@ -1536,8 +1536,11 @@ def _resolve_target_hashes(
     )
 
 
-def _what_is_reviewed(base: Path, asset_ref: str, scope: Optional[str]) -> tuple[list, str]:
+def what_is_reviewed(base: Path, asset_ref: str, scope: Optional[str]) -> tuple[list, str, tuple]:
     """What a review of *asset_ref* is of, as its file says it first (asset or pipeline, hash, scope), and the name its file takes.
+
+    Last, what a reviewer of an asset reads: its record, its definition and
+    its files of code, each with its hash.
 
     :raises ValueError: *asset_ref* names no asset and no dependency, or one that has no hash for *scope*.
     """
@@ -1594,8 +1597,8 @@ def _what_is_reviewed(base: Path, asset_ref: str, scope: Optional[str]) -> tuple
 
         commit = code.committed_at(base, code_files) if scope == "method" and code_files else None
         head += reviewed.to_keep(record, scope, definition, code_files, commit)
-        default_name = parsed_input.name
-    return head, default_name
+        return head, parsed_input.name, (record, definition, code_files)
+    return head, default_name, ()
 
 
 def _refuse_code_that_is_not_there(base: Path, local: str) -> None:
@@ -1613,7 +1616,7 @@ def check_target(project_dir: Union[str, Path], asset_ref: str, scope: Optional[
     A line that says how to give a verdict names the asset again, and one
     that is misspelled would be typed twice.
     """
-    _what_is_reviewed(Path(project_dir).resolve(), asset_ref, scope)
+    what_is_reviewed(Path(project_dir).resolve(), asset_ref, scope)
     _refuse_no_date(reviewed_at)
 
 
@@ -1633,6 +1636,10 @@ class WhichScope(ValueError):
         self.words = list(words)
         lines = "\n".join(f"  chartbook review add {asset} --scope {word} --verdict approved" for word in words)
         super().__init__(f"{which_scope(asset)}\n{lines}")
+
+
+class ChangedSince(ValueError):
+    """What a reviewer was shown is another by the time of their verdict."""
 
 
 def which_scope(asset: str) -> str:
@@ -1671,6 +1678,7 @@ def add_review(
     scope: Optional[str] = None,
     file_path: Optional[Union[str, Path]] = None,
     extra_fields: Optional[Mapping[str, Any]] = None,
+    seen: Optional[list] = None,
 ) -> ReviewEntry:
     """Append one hash-bound ``[[review]]`` table using ``tomlkit`` without reformatting existing content.
 
@@ -1683,6 +1691,10 @@ def add_review(
     asset, the review is of that whole dependency at the commit
     ``chartbook.lock`` pins (``pipeline`` and ``commit`` in the file), and
     vouches for every asset of it; it takes no *scope*.
+
+    :param seen: What the reviewer was shown, as :func:`what_is_reviewed`
+        gave it first.
+    :raises ChangedSince: It is another by now, and nothing is written.
     """
     base = Path(project_dir).resolve()
     fields_in = dict(extra_fields or {})
@@ -1693,7 +1705,9 @@ def add_review(
             f"they are computed automatically from the target asset and --scope."
         )
 
-    head, default_name = _what_is_reviewed(base, asset_ref, scope)
+    head, default_name, _ = what_is_reviewed(base, asset_ref, scope)
+    if seen is not None and head != seen:
+        raise ChangedSince(f"{asset_ref} changed while it was shown.")
 
     _refuse_no_date(fields_in.get("reviewed_at"))
     if "reviewed_at" not in fields_in:

@@ -168,3 +168,68 @@ def of_a_project(project_dir: Path) -> tuple:
 
     root, summaries, problems, violations = audit.reviews_of(project_dir)
     return root, summaries, problems, to_review(summaries, violations)
+
+
+# One of them, as a reviewer is shown it ------------------------------------------------------------------------------
+
+
+_CALLED = {"docs": "Write-up", "key_cols": "Key", "key_col": "Key", "date_col": "Date column", "verified_by": "Tests"}
+
+
+def _short(value: Any, longest: int = 300) -> str:
+    """A part of a definition in one line."""
+    if isinstance(value, Mapping):
+        value = ", ".join(f"{key}: {_short(one, 80)}" for key, one in value.items())
+    elif isinstance(value, (list, tuple)):
+        value = ", ".join(_short(one, 80) for one in value)
+    said = " ".join(str(value).split())
+    return said if len(said) <= longest else f"{said[:longest].rstrip()}…"
+
+
+def shown(item: ToReview, root: str, what: Any, summaries: Mapping[str, Any]) -> list[str]:
+    """What a reviewer is shown of *item* before a verdict is asked for: what is written, or how it is made, and what changed since.
+
+    :param what: Its record, its definition and its files of code (:func:`chartbook.reviews.what_is_reviewed`).
+    :param summaries: How the reviews of each asset stand, by its ID.
+    """
+    from chartbook import reviewed
+    from chartbook.audit import _by_reviewer, _here
+    from chartbook.indexdiff import _leaves
+
+    record, definition, files = what
+    said: list[str] = []
+    body = record.get("body")
+    if item.scope == "text" and isinstance(body, str):
+        said += body.strip().splitlines()
+        values = record.get("values")
+        for name, leaf in _leaves(dict(values)).items() if isinstance(values, Mapping) else ():
+            leaf = leaf if isinstance(leaf, Mapping) else {"value": leaf}
+            number = leaf.get("value", leaf.get("values"))
+            number = f"{number:,}" if isinstance(number, (int, float)) and not isinstance(number, bool) else _short(number, 80)
+            said.append(f"{name} = {number} {leaf.get('unit') or ''}".rstrip())
+    elif item.scope == "text":
+        where = record.get("location") if isinstance(record.get("location"), Mapping) else {}
+        said.append(f"To read: {where.get('path') or _here(item.asset, root)}")
+    elif definition is None:
+        said.append(f"To read it: chartbook get-docs {item.asset}")
+    else:
+        method = {name: one for name, one in (reviewed.method_in(definition, record) or {}).items() if name not in ("kind", "depends_on", "data_format")}
+        said += [f"{_CALLED.get(name, name.replace('_', ' ').capitalize())}: {_short(one)}" for name, one in method.items() if one not in (None, "", [], {})]
+    if item.earlier:
+        since_then = since(item.earlier[0], dated=True)
+        said.append(f"{since_then[:1].upper()}{since_then[1:]}.")
+    if item.scope == "method" and definition is not None:
+        then = item.earlier[0].get(reviewed.CODE) if item.earlier else None
+        changed = {name for name in files if isinstance(then, Mapping) and then.get(name) != files[name]}
+        said.append("Code: " + _say.a_few([f"{name}{' (changed)' if name in changed else ''}" for name in files], 6) if files else "No code is named for it.")
+        diff = reviews_mod.see_the_change(item.earlier[0], files) if item.earlier else None
+        said += [diff] if diff else []
+    made_from = []
+    for ref in record.get("inputs") or ():
+        of = summaries.get(str(ref))
+        by = [r["fields"] for r in _by_reviewer(of.current["method"]) if reviews_mod.approves(r["fields"].get("verdict"))] if of is not None else []
+        names = _say.a_few([str(fields.get("reviewer") or "someone unnamed") for fields in by])
+        made_from.append(_here(str(ref), root) + (f" (method reviewed by {names})" if by else ""))
+    if made_from:
+        said.append(f"Made from {_say.a_few(made_from, 6)}.")
+    return said

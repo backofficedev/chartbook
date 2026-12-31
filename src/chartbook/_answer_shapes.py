@@ -597,6 +597,7 @@ OBJECTS["gc"] = RESULTS["store gc"]
 CODES = {
     "usage": "The line was typed wrong: an option, an argument or a command that is not there. The exit code is 2",
     "question": "The command asks something, and `hint` names the option that answers",
+    "not_at_a_terminal": "The command asks a person, one answer at a time, and nobody is at a terminal. The error has `todo` too: the reviews left to give",
     "not_trusted": "The pipeline's folder is not trusted to run: `chartbook trust`",
     "not_found": "Nothing has that name: an asset, a pipeline, a version or a project",
     "store_unavailable": "A store is not there, or cannot be reached",
@@ -625,7 +626,7 @@ STATUSES = {
 }
 
 #: What an error has beside its message and hint, by its code
-ERRORS = {"not_in_store": "to_build[to_build]", "check_failed": "problems[manifest_problem]"}
+ERRORS = {"not_in_store": "to_build[to_build]", "not_at_a_terminal": "todo[to_review]", "check_failed": "problems[manifest_problem]"}
 
 #: The commands that can answer and still fail (``ok`` is false, with a ``result`` and no ``error``), each with the key that says what they found
 FINDS = {

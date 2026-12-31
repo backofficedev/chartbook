@@ -2447,7 +2447,7 @@ def review_state(of: AssetReviewSummary, scope: str) -> str:
     return "current" if of.current[scope] else "out of date" if of.stale[scope] else "none"
 
 
-def format_reviews(root: str, assets: Sequence[AssetReviewSummary], todo: Sequence[Any], problems: Sequence[str] = (), there: str = "", wide: Optional[int] = None) -> str:
+def format_reviews(root: str, assets: Sequence[AssetReviewSummary], todo: Sequence[Any], problems: Sequence[str] = (), there: str = "", wide: Optional[int] = None, how: bool = True) -> str:
     """What ``chartbook review ls`` prints: what is left to review (:mod:`chartbook.to_review`), or that nothing is reviewed yet.
 
     :param there: `` --project-dir FOLDER``, for a command to type from another folder.
@@ -2458,7 +2458,7 @@ def format_reviews(root: str, assets: Sequence[AssetReviewSummary], todo: Sequen
     lines: list = []
     if todo or any(of.holds for of in assets):
         lines += to_review_mod.lines(root, assets, todo)
-        if any(item.state != to_review_mod.REFUSED for item in todo):
+        if how and any(item.state != to_review_mod.REFUSED for item in todo):
             lines += [("To go through them one at a time:", 0), (f"  chartbook review add{there}", None)]
     waiting = [of for of in assets if of.not_here and not of.holds]
     if waiting or not lines:
