@@ -169,7 +169,7 @@ class TestNumbersInAPaper:
         capfd.readouterr()
         said = _chartbook("run", ok=False)
         # What a step of the build prints goes past the runner, straight to the terminal: put it where a reader sees it
-        self.as_shown(said.replace("\n", "\n" + capfd.readouterr().out, 1), of="paper.tex:6", after="## 5.")
+        self.as_shown(said.replace("\n", "\n" + capfd.readouterr().out, 1), of="paper.tex:6", after="## 4.")
         for name in done:
             self.replace(name, "15.0", "13.0")
         _chartbook("run")

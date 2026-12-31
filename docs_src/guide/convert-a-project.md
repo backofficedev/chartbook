@@ -4,16 +4,16 @@
 
 You add one file, `chartbook.toml`. It says what you type to build the project, and what that makes. Your scripts, your folders and your build tool stay as they are.
 
-Start with one dataset and one chart. The rest can follow when you like. This is where five minutes lead: your chart on a page of its own, with the data it was drawn from.
+Start with one dataset and one chart. The rest can follow when you like. This is where five minutes lead: your chart on a page of its own.
 
 ```{image} ../_static/screenshots/convert-chart-light.png
-:alt: The chart's page in the catalog, with the picture and the data it was drawn from
+:alt: The chart's page in the catalog: its name, its project and the picture
 :class: only-light cb-screenshot
 :align: center
 ```
 
 ```{image} ../_static/screenshots/convert-chart-dark.png
-:alt: The chart's page in the catalog, with the picture and the data it was drawn from
+:alt: The chart's page in the catalog: its name, its project and the picture
 :class: only-dark cb-screenshot
 :align: center
 ```
@@ -115,15 +115,11 @@ If you keep some outputs in git already, leave them there. That works too.
 
 ## 2. Build it, as you always do
 
-In the environment that your scripts run in (`conda activate …`, or `source .venv/bin/activate`), type:
+Type `chartbook run` in the environment that your scripts run in (`conda activate …`, or `source .venv/bin/activate`). The first time, it shows the command it is about to run and asks whether you trust the folder. It is your own, so type `y`:
 
-```bash
-chartbook run
-```
-
-The first time, ChartBook shows the command it is about to run and asks whether you trust the folder. It is your own, so type `y`.
-
-```text
+```console
+$ chartbook run
+…
 Trust this folder? [y/N]: y
 …
 oil_prices: build
@@ -144,10 +140,12 @@ It ran your two scripts, and checked that both files are there and that the data
 ```bash
 git add .
 git commit -m "Add chartbook.toml"
-chartbook snapshot
 ```
 
-```text
+Then take the snapshot. At the question, press **Enter**:
+
+```console
+$ chartbook snapshot
 Snapshot made: oil_prices at fdbd3e4
   2 assets; 6 files, 59.1 KB
 There was no store at ~/.chartbook/store, so a new one was made there.
@@ -157,8 +155,6 @@ Made ~/.chartbook/catalog.toml.
 To see it in your catalog:
   chartbook catalog open
 ```
-
-At the question, press **Enter**.
 
 A snapshot is a copy of what the build made. It goes to your **store**, a folder on your own computer, and not to git. You commit first because the snapshot is named by the commit: next year, the chart still says which code drew it.
 
@@ -229,9 +225,9 @@ unit = "USD"
 description = "Price of a barrel at the close"
 ```
 
-`docs` is the write-up on the dataset's page. For a longer one, write a Markdown file and name it with `docs_path = "docs_src/prices.md"`. The `series` tables say what each column holds; the site shows the unit and the description in the Columns tab. (A column's `name` goes to the build's `index.json`, and is not on the site yet.)
+`docs` is the write-up on the dataset's page. For a longer one, write a Markdown file and name it with `docs_path = "docs_src/prices.md"`. The `series` tables say what each column holds; the site shows the unit and the description in the Columns tab.
 
-To see what is in the data as you write, type `chartbook create-data-glimpses`. It writes `data_glimpses.md` in the current folder, with the columns, their types, sample values and statistics of each dataframe that you declared. It is for you, or for an assistant, to read: `--no-samples` leaves the values out. Commit the file, or name it in `.gitignore`: until you do one of the two, `chartbook snapshot` stops at it.
+To see what is in the data as you write, type `chartbook create-data-glimpses`. It writes `data_glimpses.md` in the current folder, with the columns, their types, sample values and statistics of each dataframe that you declared. It is for you, or for an assistant, to read: `--no-samples` leaves the values out. Commit the file, or name it in `.gitignore`, since `chartbook snapshot` stops at a file that git does not know.
 
 ### What is still missing
 
@@ -249,7 +245,7 @@ chartbook.toml: OK (1 dataframe, 1 chart)
 - **Empty fields** stop nothing. They are for your readers, and can wait.
 - **A warning** is advice, and the check still passes. A misspelled key is one: the warning names the key that is closest.
 - **An error** has to be fixed: a broken link, a number that no longer matches, or a `chartbook.lock` that git does not track.
-- An output that is not there is listed as `not built yet`, which is no error either: ten of them, and how many more.
+- **An output that is not there** is listed as `not built yet`, which is no error either. The first ten are listed, and then how many more there are.
 
 A script reads the same findings with `chartbook run --check --json` ({doc}`../reference/json`).
 
@@ -304,11 +300,10 @@ Wrote AGENTS.md: a ChartBook section, for the agents that read that file (ChartB
 
 Then ask:
 
-```text
-Write a chartbook.toml for this project. Declare the datasets and charts
-that my build makes, with one line on what each is. Do not change my
-scripts. Then use `chartbook run` and `chartbook run --check` until both
-pass. Leave the snapshot to me.
+```{code-block} text
+:class: cb-prompt
+
+Write a chartbook.toml for this project. Declare the datasets and charts that my build makes, with one line on what each is. Do not change my scripts. Then use `chartbook run` and `chartbook run --check` until both pass. Leave the snapshot to me.
 ```
 
 Read what it wrote, above all the descriptions. Then commit, and type `chartbook snapshot` yourself. {doc}`agents` has more.

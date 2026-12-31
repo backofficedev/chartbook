@@ -14,15 +14,10 @@ Have a project already? {doc}`convert-a-project` instead.
 
 ## 1. Make the project
 
-In the folder where you keep your projects:
+In the folder where you keep your projects, type `chartbook init --git`. It asks for a name and a few choices. **Enter** takes the answer in round brackets, and that is right for most. Your name and email are the ones git has. Here is what was typed for this page:
 
-```bash
-chartbook init --git
-```
-
-It asks for a name and a few choices. **Enter** takes the answer in round brackets, and that is right for most. Your name and email are the ones git has. Here is what was typed for this page:
-
-```text
+```console
+$ chartbook init --git
 [1/19] Project name, the site's title (My Data Science Project): Bank Lending
 [2/19] Folder name, from the project name (Enter keeps it) (bank_lending):
 [3/19] One-line description (A data science project): How banks lend.
@@ -36,13 +31,14 @@ It asks for a name and a few choices. **Enter** takes the answer in round bracke
 …
 ```
 
+- **Questions 6 to 13** ask for the Python version, how packages are installed, and whether to have LaTeX, a notebook, R, Stata, a site and a GitHub workflow. Press **Enter** at each, unless you use one of them.
 - **Say yes to one of the downloaded sources.** They need no account, and with one you see real data and a real chart in a moment. You can take it out later.
 - **Bloomberg and CRSP need a login of yours.** Say yes only if you have one: the build then asks for the data.
 - **`--git`** puts the project in git with a first commit, so that you can see each change your agent makes.
 
 It ends with what to type next:
 
-```text
+```console
 Made bank_lending. To begin:
   cd bank_lending
   uv run chartbook run
@@ -51,16 +47,15 @@ Made bank_lending. To begin:
 …
 ```
 
+You can leave out the `uv run` in front, as this page does: the build finds the project's own environment by itself.
+
 ## 2. Build it, and look
 
-```bash
-cd bank_lending
-uv run chartbook run
-```
+The build runs step by step. The first time takes a minute or two, since it also makes the project's own Python environment:
 
-`uv run` in front runs a command in the project's own environment, which uv makes the first time. That takes a minute or two. Then the build runs, step by step:
-
-```text
+```console
+$ cd bank_lending
+$ chartbook run
 bank_lending: build
 .  config
 .  pull:fed_yield_curve
@@ -69,17 +64,18 @@ bank_lending: build
 …
 .  chartbook_docs
 Built the site: docs/index.html
-Locked 1 output in chartbook.lock: fed_yield_curve (17,058 rows, through
-2026-10-30)
+Locked 1 output in chartbook.lock: fed_yield_curve (17,058 rows, through 2026-10-30)
 Built bank_lending.
 Commit, then put it in your catalog, where other projects can read it too:
   chartbook snapshot
 ```
 
-The lines that `…` stands for are the example notebook being run, a warning of Jupyter's among them. Open the site it made:
+The lines that `…` stands for are the example notebook being run, a warning of Jupyter's among them.
+
+Open the site it made:
 
 ```bash
-uv run chartbook docs open
+chartbook docs open
 ```
 
 ```{image} ../_static/screenshots/template-chart-light.png
@@ -94,7 +90,7 @@ uv run chartbook docs open
 :align: center
 ```
 
-Type `uv run chartbook run` a second time, and it is done in seconds. Only what changed is built.
+Type `chartbook run` a second time, and it is done in seconds. Only what changed is built.
 
 ## 3. See what goes where
 
@@ -112,16 +108,12 @@ You need not learn `dodo.py`. Your agent writes it.
 
 ## 4. Tell your agent
 
-Claude Code finds its instructions in the project already. For Cursor, Codex and the others, add an `AGENTS.md`. A command that builds nothing, such as this one and `chartbook snapshot` below, needs no `uv run`:
+Claude Code finds its instructions in the project already. For Cursor, Codex and the others, add an `AGENTS.md`:
 
-```bash
-chartbook install agents
-```
-
-```text
+```console
+$ chartbook install agents
 Installed the skill in ~/.claude/skills/chartbook (ChartBook 0.9.1)
-Wrote AGENTS.md: a ChartBook section, for the agents that read that file
-(ChartBook 0.9.1).
+Wrote AGENTS.md: a ChartBook section, for the agents that read that file (ChartBook 0.9.1).
 ```
 
 Commit it with what the first build made:
@@ -154,7 +146,7 @@ docs = "Made by `src/chart_term_spread.py`."
 ```
 
 ```console
-$ uv run chartbook run
+$ chartbook run
 bank_lending: build
 -- config
 -- pull:fed_yield_curve
@@ -173,17 +165,19 @@ Agents build. People decide what others may rely on. So look at what changed:
 ```bash
 git add .
 git diff --staged
-uv run chartbook docs open
+chartbook docs open
 ```
 
-Is the chart right? Does its description say what it shows? Then commit, and put the result in your catalog:
+Is the chart right? Does its description say what it shows? Then commit:
 
 ```bash
 git commit -m "Add the term spread"
-chartbook snapshot
 ```
 
-```text
+And put the result in your catalog. It asks once whether to make one: press **Enter**.
+
+```console
+$ chartbook snapshot
 Snapshot made: bank_lending at 0038133
   4 assets; 13 files, 6.1 MB
 There was no store at ~/.chartbook/store, so a new one was made there.
@@ -194,13 +188,13 @@ To see it in your catalog:
   chartbook catalog open
 ```
 
-It asks once whether to make a catalog: press **Enter**. The snapshot is a copy of the results in a folder on your computer, under the commit that made them. `chartbook catalog open` shows it, and your other projects can read it.
+The snapshot is a copy of the results in a folder on your computer, under the commit that made them. `chartbook catalog open` shows it, and your other projects can read it.
 
 ## Good to know
 
 - **To answer no questions,** type `chartbook init --name "Bank Lending" --git`. Every other question takes the answer in round brackets, so there is no data source in it yet.
 - **To have it on GitHub too,** type `chartbook init --github`. It makes a private repository with the `gh` command, and pushes the first commit.
-- **pip, conda or pixi instead of uv** is one of the questions. The project's `README.md` then has the lines for yours, without `uv run`.
+- **pip, conda or pixi instead of uv** is one of the questions. The project's `README.md` then has the lines for yours.
 - **A key or a user name** that a source needs goes in a file named `.env`, which git leaves out. `.env.example` shows the form.
 
 ## Next

@@ -6,15 +6,9 @@
 
 The examples are from the tutorial's paper. [Open its PDF](https://backofficedev.github.io/chartbook/_static/examples/us-rates-outlook.pdf) and click an underlined number, or see [its files](https://github.com/backofficedev/us-rates-outlook).
 
-```{image} ../_static/screenshots/report-pdf-spread-light.png
-:alt: Cover and a page of the tutorial's paper, with each number that links to the catalog in orange
-:class: only-light cb-screenshot
-:align: center
-```
-
-```{image} ../_static/screenshots/report-pdf-spread-dark.png
-:alt: Cover and a page of the tutorial's paper, with each number that links to the catalog in orange
-:class: only-dark cb-screenshot
+```{image} ../_static/screenshots/tutorial-proofread.png
+:alt: A page of the tutorial's paper. Each number in the text and in the table that is checked is orange and underlined.
+:class: cb-screenshot
 :align: center
 ```
 
@@ -124,6 +118,8 @@ The 2-year yield was \cbcheck{3.47\%}{us_treasury_curve:claim/curve_at_end\#two_
 The 2-year yield was [3.47%](cb:us_treasury_curve:claim/curve_at_end#two_year).
 ```
 
+`us_treasury_curve` is short for `backofficedev/us_treasury_curve`. The part after the `/` is enough as long as no other project that you read, or have in your catalog, has the same one. If two do, ChartBook stops and names both.
+
 **A claim of yours may rest on theirs.** Say so with `depends_on`. The catalog then links the two, and an audit can follow the number back:
 
 ```toml
@@ -160,15 +156,13 @@ The run names each sentence of yours that is now wrong, as it does after a refre
 
 A refresh can change dozens of numbers. The check gives each one as data, with its place and the text to write there, so an agent can do the typing:
 
-```text
-The data has changed. Use `chartbook run --check --json`. Each entry of
-`problems` with an `expected` has a file, a line and a position: put
-`expected` there in place of `cited`. On one line, start from the right.
-Change no other word. Repeat until no number is wrong. Then read each
-sentence you changed, and list the ones whose words no longer fit.
+```{code-block} text
+:class: cb-prompt
+
+The data has changed. Use `chartbook run --check --json`. Each entry of `problems` with an `expected` has a file, a line and a position: put `expected` there in place of `cited`. On one line, start from the right, so that the other positions on it still hold. Change no other word. Repeat until no number is wrong. Then read each sentence you changed, and list the ones whose words no longer fit.
 ```
 
-The last line matters most. "Rose" may have to become "fell", and that is yours to decide.
+The last sentence matters most. "Rose" may have to become "fell", and that is yours to decide.
 
 Then look for the copies that were typed without a link, in a title or a caption, with `chartbook claims unlinked`. {ref}`findings-as-data` has every field, for a script of your own.
 
@@ -189,12 +183,12 @@ Each number has a line, in the order of the paper:
 | 9 | OK | `paper/main.tex:128` | `48 bps` | `claim/forecast_band#half_width` | `47.6` |
 | 10 | OK | `paper/main.tex:130` | `3.78\%` | `claim/forecast_band#low` | `3.7842` |
 
-The file has the unit and the content hash as well.
+The file also has the unit, and a fingerprint of what the number is stored in.
 
 - **`notes/fact-check.md`** is a page of your project's site, once you declare it as a note (`[notes.fact_check]`).
-- **`fact-check.xlsx`** has two sheets. `Document Citations` has these lines, each with an `Open in Catalog` link, and the tables and figures. `Assets & Lineage` has what each was made from, its content hash, and how its reviews stand.
+- **`fact-check.xlsx`** has two sheets. `Document Citations` has these lines, each with an `Open in Catalog` link, and the tables and figures. `Assets & Lineage` has what each was made from, its fingerprint, and how its reviews stand.
 
-Leave `--catalog-url` out if your catalog is not on the web. The list is the same, without the links.
+The address is that of your catalog, if it is {ref}`on the web <catalog-on-the-web>`. If not, leave `--catalog-url` out. The list is the same, without the links.
 
 ## Next
 
