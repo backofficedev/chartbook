@@ -119,11 +119,13 @@ class TestAtATerminal:
         result = CliRunner().invoke(main, ["snapshot"], input="n\n")
         assert result.exit_code == 0, result.output
         assert "You have no catalog yet, the site that shows your snapshots.\n" in result.output
-        assert "chartbook catalog open" not in result.output  # no line for whoever wants none
+        assert "chartbook catalog open" not in result.output  # there is none to open
+        assert result.output.endswith("? [Y/n]: n\nTo make one later:\n  chartbook catalog init\n")
         assert not config.get_global_catalog_path().exists()
         # Nor is the end of input, or Ctrl-C there
         result = CliRunner().invoke(main, ["snapshot"], input="")
         assert result.exit_code == 0, result.output
+        assert result.output.endswith("? [Y/n]: \nTo make one later:\n  chartbook catalog init\n")
         assert not config.get_global_catalog_path().exists()
 
 
