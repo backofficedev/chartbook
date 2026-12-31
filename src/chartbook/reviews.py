@@ -1621,7 +1621,7 @@ class _AtThePins:
     read before a review asks, and a dependency's snapshot once.
 
     :param fetch: Whether a repository that is not here may be fetched, as an audit that adopts its reviews does.
-    :param look: Whether to look at all; else what the lockfile does not say is left unsaid.
+    :param look: Whether to look at all; else what the lockfile does not say is not known.
     """
 
     def __init__(self, base: Path, store=None, git_cache=None, fetch: bool = False, look: bool = True) -> None:
@@ -1638,7 +1638,8 @@ class _AtThePins:
         if titled and reviewed.names_of_definition(record):
             return record
         if not self._look:
-            return record if titled else {**record, reviewed.UNKNOWN_TITLE: True}
+            found = _with_what_its_owner_says(record, {})
+            return found if titled else {**found, reviewed.UNKNOWN_TITLE: True}
         if asset_id not in self._found:
             self._found[asset_id] = self._own(asset_id, record)
         found = _with_what_its_owner_says(record, self._found[asset_id])

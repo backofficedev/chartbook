@@ -19,10 +19,11 @@ import pytest
 import tomli_w
 from click.testing import CliRunner
 
-from chartbook import audit, config, reviewed, reviews, tomlfile
+from chartbook import audit, config, reviewed, reviews, snapshot, tomlfile
 from chartbook.cli import main
 from chartbook.index import build_index
 from chartbook.manifest import load_manifest
+from chartbook.store import default_store
 from tests.fixtures import use_site
 
 UP, DOWN = "acme/rates", "acme/paper"
@@ -333,6 +334,22 @@ def test_a_unit_nobody_can_look_up_is_not_said_to_be_the_one_reviewed(up, tmp_pa
     assert not found["current_value"] and not found["stale_value"] and len(found["unbuilt"]) == 1, found
     said = _run(down, "review", "add", f"{UP}:dataframe/yields", "--verdict", "approved", "--set", "reviewer=wei", code=1)
     assert "chartbook lock inputs" in said, said
+
+
+def test_the_site_of_a_stored_version_does_not_say_the_unit_is_the_one_reviewed(up, tmp_path):
+    """It is made from that version's own files, and its lockfile does not say which definition the data had."""
+    down = _depends(tmp_path, up, "by its ID", False)
+    _pinned_again(down, up)
+    _review(down, f"{UP}:dataframe/yields")
+    assert _one(down, f"{UP}:yields") == (True, None)
+    _commit(down)
+    _run(down, "snapshot", "--as-is", "--no-gc-reminder")
+    store = default_store()
+    (taken,) = [one for one in snapshot.readable_snapshots(store)[0] if one.pipeline == DOWN]
+    laid_out = snapshot.materialize(taken, tmp_path / "laid-out", store, data=False).folder
+    with config.reading_a_stored_version():  # as a catalog builds it
+        (now,) = _of(laid_out, f"{UP}:yields")
+    assert (now["current"], now["status"]) == (False, "unbuilt")
 
 
 @pytest.mark.parametrize("adopts", [True, False], ids=["its owner's", "one's own"])
