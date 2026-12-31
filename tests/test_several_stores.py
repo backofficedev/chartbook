@@ -1,4 +1,5 @@
 """Federation above the unchanged folder and plugin store contracts."""
+import os
 from pathlib import Path
 
 import pytest
@@ -7,6 +8,7 @@ from click.testing import CliRunner
 
 from chartbook import config, snapshot
 from chartbook.cli import main
+from chartbook.missing import _quoted
 from chartbook.multi_store import Stores
 from chartbook.store import FolderStore, ReadOnlyStoreError, StoreUnreachableError
 from tests.fixtures import answer, create_pipeline_project
@@ -670,7 +672,7 @@ class TestTheStoreThatTakesNewSnapshots:
         (tmp_path / "class").mkdir()
         before = str(Stores.configured().default())
         added = CliRunner().invoke(main, ["store", "add", "class", str(tmp_path / "class"), "--read-only"])
-        assert added.exit_code == 0 and "new snapshots still go there" in added.output, added.output
+        assert added.exit_code == 0 and added.output.splitlines() == ["Added class, read-only.", f"Your snapshots go to default, at {before}."], added.output
         stores = Stores.configured()
         assert [entry.name for entry in stores.entries] == ["default", "class"]
         assert str(stores.for_writing("acme/upstream")[0]) == before
@@ -689,7 +691,11 @@ class TestTheStoreThatTakesNewSnapshots:
 
         assert "New snapshots go to team now, the first in " in (said := removed("mine")) and "that is not read-only" in said
         assert "New snapshots" not in removed("class")
-        assert "each one it lists is read-only" in (said := removed("team")) and "chartbook store add team FOLDER" in said
+        assert "is read-only now, so your snapshots need a store of your own." in (said := removed("team"))
+        assert said.splitlines()[-2:] == ["To open a store:", f"  chartbook store add default {_quoted(tmp_path / 'home' / 'store')}"]
+        # The line works as it is typed
+        assert CliRunner().invoke(main, ["store", "add", "default", str(tmp_path / "home" / "store")]).exit_code == 0
+        assert [str(one) for one in Stores.configured().for_writing("acme/any")] == [str(tmp_path / "home" / "store")]
 
     def test_what_is_put_in_them_as_one_goes_there_too(self, tmp_path, monkeypatch):
         """A git dependency's files, and the note of a lockfile."""
@@ -717,7 +723,7 @@ class TestTheStoreThatTakesNewSnapshots:
         (tmp_path / "class").mkdir()
         before = str(Stores.configured().default())
         added = CliRunner().invoke(main, ["store", "add", "default", str(tmp_path / "class"), "--read-only"])
-        assert added.exit_code == 0 and "Also listed mine" in added.output, added.output
+        assert added.exit_code == 0 and f"Your snapshots go to mine, at {before}." in added.output.splitlines(), added.output
         assert [str(one) for one in Stores.configured().for_writing("acme/upstream")] == [before]
 
     def test_the_line_that_adds_one_names_the_catalog_that_was_named(self, tmp_path, monkeypatch):
@@ -728,5 +734,84 @@ class TestTheStoreThatTakesNewSnapshots:
             "class": {"url": str(tmp_path / "class"), "read_only": True}, "mine": {"url": str(tmp_path / "mine")},
         }}), encoding="utf-8")
         said = CliRunner().invoke(main, ["store", "remove", "mine", "--catalog", str(team)])
-        assert said.exit_code == 0 and "chartbook store add mine FOLDER --catalog " in said.output
-        assert str(team) in said.output.splitlines()[-1]
+        assert said.exit_code == 0
+        assert said.output.splitlines()[-1] == f"  chartbook store add default {_quoted(tmp_path / 'home' / 'store')} --catalog {_quoted(team)}"
+
+    def test_a_store_added_after_others_leaves_the_one_that_was_in_use_first(self, tmp_path, monkeypatch):
+        """One that can be written too: a snapshot that went to one's own store does not go to the one just added."""
+        path = configure(tmp_path, monkeypatch, {})
+        monkeypatch.setattr(config, "get_default_catalog_path", lambda: path)
+        (tmp_path / "team").mkdir()
+        before = str(Stores.configured().default())
+        added = CliRunner().invoke(main, ["store", "add", "team", str(tmp_path / "team")])
+        assert added.exit_code == 0 and f"Also listed default, the store this catalog was using, at {before}." in added.output.splitlines()
+        assert [str(one) for one in Stores.configured().for_writing("acme/any")] == [before]
+
+    def test_adding_the_class_says_what_it_has_and_where_ones_own_go(self, tmp_path, monkeypatch):
+        folder = pipeline(tmp_path)
+        snapshot.make(folder, FolderStore(tmp_path / "class"))
+        path = configure(tmp_path, monkeypatch, {"mine": {"url": str(tmp_path / "mine")}})
+        monkeypatch.setattr(config, "get_default_catalog_path", lambda: path)
+        added = CliRunner().invoke(main, ["store", "add", "class", str(tmp_path / "class"), "--read-only"])
+        assert added.exit_code == 0 and added.output.splitlines() == [
+            "Added class, read-only. It has 1 pipeline:", "  acme/upstream", f"Your snapshots go to mine, at {tmp_path / 'mine'}.",
+        ]
+
+    @pytest.mark.posix
+    @pytest.mark.skipif(getattr(os, "geteuid", lambda: 1)() == 0, reason="the administrator may write anywhere")
+    def test_one_that_may_not_be_written_is_marked_by_itself(self, tmp_path, monkeypatch):
+        """A folder shared to look at: the first snapshot sent there failed after all its work."""
+        folder = pipeline(tmp_path)
+        snapshot.make(folder, FolderStore(tmp_path / "class"))
+        path = configure(tmp_path, monkeypatch, {"mine": {"url": str(tmp_path / "mine")}})
+        monkeypatch.setattr(config, "get_default_catalog_path", lambda: path)
+        held = tmp_path / "class" / "_chartbook"
+        held.chmod(0o555)
+        try:
+            added = CliRunner().invoke(main, ["store", "add", "class", str(tmp_path / "class")])
+        finally:
+            held.chmod(0o755)
+        assert added.exit_code == 0 and added.output.splitlines()[0] == "Added class, read-only: you cannot write to its folder. It has 1 pipeline:"
+        assert Stores.configured().named("class").read_only
+
+    def test_ls_stores_says_which_takes_new_snapshots(self, tmp_path, monkeypatch):
+        path = configure(tmp_path, monkeypatch, {"class": {"url": str(tmp_path / "class"), "read_only": True}, "mine": {"url": str(tmp_path / "mine")}})
+        monkeypatch.setattr(config, "get_default_catalog_path", lambda: path)
+        (tmp_path / "class").mkdir()
+        lines = CliRunner().invoke(main, ["ls", "stores"]).output.splitlines()
+        assert [(line.split()[0], line.endswith(end)) for line, end in zip(lines, ("read-only", "new snapshots go here"))] == [("class", True), ("mine", True)]
+        # With one there is nothing to tell apart
+        configure(tmp_path, monkeypatch, {"mine": {"url": str(tmp_path / "mine")}})
+        assert "new snapshots" not in CliRunner().invoke(main, ["ls", "stores"]).output
+
+    def test_ones_own_store_that_was_lost_is_started_again_by_the_line_that_is_printed(self, tmp_path, monkeypatch):
+        """Added with its folder not made yet, it was refused by the next snapshot: this machine had seen a store there."""
+        from chartbook.multi_store import _remember, seen_and_missing
+
+        path = configure(tmp_path, monkeypatch, {"class": {"url": str(tmp_path / "class"), "read_only": True}})
+        monkeypatch.setattr(config, "get_default_catalog_path", lambda: path)
+        folder = pipeline(tmp_path)
+        own = tmp_path / "home" / "store"
+        snapshot.make(folder, FolderStore(own))
+        _remember(own)
+        own.rename(tmp_path / "lost")
+        assert seen_and_missing(FolderStore(own))
+        assert CliRunner().invoke(main, ["store", "add", "default", str(own)]).exit_code == 0
+        assert snapshot.make(folder).stores == ["default"]
+
+    def test_an_answer_that_names_a_store_that_may_not_be_written_is_not_kept(self, tmp_path, monkeypatch):
+        """Kept in the catalog, each later snapshot failed on it, and nothing asked again."""
+        import click
+
+        from chartbook import multi_store
+
+        folder = pipeline(tmp_path)
+        path = configure(tmp_path, monkeypatch, {"mine": {"url": str(tmp_path / "mine")}, "team": {"url": str(tmp_path / "team")}})
+        monkeypatch.setattr(snapshot, "_asked_which_stores", lambda stores, *_: stores.entries)
+        monkeypatch.setattr(click, "prompt", lambda *_, **__: "team")
+        (tmp_path / "team").mkdir()
+        monkeypatch.setattr(multi_store, "may_write", lambda store: store.root.name != "team")
+        before = path.read_bytes()
+        with pytest.raises(snapshot.SnapshotError, match="^You cannot write to team, so no snapshot goes into it. `chartbook snapshot` asks again.$"):
+            snapshot.make(folder)
+        assert path.read_bytes() == before and not list((tmp_path / "team").iterdir())

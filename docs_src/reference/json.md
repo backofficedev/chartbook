@@ -244,7 +244,7 @@ answer["result"]["path"]
 | `chartbook run` | `script`, `ran` [step], `skipped` [skipped_step], `inputs` [pipeline_pins], `outputs` [output], `snapshots` [made_snapshot] |
 | `chartbook run --check` | `path`, `passed`, `problems` [manifest_problem], `not_built` [manifest_problem] |
 | `chartbook search` | `query`, `match_count`, `results` [match], `by_kind`, `by_pipeline` |
-| `chartbook snapshot` | `pipeline`, `commit`, `made_at`, `made`, `store_names`, `let_through`, `path`, `complete`?, `file_count`?, `size_bytes`?, `added_bytes`?, `asset_ids`, `not_built` [unbuilt_asset], `new_versions` [new_version], `rows_not_hashed` [about_asset], `documents_skipped` [document], `index_skipped`?, `newest_snapshot` {snapshot}, `replaced_snapshot`? {snapshot}, `compared_to`? {snapshot}, `rows_changed` [about_asset] |
+| `chartbook snapshot` | `pipeline`, `commit`, `made_at`, `made`, `store_names`, `passed_over`, `let_through`, `path`, `complete`?, `file_count`?, `size_bytes`?, `added_bytes`?, `asset_ids`, `not_built` [unbuilt_asset], `new_versions` [new_version], `rows_not_hashed` [about_asset], `documents_skipped` [document], `index_skipped`?, `newest_snapshot` {snapshot}, `replaced_snapshot`? {snapshot}, `compared_to`? {snapshot}, `rows_changed` [about_asset] |
 | `chartbook store add` | `store`, `url`, `read_only`, `catalog`, `routed`, `pipeline_ids`, `in_use` |
 | `chartbook store export` | `store`, `pipeline`, `path`, `snapshots` [moment], `already_there` [moment], `refused` [refused_snapshot], `size_bytes` |
 | `chartbook store forget` | `forgotten` [note], `not_forgotten` [not_forgotten] |
@@ -303,7 +303,7 @@ answer["result"]["path"]
 | listed_snapshot | `pipeline`, `commit`, `made_at`, `store`?, `let_through` |
 | listed_store | `store`, `url`, `reachable`, `message`? |
 | lock_problem | `status`?, `dependency`?, `id`?, `message`, `hint`? |
-| made_snapshot | `pipeline`, `commit`, `made_at`, `made`, `store_names`, `let_through`, `path`, `complete`?, `file_count`?, `size_bytes`?, `added_bytes`?, `asset_ids`, `not_built` [unbuilt_asset], `new_versions` [new_version], `rows_not_hashed` [about_asset], `documents_skipped` [document], `index_skipped`?, `newest_snapshot` {snapshot}, `replaced_snapshot`? {snapshot}, `compared_to`? {snapshot}, `rows_changed` [about_asset] |
+| made_snapshot | `pipeline`, `commit`, `made_at`, `made`, `store_names`, `passed_over`, `let_through`, `path`, `complete`?, `file_count`?, `size_bytes`?, `added_bytes`?, `asset_ids`, `not_built` [unbuilt_asset], `new_versions` [new_version], `rows_not_hashed` [about_asset], `documents_skipped` [document], `index_skipped`?, `newest_snapshot` {snapshot}, `replaced_snapshot`? {snapshot}, `compared_to`? {snapshot}, `rows_changed` [about_asset] |
 | manifest | `path`, `changed`, `by_hand` |
 | manifest_problem | `file`, `line`?, `position`?, `section`?, `field`?, `message`, `fault`?, `ref`?, `cited`?, `expected`?, `stored_value`?, `stored_unit`? |
 | match | `id`, `kind`, `pipeline`?, `name`?, `description`?, `tags`, `snippet`?, `collection`?, `lead_id`?, `note_count`? |
@@ -563,6 +563,7 @@ answer["result"]["path"]
 | `p_value` | any JSON | The p-value |
 | `page` | text | The page the link is on |
 | `passed` | true or false | Whether nothing was found wrong |
+| `passed_over` | a list of texts | The read-only stores that the catalog lists before the one the snapshot is in, by their names; empty where `--store` or the catalog's `pipelines` says where it goes |
 | `path` | a path | The file or the folder |
 | `paths` | a list of paths | The files |
 | `pending` | a list of objects | What `chartbook lock outputs` would change, where `--check` or a missing file kept it from writing |

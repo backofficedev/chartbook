@@ -240,6 +240,7 @@ KEYS = {
     "p_value": ("any", "The p-value"),
     "page": ("text", "The page the link is on"),
     "passed": ("flag", "Whether nothing was found wrong"),
+    "passed_over": ("texts", "The read-only stores that the catalog lists before the one the snapshot is in, by their names; empty where `--store` or the catalog's `pipelines` says where it goes"),
     "path": ("path", "The file or the folder"),
     "paths": ("paths", "The files"),
     "pending": ("list", "What `chartbook lock outputs` would change, where `--check` or a missing file kept it from writing"),
@@ -434,7 +435,7 @@ OBJECTS = {
     "output_check": "+output_name status detail? drift_source?",
     "date_col_drift": "+output_name lock_date_col? manifest_date_col?",
     "made_snapshot": (
-        "pipeline commit made_at made store_names let_through path complete? file_count? size_bytes? added_bytes? asset_ids not_built[unbuilt_asset]"
+        "pipeline commit made_at made store_names passed_over let_through path complete? file_count? size_bytes? added_bytes? asset_ids not_built[unbuilt_asset]"
         " new_versions[new_version] rows_not_hashed[about_asset] documents_skipped[document] index_skipped?"
         " newest_snapshot{snapshot} replaced_snapshot{snapshot}? compared_to{snapshot}? rows_changed[about_asset]"
     ),

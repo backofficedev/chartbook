@@ -122,6 +122,12 @@ def _stored(work: Path, name: str) -> list:
     return [taken.pipeline for taken in snapshot.all_snapshots(FolderStore(work / name))]
 
 
+def _built(directory: Path) -> Path:
+    """The pipeline with what its build writes, for a snapshot that is made with no run before it."""
+    (directory / "out.csv").write_text("a,b\n", encoding="utf-8", newline="\n")
+    return directory
+
+
 def _depends_on_upstream(demo: Path, **more) -> Path:
     _write(demo, {**DEMO, "dependencies": {"acme/up": {"path": "../up"}}, **more})
     return _committed(demo)
@@ -722,19 +728,10 @@ class TestRunSnapshot:
 
 
 class TestAFirstStoreThatIsOnlyRead:
-    """A class's store listed ahead of one's own is passed over: a snapshot of a pipeline the catalog sends nowhere goes to the first store that may be written, and says so (#412)."""
+    """A class's store listed ahead of one's own is passed over: a snapshot of a pipeline the catalog sends nowhere goes to the first store that may be written (#412). Where the class's store holds the pipeline too, the first one says so."""
 
-    READ_ONLY = (
-        "Error: Store 'first' is read-only.\nThis had to write it: a git dependency's first pin and a snapshot both put "
-        "files into the store. A snapshot is made only in a store that can be written."
-    )
-    # Not `run --frozen`, which builds and writes nothing: no way to a snapshot (found by a bug hunt)
-    NOTE = "Note: first, the first store in your catalog, is read-only, so this went to second."
-    NONE = [
-        "No store in your catalog can be written: each one it lists is read-only.",
-        "Add one of yours, in a folder that exists:",
-        "  chartbook store add mine FOLDER",
-    ]
+    READ_ONLY = "Error: first is read-only, so no snapshot goes into it."
+    NOTE = "Note: first is read-only, so your snapshots of acme/demo go to second."
 
     @pytest.fixture
     def class_first(self, stores, work):
@@ -750,25 +747,35 @@ class TestAFirstStoreThatIsOnlyRead:
         assert _run().exit_code == 0
         result = _snapshot()
         assert result.exit_code == 0 and said_made(result.output, COMPLETE), result.output
-        assert ", in store second\n" in result.output and self.NOTE in result.output.splitlines()
+        assert ", in store second\n" in result.output and "read-only" not in result.output, "the class never had it: nothing to explain"
         assert _stored(work, "first") == [] and _stored(work, "second") == ["acme/demo"] and _stored(work, "third") == []
         assert catalog.read_bytes() == before, "only an answer is written to the catalog"
-        # Said each time, and not that a snapshot went there where none was made
-        again = _snapshot()
-        assert again.exit_code == 0 and self.NOTE.replace("this went", "its snapshots go") in again.output.splitlines()
 
-    def test_the_note_is_a_warning_of_the_json(self, class_first, demo):
+    def test_a_project_the_class_shared_is_in_two_stores_which_is_said_once(self, class_first, demo, work):
+        snapshot.make(_built(demo), FolderStore(work / "first"))
+        class_first()
+        assert self.NOTE in _snapshot("--as-is").output.splitlines()
+        for change in ("same", "new"):
+            if change == "new":
+                _committed(demo)
+            again = _snapshot("--as-is")
+            assert again.exit_code == 0 and ", in store second" in again.output and "read-only" not in again.output, change
+        assert _stored(work, "first") == ["acme/demo"] and _stored(work, "second") == ["acme/demo"] * 2
+
+    def test_the_json_has_the_stores_passed_over_and_no_warning(self, class_first, demo, work):
+        snapshot.make(_built(demo), FolderStore(work / "first"))
         class_first()
         for command in (["run", "--snapshot", "--no-gc-reminder", "--json"], ["snapshot", "--no-gc-reminder", "--json"]):
             told = CliRunner().invoke(main, command)
             assert told.exit_code == 0, told.output
-            assert sum("the first store in your catalog, is read-only" in one for one in json.loads(told.stdout)["warnings"]) == 1
+            answer = json.loads(told.stdout)
+            (made,) = answer["result"]["snapshots"] if command[0] == "run" else [answer["result"]]
+            assert made["store_names"] == ["second"] and made["passed_over"] == ["first"] and answer["warnings"] == []
 
     def test_a_run_asked_for_a_snapshot_does_the_same(self, class_first, demo, work):
         class_first()
         result = _run("--snapshot", "--no-gc-reminder")
         assert result.exit_code == 0 and said_made(result.output, COMPLETE), result.output
-        assert self.NOTE in result.output.splitlines()
         assert _stored(work, "first") == [] and _stored(work, "second") == ["acme/demo"] and _ran(demo) == 1
 
     def test_so_does_an_upstream(self, class_first, demo, work, upstream):
@@ -776,7 +783,7 @@ class TestAFirstStoreThatIsOnlyRead:
         _depends_on_upstream(demo)
         result = _run("--upstream")
         assert result.exit_code == 0 and _ran(upstream) == 1 and _ran(demo) == 1, result.output
-        assert self.NOTE in result.output and _stored(work, "first") == [] and _stored(work, "second") == ["acme/up"]
+        assert _stored(work, "first") == [] and _stored(work, "second") == ["acme/up"]
 
     def test_a_store_not_made_yet_is_made_by_it(self, class_first, demo, work):
         """Only the catalog's first line could name a store yet to be made: one's own, listed after the class's, was "unreachable"."""
@@ -801,11 +808,14 @@ class TestAFirstStoreThatIsOnlyRead:
         assert result.exit_code == 0 and "read-only" not in result.output and _stored(work, "second") == ["acme/demo"]
 
     def test_several_are_named_together(self, stores, demo, work):
+        (work / "other").mkdir()
+        for name in ("first", "other"):
+            snapshot.make(_built(demo), FolderStore(work / name))
         stores(
             first={"url": str(work / "first"), "read_only": True}, other={"url": str(work / "other"), "read_only": True},
             second={"url": str(work / "second")},
         )
-        assert "Note: first and other, the first stores in your catalog, are read-only, so this went to second." in _run("--snapshot", "--no-gc-reminder").output
+        assert "Note: first and other are read-only, so your snapshots of acme/demo go to second." in _run("--snapshot", "--no-gc-reminder").output.splitlines()
 
     @pytest.mark.parametrize("others", [{}, {"second": True}])
     def test_with_no_store_that_can_be_written_it_says_how_to_add_one(self, stores, demo, work, others):
@@ -813,19 +823,27 @@ class TestAFirstStoreThatIsOnlyRead:
             first={"url": str(work / "first"), "read_only": True},
             **{name: {"url": str(work / name), "read_only": True} for name in others},
         )
+        why = f"Error: {'Every store in your catalog' if others else 'first'} is read-only, so your snapshots need a store of your own."
+        way = ["To open a store:", f"  chartbook store add default {missing._quoted(work / 'home' / 'store')}"]
         run = _run("--snapshot", "--no-gc-reminder")
         assert run.exit_code == 1 and _ran(demo) == 0
-        assert run.output.splitlines() == [f"Error: acme/demo cannot have a snapshot: {self.NONE[0]}", *self.NONE[1:], "Nothing was built."]
+        assert run.output.splitlines() == [why, "Nothing was built.", *way]
         assert _run().exit_code == 0
-        assert _snapshot().output.splitlines() == [f"Error: {self.NONE[0]}", *self.NONE[1:]]
+        refused = _snapshot()
+        assert refused.exit_code == 1 and refused.output.splitlines() == [why, *way]
+        # The line works as it is, though the folder is not made yet, and so does the snapshot after it
+        assert CliRunner().invoke(main, ["store", "add", "default", str(work / "home" / "store")]).exit_code == 0
+        assert _snapshot().exit_code == 0 and _stored(work / "home", "store") == ["acme/demo"]
+        assert all(_stored(work, name) == [] for name in ("first", *others))
 
     def test_a_store_it_is_sent_to_that_is_only_read_refuses_it(self, stores, demo, work):
         stores(first={"url": str(work / "first"), "read_only": True, "pipelines": ["acme/demo"]}, second={"url": str(work / "second")})
         result = _run("--snapshot", "--no-gc-reminder")
         assert result.exit_code == 1 and _ran(demo) == 0
-        assert result.output.splitlines() == ["Error: acme/demo cannot have a snapshot: Store 'first' is read-only.", "Nothing was built."]
+        way = f"Your catalog sends acme/demo there: take it out of `pipelines` under [stores.first] in {work / 'home' / 'catalog.toml'}."
+        assert result.output.splitlines() == [self.READ_ONLY, "Nothing was built.", way]
         assert _run().exit_code == 0
-        assert _snapshot().output.splitlines() == self.READ_ONLY.splitlines()
+        assert _snapshot().output.splitlines() == [self.READ_ONLY, way]
 
     def test_so_does_one_of_two_though_the_other_is_away(self, stores, demo, work):
         """The one that is away was met first, and left to the snapshot: the run built, and no snapshot could follow."""
@@ -836,7 +854,7 @@ class TestAFirstStoreThatIsOnlyRead:
         )
         (work / "second").rmdir()
         result = _run("--snapshot", "--no-gc-reminder")
-        assert result.exit_code == 1 and _ran(demo) == 0 and "Store 'third' is read-only." in result.output
+        assert result.exit_code == 1 and _ran(demo) == 0 and "third is read-only, so no snapshot goes into it." in result.output
         assert _stored(work, "first") == []
 
     def test_a_store_that_is_away_is_left_to_the_snapshot_as_it_was(self, stores, demo, work):
@@ -857,10 +875,17 @@ class TestAFirstStoreThatIsOnlyRead:
         assert _run().exit_code == 0
         for named in (["first"], ["second", "first"]):
             refused = _snapshot(*(word for name in named for word in ("--store", name)))
-            assert refused.exit_code == 1 and refused.output.splitlines() == self.READ_ONLY.splitlines()
+            assert refused.exit_code == 1
+            assert refused.output.splitlines() == [self.READ_ONLY, "Without --store, yours go to second:", "  chartbook snapshot"]
         assert _stored(work, "second") == []
         chosen = _snapshot("--store", "second")
-        assert chosen.exit_code == 0 and "Note: first" not in chosen.output
+        assert chosen.exit_code == 0 and "read-only" not in chosen.output
+
+    def test_one_named_by_hand_where_there_is_no_other_says_how_to_open_one(self, stores, demo, work):
+        stores(first={"url": str(work / "first"), "read_only": True})
+        refused = _snapshot("--store", "first")
+        assert refused.exit_code == 1
+        assert refused.output.splitlines() == [self.READ_ONLY, "To open a store:", f"  chartbook store add default {missing._quoted(work / 'home' / 'store')}"]
 
     def test_a_person_is_asked_among_those_that_may_be_written(self, class_first, demo, work, monkeypatch):
         class_first(third={"url": str(work / "third")})
@@ -894,6 +919,248 @@ class TestAFirstStoreThatIsOnlyRead:
         lock.pin(_committed(demo))
         (pinned,) = lock.read_lock(demo).assets_of("acme/up").values()
         assert FolderStore(work / "second").has(pinned["content_hash"]) and list((work / "first").iterdir()) == []
+
+
+class TestNowhereToWrite:
+    """Every store of the catalog is only read: a person is asked, in two lines, whether to open one of their own, and Enter is right (#412).
+
+    A project that somebody shared is then in two stores, theirs to read
+    and one's own to write, which is how it is meant to be.
+    """
+
+    WHY = "first is read-only, so your snapshots need a store of your own."
+
+    @pytest.fixture
+    def person(self, stores, demo, work, monkeypatch):
+        """Somebody at a terminal, whose catalog lists the class's store alone. Called with what they type, it gives the list of what they are asked."""
+        from chartbook import cli
+
+        stores(first={"url": str(work / "first"), "read_only": True})
+        monkeypatch.setenv("HOME", str(work))
+        monkeypatch.setenv("USERPROFILE", str(work))
+        monkeypatch.setattr(cli, "_can_ask", lambda: True)
+
+        def types(*answers):
+            asked, left = [], list(answers)
+
+            def read(prompt):
+                asked.append(prompt)
+                assert left, f"asked once more than expected: {prompt}"
+                answer = left.pop(0)
+                if isinstance(answer, type):
+                    raise answer
+                return answer
+
+            monkeypatch.setattr(cli, "_read_answer", read)
+            return asked
+
+        return types
+
+    def question(self, begins: str = "Open one", at: str = "") -> str:
+        return f"{begins} at {at or os.path.join('~', 'home', 'store')}? [Y/n, or another folder]:"
+
+    def listed(self, work) -> dict:
+        return config.tomlfile.read(work / "home" / "catalog.toml")["stores"]
+
+    @pytest.mark.parametrize("answer", ["", "y", " Yes "])
+    def test_enter_opens_one_before_the_build_and_the_run_goes_on(self, person, demo, work, answer):
+        asked = person(answer)
+        result = _run("--snapshot", "--no-gc-reminder")
+        assert result.exit_code == 0 and asked == [self.question()], result.output
+        said = result.output.splitlines()
+        assert said[:3] == [self.WHY, f"Opened your store, default, at {os.path.join('~', 'home', 'store')}.", "acme/demo: build"]
+        assert "read-only" not in "\n".join(said[1:]), "said a moment ago"
+        assert _stored(work / "home", "store") == ["acme/demo"] and _stored(work, "first") == [] and _ran(demo) == 1
+        assert self.listed(work) == {"first": {"url": str(work / "first"), "read_only": True}, "default": {"url": str(work / "home" / "store")}}
+        assert _snapshot().exit_code == 0 and len(asked) == 1, "never asked again"
+
+    def test_a_snapshot_asks_the_same(self, person, demo, work):
+        assert _run().exit_code == 0
+        asked = person("")
+        result = _snapshot()
+        assert result.exit_code == 0 and asked == [self.question()] and ", in store default\n" in result.output, result.output
+        assert _stored(work / "home", "store") == ["acme/demo"]
+
+    @pytest.mark.parametrize("answer", ["n", "No", KeyboardInterrupt, EOFError, click.Abort])
+    def test_a_no_leaves_everything_as_it_was(self, person, demo, work, answer):
+        before = (work / "home" / "catalog.toml").read_bytes()
+        for command, nothing in ((lambda: _run("--snapshot"), "Nothing was built."), (_snapshot, "No snapshot was made.")):
+            person(answer)
+            result = command()
+            assert result.exit_code == 1 and [line for line in result.output.splitlines() if line] == [self.WHY, nothing]
+        assert _ran(demo) == 0 and (work / "home" / "catalog.toml").read_bytes() == before and not (work / "home" / "store").exists()
+
+    @pytest.mark.parametrize("typed", ["~/my own", "{work}/my own/", "'{work}/my own'", "../my own"])
+    def test_a_folder_typed_in_its_place_is_opened(self, person, demo, work, typed):
+        person(typed.format(work=work.as_posix()))
+        result = _run("--snapshot", "--no-gc-reminder")
+        assert result.exit_code == 0 and f"Opened your store, mine, at {os.path.join('~', 'my own')}." in result.output, result.output
+        assert _stored(work, "my own") == ["acme/demo"] and not (work / "home" / "store").exists()
+        assert list(self.listed(work)) == ["first", "mine"]
+
+    def test_a_store_that_is_there_already_is_used(self, person, demo, work):
+        _built(demo)
+        snapshot.make(demo, FolderStore(work / "home" / "store"))
+        asked = person("")
+        result = _snapshot("--as-is")
+        assert asked == [self.question("Use your store")]
+        assert result.exit_code == 0 and f"Added your store, default, at {os.path.join('~', 'home', 'store')}." in result.output
+
+    def test_the_store_of_the_settings_is_the_one_offered(self, person, demo, work):
+        (work / "home" / "settings.toml").write_text(tomli_w.dumps({"store": {"url": str(work / "synced")}}), encoding="utf-8", newline="\n")
+        asked = person("n", "n")
+        assert _snapshot().exit_code == 1 and asked == [self.question(at=os.path.join("~", "synced"))]
+        # On a drive that is not mounted, it is not, and nothing is made in its place
+        (work / "home" / "settings.toml").write_text(tomli_w.dumps({"store": {"url": str(work / "drive" / "synced")}}), encoding="utf-8", newline="\n")
+        assert _snapshot().exit_code == 1 and asked[1:] == [self.question()] and not (work / "drive").exists()
+
+    def test_what_can_be_no_store_is_said_in_a_line_and_asked_again(self, person, demo, work):
+        (work / "full").mkdir()
+        (work / "full" / "thesis.docx").write_text("x", encoding="utf-8", newline="\n")
+        near = {name: os.path.join("~", name) for name in ("full", "nowhere", "demo")}
+        wrong = {
+            "store": "Type y, n or a folder, such as ~/my-store.",
+            "~/first": "That is first, which is read-only.",
+            "~/first/": "That is first, which is read-only.",
+            "~/first/mine": "That is inside first, which is read-only.",
+            "./store": f"That is inside a project, {near['demo']}. Choose a folder outside it.",
+            "~/full": f"{near['full']} is not a store, and is not empty.",
+            "~/full/thesis.docx": f"{os.path.join(near['full'], 'thesis.docx')} is a file, not a folder.",
+            "~/nowhere/store": f"There is no folder {near['nowhere']}.",
+            "s3://bucket/store": "A store of yours is a folder on this computer, or on a drive it has.",
+        }
+        before, catalog = sorted(work.rglob("*")), (work / "home" / "catalog.toml").read_bytes()
+        asked = person(*wrong, "n")
+        result = _snapshot()
+        assert result.exit_code == 1 and asked == [self.question()] * (len(wrong) + 1)
+        assert result.output.splitlines() == [self.WHY, *(f"  {said}" for said in wrong.values()), "No snapshot was made."]
+        left = [path for path in sorted(work.rglob("*")) if "cache" not in path.relative_to(work).parts]
+        assert left == [path for path in before if "cache" not in path.relative_to(work).parts]
+        assert (work / "home" / "catalog.toml").read_bytes() == catalog
+
+    def test_the_place_of_a_store_that_is_away_is_not_taken(self, person, demo, work):
+        """A drive that is not mounted: a store made at its path would hide the one on it."""
+        away = work / "drive"
+        _built(demo)
+        snapshot.make(demo, FolderStore(away))
+        from chartbook.multi_store import _remember
+
+        _remember(away)
+        away.rename(work / "unmounted")
+        person("~/drive", "n")
+        result = _snapshot("--as-is")
+        assert f"  The store that was at {os.path.join('~', 'drive')} is not there now. Its drive may not be mounted." in result.output.splitlines()
+        assert not away.exists()
+
+    @posix
+    def test_a_link_into_the_class_is_the_class_and_one_that_leads_nowhere_is_none(self, person, demo, work):
+        (work / "link").symlink_to(work / "first")
+        (work / "dangling").symlink_to(work / "gone")
+        person("~/link", "~/link/mine", "~/dangling", "n")
+        assert _snapshot().output.splitlines()[1:-1] == [
+            "  That is first, which is read-only.", "  That is inside first, which is read-only.", "  ~/dangling is a link to a folder that is not there.",
+        ]
+        assert list((work / "first").iterdir()) == []
+
+    @posix
+    @pytest.mark.skipif(getattr(os, "geteuid", lambda: 1)() == 0, reason="the administrator may write anywhere")
+    def test_a_folder_that_may_not_be_written_is_said(self, person, demo, work):
+        (work / "theirs").mkdir(mode=0o555)
+        person("~/theirs", "~/theirs/mine", "n")
+        assert _snapshot().output.splitlines()[1:-1] == ["  You cannot write to ~/theirs.", "  ~/theirs/mine cannot be made: Permission denied."]
+
+    def test_a_folder_it_made_is_taken_away_where_the_catalog_could_not_be_edited(self, person, demo, work, monkeypatch):
+        from chartbook import catalog_config
+
+        def full(*_, **__):
+            raise OSError(28, "No space left on device")
+
+        monkeypatch.setattr(catalog_config, "edit_store", full)
+        person("", "~/mine", "n")
+        result = _snapshot()
+        assert result.exit_code == 1 and result.output.count("No space left on device") == 2
+        assert not (work / "home" / "store").exists() and not (work / "mine").exists()
+
+    @posix
+    @pytest.mark.skipif(getattr(os, "geteuid", lambda: 1)() == 0, reason="the administrator may write anywhere")
+    def test_a_catalog_that_is_not_theirs_to_change_is_said_and_nothing_is_asked(self, person, demo, work):
+        """An organization's: each answer met the same error, and the question came again."""
+        theirs = work / "org" / "catalog.toml"
+        theirs.parent.mkdir()
+        theirs.write_bytes((work / "home" / "catalog.toml").read_bytes())
+        (work / "home" / "settings.toml").write_text(tomli_w.dumps({"catalog": {"path": str(theirs)}}), encoding="utf-8", newline="\n")
+        theirs.chmod(0o444)
+        asked = person()
+        way = (
+            "You cannot change your catalog, ~/org/catalog.toml. Ask its owner to add a store for you. "
+            "Or copy it to ~/home/catalog.toml, and name the copy as `path` under [catalog] in ~/home/settings.toml."
+        )
+        assert _snapshot().output.splitlines() == [f"Error: {self.WHY}", way]
+        assert _run("--snapshot").output.splitlines() == [f"Error: {self.WHY}", "Nothing was built.", way]
+        added = CliRunner().invoke(main, ["store", "add", "mine", str(work / "second")])
+        assert added.exit_code == 1 and " ".join(added.output.split()) == f"Error: {way}"
+        removed = CliRunner().invoke(main, ["store", "remove", "first"])
+        assert removed.exit_code == 1 and "it is read-only for you" in removed.output and "Errno" not in removed.output
+        # One's own is only to be made writable
+        (work / "home" / "settings.toml").unlink()
+        (work / "home" / "catalog.toml").chmod(0o444)
+        assert _snapshot().output.splitlines()[1:] == ["You cannot write to your catalog, ~/home/catalog.toml. Make it and its folder writable, and try again."]
+        assert asked == []
+
+    def test_ones_own_store_listed_as_read_only_is_said(self, person, stores, demo, work):
+        stores(first={"url": str(work / "first"), "read_only": True}, default={"url": str(work / "home" / "store"), "read_only": True})
+        asked = person()
+        assert _snapshot().output.splitlines() == [
+            "Error: default, your own store, is read-only in your catalog.",
+            f"To write to it again, take out `read_only = true` under [stores.default] in {os.path.join('~', 'home', 'catalog.toml')}.",
+        ]
+        assert asked == []
+
+    def test_a_name_that_is_taken_is_not_given_twice(self, person, stores, demo, work):
+        stores(**{name: {"url": str(work / name), "read_only": True} for name in ("default", "mine")})
+        person("")
+        result = _run("--snapshot", "--no-gc-reminder")
+        assert result.exit_code == 0 and "Every store in your catalog is read-only, so" in result.output, result.output
+        assert list(self.listed(work)) == ["default", "mine", "mine-2"]
+
+    def test_the_json_asks_nothing(self, person, demo, work):
+        asked = person()
+        told = CliRunner().invoke(main, ["snapshot", "--json"])
+        error = json.loads(told.stdout)["error"]
+        assert told.exit_code == 1 and asked == [] and error["message"] == self.WHY
+        assert error["hint"].splitlines()[0] == "To open a store:" and "chartbook store add default ~/" in error["hint"].replace('"', "")
+
+    def test_an_upstream_that_needs_one_asks_once(self, person, demo, work, upstream):
+        _depends_on_upstream(demo)
+        asked = person("")
+        result = _run("--upstream", "--snapshot", "--no-gc-reminder")
+        assert result.exit_code == 0 and len(asked) == 1, result.output
+        assert sorted(_stored(work / "home", "store")) == ["acme/demo", "acme/up"]
+
+    def test_work_that_is_not_committed_is_said_before_a_run_asks(self, person, demo, work):
+        (demo / "notes.txt").write_text("x\n", encoding="utf-8", newline="\n")
+        asked = person()
+        assert _run("--snapshot").exit_code == 1 and asked == []
+
+    def test_a_folder_not_trusted_yet_is_asked_about_first(self, person, demo, work, monkeypatch):
+        """Two questions, each once, though the run begins again after the second."""
+        monkeypatch.delenv(config.TRUST_ENV_VAR, raising=False)
+        monkeypatch.setattr(config, "in_ci", lambda: False)
+        asked = person("y", "")
+        result = _run("--snapshot", "--no-gc-reminder")
+        assert result.exit_code == 0 and len(asked) == 2 and asked[0].startswith("Trust") and asked[1] == self.question(), (asked, result.output)
+
+    def test_one_store_that_the_environment_names_is_written(self, person, demo, work, monkeypatch):
+        monkeypatch.setenv(config.STORE_ENV_VAR, str(work / "second"))
+        asked = person()
+        assert _run("--snapshot", "--no-gc-reminder").exit_code == 0 and asked == [] and _stored(work, "second") == ["acme/demo"]
+
+    def test_a_plain_run_that_keeps_the_files_of_a_git_dependency_says_what_it_needs(self, person, demo, work):
+        from chartbook.multi_store import Stores
+        from chartbook.store import NoWritableStoreError
+
+        with pytest.raises(NoWritableStoreError, match="^first is read-only, so you need a store of your own"):
+            Stores.configured().for_writing("")
 
 
 class TestAKeptOutputAndAReadOnlyStoreThatIsAway:

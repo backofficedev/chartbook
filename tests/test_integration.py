@@ -153,7 +153,7 @@ class TestMultiPipelineWorkflow:
         env = os.environ.copy()
         src_path = Path(__file__).parent.parent / "src"
         existing = env.get("PYTHONPATH", "")
-        env["PYTHONPATH"] = f"{src_path}:{existing}" if existing else str(src_path)
+        env["PYTHONPATH"] = f"{src_path}{os.pathsep}{existing}" if existing else str(src_path)
         env["HOME"] = str(tmp_path / "home")
         (tmp_path / "home").mkdir(parents=True, exist_ok=True)
         if store_dir is not None:
@@ -176,7 +176,7 @@ class TestMultiPipelineWorkflow:
     @staticmethod
     def _run_cli(cwd: Path, env: dict[str, str], *args: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
-            ["chartbook", *args],
+            [sys.executable, "-m", "chartbook.cli", *args],  # the copy under test, not one that PATH has
             cwd=cwd,
             capture_output=True,
             text=True,
