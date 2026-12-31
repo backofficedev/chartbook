@@ -1018,14 +1018,15 @@ def get_docs_page(
 
 def _reviews_to_show(records: list, record: dict, manifest: dict, taken, stores, documents: Optional[dict] = None) -> list:
     """The reviews of an asset that its snapshot holds, newest first, each judged against the asset there; none where a site would show none."""
-    from chartbook import reviews
+    from chartbook import reviewed, reviews
 
     whole = next((r for r in records if r.get("kind") == "Pipeline"), {})
     if whole.get("show_reviews") is False or not reviews.shown_on_sites(manifest):
         return []
     found = [r for r in records if r.get("kind") == "Review" and r.get("asset") == record.get("id") and isinstance(r.get("fields"), dict)]
     record = reviews.definitions_named(found, {record.get("id"): record}, taken, stores, documents).get(record.get("id"), record)
-    record = reviews.with_its_printed_file(record, taken)
+    if record.get("kind") == "Table":
+        record = {**record, reviewed.SHOWN: reviews.shown_in(taken, stores, record)}
     judged, now_of = [], [reviews.judged_again(review, record) for review in found]
     later = reviews.outdone([{**review, **now} for review, now in zip(found, now_of)], {record.get("id"): record}.get)
     for i, review in enumerate(found):
@@ -1042,7 +1043,10 @@ def _review_said(review: dict, line) -> str:
     who = line(fields.get("reviewer")) or "A reviewer"
     about = [line(review.get("scope")) or "value"]
     if not review["current"]:
-        about.append("not built" if review["status"] == "unbuilt" else "out of date" + (f": {line(review['why'])}" if review["why"] else ""))
+        if review["status"] == "unbuilt":
+            about.append(line(review["why"]).removeprefix("it ") or "not built")
+        else:
+            about.append("out of date" + (f": {line(review['why'])}" if review["why"] else ""))
     said = ", ".join(text for text in (line(fields.get("verdict")) or "no verdict", line(fields.get("reviewed_at"))[:10]) if text)
     return f"- {who}: {said} ({'; '.join(about)})"
 

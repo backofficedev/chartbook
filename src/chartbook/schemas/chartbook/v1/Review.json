@@ -92,6 +92,10 @@
       "type": "string",
       "description": "On a value review of a table whose printed file is apart from its data: the hash of the printed file it was given for, its line endings as LF."
     },
+    "preview_hash": {
+      "type": "string",
+      "description": "On a value review of a table with a preview: the hash of the preview it was given for, a text's line endings as LF."
+    },
     "reviewed_values": {
       "type": "object",
       "description": "On a value review of a claim or a table: each number it was given for by its part (`ten_year`, `ols/beta`, `2026-10/rate`), where they are at most 50 and short."
@@ -114,7 +118,7 @@
     },
     "why": {
       "type": "string",
-      "description": "Of a review that is out of date: what changed since, and what was what where the review or the store says."
+      "description": "Of a review that is out of date: what changed since, and what was what where the review or the store says. Of one that cannot be checked: what it waits for."
     },
     "hashed_before": {
       "type": "string",

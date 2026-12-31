@@ -78,13 +78,13 @@ export function pinWords(location: { commit?: unknown } | undefined): string {
 
 /**
  * A review's badge, in the words `chartbook audit` uses: current, out of date (a review of another hash),
- * not built, or not in this pipeline (its asset is not here). One that a later review by the same reviewer took the place of
+ * cannot be checked (a file it is of is not here, and its `why` says which), not built, or not in this pipeline (its asset is not here). One that a later review by the same reviewer took the place of
  * (`in_force` false, as the writer says it) is "earlier", whatever else it is: nothing is to be done about it.
  */
-export function reviewStatusLabel(rev: { current?: boolean; status?: string; in_force?: boolean }): string {
+export function reviewStatusLabel(rev: { current?: boolean; status?: string; in_force?: boolean; why?: string }): string {
   if (rev.in_force === false) return "earlier";
   if (rev.current) return "current";
-  if (rev.status === "unbuilt") return "not built";
+  if (rev.status === "unbuilt") return rev.why ? "cannot be checked" : "not built";
   if (rev.status === "unmatched") return "not in this pipeline";
   return "out of date";
 }
@@ -166,9 +166,9 @@ export function reviewedCommit(targetHash: string | undefined): string | undefin
  * `chartbook audit` marks its lines by). Nothing here judges a review: a badge only says what the writer said.
  */
 export type ReviewStanding = {
-  /** reviewed: they hold and approve; method_reviewed: they do, and are of its definition alone, not of the numbers it has now; out_of_date: one is of an earlier version with none current in its place; not_approved: a current reviewer's last word is no approval; none */
+  /** reviewed: they hold and approve; method_reviewed: they do, and are of its definition alone, not of the numbers it has now; out_of_date: one is of an earlier version with none current in its place; not_approved: a current reviewer's last word is no approval; unchecked: there is a review, and nothing here to hold it to; none */
   state: string;
-  /** Of its numbers, and of its definition: "current", "out of date" or "none" */
+  /** Of its numbers, and of its definition: "current", "out of date", "not checked" or "none" */
   value?: string;
   definition?: string;
   /** How many reviews are in force (a reviewer's later review of one thing takes the place of the earlier), and how many of those are current */
@@ -181,6 +181,7 @@ const STANDING: Record<string, { words: string; tone: "good" | "warn" | "neutral
   method_reviewed: { words: "Method reviewed", tone: "neutral" },
   out_of_date: { words: "Review out of date", tone: "warn" },
   not_approved: { words: "Not approved", tone: "warn" },
+  unchecked: { words: "Review not checked", tone: "neutral" },
   none: { words: "Not reviewed", tone: "neutral" },
 };
 
@@ -198,9 +199,9 @@ export function numbersOrFile(kind = "Claim"): "numbers" | "file" {
 }
 
 const OF_EACH: Record<string, Record<string, string>> = {
-  numbers: { current: "its numbers were reviewed as they are here", "out of date": "the review of its numbers is out of date" },
-  file: { current: "its file was reviewed as it is here", "out of date": "the review of its file is out of date" },
-  definition: { current: "its definition was reviewed as it is here", "out of date": "the review of its definition is out of date" },
+  numbers: { current: "its numbers were reviewed as they are here", "out of date": "the review of its numbers is out of date", "not checked": "the review of its numbers cannot be checked" },
+  file: { current: "its file was reviewed as it is here", "out of date": "the review of its file is out of date", "not checked": "the review of its file cannot be checked" },
+  definition: { current: "its definition was reviewed as it is here", "out of date": "the review of its definition is out of date", "not checked": "the review of its definition cannot be checked" },
 };
 
 /** What a review badge's tooltip says of an asset of *kind*: of its numbers (or its file) and of its definition, as the writer said each; on a page made from a snapshot, as that snapshot has them. */
@@ -208,7 +209,7 @@ export function reviewTitle(s: ReviewStanding, fromSnapshot: boolean, kind?: str
   if (s.state === "none") return fromSnapshot ? "The snapshot shown here records no review of this" : "No review of this is recorded";
   const ofFile = numbersOrFile(kind) === "file";
   const said = [
-    s.state === "method_reviewed" && `how it is made was reviewed, and nobody has reviewed ${ofFile ? "the file" : "the numbers"} shown here`,
+    s.state === "method_reviewed" && (s.value === "not checked" ? "how it is made was reviewed" : `how it is made was reviewed, and nobody has reviewed ${ofFile ? "the file" : "the numbers"} shown here`),
     s.state === "not_approved" && "a reviewer's last word on it is no approval",
     own(ofFile ? OF_EACH.file : OF_EACH.numbers, s.value ?? ""),
     s.state !== "method_reviewed" && own(OF_EACH.definition, s.definition ?? ""),
@@ -222,6 +223,7 @@ export const STANDING_COUNTED: [string, string][] = [
   ["method_reviewed", "not reviewed, only the method"],
   ["out_of_date", "with a review out of date"],
   ["not_approved", "not approved"],
+  ["unchecked", "with a review that cannot be checked"],
   ["none", "not reviewed"],
 ];
 

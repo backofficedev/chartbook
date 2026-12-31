@@ -39,6 +39,7 @@ test("a review's badge says what `chartbook audit` says: out of date, never hist
   assert.equal(reviewStatusLabel({ current: false, status: "stale" }), "out of date");
   assert.equal(reviewStatusLabel({ current: false, status: "unmatched" }), "not in this pipeline");
   assert.equal(reviewStatusLabel({ current: false, status: "unbuilt" }), "not built");
+  assert.equal(reviewStatusLabel({ current: false, status: "unbuilt", why: "it cannot be checked until tables/fit.tex is built" }), "cannot be checked");
   assert.equal(reviewStatusLabel({ current: false }), "out of date");
 });
 
@@ -112,6 +113,8 @@ test("a review badge says the writer's word, the same beside a title and in a li
   assert.deepEqual(reviewWords({ state: "method_reviewed" }), { state: "method_reviewed", words: "Method reviewed", tone: "neutral" });
   assert.deepEqual(reviewWords({ state: "out_of_date" }), { state: "out_of_date", words: "Review out of date", tone: "warn" });
   assert.deepEqual(reviewWords({ state: "not_approved" }), { state: "not_approved", words: "Not approved", tone: "warn" });
+  // somebody reviewed it, and a file that it was given for is not here: neither "Reviewed" nor "Not reviewed" is so
+  assert.deepEqual(reviewWords({ state: "unchecked" }), { state: "unchecked", words: "Review not checked", tone: "neutral" });
   assert.deepEqual(reviewWords({ state: "none" }), { state: "none", words: "Not reviewed", tone: "neutral" });
   // nothing where the writer said nothing (the pipeline records no review, or the site shows none), nor for a word this does not know
   assert.equal(reviewWords(undefined), undefined);
@@ -132,6 +135,10 @@ test("a review badge's tooltip says each of the numbers and the definition, and 
   // Of its definition alone, the first thing said is what nobody reviewed
   assert.equal(reviewTitle({ state: "method_reviewed", value: "none", definition: "current" }, false), "How it is made was reviewed, and nobody has reviewed the numbers shown here");
   assert.equal(reviewTitle({ state: "method_reviewed", value: "none", definition: "current" }, false, "Chart"), "How it is made was reviewed, and nobody has reviewed the file shown here");
+  assert.equal(reviewTitle({ state: "unchecked", value: "not checked", definition: "none" }, false), "The review of its numbers cannot be checked");
+  assert.equal(reviewTitle({ state: "method_reviewed", value: "not checked", definition: "current" }, false), "How it is made was reviewed; the review of its numbers cannot be checked");
+  // a claim that shows no number is its words, and those are its definition
+  assert.equal(reviewTitle({ state: "reviewed", value: "none", definition: "current" }, false), "Its definition was reviewed as it is here");
   assert.equal(reviewTitle({ state: "not_approved", value: "current", definition: "none" }, false), "A reviewer's last word on it is no approval; its numbers were reviewed as they are here");
 });
 

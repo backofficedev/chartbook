@@ -91,9 +91,11 @@ the notes, write-ups and tables whose text links to it or checks a number agains
 The line under a chart names the `sources` of everything it is made from, through models and tables
 too, each once; on a pipeline's own site, data of another pipeline is named by that pipeline.
 Under the title of a claim, table, model, chart or dataframe a badge says how its reviews stand:
-`Reviewed`, `Method reviewed`, `Review out of date`, `Not approved` or `Not reviewed`. `Method reviewed`
-says that a review of the definition is all there is: nobody reviewed the numbers. The writer decides
-which, by the rule that marks a line of `chartbook audit` (`✓`, `✓`, `!`, `!`, `·`), and writes it into
+`Reviewed`, `Method reviewed`, `Review out of date`, `Not approved`, `Review not checked` or `Not reviewed`.
+`Method reviewed` says that a review of the definition is all there is: nobody reviewed the numbers. A claim
+that shows no number is its words, and its definition reviewed is `Reviewed`. `Review not checked` says that
+there is a review, and a file it is of is not there to compare. The writer decides
+which, by the rule that marks a line of `chartbook audit` (`✓`, `✓`, `!`, `!`, `·`, `·`), and writes it into
 the page's data as `review`; the shell only shows it. A review that a later one by the same reviewer replaced is
 listed under "Earlier" and is not counted. A note's page counts the numbers it cites by how the
 reviews of their claims and tables stand, in one line under its title that leads to the list of

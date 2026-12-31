@@ -102,7 +102,7 @@ import warnings
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path, PurePosixPath
-from typing import Callable, Iterable, Mapping, NamedTuple, Optional, Union
+from typing import Callable, Collection, Iterable, Mapping, NamedTuple, Optional, Union
 
 from chartbook import _say, formats, hashing, jsonfile, looking, reviewed
 from chartbook.identity import (
@@ -9637,44 +9637,56 @@ def rehashed_definitions(taken: Snapshot, store: Store, records: Mapping, kept: 
     return {asset_id: hashes for asset_id, hashes in found.items() if records[asset_id].get("spec_hash") in hashes}
 
 
-def definition_in_its_files(taken: Snapshot, store: Store, asset_id: str) -> dict:
-    """What the files *taken* holds say of one of its assets, whose index says nothing: as :func:`definition_in_files`."""
+def definitions_in_its_files(taken: Snapshot, store: Store, asset_ids: Collection[str], whole: bool = False) -> dict[str, dict]:
+    """What the files *taken* holds say of its assets, whatever its index says: as :func:`definitions_in_files`."""
     import tempfile
 
-    record = next((one for one in taken.assets.values() if isinstance(one, dict) and one.get("id") == asset_id), None)
-    if record is None:
+    records = {one["id"]: one for one in taken.assets.values() if isinstance(one, dict) and one.get("id") in asset_ids}
+    if not records:
         return {}
     with tempfile.TemporaryDirectory(prefix="chartbook-definitions-", ignore_cleanup_errors=True) as folder:
         told: dict = {}
-        hashes = _declared_definitions(taken, store, {asset_id: record}, document_files(taken, store), Path(folder), told=told).get(asset_id)
-    return _as_told(hashes, told.get(asset_id))
+        hashes = _declared_definitions(taken, store, records, document_files(taken, store), Path(folder), told=told, whole=whole)
+    return {asset_id: _as_told(found, told.get(asset_id)) for asset_id, found in hashes.items()}
 
 
-def definition_in_files(asset: str, paths: Mapping, read: Callable[[str], bytes], stamp: dict) -> dict:
-    """The two hashes of the definition of an asset, its title and its description, by the ``chartbook.toml`` of a commit; empty where that does not declare it, or cannot be read.
+def definitions_in_files(
+    assets: Collection[str], paths: Mapping, read: Callable[[str], bytes], stamp: dict, whole: bool = False,
+    ahead: Optional[Callable[[Collection[str]], None]] = None,
+) -> dict[str, dict]:
+    """Of each asset, the two hashes of its definition, its title, its description and its preview, by the ``chartbook.toml`` of a commit.
 
-    :param asset: The asset without its pipeline: ``claim/peak``, ``yields``.
+    One that it does not declare, or that cannot be read, is left out. The
+    manifest is laid out once, however many are asked for.
+
+    :param assets: The assets without their pipeline: ``claim/peak``, ``yields``.
     :param paths: Every file of the commit, by its path in the pipeline's folder.
     :param read: Gives the bytes of one of them.
     :param stamp: The pipeline and the commit.
+    :param whole: Also the definition itself (:data:`WHOLE_DEFINITION`), as a review of one covers it.
+    :param ahead: Told which files are to be read next, for a reader that reads several in one go.
     """
     import tempfile
 
     with tempfile.TemporaryDirectory(prefix="chartbook-definitions-", ignore_cleanup_errors=True) as folder:
         told: dict = {}
-        hashes = _definitions_declared([asset], paths, read, stamp, Path(folder), told=told).get(asset)
-    return _as_told(hashes, told.get(asset))
+        hashes = _definitions_declared(assets, paths, read, stamp, Path(folder), told=told, whole=whole, ahead=ahead)
+    return {asset: _as_told(found, told.get(asset)) for asset, found in hashes.items()}
 
 
-def _as_told(hashes: Optional[tuple], entry: Optional[dict]) -> dict:
-    if hashes is None:
-        return {}
-    shown = {key: entry[key] for key in ("name", "description") if isinstance((entry or {}).get(key), str)}
+#: Beside the hashes of a definition, where it is asked for: the definition itself, as a review of one covers it
+WHOLE_DEFINITION = "_definition"
+
+
+def _as_told(hashes: tuple, entry: Optional[dict]) -> dict:
+    shown = {key: entry[key] for key in ("name", "description", "preview_path") if isinstance((entry or {}).get(key), str)}
+    if isinstance((entry or {}).get(WHOLE_DEFINITION), dict):
+        shown[WHOLE_DEFINITION] = entry[WHOLE_DEFINITION]
     return {"spec_hash": hashes[0], reviewed.OTHER_HASH: hashes[1], **shown}
 
 
 def _declared_definitions(
-    taken: Snapshot, store: Store, records: Mapping, documents: Mapping, folder: Path, told: Optional[dict] = None,
+    taken: Snapshot, store: Store, records: Mapping, documents: Mapping, folder: Path, told: Optional[dict] = None, whole: bool = False,
 ) -> dict[str, tuple[str, str]]:
     """The two hashes of the definition of each of *records*, by its entry in the snapshot's ``chartbook.toml`` as the loader reads it from *folder*.
 
@@ -9695,17 +9707,20 @@ def _declared_definitions(
                 ).one.location
     return _definitions_declared(
         records, paths, lambda held: _read_regular_file(held, STORED_INDEX_LIMIT),
-        {"pipeline": taken.pipeline, "commit": taken.commit, "made_at": taken.made_at}, folder, assets, told,
+        {"pipeline": taken.pipeline, "commit": taken.commit, "made_at": taken.made_at}, folder, assets, told, whole,
     )
 
 
 def _definitions_declared(
     asset_ids: Iterable[str], documents: Mapping, read: Callable[..., bytes], stamp: dict, folder: Path,
-    assets: Optional[Mapping] = None, told: Optional[dict] = None,
+    assets: Optional[Mapping] = None, told: Optional[dict] = None, whole: bool = False,
+    ahead: Optional[Callable[[Collection[str]], None]] = None,
 ) -> dict[str, tuple[str, str]]:
     """:func:`_declared_definitions`, of files wherever they are: *documents* gives each by its path as *read* takes it.
 
     :param assets: The assets that are their own text, by path, to be laid out too.
+    :param whole: Whether *told* is to have the definition of each too.
+    :param ahead: As :func:`definitions_in_files` takes it.
     """
     from chartbook.config import reading_a_stored_version
     from chartbook.identity import VERSION_FILE
@@ -9733,26 +9748,32 @@ def _definitions_declared(
                 project.pop(key, None)  # of the site, and of no definition: not laid out
             patterns = project.get("includes") or project.get("claims")
             patterns = [pattern.strip().removeprefix("./") for pattern in patterns if isinstance(pattern, str)] if isinstance(patterns, list) else []
-            for path, held in documents.items():
-                if path != MANIFEST_NAME and any(path == pattern or path_matches(path, pattern) for pattern in patterns):
-                    lay_out(path, held)
+            included = [path for path in documents if path != MANIFEST_NAME and any(path == pattern or path_matches(path, pattern) for pattern in patterns)]
+            if ahead is not None:
+                ahead(included)
+            for path in included:
+                lay_out(path, documents[path])
             for path, held in (assets or {}).items():
                 lay_out(path, held)
             manifest = load_manifest(folder, raw)
     except Exception:  # noqa: BLE001 - whatever is wrong with it, what it declares is not known: no review is said to be of it
         return {}
-    found = {}
+    found, declared = {}, []
     for asset_id in asset_ids:
-        try:
+        with contextlib.suppress(ValueError, KeyError, TypeError):
             ref = parse_asset_ref(asset_id)
             entry = manifest[KIND_TABLES[ref.kind]][ref.name]
-            write_up = hashing.write_up_file(ref.kind, entry)
+            declared.append((asset_id, ref, entry, hashing.write_up_file(ref.kind, entry)))
+    if ahead is not None:
+        ahead([path for _, _, _, write_up in declared if (path := safe_relative(write_up)) in documents])
+    for asset_id, ref, entry, write_up in declared:
+        try:
             if write_up is not None and safe_relative(write_up) is None:
                 continue
             lay_out(write_up, documents.get(safe_relative(write_up)))
             found[asset_id] = hashing.definition_hashes(ref.kind, entry, folder)
             if told is not None:
-                told[asset_id] = entry
+                told[asset_id] = {**entry, WHOLE_DEFINITION: hashing.definition_now(ref.kind, entry, folder)} if whole else entry
         except (OSError, ValueError, KeyError, TypeError):
             continue  # left out, and the review is then not of a definition anybody can see
     return found

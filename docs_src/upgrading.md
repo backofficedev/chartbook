@@ -164,10 +164,12 @@ It is the same for a review of your own asset, for one you keep of a dependency'
 These have to be recorded again, since they do not say all that a review is of now:
 
 - **A review of the numbers of a model that has scores,** recorded before 0.9.0: see below.
-- **A review of the numbers of a table that is printed from a file of its own,** a `.tex` beside a `data_path` say, recorded before 0.9.2. It does not say which printed table its reviewer saw.
+- **A review of the numbers of a table that has a preview (`preview_path`), or that is printed from a file of its own,** a `.tex` beside a `data_path` say, recorded before 0.9.2. It does not say which files its reviewer saw.
 - **Your own review of a dependency's dataframe,** recorded before 0.9.2. It does not say in which units the data was.
 
 `chartbook audit` prints the line for each. Look at the table, or at the units, before you type it.
+
+In a fresh clone, or in a CI job that does not build, a table's printed file or preview may not be there, because git does not keep it. A review recorded since 0.9.2 names that file, so it `cannot be checked until tables/fit.tex is built`, and does not count until then. If a policy asks for such a review, build before you check, or commit the file.
 
 A review of a claim or a table recorded before 0.9.2 does not have its title and description. It goes on counting, whatever they say now. One recorded since is out of date when they change, and the same reviewer's older ones no longer count in its place.
 

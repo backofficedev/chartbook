@@ -1141,6 +1141,8 @@ class SphinxWriter:
             status = rev.get("status") or ("fresh" if rev.get("current") else "stale")
             # the words `chartbook audit` uses: a review of another hash is out of date
             stands = {"fresh": "current", "unbuilt": "not built", "unmatched": "not in this pipeline"}.get(status, "out of date")
+            if status == "unbuilt" and why_in_short(rev):
+                stands = "cannot be checked"
             thash = str(rev.get("target_hash") or "")
             fields = rev.get("fields") if isinstance(rev.get("fields"), dict) else {}
             said = {key: _as_text(fields[key]) for key in sorted(fields) if fields[key] is not None}
@@ -1157,8 +1159,9 @@ class SphinxWriter:
                 of = "of its definition"
             else:
                 of = f"of its {numbers_or_file(record.get('kind'))}"
-            # Why it is out of date, as a model scored again, without the line that records it again
+            # Why it is out of date, as a model scored again, without the line that records it again; or what it waits for
             about = None if rev.get("current") else why_in_short(rev)
+            about = about.removeprefix("it cannot be checked").lstrip(": ") if about and stands == "cannot be checked" else about
             line = f"- **{verdict[:1].upper()}{verdict[1:]}** by {by}{f' ({who})' if who else ''}{f' on {given}' if given else ''}, {of}: {stands}"
             line += f" ({_as_text(about)})" if about else ""
             notes = [f"{_as_text(key)}: {value}" if key not in ("notes", "comment") else value for key, value in said.items()]

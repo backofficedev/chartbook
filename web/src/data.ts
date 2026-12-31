@@ -108,7 +108,7 @@ export interface ReviewRecord {
   source_path?: string;
   /** False where a later review by the same reviewer, of the same thing, took its place (chartbook.audit.in_force) */
   in_force?: boolean;
-  /** Why it is out of date, where there is more to say than that: which scores of a model changed, or that it was recorded before 0.9.0 */
+  /** Why it is out of date, where there is more to say than that: which scores of a model changed, or that it was recorded before 0.9.0; or what one that cannot be checked waits for */
   why?: string;
   fields: Record<string, any>;
 }

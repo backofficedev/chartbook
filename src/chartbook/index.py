@@ -804,7 +804,7 @@ RECORDED_FACTS = (
     "content_hash", "size_bytes", "files", "file_count", "extensions", "columns", "row_count",
     "date_range", "glimpse", "last_dates", "preview", "definition_hash", "spec_hash",
     "links_out", "cited_by", "body", "values", "table", "key_col", "units", "bounds",
-    "verified_by", "provenance", "key_cols", "tier", "data_format", "data_path", "preview_path", "tex", reviewed.PRINTED,
+    "verified_by", "provenance", "key_cols", "tier", "data_format", "data_path", "preview_path", "tex", *reviewed.SHOWN_BY,
 )
 
 
@@ -858,7 +858,7 @@ def _well_formed(key: str, value: object) -> bool:
     def count(v):
         return isinstance(v, int) and not isinstance(v, bool) and v >= 0
 
-    if key in ("content_hash", "definition_hash", "spec_hash", reviewed.PRINTED):
+    if key in ("content_hash", "definition_hash", "spec_hash", *reviewed.SHOWN_BY):
         return text(value, 200)
     if key == "body":
         return text(value, 200_000)
@@ -962,6 +962,17 @@ def stored_index_records(base_dir: Path) -> dict:
     if not isinstance(records, list):
         return {}
     return {r["id"]: r for r in records if isinstance(r, dict) and isinstance(r.get("id"), str)}
+
+
+def stored_index_made_by(base_dir: Path) -> str:
+    """The version of the ChartBook that made the index a laid-out version carries; ``""`` where it does not say."""
+    try:
+        stored = jsonfile.loads((Path(base_dir) / "_chartbook" / INDEX_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError, TypeError):
+        return ""
+    generator = stored.get("generator") if isinstance(stored, dict) else None
+    version = generator.get("version") if isinstance(generator, dict) else None
+    return version if isinstance(version, str) else ""
 
 
 def _asset_records(
@@ -1237,6 +1248,7 @@ def _asset_records(
 
     if kind == "table":
         _table_facts(record, entry, base_dir, ref, name, stored)
+        skip = (*skip, *reviewed.SHOWN_BY)  # worked out of its files, and never what an entry says of them
 
     if kind != "claim" and not (kind == "table" and hashing.table_is_structured(entry)):
         try:
@@ -1277,6 +1289,14 @@ def _table_facts(
     _tex_facts(record, entry, base_dir, (stored or {}).get(str(ref)))
     if isinstance(entry.get("preview_path"), str) and entry["preview_path"].strip():
         record["preview_path"] = entry["preview_path"]
+    # What a reader sees of its numbers, in no hash of the table's own: a review of them is of this too
+    was = (stored or {}).get(str(ref))
+    for which in reviewed.SHOWN_BY:
+        record.pop(which, None)
+    for which, file in reviewed.shown_files({**record, "data_path": hashing.table_data_file(entry), "location": {"path": entry.get("path")}}).items():
+        shown = hashing.hash_printed(base_dir / file.path) or (was.get(which) if isinstance(was, dict) else None)
+        if isinstance(shown, str):
+            record[which] = shown
     if tier == 1:
         return
     key_cols = entry.get("key_cols") or ([entry["key_col"]] if isinstance(entry.get("key_col"), str) else None)
@@ -1285,14 +1305,6 @@ def _table_facts(
     data_file = hashing.table_data_file(entry)
     if data_file is not None and tier == 3:
         record["data_path"] = data_file
-    if tier == 3 and isinstance(entry.get("path"), str) and entry["path"].strip():
-        # What a reader sees of its numbers, in no hash of the table's own: a review of them is of this too
-        was = (stored or {}).get(str(ref))
-        printed = hashing.hash_printed(base_dir / entry["path"]) or (was.get(reviewed.PRINTED) if isinstance(was, dict) else None)
-        if isinstance(printed, str):
-            record[reviewed.PRINTED] = printed
-        else:
-            record.pop(reviewed.PRINTED, None)
     try:
         spec_hash, bundle = hashing.hash_table(entry, base_dir)
     except OSError:
@@ -1958,6 +1970,9 @@ def build_index(
     for at, now in reviews_mod.outdone(of_reviews, all_by_id.get).items():
         of_reviews[at].update({key: value for key, value in now.items() if value is not None})
         of_reviews[at].pop("hashed_before", None)
+    for record in records:
+        for key in (reviewed.SHOWN, reviewed.WHOLE_TITLE, reviewed.DEFINITION_HERE):  # they were for this, and no page is made of them
+            record.pop(key, None)
 
     crosslinks.populate_backlinks(records, unpublished_ids=unpublished_ids if published_only else None)
     moment = generated_at or datetime.now(timezone.utc)
@@ -2088,7 +2103,7 @@ def published_view(index: dict) -> dict:
     for record in public["records"]:
         # What a catalog's page of an asset is made of, the stored record and its write-up's text:
         # the published index says of an asset what its own record says, and the snapshot's index has the rest
-        record = _without(record, "stored", "write_up", "_notebook_text", "_notebook_too_large", "_notebook_pictures", "_pinned", reviewed.OTHER_HASH)
+        record = _without(record, "stored", "write_up", "_notebook_text", "_notebook_too_large", "_notebook_pictures", "_pinned", *reviewed.WHILE_JUDGED)
         records.append(record)
         if "stores" in record:
             record["stores"] = _public_store_entries(record["stores"])
@@ -2150,7 +2165,8 @@ def _published_by_copy(index: dict) -> dict:
         record.pop("_notebook_too_large", None)
         record.pop("_notebook_pictures", None)
         record.pop("_pinned", None)
-        record.pop(reviewed.OTHER_HASH, None)
+        for key in reviewed.WHILE_JUDGED:
+            record.pop(key, None)
         location = record.get("location")
         if not isinstance(location, dict):
             continue
