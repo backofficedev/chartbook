@@ -1402,6 +1402,24 @@ class TestCommands:
         assert "acme/maker: 1 moved, 1 already pinned" in moves.output
         assert "Wrote chartbook.lock." in moves.output
 
+    def test_an_update_to_a_snapshot_with_the_same_files_says_that_the_pin_moved(self, user, maker, work, monkeypatch):
+        """It said `2 already pinned`, and then that it wrote the lockfile."""
+        snapshot.make(maker)
+        monkeypatch.chdir(user)
+        self._run("lock", "inputs")
+        _git(work, "commit", "--quiet", "--allow-empty", "-m", "nothing that is read")
+        taken = snapshot.make(maker).snapshot
+
+        moves = self._run("lock", "inputs", "--update")
+        assert moves.exit_code == 0, moves.output
+        assert moves.output.splitlines() == [
+            f"acme/maker: moved to its snapshot at {taken.commit[:7]}; the 2 things you read are the same",
+            f"  It was made {taken.made_at[:10]} {taken.made_at[11:16]} UTC.",
+            "Wrote chartbook.lock.",
+        ]
+        again = self._run("lock", "inputs", "--update")
+        assert "acme/maker: 2 already pinned" in again.output and "chartbook.lock is unchanged." in again.output
+
     def test_update_says_what_was_let_go(self, user, maker, monkeypatch):
         snapshot.make(maker)
         monkeypatch.chdir(user)

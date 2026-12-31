@@ -1681,6 +1681,9 @@ class PinReport:
             (:class:`chartbook.missing.Listing`). Set by the commands that
             make the list, ``chartbook run`` and ``chartbook lock inputs``; None
             otherwise.
+        moved_on: The dependencies pinned to another snapshot than before,
+            by key. Its assets may all be the same ones, and then no event
+            says that the pin moved.
         linked: For a run's pin: the dependencies its build reads from
             working folders, by ``chartbook.links.toml``, each by its key
             with the ID its link is written under
@@ -1697,6 +1700,7 @@ class PinReport:
     #: (pinned_pipeline): whose snapshots "is it in the store" is asked of, as a read asks it
     pipelines: dict = field(default_factory=dict)
     snapshots: dict = field(default_factory=dict)
+    moved_on: set = field(default_factory=set)
     unrooted: str = ""
     refused: str = ""
     earlier: str = ""
@@ -6468,6 +6472,8 @@ def _sync_from_snapshots(
             report.events.append(PinEvent("dropped", key, asset_id, old=old))
 
     report.snapshots[key] = newest
+    if locked_commit and not newest.same_moment(locked_commit, locked_made):
+        report.moved_on.add(key)
     location = {**listed["location"], "commit": newest.commit}
     if location.get("kind") == "store":
         # The repository it came from, which later pins and updates keep to

@@ -4199,6 +4199,11 @@ def _echo_pin_report(report, listed=(), *, only=None, moving=False, asked_next=F
         summary = ", ".join(
             f"{counts[status]} {words[status]}{named.get(status, '')}" for status in words if status in counts
         )
+        same = dependency in getattr(report, "moved_on", ()) and set(counts) == {"kept"} and not any(e.asset in getattr(report, "units_said", {}) for e in assets)
+        if same:
+            # "6 already pinned" said nothing of the lockfile, which was written: the pin names another snapshot now
+            things = "the 1 thing you read is" if len(assets) == 1 else f"the {len(assets):,} things you read are"
+            summary = f"moved to its snapshot at {_short_hash(report.snapshots[dependency].commit)}; {things} the same"
         # What a lockfile does not hold, by kind: 2 charts and 1 notebook. Said where there is nothing else to say
         unlocked = {}
         for event in assets:
@@ -4319,7 +4324,8 @@ def _echo_pin_report(report, listed=(), *, only=None, moving=False, asked_next=F
                 if source_name:
                     made_in += f", in store {source_name}"
             click.echo(
-                f"  From its snapshot at {_short_hash(taken.commit)}, made {_when(taken.made_at)}{made_in}."
+                f"  It was made {_when(taken.made_at)}{made_in}." if same
+                else f"  From its snapshot at {_short_hash(taken.commit)}, made {_when(taken.made_at)}{made_in}."
             )
         if dependency in report.git and counts.get("let_go"):
             click.echo("  What was let go was built at the commit pinned before, and is not built at this one. To build it and pin it:")
@@ -5818,13 +5824,16 @@ def _only_the_lockfile_is_uncommitted(project_dir, error) -> bool:
         return False
 
 
-def _lineage_line(node) -> str:
-    """How one pipeline of a lineage is shown."""
+def _lineage_line(node, folder) -> str:
+    """How one pipeline of a lineage is shown.
+
+    :param folder: The folder of the pipeline whose lineage it is: this one, or that of ``--project-dir``.
+    """
     made = _when(node.made_at)
     # The pipeline once, unless [dependencies] has it under another name
     named = node.label if node.label == node.pipeline else f"{node.label}: {node.pipeline}"
     if node.kind == "working":
-        return f"{node.pipeline} (this folder)"
+        return f"{node.pipeline} ({f'in {_near(folder)}' if _in_its_folder(folder) else 'this folder'})"
     if node.kind == "snapshot":
         seen = " (shown above)" if node.seen else ""
         checked = "" if node.checked in ("pins", "deep") else ", made before pins were checked"
@@ -5848,9 +5857,9 @@ def _lineage_line(node) -> str:
     return f"{node.label}: not found in the store"
 
 
-def _lineage_lines(node, prefix: str = "", last: bool = True, top: bool = True) -> list:
+def _lineage_lines(node, folder, prefix: str = "", last: bool = True, top: bool = True) -> list:
     """A lineage as a tree, each gap under the pipeline it is at."""
-    lines = [(prefix + ("" if top else ("└── " if last else "├── "))) + _lineage_line(node)]
+    lines = [(prefix + ("" if top else ("└── " if last else "├── "))) + _lineage_line(node, folder)]
     inner = prefix + ("" if top else ("    " if last else "│   "))
     if node.taken is not None and not node.seen:
         lines += _let_through_lines(node.taken, f"{inner}{'│ ' if node.children else '  '} ")
@@ -5860,7 +5869,7 @@ def _lineage_lines(node, prefix: str = "", last: bool = True, top: bool = True) 
         said = _say.folded(f"gap: {why}", None if wide is None else max(wide - len(beside), 30))
         lines += [f"{beside}{'  ' if number else ''}{line}" for number, line in enumerate(said.split("\n"))] + below
     for number, child in enumerate(node.children):
-        lines += _lineage_lines(child, inner, number == len(node.children) - 1, top=False)
+        lines += _lineage_lines(child, folder, inner, number == len(node.children) - 1, top=False)
     return lines
 
 
@@ -5921,7 +5930,7 @@ def lineage_command(ctx, project_dir, check, rehash):
     if _answer:
         _answer.lineage(found, rehash, lambda keys: _to_move_forward(keys, project_dir))
     else:
-        for line in _lineage_lines(found.root):
+        for line in _lineage_lines(found.root, project_dir):
             click.echo(line)
         rehashed = f"; {_counted(found.rehashed, 'object')} hashed again" if rehash else ""
         # One pinned from git is upstream too, and is no snapshot: none is no count to give
@@ -10744,12 +10753,10 @@ def claims_check_tex(paths, appendices, catalog_url, no_follow_inputs, project_d
                 rel = r.hit.file.relative_to(base).as_posix()
             except ValueError:
                 rel = str(r.hit.file)
-            cited = f"[{r.index}] {rel}:{r.hit.line}: \\cbcheck{{{r.hit.written}}}{{{r.hit.raw_ref}}}"
+            cited = f"{rel}:{r.hit.line}: \\cbcheck{{{r.hit.written}}}{{{r.hit.raw_ref}}}"
             said = tex_problem(r).format(base)  # as `chartbook run --check` and `chartbook audit` say it
-            if not r.ok and not r.hit.written and not r.hit.raw_ref:  # an \input of a file that is not there
+            if not r.ok:
                 click.echo(f"FAIL {said}")
-            elif not r.ok:
-                click.echo(f"FAIL [{r.index}] {said}")
             # What is worth saying of a citation that holds is a warning, and no failure
             for said in r.warnings:
                 _say.warning(f"{cited}: {said}")
