@@ -81,7 +81,7 @@ catalog's `chartbook.toml`, and the line between them was never written down. It
 name = "My Catalog"
 maintainer = "Jeremy Bejarano"
 
-[stores.mine]                                   # the first store is the default
+[stores.mine]                                   # the first that is not read_only is the default
 url = "~/Library/CloudStorage/GoogleDrive-me@gmail.com/My Drive/chartbook_cache"
 
 [stores.lucy]                                   # a Drive folder shared with a co-author
@@ -242,6 +242,13 @@ ID already is the GitHub `org/name`, and a URL is normalized on input and never 
 identity, so the grammar does not change).
 
 ### Writing: where a new snapshot goes
+
+*Amended 2026-12-30 (#412): the default store is the first in the catalog that is not `read_only`,
+and no longer simply the first. A read-only store listed before it is passed over. Where it
+holds the pipeline too, the first snapshot in one's own store says so, once. There is no key for a
+default: ChartBook 0.9.1 and earlier stop on a key they do not know. The default store away is a refusal, as before, and never a reason to try the next.
+Its missing folder is taken for a store not made yet only where the catalog lists it first, or it is `~/.chartbook/store`: on a new computer,
+one's own store on a drive that is away read as empty, and the class's older versions as the newest.*
 
 *Decided 2026-10-30: central routing in the catalog, set by a prompt once; the details are
 proposed.* A new snapshot is written to the **default store** (the first in the catalog), unless

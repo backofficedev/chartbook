@@ -494,6 +494,12 @@ class SnapshotReport:
             or the one store it was given.
         new_store: The folder of a store that was not there and was made
             for this snapshot; empty for one that was.
+        passed_over: The read-only stores that the catalog lists before the
+            one it was written to, where nobody chose that one: neither
+            ``--store``, nor a store's ``pipelines``, nor an answer.
+        shared_in: Those of them that hold this pipeline too, where this
+            is its first snapshot in the store written to: the project is
+            in two stores from now on, which is said this once.
         several: Whether the catalog has more than one store, so that
             saying which it went to tells something.
         not_hashed: The dataframes whose rows have no hash, each with why
@@ -560,12 +566,20 @@ class SnapshotReport:
 
     snapshot: Snapshot
     made: bool
+
+    @property
+    def is_a_first(self) -> bool:
+        """Whether it was made with none of its pipeline before it in the store."""
+        return bool(self.made) and sum(one["count"] for one in self.repositories) == 1
+
     not_built: list[tuple[str, str]] = field(default_factory=list)
     new_versions: list[tuple[str, str]] = field(default_factory=list)
     skipped_labels: list[tuple[str, str]] = field(default_factory=list)
     index_skipped: Optional[str] = None
     documents_skipped: list[tuple[str, str]] = field(default_factory=list)
     stores: list[str] = field(default_factory=list)
+    passed_over: list[str] = field(default_factory=list)
+    shared_in: list[str] = field(default_factory=list)
     several: bool = False
     new_store: str = ""
     not_hashed: list[tuple[str, str]] = field(default_factory=list)
@@ -4961,7 +4975,7 @@ def make(
     if no_readme:
         # Said, not refused: a snapshot is still the pipeline's data, which other pipelines read
         warnings.warn(f"{pipeline}: {no_readme} `get-docs` will have no page of this snapshot either.", stacklevel=2)
-    from chartbook.multi_store import Stores
+    from chartbook.multi_store import Stores, may_write
     if store is None or isinstance(store, Stores):
         stores = Stores.configured() if store is None else store
         writable = _asked_which_stores(stores, pipeline, store_names, ask)
@@ -4972,7 +4986,11 @@ def make(
             store_names = [name.strip() for name in answer.split(",") if name.strip()]
             if not store_names:
                 raise ValueError("No store name given")
-            stores.for_writing(pipeline, store_names)
+            for chosen in stores.for_writing(pipeline, store_names):
+                if not may_write(chosen):
+                    # Said before the answer is kept: kept, every later snapshot would fail on it
+                    name = next(e.name for e in stores.entries if e.store is chosen)
+                    raise SnapshotError(f"You cannot write to {name}, so no snapshot goes into it. `chartbook snapshot` asks again.")
             from chartbook.catalog_config import route
             route(pipeline, store_names, stores.catalog)
         targets = stores.for_writing(pipeline, store_names)
@@ -5012,6 +5030,9 @@ def make(
                 except (StoreError, SnapshotError, OSError) as error:
                     raise NotInEveryStore(f"Snapshot written to {targets[0]}, but copy to {target} failed: {error}. Rerun the snapshot to finish the remaining copies.") from error
         report.stores = [e.name for e in stores.entries if e.store in targets]
+        report.passed_over = [] if store_names else stores.passed_over(pipeline)
+        if report.passed_over and report.is_a_first:
+            report.shared_in = stores.shared_in(pipeline, report.passed_over)
         report.several = len(stores.entries) > 1  # with one store there is nothing to tell apart
         report.without_displays = displays
         return report

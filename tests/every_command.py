@@ -51,7 +51,7 @@ from click.testing import CliRunner
 from chartbook.cli import main
 from chartbook.refs import KIND_TABLES
 from chartbook.store import FolderStore
-from tests.fixtures import kept_out_of_home, remove_tree
+from tests.fixtures import copy_under_test, kept_out_of_home, remove_tree
 from tests.test_every_command_is_fast import STAND_IN
 
 
@@ -499,7 +499,7 @@ class Computer:
             # And in a program of its own, which each snapshot's site is built by
             _write(self.root / "stand-in" / "sitecustomize.py", STAND_IN.format(shell=str(self.root / "stand-in")))
             shutil.copytree(self.root / "shell", self.root / "stand-in" / react.SHELL_DIR, dirs_exist_ok=True)
-            patch.setenv("PYTHONPATH", str(self.root / "stand-in"))
+            patch.setenv("PYTHONPATH", copy_under_test(self.root / "stand-in"))
             patch.setattr("webbrowser.open", lambda url: True)
             yield self
 

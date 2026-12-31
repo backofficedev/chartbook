@@ -1,4 +1,6 @@
 """Federation above the unchanged folder and plugin store contracts."""
+import json
+import os
 from pathlib import Path
 
 import pytest
@@ -7,6 +9,7 @@ from click.testing import CliRunner
 
 from chartbook import config, snapshot
 from chartbook.cli import main
+from chartbook.missing import _quoted
 from chartbook.multi_store import Stores
 from chartbook.store import FolderStore, ReadOnlyStoreError, StoreUnreachableError
 from tests.fixtures import answer, create_pipeline_project
@@ -659,3 +662,250 @@ def test_a_catalog_that_is_no_toml_is_named_by_the_command_that_edits_it(tmp_pat
     path.write_text("[1, 2, 3]", encoding="utf-8")
     result = CliRunner().invoke(main, ["catalog", command, "acme/upstream"])
     assert result.exit_code == 1 and "catalog.toml is not valid TOML: " in result.output, result.output
+
+
+class TestTheStoreThatTakesNewSnapshots:
+    """The first of the catalog that is not read-only (#412)."""
+
+    def test_a_read_only_store_added_to_a_catalog_that_lists_none_leaves_one_to_write_to(self, tmp_path, monkeypatch):
+        path = configure(tmp_path, monkeypatch, {})
+        monkeypatch.setattr(config, "get_default_catalog_path", lambda: path)
+        (tmp_path / "class").mkdir()
+        before = str(Stores.configured().default())
+        added = CliRunner().invoke(main, ["store", "add", "class", str(tmp_path / "class"), "--read-only"])
+        assert added.exit_code == 0 and added.output.splitlines() == ["Added class, read-only.", f"Your snapshots go to default, at {before}."], added.output
+        stores = Stores.configured()
+        assert [entry.name for entry in stores.entries] == ["default", "class"]
+        assert str(stores.for_writing("acme/upstream")[0]) == before
+
+    def test_remove_says_where_new_snapshots_go_only_where_that_changed(self, tmp_path, monkeypatch):
+        path = configure(tmp_path, monkeypatch, {
+            "class": {"url": str(tmp_path / "class"), "read_only": True}, "mine": {"url": str(tmp_path / "mine")},
+            "team": {"url": str(tmp_path / "team")}, "old": {"url": str(tmp_path / "old"), "read_only": True},
+        })
+        monkeypatch.setattr(config, "get_default_catalog_path", lambda: path)
+
+        def removed(name):
+            result = CliRunner().invoke(main, ["store", "remove", name])
+            assert result.exit_code == 0, result.output
+            return result.output
+
+        assert "Your snapshots go to team now, the first in " in (said := removed("mine")) and "that is not read-only" in said
+        assert "New snapshots" not in removed("class")
+        assert "is read-only now, so your snapshots need a store of your own." in (said := removed("team"))
+        assert said.splitlines()[-2:] == ["To open a store:", f"  chartbook store add default {_quoted(tmp_path / 'home' / 'store')}"]
+        # The line works as it is typed
+        assert CliRunner().invoke(main, ["store", "add", "default", str(tmp_path / "home" / "store")]).exit_code == 0
+        assert [str(one) for one in Stores.configured().for_writing("acme/any")] == [str(tmp_path / "home" / "store")]
+
+    def test_what_is_put_in_them_as_one_goes_there_too(self, tmp_path, monkeypatch):
+        """A git dependency's files, and the note of a lockfile."""
+        configure(tmp_path, monkeypatch, {"class": {"url": str(tmp_path / "class"), "read_only": True}, "mine": {"url": str(tmp_path / "mine")}})
+        stores = Stores.configured()
+        mine = stores.entries[1].store
+        mine.root.mkdir()
+        assert stores.default() is mine and stores.for_writing("acme/any") == [mine]
+        assert stores.note_targets(["sha256:" + "0" * 64]) == [mine]
+
+    def test_a_move_there_with_nothing_to_move_changes_no_route(self, tmp_path, monkeypatch):
+        folder = pipeline(tmp_path)
+        path = configure(tmp_path, monkeypatch, {"class": {"url": str(tmp_path / "class"), "read_only": True}, "mine": {"url": str(tmp_path / "mine")}})
+        (tmp_path / "mine").mkdir()
+        snapshot.make(folder)
+        (tmp_path / "class").mkdir()  # one that is not there may hold some, and stops a move
+        from chartbook.transfer import move, sends_to
+
+        before = path.read_bytes()
+        assert sends_to(Stores.configured(), "acme/upstream") == ["mine"]
+        assert move("acme/upstream", Stores.configured(), "mine") == (0, 0) and path.read_bytes() == before
+
+    def test_so_does_one_that_is_named_default(self, tmp_path, monkeypatch):
+        path = configure(tmp_path, monkeypatch, {})
+        monkeypatch.setattr(config, "get_default_catalog_path", lambda: path)
+        (tmp_path / "class").mkdir()
+        before = str(Stores.configured().default())
+        added = CliRunner().invoke(main, ["store", "add", "default", str(tmp_path / "class"), "--read-only"])
+        assert added.exit_code == 0 and f"Your snapshots go to mine, at {before}." in added.output.splitlines(), added.output
+        assert [str(one) for one in Stores.configured().for_writing("acme/upstream")] == [before]
+
+    def test_the_line_that_adds_one_names_the_catalog_that_was_named(self, tmp_path, monkeypatch):
+        configure(tmp_path, monkeypatch, {"own": {"url": str(tmp_path / "own")}})
+        team = tmp_path / "team" / "catalog.toml"
+        team.parent.mkdir()
+        team.write_text(tomli_w.dumps({"project": {"name": "Team"}, "stores": {
+            "class": {"url": str(tmp_path / "class"), "read_only": True}, "mine": {"url": str(tmp_path / "mine")},
+        }}), encoding="utf-8")
+        said = CliRunner().invoke(main, ["store", "remove", "mine", "--catalog", str(team)])
+        assert said.exit_code == 0
+        assert said.output.splitlines()[-1] == f"  chartbook store add default {_quoted(tmp_path / 'home' / 'store')} --catalog {_quoted(team)}"
+
+    @pytest.mark.parametrize("name, kept", [("team", "default"), ("default", "mine")])
+    def test_a_store_added_to_a_catalog_that_lists_none_takes_them_and_that_is_said(self, tmp_path, monkeypatch, name, kept):
+        """They went to the store that was in use, a professor's perhaps, and nothing said so."""
+        folder = pipeline(tmp_path)
+        path = configure(tmp_path, monkeypatch, {})
+        monkeypatch.setattr(config, "get_default_catalog_path", lambda: path)
+        snapshot.make(folder)
+        before = str(Stores.configured().default())
+        (tmp_path / "team").mkdir()
+        added = CliRunner().invoke(main, ["store", "add", name, str(tmp_path / "team")])
+        assert added.exit_code == 0 and added.output.splitlines() == [
+            f"Added {name} to {path}.", f"Also listed {kept}, the store this catalog was using, at {before}.", f"Your snapshots go to {name} now.",
+        ]
+        assert [(entry.name, entry.read_only) for entry in Stores.configured().entries] == [(name, False), (kept, False)]
+        assert [str(one) for one in Stores.configured().for_writing("acme/any")] == [str(tmp_path / "team")]
+        # One more changes nothing, and that is said too
+        (tmp_path / "third").mkdir()
+        more = CliRunner().invoke(main, ["store", "add", "third", str(tmp_path / "third")])
+        assert more.output.splitlines()[-1] == f"Your snapshots go to {name}, at {tmp_path / 'team'}."
+
+    @pytest.mark.posix
+    @pytest.mark.skipif(getattr(os, "geteuid", lambda: 1)() == 0, reason="the administrator may write anywhere")
+    @pytest.mark.parametrize("more", [[], ["--read-only"]])
+    def test_the_store_that_was_in_use_is_marked_where_it_cannot_be_written(self, tmp_path, monkeypatch, more):
+        folder = pipeline(tmp_path)
+        path = configure(tmp_path, monkeypatch, {})
+        monkeypatch.setattr(config, "get_default_catalog_path", lambda: path)
+        snapshot.make(folder)
+        held = Stores.configured().default().root / "_chartbook"
+        (tmp_path / "team").mkdir()
+        held.chmod(0o555)
+        try:
+            added = CliRunner().invoke(main, ["store", "add", "team", str(tmp_path / "team"), *more])
+        finally:
+            held.chmod(0o755)
+        assert added.exit_code == 0 and f"at {held.parent}, read-only: you cannot write to its folder." in added.output, added.output
+        assert Stores.configured().named("default").read_only
+        assert ("Your snapshots go to team now." in added.output) is not bool(more)
+
+    @pytest.mark.posix
+    @pytest.mark.skipif(getattr(os, "geteuid", lambda: 1)() == 0, reason="the administrator may write anywhere")
+    def test_a_catalog_that_is_made_over_a_store_somebody_shared_marks_it(self, tmp_path, monkeypatch):
+        """The settings name the class's folder, and there is no catalog yet: snapshots were said to go there, and each failed after its build."""
+        shared = tmp_path / "class"
+        (shared / "_chartbook").mkdir(parents=True)
+        monkeypatch.delenv("CHARTBOOK_STORE", raising=False)
+        monkeypatch.setattr(config, "get_store_url", lambda: str(shared))
+        (shared / "_chartbook").chmod(0o555)
+        try:
+            path = config.create_global_catalog()
+        finally:
+            (shared / "_chartbook").chmod(0o755)
+        (entry,) = Stores.configured(path, ignore_env=True).entries
+        assert entry.read_only and str(entry.store) == str(shared)
+
+    def test_ones_own_store_is_written_from_the_home_folder_in_every_catalog(self, tmp_path, monkeypatch):
+        """A catalog may be shared or synced: the path of one person's home is wrong for the next."""
+        from chartbook import catalog_config
+
+        own = tmp_path / ".chartbook"
+        own.mkdir()
+        monkeypatch.delenv("CHARTBOOK_STORE", raising=False)
+        monkeypatch.setenv("HOME", str(tmp_path))
+        monkeypatch.setenv("USERPROFILE", str(tmp_path))
+        monkeypatch.setattr(config, "get_global_config_dir", lambda: own)
+        path = own / "catalog.toml"
+
+        def listed():
+            return {name: table["url"] for name, table in config.tomlfile.read(path)["stores"].items()}
+
+        def bare():
+            path.write_text('[project]\nname = "Catalog"\n', encoding="utf-8", newline="\n")
+
+        config.create_global_catalog()
+        assert listed() == {"default": "~/.chartbook/store"} and Stores.configured().default().root == own / "store"
+        path.unlink()
+        (own / "chartbook.toml").write_text('[project]\ntype = "catalog"\nname = "Old"\n', encoding="utf-8", newline="\n")
+        catalog_config.migrate()
+        assert listed() == {"default": "~/.chartbook/store"}
+        for typed in (str(own / "store"), "~/.chartbook/store", (own / "store").as_uri()):
+            bare()
+            catalog_config.edit_store("mine", {"url": typed})
+            assert listed() == {"mine": "~/.chartbook/store"}, typed
+        bare()  # the one that was in use, kept beside a store that is only read
+        (tmp_path / "class").mkdir()
+        catalog_config.edit_store("class", {"url": str(tmp_path / "class"), "read_only": True})
+        assert listed() == {"default": "~/.chartbook/store", "class": str(tmp_path / "class")}
+
+    def test_adding_the_class_says_what_it_has_and_where_ones_own_go(self, tmp_path, monkeypatch):
+        folder = pipeline(tmp_path)
+        snapshot.make(folder, FolderStore(tmp_path / "class"))
+        path = configure(tmp_path, monkeypatch, {"mine": {"url": str(tmp_path / "mine")}})
+        monkeypatch.setattr(config, "get_default_catalog_path", lambda: path)
+        added = CliRunner().invoke(main, ["store", "add", "class", str(tmp_path / "class"), "--read-only"])
+        assert added.exit_code == 0 and added.output.splitlines() == [
+            "Added class, read-only. It has 1 pipeline:", "  acme/upstream", f"Your snapshots go to mine, at {tmp_path / 'mine'}.",
+        ]
+
+    @pytest.mark.posix
+    @pytest.mark.skipif(getattr(os, "geteuid", lambda: 1)() == 0, reason="the administrator may write anywhere")
+    def test_one_that_may_not_be_written_is_marked_by_itself(self, tmp_path, monkeypatch):
+        """A folder shared to look at: the first snapshot sent there failed after all its work."""
+        folder = pipeline(tmp_path)
+        snapshot.make(folder, FolderStore(tmp_path / "class"))
+        path = configure(tmp_path, monkeypatch, {"mine": {"url": str(tmp_path / "mine")}})
+        monkeypatch.setattr(config, "get_default_catalog_path", lambda: path)
+        held = tmp_path / "class" / "_chartbook"
+        held.chmod(0o555)
+        try:
+            added = CliRunner().invoke(main, ["store", "add", "class", str(tmp_path / "class")])
+        finally:
+            held.chmod(0o755)
+        assert added.exit_code == 0 and added.output.splitlines()[0] == "Added class, read-only: you cannot write to its folder. It has 1 pipeline:"
+        assert Stores.configured().named("class").read_only
+
+    def test_ls_stores_says_which_takes_new_snapshots(self, tmp_path, monkeypatch):
+        path = configure(tmp_path, monkeypatch, {"class": {"url": str(tmp_path / "class"), "read_only": True}, "mine": {"url": str(tmp_path / "mine")}})
+        monkeypatch.setattr(config, "get_default_catalog_path", lambda: path)
+        (tmp_path / "class").mkdir()
+        (tmp_path / "mine").mkdir()
+
+        def in_json():
+            told = json.loads(CliRunner().invoke(main, ["ls", "stores", "--json"]).stdout)["result"]["stores"]
+            return [(one["store"], one["takes_new_snapshots"]) for one in told]
+
+        assert in_json() == [("class", False), ("mine", True)]
+        lines = CliRunner().invoke(main, ["ls", "stores"]).output.splitlines()
+        assert [(line.split()[0], line.endswith(end)) for line, end in zip(lines, ("read-only", "new snapshots go here"))] == [("class", True), ("mine", True)]
+        # With one there is nothing to tell apart
+        configure(tmp_path, monkeypatch, {"mine": {"url": str(tmp_path / "mine")}})
+        assert "new snapshots" not in CliRunner().invoke(main, ["ls", "stores"]).output
+        # None goes to one that was there and is not now
+        configure(tmp_path, monkeypatch, {"mine": {"url": str(tmp_path / "mine")}, "class": {"url": str(tmp_path / "class"), "read_only": True}})
+        snapshot.make(pipeline(tmp_path))
+        assert in_json() == [("mine", True), ("class", False)]
+        (tmp_path / "mine").rename(tmp_path / "unmounted")
+        assert in_json() == [("mine", False), ("class", False)]
+        assert "new snapshots" not in CliRunner().invoke(main, ["ls", "stores"]).output
+
+    def test_ones_own_store_that_was_lost_is_started_again_by_the_line_that_is_printed(self, tmp_path, monkeypatch):
+        """Added with its folder not made yet, it was refused by the next snapshot: this machine had seen a store there."""
+        from chartbook.multi_store import _remember, seen_and_missing
+
+        path = configure(tmp_path, monkeypatch, {"class": {"url": str(tmp_path / "class"), "read_only": True}})
+        monkeypatch.setattr(config, "get_default_catalog_path", lambda: path)
+        folder = pipeline(tmp_path)
+        own = tmp_path / "home" / "store"
+        snapshot.make(folder, FolderStore(own))
+        _remember(own)
+        own.rename(tmp_path / "lost")
+        assert seen_and_missing(FolderStore(own))
+        assert CliRunner().invoke(main, ["store", "add", "default", str(own)]).exit_code == 0
+        assert snapshot.make(folder).stores == ["default"]
+
+    def test_an_answer_that_names_a_store_that_may_not_be_written_is_not_kept(self, tmp_path, monkeypatch):
+        """Kept in the catalog, each later snapshot failed on it, and nothing asked again."""
+        import click
+
+        from chartbook import multi_store
+
+        folder = pipeline(tmp_path)
+        path = configure(tmp_path, monkeypatch, {"mine": {"url": str(tmp_path / "mine")}, "team": {"url": str(tmp_path / "team")}})
+        monkeypatch.setattr(snapshot, "_asked_which_stores", lambda stores, *_: stores.entries)
+        monkeypatch.setattr(click, "prompt", lambda *_, **__: "team")
+        (tmp_path / "team").mkdir()
+        monkeypatch.setattr(multi_store, "may_write", lambda store: store.root.name != "team")
+        before = path.read_bytes()
+        with pytest.raises(snapshot.SnapshotError, match="^You cannot write to team, so no snapshot goes into it. `chartbook snapshot` asks again.$"):
+            snapshot.make(folder)
+        assert path.read_bytes() == before and not list((tmp_path / "team").iterdir())

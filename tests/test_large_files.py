@@ -17,6 +17,7 @@ import polars as pl
 import pytest
 
 from chartbook.writers import react
+from tests.fixtures import copy_under_test
 from tests.test_every_command_is_fast import STAND_IN
 
 #: In memory the table is 640 MB, and in its file 36
@@ -91,7 +92,7 @@ def test_a_command_holds_no_more_than_it_may(project, tmp_path, command):
         [sys.executable, "-c", CHILD, str(LIMIT), *command.split()], cwd=project, capture_output=True, text=True, encoding="utf-8", errors="replace",
         env={
             **os.environ, "HOME": str(tmp_path), "CHARTBOOK_CACHE": str(tmp_path / "cache"),
-            "PYTHONPATH": str(project / "stand-in"), "CHARTBOOK_SITE_WRITER": "react", "CHARTBOOK_SITE_THEME": "mono",
+            "PYTHONPATH": copy_under_test(project / "stand-in"), "CHARTBOOK_SITE_WRITER": "react", "CHARTBOOK_SITE_THEME": "mono",
         },
         stdin=subprocess.DEVNULL,
     )

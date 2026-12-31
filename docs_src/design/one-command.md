@@ -262,7 +262,7 @@ the page calling two of them the same)*:
 | Makes a snapshot | No | Yes | Yes |
 | With work that is not committed | Builds | Refuses, and lists it | Refuses before it builds |
 | A `chartbook.lock` that is not committed | Builds | Refuses: it is one more file | Passes over it: its own pin writes it. Commit it after |
-| With several stores, which one | | May ask, at a terminal | Never asks: where the catalog sends the pipeline, or to its first store |
+| With several stores, which one | | May ask, at a terminal | Never asks: where the catalog sends the pipeline, or to its first store that is not read-only |
 | Where there is no catalog yet | Makes none | Asks at a terminal, and makes one elsewhere | The same |
 | Its record says ChartBook ran the build | | No | Yes |
 
@@ -275,6 +275,11 @@ store to send it to) is now said by `chartbook snapshot`, and by `chartbook run 
 `--upstream` before anything is built, since the list of scenario 5 has a whole class type that
 command; and a run that is asked for a snapshot still asks nothing about where it goes. The
 other half of step 2 stands: a run looks for what was declared (item 5).
+
+*Amended 2026-12-30 (#412): a first store that may only be read is passed over, for the first that
+is not. The way out above is said no more, as there is nothing to do. Where every store may only be
+read, both commands offer to open one of the person's own, a run before it builds: the one question a
+run that is asked for a snapshot has about stores.*
 
 *Built 2026-11-20* (`chartbook.cli`, `chartbook.run`), with what building it settled:
 

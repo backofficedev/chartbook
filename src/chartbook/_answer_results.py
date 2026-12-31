@@ -89,8 +89,13 @@ class Results:
         self.give(catalog=catalog, **found)
 
     def stores(self, stores, catalog) -> None:
+        takes = stores.default_entry()
         self.give(catalog=catalog, stores=[
-            {"store": one.name, "url": str(one.store), "read_only": bool(one.read_only), "reachable": bool(one.reachable)} for one in stores.entries
+            {
+                "store": one.name, "url": str(one.store), "read_only": bool(one.read_only), "reachable": bool(one.reachable),
+                "takes_new_snapshots": one is takes and not one.gone_from_here,
+            }
+            for one in stores.entries
         ])
 
     def versions(self, stores, catalog, found) -> None:
@@ -589,7 +594,7 @@ def made_snapshot(report) -> dict:
     stays = not report.made or report.newer_why == "ahead"
     return {
         "pipeline": taken.pipeline, "commit": taken.commit, "made_at": taken.made_at, "made": report.made, "store_names": list(report.stores),
-        "let_through": list(taken.let_through),
+        "passed_over": list(report.passed_over), "let_through": list(taken.let_through),
         "path": taken.path.parent.parent, "complete": None if kept is None else not kept.increment, "file_count": None if kept is None else kept.files,
         "size_bytes": None if kept is None else kept.size_bytes, "added_bytes": None if kept is None else kept.own_bytes,
         "asset_ids": [asset_id(one, taken.pipeline) for one, record in taken.assets.items() if record.get("content_hash")],

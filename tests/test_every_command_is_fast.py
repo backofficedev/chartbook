@@ -29,6 +29,7 @@ import pytest
 from chartbook.cli import main
 from chartbook.refs import KIND_TABLES
 from chartbook.writers import react
+from tests.fixtures import copy_under_test
 from tests.test_cli_speed import HEAVY_MODULES, _build_catalog, _cli_env
 
 SMALL, LARGE = 4, 12  # pipelines in the store besides the two projects' own
@@ -236,7 +237,7 @@ def _measure(world: World, args, folder: Optional[Path] = None) -> dict:
         "elsewhere": str(world.root),  # the project beside it, the clones: last, since the first that holds a file counts it
     }
     env = {
-        **world.env, "PROBE_OUT": str(out), "PYTHONPATH": str(world.root / "stand-in"), "PROBE_HEAVY": json.dumps(HEAVY_MODULES),
+        **world.env, "PROBE_OUT": str(out), "PYTHONPATH": copy_under_test(world.root / "stand-in"), "PROBE_HEAVY": json.dumps(HEAVY_MODULES),
         "PROBE_WHERE": json.dumps({name: os.path.normcase(os.path.abspath(path)) + os.sep for name, path in where.items()}),
     }
     start = time.perf_counter()
