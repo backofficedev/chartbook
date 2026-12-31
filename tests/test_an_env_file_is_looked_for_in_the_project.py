@@ -70,7 +70,7 @@ def test_a_settings_ini_above_the_installation_is_not_read(ask, tmp_path):
     assert ask(_project(tmp_path / "work" / "project", ".git")) == "none"
 
 
-@pytest.mark.parametrize("marks", [(".git",), (".git", "chartbook.toml"), ("chartbook.toml", "pyproject.toml"), ("pyproject.toml",), ("requirements.txt",)])
+@pytest.mark.parametrize("marks", [(".git",), (".git", "chartbook.toml"), ("pyproject.toml",), ("requirements.txt",)])
 def test_one_above_the_project_is_not_read(ask, tmp_path, marks):
     _env(tmp_path / "work", "of the folder above")
     project = _project(tmp_path / "work" / "project", *marks)
@@ -114,9 +114,11 @@ def test_the_environment_goes_before_the_file(ask, tmp_path, monkeypatch):
     assert ask(project) == "of the environment"
 
 
-def test_pipelines_side_by_side_without_git_share_the_one_of_their_folder(ask, tmp_path):
+@pytest.mark.parametrize("marks", [("chartbook.toml",), ("chartbook.toml", "pyproject.toml"), ("chartbook.toml", "requirements.txt", ".env.example")])
+def test_pipelines_side_by_side_without_git_share_the_one_of_their_folder(ask, tmp_path, marks):
+    """`chartbook init` writes a pyproject.toml or a requirements.txt into each."""
     _env(tmp_path / "work", "of them all")
-    rates = _project(tmp_path / "work" / "rates", "chartbook.toml")
+    rates = _project(tmp_path / "work" / "rates", *marks)
     _project(tmp_path / "work" / "credit", "chartbook.toml")
     assert ask(rates) == ask(rates / "src") == "of them all"
     _env(rates, "of the project")
@@ -212,10 +214,21 @@ def test_a_home_folder_kept_in_git_is_not_the_project_of_what_is_below_it(ask, t
     assert ask(home / "work" / "notes") == "none"
     assert ask(_project(home / "work" / "rates", "chartbook.toml")) == "none"
     assert ask(home / "elsewhere", _script(home / "work" / "rates" / "src")) == "none"
-    assert ask(home) == "none"
-    _project(home, "chartbook.toml")
-    assert ask(home) == ask(home / "work" / "notes") == "of the home folder"
-    assert ask(home / "work" / "rates") == "none"
+    assert ask(home / "work" / "notes", default="") == ""
+
+
+@pytest.mark.parametrize("marks", [(), (".git",), ("pyproject.toml",), ("chartbook.toml",)])
+def test_the_home_folder_has_its_own_where_it_is_the_project_or_the_folder_one_is_in(ask, tmp_path, marks):
+    """It was said that there is none in it, and to make it."""
+    home = _project(tmp_path / "home", *marks)
+    _env(home, "of the home folder")
+    rates = _project(home / "work" / "rates", "chartbook.toml", "pyproject.toml")
+    assert ask(home) == ask(home, _script(home)) == "of the home folder"
+    below = "of the home folder" if any(mark.endswith(".toml") for mark in marks) else "none"
+    assert ask(home / "scripts") == ask(tmp_path / "elsewhere", _script(home / "scripts")) == below
+    assert ask(rates) == "none"
+    (home / ".env").write_text("", encoding="utf-8", newline="\n")
+    assert _refusal(ask, home).startswith(f"{NAME} not found. It is not in the environment, nor in {home / '.env'}. Add a line")
 
 
 def test_a_name_the_nearest_has_not_is_read_from_the_next(ask, tmp_path):
@@ -252,3 +265,103 @@ def test_the_one_to_make_is_in_the_folder_of_the_pipeline(ask, tmp_path):
     assert f"Make {pipeline / '.env'}, with" in _refusal(ask, tmp_path / "elsewhere", _script(pipeline / "src"))
     # A script of no project says nothing of where the project is
     assert f"Make {pipeline / '.env'}, with" in _refusal(ask, pipeline, _script(tmp_path / "loose"))
+
+
+def test_a_thing_that_is_there_and_no_file_is_not_said_to_be_missing(ask, tmp_path):
+    project = _project(tmp_path / "project", ".git")
+    (project / ".env").mkdir()
+    assert "has no .env" not in _refusal(ask, project) and f"{project / '.env'} is no file that can be read" in _refusal(ask, project)
+
+
+@pytest.fixture
+def of_main(ask, worktree, monkeypatch):
+    """What `chartbook.env.get` gives in a folder of a worktree, for a name that only the `.env` of the main checkout has."""
+    main, other = worktree
+
+    def given(value: str, name: str = "DATA_DIR", at: str = "rates/src", link: bool = False, **options):
+        monkeypatch.delenv(name, raising=False)
+        (main / ".env").write_text(f"{NAME}=a-key\n{name}={value}\n", encoding="utf-8", newline="\n")
+        if link:
+            (other / ".env").symlink_to(main / ".env")
+        assert ask(other / at) == "a-key"  # the keys are still read
+        spec = importlib.util.spec_from_file_location("env_installed_elsewhere", chartbook.env.__file__)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module.get(name, **options)
+
+    return given
+
+
+@pytest.mark.parametrize("value", [
+    "{main}/_data", "{main}", "{main}/rates/../_data", "{main}/not/there/yet", '"{main}/_data"', "../../repository/_data",
+    pytest.param("{link}/_data", marks=pytest.mark.posix), pytest.param("$TOP/repository/_data", marks=pytest.mark.posix),
+])
+def test_a_path_in_the_main_checkout_is_not_taken_by_a_worktree(of_main, worktree, monkeypatch, tmp_path, value):
+    """A build in the worktree wrote into the main checkout."""
+    main, other = worktree
+    if "{link}" in value:
+        (tmp_path / "link").symlink_to(main, target_is_directory=True)
+    monkeypatch.setenv("TOP", str(tmp_path))
+    assert of_main(value.format(main=main, link=tmp_path / "link")) == other / "_data"
+
+
+def test_one_written_from_the_home_folder_is_not_taken_either(of_main, worktree, monkeypatch, tmp_path):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    assert of_main("~/repository/_data") == worktree[1] / "_data"
+
+
+def test_nor_any_base_dir(of_main, worktree):
+    for value in (str(worktree[0]), "..", "/somewhere/else"):
+        assert of_main(value, "BASE_DIR") == worktree[1], value
+
+
+@pytest.mark.parametrize("value", ["file://{main}/x.db", "duckdb:///{main}/x.db", "--out={main}/x", "/data:{main}", "{main}:/data"])
+@pytest.mark.posix
+def test_nor_an_address_or_a_list_that_has_one_in_it(of_main, worktree, value):
+    assert of_main(value.format(main=worktree[0]), "MY_DATABASE", default="mine") == "mine"
+
+
+@pytest.mark.posix
+def test_a_link_in_the_worktree_to_the_file_of_the_main_checkout_is_that_file(of_main, worktree):
+    main, other = worktree
+    assert of_main(f"{main}/_data", link=True) == other / "_data"
+
+
+@pytest.mark.parametrize("value", ["_other", "./_other"])
+def test_a_relative_path_is_the_worktree_s_own(of_main, worktree, value):
+    assert of_main(value) == worktree[1] / "_other"
+
+
+def test_what_names_nothing_in_the_main_checkout_is_taken(of_main, worktree, tmp_path):
+    main, other = worktree
+    for value in (str(tmp_path / "shared" / "data"), f"{main}-2/data", str(other / "elsewhere")):
+        assert of_main(value) == Path(value)
+    for value in ("ab/cd+ef==", "https://example.org/repository?x=/a", "p$ss~word", "a:b", "C:"):
+        assert of_main(value, "MY_KEY") == value
+
+
+def test_a_path_that_is_not_taken_and_has_no_default_is_said(of_main, worktree):
+    main, other = worktree
+    with pytest.raises(decouple.UndefinedValueError) as said:
+        of_main(f"{main}/x", "MY_FOLDER")
+    assert str(said.value) == (
+        f"MY_FOLDER not found. It is not in the environment. {main / '.env'} has it, as a path in the main checkout, and a worktree takes none: "
+        f"what is built here would be written there. Give this worktree its own in {other / 'rates' / '.env'}, with the line:\n  MY_FOLDER=..."
+    )
+
+
+def test_the_main_checkout_itself_takes_what_it_says(worktree, ask):
+    main, _ = worktree
+    (main / ".env").write_text(f"{NAME}={main}/x\n", encoding="utf-8", newline="\n")
+    assert ask(main / "rates") == f"{main}/x"
+
+
+def test_a_worktree_that_was_moved_to_the_place_of_another_reads_nothing_of_that_repository(ask, worktree, tmp_path):
+    """Its `.git` names a folder by its path, where another repository may be by now."""
+    main, other = worktree
+    _env(main, "of another repository")
+    copied = tmp_path / "copied"
+    shutil.copytree(other, copied)
+    assert ask(copied / "rates") == "none"
+    assert ask(other / "rates") == "of another repository"

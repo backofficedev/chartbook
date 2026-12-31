@@ -1193,10 +1193,10 @@ key = chartbook.env.get("FRED_API_KEY")
 A variable of the same name in the environment, or `--FRED_API_KEY=...` after the script's name, goes before the file. Otherwise a `.env` is looked for in these folders, and the first that has the name gives it:
 
 1. The folder you are in, and those above it up to the top of the project. The top is that of the git repository. Without git, it is the folder of the `chartbook.toml`, or the one above it where several pipelines stand side by side and share a `.env`.
-2. In a git worktree, the same folders in the repository's main checkout. Git leaves the `.env` out of a worktree too, so you need no copy there.
+2. In a git worktree, the same folders in the repository's main checkout. Git leaves the `.env` out of a worktree too, so you need no copy there. From the main checkout no `BASE_DIR` is taken, and no path in that checkout (`DATA_DIR=/home/me/rates/_data`), so a build in the worktree writes in the worktree.
 3. The same two for the project of the script that runs, where that is another: `python ../rates/src/pull.py`.
 
-With `BASE_DIR` set in the environment, that folder is the project's top, and the third is not looked at. No `.env` is read above a project's top or above ChartBook's installation. Your home folder's is read only if the `chartbook.toml` is there too.
+With `BASE_DIR` set in the environment, that folder is the project's top, and the third is not looked at. No `.env` is read above a project's top or above ChartBook's installation. Your home folder's is read only if you are in that folder, or the project is (its `chartbook.toml` or `pyproject.toml` is there).
 
 A name that is nowhere stops the script. The message says which files were read, and never what is in them:
 

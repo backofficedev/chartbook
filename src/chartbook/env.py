@@ -51,11 +51,14 @@ python myexample.py
 
 from __future__ import annotations
 
+import contextlib
 import os
+import re
 import sys
+import urllib.parse
 from pathlib import Path
 from platform import system
-from typing import TYPE_CHECKING, Sequence
+from typing import TYPE_CHECKING, Mapping, Sequence
 
 from decouple import Config, RepositoryEmpty, RepositoryEnv, UndefinedValueError, strtobool, undefined
 
@@ -268,14 +271,24 @@ class ValueNotFoundError(UndefinedValueError):
         name: The name asked for.
         files: The ``.env`` files that were read.
         folder: Where a ``.env`` would be read, if there is none.
+        not_taken: The ``.env`` of the main checkout that has the name with a path there, which a worktree does not take.
     """
 
-    def __init__(self, name: str, files: Sequence[Path], folder: Path):
+    def __init__(self, name: str, files: Sequence[Path], folder: Path, not_taken: Path | None = None):
         self.name = name
         self.files = list(files)
         self.folder = folder
-        if not files:
-            where = f", and this project has no .env file. Make {folder / '.env'}, with the line:"
+        self.not_taken = not_taken
+        mine = folder / ".env"
+        if not_taken is not None:
+            where = (
+                f". {not_taken} has it, as a path in the main checkout, and a worktree takes none: what is built here would be written there. "
+                f"Give this worktree its own in {mine}, with the line:"
+            )
+        elif not files and os.path.lexists(mine):
+            where = f", and {mine} is no file that can be read. Make it one, with the line:"
+        elif not files:
+            where = f", and this project has no .env file. Make {mine}, with the line:"
         elif len(files) == 1:
             where = f", nor in {files[0]}. Add a line to that file:"
         else:
@@ -283,35 +296,37 @@ class ValueNotFoundError(UndefinedValueError):
         super().__init__(f"{name} not found. It is not in the environment{where}\n  {name}=...")
 
 
+def _nearest(folders: Sequence[Path], *marks: str) -> Path | None:
+    """The first of *folders* that has one of the files or folders *marks* in it."""
+    return next((one for one in folders if any(os.path.exists(one / mark) for mark in marks)), None)
+
+
 def _folders_of_the_project(folder: Path) -> tuple[list[Path], Path | None]:
     """The folders of the project *folder* is in, nearest first: it, and those above it up to the project's top. With them, the one to put a ``.env`` in; None where *folder* is in no project, and so alone.
 
-    The top is the folder git keeps. Where git keeps none, it is that of the
-    ``chartbook.toml`` or the one :func:`get_project_root` finds, the higher
-    of the two: several pipelines in a folder may share one ``.env``. A home
-    folder is no project's top for a ``.git`` or ``.env`` of its own (dotfiles
-    are kept so), but only where the ``chartbook.toml`` is in it.
+    The top is the folder git keeps. Where git keeps none, it is what
+    :func:`get_project_root` finds above the ``chartbook.toml``: several
+    pipelines in a folder may share one ``.env``. A home folder is no
+    project's top for a ``.git`` or ``.env`` of its own (dotfiles are kept
+    so), but only where the ``chartbook.toml`` or ``pyproject.toml`` is in it.
     """
     above = [folder, *folder.parents]
-    declared = next((one for one in above if os.path.exists(one / "chartbook.toml")), None)
     try:
         home = Path.home().resolve()
     except (OSError, RuntimeError):
         home = None
-    if home in above and declared != home:
-        above = above[: above.index(home)]
-    if not above:
-        return [], None
-    top = next((one for one in above if os.path.exists(one / ".git")), None)
+    if home in above and _nearest(above, "chartbook.toml", "pyproject.toml") != home:
+        above = above[: above.index(home)] or [home]
+    declared = _nearest(above, "chartbook.toml")
+    top = _nearest(above, ".git")
     if top is None:
         try:
-            root = get_project_root(folder, use_cache=False)
+            top = get_project_root(declared.parent if declared is not None else folder, use_cache=False)
         except ProjectRootNotFoundError:
-            root = None
-        found = [above.index(one) for one in (declared, root) if one in above]
-        if not found:
+            top = None
+        top = top if top in above else declared
+        if top is None:
             return [folder], None
-        top = above[max(found)]
     folders = above[: above.index(top) + 1]
     return folders, declared if declared in folders else top
 
@@ -319,10 +334,12 @@ def _folders_of_the_project(folder: Path) -> tuple[list[Path], Path | None]:
 def _main_checkout(folder: Path) -> tuple[Path, Path] | None:
     """The top of the git worktree *folder* is in, and the main checkout of the same repository; None where it is in no worktree.
 
-    A worktree's ``.git`` is a file that names a folder of the repository's,
-    and ``commondir`` there says where the ``.git`` of the main checkout is.
+    A worktree's ``.git`` is a file that names a folder of the repository's.
+    There, ``commondir`` says where the ``.git`` of the main checkout is, and
+    ``gitdir`` names the worktree: another one, where the folders have moved
+    since and this is of another repository, so nothing is read from there.
     """
-    top = next((one for one in (folder, *folder.parents) if os.path.exists(one / ".git")), None)
+    top = _nearest([folder, *folder.parents], ".git")
     if top is None or not os.path.isfile(top / ".git"):
         return None
     try:
@@ -330,10 +347,42 @@ def _main_checkout(folder: Path) -> tuple[Path, Path] | None:
         if not said.startswith("gitdir:"):
             return None
         kept = top / said[len("gitdir:"):].strip()
+        if not os.path.samefile(kept / (kept / "gitdir").read_text(encoding="utf-8").strip(), top / ".git"):
+            return None
         common = (kept / (kept / "commondir").read_text(encoding="utf-8").strip()).resolve()
     except (OSError, ValueError, RuntimeError):
         return None  # a submodule, which has no `commondir`, or a worktree whose repository is gone
     return (top, common.parent) if common.name == ".git" else None
+
+
+def _is_in(path: Path, folder: Path) -> bool:
+    """Whether *path*, whether or not it is there yet, is *folder* or in it, by the folders themselves: a link, or a name in other capitals, is the same one."""
+    for one in (path, *path.parents):
+        with contextlib.suppress(OSError):
+            if os.path.samefile(one, folder):
+                return True
+    return False
+
+
+#: Where a path may begin in a value that is more than a path: file:///data/x, duckdb:////data/x.db, --out=/data/x, /a:/b
+_A_PATH_BEGINS = re.compile(r"(?:(?<![^\s:=;,|\"'(\[{])(?:~|[\\/])|(?<![A-Za-z0-9])[A-Za-z]:[\\/])")
+
+
+def _leads_to(value: str, main: Path, worktree: Path, bases: Sequence[Path]) -> bool:
+    """Whether a value names a folder or file of the *main* checkout that is not the *worktree*'s, which may be a folder in it. *bases*: what a relative path may be read from."""
+    value = os.path.expandvars(value)
+    paths = [value] if re.match(r"\.\.?(?:[\\/]|$)", value) or re.search(r"[\\/]\.\.(?:[\\/]|$)", value) else []
+    for text in {value, urllib.parse.unquote(value)}:
+        for begins in _A_PATH_BEGINS.finditer(text):
+            rest = text[begins.start():]
+            paths += [rest, re.split(r"[\s;,|\"')\]}]|(?<!^[A-Za-z]):", rest)[0]]
+    for path in paths:
+        with contextlib.suppress(OSError, ValueError, RuntimeError):  # no path after all
+            for base in bases:
+                resolved = (base / Path(path).expanduser()).resolve()
+                if _is_in(resolved, main) and not _is_in(resolved, worktree):
+                    return True
+    return False
 
 
 def _folder_of_the_script() -> Path | None:
@@ -353,8 +402,11 @@ def _folder_of_the_script() -> Path | None:
     return script.parent
 
 
-def _where_env_may_be() -> tuple[list[Path], Path]:
+def _where_env_may_be() -> tuple[dict[Path, tuple[Path, Path] | None], Path]:
     """The folders a ``.env`` is looked for in, in the order :func:`get` gives, and the one to put it in where there is none.
+
+    With each folder of a git worktree goes the worktree's top and the main
+    checkout, as with the same folder there.
 
     A folder above the project's top is another project's, or a home folder
     with keys of its own, and one above ChartBook's installation says nothing
@@ -366,7 +418,7 @@ def _where_env_may_be() -> tuple[list[Path], Path]:
     if said:
         put_in = Path(said).resolve()
         above = [here, *here.parents]
-        projects = [above[: above.index(put_in) + 1]] if put_in in above else [_folders_of_the_project(here)[0][:1], [put_in]]
+        projects = [above[: above.index(put_in) + 1]] if put_in in above else [[here], [put_in]]
     else:
         folders, put_in = _folders_of_the_project(here)
         projects = [folders]
@@ -375,35 +427,50 @@ def _where_env_may_be() -> tuple[list[Path], Path]:
             folders, the_script_s = _folders_of_the_project(script)
             projects.append(folders)
             put_in = the_script_s or put_in
-    looked: dict[Path, None] = {}
+    looked: dict[Path, tuple[Path, Path] | None] = {}
     for folders in projects:
-        looked.update(dict.fromkeys(folders))
-        worktree = _main_checkout(folders[0]) if folders else None
+        worktree = _main_checkout(folders[0])
+        for one in folders:
+            looked.setdefault(one, worktree)
         if worktree is not None:
             top, main = worktree
             same = [main / one.relative_to(top) for one in folders if one == top or top in one.parents]
             theirs = set(_folders_of_the_project(same[0])[0]) if same else set()
-            looked.update(dict.fromkeys(one for one in same if one in theirs))
-    return list(looked), put_in or here
+            for one in same:
+                if one in theirs:
+                    looked.setdefault(one, worktree)
+    return looked, put_in or here
 
 
 class _EnvFiles(RepositoryEmpty):
-    """The ``.env`` files there are in *folders*, the first of them first, as python-decouple asks for values."""
+    """The ``.env`` files there are in the folders *looked* in, the first of them first, as python-decouple asks for values."""
 
-    def __init__(self, folders: Sequence[Path], put_in: Path):
+    def __init__(self, looked: Mapping[Path, tuple[Path, Path] | None], put_in: Path):
         self.put_in = put_in
         self.read: list[tuple[Path, dict[str, str] | Exception]] = []
-        for path in (folder / ".env" for folder in folders):
+        #: The names whose value would lead a worktree to the main checkout, with the file that has each
+        self.not_taken: dict[str, Path] = {}
+        for folder, worktree in looked.items():
+            path = folder / ".env"
             if not os.path.isfile(path):
                 continue
             try:
                 # "utf-8-sig" reads past a byte-order mark at the file's start, which an editor on Windows may write
-                self.read.append((path, RepositoryEnv(str(path), encoding="utf-8-sig").data))
+                values = RepositoryEnv(str(path), encoding="utf-8-sig").data
             except (UnicodeError, OSError) as error:
                 # Read as this module is imported, which every command does: a file that is not UTF-8 text
                 # (PowerShell 5.1's `>` writes UTF-16) stops nothing that asks it for nothing. It is said where
                 # a value is first asked for
                 self.read.append((path, error))
+                continue
+            if worktree is not None and not _is_in(path.resolve(), worktree[0]):  # a link in the worktree to the main one is that one
+                top, main = worktree
+                here = Path.cwd().resolve()
+                bases = list(dict.fromkeys([put_in, here, *(one for one in here.parents if one == top or top in one.parents), top]))
+                for name in [name for name, value in values.items() if name == "BASE_DIR" or _leads_to(value, main, top, bases)]:
+                    del values[name]
+                    self.not_taken.setdefault(name, path)
+            self.read.append((path, values))
 
     def _that_has(self, name: str) -> dict[str, str] | None:
         for path, values in self.read:
@@ -559,13 +626,16 @@ def get(
        the folder git keeps, or that of the ``chartbook.toml`` where git
        keeps none. Pipelines side by side in a folder without git may share
        the ``.env`` of that folder
-    2. In a git worktree, the same folders in the repository's main checkout
+    2. In a git worktree, the same folders in the repository's main checkout.
+       From there no ``BASE_DIR`` is taken and no path in the main checkout,
+       so that a build in the worktree writes in the worktree
     3. The same two for the project of the script that runs, where that is
        another: ``python ../rates/src/pull.py``
 
     With ``BASE_DIR`` set, that folder is the project's top, and the third is
     not looked at. No ``.env`` is read above a project's top, above ChartBook's
-    installation, or in the home folder, unless the ``chartbook.toml`` is there.
+    installation, or in the home folder, unless that is the project or the
+    folder you are in.
 
     :param var_name: The name of the variable to retrieve.
     :type var_name: str
@@ -630,7 +700,7 @@ def get(
     # 5. Use the default value provided by the caller. Error if not found
     if default is undefined:
         files = _decouple_config.repository
-        raise ValueNotFoundError(var_name, [path for path, _ in files.read], files.put_in)
+        raise ValueNotFoundError(var_name, [path for path, _ in files.read], files.put_in, files.not_taken.get(var_name))
     return _finalize(default)
 
 
