@@ -5766,7 +5766,7 @@ def _once_it_is_there(away: list, command: str) -> list:
 
 
 def _or_make_its_folder(away: list, store: Store) -> list:
-    """The third way, for the catalog's first store, whose folder is missing: away by what is known of it, and perhaps a new one."""
+    """The third way, for the catalog's default store, whose folder is missing: away by what is known of it, and perhaps a new one."""
     return [
         f"If {entry.name} is a new store that has never been made, make its folder: {entry.store}"
         for entry in getattr(store, "entries", ()) if entry.name in away and entry.reachable

@@ -57,7 +57,7 @@ class NamedStore:
         """Whether the store cannot be read now though it is, or may well be, a store that has been made: asked by what must not go on without it (an update that would move a pin back, a move of a pipeline, a note of a lockfile).
 
         A store that is unreachable is away. And so may the catalog's
-        first store be, which is "reachable" with no folder because its
+        default store be (the first that is not read-only), which is "reachable" with no folder because its
         folder is made when it is first written to. Its folder being
         missing is a store yet to be made, on a new machine, or one on a
         drive that is not mounted, and three things tell the second: this
@@ -74,11 +74,11 @@ class NamedStore:
 
     @property
     def gone_from_here(self) -> bool:
-        """Whether nothing may be written to the store now: it is unreachable, or it is the catalog's first store, its folder is missing, and this machine has seen a store there (:func:`seen_and_missing`).
+        """Whether nothing may be written to the store now: it is unreachable, or it is the catalog's default store, the first that is not read-only, its folder is missing, and this machine has seen a store there (:func:`seen_and_missing`).
 
         Asked by what would make the store's folder: a snapshot, a move into
-        it. The other signs that the first store is away (:attr:`away`)
-        are not asked here: a new user's first store, in a folder whose
+        it. The other signs that the default store is away (:attr:`away`)
+        are not asked here: a new user's own store, in a folder whose
         parent is not made yet, or one a catalog from a colleague routes a
         pipeline to, is made by the first snapshot written to it.
         """
@@ -173,7 +173,7 @@ def seen_and_missing(store) -> bool:
 def closed_and_not_known(store, first: bool = False) -> str:
     """Why a store that may not be opened cannot be told from one that holds what is looked for: what the system says of it; empty where it can be opened, or where nothing tells that this machine ever had a store there.
 
-    :param first: Whether it is the store that is written to: the first of the
+    :param first: Whether it is the store that is written to, the first of the
         catalog, or the only one. A folder that is there and closed is then
         never taken for a store yet to be made.
     """
@@ -210,7 +210,7 @@ def stores_away_said(store, pipeline: str = "", what: str = "whether a snapshot 
     nothing: it would stop every first build of such an output.
 
     The one store that is written to, which ``CHARTBOOK_STORE``, the settings or the
-    catalog's first line names, says so also where this machine has never
+    catalog names, listed first or first of those not read-only, says so also where this machine has never
     seen it (:func:`named_and_not_there`). And so does a store that stands in
     for the catalog that the settings name, where that is not there.
 
@@ -236,13 +236,16 @@ def stores_away_said(store, pipeline: str = "", what: str = "whether a snapshot 
         )
     entries = getattr(store, "entries", None)
     asked = [(str(store), store, True, False)] if entries is None else [
-        (f"{entry.name!r} ({entry.store})", entry.store, entry.create, entry.unavailable or (pipeline in entry.pipelines and not entry.reachable))
+        (f"{entry.name!r} ({entry.store})", entry.store, entry.create or entry is entries[0], entry.unavailable or (pipeline in entry.pipelines and not entry.reachable))
         for entry in entries
     ]
     away = [said for said, one, first, known in asked if known or seen_and_missing(one) or closed_and_not_known(one, first)]
     if not away:
-        first = next((entry.store for entry in entries if entry.create), None) if entries is not None else store
-        if not named_and_not_there(first):
+        # The one listed first, though it be read-only (a coauthor's, whose drive is not mounted, may hold it), and the
+        # one that is written to
+        named = [None] if entries is None else [entry for entry in entries if entry.create or entry is entries[0]]
+        entry = next((one for one in named if named_and_not_there(store if one is None else one.store)), False)
+        if entry is False:
             emptied_since = went_to_and_is_empty(store, folder) if folder is not None else None
             if emptied_since is None:
                 return ""
@@ -251,15 +254,19 @@ def stores_away_said(store, pipeline: str = "", what: str = "whether a snapshot 
                 f"snapshot of this folder went there before: its drive may not be mounted",
                 remake=WITHOUT_THE_STORES_ANSWER,
             )
+        first = store if entry is None else entry.store
         place = without_credentials(os.path.abspath(first.root))
         if os.path.isfile(first.root):
             return f"{what} cannot be told, as {place} is a file, and not the folder of a store"
-        from chartbook.missing import make_folder_line
+        from chartbook.missing import _quoted, make_folder_line
 
+        ways = [("If a new store is to be there, make its folder first:", make_folder_line(place))]
+        if entry is not None and entry.read_only:  # nobody here makes that one
+            ways = [("If that store is gone for good, take it out of your catalog:", f"chartbook store remove {_quoted(entry.name)}")]
         said_in = "CHARTBOOK_STORE names" if os.environ.get("CHARTBOOK_STORE", "").strip() else "your catalog names" if getattr(store, "catalog", None) else "your settings name"
         return CannotTell(
             f"{what} cannot be told. No store is at `{place}`, which {said_in}: its drive may not be mounted, or the name may have a slip in it",
-            ways=[("If a new store is to be there, make its folder first:", make_folder_line(place))],
+            ways=ways,
             remake=WITHOUT_THE_STORES_ANSWER,
         )
 
@@ -278,8 +285,10 @@ def newest_may_be_away(store, pipeline: str) -> tuple:
     sent = [entry for entry in getattr(store, "entries", None) or () if pipeline in entry.pipelines]
     if not sent:
         return stores_away_said(store, pipeline, "There may be a newer version: which one is the newest"), False
-    away = [entry for entry in sent if not entry.reachable or seen_and_missing(entry.store)]
-    return (stores_away_said(store, pipeline, "which version is the newest"), True) if away else ("", False)
+    # Not only one that is not reachable: the store that is written to is, with no folder, as it may be yet to be made
+    away = [entry for entry in sent if entry.away or seen_and_missing(entry.store)]
+    said = stores_away_said(store, pipeline, "which version is the newest") if away else ""
+    return said, bool(said)
 
 
 def named_and_not_there(store) -> bool:
@@ -301,7 +310,7 @@ def named_and_not_there(store) -> bool:
 
 
 def away_said(entry) -> str:
-    """A store that is away (:attr:`NamedStore.away`), as a warning or a refusal says it: unreachable, and, for the catalog's first store whose folder is missing, that the folder is not there."""
+    """A store that is away (:attr:`NamedStore.away`), as a warning or a refusal says it: unreachable, and, for the catalog's default store whose folder is missing, that the folder is not there."""
     if emptied(entry.store):
         return (
             f"Store {entry.name!r} is unreachable: nothing of a store is in its folder, {entry.store} (a drive that is not "
@@ -814,9 +823,9 @@ class Stores:
         return [e.store for e in chosen]
 
     def _available(self):
-        # A store that is away is not read as empty: the catalog's first store with its folder missing where this
+        # A store that is away is not read as empty: the catalog's default store with its folder missing where this
         # machine has seen a store (a drive that is not mounted) is warned of and passed over as an unreachable one
-        # is. Only so: a first store not made yet, its folder's parent missing too or the catalog sending it
+        # is. Only so: a default store not made yet, its folder's parent missing too or the catalog sending it
         # pipelines, is a new user's, and is read as the empty store it is
         for entry in self.entries:
             if not entry.gone_from_here:
@@ -826,7 +835,7 @@ class Stores:
                 warnings.warn(away_said(entry), stacklevel=3)
 
     def not_reached(self):
-        """The names of the catalog's stores that are away now (:attr:`NamedStore.away`): a folder that is not there (a drive that is not mounted), the first store's among them where it is no store yet to be made, or a store that failed when it was last asked."""
+        """The names of the catalog's stores that are away now (:attr:`NamedStore.away`): a folder that is not there (a drive that is not mounted), the default store's among them where it is no store yet to be made, or a store that failed when it was last asked."""
         return [entry.name for entry in self.entries if entry.away]
 
     def name_of(self, path):

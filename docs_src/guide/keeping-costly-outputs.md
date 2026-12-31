@@ -32,7 +32,7 @@ An output that is a folder, or a glob, and has lost some of its files stops the 
 
 After you rename the output, the store has it under its old name until your next snapshot. The run stops for it all the same, and `chartbook restore` finds it, by its path or by the bytes that `chartbook.lock` has for it.
 
-The run also stops where the store is away, since nobody can say then whether it has the output. Connect the store and try again. A folder that `CHARTBOOK_STORE`, your settings or your catalog names for new snapshots (its first store that is not read-only), and that is not there, is such a store, also on a computer that never saw it: a drive that is not mounted looks the same as a new store. So is a catalog that your settings name and that is not there. To start a new one there, make the folder, and then build: the message has the line that makes it, and `chartbook run --remake`, which builds without the store's answer, each on a line of its own:
+The run also stops where the store is away, since nobody can say then whether it has the output. Connect the store and try again. A folder that `CHARTBOOK_STORE`, your settings or the first store of your catalog names, and that is not there, is such a store, also on a computer that never saw it: a drive that is not mounted looks the same as a new store. So is a catalog that your settings name and that is not there. To start a new one there, make the folder, and then build: the message has the line that makes it, and `chartbook run --remake`, which builds without the store's answer, each on a line of its own:
 
 ```console
 $ chartbook run

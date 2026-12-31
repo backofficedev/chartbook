@@ -862,6 +862,71 @@ class TestAFirstStoreThatIsOnlyRead:
         chosen = _snapshot("--store", "second")
         assert chosen.exit_code == 0 and "Note: first" not in chosen.output
 
+    def test_a_person_is_asked_among_those_that_may_be_written(self, class_first, demo, work, monkeypatch):
+        class_first(third={"url": str(work / "third")})
+        (work / "third").mkdir()
+        asked = []
+
+        class Terminal:
+            def isatty(self):
+                return True
+
+        def prompt(question, default=None, **more):
+            asked.append((question, default))
+            return "third"
+
+        monkeypatch.setattr(sys, "stdin", Terminal())
+        monkeypatch.setattr(click, "prompt", prompt)
+        monkeypatch.setattr(config, "in_ci", lambda: False)
+        monkeypatch.delenv("CHARTBOOK_BATCH", raising=False)
+        run.run(demo, echo=lambda line: None)
+        report = snapshot.make(demo)
+        assert asked == [("Write snapshots of acme/demo to which stores? (second, third; comma-separated)", "second")]
+        assert report.stores == ["third"] and report.passed_over == [], "one that was chosen was not gone past"
+        assert _stored(work, "first") == [] and _stored(work, "second") == [] and _stored(work, "third") == ["acme/demo"]
+
+    def test_the_files_of_a_git_dependency_go_there(self, class_first, demo, work, upstream):
+        class_first()
+        _write(upstream, {**DEMO, "project": {"id": "acme/up"}, "dataframes": {"kept": {"path": "./kept.csv", "docs": "d"}}})
+        (upstream / "kept.csv").write_text("a,b\n", encoding="utf-8", newline="\n")
+        _committed(upstream)
+        _write(demo, {**DEMO, "dependencies": {"acme/up": {"git": "../up"}}})
+        lock.pin(_committed(demo))
+        (pinned,) = lock.read_lock(demo).assets_of("acme/up").values()
+        assert FolderStore(work / "second").has(pinned["content_hash"]) and list((work / "first").iterdir()) == []
+
+
+class TestAKeptOutputAndAReadOnlyStoreThatIsAway:
+    """Which store takes new snapshots says nothing of which may hold an old one: a coauthor's, listed first, whose drive is not mounted, may have the costly output (#412's review)."""
+
+    @pytest.fixture
+    def kept(self, demo):
+        _write(demo, {**DEMO, "dataframes": {"out": {"path": "./out.csv", "docs": "d", "keep": True}}})
+        return _committed(demo)
+
+    def test_it_is_not_made_again(self, stores, kept, work):
+        stores(first={"url": str(work / "first"), "read_only": True}, second={"url": str(work / "second")})
+        (work / "first").rmdir()  # never seen by this machine
+        for told in (_run(), CliRunner().invoke(main, ["restore"])):
+            assert told.exit_code == 1 and f"No store is at `{work / 'first'}`" in told.output, told.output
+            # Nobody here makes a store that is only read
+            assert "mkdir" not in told.output and "  chartbook store remove first" in told.output.splitlines()
+        assert _ran(kept) == 0
+
+    def test_an_older_version_is_not_put_back_for_the_newest(self, stores, kept, work, monkeypatch):
+        stores(first={"url": str(work / "first")}, second={"url": str(work / "second")})
+        for name, content in (("first", "old\n"), ("second", "new\n")):
+            (kept / "out.csv").write_text(content, encoding="utf-8", newline="\n")
+            _git(kept, "commit", "--quiet", "--allow-empty", "-m", name)
+            snapshot.make(kept, store_names=[name])
+        (kept / "out.csv").unlink()
+        monkeypatch.setenv(config.CACHE_ENV_VAR, str(work / "another cache"))  # a computer that has not seen the second
+        (work / "second").rename(work / "unmounted")
+        stores(first={"url": str(work / "first"), "read_only": True}, second={"url": str(work / "second"), "pipelines": ["acme/demo"]})
+        told = CliRunner().invoke(main, ["restore"])
+        assert told.exit_code == 1 and "which version is the newest cannot be told" in told.output, told.output
+        assert not (kept / "out.csv").exists()
+
 
 class TestWhatWasDeclared:
     """A build that did not write something chartbook.toml declares is a failed run, whatever its script exited with."""

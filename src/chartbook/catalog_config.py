@@ -113,7 +113,7 @@ def _fallback_to_keep(name: str, spec: dict, catalog: Path):
     )
 
     own = {str(Path(p).resolve()) for p in (get_default_catalog_path(), get_global_catalog_path()) if p}
-    if str(catalog.resolve()) not in own or name == "default":
+    if str(catalog.resolve()) not in own or (name == "default" and not spec.get("read_only")):
         return None
     fallback, _ = get_store_setting(ignore_env=True)
     if _same_store(fallback, spec["url"], catalog):
@@ -186,9 +186,10 @@ def _edit_store(name, spec, path, said):
         if name in tables:
             raise ValueError(f"There is a store named {name!r} already.")
         if kept_fallback is not None and spec.get("read_only"):
-            tables["default"] = {"url": kept_fallback}
+            kept = "default" if name != "default" else "mine"
+            tables[kept] = {"url": kept_fallback}
             if said is not None:
-                said.append(f"Also listed default ({kept_fallback}), the store this catalog was using; new snapshots still go there.")
+                said.append(f"Also listed {kept} ({kept_fallback}), the store this catalog was using; new snapshots still go there.")
             kept_fallback = None
         tables[name] = spec
         if kept_fallback is not None:

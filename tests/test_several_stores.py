@@ -710,3 +710,23 @@ class TestTheStoreThatTakesNewSnapshots:
         before = path.read_bytes()
         assert sends_to(Stores.configured(), "acme/upstream") == ["mine"]
         assert move("acme/upstream", Stores.configured(), "mine") == (0, 0) and path.read_bytes() == before
+
+    def test_so_does_one_that_is_named_default(self, tmp_path, monkeypatch):
+        path = configure(tmp_path, monkeypatch, {})
+        monkeypatch.setattr(config, "get_default_catalog_path", lambda: path)
+        (tmp_path / "class").mkdir()
+        before = str(Stores.configured().default())
+        added = CliRunner().invoke(main, ["store", "add", "default", str(tmp_path / "class"), "--read-only"])
+        assert added.exit_code == 0 and "Also listed mine" in added.output, added.output
+        assert [str(one) for one in Stores.configured().for_writing("acme/upstream")] == [before]
+
+    def test_the_line_that_adds_one_names_the_catalog_that_was_named(self, tmp_path, monkeypatch):
+        configure(tmp_path, monkeypatch, {"own": {"url": str(tmp_path / "own")}})
+        team = tmp_path / "team" / "catalog.toml"
+        team.parent.mkdir()
+        team.write_text(tomli_w.dumps({"project": {"name": "Team"}, "stores": {
+            "class": {"url": str(tmp_path / "class"), "read_only": True}, "mine": {"url": str(tmp_path / "mine")},
+        }}), encoding="utf-8")
+        said = CliRunner().invoke(main, ["store", "remove", "mine", "--catalog", str(team)])
+        assert said.exit_code == 0 and "chartbook store add mine FOLDER --catalog " in said.output
+        assert str(team) in said.output.splitlines()[-1]

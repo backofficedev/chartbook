@@ -11392,6 +11392,7 @@ def store_remove(name, catalog_path):
     """Remove a store from the catalog; its files are untouched."""
     from chartbook import tomlfile
     from chartbook.catalog_config import edit_store, takes_new_snapshots
+    from chartbook.missing import _quoted
 
     said: list = []
     try:
@@ -11405,7 +11406,7 @@ def store_remove(name, catalog_path):
         click.echo(f"New snapshots go to {takes} now, the first in {_near(path)}{'' if takes == left[0] else ' that is not read-only'}.")
     elif left and said:
         _say.warning(f"No store in {_near(path)} can be written now: each one it lists is read-only.")
-        _say.to_type("To make snapshots, add one of yours, in a folder that exists:", f"chartbook store add {name} FOLDER", err=True)
+        _say.to_type("To make snapshots, add one of yours, in a folder that exists:", f"chartbook store add {name} FOLDER" + (f" --catalog {_quoted(path)}" if catalog_path else ""), err=True)
     if _answer:
         _answer.give(store=name, catalog=path, store_names=left)
 
@@ -11428,7 +11429,7 @@ def _entries_holding(entries, pipeline):
         the_store = entry.store
         if getattr(the_store, "records", None) is None:
             continue
-        if entry.gone_from_here:  # the first store with its folder missing too, which is "reachable": its newest is not to be passed over
+        if entry.gone_from_here:  # the default store with its folder missing too, which is "reachable": its newest is not to be passed over
             closed = why_not_looked_at(the_store)
             unreadable.append((entry.name, StoreUnreachableError(f"unreachable: {the_store}" + (f" ({closed})" if closed else ""))))
             continue
@@ -11566,7 +11567,7 @@ def _store_selection(command, all_stores=False):
                     continue
                 raise click.ClickException(f"Store {entry.name!r} is read-only")
             if entry.gone_from_here:
-                # Unreachable, or the catalog's first store with its folder missing where this machine has seen a
+                # Unreachable, or the catalog's default store with its folder missing where this machine has seen a
                 # store (a drive that is not mounted): it holds nothing that can be read, and is never taken for an
                 # empty store
                 from chartbook.multi_store import away_said, why_not_looked_at
