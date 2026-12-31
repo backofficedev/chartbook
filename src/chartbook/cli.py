@@ -1185,7 +1185,7 @@ def _ask_to_trust_a_folder(folder, command=None, may_render=True, script="build"
         if later:
             lines.append("Trusting it also lets `chartbook run` run its build command, without asking:")
             lines += [f"    {line}" for line in _shown_command(later)]
-    lines.append("  y  I trust it: this folder, the folders inside it and its git worktrees, and don't ask again")
+    lines.append("  y  I trust it, with the folders inside it and its git worktrees")
     if may_render:
         lines.append(
             "  r  render its site only, without running its code" if command
@@ -1196,11 +1196,7 @@ def _ask_to_trust_a_folder(folder, command=None, may_render=True, script="build"
     answer = _ask("Trust this folder?", "yrn" if may_render else "yn")
     if answer == "y":
         _record_trusted(key)
-        click.echo(
-            f"Trusted: {_shown_text(key, 400)} (`chartbook trust --list` shows it; `chartbook trust --forget` there "
-            f"takes it back)",
-            err=True,
-        )
+        click.echo(f"Trusted: {_shown_text(key, 400)}\nTo take it back, in that folder:\n  chartbook trust --forget", err=True)
     _trust_answers[key] = answer
     return answer
 

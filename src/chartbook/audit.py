@@ -1019,14 +1019,23 @@ def _shown(asset_id: str) -> str:
         return asset_id
 
 
-def _unresolved_said(asset_id: str, nodes: Sequence[str], parents_map: Mapping[str, list[str]]) -> str:
-    """What to say of an upstream asset a ``depends_on`` names and nothing describes."""
+#: What to do about a repository that no command here has fetched: the pins stay where they are
+_FETCH_IT = "Run `chartbook lock inputs`."
+
+
+def _unresolved_said(asset_id: str, nodes: Sequence[str], parents_map: Mapping[str, list[str]], unfetched: Collection[str] = ()) -> str:
+    """What to say of an upstream asset a ``depends_on`` names and nothing describes.
+
+    :param unfetched: The dependencies whose repository is not on this computer: what they declare is not known here.
+    """
     named_by = [_shown(n) for n in nodes if asset_id in parents_map.get(n, ())]
     by = f" (in the depends_on of {', '.join(named_by)})" if named_by else ""
     try:
         ref = parse_asset_ref(asset_id)
     except ValueError:
         ref = None
+    if ref is not None and ref.pipeline_id in unfetched:
+        return f"{_shown(asset_id)}{by}: the repository of {ref.pipeline_id} is not on this computer yet. {_FETCH_IT}"
     if ref is not None and not ref.is_local:
         return (
             f"{_shown(asset_id)}{by}: {ref.pipeline_id} declares no {ref.kind} {ref.name!r} at its pin, its folder or "
@@ -1565,7 +1574,7 @@ def _load_pinned_claim_records(
 UPSTREAM_FIELDS = ("license_expiration", "license", "depends_on", "verified_by", "name")
 
 
-def _upstream_records(project_dir: Path, manifest: Mapping[str, Any], wanted: Iterable[str], store=None) -> dict[str, dict[str, Any]]:
+def _upstream_records(project_dir: Path, manifest: Mapping[str, Any], wanted: Iterable[str], store=None, unfetched: Optional[set] = None) -> dict[str, dict[str, Any]]:
     """The records of other pipelines' assets an audit's cone reaches, read from where each dependency is.
 
     For each dependency, in order: the index of the snapshot its lockfile
@@ -1575,6 +1584,9 @@ def _upstream_records(project_dir: Path, manifest: Mapping[str, Any], wanted: It
     from the bare clone with no checkout. Nothing is built and nothing is
     trusted to run. An asset none of them describes is left out: the audit
     says what it can of it from the lockfile alone.
+
+    :param unfetched: Filled with the dependencies whose repository is not here to be read, as after a clone of a
+        project whose lockfile git keeps.
     """
     from chartbook import snapshot as snapshot_mod
     from chartbook.manifest import read_merged_manifest, validate_dependencies
@@ -1663,7 +1675,8 @@ def _upstream_records(project_dir: Path, manifest: Mapping[str, Any], wanted: It
                 if "chartbook.toml" in blobs:
                     from_entries(missing, tomlfile.loads(tomlfile.text_of(blobs["chartbook.toml"], "chartbook.toml")))
             except Exception:  # noqa: BLE001 - a clone that is not fetched says nothing here
-                pass
+                if unfetched is not None:
+                    unfetched.add(key)
     return found
 
 
@@ -1813,6 +1826,7 @@ def _audit(
     lock_errors_global: list[str] = []
     #: For the text: whether there is no lockfile, and the dependencies nothing pins yet
     no_lockfile, not_pinned = 0, frozenset()
+    unfetched: set[str] = set()
     locked: Any = None
 
     if is_pipeline:
@@ -1990,7 +2004,7 @@ def _audit(
             if not unknown:
                 break
             reached |= unknown
-            upstream = _upstream_records(base, manifest, unknown, store=store)
+            upstream = _upstream_records(base, manifest, unknown, store=store, unfetched=unfetched)
             for aid, urec in upstream.items():
                 records_by_id.setdefault(aid, urec)
             frontier = [p for aid in upstream for p in _extract_parents(aid, records_by_id, provenance_by_id)]
@@ -2049,7 +2063,7 @@ def _audit(
             arec = records_by_id.get(aid)
             if arec is None and is_pipeline:
                 # Named by a depends_on, and described by nothing: not declared there, or not readable
-                unresolved.append(_unresolved_said(aid, [cid, *cone_order], parents_map))
+                unresolved.append(_unresolved_said(aid, [cid, *cone_order], parents_map, unfetched))
                 unresolved_ids.append(aid)
             owner_pipe = (arec or {}).get("pipeline") or aid.rpartition(":")[0]
             kind = (arec or {}).get("kind") or _guess_kind(aid)
@@ -3442,7 +3456,9 @@ def format_audit_report(report: AuditReport, there: str = "", wide: Optional[int
     if unread:
         typed = "Correct the name, or run `chartbook lock inputs --update "
         lines.append((f"{_say.count(len(unread), 'asset')} upstream could not be read:", 0))
-        lines += [(f"  ✗ {said.partition(f' {typed}')[0]}", 4) for said in unread.values()]
+        lines += [(f"  ✗ {said.partition(f' {typed}')[0].removesuffix(f' {_FETCH_IT}')}", 4) for said in unread.values()]
+        if any(said.endswith(_FETCH_IT) for said in unread.values()):
+            lines += [("To fetch it, at the commit that is pinned:", 0), (f"  chartbook lock inputs{there}", None)]
         update = list(dict.fromkeys(said.partition(typed)[2].removesuffix("`.") for said in unread.values() if typed in said))
         if update:
             lines.append(("Correct the name, or update the pin:", 0))

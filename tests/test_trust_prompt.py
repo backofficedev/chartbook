@@ -223,7 +223,7 @@ class TestWhatTheReviewFound:
         monkeypatch.chdir(project)
         result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f"], input="n\n")
         assert "Trusting it also lets `chartbook run` run its build command, without asking:\n    make everything" in result.output
-        assert "trust this folder, the folders inside it and its git worktrees" in result.output
+        assert "I trust it, with the folders inside it and its git worktrees" in result.output
 
 
     def test_a_word_that_merely_starts_with_y_is_asked_again(self, tmp_path, monkeypatch):
