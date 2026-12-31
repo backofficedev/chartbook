@@ -1,0 +1,15 @@
+[project]
+name = "Oil Note"
+tex_files = ["paper.tex"]
+
+[scripts]
+build = "python build.py && chartbook export tex chartbook-values.tex"
+
+[claims.price_rise]
+name = "How far oil rose"
+body = "Oil rose [15.0%](#rise) by [February 29, 2024](#as_of)."
+data_path = "claims/price_rise.toml"
+
+[notes.summary]
+name = "Summary"
+path = "notes/summary.md"

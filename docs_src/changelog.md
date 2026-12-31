@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **The tutorial says what each command does,** when to commit and why, when you pin by hand, and what somebody who comes from an older ChartBook meets. The guide says where to keep the repositories of projects that read each other. ([#404](https://github.com/backofficedev/chartbook/issues/404) to [#411](https://github.com/backofficedev/chartbook/issues/411))
+- **Three guides show a whole piece of work from the first line to the last.** {doc}`guide/convert-a-project` puts a project that works already in the catalog with one file. {doc}`guide/starting-a-project` starts one from the template, for your coding agent to go on with. {doc}`guide/numbers-in-a-paper` begins with one number and follows it into a note, a LaTeX paper, a link in the PDF and a data refresh; its finer rules are in {doc}`reference/claims-and-tables`. What they met on the way is mended too: a paper whose export has links and that does not load `hyperref` says so as LaTeX compiles it, where it had no links and no word on why, and `chartbook snapshot` no longer refuses a build because `chartbook install agents` wrote `AGENTS.md` after it. ([#401](https://github.com/backofficedev/chartbook/issues/401))
 
 ## [0.9.1] - 2026-12-30
 

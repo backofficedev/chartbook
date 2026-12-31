@@ -96,15 +96,17 @@ uv tool install chartbook-cli
 
 ## What are you trying to do?
 
-Each guide below follows one continuous, runnable demo (`us-macro-indicators` & `us-treasury-curve` → local catalog → `treasury-rate-forecasts` → `us-rates-outlook`)—jump straight to what you need, or read in order from a folder of notebooks to a verified PDF report:
+Pick the line that sounds like you. Each guide has a few commands, what each one prints, and why you would type it:
 
-- {doc}`"I have a folder of Jupyter notebooks and Markdown notes and want to turn them into one clean HTML site." <guide/notes-and-notebooks>`
+- {doc}`"My project works already. I want it in a catalog without rewriting it." <guide/convert-a-project>`
+- {doc}`"I am starting a project, and my coding agent should set it up the right way." <guide/starting-a-project>`
 - {doc}`"My charts and tables live in scripts nobody can find, me included." <guide/find-your-work>`
-- {doc}`"My team should see and reuse the same results, without a server." <guide/catalogs-and-data>`
 - {doc}`"Another project needs my cleaned data, at a version that won't change under it." <guide/depending-on-pipelines>`
-- {doc}`"My coding agent guesses paths and rebuilds data we already have." <guide/agents>`
+- {doc}`"My team should see and reuse the same results, without a server." <guide/catalogs-and-data>`
 - {doc}`"The numbers in my paper or report must match the code, after every data refresh." <guide/numbers-in-a-paper>`
 - {doc}`"Before this goes out, what does this number rest on, and who checked it?" <guide/audit-a-result>`
+- {doc}`"My coding agent guesses paths and rebuilds data we already have." <guide/agents>`
+- {doc}`"I have a folder of Jupyter notebooks and Markdown notes and want to turn them into one clean HTML site." <guide/notes-and-notebooks>`
 - {doc}`"This output cost money or GPU hours. Nobody may remake it by accident." <guide/keeping-costly-outputs>`
 
 ## Why ChartBook
@@ -262,13 +264,15 @@ guide/concepts
 :hidden:
 :caption: Use Cases
 
-guide/notes-and-notebooks
+guide/convert-a-project
+guide/starting-a-project
 guide/find-your-work
-guide/catalogs-and-data
 guide/depending-on-pipelines
-guide/agents
+guide/catalogs-and-data
 guide/numbers-in-a-paper
 guide/audit-a-result
+guide/agents
+guide/notes-and-notebooks
 guide/keeping-costly-outputs
 ```
 

@@ -1,4 +1,4 @@
-"""What two pages show the commands print, held to what they print.
+"""What the pages show the commands print, held to what they print.
 
 The commands of the page are typed in its order, in projects as it has them,
 and each block of output it shows must be there, line by line and in that
@@ -6,9 +6,11 @@ order. What differs on every computer (commits, hashes, times, sizes and
 folders) is left out of the comparison. It takes a few seconds.
 """
 
+import os
 import re
 import shutil
 import subprocess
+import sys
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -88,6 +90,89 @@ def test_the_quickstart(tmp_path, monkeypatch, own_store):
     _git("commit", "-m", "First pipeline")
     # Its last two lines are the question of a terminal
     _holds(_chartbook("snapshot"), _shown(page, "Snapshot made")[:-2])
+
+
+def _example(name, folder):
+    """A guide's own small project, as docs_src/_examples has it, in a git repository of *folder*'s name."""
+    shutil.copytree(DOCS / "_examples" / name, folder, ignore=shutil.ignore_patterns("*.parquet", "*.png", "chartbook.lock", "docs", "claims"))
+    return folder
+
+
+def test_bringing_a_project_you_already_have(tmp_path, monkeypatch, own_store):
+    pytest.importorskip("pandas")
+    page = "guide/convert-a-project.md"
+    folder = _example("oil-prices", tmp_path / "oil-prices")
+    monkeypatch.chdir(folder)
+    # The drawing is left out, as the Quickstart's is
+    (folder / "plot.py").write_text("open('oil.png', 'wb').write(b'a picture')\n", encoding="utf-8", newline="\n")
+    _git("init")
+    shown = _shown(page, "Locked 1 output in")
+    _holds(_chartbook("run"), shown[shown.index("oil_prices: build"):])  # above it is the question of a terminal
+    _git("add", ".")
+    _git("commit", "-m", "Add chartbook.toml")
+    _holds(_chartbook("snapshot"), _shown(page, "Snapshot made")[:-2])
+    said = _chartbook("run", "--check").splitlines()
+    for line in _shown(page, "recommended fields are empty"):  # a line too long for the page ends in …
+        assert any(one.startswith(line.rstrip("…")) for one in said), line
+
+
+class TestNumbersInAPaper:
+    PAGE = "guide/numbers-in-a-paper.md"
+
+    def as_shown(self, output, *, of, after):
+        """*output* is what the page shows, which breaks a long line where a terminal would."""
+        assert " ".join(output.split()) == " ".join(" ".join(_shown(self.PAGE, of, after=after)).split())
+
+    def replace(self, name, old, new):
+        text = Path(name).read_text(encoding="utf-8")
+        assert old in text
+        Path(name).write_text(text.replace(old, new), encoding="utf-8", newline="\n")
+
+    def test_one_number_from_its_placeholder_to_the_refresh(self, tmp_path, monkeypatch, own_store, capfd):
+        folder = _example("oil-note", tmp_path / "oil-note")
+        monkeypatch.chdir(folder)
+        # `chartbook` in the build's line is the one of the reader's terminal
+        monkeypatch.setenv("PATH", str(Path(sys.executable).parent), prepend=os.pathsep)
+        _git("init")
+        done = {name: Path(name).read_text(encoding="utf-8") for name in ("chartbook.toml", "notes/summary.md", "paper.tex")}
+
+        page = (DOCS / self.PAGE).read_text(encoding="utf-8")
+        first = re.search(r"^```\{code-block\} toml\n:caption: [^\n]*\n\n(.*?)^```", page, flags=re.S | re.M)[1]
+        Path("chartbook.toml").write_text(first, encoding="utf-8", newline="\n")
+        Path("paper.tex").unlink()
+        self.as_shown(_chartbook("run", ok=False), of="[0.0%]", after="## 1.")
+        self.replace("chartbook.toml", "[0.0%]", "[15.0%]")
+        self.replace("chartbook.toml", "[January 1, 2000]", "[February 29, 2024]")
+        self.as_shown(_chartbook("run"), of="Built oil_note.", after="Put the two values in")
+
+        Path("chartbook.toml").write_text(done["chartbook.toml"].replace(" && chartbook export tex chartbook-values.tex", ""), encoding="utf-8", newline="\n")
+        self.replace("chartbook.toml", 'tex_files = ["paper.tex"]\n', "")
+        self.replace("notes/summary.md", "15.0%", "13.4%")
+        self.as_shown(_chartbook("run", ok=False), of="notes/summary.md:3", after="## 2.")
+
+        for name, text in done.items():
+            Path(name).write_text(text, encoding="utf-8", newline="\n")
+        assert _chartbook("run").endswith("  chartbook snapshot\n")
+        self.as_shown(_chartbook("claims", "check-tex"), of="OK: 1", after="## 3.")
+        self.replace("paper.tex", "15.0", "13.4")
+        self.as_shown(_chartbook("claims", "check-tex", ok=False), of="FAIL", after="## 3.")
+        self.replace("paper.tex", "13.4", "15.0")
+
+        self.replace("build.py", "80.5", "79.1")
+        capfd.readouterr()
+        said = _chartbook("run", ok=False)
+        # What a step of the build prints goes past the runner, straight to the terminal: put it where a reader sees it
+        self.as_shown(said.replace("\n", "\n" + capfd.readouterr().out, 1), of="paper.tex:6", after="## 5.")
+        for name in done:
+            self.replace(name, "15.0", "13.0")
+        _chartbook("run")
+
+
+@pytest.mark.parametrize("page", [*sorted(DOCS.glob("*.md")), *sorted((DOCS / "guide").glob("*.md")), *sorted((DOCS / "tutorials").glob("*.md"))], ids=lambda p: p.stem)
+def test_a_caption_is_no_web_address(page):
+    """`:caption: README.md` was a link to http://README.md, since .md and .py are countries' names too: a file's name stands in backticks."""
+    captions = re.findall(r"^:caption: (.*)$", page.read_text(encoding="utf-8"), flags=re.M)
+    assert [said for said in captions if re.search(r"\w\.(?:md|py|sh|rs|pl)\b", re.sub(r"`[^`]*`", "", said))] == []
 
 
 class TestDependingOnPipelines:

@@ -175,9 +175,8 @@ html_logo = "_static/logo-light.png"
 
 # Redirects for pages moved or merged in the 0.7.0 docs redesign
 redirects = {
-    "guide/documenting-a-pipeline": "find-your-work.html",
-    "guide/reading-and-writing-data": "find-your-work.html",
-    "guide/starting-a-project": "../getting-started.html",
+    "guide/documenting-a-pipeline": "convert-a-project.html",
+    "guide/reading-and-writing-data": "convert-a-project.html",
     "guide/claims": "numbers-in-a-paper.html",
     "guide/tables": "numbers-in-a-paper.html",
     "guide/reviews": "audit-a-result.html",

@@ -1,0 +1,7 @@
+.venv/
+docs/
+
+# What the build writes for the paper, and what LaTeX makes
+chartbook-values.tex
+paper.*
+!paper.tex

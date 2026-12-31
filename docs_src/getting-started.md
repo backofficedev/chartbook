@@ -27,7 +27,7 @@ Without uv: `pipx install chartbook-cli`, or `pip install chartbook-cli` in the 
 
 Later, `uv tool upgrade chartbook-cli` brings a newer one. `chartbook` tells you when there is one, at most once a day, with the line that upgrades yours ({ref}`how it knows, and how to turn it off <update-notice>`).
 
-Then make a folder with its own environment. (To use a folder of your own instead, go to {ref}`own-folder`.)
+Then make a folder with its own environment. (To use a folder of your own instead, go to {doc}`guide/convert-a-project`.)
 
 ::::{tab-set}
 :sync-group: shell
@@ -84,19 +84,19 @@ Add `chartbook.toml` to tell ChartBook **how to run your build** and **what it p
 
 ```{literalinclude} _examples/quickstart/chartbook.toml
 :language: toml
-:caption: chartbook.toml
+:caption: "`chartbook.toml`"
 ```
 
 Add `README.md` (your pipeline's home page in the catalog) and `.gitignore`:
 
 ```{literalinclude} _examples/quickstart/README.md
 :language: markdown
-:caption: README.md
+:caption: "`README.md`"
 ```
 
 ```{literalinclude} _examples/quickstart/.gitignore
 :language: text
-:caption: .gitignore
+:caption: "`.gitignore`"
 ```
 
 ## 3. Write your build script
@@ -105,7 +105,7 @@ Keep using Python, R, Stata, SQL, or a Makefile. Here is a small Python script t
 
 ```{literalinclude} _examples/quickstart/src/build_chart.py
 :language: python
-:caption: src/build_chart.py
+:caption: "`src/build_chart.py`"
 :emphasize-lines: 15
 ```
 
@@ -231,34 +231,7 @@ If you want a ready-made project with `uv`, `uv run doit`, example notebooks, an
 (own-folder)=
 ## A folder you have already
 
-You need no template and no new layout. For a folder with two scripts, a parquet file, a chart and a notebook, activate the environment that the scripts run in, and write this `chartbook.toml` beside them:
-
-```toml
-[project]
-name = "Oil Prices"
-
-[scripts]
-build = "python clean.py && python plot.py"
-
-[dataframes.prices]
-path = "prices.parquet"
-date_col = "Date"
-
-[charts.oil]
-name = "Oil Prices"
-path = "oil chart.png"
-depends_on = ["dataframe/prices"]
-
-[notebooks.explore]
-path = "explore.ipynb"
-```
-
-- `build` is what you type today to make everything, on one line. The scripts stay as they are.
-- `path` is where each file is now, from this folder. A name with a space is fine.
-- `depends_on` says which data the chart is drawn from. The catalog shows it on both pages.
-- A notebook is shown as you saved it. The build does not run it.
-
-Add a `README.md` if there is none, and a `.gitignore` with `.venv/`, `docs/` and whatever the build makes that you do not keep in git. Then go on with step 4 above. Leave out what you do not want to show yet: one dataframe or one chart is enough to begin with.
+You need no template and no new layout. A folder with scripts of your own takes one file beside them, `chartbook.toml`, which says what you type to build it and which files that makes. {doc}`guide/convert-a-project` goes through it in five minutes.
 
 (on-github)=
 ## When you put it on GitHub
@@ -276,9 +249,11 @@ id = "my_pipeline"
 
 ## Pick your use case
 
-- {doc}`guide/catalogs-and-data` — share a store with your team, and clean up old snapshots
-- {doc}`guide/find-your-work` — organize a pipeline's charts, datasets, and docs
+- {doc}`guide/convert-a-project` — bring in a project you already have, without rewriting it
+- {doc}`guide/starting-a-project` — start a new one from the template, set up for your coding agent
+- {doc}`guide/find-your-work` — search and list everything your projects have made
 - {doc}`guide/depending-on-pipelines` — read another project's data at a pinned version, and check that a fresh pull of your own data is the same
+- {doc}`guide/catalogs-and-data` — share a store with your team, and clean up old snapshots
 - {doc}`guide/agents` — teach Claude Code, Cursor, or other agents to use your catalog
 - {doc}`guide/numbers-in-a-paper` — check every number in your prose and LaTeX against the build
 - {doc}`tutorials/explore-a-catalog` — tour the four example pipelines end to end

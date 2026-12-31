@@ -1,0 +1,15 @@
+[project]
+name = "Oil Prices"
+
+[scripts]
+build = "python clean.py && python plot.py"
+
+[dataframes.prices]
+name = "Daily Oil Prices"
+path = "prices.parquet"
+date_col = "date"
+
+[charts.oil]
+name = "The Price of Oil"
+path = "oil.png"
+depends_on = ["dataframe/prices"]

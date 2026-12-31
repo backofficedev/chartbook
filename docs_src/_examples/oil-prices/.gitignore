@@ -1,0 +1,4 @@
+.venv/
+docs/
+prices.parquet
+oil.png

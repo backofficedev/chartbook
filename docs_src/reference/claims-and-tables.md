@@ -49,6 +49,44 @@ range = { min = 0, max = 25 }
 - `chartbook run --check` lists the numbers that do not match. `chartbook docs build` builds the site all the same, and warns of how many there are.
 - A standalone `![Caption](cb:chart/curve)` embeds a chart, table, or claim in place (up to 50 embeds per page; notes cannot be embedded).
 
+### A link that only looks like one
+
+A number is checked only where its link names a value. A link that reads as a reference and is none fails, with the form to write:
+
+| Where | Written | To write |
+|---|---|---|
+| a claim's body | `[4.31%](ten_year)`: the key, with no `#` | `[4.31%](#ten_year)` |
+| a claim's body or write-up | `{ten_year}` or `{ten_year:.2f}`: the key in braces, which a reader sees as they are | `[4.31%](#ten_year)` |
+| a claim's body, a note, a notebook | `[4.31%](claim/forecast_band#ten_year)`: no `cb:` | `[4.31%](cb:claim/forecast_band#ten_year)` |
+| a note, a notebook | `[4.31%](#ten_year)`: a key, where only a claim's own body has keys | `[4.31%](cb:claim/forecast_band#ten_year)` |
+| anywhere | `[4.31%](cb:claim/forecast_band)`: the claim, and none of its values | `[4.31%](cb:claim/forecast_band#ten_year)` |
+| a `.tex` file that git tracks | `\cbcheck{4.31\%}{claim/forecast_band\#ten_year}`, in a file that is not in `tex_files` and that no file there reads in | `tex_files = ["paper/outlook.tex"]` under `[project]` in `chartbook.toml` |
+
+```console
+$ chartbook run --check
+notes/outlook.md:5: [9.9%](claim/growth#latest): this reads as a reference, and without cb: it is no link to one: nothing is checked. Write [9.9%](cb:claim/growth#latest).
+```
+
+A link to a file that is there, to a heading of the page (`[Growth](#growth)`), to a web address or a footnote is left alone. Words linked to a whole claim, `[the forecast](cb:claim/forecast_band)`, are a reference to it, and pass.
+
+### Before the first build
+
+Until the build has written a claim's data file, `chartbook run --check` says once that it is not there, and compares no number of the claim. The first `chartbook run` builds, and then stops on the numbers that are not the stored ones. So a sentence can be written before its numbers exist, with a placeholder in the form each will have: `[0.0%](#ten_year)`, `[January 1, 2000](#as_of)`, `[0 bps](#half_width)`. The message gives the value to write, to the decimals of the placeholder.
+
+### The unit after a number
+
+A unit may stand in the link or right after it, and is checked in both places: `[341.2 bps](#hy)`, `[341.2](#hy) basis points`. When a provider goes from percent to basis points, the words after the link are wrong and the number may be right. The check says so, with the two ways to put it right:
+
+```text
+notes/outlook.md:12: [341.2](cb:claim/credit#hy): the text after the number says percent, and the stored value is 341.2 bps. Write basis points after it, or [3.412](cb:claim/credit#hy?as=pct).
+```
+
+So it does for `\cbcheck{341.2}{claim/credit\#hy}\%` and for `\cbval{claim/credit}{hy}\%`, which prints the stored number as it is. `chartbook lock inputs --update` says it first, where the column is another pipeline's: `the unit of 'hy' was pct and is bps`.
+
+A share stored as `0.05` is checked against `5%` where its unit says so: `claims.val(0.05, unit="decimal")`. Without the unit the check fails, and says to add it.
+
+A fall is stored with its minus, so `fell [0.3%](#change)` does not match a stored `-0.3`. Have your script write the size of the fall under a key of its own, `decline = { value = 0.3, unit = "pct" }`, and link that.
+
 ## How a number is written
 
 A written number is right when the stored value, in the unit written, is within half a unit of the last place written: `4.26%`, `4.3%` and `4%` are all right for a stored `4.2568 pct`. A value exactly half way is right both ways, since programs differ on it: for `2.675`, a person and Excel write `2.68`, and Python, R and Stata `2.67`. A value that rounds to zero is `0.0%`, and where it is negative `-0.0%` is right too: both for `-0.04 pct`, and only `0.0%` for `0.04 pct`.
@@ -100,11 +138,13 @@ notes/yield_outlook.md:7: [79 bps](cb:us_treasury_curve:claim/curve_at_end#slope
 
 `expected` is the stored value in the unit and to the decimals written, `exact` the same in full where it has more digits, and `stored` the value as it is kept where its unit is another. A stored number is shown without the noise of binary arithmetic: `3.5746`, where a script left `3.5746000000000007`. `chartbook claims get` and `--json` give it with every digit. With `--json` each has `cited`, the text as written, and `expected`, the stored value written the same way (`61 bps`), at its `file`, `line` and `position`: {doc}`../guide/numbers-in-a-paper` says how to bring a paper up to date with them, and {doc}`json` has every key.
 
+(numbers-with-no-link)=
 ### Numbers with no link
 
 `chartbook claims unlinked [PATHS...]` lists the numbers typed without a link that sit beside a cited value, by file and line, each with the citation, the value stored now, and whether the number matches it. It reads what `chartbook run --check` reads, or only the files you name, and a LaTeX file that is named is read whether or not `tex_files` has it. It exits 0 whatever it finds, and warns of a page it could not read, and of citations with no stored value, as before the first build. {doc}`../guide/numbers-in-a-paper` says when to use it.
 
 - **Beside a cited value** is a number that a citation in the same file writes too, to the same decimals and in the same unit; or one in the unit of a citation, within 5% of the value stored for it. With no unit it must have as many decimals as the citation. Written as several citations are that hold different values, it may be a copy of any: up to three are named, one it differs from first, and all are in `also_beside` with `--json`. In a table only the first counts, since the rows of a column are often close to each other. For LaTeX, the citations are those of the whole paper.
+- **Before or after a correction.** A copy is written as its citation is until the citation is corrected, and so is listed however far the value has moved. After the correction, a copy more than 5% away is only in `--all`. `chartbook snapshot` looks too, and warns: a pipeline with no build script, or one built another way and snapshotted with `--as-is`, never passes `chartbook run`.
 - **`--all`** lists every number typed with a unit, with decimals or with grouped thousands (`1,250`).
 - **Never listed:** years, dates and counts; the number of a table, a figure or a section; what is in code, mathematics, a comment, an address, a label or a reference, a link or a citation; the list of references; a LaTeX length; and a file that the build or `chartbook export tex` writes.
 - **`--json`** gives each with `file`, `line`, `position`, `typed`, and `beside`, with `ref`, `stored_value` and `matches`: {doc}`json`.
@@ -145,6 +185,46 @@ Common regression-table decorations are stripped when parsing `written`:
 - **When a file is not there:** `\input{sections/intro}` or `\input{intro.tex}` fails the check. There is only a note, and the citations in the file are not checked, where git ignores the file (the build has not written it yet) or the project is not in git, the path is made of a macro (`\input{\PathToOutput/t.tex}`; list that file in `tex_files`), or the file is outside the project. A file the paper itself asks about first (`\IfFileExists`) never fails, nor does a bare name such as `\input{intro}`, which LaTeX may find elsewhere. The files that a build writes and has not written yet are one note, with how many there are, the first few, and `chartbook run`, the line that writes them; with `--json`, `warnings` has a text for each, with its file and line. After a `chartbook run` whose build did not write them, the note says that.
 - **Exporting macros:** `chartbook export tex paper/chartbook-values.tex` writes `\cbval{claim/...}{key}`, `\cbvallink{claim/...}{key}`, `\cbtable{...}`, and `\cbchart{...}` macros for `\input` in LaTeX. Pass `--catalog-url https://catalog.example/` to enable clickable `\href` links in `\cbvallink` and `\cbcheck` (toggleable in LaTeX with `\cbLinkstrue` / `\cbLinksfalse`; `\cbval` stays purely expandable). `--underline-links` draws a line under each linked number, in the link's colour (`\cbUnderlinetrue` / `\cbUnderlinefalse`; `\cbLinkStyle` is the macro each link's text is set in, to redefine). (With `--json`, `chartbook claims check-tex` lists each citation with its `macro`: `cbcheck`, `cbval`, `cbtable` or `cbchart`. See {doc}`json`.)
 - **Splitting manifests:** `[project] includes = ["./claims/*.toml"]` lets you split asset declarations across TOML files; paths inside them remain relative to the pipeline folder.
+
+### A paper's files, and what the check says of them
+
+`tex_files = ["paper/main.tex"]` under `[project]` names the paper. The check reads it and the files it reads in. A `.tex` file that git tracks and that cites, and that is reached from nowhere, fails once for the file, with the line to write:
+
+```console
+$ chartbook run --check
+paper/outlook.tex:3: 2 \cbcheck citations here are not checked: the file is not in tex_files, and no file there reads it in. To check them, under [project] in chartbook.toml: tex_files = ["paper/main.tex", "paper/outlook.tex"]
+```
+
+To keep an old draft out of the check, do not track it in git, or take the macros out of it.
+
+A paper may be put together by the build: git tracks `sections/intro.tex` and others, the build writes `_output/sections_01.tex` of them, and `paper/main.tex` reads that in. The sections need not be in `tex_files`. A citation of theirs that is also in a file that is read, the same macro with the same number and the same reference, is checked there. A section the build leaves out is said, once the build has run.
+
+In a clone that is not built yet, the files that the build writes are not there. That is a note and no failure, and until then no other `.tex` file fails for being outside `tex_files`:
+
+```console
+$ chartbook run --check
+Warning: paper/main.tex reads in 6 files that git ignores and the build has not written yet, so their citations are unchecked: _output/sections_01.tex, _output/sections_02.tex, _output/t1.tex, _output/t2.tex and 2 more.
+To build:
+  chartbook run
+```
+
+Add the file that `chartbook export tex` writes to `.gitignore`: the build writes it, and `chartbook snapshot` refuses a build that changed a file git tracks. Where it is older than the values it holds, the paper would print the old ones. `chartbook run --check`, `chartbook audit` and `chartbook claims check-tex` fail then: run the build again. In a fresh clone the file is not there yet, and that is no failure.
+
+A slip that LaTeX would report only as an undefined macro, and a draft with a macro of your own would not report at all, fails the check as well:
+
+```console
+$ chartbook claims check-tex
+FAIL paper.tex:2: \cbchek{7.5\%}{claim/inflation_now\#peak}: \cbchek is no macro of ChartBook's, so nothing here is checked; did you mean \cbcheck?
+```
+
+(links-of-your-own-look)=
+### The values and the links of a paper
+
+- **`\cbval`** gives the stored value as it is, not rounded and with no unit (`4.2568`). Only the noise of binary arithmetic is left out (`310.4` for `310.40000000000003`). It works in captions and inside siunitx's `\num`, which can round it: `\num[round-mode=places,round-precision=2]{\cbval{...}{...}}`.
+- **`\cbvallink`** is the same value with a link to the catalog, where `--catalog-url` was given to `chartbook export tex`. `\cbcheck` links the number you typed.
+- **Links need `hyperref`.** Where the export has links and the paper does not load `\usepackage{hyperref}`, the numbers are printed with no link, and LaTeX warns: `Package chartbook Warning: No number is linked: add \usepackage{hyperref} to the preamble.`
+- **`--catalog-url`** is the address of a catalog's site on the web, and begins with `http://` or `https://`. Each link is that address and the page of the claim or the table: `https://catalog.example.com/#/p/oil_note/claim/price_rise?part=rise`.
+- **A look of your own:** `\renewcommand\cbLinkStyle[1]{\textbf{#1}}` after the `\input`. In a citation of several words, set them with `\textbf{...}` and not `\bfseries`: each word is underlined by itself, so that the line can break, and a declaration ends with the first.
 
 ## Reading claims and tables from Python or CLI
 
