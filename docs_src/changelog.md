@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The tutorial is written anew.** It shows what each command prints and says why you type it: when to commit, when you pin by hand, and what somebody who comes from an older ChartBook meets. You break a number in a paper on purpose, and see ChartBook find it. The guide says where to keep the repositories of projects that read each other. ([#404](https://github.com/backofficedev/chartbook/issues/404) to [#411](https://github.com/backofficedev/chartbook/issues/411))
 - **A demo catalog and an example paper are on the web.** Each number in the [PDF](https://backofficedev.github.io/chartbook/_static/examples/us-rates-outlook.pdf) links to its page in the [catalog](https://backofficedev.github.io/chartbook/demo-catalog/).
 - **The copy button of the docs copies the commands,** and leaves out the `$` and what they print. The videos in the Quickstart and the guides wait until you start them.
+- **A wrong number is said with what to type in its place.** `the text says '0.0%', the data says '14.3%' (exactly 14.28571428571429 pct).` The second is written as your text writes it: `14.3\%` in LaTeX, `December 31, 2023` where you wrote a date so. What `--json` gives has the same keys.
+- **After a run, the last lines begin with what to do:** `Commit, then put it in your catalog, where other projects can read it too:`, and `chartbook snapshot`.
+- **`chartbook init` offers the name and email that git has for you.** Where git has none, Enter leaves them empty, and the project's files have no author. It wrote `Your Name` there.
+- **A catalog address that a PDF cannot open is answered with what to do.** For a folder or a `file://` address, `chartbook export tex` prints the two lines that serve your catalog's site on your own computer, to try the links there. `chartbook claims check-tex` now holds `--catalog-url` to the same rule, whatever kind of appendix it writes.
 
 ### Fixed
 

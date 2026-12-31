@@ -107,8 +107,8 @@ Audit of backofficedev/us_rates_outlook: FAILED (10 claims, 3 tables, 54 \cbchec
   ✗ claim/curve_slope               1 value written is not the stored one; definition reviewed by jeremy (approved)
   …
 2 values written in the text are not the stored ones:
-  ✗ paper/main.tex:95: \cbcheck{61 bps}{claim/curve_slope#slope}: Value mismatch: prose wrote '61 bps', expected 79 bps.
-  ✗ notes/yield_outlook.md:8: [5.46 bps](cb:treasury_rate_forecasts:table/forecast_eval#h1/rmse): Value mismatch: prose wrote '5.46 bps', expected 5.47 bps.
+  ✗ paper/main.tex:95: \cbcheck{61 bps}{claim/curve_slope#slope}: the text says '61 bps', the data says '79 bps'.
+  ✗ notes/yield_outlook.md:8: [5.46 bps](cb:treasury_rate_forecasts:table/forecast_eval#h1/rmse): the text says '5.46 bps', the data says '5.47 bps'.
 ```
 
 Numbers that agree with the text may still be old. Move the pins with `chartbook lock inputs --update` and do not build, and the claims have the numbers of the data before. The audit fails then, marks each such claim and table `made before the pins moved`, and prints `chartbook run`, which makes them again. It knows this from your last build on this computer, so a fresh clone, or a CI job that does not build, cannot tell.
