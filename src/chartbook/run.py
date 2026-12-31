@@ -2881,9 +2881,7 @@ def run(
                     on_snapshot(step, made)
                 if step.source == "upstream" and wrote_lockfile:
                     try:
-                        unrecorded = bool(snapshots._git(
-                            step.directory, "status", "--porcelain", "--untracked-files=all", "--", lock.LOCK_FILE
-                        ).strip())
+                        unrecorded = bool(snapshots.uncommitted(step.directory, only=lock.LOCK_FILE))
                     except snapshots.SnapshotError:
                         unrecorded = False
                     if unrecorded:
