@@ -263,6 +263,34 @@ That is PyPI, with the token from `UV_PUBLISH_TOKEN` or `--token`.
 
 `chartbook` goes first, since `chartbook-cli` asks for exactly that version of it. Name the files. `uv publish` alone uploads everything in `dist/`, which keeps the builds of before, development versions among them, and PyPI never takes a version number twice.
 
+### The docs and the demo catalog
+
+GitHub Pages serves the `docs/` folder of the `gh-pages` branch, and a release replaces it with a fresh `uv run doit sphinx`. Beside the docs is the demo catalog, in `docs/demo-catalog/`: the catalog that {doc}`the tutorial <tutorials/explore-a-catalog>` makes. The numbers of the tutorial's example PDF link into it, so one script makes both. It does what the tutorial says, and publishes nothing:
+
+```bash
+cd web
+npm ci
+npm run build
+cd ..
+uv run python docs_src/_demo/make_demo_catalog.py
+```
+
+It clones the four public repositories into a temporary folder, and takes some five minutes. It needs `xelatex`. It writes two things:
+
+- `docs_src/_static/examples/us-rates-outlook.pdf`, which is committed to `main` and reaches the site with the docs;
+- `_build/demo-catalog/`, some 130 MB, which is not committed to `main`.
+
+It stops, and writes neither, where one of them holds a folder of your computer, its name or an email address, or where a link of the PDF has no page in the catalog.
+
+At a release:
+
+1. Run the script before the tag, at the version to be released: the foot of each page of the catalog says which ChartBook made it. Commit the PDF.
+2. Build the docs.
+3. In a checkout of `gh-pages`, replace what is in `docs/` with the new docs, then copy `_build/demo-catalog` to `docs/demo-catalog`. Replacing the docs takes the old catalog away, so do not leave the copy out.
+4. When GitHub Pages has built, click a few numbers of the PDF on the site.
+
+Where neither the tutorial's repositories nor the look of a catalog has changed, keep the PDF and the `docs/demo-catalog/` that are there: a new copy adds some 40 MB to the repository.
+
 ## Questions?
 
 - Open an issue for discussion

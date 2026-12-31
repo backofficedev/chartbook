@@ -105,7 +105,9 @@ chartbook store export acme/rates --latest --to ~/for-lee
 
 It holds everything the snapshot does, assets marked `publish = false` too. It then says which folder to send. Lee takes it into a store of theirs with `chartbook store import FOLDER`. Without `--latest`, every snapshot goes.
 
-:::{warning} Never delete snapshot folders by hand
+:::{admonition} Never delete snapshot folders by hand
+:class: warning
+
 Another project may still use an old snapshot. `chartbook store gc` knows which ones are in use, and it can be undone.
 :::
 
