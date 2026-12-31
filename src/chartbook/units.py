@@ -971,6 +971,15 @@ def parse_prose_value(label: str, *, latex: bool = False) -> ParsedLabel:
                         ),
                     )
             else:
+                scale = next((s for s, spelled in _WORDS_OF_A_SCALE.items() if re.fullmatch(spelled, tail)), None)
+                if scale is not None:
+                    # "$8.1 billion" is how a report writes money: both ways that pass are said, the one that keeps its words too
+                    said = f"{_in_quotes(label)} has a word in the link. Write the scale as a letter: {_in_quotes(label.strip()[:-len(tail)].rstrip() + scale)}."
+                    if not sign:  # a minus belongs in the link, with its currency sign after it
+                        number, query = m.group("num"), f"...?as={iso}:{scale}"
+                        outside = f"\\cbcheck{{{number}}}{{{query}}}" if latex else f"[{number}]({query})"
+                        said += f" Or keep the word, with it and the sign outside: {chr(92) if latex and curr_sym == '$' else ''}{curr_sym}{outside} {tail}."
+                    return ParsedLabel(kind="mixed", raw=label, error=said)
                 return ParsedLabel(
                     kind="mixed",
                     raw=label,
@@ -1595,14 +1604,26 @@ _UNIT_AFTER = {
         rf"(?:\}}|\$|\\\)){{0,3}}(?:-|(?:~|\\[,;: ]|\{{\}}|[ \t\u00a0\u202f]|\n(?=[ \t]*\S))*)(?:\\(?=%)|(?!%))(?:{_WORDS_AFTER})(?![A-Za-z])"
     ),
 }
+#: A scale's letter is read only where nothing stands before it, ``[8.1](#debt)M``: after a space, a B or a T is as well a word or a name
+_LETTER_AFTER = {False: re.compile(r"[*_]{0,3}(?P<letter>[kKMBT])(?![A-Za-z])"), True: re.compile(r"(?:\}|\$|\\\)){0,3}(?P<letter>[kKMBT])(?![A-Za-z])")}
 _SAID_IN_PROSE = {"pct": "percent", "pp": "percentage points", "bps": "basis points", "k": "thousand", "M": "million", "B": "billion", "T": "trillion"}
 _SCALED = ("count", "oil_volume")
 
 
 def unit_words_after(text: str, end: int, *, latex: bool = False) -> str:
     """The unit typed right after a number that ends at *end* of *text*: ``percent``, ``%``, ``billion``; "" for none."""
+    after = _unit_after(text, end, latex)
+    return after[1] if after is not None else ""
+
+
+def _unit_after(text: str, end: int, latex: bool) -> Optional[tuple[str, str, int]]:
+    """The unit typed right after *end* of *text*, as :func:`parse_unit` calls it, as it is typed, and where it ends; None for none."""
     after = _UNIT_AFTER[latex].match(text, end)
-    return " ".join(after.group(str(after.lastgroup)).split()) if after is not None else ""
+    if after is not None:
+        name = str(after.lastgroup)
+        return name, " ".join(after.group(name).split()), after.end()
+    letter = _LETTER_AFTER[latex].match(text, end)
+    return (_PROSE_SCALE_MAP[letter.group("letter")], letter.group("letter"), letter.end()) if letter is not None else None
 
 
 @dataclass(frozen=True)
@@ -1651,7 +1672,7 @@ def _unit_goes_inside(
     if _prose_match(stored_value, label, stored_unit=stored_unit, query=query, latex=latex, offer=False).ok:
         return None
     # The text as it is read, the words with it
-    whole = label + (("\\%" if latex else "%") if words == "%" else f" {words}")
+    whole = label + (("\\%" if latex else "%") if words == "%" else words if words in _PROSE_SCALE_MAP else f" {words}")
     said = f"the text says {_in_quotes(whole)}, and the stored value is {_said_plainly(stored_value)}"
     if stored_unit is None:
         base = f"{currency or 'count'}:{name}" if name in _WORDS_OF_A_SCALE else name
@@ -1699,13 +1720,13 @@ def other_unit_after(
     """
     if isinstance(stored_value, bool) or not isinstance(stored_value, (int, float, Decimal, Fraction)) or (stored_unit is None and label is None):
         return None
-    after = _UNIT_AFTER[latex].match(text, end)
+    after = _unit_after(text, end, latex)
     if after is None:
         return None
-    name = str(after.lastgroup)
+    name, words, ends = after
     q = dict(query or {})
     if label is not None and not set(q) - {"tol", "as"}:
-        inside = _unit_goes_inside(stored_value, label, name, " ".join(after.group(name).split()), text[after.end():after.end() + 1] == "-", stored_unit, q, latex, kept_in)
+        inside = _unit_goes_inside(stored_value, label, name, words, text[ends:ends + 1] == "-", stored_unit, q, latex, kept_in)
         if inside is not None:
             return inside
     if stored_unit is None:
@@ -1721,7 +1742,7 @@ def other_unit_after(
             wanted = name
         else:
             # "3 million-dollar grants" says nothing of the 3
-            if (its.dimension not in _SCALED and its.currency is None) or text[after.end():after.end() + 1] == "-":
+            if (its.dimension not in _SCALED and its.currency is None) or text[ends:ends + 1] == "-":
                 return None
             wanted = f"{its.canonical.partition('/')[0].partition(':')[0]}:{name}"
         target = parse_unit(f"{wanted}/{its.period}" if its.period else wanted)
@@ -1751,7 +1772,6 @@ def other_unit_after(
                 number = number.rstrip("0").rstrip(".")
         if number is not None and not _prose_match(stored_value, number, stored_unit=stored, query={"as": target.canonical}, latex=latex).ok:
             number = None
-    words = " ".join(after.group(name).split())
     asked = f", which ?as={q['as']} asks for in {its.canonical}" if "as" in q else ""
     in_words = _SAID_IN_PROSE.get(its.canonical.partition("/")[0].rpartition(":")[2])
     return OtherUnitAfter(

@@ -137,3 +137,34 @@ def test_a_dash_or_the_next_item_of_a_list_is_no_unit(after, latex):
     """A list whose next item begins with "- percent" gave its word to the number above."""
     assert units.unit_words_after(after, 0, latex=latex) == ""
     assert units.unit_words_after("-percent", 0, latex=latex) == "percent"  # "a 341.2-percent rise"
+
+
+@pytest.mark.parametrize("label, latex, letter, outside", [
+    ("$8.1 billion", False, "'$8.1B'", "$[8.1](...?as=USD:B) billion."),
+    (r"\$8.1 billion", True, r"'\$8.1B'", r"\$\cbcheck{8.1}{...?as=USD:B} billion."),
+    ("€3.10 mn", False, "'€3.10M'", "€[3.10](...?as=EUR:M) mn."),
+    ("-$8.1 billion", False, "'-$8.1B'", None),
+])
+def test_money_with_its_word_in_the_link_is_told_both_ways_that_pass(label, latex, letter, outside):
+    """`$8.1 billion` is how a report writes money. The two messages it met sent its author in a circle."""
+    error = units.parse_prose_value(label, latex=latex).error
+    assert f"Write the scale as a letter: {letter}." in error
+    assert error.endswith(outside) if outside else "outside" not in error
+
+
+def test_both_ways_do_pass(tmp_path, monkeypatch):
+    project(tmp_path, monkeypatch, note="$[2.3](cb:claim/credit#debt?as=USD:B) billion and [$2.3B](cb:claim/credit#debt)",
+            paper=r"\$\cbcheck{2.3}{claim/credit\#debt?as=USD:B} billion and \cbcheck{\$2.3B}{claim/credit\#debt}")
+    manifest = tmp_path / "chartbook.toml"
+    manifest.write_text(manifest.read_text(encoding="utf-8") + 'debt = { value = 2344000000, unit = "USD" }\n', encoding="utf-8")
+    code, said = answer("run", "--check")
+    assert code == 0, said
+
+
+@pytest.mark.parametrize("after, latex, caught", [
+    ("M", False, True), ("**M", False, True), ("}$M", True, True), ("k", False, True),
+    ("B", False, False), (" M", False, False), ("Many", False, False), ("", False, False),
+])
+def test_a_letter_right_after_the_link_is_a_scale_and_a_word_is_not(after, latex, caught):
+    """`$[8.1](#debt)M` for a stored 8.05 billion passed."""
+    assert (units.other_unit_after(8.05, "8.1", after, 0, stored_unit="USD:B", latex=latex) is not None) is caught
