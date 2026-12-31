@@ -862,11 +862,11 @@ def test_a_wrong_number_in_a_note_is_of_the_claim_it_cites(paper):
     (claim,) = [line for line in lines if line.startswith("  ✗ claim/headline")]
     assert "   1 value written is not the stored one; " in claim
     at = lines.index("1 value written in the text is not the stored one:")
-    assert lines[at + 1].startswith("  ✗ notes/method.md:5: [99 bps](cb:claim/headline#spread): Value mismatch") and ran.output.count("Value mismatch") == 1
+    assert lines[at + 1].startswith("  ✗ notes/method.md:5: [99 bps](cb:claim/headline#spread): the text says") and ran.output.count("the text says") == 1
     # It is that claim's: the table's audit passes, and the claim's own does not, and says it under the claim
     assert _run(paper, "audit", "table/fit").exit_code == 0
     own = _run(paper, "audit", "claim/headline")
-    assert own.exit_code == 1 and "\n      ✗ notes/method.md:5: [99 bps](cb:claim/headline#spread): Value mismatch" in own.output
+    assert own.exit_code == 1 and "\n      ✗ notes/method.md:5: [99 bps](cb:claim/headline#spread): the text says" in own.output
 
 
 # What a policy finds ------------------------------------------------------------------------------------

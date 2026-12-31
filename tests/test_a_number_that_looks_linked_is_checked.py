@@ -169,7 +169,7 @@ def test_a_reference_with_a_bare_hash_is_checked_and_is_no_mistake(project):
     assert _run("claims", "check-tex").output.splitlines()[-1] == "OK: 1 \\cbcheck citation verified."
     _put(project / "paper.tex", "\\cbcheck{2.5\\%}{claim/growth#latest}", "\\cbcheck{7.5\\%}{claim/growth#latest}")
     said = _run("claims", "check-tex")
-    assert said.exit_code == 1 and "expected 2.5 pct" in said.output and "1 of 1" in said.output, said.output
+    assert said.exit_code == 1 and "the data says '2.5\\%'" in said.output and "1 of 1" in said.output, said.output
 
 
 def test_one_mistake_is_one_problem(project):
@@ -192,9 +192,9 @@ def test_a_claim_not_built_yet_is_said_once(project):
     about = [line.split("body: ")[1] for line in checked.output.splitlines() if "later" in line]
     # The file there, each placeholder is answered with the number to write
     assert about == [
-        "[0.0%](#a): Value mismatch: prose wrote '0.0%', expected 1.3 pct (exact 1.26 pct).",
-        "[0.0%](#b): Value mismatch: prose wrote '0.0%', expected 2.0 pct.",
-        "[0](#c): Value mismatch: prose wrote '0', expected 3.",
+        "[0.0%](#a): the text says '0.0%', the data says '1.3%' (exactly 1.26 pct).",
+        "[0.0%](#b): the text says '0.0%', the data says '2.0%'.",
+        "[0](#c): the text says '0', the data says '3'.",
     ], checked.output
 
 
@@ -209,9 +209,9 @@ def test_a_claim_not_built_yet_is_said_once(project):
     ],
 )
 def test_a_round_figure_is_told_of_the_tolerance(stored, written, hint):
-    """``[2,000](#payrolls_added)`` for 2344 was answered ``expected 2344`` alone, with no word that ``?tol=`` is how a round figure is written."""
+    """``[2,000](#payrolls_added)`` for 2344 was answered with 2344 alone, with no word that ``?tol=`` is how a round figure is written."""
     match = check_prose_match(stored, written)
-    assert not match.ok and match.message == f"Value mismatch: prose wrote '{written}', expected {match.expected_display}.{hint}", match.message
+    assert not match.ok and match.message == f"the text says '{written}', the data says '{match.expected_written}'.{hint}", match.message
     if hint:
         assert check_prose_match(stored, written, query={"tol": hint.split("?tol=")[1].split()[0]}).ok
 

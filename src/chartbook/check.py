@@ -387,8 +387,8 @@ def as_read(problems: list, relative_to: Optional[Path] = None) -> list[str]:
 def tex_problem(result) -> "Problem":
     """A ``\\cbcheck`` that does not hold (:class:`chartbook.claims.TexCheckResult`), as the problem every command says and gives."""
     hit = result.hit
-    # A citation that could not be read (an \input of nothing) is said as it is
-    said = result.message if hit.problem is not None else f"\\cbcheck{{{hit.written}}}{{{hit.raw_ref}}}: {result.message}"
+    # A citation that could not be read (an \input of nothing) is said as it is; one typed over two lines, on one
+    said = result.message if hit.problem is not None else f"\\cbcheck{{{' '.join(hit.written.split())}}}{{{hit.raw_ref}}}: {result.message}"
     return (WrongNumber if hit.problem is None else Problem)(
         hit.file, "tex", "", said, line=hit.line,
         ref=result.resolved_ref or (hit.raw_ref if hit.problem is None else None), cited=hit.written if hit.problem is None else None,
@@ -3486,7 +3486,10 @@ def check_claims(
                 # What to write in its place, in the label's own marks: **4.37%** for a written **4.26%**
                 expected, found = match.expected_written, link.label.find(shown)
                 if expected is not None and shown != link.label:
-                    expected = link.label[:found] + expected + link.label[found + len(shown):] if found >= 0 else None
+                    after = found + len(shown)
+                    if found > 0 and link.label[found - 1] == "\\" and expected[:1].isalnum():
+                        found -= 1  # [\-3.1], once it is 5.5: the backslash was the minus's
+                    expected = link.label[:found] + expected + link.label[after:] if found >= 0 else None
                 problems.append(
                     _at(
                         WrongNumber, source_file, table, field, link, f"{written}: {match.message}",

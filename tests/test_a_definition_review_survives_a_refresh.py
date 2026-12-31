@@ -91,7 +91,7 @@ def _refresh(folder: Path) -> None:
     """The data moves, and the author types each number again, as the check asks."""
     _write(folder / "claims" / "curve_slope.toml", DATA_REFRESHED)
     wrong = _check(folder)
-    assert wrong.exit_code != 0 and "[4.26%](#ten_year): Value mismatch" in wrong.output, wrong.output
+    assert wrong.exit_code != 0 and "[4.26%](#ten_year): the text says" in wrong.output, wrong.output
     _edit(folder, lambda raw: raw["claims"]["curve_slope"].update(body=BODY_REFRESHED))
 
 

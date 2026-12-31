@@ -90,11 +90,11 @@ def test_a_way_of_writing_is_read_as_the_page_says(label, value, unit, kind):
         assert result.ok, f"the page says [{label}] is {kind} for {value} {unit or ''}, and the check says: {result.message}"
     else:
         assert not result.ok, f"the page says [{label}] is {kind} for {value} {unit or ''}, and the check passes it"
-    # What is wrong is a mismatch, said with the stored value; what is refused is not read, and the message says how to write it
+    # What is wrong is said beside the stored value; what is refused is not read, and the message says how to write it
     if kind == "wrong":
-        assert "mismatch" in result.message, result.message
+        assert result.message.startswith("the text says "), result.message
     if kind == "refused":
-        assert "mismatch" not in result.message, result.message
+        assert not result.message.startswith("the text says "), result.message
 
 
 @pytest.mark.parametrize(("label", "value", "unit"), [(label, value, unit) for label, value, unit, kind in WRITTEN if kind == "right" and not isinstance(value, datetime.date)])

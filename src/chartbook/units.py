@@ -1097,6 +1097,21 @@ def _text_written(label: str, *, latex: bool) -> str:
     return " ".join(text.split())
 
 
+def _in_quotes(text: str) -> str:
+    """A text as a message quotes it: on one line, as it is typed. One that a terminal would not print as it is (an escape) is written out."""
+    text = " ".join(text.split())
+    return f"'{text}'" if text.isprintable() else repr(text)
+
+
+def _said_plainly(value: Any) -> str:
+    """A stored value as a sentence names it: ``2026-03-31``, ``true``, ``4.37``, ``'AR(1)'``."""
+    if isinstance(value, bool):
+        return str(value).lower()
+    if isinstance(value, date):
+        return value.isoformat()
+    return _in_quotes(value) if isinstance(value, str) else as_stored(value)
+
+
 _MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
 _SIGN_BEFORE_NUMBER = re.compile(r"(?:--?|[+\u2212])(?=[\s$\u20ac\u00a3\u00a5{}\\]*$)")
 _NUMBER_WRITTEN = re.compile(r"\d+(?:,\d{3})*(?:\.\d+)?|(?<![\d.])\.\d+")
@@ -1203,15 +1218,11 @@ def check_prose_match(
     Where it does not hold, the result says what is wrong in a word
     (``fault``) and, where a number or a date put in place of the written
     one would be right, the label as it should read (``expected_written``).
+    Its message then has that label in quotes, to be typed as it stands:
+    ``the text says '0.0%', the data says '14.3%'``. Where there is none,
+    it names the stored value, and never as what the data "says".
     """
-    result = _prose_match(stored_value, label, stored_unit=stored_unit, query=query, latex=latex)
-    if result.ok or result.expected_written is None:
-        return result
-    # What is offered in its place is itself held to the check: it is right, or it is not offered
-    again = _prose_match(stored_value, result.expected_written, stored_unit=stored_unit, query=query, latex=latex)
-    if again.ok and result.expected_written != label:
-        return result
-    return MatchResult(ok=False, message=result.message, expected_display=result.expected_display, warnings=result.warnings, fault=result.fault)
+    return _prose_match(stored_value, label, stored_unit=stored_unit, query=query, latex=latex)
 
 
 def _prose_match(
@@ -1221,8 +1232,25 @@ def _prose_match(
     stored_unit: Optional[Union[str, UnitSpec]] = None,
     query: Optional[dict[str, str]] = None,
     latex: bool = False,
+    offer: bool = True,
 ) -> MatchResult:
-    """:func:`check_prose_match`, with what it offers in place of a wrong value not yet checked itself."""
+    """:func:`check_prose_match`; with no *offer*, only whether it holds: so is what would be written in place of a wrong value itself held to the check."""
+
+    def wrong(fault: str, written: Optional[str], display: str, *, exactly: str = "", stored: str = "", more: str = "") -> MatchResult:
+        """A value written that is not the stored one, with *written* to put in its place where that is right, else with the *stored* one."""
+        if not offer:
+            return MatchResult(ok=False, fault=fault)
+        if written == label or written is not None and not _prose_match(
+            stored_value, written, stored_unit=stored_unit, query=query, latex=latex, offer=False
+        ).ok:
+            written = None
+        said = f"the text says {_in_quotes(label)}, "
+        if written is not None:
+            said += f"the data says {_in_quotes(written)}{f' (exactly {exactly})' if exactly else ''}."
+        else:
+            said += f"and the stored value is {stored or _said_plainly(stored_value)}."
+        return MatchResult(ok=False, message=said + more, expected_display=display, fault=fault, expected_written=written)
+
     q = dict(query or {})
     unknown_q = set(q) - {"as", "tol", "scale"}
     if unknown_q:
@@ -1248,12 +1276,12 @@ def _prose_match(
         return MatchResult(ok=True)
     if parsed.kind == "mixed":
         if isinstance(stored_value, str) and not q and any(ch.isalpha() for ch in stored_value):
-            return MatchResult(
-                ok=False, message=f"Text mismatch: prose wrote '{label}', stored value is {stored_value!r}.", expected_display=stored_value,
-                fault="text",
-                # the stored text, where it can stand as it is: in LaTeX one with % or & in it has to be escaped by hand
-                expected_written=stored_value if not latex or not re.search(r"[\\&%$#_{}~^]", stored_value) else None,
-            )
+            text = " ".join(stored_value.split())
+            if latex:  # S&P is typed S\&P; a \, ~ or ^ is not the author's to type as it is
+                typed = None if re.search(r"[\\~^]", text) else re.sub(r"([&%$#_{}])", r"\\\1", text)
+            else:
+                typed = text
+            return wrong("text", typed if text.isprintable() else None, stored_value)
         return MatchResult(ok=False, message=parsed.error or f"Invalid link label {label!r}.", fault="form")
 
     # Special case: bare 4-digit year like [2026](#peak_date) parses as numeric; if stored value is a date, treat as year date!
@@ -1285,19 +1313,16 @@ def _prose_match(
                 ok = stored_dt.year == pd.year
             if ok:
                 return MatchResult(ok=True, expected_display=stored_dt.isoformat())
-            return MatchResult(
-                ok=False,
-                message=f"Date mismatch: prose wrote '{label}', stored value is {stored_dt.isoformat()!r}.",
-                expected_display=stored_dt.isoformat(),
-                fault="date",
-                expected_written=_date_as_written(label, date_text, stored_dt.year, stored_dt.month, stored_dt.day),
+            return wrong(
+                "date", _date_as_written(label, date_text, stored_dt.year, stored_dt.month, stored_dt.day), stored_dt.isoformat(),
+                exactly="" if pd.granularity == "day" else stored_dt.isoformat(), stored=stored_dt.isoformat(),
             )
         if stored_ym is not None:
             sy, sm = stored_ym
             if pd.granularity == "day":
                 return MatchResult(
                     ok=False,
-                    message=f"Date precision mismatch: prose wrote day '{label}', stored value {stored_value!r} has month granularity only.",
+                    message=f"the text says {_in_quotes(label)}, and the stored value has a month and no day: {stored_value.strip()}.",
                     fault="date",
                 )
             elif pd.granularity == "month":
@@ -1308,29 +1333,27 @@ def _prose_match(
                 ok = sy == pd.year
             if ok:
                 return MatchResult(ok=True, expected_display=str(stored_value))
-            return MatchResult(
-                ok=False,
-                message=f"Date mismatch: prose wrote '{label}', stored value is {stored_value!r}.",
-                expected_display=str(stored_value),
-                fault="date",
-                expected_written=_date_as_written(label, date_text, sy, sm, None),
+            return wrong(
+                "date", _date_as_written(label, date_text, sy, sm, None), str(stored_value),
+                exactly="" if pd.granularity == "month" else stored_value.strip(), stored=stored_value.strip(),
             )
         return MatchResult(
             ok=False,
-            message=f"Type mismatch: prose wrote date '{label}', but stored value {as_stored(stored_value) if isinstance(stored_value, float) else repr(stored_value)} is not a date.",
+            message=f"the text says {_in_quotes(label)}, a date, and the stored value is not one: {_said_plainly(stored_value)}.",
             fault="type",
         )
 
     # --- Numeric matching ---
+    code = None
     if isinstance(stored_value, str) and stored_value.isascii() and stored_value.isdigit():
         # A code (01001): the same digits, or, as a paper from before codes were text has it, the same number
         if label.strip() == stored_value:
             return MatchResult(ok=True, expected_display=stored_value)
-        stored_value = int(stored_value)
+        code, stored_value = stored_value, int(stored_value)
     if isinstance(stored_value, bool) or not isinstance(stored_value, (int, float, Decimal, Fraction)):
         return MatchResult(
             ok=False,
-            message=f"Type mismatch: prose wrote numeric '{label}', but stored value is {stored_value!r}.",
+            message=f"the text says {_in_quotes(label)}, a number, and the stored value is not one: {_said_plainly(stored_value)}.",
             fault="type",
         )
 
@@ -1414,10 +1437,32 @@ def _prose_match(
             disp_unit = parsed.unit.canonical if parsed.unit is not None else ""
     except UnitError as err:
         # a ?scale= that is no number, or a unit written that the stored one does not convert to
-        return MatchResult(ok=False, message=str(err), fault="unit" if str(err).startswith(("Dimension", "Period", "Cannot convert")) else "query")
+        if src_spec is None or not str(err).startswith(("Dimension", "Period", "Cannot convert")):
+            return MatchResult(ok=False, message=str(err), fault="query")
+        said = f"the text says {_in_quotes(label)}, and the stored value is {_said_plainly(stored_value)} {src_spec.canonical}. {err}"
+        return MatchResult(ok=False, message=said, fault="unit")
 
     assert parsed.value is not None and parsed.decimals is not None
     number = Fraction(parsed.value)
+
+    def wrong_number(fault: str, display: str, written: Optional[str] = "", more: str = "") -> MatchResult:
+        """:func:`wrong` of a number: by default the stored one is offered, as the text writes its own."""
+        clean = _without_noise(stored_value)
+        rounded = _fraction_to_decimal_quantized(expected, parsed.decimals, ROUND_HALF_UP)
+        # The stored value whole, in its own unit; by the ?scale= asked for, in the text's
+        its_unit = src_spec.canonical if src_spec is not None and src_spec.canonical not in ("decimal", "count") else ""
+        if "scale" in q:
+            scaled = _to_fraction(clean) * _to_fraction(q["scale"])
+            whole = as_stored(float(scaled)) if abs(scaled) < 10**300 else _display_number(scaled)
+        else:
+            whole = f"{as_stored(clean)} {its_unit}".strip()
+        # Beside what to write it is said only where it has more in it: digits, or the unit where that alone is wrong ($1.2 for $1.2T)
+        says_more = bool(stored_value) and Fraction(rounded) != expected * _to_fraction(clean) / _to_fraction(stored_value)
+        only_the_unit = parsed.unit is not None and src_spec is not None and expected != stored_value and abs(number - _to_fraction(clean)) <= Fraction(1, 2 * 10**parsed.decimals)
+        says_more = says_more or only_the_unit
+        if written == "":
+            written = code if code is not None and label.strip().isdigit() else _number_as_written(label, rounded, parsed.decimals, latex=latex)
+        return wrong(fault, written, display or f"{rounded} {disp_unit}".strip(), exactly=whole if says_more else "", stored=whole, more=more)
 
     if "tol" in q:
         try:
@@ -1429,17 +1474,8 @@ def _prose_match(
         diff = abs(number - expected)
         if diff <= tol:
             return MatchResult(ok=True, expected_display=f"{_display_number(expected)} {disp_unit}".strip())
-        return MatchResult(
-            ok=False,
-            message=(
-                f"Value mismatch: prose wrote '{label}', expected {_display_number(expected)}"
-                f"{(' ' + disp_unit) if disp_unit else ''} (diff {_display_number(diff)} > tol {q['tol']})."
-            ),
-            expected_display=f"{_display_number(expected)} {disp_unit}".strip(),
-            fault="value",
-            expected_written=_number_as_written(
-                label, _fraction_to_decimal_quantized(expected, parsed.decimals, ROUND_HALF_UP), parsed.decimals, latex=latex
-            ),
+        return wrong_number(
+            "value", f"{_display_number(expected)} {disp_unit}".strip(), more=f" They are further apart than ?tol={q['tol']} allows.",
         )
 
     # Default rounding tolerance from written decimal places (accepting half-up AND half-to-even ties)
@@ -1452,26 +1488,15 @@ def _prose_match(
         if parsed.value.is_signed():
             wanted = _zero_with_sign(label, negative=False, latex=latex)
             unit_hint = f" {disp_unit}" if disp_unit else ""
-            return MatchResult(
-                ok=False,
-                message=(
-                    f"Sign mismatch: prose wrote '{label}' for a positive value (exact {_display_number(expected)}{unit_hint}); "
-                    f"write '{wanted}', which keeps its sign."
-                ),
-                # the suggestion keeps the unit written; a bare number gets the value's
-                expected_display=wanted if parsed.unit is not None or not wanted[-1:].isdigit() else f"{wanted}{unit_hint}",
-                fault="sign",
-                expected_written=wanted,
-            )
+            # the suggestion keeps the unit written; a bare number gets the value's
+            display = wanted if parsed.unit is not None or not wanted[-1:].isdigit() else f"{wanted}{unit_hint}"
+            return wrong_number("sign", display, wanted)
     # Within half a unit of the last place written, the half itself included: at an exact half either
     # neighbour is one that a program prints. 2.675 is 2.68 by hand and in Excel, and 2.67 from Python's
     # round() and f"{x:.2f}", from R, Stata and C, which round the binary number that is a hair under it.
     if diff <= half_ulp:
         return MatchResult(ok=True, expected_display=f"{_display_number(expected)} {disp_unit}".strip())
 
-    rounded = _fraction_to_decimal_quantized(expected, parsed.decimals, ROUND_HALF_UP)
-    unit_hint = f" {disp_unit}" if disp_unit else ""
-    stored_hint = f"{as_stored(stored_value)} {src_spec.canonical}" if src_spec is not None else as_stored(stored_value)
     meant = ""
     if src_spec is None and parsed.unit is not None and "scale" not in q:
         # A share kept as 0.05, with no unit to say so, and written as 5%
@@ -1481,29 +1506,14 @@ def _prose_match(
             as_share = None
         if as_share is not None and abs(number - as_share) <= half_ulp:
             meant = f" If {as_stored(stored_value)} is a share, store its unit with it: {{ value = {as_stored(stored_value)}, unit = \"decimal\" }}."
-    # Beside what was expected, only what adds to it: the exact value where rounding changed it, and the
-    # stored one where its unit or its scale is another, or where it has more digits than are shown
-    exact = _display_number(expected)
-    more = [f"exact {exact}{unit_hint}"] if Fraction(exact) != Fraction(rounded) else []
-    try:
-        as_shown = Fraction(exact if more else rounded) == _to_fraction(_without_noise(stored_value))
-    except UnitError:
-        as_shown = False
-    if not as_shown or (src_spec.canonical if src_spec is not None else "") != disp_unit:
-        more.append(f"stored {stored_hint}")
     # A round figure, 2,000 for 2344, is meant to be near and not right to the last place: the tolerance says how near
     if not meant and not parsed.decimals and number != 0 and number == int(number):
         zeros = len(str(abs(int(number)))) - len(str(abs(int(number))).rstrip("0"))
         if zeros and diff <= Fraction(10**zeros, 2):
-            meant = f" If {label!r} is a round figure, say how round it is: ?tol={10**zeros // 2} after the key."
-    return MatchResult(
-        ok=False,
-        message=f"Value mismatch: prose wrote '{label}', expected {rounded}{unit_hint}{' (' + ', '.join(more) + ')' if more else ''}.{meant}",
-        expected_display=f"{rounded}{unit_hint}",
-        # 5% for a stored 0.05 with no unit: the unit is what is missing, and no number in its place is right
-        fault="missing_unit" if "is a share" in meant else "value",
-        expected_written=None if "is a share" in meant else _number_as_written(label, rounded, parsed.decimals, latex=latex),
-    )
+            meant = f" If {_in_quotes(label)} is a round figure, say how round it is: ?tol={10**zeros // 2} after the key."
+    # 5% for a stored 0.05 with no unit: the unit is what is missing, and no number in its place is right
+    is_a_share = "is a share" in meant
+    return wrong_number("missing_unit" if is_a_share else "value", "", None if is_a_share else "", meant)
 
 
 #: The words after a number that are a unit, each with what :func:`parse_unit` calls it. No other word is read as one
