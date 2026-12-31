@@ -9568,6 +9568,8 @@ def definition_hashes(taken: Snapshot, store: Store, records: Mapping, kept: Opt
                     text = stored_asset_text(taken, store, record.get("content_hash"))  # kept as the asset it is
                 hashes = hashing.definition_hashes(ref.kind, entry, docs_text=text)
         except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError, StoreError, SnapshotError):
+            # A store that is away too, though the index of this snapshot was read from it a moment ago: what cannot be
+            # read is not said to be what somebody approved, and whoever reads the snapshot itself says that it is away
             continue
         if record.get("spec_hash") in hashes:
             found[asset_id] = hashes
