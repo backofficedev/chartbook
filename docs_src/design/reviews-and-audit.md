@@ -215,7 +215,8 @@ names, cannot be compared: the review is `unbuilt`, and says what it waits for. 
 lockfile changed for this.
 
 **A review recorded before 0.9.2** keeps none of it. It counts where the page shows nothing that the hashes it names
-are not of, which is most claims: the numbers a claim or a table with data cites are in its `content_hash`. Else it is
+are not of, which is most claims: the numbers a claim or a table with data cites are in its `content_hash`, and a
+review from before 0.9.0 names a definition that has the numbers any other asset cites. Else it is
 out of date (`hashed_before = "0.9.2"`). An older review of a title goes on counting, as said above.
 
 **Of a dependency**, the same mapping is read from the pinned snapshot's index, from its files, or from the pinned

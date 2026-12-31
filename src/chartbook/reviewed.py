@@ -345,7 +345,9 @@ def shown_since(review: Mapping[str, Any], target: Mapping[str, Any], pinned: bo
             return ("before", None) if named else ("unbuilt", cannot_be_checked([], target)) if _is_pinned(target) else ("fresh", None)
         now = {**{name: pages.Unsure("") for name in then if not pages.is_a_number(name)}, **{name: pages.Unsure(held) for name, held in named.items()}}
     whole = now
-    if _keeps_its_text(target):
+    # A review recorded before 0.9.0 names the definition as typed, whose hash is of the numbers in its text
+    seen = review.get("spec_hash") or review.get("definition_hash")
+    if _keeps_its_text(target) or (then is None and seen and seen == target.get(OTHER_HASH)):
         now = {name: value for name, value in now.items() if not pages.is_a_number(name)}
     if then is None:
         return ("before", None) if any(not (name == pages.PRINTED and _is_its_printed_file(target)) for name in now) else ("fresh", None)

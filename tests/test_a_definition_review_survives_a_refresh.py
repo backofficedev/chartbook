@@ -594,9 +594,16 @@ MADE_BY = ["0.8", "0.9.0", "now"]
 
 def _snapshot_made_by(version: str, folder: Path, monkeypatch) -> None:
     """A snapshot whose index is as that version made it: 0.8 hashed a definition as typed, and 0.9.0 and 0.9.1 called an old review of it out of date."""
+    from chartbook import snapshot
+
     with monkeypatch.context() as as_it_was:
+        if version != "now":  # none of them looked at what else a page shows
+            as_it_was.setattr(reviewed, "shown_since", lambda *given, **named: ("fresh", None))
+            as_it_was.setattr("chartbook.index._note_what_is_shown", lambda *given: None)
         if version == "0.8":
             as_it_was.setattr(hashing, "definition_reviewed", lambda definition, claim=False: definition)
+            built = snapshot._built_with
+            as_it_was.setattr(snapshot, "_built_with", lambda *given, **named: {**built(*given, **named), "chartbook": "0.8.0"})
         elif version == "0.9.0":
             read = reviews._ReviewReader.entries
 

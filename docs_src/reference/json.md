@@ -631,9 +631,9 @@ answer["result"]["path"]
 | `severity` | text | How serious it is: `error` or `warning` |
 | `shared_by` | a list of IDs | Which of them are made from it; of a pipeline read at two versions, which are made from both |
 | `shared_sources` | a list of objects | Sources that more than one of the things it is made from share |
+| `shown` | any JSON | What the asset's page showed when it was reviewed that no hash of it is of: its printed file, its preview, the numbers, charts and pictures in its text, by name; null where there was nothing, or the review has no record of it |
 | `since` | a time | When it was trusted |
 | `site` | a path | The site's folder |
-| `shown` | any JSON | What the asset's page showed when it was reviewed that no hash of it is of: its printed file, its preview, the numbers, charts and pictures in its text, by name; null where there was nothing, or the review has no record of it |
 | `size_bytes` | bytes | The size |
 | `skill` | an object | The skill for Claude Code |
 | `skipped` | a list of objects | Pipelines whose script did not run, and why |

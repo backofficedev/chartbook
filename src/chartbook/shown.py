@@ -27,7 +27,6 @@ The same function reads a project's folder, a commit and a snapshot: only
 from __future__ import annotations
 
 import hashlib
-import json
 import posixpath
 from typing import Any, Callable, Iterator, Mapping, NamedTuple, Optional
 
@@ -127,7 +126,7 @@ def well_formed(shown: Any) -> Optional[dict[str, Optional[str]]]:
 
 def folded(shown: Mapping[str, Optional[str]]) -> dict[str, str]:
     """*shown* as one hash, for a review that would have too many to list."""
-    return {ALL: hashing.format_hash(hashlib.sha256(json.dumps({**shown}, sort_keys=True, ensure_ascii=False).encode("utf-8", "surrogatepass")).hexdigest())}
+    return {ALL: hashing.format_hash(hashlib.sha256(jsonfile.dumps({**shown}, sort_keys=True, ensure_ascii=False).encode("utf-8", "surrogatepass")).hexdigest())}
 
 
 def _hash_of(path: str, read: Read) -> Optional[str]:
@@ -208,7 +207,7 @@ def _drawn(kind: str, entry: Mapping[str, Any], file: Callable[[str], Optional[s
             parts[key] = file(entry[key])
             if parts[key] is None or isinstance(parts[key], Unsure):
                 return None if parts[key] is None else Unsure("")
-    return hashing.format_hash(hashlib.sha256(json.dumps(parts, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8", "surrogatepass")).hexdigest())
+    return hashing.format_hash(hashlib.sha256(jsonfile.dumps(parts, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8", "surrogatepass")).hexdigest())
 
 
 def _as_pinned(record: Optional[Mapping[str, Any]]) -> Optional[str]:

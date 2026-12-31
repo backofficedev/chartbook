@@ -776,14 +776,16 @@ def definitions_named(
     from the snapshot's own files, for these alone: nothing is read where
     the record has the hash, nor for a review that keeps what it was given
     for, as those since 0.9.0 do, beside an index made since: the two name
-    one hash, so another is another definition's.
+    one hash, so another is another definition's. Of an index from before
+    0.9.0, the assets whose review names the hash there are given too, with
+    that hash as the one as typed.
 
     :param records: The asset records of the snapshot's index, by ID.
     :param kept: As :func:`chartbook.snapshot.stored_document` takes it.
     """
     from chartbook import snapshot
 
-    asked = {}
+    asked, as_typed = {}, {}
     both_since = snapshot.hashes_words_alone(taken)
     for review in reviews:
         if not isinstance(review, Mapping) or review.get("kind") != "Review" or not isinstance(review.get("asset"), str):
@@ -795,8 +797,10 @@ def definitions_named(
         record = records.get(review["asset"])
         if named and record is not None and reviewed.names_of_definition(record) and not reviewed.is_of_definition(named, record):
             asked[review["asset"]] = record
+        elif named and record is not None and not both_since:  # the one hash that its record has is the one as typed
+            as_typed[review["asset"]] = {**record, reviewed.OTHER_HASH: record.get("spec_hash") or record.get("definition_hash")}
     found = snapshot.rehashed_definitions(taken, store, asked, kept) if asked else {}
-    return {asset: {**asked[asset], "spec_hash": now, reviewed.OTHER_HASH: typed} for asset, (now, typed) in found.items()}
+    return {**as_typed, **{asset: {**asked[asset], "spec_hash": now, reviewed.OTHER_HASH: typed} for asset, (now, typed) in found.items()}}
 
 
 def not_recorded(why: str, raw_asset: str, owner: str, adopted: bool = False, fields: Optional[Mapping[str, Any]] = None) -> str:

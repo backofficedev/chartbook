@@ -167,7 +167,7 @@ These have to be recorded again, since they do not say all that a review is of n
 - **A review of the numbers of an asset whose page shows more than those,** recorded before 0.9.2. It does not say what its reviewer saw of the rest. These are:
   - a table that is printed from a file of its own (a `.tex` beside a `data_path`), and a table or a chart with a `preview_path`;
   - a claim, a note or any asset with a write-up that draws a chart, a table or a claim (`![](cb:chart/curve)`) or has a picture;
-  - a chart, a dataframe, a model, a file, or a table with no data, whose write-up cites a number of a claim (`[4.26%](cb:claim/peak#ten_year)`).
+  - a chart, a dataframe, a model, a file, or a table with no data, whose write-up cites a number of a claim (`[4.26%](cb:claim/peak#ten_year)`), where 0.9.0 or 0.9.1 recorded the review.
 
   A claim keeps its review where it shows its own numbers, or only cites others.
 - **Your own review of a dependency's dataframe,** recorded before 0.9.2. It does not say in which units the data was.
