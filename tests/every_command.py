@@ -493,7 +493,9 @@ class Computer:
             for variable in ("CHARTBOOK_STORE", "CHARTBOOK_TRUST", *config.SITE_ENV_VARS.values()):
                 patch.delenv(variable, raising=False)
             git = self.home / "gitconfig"
-            git.write_text("[user]\n\tname = Maya Example\n\temail = maya@example.invalid\n[core]\n\tautocrlf = false\n", encoding="utf-8", newline="\n")
+            # `input`, not `false`: on Windows ChartBook's own checkout has CRLF line endings, and with `false` its template/ is
+            # changed to git whenever git compares the files and not only their times, as it does in some orders of the tests
+            git.write_text("[user]\n\tname = Maya Example\n\temail = maya@example.invalid\n[core]\n\tautocrlf = input\n", encoding="utf-8", newline="\n")
             patch.setenv("PATH", str(Path(sys.executable).parent) + os.pathsep + os.environ["PATH"])
             patch.setattr(react, "shell_path", lambda: self.root / "shell")
             # And in a program of its own, which each snapshot's site is built by
