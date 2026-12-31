@@ -802,7 +802,7 @@ DEFAULT_SIZE_THRESHOLD_MB = 50.0
 #: from the store has no file of: taken as it is, so no data is read.
 RECORDED_FACTS = (
     "content_hash", "size_bytes", "files", "file_count", "extensions", "columns", "row_count",
-    "date_range", "glimpse", "last_dates", "preview", "definition_hash", "spec_hash", "method_hash",
+    "date_range", "glimpse", "last_dates", "preview", "definition_hash", "spec_hash", "method_hash", "code_hash",
     "links_out", "cited_by", "body", "values", "table", "key_col", "units", "bounds",
     "verified_by", "provenance", "key_cols", "tier", "data_format", "data_path", "preview_path", "tex",
 )
@@ -858,7 +858,7 @@ def _well_formed(key: str, value: object) -> bool:
     def count(v):
         return isinstance(v, int) and not isinstance(v, bool) and v >= 0
 
-    if key in ("content_hash", "definition_hash", "spec_hash", "method_hash"):
+    if key in ("content_hash", "definition_hash", "spec_hash", "method_hash", "code_hash"):
         return text(value, 200)
     if key == "body":
         return text(value, 200_000)
@@ -1539,6 +1539,11 @@ def pipeline_records(
     changed = code_changed_at(pipeline_manifest)
     if changed:
         record["code_changed_at"] = changed
+    code_files = _note_the_code(pipeline_manifest, base_dir, assets, stored, pipeline_id)
+    if project.get("code"):
+        record["code"] = project["code"]
+    if code_files:
+        record["code_files"] = code_files
     from chartbook.identity import read_version_file
 
     laid_out = read_version_file(base_dir)
@@ -1555,12 +1560,36 @@ def pipeline_records(
         if locked is not None:
             for asset_id, lrec in locked.assets.items():
                 by_id.setdefault(asset_id, lrec)
-        found_reviews = reviews_mod.load_reviews(pipeline_manifest, base_dir, records_by_id=by_id)
+        found_reviews = reviews_mod.load_reviews(pipeline_manifest, base_dir, records_by_id=by_id, code_files=code_files)
         review_records = [r.to_record() for r in found_reviews]
     except ValueError as err:
         warnings.warn(f"{base_dir / 'chartbook.toml'}: reviews skipped in index: {err}", stacklevel=2)
 
     return [record, *assets, *review_records]
+
+
+def _note_the_code(manifest: dict, base_dir: Path, assets: list[dict], stored: Mapping[str, dict], pipeline_id: str) -> dict[str, str]:
+    """Give each asset that names its code the hash of it (:mod:`chartbook.code`), and return the files of all of them, each with its own.
+
+    A version laid out from the store does not have the code: what its
+    snapshot's own index says of it is taken.
+    """
+    from chartbook import code
+
+    if stored:
+        for record in assets:
+            said = (stored.get(record["id"]) or {}).get("code_hash")
+            if _well_formed("code_hash", said):
+                record["code_hash"] = said
+        files = (stored.get(pipeline_id) or {}).get("code_files")
+        return {str(name): said for name, said in files.items() if isinstance(said, str)} if isinstance(files, dict) else {}
+    try:
+        files = code.in_folder(manifest, base_dir)
+    except (OSError, ValueError) as error:
+        warnings.warn(f"{base_dir / 'chartbook.toml'}: the code its assets name could not be read: {error}", stacklevel=2)
+        return {}
+    code.give_the_hashes(manifest, files, {record["id"].partition(":")[2]: record for record in assets})
+    return files
 
 
 def _add_snapshots(records: list[dict], store=None, notes=None) -> None:

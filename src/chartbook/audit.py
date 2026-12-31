@@ -508,6 +508,8 @@ class AssetReviewSummary:
     #: Of another pipeline, whose own reviews of it are not read here (``[policy.dependencies] reviews``): with none
     #: recorded here, it may well be reviewed there
     theirs: bool = False
+    #: The ``git diff`` that shows what became of the code a review read, where the audit is of this one asset
+    see_the_change: Optional[str] = None
 
     @property
     def holds(self) -> bool:
@@ -1738,8 +1740,10 @@ def _as_the_check_finds(manifest: dict, base: Path, of_claims: Sequence[Any]) ->
     (:func:`chartbook.check.check_crosslinks`), and the number behind such
     a link was held to nothing, so the numbers are not known to match. A
     link to an asset that is not there is said once, as the check says it.
+    With them, each ``code`` that names no file, which no review would be
+    told of (:func:`chartbook.check.check_code`).
     """
-    return check_mod.as_listed([*check_mod.check_crosslinks(manifest, base), *of_claims])
+    return check_mod.as_listed([*check_mod.check_crosslinks(manifest, base), *check_mod.check_code(manifest, base), *of_claims])
 
 
 def _audit(
@@ -2026,6 +2030,9 @@ def _audit(
         cone_claim_ids: list[str] = []
 
         own_summary = _summarize_reviews(cid, rec, reviews_by_asset)
+        if target is not None and "method" in own_summary.lapsed:
+            code_files = records_by_id.get(root_id, {}).get("code_files") or {}
+            own_summary.see_the_change = reviews_mod.see_the_change(reviews_mod.newest_first(own_summary.stale["method"])[0], code_files)
         if own_summary.open_hole:
             open_holes.append(cid)
 
@@ -2792,7 +2799,10 @@ def _of_other_scores(review: Mapping[str, Any]) -> bool:
 def _reviews_said(of: AssetReviewSummary) -> str:
     """How an asset's reviews stand, in a few words: who approved what, that one is out of date, or that there is none."""
     called = {word: reviews_mod.called(word, of.kind.lower()) for word in reviews_mod.WORDS}
-    said = [f"{called[word]} reviewed by {_format_review_tags(revs)}" for word, revs in of.current.items() if revs]
+    said = [
+        f"{called[word]} reviewed by {_format_review_tags(revs)}" + (reviews_mod.NO_CODE if any(reviews_mod.of_what(r, of.kind.lower()).endswith(reviews_mod.NO_CODE) for r in _by_reviewer(revs)) else "")
+        for word, revs in of.current.items() if revs
+    ]
     said += [
         f"the review of its {called[word]} is out of date" + _what_changed(of.stale[word], f"its {called[word]}", "they" if called[word] == "numbers" else "it")
         for word in of.lapsed
@@ -3223,6 +3233,8 @@ def format_audit_report(report: AuditReport, there: str = "", wide: Optional[int
             checks = _checks_said(c, report.not_pinned, moved, no_lockfile=bool(report.no_lockfile))
             said = "; ".join([*checks, *([] if c.own_reviews is None else [_reviews_said(c.own_reviews)])])
             lines.append((f"  {_mark(c)} {name.ljust(widest) if said else name}{'   ' + said if said else ''}", widest + 7))
+            if c.own_reviews is not None and c.own_reviews.see_the_change:
+                lines.append((f"      {c.own_reviews.see_the_change}", None))
             under = _of_one_audited(c, root, rows=rows, reviewed=reviewed or drawn, below=moved)
             lines += [(f"      {said}", 8) for said in under]
         for c in report.claims:

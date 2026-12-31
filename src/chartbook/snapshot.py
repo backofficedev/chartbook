@@ -105,6 +105,7 @@ from pathlib import Path, PurePosixPath
 from typing import Callable, Iterable, Mapping, NamedTuple, Optional, Union
 
 from chartbook import _say, formats, hashing, jsonfile, looking, reviewed
+from chartbook import code as code_of_assets
 from chartbook.identity import (
     _git_environment,
     derive_pipeline_id,
@@ -772,6 +773,8 @@ def claim_record(
         "location": location,
     }
     record.update(hashes or {})
+    if entry.get("code_hash"):
+        record["code_hash"] = entry["code_hash"]
     if keep:
         record["keep"] = True
     if locked:
@@ -914,6 +917,8 @@ def table_record(
     record.update(table_presentation(entry))
     if spec_hash:
         record["spec_hash"] = spec_hash
+    if entry.get("code_hash"):
+        record["code_hash"] = entry["code_hash"]
     if keep:
         record["keep"] = True
     if locked:
@@ -5577,6 +5582,9 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
         assets[str(local)] = record
         if reason is not None:
             not_built.append((record["id"], reason))
+
+    # The code that an asset names: a pin has its hash, and a review of the asset's method is held to it
+    code_of_assets.give_the_hashes(raw, code_of_assets.in_folder(raw, directory), assets)
 
     # What each model was trained on: the hashes staleness is later judged
     # against. A version keeps the inputs it was first made with, so a later

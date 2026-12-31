@@ -61,6 +61,7 @@ def _words_changed(before, after) -> bool:
 COMPUTED_WORDS = {
     "docs": "write-up changed",
     "code_changed_at": "source changed",
+    "code_hash": "code changed",
     "assets": "assets changed",
     "pinned_inputs": "pins moved",
     "trained_with": "trained on other data",
@@ -363,6 +364,9 @@ def diff(before: dict, after: dict, *, snapshots: bool = False) -> IndexDiff:
             # is worked out otherwise by the ChartBook that made the later one (0.9.0 leaves the checked numbers
             # out of it), and nothing of the claim or table changed
             a, b = {**a, "spec_hash": None}, {**b, "spec_hash": None}
+        if key[0] == "Pipeline":
+            # Which file is another is the reviews' to say; each asset whose code it is says that its code changed
+            a, b = ({name: value for name, value in one.items() if name != "code_files"} for one in (a, b))
         if key[0] == "Claim":
             # Of the same fields as its spec_hash, which says that they changed
             a, b = ({name: value for name, value in one.items() if name != "method_hash"} for one in (a, b))

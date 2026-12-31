@@ -142,8 +142,8 @@ class Problem:
                 section = f"{self.field}: "
             return f"{shown}:{self.line}: {section}{self.message}"
         if not self.field:  # a fault of the whole table: no key to name
-            return f"{shown}: [{self.table}] {self.read or self.told()}"
-        return f"{shown}: [{self.table}] {self.field}: {self.read or self.told()}"
+            return f"{shown}: [{self.table}] {self.told()}"
+        return f"{shown}: [{self.table}] {self.field}: {self.told()}"
 
     def told(self) -> str:
         """What is wrong, after the line of its text where the file's own line is not known: ``line 2: ...`` of a claim's body."""
@@ -3779,6 +3779,17 @@ def check_older_than_data(manifest: dict, base_dir: Union[str, Path]) -> list[Pr
     return [Problem(base / "chartbook.toml", f"{KIND_TABLES[kind]}.{name}", "", older.said_whole(found, in_its_folder(base)))]
 
 
+def check_code(manifest: dict, base_dir: Union[str, Path]) -> list[Problem]:
+    """Each ``code`` that names no file: a review would be told nothing of a change."""
+    from chartbook import code
+
+    source_map = manifest.get("_source_map") or {}
+    return [
+        Problem(Path(source_map.get(table) or Path(base_dir) / "chartbook.toml"), table, "code", said)
+        for table, said in code.naming_nothing(manifest, base_dir)
+    ]
+
+
 def check_reviews_and_verifiers(manifest: dict, base_dir: Union[str, Path]) -> list[Problem]:
     """Validate ``[[review]]`` files, static ``verified_by`` paths (no execution), and review/unit policies."""
     from chartbook import audit as audit_mod
@@ -3897,6 +3908,7 @@ def _run_checks(manifest, base_dir, within_days, today, policy_label, skip_outpu
         *check_claims(manifest, base_dir, allow_untracked=allow_untracked),
         *check_built_since_pins(manifest, base_dir),
         *check_older_than_data(manifest, base_dir),
+        *check_code(manifest, base_dir),
         *check_reviews_and_verifiers(manifest, base_dir),
         *check_siblings(manifest, base_dir),
         *check_dependencies(manifest, base_dir),

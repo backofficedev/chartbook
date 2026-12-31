@@ -88,6 +88,8 @@ PROJECT_DEFAULTS = {
     "includes": [],
     # Optional relative paths or globs of [[review]] TOML files (default: ./reviews/*.toml)
     "reviews": [],
+    # The code that every asset is made with, added to the `code` of each: a file, a folder or a glob, or a list
+    "code": None,
     # Optional root .tex files (or globs) scanned for \cbcheck{val}{ref}
     "tex_files": [],
 }
@@ -1930,7 +1932,7 @@ _ASSET_KEYS = (
     "dataframe", "key_col", "key_cols", "units", "bounds", "frequency", "observation_period", "release_lag", "release_timing",
     "seasonal_adjustment", "mnemonic", "publications", "pull_method", "license", "license_expiration", "restrictions",
     "access_types", "contact_required", "pre_approved", "collection", "lead", "order", "aliases", "trained_on", "derived_from",
-    "start_date", "end_date", "order_by", "tier", "values", "unit",
+    "start_date", "end_date", "order_by", "tier", "values", "unit", "code",
 )
 
 
@@ -2878,6 +2880,11 @@ def _load_pipeline_manifest(raw_manifest):
         manifest["policy"] = _resolve_policy(
             raw_manifest, str(base_dir / "chartbook.toml")
         )
+
+    if not stored_version:
+        from chartbook.code import refuse_what_is_no_path
+
+        refuse_what_is_no_path(manifest, base_dir, str(base_dir / "chartbook.toml"))
 
     # Ensure optional sections have defaults
     manifest.setdefault("charts", {})

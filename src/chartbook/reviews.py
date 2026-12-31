@@ -611,10 +611,11 @@ def _scores_changed(then: Mapping[str, Any], now: Mapping[str, Any]) -> list[str
 
 
 def _method_holds(review: Mapping[str, Any], target: Mapping[str, Any]) -> str:
-    """Of how it is made: while the definition is the one reviewed (:func:`chartbook.reviewed.is_of_definition`). A refresh of the data is no change of it."""
+    """Of how it is made: while the definition is the one reviewed (:func:`chartbook.reviewed.is_of_definition`), and the code it names, if any. A refresh of the data is no change of it."""
     if not reviewed.names_of_definition(target):
         return "unbuilt"
-    return "fresh" if reviewed.is_of_definition(review.get("target_hash"), target) else "stale"
+    same_code = review.get(reviewed.CODE_HASH) == target.get(reviewed.CODE_HASH)
+    return "fresh" if same_code and reviewed.is_of_definition(review.get("target_hash"), target) else "stale"
 
 
 def _text_holds(review: Mapping[str, Any], target: Mapping[str, Any]) -> str:
@@ -693,10 +694,36 @@ def called(word: str, kind: str) -> str:
 
 
 #: Why a review of a model with scores that was recorded before 0.9.0 is out of date, though the model's file is the one reviewed
+def of_what(review: Mapping[str, Any], kind: str) -> str:
+    """What *review* is of, in the words of a line or a page: :func:`called`, and that no code was named where a method was reviewed and none was."""
+    word = called(is_of(review), kind)
+    bare = word == "method" and review.get("current") and not review.get(reviewed.CODE_HASH) and review.get("scope") != PIPELINE_SCOPE
+    return f"{word}{NO_CODE}" if bare else word
+
+
+NO_CODE = ", no code named"
+
+
+def see_the_change(review: Mapping[str, Any], files: Mapping[str, str]) -> Optional[str]:
+    """The ``git diff`` that shows what became of the code a review of a method read; None where it is as it was, or the review names no commit.
+
+    :param files: The files of code there are now, each with its hash.
+    """
+    seen, commit = review.get(reviewed.CODE), review.get(reviewed.COMMIT)
+    if not isinstance(seen, Mapping) or not isinstance(commit, str) or not re.fullmatch("[0-9a-f]{7,64}", commit):
+        return None
+    from chartbook.missing import _quoted
+
+    changed = [_quoted(name) for name in seen if files.get(name) != seen[name]]
+    return f"To see the change: git diff {commit[:7]} -- {' '.join(changed)}" if changed else None
+
+
 NO_SCORES_RECORDED = "it was recorded before ChartBook 0.9.0, which keeps a model's scores with a review of it, and it has none"
 
 
-def judged(review: Mapping[str, Any], target: Optional[Mapping[str, Any]], definition: Optional[Mapping[str, Any]] = None) -> dict[str, Any]:
+def judged(
+    review: Mapping[str, Any], target: Optional[Mapping[str, Any]], definition: Optional[Mapping[str, Any]] = None, code: Optional[Mapping[str, str]] = None,
+) -> dict[str, Any]:
     """Whether *review*, a record of one, still holds for *target*, the record of what it is of: ``current``, ``status`` and ``why``.
 
     Of one that is out of date, ``why`` says what changed since, by
@@ -714,6 +741,8 @@ def judged(review: Mapping[str, Any], target: Optional[Mapping[str, Any]], defin
 
     :param definition: The definition there is now, as a review of one
         covers it, where who asks has it.
+    :param code: The files of code that *target* names now, each with its
+        hash, where who asks has them.
     """
     scope, of_hash = review.get("scope") or "value", review.get("target_hash")
     holds = {"value": _value_holds}.get(scope) or next((one.holds for one in SCOPES if one.word == word_of(scope, "")), _value_holds)
@@ -723,7 +752,7 @@ def judged(review: Mapping[str, Any], target: Optional[Mapping[str, Any]], defin
     def says(status: str, why: Optional[str] = None) -> dict[str, Any]:
         named = why is not None
         if why is None and status == "stale" and target is not None:
-            why, named = reviewed.what_changed(review, target, definition)
+            why, named = reviewed.what_changed(review, target, definition, code)
         return {"current": status == "fresh", "status": status, "why": why, "named": named}
 
     if scope != "value" or status not in ("fresh", "stale") or target is None or target.get("kind") != "Model":
@@ -951,12 +980,15 @@ class _ReviewReader:
         commits_from: Optional[Path] = None,
         adopted: bool = False,
         definition_of: Optional[Callable[[str], Optional[dict]]] = None,
+        code_of: Optional[Mapping[str, Mapping[str, str]]] = None,
     ) -> None:
         self.pipeline_id = pipeline_id
         self.dependencies = dependencies
         self.records_by_id = records_by_id
         #: The definition an asset of this pipeline has now, as a review of one covers it
         self._definition_of = definition_of
+        #: And the files of code that one names, by its ID
+        self._code_of = code_of or {}
         self._commits = commits
         self._commits_from = commits_from
         self._snapshots: Optional[Mapping[str, str]] = None
@@ -1051,6 +1083,7 @@ class _ReviewReader:
                 found_now = judged(
                     {"scope": scope, "target_hash": target_hash, "spec_hash": definition_hash, "scores_hash": scored, "scores": scores, **kept}, target_record,
                     self._definition_of(asset_id) if self._definition_of is not None and reviewed.DEFINITION in kept else None,
+                    self._code_of.get(asset_id),
                 )
                 current, status = found_now["current"], found_now["status"]
                 if not current and status != "unbuilt" and "definition_hash" in item and "spec_hash" not in item:
@@ -1195,6 +1228,7 @@ def load_reviews(
     *,
     records_by_id: Optional[Mapping[str, Mapping[str, Any]]] = None,
     commits: Optional[Mapping[str, str]] = None,
+    code_files: Optional[Mapping[str, str]] = None,
 ) -> list[ReviewEntry]:
     """Discover, validate, and evaluate all ``[[review]]`` entries for a pipeline.
 
@@ -1204,6 +1238,7 @@ def load_reviews(
         ``current`` and ``status``.
     :param commits: The commit each dependency is pinned at, by ID, for the
         reviews of a whole dependency; read from ``chartbook.lock`` when not given.
+    :param code_files: The files of code that its assets name, each with its hash (:mod:`chartbook.code`).
     :raises ValueError: On malformed TOML, disallowed top-level tables, or
         invalid Core fields (``asset``, ``target_hash``, ``scope``, or a whole
         dependency's ``pipeline`` and ``commit``).
@@ -1223,6 +1258,7 @@ def load_reviews(
     reader = _ReviewReader(
         pipeline_id, dependencies, records_by_id, commits=commits, commits_from=base,
         definition_of=lambda asset_id: _definition_now(manifest, pipeline_id, asset_id, base),
+        code_of=_code_by_id(manifest, pipeline_id, code_files),
     )
 
     entries: list[ReviewEntry] = []
@@ -1238,6 +1274,13 @@ def load_reviews(
                 for said in misspelled(item):
                     warnings.warn(f"{rel_posix}: review[{idx}]: {said}", UserWarning, stacklevel=2)
     return entries
+
+
+def _code_by_id(manifest: Mapping[str, Any], pipeline_id: str, files: Optional[Mapping[str, str]]) -> dict[str, dict[str, str]]:
+    """The files of code that each asset names, by its ID, of *files* that hold those of all (:func:`chartbook.code.of_each`)."""
+    from chartbook import code
+
+    return {str(parse_asset_ref(local).in_pipeline(pipeline_id)): those for local, those in code.of_each(manifest, files).items()} if files else {}
 
 
 def _declared(manifest: Mapping[str, Any], pipeline_id: str, asset_id: str) -> Optional[tuple[str, dict]]:
@@ -1332,7 +1375,10 @@ def _reviews_of_a_dependency(base, dep_id, entry, location, records_by_id, git_c
                 # A commit from before 0.7.0 kept its reviews in claims/reviews/: read there, as its owner left them
                 paths = matching([OLD_REVIEWS_GLOB])
             dependencies = raw.get("dependencies") if isinstance(raw.get("dependencies"), Mapping) else {}
-            reader = _ReviewReader(dep_id, dependencies, records_by_id, commits={}, adopted=True)
+            from chartbook import code
+
+            code_of = _code_by_id(raw, dep_id, code.in_tree(raw, entries, read))
+            reader = _ReviewReader(dep_id, dependencies, records_by_id, commits={}, adopted=True, code_of=code_of)
             found: list[ReviewEntry] = []
             for path, blob in sorted(read(paths).items()) if paths else []:
                 parsed = tomlfile.loads(tomlfile.text_of(blob, path))
@@ -1343,7 +1389,7 @@ def _reviews_of_a_dependency(base, dep_id, entry, location, records_by_id, git_c
                 for i, review in enumerate(found):
                     if review.asset.startswith(f"{own_id}:"):
                         asset = dep_id + review.asset[len(own_id):]
-                        now = judged(review.to_record(), records_by_id.get(asset))
+                        now = judged(review.to_record(), records_by_id.get(asset), code=code_of.get(asset))
                         found[i] = dataclasses.replace(review, asset=asset, current=now["current"], status=now["status"], why=now["why"])
             return found
     if kind in ("store", "path"):
@@ -1394,6 +1440,7 @@ def _reviews_in_the_pinned_snapshot(dep_id, entry, records_by_id, store) -> list
     recorded = snapshot.stored_index(taken, store)[0]
     described = {one["id"]: one for one in recorded if isinstance(one, Mapping) and isinstance(one.get("id"), str) and one.get("kind") != "Review"}
     described.update(definitions_named(recorded, described, taken, store))
+    whole = described.get(upstream, {})
     for record in recorded:
         if not isinstance(record, Mapping) or record.get("kind") != "Review" or record.get("scope") not in REVIEW_SCOPES:
             continue
@@ -1413,6 +1460,7 @@ def _reviews_in_the_pinned_snapshot(dep_id, entry, records_by_id, store) -> list
         kept = reviewed.read(record)
         now = judged(
             {"scope": scope, "target_hash": target_hash, "spec_hash": seen, "scores_hash": scored, "scores": scores, **kept}, target,
+            code=_code_in_an_index(own, whole),
         )
         fields = record.get("fields") if isinstance(record.get("fields"), Mapping) else {}
         found.append(
@@ -1438,11 +1486,24 @@ def _reviews_in_the_pinned_snapshot(dep_id, entry, records_by_id, store) -> list
     return found
 
 
+def _code_in_an_index(record: Mapping[str, Any], whole: Mapping[str, Any]) -> Optional[dict[str, str]]:
+    """The files of code that an asset names, as an index has them: its *record*, and the ``code_files`` of its pipeline's, *whole*; None where it says none."""
+    from chartbook import code
+
+    files = whole.get("code_files")
+    if not isinstance(files, Mapping) or not record.get(reviewed.CODE_HASH):
+        return None
+    # What [project] names for all is in no asset's record: a file that no `code` of an asset's own names is of that
+    own = [one for table in (whole.get("code"), record.get("code")) for one in ([table] if isinstance(table, str) else table if isinstance(table, list) else [])]
+    found = {name: files[name] for name in code.matching([one for one in own if isinstance(one, str)], [str(name) for name in files]) if name in files}
+    return found if code.hash_of(found) == record[reviewed.CODE_HASH] else None
+
+
 def _resolve_target_hashes(
     project_dir: Path,
     asset_ref: str,
-) -> tuple[str, str, Optional[str], Mapping, Optional[dict]]:
-    """Resolve *asset_ref* in *project_dir* and return ``(pipeline_id, canonical_id, spec_hash, record, definition)``."""
+) -> tuple[str, str, Optional[str], Mapping, Optional[dict], dict[str, str]]:
+    """Resolve *asset_ref* in *project_dir* and return ``(pipeline_id, canonical_id, spec_hash, record, definition, files of code)``."""
     from chartbook import index, lock
     from chartbook.manifest import load_manifest
 
@@ -1457,14 +1518,15 @@ def _resolve_target_hashes(
     rec = by_id.get(canon_id)
     if rec is not None:
         spec_h = rec.get("spec_hash") or rec.get("definition_hash")
-        return pipeline_id, canon_id, spec_h, rec, _definition_now(manifest, pipeline_id, canon_id, project_dir)
+        code_files = _code_by_id(manifest, pipeline_id, by_id.get(pipeline_id, {}).get("code_files")).get(canon_id, {})
+        return pipeline_id, canon_id, spec_h, rec, _definition_now(manifest, pipeline_id, canon_id, project_dir), code_files
 
     # Cross-pipeline asset: inspect chartbook.lock
     locked = lock.read_lock(project_dir)
     if locked is not None and canon_id in locked.assets:
         lrec = locked.assets[canon_id]
         spec_h = lrec.get("spec_hash") or lrec.get("definition_hash")
-        return pipeline_id, canon_id, spec_h, lrec, None
+        return pipeline_id, canon_id, spec_h, lrec, None, {}
 
     from chartbook.run import in_its_folder
 
@@ -1501,11 +1563,13 @@ def _what_is_reviewed(base: Path, asset_ref: str, scope: Optional[str]) -> tuple
         with declared_in(base):  # a name with no kind is said with the kinds it is declared as
             parsed_input = parse_asset_ref(asset_ref.strip(), require_kind=True)
         scope = scope_typed(parsed_input.explicit_str(), parsed_input.kind, scope)
-        pipeline_id, canon_id, spec_h, record, definition = _resolve_target_hashes(base, parsed_input.explicit_str())
+        pipeline_id, canon_id, spec_h, record, definition, code_files = _resolve_target_hashes(base, parsed_input.explicit_str())
         if scope == "method":
             if not spec_h:
                 raise ValueError(f"chartbook.lock does not say how {canon_id} is defined, so its method cannot be reviewed here.")
             target_hash = record.get("method_hash") or spec_h
+            if canon_id.startswith(f"{pipeline_id}:"):
+                _refuse_code_that_is_not_there(base, parsed_input.explicit_local_name)
         else:
             target_hash = text_hash_of(record)
             if not target_hash and record.get("kind") == "Claim" and "body" not in record:
@@ -1525,9 +1589,21 @@ def _what_is_reviewed(base: Path, asset_ref: str, scope: Optional[str]) -> tuple
             stored_asset = canon_ref.explicit_str()
         head = [("asset", stored_asset), ("target_hash", target_hash), ("scope", scope)]
         # What the reviewer had before them, so that a later reader is told what is another, and not only that something is
-        head += reviewed.to_keep(record, scope, definition)
+        from chartbook import code
+
+        commit = code.committed_at(base, code_files) if scope == "method" and code_files else None
+        head += reviewed.to_keep(record, scope, definition, code_files, commit)
         default_name = parsed_input.name
     return head, default_name
+
+
+def _refuse_code_that_is_not_there(base: Path, local: str) -> None:
+    """Refuse a review of the method of an asset one of whose ``code`` names no file: a change of that file would never end it."""
+    from chartbook import code
+    from chartbook.manifest import load_manifest
+
+    for table, said in code.naming_nothing(load_manifest(base), base, local):
+        raise ValueError(f"chartbook.toml: [{table}] code: {said}")
 
 
 def check_target(project_dir: Union[str, Path], asset_ref: str, scope: Optional[str] = None, reviewed_at: Any = None) -> None:

@@ -110,6 +110,21 @@
       "type": "object",
       "description": "On a method review: how the asset was defined when it was reviewed, a long text by its hash, where it is short; a claim's without its text."
     },
+    "code_hash": {
+      "type": "string",
+      "description": "On a method review: the asset's `code_hash` when it was reviewed; absent where it named no code."
+    },
+    "reviewed_code": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "On a method review: each file of that code with its hash, where they are at most 50."
+    },
+    "at_commit": {
+      "type": "string",
+      "description": "On a method review: the commit that has those files as they were reviewed, where they were committed."
+    },
     "why": {
       "type": "string",
       "description": "Of a review that is out of date: what changed since, and what was what where the review or the store says."

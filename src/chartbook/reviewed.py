@@ -3,7 +3,8 @@
 A review names a hash, and a hash that differs says only that something is
 another. So ``chartbook review add`` writes beside it, where it is short,
 what the reviewer had before them: of a method the definition
-(``reviewed_definition``), of a claim's text the text (``reviewed_body``)
+(``reviewed_definition``) and the files of code it names
+(``reviewed_code``), of a claim's text the text (``reviewed_body``)
 and the numbers it shows (``reviewed_text``). A review from before 0.9.2 may have the numbers of a
 claim or a table (``reviewed_values``), the rows and last date of a dataframe
 (``reviewed_data``) or a model's scores (``scores``), which
@@ -25,7 +26,12 @@ from chartbook import jsonfile
 
 #: The fields of a review that hold what it was given for, all of which ``chartbook review add`` writes itself
 VALUES, TEXT, BODY, DATA, DEFINITION = "reviewed_values", "reviewed_text", "reviewed_body", "reviewed_data", "reviewed_definition"
-KEPT_KEYS = (VALUES, TEXT, BODY, DATA, DEFINITION)
+#: And of the code that a method names (:mod:`chartbook.code`): its hash, each file with its own, and the commit that has them
+CODE_HASH, CODE, COMMIT = "code_hash", "reviewed_code", "at_commit"
+KEPT_KEYS = (VALUES, TEXT, BODY, DATA, DEFINITION, CODE_HASH, CODE, COMMIT)
+_TEXTS = (BODY, CODE_HASH, COMMIT)
+#: The most files of code that a review lists
+MOST_FILES = 50
 
 #: The longest list of what it was given for that a review keeps; and twice how long a definition's text may be to be kept as it is
 LONGEST = 2000
@@ -116,10 +122,19 @@ def method_in(definition: Optional[Mapping[str, Any]], record: Mapping[str, Any]
     return {key: value for key, value in definition.items() if key != "body"}
 
 
-def to_keep(record: Mapping[str, Any], scope: str, definition: Optional[Mapping[str, Any]]) -> list[tuple[str, Any]]:
-    """What a review of *record* writes of what it is given for, as ``(field, table)``; empty where there is nothing, or too much, to list."""
+def to_keep(
+    record: Mapping[str, Any], scope: str, definition: Optional[Mapping[str, Any]],
+    code: Optional[Mapping[str, str]] = None, commit: Optional[str] = None,
+) -> list[tuple[str, Any]]:
+    """What a review of *record* writes of what it is given for, as ``(field, table)``; empty where there is nothing, or too much, to list.
+
+    :param code: The files of code that the asset names, each with its hash, where who asks has them.
+    :param commit: The commit that has those files as they are.
+    """
     if scope == "method":
-        found: list[tuple[str, Any]] = [(DEFINITION, definition_kept(method_in(definition, record)))]
+        found: list[tuple[str, Any]] = [(DEFINITION, definition_kept(method_in(definition, record))), (CODE_HASH, record.get(CODE_HASH))]
+        if code and len(code) <= MOST_FILES:
+            return [(key, jsonfile.in_words(kept)) for key, kept in found if kept] + [(CODE, dict(code))] + ([(COMMIT, commit)] if commit else [])
     else:
         body = record.get("body") if record.get("kind") == "Claim" else None
         found = [(BODY, _whole_or_hashed(body.strip()) if isinstance(body, str) else None), (TEXT, text_of(record))]
@@ -129,8 +144,8 @@ def to_keep(record: Mapping[str, Any], scope: str, definition: Optional[Mapping[
 def read(item: Mapping[str, Any]) -> dict[str, Any]:
     """What a review's entry or record keeps of what it was given for, by its field."""
     return {
-        key: item[key] if key == BODY else dict(item[key])
-        for key in KEPT_KEYS if isinstance(item.get(key), str if key == BODY else Mapping)
+        key: item[key] if key in _TEXTS else dict(item[key])
+        for key in KEPT_KEYS if isinstance(item.get(key), str if key in _TEXTS else Mapping)
     }
 
 
@@ -193,18 +208,44 @@ def is_of_definition(named: Optional[str], record: Mapping[str, Any]) -> bool:
 # What changed since -------------------------------------------------------------------------------------------------
 
 
-def what_changed(review: Mapping[str, Any], target: Mapping[str, Any], definition: Optional[Mapping[str, Any]] = None) -> Change:
+def code_changes(review: Mapping[str, Any], target: Mapping[str, Any], code: Optional[Mapping[str, str]]) -> list[str]:
+    """What became of the code that a review of a method covers, a few words for each file; empty where it is the code reviewed.
+
+    :param code: The files of code that the asset names now, each with its hash; None where who asks has the hash of them all alone.
+    """
+    then, now = review.get(CODE_HASH), target.get(CODE_HASH)
+    if then == now:
+        return []
+    if not then:
+        return ["its code was named since, and was no part of this review"]
+    if not now:
+        return ["its code is not named in this version"]
+    seen = review.get(CODE)
+    if not isinstance(seen, Mapping) or code is None:
+        return ["its code changed since"]
+    said = [f"{_line(name, 200)} {'changed since' if name in code else 'is gone'}" for name in seen if seen[name] != code.get(name)]
+    return said + [f"{_line(name, 200)} was added" for name in code if name not in seen] or ["its code changed since"]
+
+
+def what_changed(
+    review: Mapping[str, Any], target: Mapping[str, Any], definition: Optional[Mapping[str, Any]] = None, code: Optional[Mapping[str, str]] = None,
+) -> Change:
     """Why *review*, whose hash is not *target*'s, is out of date: what was what when it was given, where the review keeps that.
 
     :param review: A review's record, with the fields :func:`to_keep` wrote.
     :param target: The record of what it is of, as it is now.
     :param definition: The definition there is now, as a review of one covers
         it; None where who asks has only the record of the asset.
+    :param code: As :func:`code_changes` takes it.
     """
     kept = read(review)
     if review.get("scope") in ("method", "definition"):
         now_is = definition if review.get("scope") == "definition" else method_in(definition, target)
-        return _sentence("its method", _definition_changes(kept[DEFINITION], now_is) if DEFINITION in kept and now_is is not None else [])
+        of_code = code_changes(review, target, code)
+        if is_of_definition(review.get("target_hash"), target):
+            return Change(_few(of_code), of_code != ["its code changed since"])
+        said = _definition_changes(kept[DEFINITION], now_is) if DEFINITION in kept and now_is is not None else []
+        return Change(_few([f"{_sentence('its method', said).why}", *of_code]), bool(said)) if of_code else _sentence("its method", said)
     if review.get("scope") == "text":
         return _text_is_another(kept, target)
     seen = review.get("spec_hash") or review.get("definition_hash")
@@ -244,8 +285,12 @@ def _text_is_another(kept: Mapping[str, Any], target: Mapping[str, Any]) -> Chan
     return _sentence("its file" if target.get("kind") == "File" else "its text", _text_changed_numbers(kept.get(TEXT) or {}, text_of(target) or {}, own=True))
 
 
+def _few(said: list[str]) -> str:
+    return "; ".join(said[:NAMED]) + (f"; and {len(said) - NAMED:,} more" if len(said) > NAMED else "")
+
+
 def _sentence(what: str, said: list[str]) -> Change:
-    few = "; ".join(said[:NAMED]) + (f"; and {len(said) - NAMED:,} more" if len(said) > NAMED else "")
+    few = _few(said)
     return Change(f"{what} changed since" + (f": {few}" if few else ""), bool(few))
 
 

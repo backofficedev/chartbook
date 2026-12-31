@@ -310,7 +310,7 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
             modified = stored_modified_at(latest)
             if modified:
                 hub["location"]["modified_at"] = modified
-            for key in ("license", "source", "sources", "tags", "columns", "row_count", "content_hash", "spec_hash", "method_hash", "size_bytes",
+            for key in ("license", "source", "sources", "tags", "columns", "row_count", "content_hash", "spec_hash", "method_hash", "code_hash", "size_bytes",
                         "inputs", "pinned_inputs", "trained_with", "trained_from", "inputs_now", "stale_inputs", "metrics", "date_range",
                         "frequency", "units", "category", "provider", "license_expiration", "maintainer", "links_out", "cited_by",
                         "body", "values", "table", "key_col", "bounds", "verified_by", "provenance", "format", "collection", "lead", "order"):
@@ -350,7 +350,7 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
                     del hub[field]
             if "content_hash" in hub and not isinstance(hub["content_hash"], str):
                 del hub["content_hash"]
-            for field in ("spec_hash", "method_hash"):
+            for field in ("spec_hash", "method_hash", "code_hash"):
                 if field in hub and not isinstance(hub[field], str):
                     del hub[field]
             for field in ("inputs", "stale_inputs", "links_out", "cited_by"):

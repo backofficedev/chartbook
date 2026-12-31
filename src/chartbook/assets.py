@@ -1038,9 +1038,9 @@ def _review_said(review: dict, line) -> str:
     """One review in a line: ``- ann: approved, 2026-12-28 (numbers; out of date: its scores changed since: rmse was 0.21 and is 0.3)``."""
     fields = review["fields"]
     who = line(fields.get("reviewer")) or "A reviewer"
-    from chartbook.reviews import called, is_of, kind_in
+    from chartbook.reviews import kind_in, of_what
 
-    about = [called(is_of(review), kind_in(review.get("asset")))]
+    about = [of_what(review, kind_in(review.get("asset")))]
     if not review["current"]:
         about.append("not built" if review["status"] == "unbuilt" else "out of date" + (f": {line(review['why'])}" if review["why"] else ""))
     said = ", ".join(text for text in (line(fields.get("verdict")) or "no verdict", line(fields.get("reviewed_at"))[:10]) if text)

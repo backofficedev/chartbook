@@ -1,0 +1,208 @@
+"""The code that makes an asset, where its entry in ``chartbook.toml`` names it: which files, and their hash.
+
+``code`` is optional, on any asset and in ``[project]``, whose files are
+added to every asset's own. It is a file, a folder or a glob, or a list of
+them. A review of the asset's method then holds while those files are as
+they were when it was given, and says which one changed once one does.
+
+A file is hashed as its text with ``\\n`` line endings and no byte-order
+mark, so that a checkout on Windows is the same code; any other change of
+it counts, a comment too: ChartBook does not read code, and whether a change
+matters is the reviewer's to say.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+from typing import Any, Callable, Iterable, Mapping, Optional, Union
+
+from chartbook import hashing
+from chartbook.refs import KIND_TABLES
+
+#: What an entry may name beside its data: files that a build writes, so none of them is code
+_BUILT = ("path", "excel_path", "preview_path", "metrics_path", "data_path", "table_path")
+
+
+def _listed(value: Any) -> list[str]:
+    return [value] if isinstance(value, str) else [one for one in value if isinstance(one, str)] if isinstance(value, (list, tuple)) else []
+
+
+def named(manifest: Mapping[str, Any], entry: Mapping[str, Any]) -> list[str]:
+    """What an asset's *entry* names as its code, with what ``[project] code`` names for all, as each is written."""
+    project = manifest.get("project")
+    return list(dict.fromkeys([*_listed(entry.get("code")), *_listed(project.get("code") if isinstance(project, Mapping) else None)]))
+
+
+def matching(patterns: Iterable[str], names: Iterable[str]) -> list[str]:
+    """Those of *names*, paths with ``/``, that *patterns* name: the file itself, any under a folder, or those a glob matches."""
+    from chartbook.lock import _posix_glob_match
+    from chartbook.snapshot import safe_relative
+
+    plain = [one for one in map(safe_relative, patterns) if one]
+    return sorted({
+        name for name in names
+        if any(name == one or name.startswith(f"{one}/") or (any(ch in one for ch in "*?[") and _posix_glob_match(name, one)) for one in plain)
+    })
+
+
+def file_hash(data: bytes) -> str:
+    """The hash of a file of code: of its text, whatever its line endings; of its bytes where it is no UTF-8 text."""
+    try:
+        data = hashing._normalize_text(data.decode("utf-8")).encode("utf-8")
+    except UnicodeDecodeError:
+        pass
+    return hashing.format_hash(hashlib.sha256(data).hexdigest())
+
+
+def hash_of(files: Mapping[str, str]) -> str:
+    """One hash for the files of code of an asset, each with its own."""
+    return hashing.format_hash(hashlib.sha256(json.dumps(dict(sorted(files.items())), ensure_ascii=False).encode("utf-8")).hexdigest())
+
+
+def entries_of(manifest: Mapping[str, Any]) -> dict[str, Mapping[str, Any]]:
+    """Each asset's entry that has code, its own or the project's, by its local name (``table/fit``)."""
+    found = {}
+    for kind, table in KIND_TABLES.items():
+        section = manifest.get(table)
+        for name, entry in section.items() if isinstance(section, Mapping) else ():
+            if isinstance(entry, Mapping) and named(manifest, entry):
+                found[f"{kind}/{name}"] = entry
+    return found
+
+
+def in_folder(manifest: Mapping[str, Any], directory: Union[str, Path]) -> dict[str, str]:
+    """Every file of code that an asset of *manifest* names, by its path in the pipeline's folder, with its hash; empty where none names any."""
+    directory = Path(directory)
+    patterns = [one for entry in entries_of(manifest).values() for one in named(manifest, entry)]
+    return {
+        name: file_hash((directory / name).read_bytes())
+        for name in matching(patterns, _sources(directory, patterns)) if (directory / name).is_file() and hashing.escapes(directory / name, directory) is None
+    } if patterns else {}
+
+
+def _sources(directory: Path, patterns: Iterable[str]) -> list[str]:
+    """The files of a pipeline's folder that may be code: its source files, less ``chartbook.lock`` unless that is named outright."""
+    from chartbook import built
+    from chartbook.lock import LOCK_FILE
+    from chartbook.snapshot import safe_relative
+
+    patterns = list(patterns)
+    found = built.source_files(directory)
+    if found is None:  # in no git repository: what is there
+        try:
+            written = set(built.built_files(directory))
+        except (OSError, ValueError):
+            written = set()
+        found = {}
+        for one in filter(None, map(safe_relative, patterns)):
+            files = hashing.find_files(directory / one)
+            found.update((file.relative_to(directory).as_posix(), file) for file in (files.files if files is not None else ()))
+        found = {name: file for name, file in found.items() if name not in written}
+    return [name for name in found if name != LOCK_FILE or LOCK_FILE in map(safe_relative, patterns)]
+
+
+def in_tree(manifest: Mapping[str, Any], entries: Mapping[str, tuple], read: Callable[[list], Mapping[str, bytes]]) -> dict[str, str]:
+    """:func:`in_folder`, of a commit in git: *entries* are its files, each with its mode, and *read* gives their bytes."""
+    from chartbook.lock import LOCK_FILE
+
+    patterns = [one for entry in entries_of(manifest).values() for one in named(manifest, entry)]
+    if not patterns:
+        return {}
+    outputs = [
+        entry[key] for kind, table in KIND_TABLES.items() if kind != "note" and isinstance(manifest.get(table), Mapping)
+        for entry in manifest[table].values() if isinstance(entry, Mapping) for key in _BUILT if isinstance(entry.get(key), str)
+    ]
+    built = set(matching(outputs, entries))
+    names = [
+        name for name in matching(patterns, entries)
+        if name not in built and str(entries[name][0]).startswith("100") and (name != LOCK_FILE or LOCK_FILE in patterns)
+    ]
+    return {name: file_hash(data) for name, data in read(names).items()} if names else {}
+
+
+def of_each(manifest: Mapping[str, Any], files: Mapping[str, str]) -> dict[str, dict[str, str]]:
+    """The files of code of each asset that names any, by its local name, of *files* that hold those of all."""
+    return {local: {name: files[name] for name in matching(named(manifest, entry), files)} for local, entry in entries_of(manifest).items()}
+
+
+def give_the_hashes(manifest: Mapping[str, Any], files: Mapping[str, str], records: Mapping[str, dict]) -> None:
+    """Give each of *records*, by the asset's local name, the ``code_hash`` of the code its asset names, of *files* that hold those of all."""
+    for local, those in of_each(manifest, files).items():
+        if local in records:
+            records[local]["code_hash"] = hash_of(those)
+
+
+def refuse_what_is_no_path(manifest: Mapping[str, Any], directory: Union[str, Path], source: str) -> None:
+    """Refuse a ``code`` that is no path, or list of paths, inside the pipeline's folder.
+
+    :raises ValueError: Naming the first, and what to write.
+    """
+    from chartbook.snapshot import safe_relative
+
+    project = manifest.get("project")
+    where = {"project": project} if isinstance(project, Mapping) else {}
+    for table in KIND_TABLES.values():
+        section = manifest.get(table)
+        where.update({f"{table}.{name}": entry for name, entry in section.items() if isinstance(entry, Mapping)} if isinstance(section, Mapping) else {})
+    for table, entry in where.items():
+        value = entry.get("code")
+        if value is None:
+            continue
+        if not value or not isinstance(value, (str, list)) or len(_listed(value)) != (1 if isinstance(value, str) else len(value)):
+            raise ValueError(f'{source}: [{table}] code is a file, a folder or a glob, or a list of them: code = ["src/fit.py", "src/pull_*.py"]. It is {value!r}.')
+        for one in _listed(value):
+            if "\\" in one or safe_relative(one) is None or hashing.escapes(Path(directory) / one, directory) is not None:
+                raise ValueError(f'{source}: [{table}] code = "{one}" is no path inside the project\'s folder. Write one relative to it: code = "src/fit.py".')
+
+
+def naming_nothing(manifest: Mapping[str, Any], directory: Union[str, Path], local: Optional[str] = None) -> list[tuple[str, str]]:
+    """Each ``code`` that names no source file, by the table it is in, with what to say of it.
+
+    A file that is misspelled would give no protection, and nobody would know.
+
+    :param local: For one asset alone (``table/fit``), with what ``[project]`` names for it.
+    """
+    from chartbook import built
+    from chartbook.snapshot import safe_relative
+
+    directory = Path(directory)
+    project = manifest.get("project")
+    asked = {"project": _listed(project.get("code"))} if isinstance(project, Mapping) else {}
+    for one, entry in entries_of(manifest).items():
+        kind, _, name = one.partition("/")
+        if local is None or one == local:
+            asked[f"{KIND_TABLES[kind]}.{name}"] = _listed(entry.get("code"))
+    patterns = [one for named_there in asked.values() for one in named_there]
+    if not patterns:
+        return []
+    sources = _sources(directory, patterns)
+    in_git = built.source_files(directory) is not None
+    said = []
+    for table, named_there in asked.items():
+        for one in named_there:
+            if matching([one], sources):
+                continue
+            why = f'"{one}" names no file of this project' + (" that git knows" if in_git else "")
+            there = hashing.find_files(directory / (safe_relative(one) or one))
+            if there is not None and there.files:
+                try:
+                    written = matching([one], built.built_files(directory))
+                except (OSError, ValueError):
+                    written = []
+                why = f'"{one}" is what the build writes: name the code that writes it' if written else f'"{one}" is there, and git ignores it: name a file that is committed'
+            said.append((table, f"{why}."))
+    return said
+
+
+def committed_at(directory: Union[str, Path], files: Iterable[str]) -> Optional[str]:
+    """The commit that has *files* as they are on disk; None where one of them is changed or new, or there is no commit."""
+    from chartbook import snapshot
+
+    names = list(files)
+    try:
+        changed = snapshot._git(Path(directory), "status", "--porcelain", "--untracked-files=all", "--", *(f":(literal){name}" for name in names)) if names else "none"
+        return None if changed.strip() else snapshot.code_of(directory).commit
+    except snapshot.SnapshotError:
+        return None

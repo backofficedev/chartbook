@@ -1419,6 +1419,8 @@ _SPEC_EXCLUDED_KEYS = frozenset({
     "body_path",
     "table_path",
     "provenance_path",
+    "code",
+    "code_hash",
 })
 
 

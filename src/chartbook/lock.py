@@ -88,7 +88,7 @@ if TYPE_CHECKING:
 
     from chartbook import rowhash
 
-from chartbook import _say, formats, hashing, jsonfile, snapshot, standins, tomlfile
+from chartbook import _say, code, formats, hashing, jsonfile, snapshot, standins, tomlfile
 from chartbook.gitcache import GIT as _GIT
 from chartbook.gitcache import GIT_LOCATION_VARIABLES as _GIT_LOCATION_VARIABLES
 from chartbook.gitcache import GitCache, GitError, check_git_url, default_git_cache, local_url
@@ -6736,6 +6736,11 @@ def _read_claims_from_tree(
                     referenced.add(plain)
 
     file_blobs = read_blobs(sorted(referenced))
+    # The code that each names, whose hash its record has: a review of its method is held to it
+    whole = {**raw, "claims": {}, "tables": {}}
+    for local, c_entry in merged.items():
+        whole["claims" if local.startswith("claim/") else "tables"][local.partition("/")[2]] = c_entry
+    code.give_the_hashes(whole, code.in_tree(whole, entries, read_blobs), merged)
     return raw, merged, file_blobs, outside_claims
 
 
@@ -7926,6 +7931,12 @@ def _sync_dependency(
                 key, ref, name, merged_tables[name], Path(directory), had.get(str(ref)), may_move, store, report,
                 claim_staging, commit_moved, within,
             )
+
+    # A record made just now, and none that was kept, has the hash of the code its asset names
+    with contextlib.suppress(OSError):
+        code.give_the_hashes(raw, code.in_folder(raw, directory), {
+            asset_id.partition(":")[2]: record for asset_id, record in records.items() if record is not had.get(asset_id)
+        })
 
     # What the lockfile has that the other pipeline no longer declares
     for asset_id in sorted(set(had) - set(records)):
