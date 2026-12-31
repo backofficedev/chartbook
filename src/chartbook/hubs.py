@@ -314,7 +314,7 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
             for key in ("license", "source", "sources", "tags", "columns", "row_count", "content_hash", "spec_hash", "size_bytes",
                         "inputs", "pinned_inputs", "trained_with", "trained_from", "inputs_now", "stale_inputs", "metrics", "date_range",
                         "frequency", "units", "category", "provider", "license_expiration", "maintainer", "links_out", "cited_by",
-                        "body", "values", "table", "key_col", "bounds", "verified_by", "provenance", "format", "collection", "lead", "order"):
+                        "body", "values", "table", "key_col", "bounds", "verified_by", "provenance", "format", "collection", "lead", "order", "tier"):
                 if key in latest:
                     hub[key] = kept_for_a_page({key: latest[key]}, depth=-1)[key] if key in ("body", "values", "table", "bounds", "verified_by", "provenance") else latest[key]
             # What a reader sees of it beside, which a review of its numbers is of too: all of it to judge by, and as a page keeps it

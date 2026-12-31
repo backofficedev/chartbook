@@ -306,8 +306,11 @@ def _keeps_its_text(record: Mapping[str, Any]) -> bool:
 
 
 def _is_its_printed_file(record: Mapping[str, Any]) -> bool:
+    """Whether a table is the file it is printed from and no data: as an index says it (``tier``), or as the lockfile does, which has the others as bundles."""
+    if record.get("kind") != "Table":
+        return False
     location = record.get("location") if isinstance(record.get("location"), Mapping) else {}
-    return record.get("kind") == "Table" and location.get("kind") != "table_bundle" and record.get("tier", 1) == 1
+    return record["tier"] == 1 if "tier" in record else isinstance(location.get("kind"), str) and location["kind"] != "table_bundle"
 
 
 def as_printed(review: Mapping[str, Any], target: Mapping[str, Any]) -> bool:
@@ -414,7 +417,7 @@ def cannot_be_checked(waits: list[tuple[str, Optional[str]]], target: Mapping[st
     return f"{CANNOT}: {listed} in {version} {are} not on this computer" + (BRING_IT if _is_pinned(target) else "")
 
 
-def listed(shown: Mapping[str, Any]) -> str:
+def listed(shown: list[str]) -> str:
     """The names of what a page shows, in a sentence: ``its preview, table/fit and figures/fit.png``."""
     return _listed([_plain(name) for name in shown])
 

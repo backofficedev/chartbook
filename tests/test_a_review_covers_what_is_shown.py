@@ -19,7 +19,7 @@ import pytest
 import tomli_w
 from click.testing import CliRunner
 
-from chartbook import audit, config, indexdiff, reviewed, reviews, snapshot, tomlfile
+from chartbook import audit, config, indexdiff, reviewed, reviews, shown, snapshot, tomlfile
 from chartbook.cli import main
 from chartbook.index import build_index
 from chartbook.manifest import load_manifest
@@ -84,8 +84,12 @@ def _one(folder: Path, asset: str) -> tuple:
 def _as_recorded_before(folder: Path) -> None:
     """The review files as ChartBook 0.9.1 wrote them."""
     for file in (folder / "reviews").glob("*.toml"):
-        held = tomlfile.read(file)["review"]
-        _write(file, tomli_w.dumps({"review": [{k: v for k, v in r.items() if k not in (reviewed.PRINTED, reviewed.PREVIEW, reviewed.TITLE, reviewed.DEFINITION) or (k == reviewed.DEFINITION and r["scope"] == "definition")} for r in held]}))
+        held = []
+        for review in tomlfile.read(file)["review"]:
+            cited = {name: typed for name, typed in review.get(reviewed.SHOWN, {}).items() if shown.is_a_number(name)}
+            left_out = (reviewed.SHOWN, reviewed.TITLE, *((reviewed.DEFINITION,) if review["scope"] == "value" else ()))
+            held.append({**{k: v for k, v in review.items() if k not in left_out}, **({reviewed.TEXT: cited} if cited and "claim/" in review["asset"] else {})})
+        _write(file, tomli_w.dumps({"review": held}))
 
 
 @pytest.fixture
@@ -117,9 +121,9 @@ def _changed(folder: Path, change) -> None:
 
 def test_a_printed_table_with_another_number_puts_its_review_out_of_date(up):
     """The .tex said 9.99 where the data says 4.26, and the audit said that the numbers are reviewed."""
-    assert "the numbers, the printed table and the preview of acme/rates:table/fit" in _review(up, "table/fit")
+    assert "It covers what its page shows too: its printed table and its preview.\n" in _review(up, "table/fit")
     (entry,) = tomlfile.read(up / "reviews" / "fit.toml")["review"]
-    assert entry[reviewed.PRINTED].startswith("sha256:")
+    assert entry[reviewed.SHOWN][shown.PRINTED].startswith("sha256:")
     assert _one(up, f"{UP}:table/fit") == (True, None)
 
     _write(up / "tables/fit.tex", TEX.replace("4.26", "9.99"))
@@ -127,7 +131,7 @@ def test_a_printed_table_with_another_number_puts_its_review_out_of_date(up):
     for typed in (["audit"], ["review", "ls"]):
         assert f"the review of its numbers is out of date: {PRINTED_CHANGED}" in _run(up, *typed)
     (held,) = json.loads(_run(up, "audit", "table/fit", "--json"))["result"]["assets"][0]["own_reviews"]["stale_value"]
-    assert (held["why"], held["printed_hash"], held["hashed_before"]) == (PRINTED_CHANGED, entry[reviewed.PRINTED], None)
+    assert (held["why"], held["shown"], held["hashed_before"]) == (PRINTED_CHANGED, entry[reviewed.SHOWN], None)
     # Reviewed as it is now, it holds; and printed as it was, the first review holds again
     _write(up / "tables/fit.tex", TEX)
     assert _one(up, f"{UP}:table/fit") == (True, None)
@@ -147,13 +151,13 @@ def test_a_printed_table_drawn_again_is_the_same(up):
 
 def test_a_preview_with_another_number_puts_the_review_out_of_date(up):
     """A page shows the preview in place of the .tex, and said "Reviewed" above a number that nobody had seen."""
-    assert "the numbers, the printed table and the preview of acme/rates:table/fit" in _review(up, "table/fit")
+    assert "It covers what its page shows too: its printed table and its preview.\n" in _review(up, "table/fit")
     (entry,) = tomlfile.read(up / "reviews" / "fit.toml")["review"]
     _write(up / "tables/fit.txt", "ar1 7.77\n")
     assert _one(up, f"{UP}:table/fit") == (False, PREVIEW_CHANGED)
     assert f"the review of its numbers is out of date: {PREVIEW_CHANGED}" in _run(up, "audit")
     (held,) = json.loads(_run(up, "audit", "table/fit", "--json"))["result"]["assets"][0]["own_reviews"]["stale_value"]
-    assert held["preview_hash"] == entry[reviewed.PREVIEW]
+    assert held["shown"] == entry[reviewed.SHOWN]
     _write(up / "tables/fit.tex", TEX.replace("4.26", "9.99"))
     assert _one(up, f"{UP}:table/fit") == (False, "its printed table and its preview changed since, and its data did not")
 
@@ -182,10 +186,10 @@ def test_a_review_of_a_printed_table_recorded_before_0_9_2_is_recorded_again(up)
     _review(up, "claim/peak")
     _as_recorded_before(up)
     (now,) = [r for r in _of(up, f"{UP}:table/fit") if not r["current"]]
-    assert (now["scope"], now["hashed_before"]) == ("value", "0.9.2") and now["why"].startswith(reviews.NO_PRINTED_RECORDED)
+    assert (now["scope"], now["hashed_before"]) == ("value", "0.9.2") and now["why"].startswith(reviews.NO_SHOWN_RECORDED)
     assert _one(up, f"{UP}:claim/peak") == (True, None)  # a claim is printed in no file of its own
     said = _run(up, "audit")
-    assert "1 review was recorded before 0.9.2, which keeps a table's printed file and preview with a review of its numbers.\n" in said, said
+    assert "1 review was recorded before 0.9.2, which keeps with a review what a page shows beside the numbers" in said, said
     (line,) = [line.strip() for line in said.splitlines() if line.startswith("  chartbook review add ")]
     typed = shlex.split(line)[1:]
     assert CliRunner().invoke(main, typed, catch_exceptions=False).exit_code == 0
@@ -251,8 +255,8 @@ def test_a_table_that_is_its_own_data_or_only_shown_names_no_printed_file(up):
         }
 
     _changed(up, change)
-    for name in ("data", "shown"):
-        assert "printed" not in _review(up, f"table/{name}")
+    assert "printed" not in _review(up, "table/data")
+    _review(up, "table/shown")
     _as_recorded_before(up)
     assert [_one(up, f"{UP}:table/{name}") for name in ("data", "shown")] == [(True, None)] * 2
     _write(up / "tables/fit.tex", TEX.replace("4.26", "9.99"))  # the hash of its data is this file's
@@ -268,7 +272,7 @@ def test_a_catalog_says_the_same_of_a_printed_table(up, tmp_path, recorded):
     _commit(up)
     _run(up, "snapshot", "--as-is", "--no-gc-reminder")
     current, why = _one(tmp_path / "catalog", f"{UP}:table/fit")
-    assert current is (recorded == "now") and (current or why.startswith(reviews.NO_PRINTED_RECORDED))
+    assert current is (recorded == "now") and (current or why.startswith(reviews.NO_SHOWN_RECORDED))
     _write(up / "tables/fit.tex", TEX.replace("4.26", "9.99"))
     _commit(up)
     _run(up, "snapshot", "--as-is", "--no-gc-reminder")
@@ -374,7 +378,8 @@ def test_the_line_endings_of_a_dependencys_printed_table_say_nothing(up, tmp_pat
     if not adopts:
         _review(down, f"{UP}:table/fit")
         (entry,) = tomlfile.read(next((down / "reviews").glob("*.toml")))["review"]
-        assert entry[reviewed.PRINTED] == build_index(load_manifest(up))["records"][[r["id"] for r in build_index(load_manifest(up))["records"]].index(f"{UP}:table/fit")][reviewed.PRINTED]
+        (theirs,) = [r for r in build_index(load_manifest(up))["records"] if r["id"] == f"{UP}:table/fit"]
+        assert entry[reviewed.SHOWN] == theirs["shown"]
     holds = {"current_value": [None], "stale_value": [], "unbuilt": []}
     assert _upstream(down, f"{UP}:table/fit") == holds
     _write(tmp_path / "catalog" / "catalog.toml", '[project]\nname = "C"\n[stores]\nmine = ' + json.dumps(str(tmp_path / "store")) + "\n")
@@ -403,7 +408,7 @@ def test_a_pinned_table_nobody_can_read_is_not_said_to_have_changed(up, tmp_path
     monkeypatch.setenv(config.STORE_ENV_VAR, str(tmp_path / "another"))
     found = _upstream(down, f"{UP}:table/fit", code=1)
     assert not found["current_value"] and not found["stale_value"]
-    assert found["unbuilt"] == ["it cannot be checked: its printed table in the version that chartbook.lock pins is not on this computer"], found
+    assert found["unbuilt"] == ["it cannot be checked: its printed table in the version that chartbook.lock pins is not on this computer (`chartbook lock inputs` brings it)"], found
     said = _run(down, "review", "add", f"{UP}:table/fit", "--verdict", "approved", "--set", "reviewer=wei", code=1)
     assert "chartbook lock inputs" in said, said
 
@@ -535,7 +540,7 @@ def test_ones_own_review_of_a_dependencys_data_recorded_before_0_9_2_is_recorded
     _write(file, tomli_w.dumps({"review": [{k: v for k, v in r.items() if k != "spec_hash"} if "yields" in r["asset"] else r for r in held]}))
     (why,) = _upstream(down, f"{UP}:dataframe/yields")["stale_value"]
     assert why.startswith(reviews.NO_DEFINITION_RECORDED) and "chartbook review add acme/rates:dataframe/yields" in why
-    assert "1 review was recorded before 0.9.2, which keeps the units of another project's data with a review of its numbers.\n" in _run(down, "audit")
+    assert "1 review was recorded before 0.9.2, which keeps with a review what a page shows" in _run(down, "audit")
     assert _upstream(down, f"{UP}:claim/peak")["current_value"] == [None]
     _review(down, f"{UP}:dataframe/yields")
     assert _upstream(down, f"{UP}:dataframe/yields")["current_value"] == [None]
@@ -569,7 +574,7 @@ def test_a_unit_nobody_can_look_up_is_not_said_to_be_the_one_reviewed(up, tmp_pa
     monkeypatch.setenv(config.STORE_ENV_VAR, str(tmp_path / "another"))
     found = _upstream(down, f"{UP}:dataframe/yields", code=1)  # the audit fails for the pins that are not here
     assert not found["current_value"] and not found["stale_value"], found
-    why = "cannot be checked: its definition and units in the version that chartbook.lock pins are not on this computer"
+    why = "cannot be checked: its definition and units in the version that chartbook.lock pins are not on this computer (`chartbook lock inputs` brings it)"
     assert found["unbuilt"] == [f"it {why}"], found
     tree = _run(down, "audit", "claim/end", code=1)
     (line,) = [one for one in tree.splitlines() if "dataframe/yields at " in one]

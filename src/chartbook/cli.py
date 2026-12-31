@@ -11533,12 +11533,12 @@ def review_add(asset_ref, scope, file_path, set_strings, set_toml, verdict, proj
         click.echo(
             f"Added a review of the {of} of {entry.asset}, whose hash is {_short_hash(entry.target_hash)}: {where}"
         )
-        shown = {name: value for name, value in entry.kept.get(reviewed.SHOWN, {}).items() if not pages.is_a_number(name)}
+        shown = [name for name in entry.kept.get(reviewed.SHOWN, {}) if not pages.is_a_number(name) and name != pages.ALL]
         if shown:
-            click.echo(f"It is also of what its page shows: {reviewed.listed(shown)}. If that changes, the review is out of date.")
+            click.echo(f"It covers what its page shows too: {reviewed.listed(shown)}.")
         if entry.not_covered:
             click.echo(
-                f"It is not of its {' and '.join(entry.not_covered)}: the version that chartbook.lock pins has no copy of "
+                f"It does not cover its {' and '.join(entry.not_covered)}: the version that chartbook.lock pins has no copy of "
                 f"{'it' if len(entry.not_covered) == 1 else 'them'}."
             )
     if _answer:
