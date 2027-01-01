@@ -486,7 +486,7 @@ name = "My Pipeline"
 description = "Description"
 maintainer = "Your Name"
 # id = "myorg/my_pipeline"       # Optional: scoped ID (default derived from git remote + dirname)
-requires_chartbook = ">=0.9.0"   # Optional: an older ChartBook stops and says how to upgrade (`chartbook init` writes it; `chartbook lock inputs` raises it with the lockfile)
+requires_chartbook = ">=0.9.0"   # Optional: an older ChartBook stops and says how to upgrade (`chartbook init` writes it; `chartbook lock inputs` raises it with the lockfile, and the first `chartbook review add` writes it)
 # site_dir = "./docs_src/site/"  # Optional: default when the directory exists
 ```
 

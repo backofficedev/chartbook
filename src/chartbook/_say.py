@@ -184,12 +184,15 @@ def warned() -> set:
     return set() if context is None else context.find_root().meta.setdefault("chartbook.warned", set(os.environ.get(WARNED_ENV_VAR, "").split()))
 
 
-def warning(said: str) -> None:
-    """What the person should know and can do something about. Once in a command, however many places find it, and never of what they meant to do."""
-    already, this = warned(), _known_by(said)
-    if this in already:
+def warning(said: str, same: Optional[str] = None) -> None:
+    """What the person should know and can do something about. Once in a command, however many places find it, and never of what they meant to do.
+
+    :param same: What stays of it where the command itself changes the rest, as by the line that it writes in chartbook.toml.
+    """
+    already, these = warned(), {_known_by(one) for one in (said, same) if one is not None}
+    if not already.isdisjoint(these):
         return
-    already.add(this)
+    already |= these
     _begun("Warning", "yellow", in_parts(said))
 
 

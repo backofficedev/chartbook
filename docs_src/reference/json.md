@@ -601,7 +601,7 @@ answer["result"]["path"]
 | `repositories` | a list of objects | The repositories of which every clone is trusted |
 | `repository` | text | The git repository's address |
 | `required` | true or false | Whether the manifest asks for the outputs to be locked |
-| `requires_chartbook` | text | What `requires_chartbook` was raised to; null where it is as it was |
+| `requires_chartbook` | text | What `requires_chartbook` was written as or raised to; null where it is as it was |
 | `rerouted` | true or false | Whether the catalog sends the pipeline's next snapshots there now, and did not before |
 | `resting_ids` | a list of IDs | The other outputs that are made from it |
 | `restored` | a list of objects | What was put back |

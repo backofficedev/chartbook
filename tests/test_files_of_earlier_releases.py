@@ -20,7 +20,7 @@ import pytest
 import tomli_w
 from click.testing import CliRunner
 
-from chartbook import config, lock, reviews, snapshot, tomlfile
+from chartbook import audit, config, index, lock, reviews, snapshot, tomlfile
 from chartbook.cli import main
 from chartbook.manifest import load_manifest
 from chartbook.refs import KIND_TABLES, KINDS
@@ -284,6 +284,20 @@ def test_an_old_rule_that_an_old_review_no_longer_meets_is_not_met(written, word
         line = next(one for one in ended.output.splitlines() if "policy.reviews[0] (method)" in one)
         assert all(asset in line for asset in ("dataframe/rates", "chart/curve", "table/fit")) and "claim/level" not in line, ended.output
     assert "table/fit" in CliRunner().invoke(main, ["review", "ls", "--project-dir", str(folder)]).output
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        noted = {record["id"].removeprefix("acme/rates:"): record.get(audit.RULES_NOT_MET) for record in index.build_index(load_manifest(folder))["records"]}
+    assert noted["table/fit"] and noted["chart/curve"] and not noted["claim/level"], "nor do a site and a catalog give a green badge"
+
+
+def test_an_old_rule_is_said_once_as_a_review_is_recorded(written, monkeypatch):
+    folder = _reviewed_by_itself(written, monkeypatch)
+    _with_a_rule(folder / "chartbook.toml", KINDS, "value")
+    with warnings.catch_warnings():
+        warnings.simplefilter("default")
+        ended = CliRunner().invoke(main, "review add claim/summary --scope text --verdict approved --set reviewer=sam --set reviewer_type=ai".split())
+    assert ended.exit_code == 0 and " ".join(ended.output.split()).count("read as `scope") <= 2, ended.output  # one line, for its two halves
+    assert ended.output.count("policy.reviews") == 1, ended.output
 
 
 @pytest.mark.parametrize("word", OLD_WORDS, ids=str)

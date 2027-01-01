@@ -275,7 +275,7 @@ KEYS = {
     "repositories": ("list", "The repositories of which every clone is trusted"),
     "repository": ("text", "The git repository's address"),
     "required": ("flag", "Whether the manifest asks for the outputs to be locked"),
-    "requires_chartbook": ("text", "What `requires_chartbook` was raised to; null where it is as it was"),
+    "requires_chartbook": ("text", "What `requires_chartbook` was written as or raised to; null where it is as it was"),
     "rerouted": ("flag", "Whether the catalog sends the pipeline's next snapshots there now, and did not before"),
     "resting_ids": ("ids", "The other outputs that are made from it"),
     "restored": ("list", "What was put back"),

@@ -245,9 +245,14 @@ Found while 0.9.2 was made:
 - `chartbook review ls` shows ten of a group, and only `--json` has the rest.
 - In the JSON of `chartbook review ls`, `todo` and `assets` name a dataframe in two ways.
 - A `[files.x]` paper in `tex_files` keeps its sign-off when a number in it, a `\cbcheck`, goes wrong. The audit still fails on the number.
+- A git pin that moves while its content is the same does not say `moved to`.
+- A review of a whole dependency that is out of date is not in `chartbook review ls`.
+- `chartbook review ls` asks the project's own rules for reviews, and not those of your catalog, which `chartbook audit` holds the
+  project to where it has none.
+- `chartbook store export ID --latest` in the sharing guide needs `--store` for a project in two stores.
+- "The commit is not pushed" is said of a commit that came from the remote.
 - A claim could point at a view of a chart, a table or a dataset, as it points at a number.
-- `chartbook run --snapshot` can build first and only then say that a store of your own is away, where it is listed after one
-  that is read-only. It could say so before.
+- `chartbook run --snapshot` builds before it finds that its store is away. It could say so before.
 
 Found by three reviews of all that changed since 0.9.0, on 2026-12-31:
 

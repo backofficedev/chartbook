@@ -3978,7 +3978,10 @@ def _rules_read(rule: dict, where: str, raw_manifest: dict, source: str) -> list
         else:
             each = (f'`kinds = {jsonfile.dumps(those)}` with `scope = "{word}"`' for word, those in read.items())
             as_what, them = "two rules, " + " and ".join(each), "them"
-        warnings.warn(f"{where}: {written} is read as {as_what}. Write {them}{_once_all_have_it(raw_manifest, source)}", UserWarning, stacklevel=3)
+        same = f"{where}: {written} is read as {as_what}. Write {them}"
+        said_so = UserWarning(f"{same}{_once_all_have_it(raw_manifest, source)}")
+        setattr(said_so, "same", same)  # a review that is recorded writes `requires_chartbook`, and is no reason to say it again
+        warnings.warn(said_so, stacklevel=3)
     return list(read.items())
 
 

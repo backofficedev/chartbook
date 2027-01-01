@@ -553,7 +553,7 @@ def _say_if_the_skill_is_stale():
 
 def _show_warning(message, category, filename, lineno, file=None, line=None):
     """What a warning of the library's is at the command line: a sentence, once (:func:`chartbook._say.warning`), for a fault of the settings that are read more than once."""
-    _say.warning(str(message))
+    _say.warning(str(message), getattr(message, "same", None))
 
 
 def _say_site_look() -> None:
