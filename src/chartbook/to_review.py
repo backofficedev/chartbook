@@ -352,6 +352,12 @@ def shown(item: ToReview, root: str, what: Any, summaries: Mapping[str, Any], ba
             number = leaf.get("value", leaf.get("values"))
             number = f"{number:,}" if isinstance(number, int) and not isinstance(number, bool) else _short(units.as_stored(number), 80)
             said.append(f"{name} = {number} {leaf.get('unit') or ''}".rstrip())
+    if item.scope == "text" and reviews_mod.kind_in(item.asset) in ("claim", "note"):
+        from chartbook import check
+
+        unchecked = check.not_compared(base, item.asset.removeprefix(f"{root}:"))
+        if unchecked:  # a text shown with no word of it reads as one whose numbers are right
+            said.append(f"{_say.count(len(unchecked), 'number')} in it could not be checked: {unchecked[0]}")
     if item.scope == "text" and isinstance(body, str):
         pass
     elif item.scope == "text":

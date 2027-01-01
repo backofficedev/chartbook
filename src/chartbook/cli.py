@@ -5735,7 +5735,7 @@ def _warn_of_numbers_not_stored(project_dir, here: str) -> None:
             f"not in tex_files, and the snapshot has their numbers as written."
         )
     if uncompared:
-        pages = list(dict.fromkeys(shown_file(file, folder) for file in uncompared))
+        pages = list(dict.fromkeys(shown_file(one.file, folder) for one in uncompared))
         said.append(
             f"{_say.count(len(uncompared), 'number')} cited in {_say.a_few(pages)} {'has' if len(uncompared) == 1 else 'have'} no stored value here to be compared with, "
             f"and the snapshot has {'it' if len(uncompared) == 1 else 'them'} as written."
