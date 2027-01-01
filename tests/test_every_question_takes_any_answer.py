@@ -1,0 +1,195 @@
+"""Every question ends well, whatever is typed at it, and whatever happened to the project while the person thought: no traceback.
+
+`chartbook review add` showed a sentence, and the data moved before the person pressed `a`: what refused the review was a traceback. A person may
+take an hour to answer. A build runs meanwhile, an editor saves half a file, a branch is switched.
+
+The questions are found in the code. One that no command here comes to must be in ``ELSEWHERE``, with the file whose tests answer it.
+"""
+
+from __future__ import annotations
+
+import ast
+import re
+import sys
+from pathlib import Path
+
+import click
+import pytest
+
+import chartbook
+from chartbook import cli
+from tests.every_command import Computer, Line
+from tests.test_every_command_it_names_works import STATES
+
+CODE = Path(chartbook.__file__).parent
+#: What asks a person, by the names that the code calls it by; and what only hands a question on
+ASKS, HANDS_ON = ("confirm", "prompt", "_confirm", "_read_answer", "_line_typed"), ("_confirm", "_read_answer", "_line_typed")
+#: The questions that no line of ASKED comes to: each function, with the file that answers it
+ELSEWHERE = {
+    "_render_site": "test_site_files_of_a_person.py",
+    "_offer_to_add": "test_run_asks_to_add.py",
+    "_open_a_store_of_yours": "test_run_builds_and_snapshot_is_typed.py",
+    "make": "test_run_builds_and_snapshot_is_typed.py",
+    "_offer_to_remove": "test_store_owners.py",
+    "store_migrate": "test_migrate.py",
+}
+#: They are called so, and ask nobody: a store's writer, which makes sure that nothing changed; and what every command calls with `auto_confirm`
+ASK_NOBODY = {"_before_record", "write", "validate_cli_paths"}
+
+
+def _a_file_changed(computer: Computer) -> None:
+    assert computer.run(Line("lock outputs", where="lone")).code == 0
+    (computer.lone / "few.csv").write_text("a\n9\n", encoding="utf-8", newline="\n")
+    (computer.lone / "_data" / "big.bin").write_bytes(b"other bytes")
+
+
+def _by_hand(computer: Computer) -> None:
+    """What ChartBook wrote for an agent was changed by hand."""
+    for args in ("install agents -f", "install claude-skill -f"):
+        assert computer.run(Line(args, where="lone")).code == 0
+    for file in [*computer.lone.rglob("AGENTS.md"), *computer.home.rglob("SKILL.md")]:
+        file.write_text(re.sub(r"(?m)^(#+ .*)$", r"\1 (ours)", file.read_text(encoding="utf-8")), encoding="utf-8", newline="\n")
+
+
+def _a_verifier(computer: Computer) -> None:
+    with open(computer.study / "chartbook.toml", "a", encoding="utf-8", newline="\n") as file:
+        file.write('[[claims.slope.verified_by]]\ntool = "pytest"\ntarget = "check.py::test_it"\n')
+    STATES["not trusted"](computer)
+
+
+#: The commands that ask, each in a state of the computer where it does
+ASKED = [
+    ("as it is", Line("catalog open"), "catalog_open"),
+    ("as it is", Line("config"), "config"),
+    ("as it is", Line("store gc --keep-days 0"), "store_gc"),
+    ("as it is", Line("store forget someone@example.edu"), "store_forget"),
+    ("no catalog", Line("ls"), "_catalog_or_make_one"),
+    ("no catalog", Line("get-docs acme/up"), "_catalog_or_make_one"),
+    ("not trusted", Line("run --frozen"), "_ask"),
+    ("not trusted", Line("publish"), "_ask"),
+    ("a store of ChartBook 0.5", Line("store migrate --store team"), "_move_from_0_5"),
+    ("another dependency", Line("lock inputs"), "lock_inputs"),
+    ("a file changed", Line("lock outputs", where="lone"), "confirm_changes"),
+    ("changed by hand", Line("install agents", where="lone"), "install_agents"),
+    ("changed by hand", Line("install claude-skill"), "install_claude_skill"),
+    ("a verifier", Line("audit --run-verifiers"), "_audit_command_body"),
+    ("reviews asked for", Line("review add --set reviewer=Zoe"), "_review_this"),
+    ("a number typed again", Line("review add --set role=lead --set reviewer=Zoe"), "_verdict_typed"),
+]
+HERE = {"as it is": lambda computer: None, "a file changed": _a_file_changed, "changed by hand": _by_hand, "a verifier": _a_verifier, **STATES}
+ANSWERS = {"yes": "y\n", "no": "n\n", "Enter": "\n", "no answer that it knows": "perhaps\n" * 2, "the end of input": "", "approve": "a\n", "reject": "r\nIt is wrong.\n"}
+
+
+def _questions() -> set[str]:
+    """The functions of ChartBook that ask a person something."""
+    found = set()
+
+    def read(node, inside):
+        for child in ast.iter_child_nodes(node):
+            called = getattr(child, "func", None)
+            if (getattr(called, "id", None) or getattr(called, "attr", None)) in ASKS:
+                found.add(inside)
+            read(child, child.name if isinstance(child, ast.FunctionDef) else inside)
+
+    for file in CODE.rglob("*.py"):
+        read(ast.parse(file.read_text(encoding="utf-8")), "")
+    return found - set(HANDS_ON) - ASK_NOBODY
+
+
+@pytest.fixture
+def at_a_terminal(computer, monkeypatch):
+    """The computer, with a person at its terminal; the functions that asked, in order; and what happens as each is asked."""
+    asked, meanwhile = [], []
+
+    def heard(ask):
+        def asks(*args, **kwargs):
+            frame, by = sys._getframe(1), []
+            while frame is not None:
+                if Path(frame.f_code.co_filename).is_relative_to(CODE):
+                    by.append(frame.f_code.co_name)
+                frame = frame.f_back
+            asked.append(by)
+            happens = meanwhile.pop(0) if meanwhile else None
+            if happens:
+                happens()
+            return ask(*args, **kwargs)
+        return asks
+
+    monkeypatch.setattr(cli, "_can_ask", lambda: True)
+    for ask in ("confirm", "prompt"):
+        monkeypatch.setattr(click, ask, heard(getattr(click, ask)))
+    return computer, asked, meanwhile
+
+
+@pytest.mark.parametrize("state, line, asks", ASKED, ids=lambda one: one if isinstance(one, str) else one.args)
+def test_any_answer_ends_well(at_a_terminal, state, line, asks):
+    computer, asked, _ = at_a_terminal
+    HERE[state](computer)
+    made, wrong = computer.difference(), []
+
+    for what, answer in ANSWERS.items():
+        computer.put_back()
+        computer.make_differ(made)
+        asked.clear()
+        ended = computer.run(line._replace(typed=answer))
+        assert asked, f"`chartbook {line.args}` asks nothing now:\n{ended.said}"
+        wrong += [f"at {what!r}: {ended.crash}"] if ended.crash else []
+    reached = {name for by in asked for name in by}
+    assert asks in reached, f"`chartbook {line.args}` does not come to the question of `{asks}` now"
+    assert not wrong, "\n".join(wrong)
+
+
+def test_every_question_is_here_or_is_answered_elsewhere():
+    here = {asks for _, _, asks in ASKED}
+    assert _questions() == here | set(ELSEWHERE), "a question with no line in ASKED, or one that is gone"
+    assert not [name for name in ELSEWHERE.values() if not (Path(__file__).parent / name).is_file()]
+    assert not here & set(ELSEWHERE)
+
+
+def _gone(file: Path) -> None:
+    file.unlink()
+
+
+def _half_written(file: Path) -> None:
+    held = file.read_bytes()
+    file.write_bytes(held[: len(held) // 2])
+
+
+def _another_number(file: Path) -> None:
+    file.write_bytes(re.sub(rb"(?<=\d\.)\d", b"7", file.read_bytes()))
+
+
+#: TODO: `chartbook review add` ends in a traceback where one of these was so when a review was approved. Take each out with its fix: the test says which
+STILL_A_TRACEBACK = {
+    ("chartbook.toml", "_gone"), ("chartbook.toml", "_half_written"), ("chartbook.lock", "_gone"), ("chartbook.lock", "_half_written"),
+    ("reviews/slope.toml", "_half_written"),
+}
+#: Those that read the project again once they are answered
+READ_AGAIN = [("not trusted", "run --frozen"), ("another dependency", "lock inputs"), ("reviews asked for", "review add --set reviewer=Zoe")]
+
+
+@pytest.mark.parametrize("state, args", READ_AGAIN)
+def test_what_happens_to_the_project_meanwhile_ends_well(at_a_terminal, state, args):
+    """A file that the command read is gone, half written or has another number, by the time that the answer is yes."""
+    computer, asked, meanwhile = at_a_terminal
+    review = args.startswith("review")
+    HERE[state](computer)
+    made, crashed = computer.difference(), {}
+    questions = 1
+    if review:
+        computer.run(Line(args, typed="s\n" * 50))
+        questions = len(asked)
+        assert questions == 2, "one of a claim here, and one of acme/up's"
+    for name in ("chartbook.toml", "chartbook.lock", "claims/slope.toml", "reviews/slope.toml"):
+        for happens in (_gone, _half_written, _another_number):
+            for at in range(1, questions + 1):
+                computer.put_back()
+                computer.make_differ(made)
+                meanwhile[:] = [None] * (at - 1) + [lambda name=name, happens=happens: happens(computer.study / name)]
+                ended = computer.run(Line(args, typed="s\n" * (at - 1) + ("a\nq\n" if review else "y\n")))
+                assert not meanwhile, f"`chartbook {args}` asks nothing now:\n{ended.said}"
+                if ended.crash:
+                    crashed[name, happens.__name__] = ended.crash
+    known = STILL_A_TRACEBACK if review else set()
+    assert crashed.keys() <= known, "\n".join(f"{name} {what}: {crash}" for (name, what), crash in crashed.items() if (name, what) not in known)
+    assert crashed.keys() == known, f"these end well now, take them out of STILL_A_TRACEBACK: {sorted(known - crashed.keys())}"
