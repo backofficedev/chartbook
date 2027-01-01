@@ -183,6 +183,7 @@ key_col = "k"
 depends_on = ["model/net"]
 [models.net]
 path = "net.txt"
+code = "net.py"
 [files.paper]
 path = "paper.txt"
 """
@@ -193,6 +194,7 @@ def _all_kinds(folder, n):
     _text(folder / "daily.csv", f"n\n{n}\n")
     _text(folder / "fit.csv", f"k,n\na,{n}\n")
     _text(folder / "net.txt", str(n))
+    _text(folder / "net.py", f"SEED = {n}\n")
     _text(folder / "paper.txt", str(n))
 
 

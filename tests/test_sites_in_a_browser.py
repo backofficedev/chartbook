@@ -617,7 +617,7 @@ def desk(tmp_path_factory):
     """An outlook whose claims' reviews stand each way, with a note that cites them and the paper as a PDF, and a pipeline that records no review.
 
     Each as its own site, and both in one catalog. ``claim/headline``: its
-    definition approved and current, its numbers approved and since moved.
+    method approved and current, its text approved and a number typed again since.
     ``claim/band``: two reviewers, each of whom reviewed it again after it
     changed. ``claim/slope``: rejected. ``claim/growth``: nobody's.
     """
@@ -648,19 +648,20 @@ def desk(tmp_path_factory):
         subprocess.run(["git", "init", "-q"], cwd=outlook, check=True)
         _commit(outlook, "first")
         for line in (
-            "claim/headline --scope definition --verdict approved --set reviewer=ann",
-            "claim/headline --verdict approved --set reviewer=ben --set reviewed_at=2026-03-02T10:00:00Z",
-            "claim/band --verdict approved --set reviewer=ben --set reviewed_at=2026-03-02T10:00:00Z",
-            "claim/band --scope definition --verdict approved --set reviewer=ann --set reviewed_at=2026-03-02T10:00:00Z",
-            "claim/slope --verdict rejected --set reviewer=ben",
+            "claim/headline --scope method --verdict approved --set reviewer=ann",
+            "claim/headline --scope text --verdict approved --set reviewer=ben --set reviewed_at=2026-03-02T10:00:00Z",
+            "claim/band --scope text --verdict approved --set reviewer=ben --set reviewed_at=2026-03-02T10:00:00Z",
+            "claim/band --scope method --verdict approved --set reviewer=ann --set reviewed_at=2026-03-02T10:00:00Z",
+            "claim/slope --scope text --verdict rejected --set reviewer=ben",
             "table/errors --verdict approved --set reviewer=ben",
         ):
             _chartbook(outlook, f"review add {line}")
-        # The data moves, and the band is reviewed again by both
+        # The data moves, the band is made from more, and both review it again
         for name in ("claims/headline.toml", "claims/band.toml", "chartbook.toml", "notes/outlook.md"):
             text = (outlook / name).read_text(encoding="utf-8")
-            (outlook / name).write_text(text.replace("4.2", "4.3").replace("3.6", "3.5").replace("Between", "It lies between"), encoding="utf-8")
-        for scope, who in (("value", "ben"), ("definition", "ann")):
+            text = text.replace("4.2", "4.3").replace("3.6", "3.5").replace("Between", "It lies between")
+            (outlook / name).write_text(text.replace('"./claims/band.toml"', '"./claims/band.toml"\ndepends_on = ["dataframe/rates"]'), encoding="utf-8")
+        for scope, who in (("text", "ben"), ("method", "ann")):
             _chartbook(outlook, f"review add claim/band --scope {scope} --verdict approved --set reviewer={who} --set reviewed_at=2026-03-20T10:00:00Z")
         _commit(outlook, "reviewed, moved, and the band reviewed again")
         put(quick, {"chartbook.toml": QUICK, "README.md": "# Quick\n", ".gitignore": "docs/\n_docs*/\n", "last.toml": 'last = { value = 314, unit = "index" }\n', "t.csv": "m,v\na,1\n"})
@@ -675,7 +676,7 @@ def desk(tmp_path_factory):
 
 
 #: What the badge of each claim says, which is what `chartbook audit` marks it: ! ✓ ! ·
-STANDS = {"headline": ("out_of_date", "Review out of date"), "band": ("reviewed", "Reviewed"), "slope": ("not_approved", "Not approved"), "growth": ("none", "Not reviewed")}
+STANDS = {"headline": ("out_of_date", "Out of date: text"), "band": ("reviewed", "Reviewed: method, text"), "slope": ("not_approved", "Not approved: text"), "growth": ("none", "Not reviewed")}
 
 
 @pytest.mark.parametrize("which", ["outlook", "catalog"])
