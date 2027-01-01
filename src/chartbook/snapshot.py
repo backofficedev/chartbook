@@ -530,6 +530,10 @@ class SnapshotReport:
         rows_first_count: And how many dataframes' rows this one is the
             first to record. One whose rows are not hashed is not counted:
             the command says why it has none.
+        reviews_first: For a snapshot that was made of the same files as
+            one already at this commit: the assets of which that one does
+            not say what a review in another project is held to, nor holds
+            what it is made from (:func:`hashes_to_review`).
         not_whole: For a snapshot that was made of the same files, commit
             and pins as one already in the store, because that one lacks a
             file of its own (:meth:`chartbook.store.Store.holes_of`): that
@@ -594,6 +598,7 @@ class SnapshotReport:
     index_column_names: dict = field(default_factory=dict)
     rows_first_said: Optional[Snapshot] = None
     rows_first_count: int = 0
+    reviews_first: list[str] = field(default_factory=list)
     not_whole: Optional[tuple] = None
     kept: Optional["Kept"] = None
     asked_complete: bool = False
@@ -863,7 +868,7 @@ def materialize_claims(
         with _staged(staging, f"claims/{name}", store, prefix=f"chartbook-claim-{name}-") as scratch:
             bundle_dir = Path(scratch)
             hashing.stage_claim_bundle(entry, directory, bundle_dir)
-            hashes = hashing.claim_hashes(hashing.claim_definition_bytes(entry, directory))
+            hashes = hashing.claim_hashes(hashing.claim_definition_bytes(entry, directory), entry)
             if isinstance(store, PendingSnapshot):
                 stored = store.put(bundle_dir, place=f"{CLAIMS_DIR}/{name}", links=LINKS)
             else:
@@ -917,6 +922,7 @@ def table_record(
     record.update(table_presentation(entry))
     if spec_hash:
         record["spec_hash"] = spec_hash
+        record["method_hash"] = hashing.method_of_a_table(spec_hash, entry)
     if entry.get("code_hash"):
         record["code_hash"] = entry["code_hash"]
     if keep:
@@ -5166,7 +5172,7 @@ def _check_output_locks_for_snapshot(directory: Path, manifest: dict, store: Opt
     for kind, name in report.orphans:
         problems.append(f"✗ {name} ({kind}): locked in chartbook.lock but no longer declared or eligible. {lock.orphan_remedy(kind, name, directory)}")
     for kind, name, lock_dc, man_dc in report.date_col_drift:
-        problems.append(f"✗ {name} ({kind}): date_col is {man_dc!r} in chartbook.toml but {lock_dc!r} in chartbook.lock")
+        problems.append(f"✗ {name} ({kind}): {lock.date_col_said(man_dc, lock_dc)}")
     if req_outputs and report.unlocked:
         joined = ", ".join(name for _, name in report.unlocked)
         problems.append(f"{_say.count(len(report.unlocked), 'output')} not locked, and [policy.locks] has require_outputs = true: {joined}")
@@ -5177,10 +5183,13 @@ def _check_output_locks_for_snapshot(directory: Path, manifest: dict, store: Opt
         with contextlib.suppress(SnapshotError, lock.LockError, StoreError, OSError, ValueError):
             back = put_back_said(kept_otherwise(directory, store, lock.differing(report)), directory)
         here_only = lock.kept_here_only(directory, "locks")
-        raise SnapshotError(
-            f"Output lock check failed, so no snapshot was made:\n  {summary}{more}\n"
-            f"If the change is meant, run `chartbook lock outputs --update`{'' if here_only else ', commit chartbook.lock,'} and snapshot again"
+        if_meant = (
+            f"\nIf the change is meant, run `chartbook lock outputs --update`{'' if here_only else ', commit chartbook.lock,'} and snapshot again"
             f"{f' ({here_only})' if here_only else ''}."
+        )
+        raise SnapshotError(
+            f"Output lock check failed, so no snapshot was made:\n  {summary}{more}"
+            + (f"\n{lock.slips_said(report)}." if report.misspelled else if_meant)
             + (f"\n{back[0]}\n  {back[1]}" if back else "")
         )
 
@@ -5650,6 +5659,7 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
     not_whole = None
     newer, newer_why = None, ""  # the pipeline's newest snapshot, where it is a later one than that of these files
     rows_first_said, rows_first_count = None, 0  # the one of the same files that says nothing of the rows this one records
+    reviews_first: list[str] = []  # the assets whose method or text that one says nothing of, and this one does
     for taken in before:
         if (
             taken.content() != snapshot.content()
@@ -5708,7 +5718,8 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
                     if plain_name(rel) is not None and not _through_a_link(directory, rel) and (directory / rel).is_file()
                 }
                 same_docs = present <= set(same.documents.get("files") or ())
-        says_as_much = same_docs and same.tags == snapshot.tags and says_its_rows and same_scores
+        reviews_first = _said_first(snapshot, same, store)
+        says_as_much = same_docs and same.tags == snapshot.tags and says_its_rows and same_scores and not reviews_first
         lost = [
             part["content_hash"] for part in (same.index, same.documents)
             if part and (not store.has(part["content_hash"], same.pipeline) or store.incomplete(part["content_hash"], part.get("size_bytes"), pipeline=same.pipeline))
@@ -5816,6 +5827,7 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
         index_column_names=index_names,
         rows_first_said=rows_first_said,
         rows_first_count=rows_first_count,
+        reviews_first=reviews_first,
         not_whole=not_whole,
         newer=newer,
         newer_why=newer_why,
@@ -6241,6 +6253,7 @@ def _version_index(directory: Path) -> dict:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
             manifest = load_manifest(directory)
+            of_the_manifest = len(caught)
             apply_code_change_times(manifest)
             built = index_module.build_index(manifest, cache=hashing.HashCache())
     finally:
@@ -6249,8 +6262,10 @@ def _version_index(directory: Path) -> dict:
                 os.environ.pop(UNTRUSTED_ENV_VAR, None)
             else:
                 os.environ[UNTRUSTED_ENV_VAR] = before
-    for warning in caught:
-        warnings.warn(f"While recording the version's index: {warning.message}", UserWarning, stacklevel=3)
+    for number, warning in enumerate(caught):
+        # The manifest's own are its words, as a command that has read it before says them
+        said = str(warning.message) if number < of_the_manifest else f"While recording the version's index: {warning.message}"
+        warnings.warn(said, UserWarning, stacklevel=3)
     return index_module.published(built)
 
 
@@ -9511,6 +9526,18 @@ def _since_0_9(version: object) -> bool:
     return numbers is not None and (int(numbers[1]), int(numbers[2])) >= (0, 9)
 
 
+def _said_first(snapshot: Snapshot, earlier: Snapshot, store: Store) -> list[str]:
+    """The assets whose record in *snapshot* has a hash that a review names, or that of its code, which *earlier*, of the same files, neither has nor can give."""
+    lacking = {}
+    for name, record in snapshot.assets.items():
+        had = earlier.assets.get(name) or {}
+        keys = [key for key in ("method_hash", "text_hash", reviewed.CODE_HASH) if key in record and key not in had]
+        if keys:
+            lacking[name] = {key: record[key] for key in keys}
+    made = hashes_to_review(earlier, store, lacking) if lacking else {}
+    return [name for name, hashes in lacking.items() if any((made.get(name) or {}).get(key) != value for key, value in hashes.items())]
+
+
 def hashes_words_alone(taken: Snapshot) -> bool:
     """Whether the index of *taken* has each ``spec_hash`` without the checked numbers, as every ChartBook since 0.9.0 gives it."""
     return _since_0_9(taken.built_with.get("chartbook")) if isinstance(taken.built_with, dict) else False
@@ -9632,8 +9659,7 @@ def rehashed_definitions(taken: Snapshot, store: Store, records: Mapping, kept: 
             found[asset_id] = record.get("spec_hash"), typed  # an index made since 0.9.0: nothing to read
         else:
             with contextlib.suppress(OSError, ValueError, KeyError, TypeError, RecursionError, StoreError):
-                file = store.files(held["content_hash"], taken.pipeline, snapshot=(taken.commit, taken.made_at)).by_relative()["definition.json"]
-                definition = _read_regular_file(file, STORED_INDEX_LIMIT)
+                definition = _definition_held(taken, store, held)
                 found[asset_id] = hashing.spec_hash_of_definition(definition, claim=record.get("kind") == "Claim"), hashing.format_hash(hashlib.sha256(definition).hexdigest())
     if declared:
         kept = kept if kept is not None else {}
@@ -9645,8 +9671,87 @@ def rehashed_definitions(taken: Snapshot, store: Store, records: Mapping, kept: 
     return {asset_id: hashes for asset_id, hashes in found.items() if records[asset_id].get("spec_hash") in hashes}
 
 
+def _definition_held(taken: Snapshot, store: Store, record: Mapping) -> bytes:
+    """The ``definition.json`` in the bundle of a claim or a structured table that *taken* holds."""
+    held = store.files(record["content_hash"], taken.pipeline, snapshot=(taken.commit, taken.made_at)).by_relative()["definition.json"]
+    return _read_regular_file(held, STORED_INDEX_LIMIT)
+
+
+def hashes_to_review(taken: Snapshot, store: Store, names: Iterable[str]) -> dict[str, dict[str, str]]:
+    """The hashes that a review of each asset names (``spec_hash``, ``method_hash``, ``text_hash``), by its name in the pipeline, where its record in *taken* lacks them.
+
+    A snapshot from before 0.9.2 does not say them, and holds what they are
+    made from: the ``definition.json`` of a claim or a structured table, and
+    of any other asset the manifest and its write-up. They are made here by
+    the functions that make them for a new snapshot
+    (:func:`chartbook.hashing.claim_hashes`,
+    :func:`chartbook.hashing.spec_hash_of_definition` and
+    :func:`chartbook.code.give_the_hashes`), so that the two give one hash
+    at one commit. One that cannot be made so is left out: its write-up is
+    not among the documents, or it names code, which no snapshot holds. Of a
+    claim or a structured table whose entry cannot be read, the
+    ``method_hash`` alone is left out (:func:`chartbook.hashing.beside_its_bundle`).
+    Nothing is read where no record lacks any.
+    """
+    import tempfile
+
+    def lacks(name: str, record: Optional[dict]) -> bool:
+        return isinstance(record, dict) and bool(record.get("content_hash")) and not record.get("method_hash") and parse_asset_ref(name).kind not in code_of_assets.TEXTS
+
+    asked = {name: taken.assets[name] for name in names if lacks(name, taken.assets.get(name))}
+    found: dict[str, dict[str, str]] = {}
+    if not asked:
+        return found
+    with tempfile.TemporaryDirectory(prefix="chartbook-definitions-", ignore_cleanup_errors=True) as folder:
+        manifest, entries = _lay_out_the_definitions(taken, store, asked, document_files(taken, store), Path(folder))
+        unknown = {
+            name for name, (ref, entry) in entries.items()
+            if (code_of_assets.named(manifest, entry) and not asked[name].get(reviewed.CODE_HASH))
+            or ((write_up := hashing.write_up_file(ref.kind, entry)) is not None and not (Path(folder) / write_up).is_file())
+        }
+        made: dict[str, dict] = {name: {} for name in entries if name not in unknown}
+        code_of_assets.give_the_hashes(manifest, {}, made, folder)
+    for name, record in asked.items():
+        kept_as = (record.get("location") or {}).get("kind")
+        if name in unknown:
+            continue
+        if kept_as not in ("claim", "table_bundle"):
+            found.update({name: {"method_hash": made[name]["method_hash"]}} if made.get(name, {}).get("method_hash") else {})
+            continue
+        with contextlib.suppress(OSError, ValueError, KeyError, TypeError, RecursionError, StoreError):
+            definition = _definition_held(taken, store, record)
+            entry = entries[name][1] if name in entries else None
+            if kept_as == "claim":
+                hashes = hashing.claim_hashes(definition, entry or {})
+            else:
+                spec_hash = hashing.spec_hash_of_definition(definition)
+                hashes = {"spec_hash": spec_hash, "method_hash": hashing.method_of_a_table(spec_hash, entry or {})}
+            found[name] = hashes if entry is not None else {key: one for key, one in hashes.items() if key != "method_hash"}
+    return found
+
+
+def with_hashes_to_review(record: dict, hashes: Optional[Mapping[str, str]]) -> dict:
+    """An asset's *record* with *hashes* of it (:func:`hashes_to_review`), each where a record of today has it."""
+    found = dict(record)
+    for key, value in (hashes or {}).items():
+        if key in found:
+            found[key] = value
+        else:
+            code_of_assets._before_its_content(found, key, value)
+    return found
+
+
 def _declared_definitions(taken: Snapshot, store: Store, records: Mapping, documents: Mapping, folder: Path) -> dict[str, tuple[str, str]]:
-    """The two hashes of the definition of each of *records*, by its entry in the snapshot's ``chartbook.toml`` as the loader reads it from *folder*.
+    """The two hashes of the definition of each of *records*, by its entry in the snapshot's ``chartbook.toml`` as the loader reads it from *folder* (:func:`_lay_out_the_definitions`)."""
+    found = {}
+    for asset_id, (ref, entry) in _lay_out_the_definitions(taken, store, records, documents, folder)[1].items():
+        with contextlib.suppress(OSError, ValueError, KeyError, TypeError):  # left out, and the review is then not of a definition anybody can see
+            found[asset_id] = hashing.definition_hashes(ref.kind, entry, folder)
+    return found
+
+
+def _lay_out_the_definitions(taken: Snapshot, store: Store, records: Mapping, documents: Mapping, folder: Path) -> tuple[dict, dict]:
+    """The snapshot's manifest as the loader reads it from *folder*, and of it the reference and the entry of each of *records*; both empty where it cannot be read.
 
     What that takes is laid out there, and nothing else: the manifest, the
     files it includes, and the write-ups of these assets. The loader reads
@@ -9689,7 +9794,7 @@ def _declared_definitions(taken: Snapshot, store: Store, records: Mapping, docum
                         lay_out(location.get("path"), store.files(record["content_hash"], taken.pipeline, snapshot=(taken.commit, taken.made_at)).one.location)
             manifest = load_manifest(folder, raw)
     except Exception:  # noqa: BLE001 - whatever is wrong with it, what it declares is not known: no review is said to be of it
-        return {}
+        return {}, {}
     found = {}
     for asset_id in records:
         try:
@@ -9699,10 +9804,10 @@ def _declared_definitions(taken: Snapshot, store: Store, records: Mapping, docum
             if write_up is not None and safe_relative(write_up) is None:
                 continue
             lay_out(write_up, documents.get(safe_relative(write_up)))
-            found[asset_id] = hashing.definition_hashes(ref.kind, entry, folder)
+            found[asset_id] = ref, entry
         except (OSError, ValueError, KeyError, TypeError):
-            continue  # left out, and the review is then not of a definition anybody can see
-    return found
+            continue
+    return manifest, found
 
 
 def stored_pictures(taken: Snapshot, store: Store) -> dict:

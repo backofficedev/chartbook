@@ -220,10 +220,11 @@ def test_a_catalog_says_the_same_of_a_snapshot(tmp_path, monkeypatch, catalog, m
 
 
 def test_a_review_of_now_counts_beside_a_snapshot_that_0_8_0_made(tmp_path, monkeypatch, catalog):
-    """The catalog said that it holds, and the site of that very version that the dataframe's definition changed: its index has the hash 0.8.0 gave."""
+    """The catalog and the site of that very version say the same of it."""
     folder = _project(tmp_path / "rates")
-    # Not of a claim: the hash of its method is one that 0.8.0 did not write, and `requires_chartbook` stops it where a review names one
-    assets = [asset for asset in BY_0_8_0 if not asset.startswith("claim/")]
+    # Not of a method, nor of a claim's text: 0.8.0 did not write their hashes, and `requires_chartbook` stops it where a review names one
+    assets = [asset for asset in BY_0_8_0 if _scope(asset) == "text" and not asset.startswith("claim/")]
+    assert assets
     for asset in assets:
         reviews.add_review(folder, asset, scope=_scope(asset), extra_fields={"verdict": "approved", "reviewer": "ann"})
     _git(folder, "add", "-A")

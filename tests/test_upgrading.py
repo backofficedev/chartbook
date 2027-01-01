@@ -401,8 +401,31 @@ class TestPinUpdateAndAddRaiseTheLine:
             '[project]\nid = "acme/report"\n\n[dataframes.a]\npath = "./a.parquet"\ndocs = """\n'
             'requires_chartbook = ">=0.5.0"\n"""\n\n[tool.other]\nrequires_chartbook = ">=0.5.0"\n'
         )
-        # The manifest's own [project] has no such key: there is nothing to rewrite, and nothing is
-        assert manifest.with_requires_chartbook(text, ">=0.8.0") is None
+        # The manifest's own [project] has no such key: it is given one, and the others stay
+        assert manifest.with_requires_chartbook(text, ">=0.8.0") == text.replace(
+            'id = "acme/report"\n', 'id = "acme/report"\nrequires_chartbook = ">=0.8.0"\n'
+        )
+
+    @pytest.mark.parametrize(
+        ("text", "line"),
+        [
+            ('[project]\nname = "x"\n\n# the data\n[dataframes.a]\npath = "b"\n', 'requires_chartbook = ">=0.9.2"\n'),
+            ('[project]\r\nname="x"\r\n', 'requires_chartbook=">=0.9.2"\r\n'),
+            ('[project]\nid                   = "x"\ncontributors         = [\n  "a",\n]\n', 'requires_chartbook   = ">=0.9.2"\n'),
+            ('[project]\n  name = "x"', '  requires_chartbook = ">=0.9.2"\n'),
+            ('[project]\ndescription = """\n[project]\nname = 1\n"""\n', 'requires_chartbook = ">=0.9.2"\n'),
+            ('project.name = "x"\n', 'project.requires_chartbook = ">=0.9.2"\n'),
+            ('[dataframes.a]\npath = "b"\n', '[project]\nrequires_chartbook = ">=0.9.2"\n\n'),
+        ],
+        ids=["before a comment", "windows, no spaces", "a column", "indented", "a header in a string", "dotted", "no project"],
+    )
+    def test_a_manifest_with_no_such_line_is_given_one_in_its_own_style(self, text, line):
+        from chartbook import manifest, tomlfile
+
+        written = manifest.with_requires_chartbook(text, ">=0.9.2")
+        assert written.count(line) == 1 and written.replace(line, "", 1).rstrip("\n") == text.rstrip("\n"), written
+        was, now = tomlfile.loads(text), tomlfile.loads(written)
+        assert now.pop("project") == {**was.pop("project", {}), "requires_chartbook": ">=0.9.2"} and now == was
 
     @pytest.mark.parametrize(
         "text",

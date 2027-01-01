@@ -25,10 +25,7 @@ def read(folder, *, active=True):
     path = folder / NAME
     if not path.exists():
         return {}
-    try:
-        raw = tomlfile.read(path)
-    except tomli.TOMLDecodeError as error:
-        raise ValueError(f"{path}: {error}") from None
+    raw = _as_written(path)
     from chartbook.identity import validate_pipeline_id
     result = {}
     for key, value in raw.items():
@@ -37,6 +34,14 @@ def read(folder, *, active=True):
             raise ValueError(f"{path}: {key!r} must name a folder")
         result[key] = (folder / Path(value).expanduser()).resolve()
     return result
+
+
+def _as_written(path: Path) -> dict:
+    """What the links file holds. :raises ValueError: That names the file, where it is no TOML."""
+    try:
+        return tomlfile.read(path)
+    except tomli.TOMLDecodeError as error:
+        raise ValueError(f"{path}: {error}") from None
 
 
 def link_of(folder, key, linked=None):
@@ -181,7 +186,7 @@ def add(folder, pipeline, target):
     from chartbook.lock import _one_at_a_time, _write_in_its_place
 
     with _one_at_a_time(path):  # two at once would each keep only its own
-        raw = tomlfile.read(path) if path.exists() else {}
+        raw = _as_written(path) if path.exists() else {}
         try:
             # With / on every system, which Windows reads as well: ../rates, not ..\rates in the TOML
             raw[pipeline] = Path(os.path.relpath(target, folder)).as_posix()

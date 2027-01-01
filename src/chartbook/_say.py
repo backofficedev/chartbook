@@ -18,6 +18,7 @@ pipe, and ``NO_COLOR`` or ``TERM=dumb`` of everything (``cli._Main``).
 
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import sys
@@ -169,14 +170,29 @@ def error(said: str) -> None:
     _begun("Error", "red", first + new_line + rest)
 
 
-def warning(said: str) -> None:
-    """What the person should know and can do something about. Once in a command, however many places find it, and never of what they meant to do."""
+#: The warnings that the command which started this one had said, each by :func:`_known_by`: a build script's `chartbook docs build` does not say them again
+WARNED_ENV_VAR = "CHARTBOOK_WARNED"
+
+
+def _known_by(said: str) -> str:
+    return hashlib.sha256(said.encode("utf-8", "replace")).hexdigest()[:16]
+
+
+def warned() -> set:
+    """The warnings said in this command and, for a build's own commands, in the one that runs the build. Kept in the command's context: a build called from Python has none."""
     context = click.get_current_context(silent=True)
-    if context is not None:  # at the command line; a build called from Python says it each time it is called
-        already = context.find_root().meta.setdefault("chartbook.warned", set())
-        if said in already:
-            return
-        already.add(said)
+    return set() if context is None else context.find_root().meta.setdefault("chartbook.warned", set(os.environ.get(WARNED_ENV_VAR, "").split()))
+
+
+def warning(said: str, same: Optional[str] = None) -> None:
+    """What the person should know and can do something about. Once in a command, however many places find it, and never of what they meant to do.
+
+    :param same: What stays of it where the command itself changes the rest, as by the line that it writes in chartbook.toml.
+    """
+    already, these = warned(), {_known_by(one) for one in (said, same) if one is not None}
+    if not already.isdisjoint(these):
+        return
+    already |= these
     _begun("Warning", "yellow", in_parts(said))
 
 

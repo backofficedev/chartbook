@@ -84,7 +84,9 @@ class NotHeld(Exception):
     Attributes:
         why: ``none`` (no run built it here), ``another`` (the note is of
             another pipeline or another machine), ``began`` (the last
-            build did not end well, or is running), ``differ`` (the files
+            build did not end well, or is running), ``checked`` (its
+            script ended well, and the check after it found something
+            wrong), ``differ`` (the files
             are not the build's), ``not_committed`` (it has no ``build``
             script, and declares files that are not committed),
             ``unreadable`` (what the manifest says of its scripts cannot
@@ -99,7 +101,7 @@ class NotHeld(Exception):
         outputs: The built files that differ from what the build left;
             for ``links`` and ``linked``, the built files that a build
             which read a link made, and none since has made again.
-        detail: For ``began``, when the build began; for ``another``,
+        detail: For ``began`` and ``checked``, when the build began; for ``another``,
             whose note it is; for ``unreadable``, what is wrong; for
             ``links`` and ``linked``, the dependencies that were linked.
         former: For ``another``, the ID this pipeline had at its last build
@@ -1051,6 +1053,17 @@ def never_started(building: Building) -> None:
         pass
 
 
+def not_as_it_says(building: Building) -> None:
+    """Note of a build whose script ended well that the check after it found something wrong, a number typed in a text say: no snapshot is made of it, and it did not fail."""
+    if not building.kept:
+        return
+    path = note_path(building.directory)
+    on_disk = _read(path) or {}
+    if on_disk.get("state") == "building" and on_disk.get("token") == building.token:
+        with contextlib.suppress(OSError):
+            _write(path, {**on_disk, "check_failed": True})
+
+
 def left_no_data(building: Building) -> None:
     """Note of a build that was noted as finished that it did not end well after all: the look at its rows found data that cannot be read.
 
@@ -1381,7 +1394,7 @@ def check(directory: Union[str, Path], pipeline: str) -> bool:
     if note.get("machine") != _machine():
         raise NotHeld("another", detail="left by another machine")
     if note.get("state") != "built":
-        raise NotHeld("began", detail=str(note.get("began_at") or ""))
+        raise _did_not_end(note)
     held(directory, note)
     return True
 
@@ -1395,10 +1408,15 @@ def would_hold(directory: Union[str, Path], pipeline: str) -> bool:
     return True
 
 
+def _did_not_end(note: dict) -> NotHeld:
+    """Why a build that is not noted as finished is no build to go by: it did not end well, or the check after it found something wrong."""
+    return NotHeld("checked" if note.get("check_failed") else "began", detail=str(note.get("began_at") or ""))
+
+
 def did_not_end(directory: Union[str, Path]) -> str:
-    """That the last build here failed or was stopped, in a sentence, for a command that judges the files it left; empty where it ended well, or none is known of."""
+    """That the last build here failed or was stopped, in a sentence, for a command that judges the files it left; empty where its script ended well, or none is known of."""
     note = read(Path(os.path.abspath(directory)))
-    return not_to_be_shown_as_built(directory) if note is not None and note.get("state") != "built" else ""
+    return not_to_be_shown_as_built(directory) if note is not None and note.get("state") != "built" and not note.get("check_failed") else ""
 
 
 def not_to_be_shown_as_built(directory: Union[str, Path]) -> str:
@@ -1421,7 +1439,7 @@ def not_to_be_shown_as_built(directory: Union[str, Path]) -> str:
             return _made_before_the_pins(directory, note)
         refusal = NotHeld("older", older=tuple(left))
     else:
-        refusal = NotHeld("began", detail=str(note.get("began_at") or ""))
+        refusal = _did_not_end(note)
     if note.get("machine") != _machine():  # asked last: it starts a program, and most often there is nothing to say
         return ""
     return said_why(refusal, pipeline_of(directory, str(note.get("pipeline") or "")))[0]
@@ -1569,6 +1587,8 @@ def said(refusal: NotHeld, pipeline: str, here: str = "", with_options: str = ""
         return [*why, f"{linked_said(refusal, here)[1]} Then snapshot."]
     if refusal.why == "began":
         return [*why, "To build again:", f"  {run}"]
+    if refusal.why == "checked":
+        return [*why, "To see what is wrong:", f"  {run} --check", "Once that is right:", f"  {run}"]
     if refusal.why == "older":
         from chartbook import older
 
@@ -1593,8 +1613,10 @@ def said_why(refusal: NotHeld, pipeline: str, here: str = "") -> list[str]:
         return [f"{pipeline} has not been built by `chartbook run` here: the note of a build of this folder is {refusal.detail}."]
     if refusal.why in ("links", "linked"):
         return [f"{pipeline}: {'its last build here ' if refusal.why == 'links' else ''}{linked_said(refusal, here)[0]}."]
+    began_at = f" (it began {_when(refusal.detail)})" if refusal.detail else ""
+    if refusal.why == "checked":
+        return [f"{pipeline}: its last build here ended, and the check after it found something wrong{began_at}."]
     if refusal.why == "began":
-        began_at = f" (it began {_when(refusal.detail)})" if refusal.detail else ""
         return [f"{pipeline}: its last build here failed, was stopped, or is still running{began_at}."]
     if refusal.why == "older":
         from chartbook import older

@@ -337,12 +337,12 @@ answer["result"]["path"]
 | skipped_step | `pipeline`, `path`?, `message` |
 | snapshot | `pipeline`, `commit`, `made_at`, `store`? |
 | snapshots_size | `snapshot_count`, `size_bytes` |
-| step | `pipeline`, `path`, `origin`, `to_snapshot`, `outputs_check`? {outputs_check}, `older_outputs` [older_output], `reviews_out_of_date_count`?, `review_rules_not_met_count`?, `reviews_problem`? |
+| step | `pipeline`, `path`, `origin`, `to_snapshot`, `outputs_check`? {outputs_check}, `older_outputs` [older_output], `reviews_out_of_date_count`?, `review_rules_not_met_count`?, `reviewed_and_gone_count`?, `reviews_problem`? |
 | store_info | `store`, `url`, `read_only`, `reachable`, `message`?, `owner`?, `yours`, `holds`? [held], `routed`, `newest`?, `unreadable_count`?, `clearable`? {snapshots_size}, `trash`? {trash} |
 | store_problem | `content_hash`?, `path`, `message`, `status`, `kept_by` |
 | stored_snapshot | `pipeline`, `commit`, `made_at`, `store`?, `path`, `complete`, `made_by`, `added_bytes`, `elsewhere_count`, `builds_on`?, `missing_count` |
 | to_build | `pipeline`, `commit`?, `repository`?, `folder`? |
-| to_review | `id`, `scope`, `state`, `why`?, `rule`?, `to_type` |
+| to_review | `id`, `scope`, `state`, `why`?, `rule`?, `to_type`? |
 | trash | `run_count`, `size_bytes` |
 | trusted_folder | `path`, `level`, `id`?, `repository`?, `since`?, `worktrees` |
 | trusted_repository | `repository`, `level`, `since`? |
@@ -390,7 +390,7 @@ answer["result"]["path"]
 | `auditor` | text | The name of an auditor of your own |
 | `auditors` | a list of objects | What the pipeline's own auditors found |
 | `before` | any JSON | The value in the first index |
-| `beside` | an object | The citation the number sits beside: one that writes the same number, or one whose unit it has and whose stored value it is within 5% of; null, with `--all`, for a number beside none |
+| `beside` | an object | The citation the number sits beside: one that writes the same number, or writes it with the other sign, or one whose unit it has and whose stored value it is within 5% of; null, with `--all`, for a number beside none |
 | `body` | text | What the claim says, as the manifest has it |
 | `bounds` | any JSON | The lowest and the highest that the value could be |
 | `builds_on` | text | The complete snapshot, by its folder's name, that keeps the rest of an increment's files |
@@ -520,7 +520,7 @@ answer["result"]["path"]
 | `manifest_date_col` | text | The `date_col` in the manifest |
 | `manifests` | a list of objects | The files that the upgrade is of |
 | `match_count` | a whole number | How many matches there are, those not listed included |
-| `matches` | true or false | Whether the number is right for the value stored now, as a link would be checked |
+| `matches` | true or false | Whether the number is right for the value stored now, as a link would be checked; for one written with the other sign, whether it would be with that sign |
 | `message` | text | What a person is told |
 | `method_review` | text | How the reviews of how it is made stand: `current`, `out of date` or `none`; null where it takes none |
 | `missing` | text | The first of the files that are missing |
@@ -601,7 +601,7 @@ answer["result"]["path"]
 | `repositories` | a list of objects | The repositories of which every clone is trusted |
 | `repository` | text | The git repository's address |
 | `required` | true or false | Whether the manifest asks for the outputs to be locked |
-| `requires_chartbook` | text | What `requires_chartbook` was raised to; null where it is as it was |
+| `requires_chartbook` | text | What `requires_chartbook` was written as or raised to; null where it is as it was |
 | `rerouted` | true or false | Whether the catalog sends the pipeline's next snapshots there now, and did not before |
 | `resting_ids` | a list of IDs | The other outputs that are made from it |
 | `restored` | a list of objects | What was put back |
@@ -609,6 +609,7 @@ answer["result"]["path"]
 | `review` | text | The review's ID |
 | `review_count` | a whole number | How many current reviews say it |
 | `review_rules_not_met_count` | a whole number | How many review rules of the policy are not met, as `chartbook audit` says; null where the pipeline records no review and its policy asks for none, and where `reviews_problem` says why it is not known |
+| `reviewed_and_gone_count` | a whole number | How many assets that are not there have reviews, which fails `chartbook audit`; null where the pipeline records no review and its policy asks for none, and where `reviews_problem` says why it is not known |
 | `reviews_not_staged` | a list of IDs | What has reviews that are not in the folder |
 | `reviews_out_of_date` | a list of objects | Assets no audited claim or table rests on that have a review out of date and none current |
 | `reviews_out_of_date_count` | a whole number | How many reviews are out of date, as `chartbook audit` counts them; null where the pipeline records no review and its policy asks for none, and where `reviews_problem` says why it is not known |
@@ -678,7 +679,7 @@ answer["result"]["path"]
 | `tier` | any JSON | What the table is made of: 1 for a file to show, 2 for values, 3 for both |
 | `to_build` | a list of objects | Pipelines that have to be built and snapshotted before they can be pinned |
 | `to_snapshot` | true or false | Whether it was built and has no snapshot of it yet: `chartbook snapshot` in its folder makes one |
-| `to_type` | text | The command that records the review |
+| `to_type` | text | The command that records the review, with a place for the reviewer's name; null where a reviewer did not approve it, which is changed first |
 | `todo` | a list of objects | The reviews left to give, in the order to give them |
 | `tool` | text | The verifier's name |
 | `trash` | an object | What `chartbook store gc` moved, and can put back |

@@ -11,7 +11,14 @@ import sys
 
 sys.path.insert(1, "./src/")
 
+{%- if cookiecutter.include_chartbook %}
+import hashlib
+{%- endif %}
 import inspect
+{%- if cookiecutter.include_chartbook %}
+import json
+import os
+{%- endif %}
 import shutil
 {%- if cookiecutter.include_jupyter_notebooks %}
 from os import environ
@@ -244,7 +251,15 @@ def task_charts():
 
 def task_summary_stats():
     """Generate summary statistics tables"""
-    file_dep = ["./src/example_table.py"]
+    file_dep = [
+        "./src/settings.py",
+{%- if cookiecutter.include_fred %}
+        "./src/pull_fred.py",
+        DATA_DIR / "fred.parquet",
+{%- endif %}
+        "./src/example_table.py",
+        "./src/pandas_to_latex_demo.py",
+    ]
     file_output = [
         "example_table.tex",
         "pandas_to_latex_simple_table1.tex",
@@ -267,9 +282,10 @@ def task_summary_stats():
 def task_example_plot():
     """Example plots"""
 {%- if cookiecutter.include_fred %}
-    file_dep = [Path("./src") / file for file in ["example_plot.py", "pull_fred.py"]]
+    file_dep = [Path("./src") / file for file in ["settings.py", "example_plot.py", "pull_fred.py"]]
+    file_dep.append(DATA_DIR / "fred.parquet")
 {%- else %}
-    file_dep = [Path("./src") / file for file in ["example_plot.py"]]
+    file_dep = [Path("./src") / file for file in ["settings.py", "example_plot.py"]]
 {%- endif %}
     file_output = ["example_plot.png"]
     targets = [OUTPUT_DIR / file for file in file_output]
@@ -291,6 +307,8 @@ def task_chart_repo_rates():
     file_dep = [
         "./src/settings.py",
         "./src/pull_fred.py",
+        "./src/pull_ofr_api_data.py",
+        "./src/pull_public_repo_data.py",
         "./src/chart_relative_repo_rates.py",
         DATA_DIR / "fred.parquet",
         DATA_DIR / "ofr_public_repo_data.parquet",
@@ -326,7 +344,7 @@ notebook_tasks = {
 {%- if cookiecutter.include_fred %}
     "02_example_with_dependencies.ipynb.py": {
         "path": "./src/02_example_with_dependencies.ipynb.py",
-        "file_dep": ["./src/pull_fred.py"],
+        "file_dep": ["./src/settings.py", "./src/pull_fred.py", DATA_DIR / "fred.parquet"],
         "targets": [OUTPUT_DIR / "GDP_graph.png"],
     },
 {%- endif %}
@@ -334,9 +352,12 @@ notebook_tasks = {
     "03_public_repo_summary_charts.ipynb.py": {
         "path": "./src/03_public_repo_summary_charts.ipynb.py",
         "file_dep": [
+            "./src/settings.py",
             "./src/pull_fred.py",
             "./src/pull_ofr_api_data.py",
             "./src/pull_public_repo_data.py",
+            DATA_DIR / "fred.parquet",
+            DATA_DIR / "ofr_public_repo_data.parquet",
         ],
         "targets": [
             OUTPUT_DIR / "repo_rate_spikes_and_relative_reserves_levels.png",
@@ -418,9 +439,9 @@ def task_compile_latex_docs():
                 file=sys.stderr,
             )
 
+        # No targets, which are not there to find: doit would say it again every time
         return {
             "actions": [say_latex_not_found],
-            "targets": targets,
             "file_dep": file_dep,
         }
 
@@ -454,6 +475,7 @@ def task_example_r_script():
     file_dep = [
 {%- if cookiecutter.include_fred %}
         "./src/pull_fred.py",
+        DATA_DIR / "fred.parquet",
 {%- endif %}
         "./src/example_r_plot.r"
     ]
@@ -477,7 +499,7 @@ def task_example_r_script():
 rmarkdown_tasks = {
     "04_example_regressions.Rmd": {
 {%- if cookiecutter.include_fred %}
-        "file_dep": ["./src/pull_fred.py"],
+        "file_dep": ["./src/pull_fred.py", DATA_DIR / "fred.parquet"],
 {%- else %}
         "file_dep": [],
 {%- endif %}
@@ -589,10 +611,40 @@ def task_run_pytest():
 
 
 {% if cookiecutter.include_chartbook %}
+def _what_the_site_shows():
+    """Each file the site may show, with its size and time: every file here, the data and the outputs, but for the site itself and what a tool keeps."""
+    left_out = {"docs", "_docs", "_docs_src", "__pycache__", "node_modules"}
+    found = {}
+    for top in (BASE_DIR, DATA_DIR, MANUAL_DATA_DIR, OUTPUT_DIR):
+        for folder, folders, files in os.walk(top):
+            if "pyvenv.cfg" in files:  # an environment
+                folders[:] = []
+                continue
+            folders[:] = [name for name in folders if name[0] != "." and name not in left_out]
+            for file in (Path(folder) / name for name in files if name[0] != "."):
+                if file.is_file():
+                    found[str(file)] = [file.stat().st_size, file.stat().st_mtime_ns]
+    # `chartbook run` writes this one after the site: what it pins is shown, and not what it locks of this project
+    lock = Path(BASE_DIR) / "chartbook.lock"
+    if found.pop(str(lock), None):
+        pins = json.loads(lock.read_text(encoding="utf-8")).get("inputs")
+        found.update({"pins": pins} if pins else {})
+    return json.dumps(found, sort_keys=True)
+
+
+def _nothing_changed(task, values):
+    """Whether the site was built from what is here now. doit asks when the tasks before it have run, so it sees what they made."""
+    shown = hashlib.sha256(_what_the_site_shows().encode()).hexdigest()
+    task.value_savers.append(lambda: {"shown": shown})
+    return values.get("shown") == shown
+
+
 def task_chartbook_docs():
     """Render the pipeline site after its data and charts have been built."""
     return {
         "actions": ["chartbook docs build -f"],
+        "targets": ["./docs/index.html"],
+        "uptodate": [_nothing_changed],
         "task_dep": [name for name in _doit_tasks(globals()) if name not in ("chartbook_docs", "run_pytest")],
         "verbosity": 2,
     }

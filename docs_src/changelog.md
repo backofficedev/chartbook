@@ -11,12 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **A review is of the method or of the text (breaking).** The method is how a thing is made, and it covers the numbers, because the method makes them: a refresh does not call its reviewer back. The text is what is written, typed numbers included: a number typed again calls its reader back to the sentence. They were `definition` and `value`, and a `definition` review of a claim stood while a refresh turned "a 79 bps positive slope" into "a −5 bps positive slope". {doc}`guide/audit-a-result` shows both at work, and [Upgrading](upgrading.md#to-the-newest-09) has what to change.
   - `chartbook review add claim/payrolls --scope text --verdict approved`. Of a claim, which takes both, the scope has to be said. A dataframe, a table, a chart, a model or a notebook takes `method`; a note or a file takes `text`.
-  - Reviews recorded before are read by their old rules, and none has to be recorded again. One of the numbers of a table, a dataframe, a chart or a model is shown as `numbers reviewed`, and no new one can be made. A `[[policy.reviews]]` rule that asks for one is refused, with the line to write.
-  - A review out of date says what was what: `it said “175,000” and says “142,000”`, `src/payrolls.py changed since`. A site's badge names the kind: `Reviewed: method, text`, `Out of date: text`, and a site's counts do too. The badge is green only where every kind that the asset takes is reviewed, so a claim whose method alone was approved is grey.
+  - Reviews recorded before are read by their old rules, and none has to be recorded again. One of the numbers of a table, a dataframe, a chart or a model is shown as `numbers reviewed`, and no new one can be made. A `[[policy.reviews]]` rule in the old words is not refused: it is read for each of its kinds, with a warning that has the lines to write, and it is met by the reviews of now.
+  - An older ChartBook cannot read the two words, so the first review that you record writes `requires_chartbook` in `chartbook.toml`, or raises it. [Upgrading](upgrading.md#to-the-newest-09) has what to do while only one of two co-authors has 0.9.2.
+  - A review out of date says what was what: `it said “175,000” and says “142,000”`, `src/payrolls.py changed since`. A site's badge names the kind: `Reviewed: method, text`, `Out of date: text`, and a site's counts do too. The badge is green only where every kind that the asset takes is reviewed, and as the policy asks: a claim whose method alone was approved is grey, and so is one that only an AI read where a rule asks for a person, `Reviewed: method; to review: text`.
+  - What only describes an asset is no part of its method: its `name`, `description`, `tags`, `maintainer`, and its licence and dates. Change those and nobody is called back.
   - A text whose typed number is no longer the stored one is not reviewed, whoever approved it: `it says “175,000” and the data says “142,000”`. `chartbook review ls` begins with such numbers, and an approval is refused until they are typed again.
   - With `--json`, `value_review` and `definition_review` are `text_review`, `method_review` and `numbers_review`; `current_value`, `current_definition`, `stale_value` and `stale_definition` are `current_` and `stale_` with `method`, `text` and `numbers`. `hashed_before` and `value_refreshed_since_review` are gone.
 - **`chartbook review ls` is the list of what is left to review (breaking for a script that read its lines):** what changed since it was approved, and what a rule asks for and nobody gave. How each asset's reviews stand is in `chartbook audit`, and in `assets` with `--json`.
-- **A review needs a name when nobody is at a terminal (breaking for a script).** `chartbook review add` took the name that git has, which for an agent is that of the person it works for. It now asks for `--set reviewer=NAME`, refuses that person's name and `reviewer_type=human` there, and marks the review `reviewer_type = "ai"` unless you give another word. What is typed at a terminal is marked `human`.
+- **A review needs a name when nobody is at a terminal (breaking for a script).** `chartbook review add` took the name that git has, which for an agent is that of the person it works for. It now asks for `--set reviewer=NAME`, refuses that person's name and `reviewer_type=human` there, and marks the review `reviewer_type = "ai"` unless you give another word. What is typed at a terminal is marked `human`. A name that has a person's review in the project is refused there too.
 
 ### Changed
 
@@ -53,9 +55,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A site made with Sphinx builds again in a new installation.** A new version of a library that it uses (linkify-it-py 3.0.0, of 2026-12-30) stopped every build with `chartbook-cli[sphinx]`. With 0.9.1: `uv tool install "chartbook-cli[sphinx]" --with "linkify-it-py<3"`.
+- **A review of a note or a file holds on every system.** Git ends the lines of a text its own way on Windows, and a review was of the bytes. So a rejection given there was lost on a Mac, and the approval before it counted again. Reviews you have count as they are.
+- **What an agent records in a person's name no longer takes the place of that person's review.** An `ai` approval replaced a rejection by the same name. A person and a program are two reviewers now, whatever their names.
+- **Every `reviewer_type` that is not `human` is shown beside the name:** `Max (manual, approved)` read as a person's. `chartbook get-docs` also says the reviewer's role, and why they did not approve.
+- **A review of an asset that is gone is said once, with what to do:** correct its `asset` line after a rename, or delete the file. The audit had a line for each review, and `chartbook run` said nothing.
 - **A wrong `k`, `M`, `B` or `T` typed right after a linked amount of money is found:** `$[8.1](…)M` passed where the data says 8.1 billion. The words `million` and `billion` were read already.
 - **`chartbook snapshot` no longer asks you to commit a file in which only the line endings differ from the checkout,** as on Windows, where a build writes LF and git checked the file out with CRLF. There was nothing to commit, and it was refused all the same. ([#403](https://github.com/backofficedev/chartbook/issues/403))
 - `chartbook snapshot` no longer refuses a build because `chartbook install agents` wrote `AGENTS.md` after it.
+- **`chartbook claims unlinked` lists a fall that is written in words:** where a paper links −12.2% and also says "fell by 12.2%", the second is listed, `with the other sign`, as soon as the data moves.
+- **A build of a project from the template runs nothing where nothing changed.** It built the site anew each time. A project you made before keeps its own `dodo.py`.
+- **A `chartbook.links.toml` that cannot be read ends no command in a traceback.** `chartbook run --check` did. It and `chartbook link` now name the file, and git's conflict marks where they are the reason.
+- The template's `dodo.py` lists every script that a task runs, and what those import. A change to `pandas_to_latex_demo.py` did not make its table again.
+- `--help` says what each option and argument is, of every command.
+- The schemas of a claim, a note and a notebook take the records of a catalog, which are in a store and in no folder.
+- **Messages that were said twice, or were not so:**
+  - A warning about `chartbook.toml` is said once in a command, also where the build starts `chartbook` again, and a `tex_files` path that does not exist is one short line. So is a review file that cannot be read, in `chartbook run --check`.
+  - An output whose `date_col` is not the locked one is counted once, as wrong. It was counted among those that match too. A misspelt `datecol` is no longer answered with the command that would lock the mistake.
+  - After a run that stopped at a wrong number, `chartbook run --check` no longer says that the build failed.
+  - `chartbook run` does not suggest `chartbook snapshot` where an output is not as locked or a review rule is not met. What comes first is said alone.
 - **A git worktree has the ID of its main checkout, also where the repository has no remote.** It was named after its own folder. An agent's worktree then built another pipeline, and its snapshot stood apart in the catalog.
 - **`chartbook.env.get` reads the `.env` of your project, and no other.** Where the project had none, it could take values from a `.env` in a folder above the project, or above the one ChartBook is installed in. It now also finds the project's `.env` from a git worktree, and for a script run from another folder. When `chartbook run` builds a git dependency, that build gets the keys in your project's `.env`, and none of your project's folders. If a name is nowhere, the message names the files that were read, or the one to make. {ref}`the-env-file` has the order.
 - **A pipeline keeps its color in the catalog when you add another project.** The color now follows from its ID.
@@ -70,6 +88,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `chartbook audit` of a paper you have just cloned, with its lockfile, says that the repositories it cites are not on your computer yet, and that `chartbook lock inputs` fetches them. It said to update the pins.
 - **`chartbook index diff` no longer lists a review with nothing said of it.** It did where a review was as out of date as before, for a reason in other words.
 - **A review of a model that another project adopts from a git dependency counts there.** Its pin had none of the model's scores, so the review was always out of date. `chartbook lock inputs --update` writes them to a lockfile you have.
+- `chartbook run --check` is about a fifth faster in a project whose rules ask for reviews.
 - `chartbook audit` reads what a dependency's chart is made from where your project has its own name for that dependency. It said that the chart's dataframe could not be read.
 - `chartbook index diff` of two catalogs says `names of its assets changed`. It said `asset_names`.
 

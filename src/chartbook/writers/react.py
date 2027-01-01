@@ -1995,6 +1995,11 @@ class ReactWriter(SphinxWriter):
             for r in self.index.get("records", [])
             if isinstance(r, dict) and r.get("kind") == "Pipeline" and r.get("show_reviews") is False
         }
+        of_a_pipeline = bool(self.manifest) and self.manifest["project"].get("type") != "catalog"
+        cited_of_pins = {} if not of_a_pipeline else audit.reviews_of_pins(self.manifest, records, {
+            asset for record in self.records.values() if record.get("kind") == "Note" for link in record.get("links_out") or ()
+            if (asset := str(link).partition("#")[0]) not in self.records and kind_in(asset) in ("claim", "table")
+        })
         for record in self.records.values():
             kind = record.get("kind")
             if kind not in ("Pipeline", "Dataframe", "Chart", "Table", "Model", "Notebook", "Note", "File", "Claim"):
@@ -2008,6 +2013,11 @@ class ReactWriter(SphinxWriter):
             if kind != "Pipeline" and record.get("pipeline") in reviewing:
                 # How its reviews stand, as `chartbook audit` marks it: the badge beside its title and on a list's row
                 view["review"] = audit.reviews_on_a_page(record, recorded)
+            if kind == "Note" and cited_of_pins:
+                # Of the numbers it cites from a dependency, which has no page here: how this project's own reviews of them stand
+                cited = {asset: cited_of_pins[asset] for link in record.get("links_out") or () if (asset := str(link).partition("#")[0]) in cited_of_pins}
+                if cited:
+                    view["cited_reviews"] = cited
             if kind == "Pipeline":
                 view["records_reviews"] = record["id"] in reviewing
             if kind == "Pipeline" and record["id"] in reviews_hidden:

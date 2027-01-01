@@ -124,6 +124,12 @@ class Problem:
     #: Where on its line ``cited`` starts, counted from 1 in characters (:func:`placed`); None where the line does not have it as written
     position: Optional[int] = None
 
+    def __post_init__(self) -> None:
+        # An error that names the file it is of, which each finding does by itself
+        said = self.message.removeprefix(f"{self.file}: ")
+        unread = f"Cannot read {self.file}: "
+        object.__setattr__(self, "message", f"cannot be read: {said[len(unread):]}" if said.startswith(unread) else said)
+
     def format(self, relative_to: Optional[Path] = None) -> str:
         """Render on one line, as every command says it: ``file:line: message`` where the line is known, else ``file: [table] field: message``.
 
@@ -141,6 +147,8 @@ class Problem:
             if self.field.startswith("cell["):  # a notebook is read by its cells: nb.ipynb:57: cell[2]: ...
                 section = f"{self.field}: "
             return f"{shown}:{self.line}: {section}{self.message}"
+        if self.message.startswith(f"[{self.table}] "):  # it says where by itself: [project] tex_files[0] = ...
+            return f"{shown}: {self.told()}"
         if not self.field:  # a fault of the whole table: no key to name
             return f"{shown}: [{self.table}] {self.told()}"
         return f"{shown}: [{self.table}] {self.field}: {self.told()}"
@@ -3751,12 +3759,15 @@ def _as_said(typed: Any, stored: Any) -> dict[str, str]:
     return {"typed": str(typed).strip("*_`~ "), "stored": str(stored).strip("*_`~ ")}
 
 
-def typed_otherwise(manifest: dict, base_dir: Union[str, Path]) -> dict[str, list[dict[str, str]]]:
-    """The claims and notes whose text has a number that is not the stored one, by their ID, each with those numbers (:data:`chartbook.reviewed.NOT_AS_STORED`)."""
+def typed_otherwise(manifest: dict, base_dir: Union[str, Path], found_already: Optional[list[Problem]] = None) -> dict[str, list[dict[str, str]]]:
+    """The claims and notes whose text has a number that is not the stored one, by their ID, each with those numbers (:data:`chartbook.reviewed.NOT_AS_STORED`).
+
+    :param found_already: What :func:`check_claims` has just found of *manifest*, where the caller asked it: nothing is checked again.
+    """
     from chartbook import units
 
     found: dict[str, list] = {}
-    for one in wrong_numbers(manifest, base_dir):
+    for one in wrong_numbers(manifest, base_dir) if found_already is None else [p for p in found_already if isinstance(p, WrongNumber)]:
         section, _, name = one.table.partition(".")
         if one.stored_value is None or not (section == "notes" or section == "claims" and one.field in ("body", "body_path")):
             continue
@@ -3865,11 +3876,14 @@ def check_code(manifest: dict, base_dir: Union[str, Path]) -> list[Problem]:
     ]
 
 
-def check_reviews_and_verifiers(manifest: dict, base_dir: Union[str, Path]) -> list[Problem]:
-    """Validate ``[[review]]`` files, static ``verified_by`` paths (no execution), and review/unit policies."""
+def check_reviews_and_verifiers(manifest: dict, base_dir: Union[str, Path], of_claims: Optional[list[Problem]] = None) -> list[Problem]:
+    """Validate ``[[review]]`` files, static ``verified_by`` paths (no execution), and review/unit policies.
+
+    :param of_claims: What :func:`check_claims` has just found, where the caller asked it: its numbers are not checked again.
+    """
     from chartbook import audit as audit_mod
-    from chartbook import index as index_mod
     from chartbook import reviews as reviews_mod
+    from chartbook.diagnostics import get_active_policy
 
     problems: list[Problem] = []
     base = Path(base_dir).resolve()
@@ -3900,25 +3914,26 @@ def check_reviews_and_verifiers(manifest: dict, base_dir: Union[str, Path]) -> l
     try:
         entries = reviews_mod.load_reviews(manifest, base)
     except ValueError as err:
-        problems.append(Problem(toml_file, "reviews", "", str(err)))
+        named = re.match(r".+?\.toml(?=: )", str(err))  # the review file, where it is of one
+        problems.append(Problem(Path(named[0]) if named else toml_file, "reviews", "", str(err)))
         entries = []
     # A review of an asset that there is not, of this pipeline or a dependency (a typo, a renamed asset), counts
     # for nothing, so it is said rather than passed over
     pipeline_id = str((manifest.get("project") or {}).get("id") or "")
+    policy = get_active_policy(manifest)
+    asks = bool(policy.get("reviews") or policy.get("units"))
+    # Built once for both: it reads every file that the project declares
+    records = (
+        audit_mod.index_without_that_warning(manifest, links=False, of_claims=of_claims).get("records", []) if asks or (entries and pipeline_id) else []
+    )
     if entries and pipeline_id:
-        declared = {
-            r.get("id") for r in index_mod.build_index(manifest).get("records", []) if isinstance(r, dict)
-        }
-        for rec, said in reviews_mod.of_no_asset([e.to_record() for e in entries], pipeline_id, declared, manifest.get("dependencies") or {}, base):
-            problems.append(Problem(base / rec["source_path"], "review", rec["id"], said))
+        declared = {r.get("id") for r in records if isinstance(r, dict)}
+        for file, said in reviews_mod.of_no_asset([e.to_record() for e in entries], pipeline_id, declared, manifest.get("dependencies") or {}, base):
+            problems.append(Problem(base / file, "review", "", said))
 
     # 3. Declarative [[policy.reviews]] and [policy.units] rules: what a policy writes is required
-    from chartbook.diagnostics import get_active_policy
-
-    policy = get_active_policy(manifest)
-    if policy.get("reviews") or policy.get("units"):
-        built = index_mod.build_index(manifest)
-        found = audit_mod.policy_violations(manifest, base, built.get("records", []), policy)
+    if asks:
+        found = audit_mod.policy_violations(manifest, base, records, policy)
         problems += [Problem(toml_file, label, "", f"{said}.") for label, said in audit_mod.rules_not_met(found, pipeline_id)]
         problems += [Problem(toml_file, v.rule, v.asset, v.message) for v in found if v.review_rule is None]
 
@@ -3981,11 +3996,11 @@ def _run_checks(manifest, base_dir, within_days, today, policy_label, skip_outpu
         *check_tables_are_read(manifest, base_dir, skip_outputs=skip_outputs and not_built is None),
         *check_series_bounds(manifest, base_dir, skip_outputs=skip_outputs and not_built is None),
         *check_crosslinks(manifest, base_dir),
-        *check_claims(manifest, base_dir, allow_untracked=allow_untracked),
+        *(of_claims := check_claims(manifest, base_dir, allow_untracked=allow_untracked)),
         *check_built_since_pins(manifest, base_dir),
         *check_older_than_data(manifest, base_dir),
         *check_code(manifest, base_dir),
-        *check_reviews_and_verifiers(manifest, base_dir),
+        *check_reviews_and_verifiers(manifest, base_dir, of_claims),
         *check_siblings(manifest, base_dir),
         *check_dependencies(manifest, base_dir),
         *check_dependency_cycles(manifest, base_dir),
@@ -4072,10 +4087,13 @@ def check_output_locks(
     for kind, name, lock_dc, man_dc in report.date_col_drift:
         if kind == "dataframe" and any(line.startswith(f"[dataframes.{name}] ") for line in missing):
             continue  # not a change to lock
+        if name in report.misspelled:  # nor is this, in the words of the manifest's own warning
+            problems.append(Problem(toml_file, f"{kind}s.{name}", "date_col", f"{report.misspelled[name]!r} is not read by ChartBook. Did you mean 'date_col'?"))
+            continue
         problems.append(
             Problem(
                 toml_file, f"{kind}s.{name}", "date_col",
-                f"date_col is {man_dc!r} in chartbook.toml but {lock_dc!r} in chartbook.lock. "
+                f"{lock.date_col_said(man_dc, lock_dc)}. "
                 f"Run `chartbook lock outputs --update {name}` to update chartbook.lock.",
             )
         )

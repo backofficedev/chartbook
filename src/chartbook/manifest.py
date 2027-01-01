@@ -25,7 +25,7 @@ import sys
 import warnings
 from datetime import datetime, timezone
 from pathlib import Path, PureWindowsPath
-from typing import Any, Iterable, Mapping, Optional, Union
+from typing import Any, Iterable, Iterator, Mapping, Optional, Union
 
 import tomli
 
@@ -644,24 +644,26 @@ def raised_to(value: str, since: str) -> str:
 
 
 def with_requires_chartbook(text: str, value: str) -> Optional[str]:
-    """A manifest's text with ``[project] requires_chartbook`` set to *value*, all else as it was; None where no line can be rewritten to give that.
+    """A manifest's text with ``[project] requires_chartbook`` set to *value*, all else as it was; None where no line can be rewritten, or added, to give that.
 
     Edited as text, as :func:`with_dependency` edits it, so comments,
     order, spacing, quotes and line endings stay. Only a line that holds the key
     and a string, the whole of it on that line, is rewritten, and the edit
     is kept only if the result parses to the manifest as it was with that
     one value changed: a line that looks like the key inside a string, or
-    under another table, is never written into.
+    under another table, is never written into. Where there is no such
+    line, one is added at the end of ``[project]``, written as the line
+    above it is, under the same rule.
 
-    :param text: The ``chartbook.toml`` as it is, which has the key.
+    :param text: The ``chartbook.toml`` as it is.
     :param value: The specifier to write.
     """
     try:
         raw = tomlfile.loads(text)
     except tomli.TOMLDecodeError:
         return None
-    project = raw.get("project")
-    if not isinstance(project, dict) or not isinstance(project.get("requires_chartbook"), str):
+    project = raw.get("project", {})
+    if not isinstance(project, dict) or not isinstance(project.get("requires_chartbook", ""), str):
         return None
     wanted = {**raw, "project": {**project, "requires_chartbook": value}}
 
@@ -683,7 +685,30 @@ def with_requires_chartbook(text: str, value: str) -> Optional[str]:
         candidate = text[:line.end(1)] + (f"'{value}'" if literal else jsonfile.dumps(value)) + text[line.end():]
         if gives_it(candidate):
             return candidate
-    return None
+    return None if "requires_chartbook" in project else next(filter(gives_it, _with_a_line_more(text, value)), None)
+
+
+def _with_a_line_more(text: str, value: str) -> Iterator[str]:
+    """*text* with a line for ``requires_chartbook`` under ``[project]``, each place it may go: below the last line there first. In the middle of a value it is no TOML, or says another thing."""
+    lines = text.splitlines(keepends=True)
+    ending = "\r\n" if "\r\n" in text else "\n"
+    written = jsonfile.dumps(value)
+    for header in [at for at, line in enumerate(lines) if re.match(r"[ \t]*\[[ \t]*project[ \t]*\]", line)]:
+        end = next((at for at in range(header + 1, len(lines)) if re.match(r"[ \t]*\[", lines[at])), len(lines))
+        for at in range(end - 1, header - 1, -1):
+            if at > header and (not lines[at].strip() or lines[at].lstrip().startswith("#")):
+                continue
+            # The nearest line with a key: a value may end some lines below its own
+            above = next(filter(None, (re.match(r"([ \t]*)([\w-]+)([ \t]*)=([ \t]*)", line) for line in lines[at:header:-1])), None)
+            indent, key, before, after = above.groups() if above else ("", "", " ", " ")
+            # In a column with the others, where they have one
+            before = " " * max(len(key) + len(before) - len("requires_chartbook"), 1) if before else ""
+            last = lines[at] if lines[at].endswith(("\n", "\r")) else lines[at] + ending
+            yield "".join([*lines[:at], last, f"{indent}requires_chartbook{before}={after}{written}{ending}", *lines[at + 1:]])
+    for at, line in enumerate(lines):
+        if re.match(r"[ \t]*project[ \t]*\.", line):  # written `project.name = …`, with no [project]
+            yield "".join([*lines[:at], f"project.requires_chartbook = {written}{ending}", *lines[at:]])
+    yield f"[project]{ending}requires_chartbook = {written}{ending}{ending}{text}"
 
 
 def resolve_project_type(raw_manifest: dict, source: str = "chartbook.toml") -> str:
@@ -1962,6 +1987,11 @@ def _nearly(word: str, known: Iterable[str], beside: Iterable[str]) -> Optional[
     return close[0]
 
 
+def misspelled(entry: Mapping, field: str) -> Optional[str]:
+    """The key of an asset's *entry* that :func:`_warn_misspelled` takes for a slip of *field*: ``datecol`` for ``date_col``; None where there is none."""
+    return next((key for key in entry if _nearly(key, _ASSET_KEYS, entry) == field), None)
+
+
 def _warn_misspelled(raw_manifest: dict, source: str) -> None:
     """Warn about a table, or a field of an asset, whose name is one letter or so from one that ChartBook reads.
 
@@ -3105,9 +3135,7 @@ def expand_project_globs(
         else:
             cand = base / pat
             if not cand.is_file():
-                raise ValueError(
-                    f"{source}: {where} = {pat!r} does not exist at {cand}."
-                )
+                raise ValueError(f"{source}: {where} = {pat!r} does not exist.")
             candidates = [cand]
         for cand in candidates:
             if escapes(cand, base) is not None:
@@ -3175,7 +3203,7 @@ def _expand_include_files(
                     f"{source}: {where} = {pat!r} cannot include chartbook.toml itself."
                 )
             if not cand.is_file():
-                raise ValueError(f"{source}: {where} = {pat!r} does not exist at {cand}.")
+                raise ValueError(f"{source}: {where} = {pat!r} does not exist.")
             candidates = [cand]
         for cand in candidates:
             if escapes(cand, base) is not None:
@@ -3912,29 +3940,62 @@ POLICY_KEYS = ("required", "recommended", "reviews", "units", "dependencies", "l
 POLICY_REVIEW_KEYS = ("kinds", "scope", "min_count", "match", "label")
 
 
-def _scope_of_a_rule(rule: dict, where: str) -> str:
-    """The kind of review a ``[[policy.reviews]]`` rule asks for, ``method`` or ``text``; the words from before 0.9.2 with a warning that names the line to write.
+def _rules_read(rule: dict, where: str, raw_manifest: dict, source: str) -> list[tuple[str, list[str]]]:
+    """What a ``[[policy.reviews]]`` rule asks for: ``method`` or ``text``, with the kinds of asset it asks it of.
 
-    :raises ValueError: It is no kind of review, or one that an asset of the rule's kinds does not take: no review could ever meet it.
+    One that says it in a word from before 0.9.2, or with none, is read for
+    each of its kinds, so it may be two; a warning gives the lines to write.
+    Such a rule is never refused: one in a catalog would stop every project
+    of everyone who uses it. A review from before that no longer says what
+    the rule asks does not meet it, and the audit says so.
+
+    :raises ValueError: The word is none, or is a new one that an asset of the rule's kinds does not take: no review could ever meet it.
     """
     from chartbook.config import stored_version_build
-    from chartbook.reviews import REVIEW_SCOPES, scopes_of, word_of
+    from chartbook.reviews import REVIEW_SCOPES, WORDS, scopes_of
 
     said, kinds = rule.get("scope"), rule["kinds"]
-    if stored_version_build():  # its owner is told; who builds a site of the snapshot can change nothing
-        return word_of(said, kinds[0])
-    if said is not None and said not in REVIEW_SCOPES:
+    told = not stored_version_build()  # its owner is told; who builds a site of the snapshot can change nothing
+    if told and said is not None and said not in REVIEW_SCOPES:
         raise ValueError(f"{where}: 'scope' must be 'method' or 'text', got {said!r}.")
-    others = [kind for kind in kinds if word_of(said, kind) not in scopes_of(kind)]
-    if others:
-        takes = " or ".join(f'scope = "{word}"' for word in scopes_of(others[0]))
-        more = "" if len(others) == len(kinds) else ", in a rule of its own"
-        raise ValueError(f"{where}: a {others[0]} takes a {scopes_of(others[0])[0]} review: write `{takes}`{more}.")
-    word = word_of(said, kinds[0])
-    if said != word:
-        written = f'`scope = "{said}"` is' if said else "a rule with no `scope` is"
-        warnings.warn(f'{where}: {written} read as `scope = "{word}"`. Write that.', UserWarning, stacklevel=2)
-    return word
+    if said in WORDS:
+        others = [kind for kind in kinds if said not in scopes_of(kind)] if told else []
+        if others:
+            more = "" if len(others) == len(kinds) else ", in a rule of its own"
+            takes = scopes_of(others[0])[0]
+            raise ValueError(f'{where}: a {others[0]} takes a {takes} review: write `scope = "{takes}"`{more}.')
+        return [(said, list(kinds))]
+    # `value`, as no word, was of a claim's sentence and of a file as it is, and of the numbers of any other, which its method
+    # makes; `definition` of how an asset is made, and nothing makes a note or a file
+    of_texts = ("note", "file") if said == "definition" else ("claim", "note", "file")
+    read: dict[str, list[str]] = {}
+    for kind in kinds:
+        read.setdefault("text" if kind in of_texts else "method", []).append(kind)
+    if told:
+        written = f'`scope = "{said}"`' if said else "a rule with no `scope`"
+        if len(read) == 1:
+            as_what, them = f'`scope = "{next(iter(read))}"`', "that"
+        else:
+            each = (f'`kinds = {jsonfile.dumps(those)}` with `scope = "{word}"`' for word, those in read.items())
+            as_what, them = "two rules, " + " and ".join(each), "them"
+        same = f"{where}: {written} is read as {as_what}. Write {them}"
+        said_so = UserWarning(f"{same}{_once_all_have_it(raw_manifest, source)}")
+        setattr(said_so, "same", same)  # a review that is recorded writes `requires_chartbook`, and is no reason to say it again
+        warnings.warn(said_so, stacklevel=3)
+    return list(read.items())
+
+
+def _once_all_have_it(raw_manifest: dict, source: str) -> str:
+    """When a policy's old word may be changed for the new one, which a ChartBook from before 0.9.2 refuses; a full stop alone where the project asks for a later one already."""
+    from chartbook.reviews import SINCE, _reads_this
+
+    project = raw_manifest.get("project") if isinstance(raw_manifest.get("project"), dict) else {}
+    if Path(source).name != "chartbook.toml" or project.get("type") == "catalog" or "pipelines" in raw_manifest or "stores" in raw_manifest:
+        return f" once everyone who uses it has ChartBook {SINCE}: an earlier one refuses the new word."
+    needs = project.get("requires_chartbook")
+    if isinstance(needs, str) and needs.strip() and not admits_before(needs, _reads_this()):
+        return "."
+    return f', and `requires_chartbook = ">={_reads_this()}"` under [project]: an earlier ChartBook refuses the new word.'
 
 
 def _resolve_policy(raw_manifest: dict, source: str) -> dict:
@@ -4042,7 +4103,7 @@ def _resolve_policy(raw_manifest: dict, source: str) -> dict:
                 raise ValueError(
                     f"{r_where}: unknown asset {'kind' if len(bad_kinds) == 1 else 'kinds'} {bad_kinds}. Allowed: {sorted(KINDS)}."
                 )
-            scope = _scope_of_a_rule(rule, r_where)
+            read = _rules_read(rule, r_where, raw_manifest, str(source))
             min_count = rule.get("min_count", 1)
             if isinstance(min_count, bool) or not isinstance(min_count, int) or min_count < 1:
                 raise ValueError(f"{r_where}: 'min_count' must be an integer >= 1, got {min_count!r}.")
@@ -4052,8 +4113,6 @@ def _resolve_policy(raw_manifest: dict, source: str) -> dict:
             from chartbook.reviews import normalize_review_value
 
             normalized_rule: dict = {
-                "kinds": list(kinds),
-                "scope": scope,
                 "min_count": min_count,
                 # As a review's own fields are held: a TOML date as ISO text, a datetime in UTC with `Z`
                 "match": {str(k): normalize_review_value(v, where=f"{r_where}.match.{k}") for k, v in match.items()},
@@ -4062,7 +4121,10 @@ def _resolve_policy(raw_manifest: dict, source: str) -> dict:
                 if not isinstance(rule["label"], str) or not rule["label"].strip():
                     raise ValueError(f"{r_where}: 'label' must be a non-empty string.")
                 normalized_rule["label"] = rule["label"].strip()
-            rules.append(normalized_rule)
+            for scope, of_kinds in read:
+                # By its place in the file, where a rule before it is read as two
+                named = {} if "label" in normalized_rule or len(rules) == r_idx else {"label": f"policy.reviews[{r_idx}] ({scope})"}
+                rules.append({"kinds": of_kinds, "scope": scope, **normalized_rule, **named})
         resolved["reviews"] = rules
 
     if "units" in policy_raw:

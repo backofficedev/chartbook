@@ -52,7 +52,6 @@ import signal
 import subprocess
 import sys
 import tempfile
-import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable, Optional, Union
@@ -593,6 +592,8 @@ class RunReport:
     build_again: list[str] = field(default_factory=list)
     #: Pipelines built whose outputs differ from chartbook.lock, of which a snapshot would be refused
     not_as_locked: list[str] = field(default_factory=list)
+    #: Of those, the ones with a slip of ``date_col`` in the manifest: to lock the outputs again would lock the mistake
+    misspelled: list[str] = field(default_factory=list)
     #: Of *to_snapshot*, by ID, the `keep = true` outputs that its build left in another version than this branch's
     #: (:func:`chartbook.snapshot.kept_otherwise`)
     kept_otherwise: dict = field(default_factory=dict)
@@ -841,15 +842,16 @@ def lfs_pointers(directory: Union[str, Path]) -> list[tuple[str, str]]:
 def _does_not_load(directory: Path) -> Optional[str]:
     """What is wrong with a pipeline's manifest that no build would put right; None where it loads.
 
+    What the manifest warns of is said here, before its script runs: a
+    ``chartbook`` in the script then does not say it again.
+
     With an included file that git ignores, the build may be what writes
     it, and what is wrong is said after it.
     """
     from chartbook.manifest import load_manifest, read_merged_manifest_with_files
 
     try:
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")  # said after the build, as they were
-            load_manifest(directory)
+        load_manifest(directory)
     except ValueError as error:
         try:
             included = read_merged_manifest_with_files(directory)[2]
@@ -1461,6 +1463,9 @@ def execute(
         # (chartbook.resolve.batch). Another script, `lab` or `test`, is as
         # interactive as the shell it was run from.
         environment[BATCH_ENV_VAR] = "1"
+        environment[_say.WARNED_ENV_VAR] = " ".join(sorted(_say.warned()))
+    else:
+        environment.pop(_say.WARNED_ENV_VAR, None)  # a person may type commands in a notebook that it opens
     if name is not None:
         where = str(Path(directory).resolve())
         environment[RUN_DIR_ENV_VAR] = where
@@ -2294,6 +2299,9 @@ def run(
                         remedies = [f"chartbook run{there}"] + (
                             [f"chartbook lock outputs --update{there}"] if out_pre.orphans or out_pre.date_col_drift else []
                         )
+                        if out_pre.misspelled:
+                            report.reason = "; ".join([*parts, lock.slips_said(out_pre)]) + "."
+                            break
                         here_only = lock.kept_here_only(step.directory, "locks")
                         report.reason = (
                             f"{'; '.join(parts)}. --frozen locks nothing.\n"
@@ -2455,6 +2463,8 @@ def run(
                 )
             echo(f"{step.id}: {script}{where}")
             refused: list = []
+            if building and step.source != "asked":
+                _does_not_load(step.directory)  # for its warnings; what is wrong in it is said after its build
             try:
                 with _no_links(frozen):
                     code = execute(
@@ -2619,6 +2629,8 @@ def run(
                     report.failed, report.exit_code = step, 1
                     report.undeclared = its_own
                     report.not_as_it_says = list(_post_problems)
+                    if noted is not None:
+                        built.not_as_it_says(noted)
                     # One problem a line, each as `chartbook run --check` says it
                     shown = _say.advice_once(_say.ended(p.format(step.directory)) for p in _post_problems[:5])
                     report.reason = "post-build check failed:\n  " + "\n  ".join(shown)
@@ -2773,13 +2785,17 @@ def run(
                             report.failed, report.exit_code = step, 1
                             here_only = lock.kept_here_only(step.directory, "locks")
                             report.reason = (
-                                f"what it built is not what {lock.LOCK_FILE} has, so no snapshot was made.\n"
-                                f"If the change is meant, lock it{'' if here_only else f', commit {lock.LOCK_FILE},'} and snapshot again"
+                                f"what it built is not what {lock.LOCK_FILE} has, so no snapshot was made."
+                            )
+                            report.reason += "" if out_ver.misspelled else (
+                                f"\nIf the change is meant, lock it{'' if here_only else f', commit {lock.LOCK_FILE},'} and snapshot again"
                                 f"{f' ({here_only})' if here_only else ''}:\n"
                                 f"  {lock_command} --update"
                             )
                             break
                         report.not_as_locked.append(step.id)
+                        if out_ver.misspelled:
+                            report.misspelled.append(step.id)
                     elif (
                         out_ver.unlocked
                         and not newly_locked

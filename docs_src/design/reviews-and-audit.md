@@ -22,7 +22,7 @@ was typed again.
 | | `method` | `text` |
 |---|---|---|
 | Of | dataframes, tables, charts, models, notebooks, claims | claims, notes, files |
-| Names | `spec_hash`; of a claim `method_hash`, the definition without the sentence; and `code_hash` where the asset names its code | the hash of the sentence as typed; of a note or a file, its `content_hash` |
+| Names | `method_hash`, of the fields that say how the asset is made; and `code_hash` where the asset names its code | the hash of the sentence as typed; of a note or a file, that of its text with each line ended by LF, or of its bytes where it is no text |
 | Ends when | what is declared changes, or a named file does | a word or a typed number changes, or a typed number is not the stored one |
 
 - **Why not `definition` and `value`.** A `definition` review of a claim covered the sentence and left out the numbers typed in
@@ -35,6 +35,15 @@ was typed again.
   change counts, since ChartBook does not read code. Naming it ends the method reviews there are, once.
 - **Old records are read for good,** by the rules they were given under: `definition` as `method`; `value` as `text` where the
   asset has one, and else as `numbers`, a kind that is shown and no longer offered.
+- **What only describes an asset is no part of its method:** a title, tags, a maintainer, a licence and its dates. The fields are one
+  list for every kind (`chartbook.hashing.METHOD_FIELDS`, and two more for the rest), and a test puts each key of the schema on one
+  side. A field of the author's own may say how the asset is made, so it counts.
+- **Line endings are no change.** Git writes a text with CRLF on Windows. The hash a pin holds is still of the bytes; the record
+  has the other one beside it (`same_text`) where a review names that, so reviews recorded before count too.
+- **A person and a program are two reviewers,** even with one name (`chartbook.reviews.reviewer_of`). Neither replaces what the
+  other said.
+- **The badge follows the policy.** It is green where the reviews hold, every kind is there, and no rule asks for more
+  (`review_rules_not_met` on the record, which a catalog copies).
 - **Who reviewed.** What is typed at a terminal is a person's. Away from one the reviewer is named and marked `ai` unless another
   word is given; a review marked as a person's, or in the name git has, is refused. That keeps an agent from signing by accident; against one that types at a terminal, git has signed commits.
 
