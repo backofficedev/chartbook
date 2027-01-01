@@ -47,6 +47,7 @@ name = "Fit"
 path = "tables/fit.csv"
 key_cols = ["model"]
 units = { rmse = "bps" }
+sources = ["A fit"]
 [models.ar]
 name = "AR"
 path = "_output/ar.json"
@@ -59,6 +60,7 @@ collection = " Looks "
 [claims.level]
 name = "Level"
 tags = ["macro"]
+sources = ["A survey"]
 body = "The rate is [1.5 pct](#rate), and the error [23.5 bps](cb:table/fit#ar/rmse)."
 data_path = "claims/level.toml"
 depends_on = ["dataframe/rates", "table/fit"]
