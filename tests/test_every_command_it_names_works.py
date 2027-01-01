@@ -310,7 +310,7 @@ def _where_it_leads(computer: Computer, ended, lead: str, typed: str) -> str:
         with pytest.MonkeyPatch.context() as patch:
             if words[:2] == ["review", "add"]:  # it asks of each, at a terminal alone: and is told to skip it
                 patch.setattr(cli, "_can_ask", lambda: True)
-            then = computer.run(Line(shlex.join(words), where=line.where, typed=("s\n" if words[:1] == ["review"] else "y\n") * 30))
+            then = computer.run(Line(" ".join(words), where=line.where, typed=("s\n" if words[:1] == ["review"] else "y\n") * 30))
         if then.crash:
             return f"ends in a traceback: {then.crash}"
         if "To see" in lead or not then.code or "Error: " not in then.said:

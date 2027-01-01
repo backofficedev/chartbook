@@ -45,14 +45,15 @@ FILES = {
 ASKS = ("audit", "audit --json", "review ls", "review ls --json", "run --check", "lineage --check", "lineage --json", "lock outputs --check")
 
 
-def _ask(folder: Path, place: str = "") -> dict[str, str]:
+def _ask(folder: Path) -> dict[str, str]:
     """All that the commands say of the project in *folder*, without where it is and when that was."""
     said = {}
     for args in ASKS:
-        ended = CliRunner().invoke(main, [*args.split(), "--project-dir", place or str(folder)])
+        ended = CliRunner().invoke(main, [*args.split(), "--project-dir", str(folder)])
         assert ended.exception is None or isinstance(ended.exception, SystemExit), f"chartbook {args}: {ended.exception!r}"
         text = without_times(ended.output)
-        for where in sorted({place, str(folder), os.path.realpath(folder), json.dumps(str(folder))[1:-1]} - {""}, key=len, reverse=True):
+        spelled = {str(folder), os.path.realpath(folder), folder.as_posix()}
+        for where in sorted({*spelled, *(json.dumps(one)[1:-1] for one in spelled)}, key=len, reverse=True):
             text = text.replace(where, "HERE")
         said[args] = f"exit {ended.exit_code}\n{text}"
     return said
@@ -77,7 +78,7 @@ def project(tmp_path_factory) -> Path:
 
 def _clone(folder: Path, to: Path, *settings: str) -> Path:
     """A clone, with the built files and the data that git may not have."""
-    subprocess.run(["git", *settings, "clone", "-q", str(folder), str(to)], check=True, capture_output=True)
+    subprocess.run(["git", "-c", "core.autocrlf=false", *settings, "clone", "-q", str(folder), str(to)], check=True, capture_output=True)
     return to
 
 
@@ -100,7 +101,7 @@ def _through_a_link(folder: Path, to: Path) -> Path:
 
 
 def _a_worktree(folder: Path, to: Path) -> Path:
-    subprocess.run(["git", "worktree", "add", "-q", "--detach", str(to)], cwd=folder, check=True, capture_output=True)
+    subprocess.run(["git", "-c", "core.autocrlf=false", "worktree", "add", "-q", "--detach", str(to)], cwd=folder, check=True, capture_output=True)
     return to
 
 
