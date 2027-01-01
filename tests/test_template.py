@@ -1295,9 +1295,50 @@ class TestARunWithNothingChangedRunsNothing:
         (project / "docs" / "index.html").unlink()
         assert self._ran(project) == ["chartbook_docs"]
 
-    @pytest.mark.parametrize("context", [
+    variants = pytest.mark.parametrize("context", [
         WITH_CHARTBOOK, FULL_CONTEXT, {**MINIMAL_CONTEXT, "include_latex_reports": True}, {**FULL_CONTEXT, "include_fred": False},
     ], ids=["with_chartbook", "full", "latex", "full_without_fred"])
+
+    @variants
+    def test_every_task_lists_the_scripts_it_runs_and_what_they_import(self, template_dir, temp_dir, context):
+        """A change to one of them makes the task run again: `summary_stats` ran a script it did not list."""
+        project = Path(generate_project(template_dir, temp_dir, context))
+        (project / "listed.py").write_text(
+            "import json, runpy\n"
+            "for name, creator in runpy.run_path('dodo.py').items():\n"
+            "    if name.startswith('task_'):\n"
+            "        found = creator()\n"
+            "        for task in [found] if isinstance(found, dict) else found:\n"
+            "            print('TASK', json.dumps([name + ':' + task.get('name', ''), [str(one) for one in task['actions'] if isinstance(one, str)], [str(one) for one in task.get('file_dep', ())]]))\n",
+            encoding="utf-8", newline="\n",
+        )
+        result = subprocess.run(
+            [sys.executable, "listed.py"], cwd=project, capture_output=True, text=True, timeout=600, env=_environment(), encoding="utf-8", errors="replace",
+        )
+        assert result.returncode == 0, f"{result.stdout}\n{result.stderr}"
+        sources = {file.name: file.read_text(encoding="utf-8") for file in (project / "src").iterdir() if file.is_file()}
+
+        def with_imports(name, found):
+            if name not in found:
+                found.add(name)
+                for one in re.findall(r"^(?:import|from) (\w+)", sources[name], re.MULTILINE) if name.endswith(".py") else ():
+                    if f"{one}.py" in sources:
+                        with_imports(f"{one}.py", found)
+            return found
+
+        missing, ran = {}, set()
+        for task, actions, file_dep in (json.loads(line[5:]) for line in result.stdout.splitlines() if line.startswith("TASK ")):
+            needed = set()
+            for script in re.findall(r"src/([\w.]+\.(?:py|r|Rmd|do))\b", " ".join(actions)):
+                with_imports(script, needed)
+            ran |= needed
+            lacks = needed - {Path(one).name for one in file_dep}
+            if lacks:
+                missing[task] = sorted(lacks)
+        assert not missing
+        assert "settings.py" in ran
+
+    @variants
     @pytest.mark.parametrize("latexmk", [True, False], ids=["tex", "no_tex"])
     def test_no_task_of_any_variant_runs_a_second_time(self, template_dir, temp_dir, context, latexmk):
         """Each task for itself, with what its actions would make put there in their place."""

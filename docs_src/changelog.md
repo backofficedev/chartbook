@@ -58,8 +58,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `chartbook snapshot` no longer refuses a build because `chartbook install agents` wrote `AGENTS.md` after it.
 - **`chartbook claims unlinked` lists a fall that is written in words:** where a paper links −12.2% and also says "fell by 12.2%", the second is listed, `with the other sign`, as soon as the data moves.
 - **A build of a project from the template runs nothing where nothing changed.** It built the site anew each time. A project you made before keeps its own `dodo.py`.
+- **A `chartbook.links.toml` that cannot be read ends no command in a traceback.** `chartbook run --check` did. It and `chartbook link` now name the file, and git's conflict marks where they are the reason.
+- The template's `dodo.py` lists every script that a task runs, and what those import. A change to `pandas_to_latex_demo.py` did not make its table again.
+- `--help` says what each option and argument is, of every command.
+- The schemas of a claim, a note and a notebook take the records of a catalog, which are in a store and in no folder.
 - **Messages that were said twice, or were not so:**
-  - A warning about `chartbook.toml` is said once in a command, also where the build starts `chartbook` again, and a `tex_files` path that does not exist is one short line.
+  - A warning about `chartbook.toml` is said once in a command, also where the build starts `chartbook` again, and a `tex_files` path that does not exist is one short line. So is a review file that cannot be read, in `chartbook run --check`.
   - An output whose `date_col` is not the locked one is counted once, as wrong. It was counted among those that match too. A misspelt `datecol` is no longer answered with the command that would lock the mistake.
   - After a run that stopped at a wrong number, `chartbook run --check` no longer says that the build failed.
   - `chartbook run` does not suggest `chartbook snapshot` where an output is not as locked or a review rule is not met. What comes first is said alone.

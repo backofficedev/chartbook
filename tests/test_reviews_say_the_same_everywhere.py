@@ -590,7 +590,9 @@ def test_an_audit_fails_where_a_review_file_cannot_be_read(paper):
     assert alone.exit_code == 1 and "No review of" in alone.output, alone.output
     found = _result(_run(paper, "audit", "--json"))
     assert not found["passed"] and all(one["own_reviews"] is None for one in found["assets"])
-    assert _run(paper, "run", "--check").exit_code == 1  # as it did
+    check = _run(paper, "run", "--check")
+    assert check.exit_code == 1 and check.output.count("could not parse") == 1, check.output
+    assert "reviews/fit.toml: [reviews] could not parse review TOML: Git's conflict marks are in it" in check.output.replace("\\", "/")
 
 
 def test_an_audit_says_a_review_of_an_asset_that_is_not_declared(paper):

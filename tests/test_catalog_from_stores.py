@@ -95,6 +95,25 @@ def test_store_catalog_records_match_published_schemas(tmp_path, monkeypatch):
     assert "url" not in built["stores"][0]
 
 
+@pytest.mark.parametrize("has_index", [True, False], ids=["with_an_index", "without"])
+def test_the_records_of_every_kind_in_a_catalog_match_their_schemas(computer, has_index):
+    """A claim, a note and a notebook of a catalog are in the store alone, and their schemas knew them in a folder."""
+    import jsonschema
+
+    if not has_index:
+        newest = list(computer.team.glob("increments/*/*/_chartbook/index.json"))
+        assert newest
+        for kept in newest:
+            kept.unlink()
+    records = index.build_index(load_manifest(computer.user / ".chartbook"))["records"]
+    assert {"Claim", "Note", "Notebook", "Table", "Chart", "Model", "File", "Dataframe"} <= {one["kind"] for one in records}
+    wrong = []
+    for record in records:
+        for error in jsonschema.Draft202012Validator(json.loads(index.schema_path(record["kind"]).read_text(encoding="utf-8"))).iter_errors(json.loads(json.dumps(record))):
+            wrong.append(f"{record['id']}: {error.message[:200]}")
+    assert not wrong, "\n".join(wrong)
+
+
 def test_catalog_reads_no_working_members_and_needs_no_member_trust(tmp_path, monkeypatch):
     from click.testing import CliRunner
     from chartbook.cli import main

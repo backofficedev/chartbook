@@ -3069,6 +3069,9 @@ def _search_records_from_manifest(manifest, base_dir=None):
 def search_cmd(query, kinds, pipelines, tags, sort, limit, catalog, project_dir):
     """Search the names, the texts and the tags of the assets of the catalog, or of one pipeline.
 
+    QUERY is the words to look for; without any, everything that the filters
+    let through.
+
     Finds what the site's search finds, in its order: names first, then what
     a claim says (its body, and the keys of its values), then tags,
     descriptions, IDs, a dataset's columns, a table's rows and columns, the
@@ -3576,6 +3579,8 @@ def _set_disabled_now(pipeline_id, catalog_path, disabled):
 def catalog_disable(pipeline_id, catalog_path):
     """Disable a pipeline in the catalog.
 
+    PIPELINE_ID is the pipeline's ID, as `chartbook ls pipelines` shows it.
+
     The pipeline entry is kept but skipped during builds.
     Re-enable with `chartbook catalog enable`.
     """
@@ -3592,7 +3597,10 @@ def catalog_disable(pipeline_id, catalog_path):
     help="Path to catalog.toml (uses default from settings if omitted)",
 )
 def catalog_enable(pipeline_id, catalog_path):
-    """Re-enable a previously disabled pipeline in the catalog."""
+    """Re-enable a previously disabled pipeline in the catalog.
+
+    PIPELINE_ID is the ID that `chartbook catalog disable` was given.
+    """
     _set_pipeline_disabled(pipeline_id, catalog_path, disabled=False)
 
 
@@ -4966,6 +4974,9 @@ def lock_inputs(names, project_dir, moving, check_only):
 )
 def lock_outputs_cmd(names, project_dir, moving, clear_flag, as_is, check_only, strict_dates, strict_bytes):
     """Lock or verify this pipeline's own outputs in chartbook.lock (zero store required).
+
+    NAMES are the outputs to lock, as chartbook.toml names them (`rides`);
+    all of them by default.
 
     \b
     Examples:
@@ -7107,6 +7118,8 @@ def store():
 @click.option("--store", "store_name", help="List one named catalog store")
 def store_ls(pipeline, store_name):
     """List the snapshots in the store, and how much each one's folder holds.
+
+    PIPELINE is the ID of the one whose snapshots to list; all by default.
 
     One line per snapshot, newest last within its pipeline: when it was
     made, its commit, how the store keeps it, and how much its folder
@@ -9355,6 +9368,8 @@ def _offer_to_remove(the_store, left: list, plans: list, why: tuple[str, str], i
 def store_forget(email, project, yes):
     """Take a person's notes out of your stores, when they have moved on.
 
+    EMAIL is the person's, as their notes have it.
+
     A note keeps the snapshots that a person's project uses. Without it,
     `chartbook store gc` can move them, if nothing else needs them. With
     PROJECT, only that project's notes go. If the person uses the store
@@ -10433,7 +10448,11 @@ def claims_group():
 @click.argument("ref")
 @click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline")
 def claims_show(ref, project_dir):
-    """Display a claim's body, metadata, values/table, depends_on, and hashes."""
+    """Display a claim's body, metadata, values/table, depends_on, and hashes.
+
+    REF is the claim: `claim/NAME`, or `PIPELINE:claim/NAME` for one of a
+    dependency.
+    """
     from chartbook import claims as claims_mod
 
     base = _project_named(project_dir)
@@ -10461,7 +10480,10 @@ def claims_show(ref, project_dir):
 @click.option("--as", "as_unit", default=None, help="Convert value to this unit (e.g. bps, pct, USD:B)")
 @click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline")
 def claims_get(ref, as_unit, project_dir):
-    """Print a single #part value from a claim (script-friendly for shell/R/Stata)."""
+    """Print a single #part value from a claim (script-friendly for shell/R/Stata).
+
+    REF is the claim and the key of the value: `claim/NAME#KEY`.
+    """
     from chartbook import claims as claims_mod
 
     base = _project_named(project_dir, say=False)
@@ -10575,7 +10597,10 @@ def _set_into(payload: dict, sets) -> dict:
 @click.option("--from-json", "from_json", type=_Path(exists=True, dir_okay=False), default=None, help="Read payload from a JSON file (a dict of the values)")
 @click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline")
 def claims_write(name, sets, from_json, project_dir):
-    """Atomically write canonical TOML data to a claim's declared data_path."""
+    """Atomically write canonical TOML data to a claim's declared data_path.
+
+    NAME is the claim's, as chartbook.toml has it.
+    """
 
     from chartbook import claims as claims_mod
     from chartbook.lock import _one_at_a_time
@@ -10740,7 +10765,11 @@ def _echo_claim_items(items, indent: str = "  ") -> None:
 @click.argument("ref")
 @click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline")
 def tables_show(ref, project_dir):
-    """Display a table's files (display, data, or both), hashes, and its values or rows."""
+    """Display a table's files (display, data, or both), hashes, and its values or rows.
+
+    REF is the table: `table/NAME`, or `PIPELINE:table/NAME` for one of a
+    dependency.
+    """
     from chartbook import tables as tables_mod
 
     base = _project_named(project_dir)
@@ -10766,7 +10795,10 @@ def tables_show(ref, project_dir):
 @click.option("--as", "as_unit", default=None, help="Convert value to this unit (e.g. bps, pct, USD:B)")
 @click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline")
 def tables_get(ref, as_unit, project_dir):
-    """Print one cell or value of a table, by table/x#row/column or table/x#group/value."""
+    """Print one cell or value of a table, by table/x#row/column or table/x#group/value.
+
+    REF is the table, with the cell or value after a `#`.
+    """
     from chartbook import claims as claims_mod
     from chartbook import tables as tables_mod
 
@@ -10797,7 +10829,10 @@ def tables_get(ref, as_unit, project_dir):
 @click.option("--from-json", "from_json", type=_Path(exists=True, dir_okay=False), default=None, help="Read payload from a JSON file (a mapping for .toml tables, a list of row dicts for a keyed .csv)")
 @click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline")
 def tables_write(name, sets, from_json, project_dir):
-    """Atomically write a table's structured data to its declared .toml or .csv."""
+    """Atomically write a table's structured data to its declared .toml or .csv.
+
+    NAME is the table's, as chartbook.toml has it.
+    """
 
     from chartbook import tables as tables_mod
     from chartbook.lock import _one_at_a_time
@@ -10834,6 +10869,9 @@ def tables_write(name, sets, from_json, project_dir):
 @click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline")
 def claims_check_tex(paths, appendices, catalog_url, no_follow_inputs, project_dir):
     """Check \\cbcheck{val}{ref} citations in LaTeX files against declared claims and tables.
+
+    PATHS are the LaTeX files; those of `tex_files` in chartbook.toml by
+    default.
 
     The names that \\cbval, \\cbtable and \\cbchart use are checked too.
     """
@@ -11311,6 +11349,8 @@ def claims_audit(
 ):
     """Check where claims come from, or list what depends on one asset.
 
+    REF is the claim; every claim by default.
+
     `chartbook audit` does the same for tables too, and for any asset that
     you name. --impact lists what depends on an asset, here and in the
     catalog's other pipelines.
@@ -11784,14 +11824,18 @@ def review_ls(project_dir):
 @main.command("link", short_help="Read a dependency's working folder in place of its pin")
 @click.argument("pipeline")
 @click.argument("folder", type=_Path(exists=True, file_okay=False))
-@click.option("--project-dir", type=_Path())
+@click.option("--project-dir", type=_Path(), help="Path to the pipeline that reads it")
 def link_command(pipeline, folder, project_dir):
-    """Read a dependency's working files until chartbook.links.toml is removed."""
+    """Read a dependency's working files until chartbook.links.toml is removed.
+
+    PIPELINE is the dependency's ID, and FOLDER its working folder on this
+    computer.
+    """
     from chartbook.links import add
     try:
         path = add(_enclosing_project(project_dir), pipeline, folder)
     except (ValueError, OSError) as error:
-        raise click.ClickException(str(error)) from None
+        raise click.ClickException(_said(error)) from None
     click.echo(f"{pipeline} is read from {_near(folder)} now, and not as chartbook.lock pins it.")
     click.echo(f"To end that, delete {_near(path)}.")
     if _answer:
@@ -11806,6 +11850,8 @@ def link_command(pipeline, folder, project_dir):
 @click.option("--catalog", "catalog_path", type=_Path(), help="Another catalog.toml than this machine's own")
 def store_add(name, url, pipelines, read_only, catalog_path):
     """Add a store to the catalog; keep comments and list what it holds.
+
+    NAME is what you call the store: a short word.
 
     URL is the store's folder (or a file:// URL). A relative folder is
     read from the folder the command is typed in, and written to the
@@ -11936,7 +11982,10 @@ def _url_here(url) -> str:
 @click.argument("name")
 @click.option("--catalog", "catalog_path", type=_Path(), help="Another catalog.toml than this machine's own")
 def store_remove(name, catalog_path):
-    """Remove a store from the catalog; its files are untouched."""
+    """Remove a store from the catalog; its files are untouched.
+
+    NAME is the store's, as `chartbook ls stores` shows it.
+    """
     from chartbook import tomlfile
     from chartbook.catalog_config import edit_store
     from chartbook.missing import _quoted
@@ -12195,6 +12244,8 @@ def _others_who_read(stores, pipeline: str, to: str) -> dict:
 @click.option("--no-route", is_flag=True, help="Leave where the catalog sends the pipeline's next snapshots as it is")
 def store_move(pipeline, to, keep, dry_run, no_route):
     """Copy and verify a pipeline in the destination before removing its sources.
+
+    PIPELINE is the pipeline's ID.
 
     The pipeline's next snapshots go to the new store too, with --keep as
     well, unless --no-route is given.

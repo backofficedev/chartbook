@@ -251,7 +251,14 @@ def task_charts():
 
 def task_summary_stats():
     """Generate summary statistics tables"""
-    file_dep = ["./src/example_table.py"]
+    file_dep = [
+        "./src/settings.py",
+{%- if cookiecutter.include_fred %}
+        "./src/pull_fred.py",
+{%- endif %}
+        "./src/example_table.py",
+        "./src/pandas_to_latex_demo.py",
+    ]
     file_output = [
         "example_table.tex",
         "pandas_to_latex_simple_table1.tex",
@@ -274,9 +281,9 @@ def task_summary_stats():
 def task_example_plot():
     """Example plots"""
 {%- if cookiecutter.include_fred %}
-    file_dep = [Path("./src") / file for file in ["example_plot.py", "pull_fred.py"]]
+    file_dep = [Path("./src") / file for file in ["settings.py", "example_plot.py", "pull_fred.py"]]
 {%- else %}
-    file_dep = [Path("./src") / file for file in ["example_plot.py"]]
+    file_dep = [Path("./src") / file for file in ["settings.py", "example_plot.py"]]
 {%- endif %}
     file_output = ["example_plot.png"]
     targets = [OUTPUT_DIR / file for file in file_output]
@@ -298,6 +305,8 @@ def task_chart_repo_rates():
     file_dep = [
         "./src/settings.py",
         "./src/pull_fred.py",
+        "./src/pull_ofr_api_data.py",
+        "./src/pull_public_repo_data.py",
         "./src/chart_relative_repo_rates.py",
         DATA_DIR / "fred.parquet",
         DATA_DIR / "ofr_public_repo_data.parquet",
@@ -333,7 +342,7 @@ notebook_tasks = {
 {%- if cookiecutter.include_fred %}
     "02_example_with_dependencies.ipynb.py": {
         "path": "./src/02_example_with_dependencies.ipynb.py",
-        "file_dep": ["./src/pull_fred.py"],
+        "file_dep": ["./src/settings.py", "./src/pull_fred.py"],
         "targets": [OUTPUT_DIR / "GDP_graph.png"],
     },
 {%- endif %}
@@ -341,6 +350,7 @@ notebook_tasks = {
     "03_public_repo_summary_charts.ipynb.py": {
         "path": "./src/03_public_repo_summary_charts.ipynb.py",
         "file_dep": [
+            "./src/settings.py",
             "./src/pull_fred.py",
             "./src/pull_ofr_api_data.py",
             "./src/pull_public_repo_data.py",

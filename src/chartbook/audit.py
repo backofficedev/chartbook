@@ -1814,12 +1814,7 @@ def _audit(
 
     # A review file that cannot be read leaves the index with no review at all: said below as a problem, which
     # fails, and not as the index's warning above lines that say `not reviewed`
-    with warnings.catch_warnings(record=True) as index_said:
-        warnings.simplefilter("always")
-        built_index = index.build_index(manifest)
-    for one in index_said:
-        if "reviews skipped in index" not in str(one.message):
-            warnings.warn_explicit(one.message, one.category, one.filename, one.lineno)
+    built_index = index_without_that_warning(manifest)
     all_records = list(built_index.get("records", []))
     review_problems = _review_file_problems(manifest, base, root_id, all_records) if is_pipeline else []
 
@@ -2450,12 +2445,7 @@ def reviews_of(project_dir: Union[str, Path]) -> tuple[str, list[AssetReviewSumm
     base = Path(project_dir).resolve()
     manifest = load_manifest(base)
     root_id = manifest["project"]["id"]
-    with warnings.catch_warnings(record=True) as index_said:
-        warnings.simplefilter("always")
-        records = [rec for rec in index.build_index(manifest).get("records", []) if isinstance(rec, dict)]
-    for one in index_said:
-        if "reviews skipped in index" not in str(one.message):
-            warnings.warn_explicit(one.message, one.category, one.filename, one.lineno)
+    records = [rec for rec in index_without_that_warning(manifest).get("records", []) if isinstance(rec, dict)]
     problems = _review_file_problems(manifest, base, root_id, records)
     unreadable = [said for whole, said in problems if whole]
     if unreadable:
@@ -2516,6 +2506,17 @@ def format_reviews(root: str, assets: Sequence[AssetReviewSummary], todo: Sequen
         lines.append((f"{_say.count(len(problems), 'review')} of an asset that is not there:", 0))
         lines += [(f"  ! {said}", 4) for said in problems]
     return _folded(lines, wide)
+
+
+def index_without_that_warning(manifest: dict, **options) -> dict:
+    """:func:`chartbook.index.build_index` for what reports a review file that cannot be read as the problem it is: without its warning of the same."""
+    with warnings.catch_warnings(record=True) as said:
+        warnings.simplefilter("always")
+        built = index.build_index(manifest, **options)
+    for one in said:
+        if "reviews skipped in index" not in str(one.message):
+            warnings.warn_explicit(one.message, one.category, one.filename, one.lineno)
+    return built
 
 
 def _review_file_problems(manifest: Mapping[str, Any], base: Path, root_id: str, records: Sequence[Any]) -> list[tuple[bool, str]]:

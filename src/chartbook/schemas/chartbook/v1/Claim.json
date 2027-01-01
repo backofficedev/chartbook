@@ -68,15 +68,29 @@
     },
     "location": {
       "type": "object",
-      "description": "Where the claim's plain-text payload lives.",
+      "description": "Where the claim's plain-text payload lives: kind claim, with its data_format. In a catalog, kind store alone.",
       "required": [
-        "kind",
-        "data_format"
+        "kind"
       ],
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "claim"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "data_format"
+        ]
+      },
       "additionalProperties": false,
       "properties": {
         "kind": {
-          "const": "claim"
+          "enum": [
+            "claim",
+            "store"
+          ]
         },
         "data_format": {
           "type": "string",

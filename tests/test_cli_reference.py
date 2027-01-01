@@ -69,6 +69,15 @@ def test_no_help_shows_docstring_markup(words, command):
         assert field not in (command.help or ""), f"`chartbook {' '.join(words)} --help` shows {field}"
 
 
+@pytest.mark.parametrize("words,command", [((), main), *COMMANDS], ids=["chartbook", *IDS])
+def test_every_option_and_argument_has_help(words, command):
+    """An option by its `help=`; an argument, which click gives none, by a word on it in what the command says."""
+    without = [one.opts[0] for one in command.params if isinstance(one, click.Option) and not one.hidden and not (one.help or "").strip()]
+    arguments = [(one.metavar or one.name.upper()).strip("[].") for one in command.params if isinstance(one, click.Argument)]
+    without += [one for one in arguments if not re.search(rf"\b{re.escape(one)}\b", command.help or "")]
+    assert not without, f"`chartbook {' '.join(words)} --help` does not say what {', '.join(without)} is"
+
+
 def test_the_size_threshold_says_what_it_governs():
     """Found by a reviewer: `docs --help` still said "memory-efficient loading" after
     the glimpse stopped depending on the size; the help now says date range."""

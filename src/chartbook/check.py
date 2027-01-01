@@ -3876,7 +3876,6 @@ def check_code(manifest: dict, base_dir: Union[str, Path]) -> list[Problem]:
 def check_reviews_and_verifiers(manifest: dict, base_dir: Union[str, Path]) -> list[Problem]:
     """Validate ``[[review]]`` files, static ``verified_by`` paths (no execution), and review/unit policies."""
     from chartbook import audit as audit_mod
-    from chartbook import index as index_mod
     from chartbook import reviews as reviews_mod
 
     problems: list[Problem] = []
@@ -3908,14 +3907,15 @@ def check_reviews_and_verifiers(manifest: dict, base_dir: Union[str, Path]) -> l
     try:
         entries = reviews_mod.load_reviews(manifest, base)
     except ValueError as err:
-        problems.append(Problem(toml_file, "reviews", "", str(err)))
+        named = re.match(r".+?\.toml(?=: )", str(err))  # the review file, where it is of one
+        problems.append(Problem(Path(named[0]) if named else toml_file, "reviews", "", str(err)))
         entries = []
     # A review of an asset that there is not, of this pipeline or a dependency (a typo, a renamed asset), counts
     # for nothing, so it is said rather than passed over
     pipeline_id = str((manifest.get("project") or {}).get("id") or "")
     if entries and pipeline_id:
         declared = {
-            r.get("id") for r in index_mod.build_index(manifest).get("records", []) if isinstance(r, dict)
+            r.get("id") for r in audit_mod.index_without_that_warning(manifest, links=False).get("records", []) if isinstance(r, dict)
         }
         for rec, said in reviews_mod.of_no_asset([e.to_record() for e in entries], pipeline_id, declared, manifest.get("dependencies") or {}, base):
             problems.append(Problem(base / rec["source_path"], "review", rec["id"], said))
@@ -3925,7 +3925,7 @@ def check_reviews_and_verifiers(manifest: dict, base_dir: Union[str, Path]) -> l
 
     policy = get_active_policy(manifest)
     if policy.get("reviews") or policy.get("units"):
-        built = index_mod.build_index(manifest)
+        built = audit_mod.index_without_that_warning(manifest, links=False)
         found = audit_mod.policy_violations(manifest, base, built.get("records", []), policy)
         problems += [Problem(toml_file, label, "", f"{said}.") for label, said in audit_mod.rules_not_met(found, pipeline_id)]
         problems += [Problem(toml_file, v.rule, v.asset, v.message) for v in found if v.review_rule is None]
