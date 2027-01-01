@@ -334,6 +334,18 @@ def check(root: Path, dist: Path, version: str, polars: str, python: str) -> Non
     if "acme/report" not in (report / "docs" / "index.json").read_text(encoding="utf-8"):
         raise Failed("The site has no index of the project")
 
+    print("\n--- And with Sphinx and MkDocs, from the libraries that are the newest today")
+    # uv.lock holds the suite to those of the day it was made: linkify-it-py 3.0.0 broke each new installation, and no test saw it
+    (report / "README.md").write_text("# report\n\nSee https://example.org, and `code`.\n", encoding="utf-8")
+    for writer in ("sphinx", "mkdocs"):
+        run("uv", "venv", "-q", str(root / writer))
+        its_own = root / writer / ("Scripts/chartbook.exe" if os.name == "nt" else "bin/chartbook")
+        run("uv", "pip", "install", "-q", f"chartbook=={version}", f"chartbook-cli[{writer}]=={version}", given={**environment, "VIRTUAL_ENV": str(root / writer)})
+        run(its_own, "docs", "build", "-f", folder=report, given={**environment, "CHARTBOOK_SITE_WRITER": writer})
+        if "example.org" not in (report / "docs" / "index.html").read_text(encoding="utf-8"):
+            raise Failed(f"The site made with {writer} has not the README")
+    (report / "README.md").write_text("# report\n", encoding="utf-8")
+
     later = pretend_a_later_one(dist, root / "later", version)
     environment["UV_FIND_LINKS"] = f"{dist},{root / 'later'}"
 

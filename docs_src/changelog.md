@@ -53,6 +53,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A site made with Sphinx builds again in a new installation.** A new version of a library that it uses (linkify-it-py 3.0.0, of 2026-12-30) stopped every build with `chartbook-cli[sphinx]`. With 0.9.1: `uv tool install "chartbook-cli[sphinx]" --with "linkify-it-py<3"`.
 - **A wrong `k`, `M`, `B` or `T` typed right after a linked amount of money is found:** `$[8.1](…)M` passed where the data says 8.1 billion. The words `million` and `billion` were read already.
 - **`chartbook snapshot` no longer asks you to commit a file in which only the line endings differ from the checkout,** as on Windows, where a build writes LF and git checked the file out with CRLF. There was nothing to commit, and it was refused all the same. ([#403](https://github.com/backofficedev/chartbook/issues/403))
 - `chartbook snapshot` no longer refuses a build because `chartbook install agents` wrote `AGENTS.md` after it.

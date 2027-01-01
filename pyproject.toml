@@ -100,7 +100,7 @@ dev = [
     "mkdocs-jupyter>=0.25",
     # The Sphinx site writer's stack (chartbook-cli's sphinx extra)
     "ablog>=0.11.11",
-    "linkify-it-py>=2.0.3",
+    "linkify-it-py>=2.0.3,<3",
     "myst-nb>=1.1.2",
     "myst-parser>=2.0.0",
     "pydata-sphinx-theme>=0.15.4",
@@ -200,7 +200,7 @@ extra-dependencies = [
     "openpyxl>=3.1",
     # The Sphinx site writer's stack (chartbook-cli's sphinx extra)
     "ablog>=0.11.11",
-    "linkify-it-py>=2.0.3",
+    "linkify-it-py>=2.0.3,<3",
     "myst-nb>=1.1.2",
     "myst-parser>=2.0.0",
     "pydata-sphinx-theme>=0.15.4",
