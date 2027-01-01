@@ -626,6 +626,11 @@ def make_figure(name: str, entry: Mapping[str, Any], frame, dataframe: Mapping[s
     }
 
 
+def _as_typed(one: object) -> str:
+    """A value as ``chartbook.toml`` has it: a text in quotes, a number or a date without."""
+    return f'"{one}"' if isinstance(one, str) else str(one).lower() if isinstance(one, bool) else str(one)
+
+
 def _picked(spec: Spec, frame, series: Mapping[str, Any], x_name: str, wanted: list[str]) -> tuple[Any, dict]:
     """A table with a row for each country or firm as one with a column for each that the chart names, and what those columns are called and are in."""
     import difflib
@@ -664,18 +669,18 @@ def _picked(spec: Spec, frame, series: Mapping[str, Any], x_name: str, wanted: l
                 held = held.dt.date()  # as pandas writes a date
             if (held.dtype == pl.String) != isinstance(one, str) or isinstance(one, bool) != (held.dtype == pl.Boolean) or isinstance(one, date) != held.dtype.is_temporal():
                 shown = held.drop_nulls().head(1).to_list()
-                raise TextChartError(f"pick.{name}: {column!r} of {spec.data} is {held.dtype}" + (f", such as {json.dumps(shown[0], default=str)}" if shown else "") + f", and {json.dumps(one, default=str)} is not.")
+                raise TextChartError(f"pick.{name}: {column!r} of {spec.data} is {held.dtype}" + (f", such as {_as_typed(shown[0])}" if shown else "") + f", and {_as_typed(one)} is not.")
             try:
                 found = mine.filter(held == one)
             except Exception:  # noqa: BLE001 - a number that the column's type cannot hold is in none of its rows
                 found = mine.clear()
             if found.is_empty():
                 near = difflib.get_close_matches(str(one), [str(other) for other in held.unique().drop_nulls().to_list()], n=1, cutoff=0.5)
-                raise TextChartError(f"pick.{name}: {spec.data} has no row where {column} is {json.dumps(one, default=str)}" + (" and the others are as it says" if mine is not rows else "") + "." + (f" Did you mean {near[0]!r}?" if near else ""))
+                raise TextChartError(f"pick.{name}: {spec.data} has no row where {column} is {_as_typed(one)}" + (" and the others are as it says" if mine is not rows else "") + "." + (f" Did you mean {near[0]!r}?" if near else ""))
             mine = found
         twice = mine.filter(mine[x_name].is_duplicated())
         if not twice.is_empty():
-            differs = [column for column in columns if column not in (x_name, value, *spec.pick[name]) and frame.select(pl.col(column).n_unique()).collect().item() > 1]
+            differs = [column for column in columns if column not in (x_name, value, *spec.pick[name]) and frame.select(_this_column(column).n_unique()).collect().item() > 1]
             more = f" More columns tell its rows apart: name one of them too, of {', '.join(differs[:8])}." if differs else ""
             raise TextChartError(f"pick.{name} has more than one row where {x_name} is {twice[x_name][0]}, and a {spec.type} has one value there.{more}")
         mine = mine.select(_this_column(x_name), _this_column(value).alias(f"{name} (pick)"))
@@ -684,7 +689,7 @@ def _picked(spec: Spec, frame, series: Mapping[str, Any], x_name: str, wanted: l
         named[name] = {"name": label, "column": f"{name} (pick)", **({"unit": about["unit"]} if "unit" in about else {})}
     assert table is not None
     if shade:
-        behind = rows.select(x_name, shade).drop_nulls().unique()
+        behind = rows.select(_this_column(x_name), _this_column(shade)).drop_nulls().unique()
         if behind[x_name].is_duplicated().any():
             raise TextChartError(f"`shade`: {shade!r} of {spec.data} is 1 in one row and 0 in another of the same {x_name}, and a chart is shaded for all of its lines.")
         as_it_is = series.get(spec.shade)

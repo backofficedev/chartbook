@@ -10,6 +10,17 @@ export const hasPoints = (fig: PlotFigure | null | undefined): boolean => fig?.l
 /** A place along the axis as an address has it (`as_address` of chartbook.textcharts): letters, digits, `.`, `_` and `-`. A time has dashes for its colons, a name one for what stands between its words, and a number no plus sign. */
 const place = (x: unknown): string => (typeof x === "string" ? x.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") : String(x).replaceAll("+", ""));
 
+/** A name in rows of at most so many letters, broken between its words. */
+export function inRows(name: string, letters: number): string[] {
+  const rows: string[] = [];
+  for (const word of name.split(" ")) {
+    const last = rows.at(-1);
+    if (last !== undefined && last.length + 1 + word.length <= letters) rows[rows.length - 1] = `${last} ${word}`;
+    else rows.push(word);
+  }
+  return rows;
+}
+
 /** The address of one point; undefined where the figure gives it none, or there is no value there. */
 export function addressOf(fig: PlotFigure, trace: number, index: number): string | undefined {
   const t = hasPoints(fig) ? fig.data[trace] : undefined;

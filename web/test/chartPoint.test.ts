@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addressOf, findPoint, ticksOf, upright, withAxes, withPoint } from "../src/chartPoint.ts";
+import { addressOf, findPoint, inRows, ticksOf, upright, withAxes, withPoint } from "../src/chartPoint.ts";
 import { themeFigure } from "../src/plotTheme.ts";
 
 const fig = () => ({
@@ -96,4 +96,10 @@ test("a log axis is shown with its own ticks, and goes back to those it had; wha
   assert.deepEqual(part.meta.whole.yticks, [1, 10, 100, 1000]);
   assert.equal(withAxes(log, { yaxis: [3, 300], yticks: [5, 10] }).layout.shapes[0].visible, false);
   assert.deepEqual(upright("yaxis", [0, 3], [1, 10, 100, 1000]), { "yaxis.range": [0, 3], "yaxis.tickvals": [1, 10, 100, 1000], "shapes[0].y0": 1000, "shapes[0].y1": 1000, "shapes[0].visible": true });
+});
+
+test("a long name goes on in a second row, and no word is cut", () => {
+  assert.deepEqual(inRows("Industrial production, percent change from 3 months earlier, annual rate", 39), ["Industrial production, percent change", "from 3 months earlier, annual rate"]);
+  assert.deepEqual(inRows("10-year", 39), ["10-year"]);
+  assert.deepEqual(inRows("Donaudampfschifffahrt", 5), ["Donaudampfschifffahrt"]);
 });
