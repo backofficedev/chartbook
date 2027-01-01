@@ -74,7 +74,7 @@ def test_a_run_says_how_many_reviews_are_out_of_date_and_how_many_rules_are_not_
     # ... and the audit, typed, says the same: it fails, of those two reviews and of that rule
     audited = _typed(base, "audit")
     assert audited.exit_code == 1
-    assert audited.output.count("the review of its text is out of date") == 2 and "how it is made: requires >= 1 current method review" in audited.output
+    assert audited.output.count("the review of its text is out of date") == 2 and "how it is made: claim/peak, claim/trough need a method review" in audited.output
 
 
 def test_in_json_the_counts_are_named_fields_of_the_pipeline_that_was_built(tmp_path, monkeypatch):

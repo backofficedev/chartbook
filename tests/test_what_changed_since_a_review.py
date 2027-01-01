@@ -181,7 +181,7 @@ ABOUT = 'description = "About it"\n'
     (False, "", "By machine.", "its text changed"),
     (False, ABOUT, "By machine.", "its description is new (About it)"),  # that the text changed too is not known
     (True, ABOUT, "By hand.", "its description is new (About it)"),
-    (True, "", "By machine.", "its text said “hand.” and says “machine.”"),
+    (True, "", "By machine.", "its text said “hand” and says “machine”"),
 ])
 def test_a_notes_text_is_never_called_new_for_a_review_that_did_not_keep_it(tmp_path, kept, about, text, why):
     """0.9.0 and 0.9.1 kept no text of a note, and "its write-up is new" was said of one that nobody had touched."""
