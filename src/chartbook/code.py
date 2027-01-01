@@ -13,16 +13,21 @@ matters is the reviewer's to say.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping, Optional, Union
 
 from chartbook import hashing
-from chartbook.refs import KIND_TABLES
+from chartbook.refs import KIND_TABLES, parse_asset_ref
 
 #: What an entry may name beside its data: files that a build writes, so none of them is code
 _BUILT = ("path", "excel_path", "preview_path", "metrics_path", "data_path", "table_path")
+
+
+#: The kinds that are reviewed as what is written, or as they stand: nothing makes them, so none names code
+TEXTS = ("note", "file")
 
 
 def _listed(value: Any) -> list[str]:
@@ -65,7 +70,7 @@ def entries_of(manifest: Mapping[str, Any]) -> dict[str, Mapping[str, Any]]:
     """Each asset's entry that has code, its own or the project's, by its local name (``table/fit``)."""
     found = {}
     for kind, table in KIND_TABLES.items():
-        section = manifest.get(table)
+        section = manifest.get(table) if kind not in TEXTS else None
         for name, entry in section.items() if isinstance(section, Mapping) else ():
             if isinstance(entry, Mapping) and named(manifest, entry):
                 found[f"{kind}/{name}"] = entry
@@ -127,11 +132,26 @@ def of_each(manifest: Mapping[str, Any], files: Mapping[str, str]) -> dict[str, 
     return {local: {name: files[name] for name in matching(named(manifest, entry), files)} for local, entry in entries_of(manifest).items()}
 
 
-def give_the_hashes(manifest: Mapping[str, Any], files: Mapping[str, str], records: Mapping[str, dict]) -> None:
-    """Give each of *records*, by the asset's local name, the ``code_hash`` of the code its asset names, of *files* that hold those of all."""
-    for local, those in of_each(manifest, files).items():
-        if local in records:
-            records[local]["code_hash"] = hash_of(those)
+def give_the_hashes(manifest: Mapping[str, Any], files: Mapping[str, str], records: Mapping[str, dict], directory: Optional[Union[str, Path]] = None) -> None:
+    """Give each of *records*, by its asset's ID in the pipeline (``table/fit``, or ``jobs`` for a dataframe), what a review of its method is held to.
+
+    :param files: The files of code that the assets name, each with its hash.
+    :param directory: Where the pipeline is, to give the record of an asset
+        that says nothing of its definition the hash of it too: a pin of a
+        dataframe, a model or a chart has the hash of its data alone.
+    """
+    hashes = {str(parse_asset_ref(local)): hash_of(those) for local, those in of_each(manifest, files).items()}
+    for local, record in records.items():
+        if local in hashes:
+            record["code_hash"] = hashes[local]
+        if directory is None or record.get("spec_hash") or record.get("method_hash"):
+            continue
+        ref = parse_asset_ref(local)
+        section = manifest.get(KIND_TABLES[ref.kind])
+        entry = section.get(ref.name) if isinstance(section, Mapping) else None
+        if isinstance(entry, Mapping) and ref.kind not in TEXTS:
+            with contextlib.suppress(OSError, ValueError, TypeError):
+                record["method_hash"] = hashing.definition_hashes(ref.kind, dict(entry), directory)[0]
 
 
 def refuse_what_is_no_path(manifest: Mapping[str, Any], directory: Union[str, Path], source: str) -> None:
@@ -150,6 +170,11 @@ def refuse_what_is_no_path(manifest: Mapping[str, Any], directory: Union[str, Pa
         value = entry.get("code")
         if value is None or value == []:
             continue
+        kind = next((one for one in TEXTS if table.startswith(f"{KIND_TABLES[one]}.")), None)
+        if kind is not None:
+            raise ValueError(
+                f"{source}: [{table}] takes no code: a {kind} is reviewed as it stands, and nothing makes it. Name the code on what it shows, such as a table."
+            )
         if not value or not isinstance(value, (str, list)) or len(_listed(value)) != (1 if isinstance(value, str) else len(value)):
             raise ValueError(f'{source}: [{table}] code is a file, a folder or a glob, or a list of them: code = ["src/fit.py", "src/pull_*.py"]. It is {value!r}.')
         for one in _listed(value):

@@ -5584,7 +5584,7 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
             not_built.append((record["id"], reason))
 
     # The code that an asset names: a pin has its hash, and a review of the asset's method is held to it
-    code_of_assets.give_the_hashes(raw, code_of_assets.in_folder(raw, directory), assets)
+    code_of_assets.give_the_hashes(raw, code_of_assets.in_folder(raw, directory), assets, directory)
 
     # What each model was trained on: the hashes staleness is later judged
     # against. A version keeps the inputs it was first made with, so a later

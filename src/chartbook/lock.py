@@ -7936,7 +7936,7 @@ def _sync_dependency(
     with contextlib.suppress(OSError):
         code.give_the_hashes(raw, code.in_folder(raw, directory), {
             asset_id.partition(":")[2]: record for asset_id, record in records.items() if record is not had.get(asset_id)
-        })
+        }, directory)
 
     # What the lockfile has that the other pipeline no longer declares
     for asset_id in sorted(set(had) - set(records)):

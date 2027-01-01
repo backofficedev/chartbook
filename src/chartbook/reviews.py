@@ -1569,18 +1569,15 @@ def what_is_reviewed(base: Path, asset_ref: str, scope: Optional[str]) -> tuple[
         pipeline_id, canon_id, spec_h, record, definition, code_files = _resolve_target_hashes(base, parsed_input.explicit_str())
         scope = scope_typed(parsed_input.explicit_str(), parsed_input.kind, scope)
         if scope == "method":
-            if not spec_h:
-                raise ValueError(f"chartbook.lock does not say how {canon_id} is defined, so its method cannot be reviewed here.")
             target_hash = record.get("method_hash") or spec_h
+            if not target_hash:
+                raise ValueError(_pinned_before(base, record, "the method", canon_id))
             if canon_id.startswith(f"{pipeline_id}:"):
                 _refuse_code_that_is_not_there(base, parsed_input.explicit_local_name)
         else:
             target_hash = text_hash_of(record)
             if not target_hash and record.get("kind") == "Claim" and "body" not in record:
-                raise ValueError(
-                    f"chartbook.lock does not have the text of {canon_id}: a ChartBook from before {SINCE} pinned it. Pin it again:\n"
-                    f"  chartbook lock inputs --update{in_its_folder(base)}"
-                )
+                raise ValueError(_pinned_before(base, record, "the text", canon_id))
             if not target_hash:
                 raise ValueError(
                     f"{canon_id} has no text to review yet: it is not built, or its file cannot be read. Build the pipeline first."
@@ -1599,6 +1596,23 @@ def what_is_reviewed(base: Path, asset_ref: str, scope: Optional[str]) -> tuple[
         head += reviewed.to_keep(record, scope, definition, code_files, commit)
         return head, parsed_input.name, (record, definition, code_files)
     return head, default_name, ()
+
+
+def _pinned_before(base: Path, record: Mapping[str, Any], what: str, asset: str) -> str:
+    """That ``chartbook.lock`` has not *what* a review of a dependency's asset is of, and what to type: its owner first, where a snapshot is pinned."""
+    from chartbook import lock
+    from chartbook.run import in_its_folder
+
+    locked = lock.read_lock(base)
+    of = asset.partition(":")[0]
+    entry = next((one for one in locked.dependencies if one.get("id") == of), {}) if locked is not None else {}
+    again = f"  chartbook lock inputs --update{in_its_folder(base)}"
+    if (entry.get("location") or {}).get("kind") == "git":
+        return f"chartbook.lock does not say {what} of {asset}: a ChartBook from before {SINCE} pinned it. Pin it again:\n{again}"
+    return (
+        f"chartbook.lock does not say {what} of {asset}: the snapshot pinned is of a ChartBook from before {SINCE}.\n"
+        f"Once {of} has a new one (`chartbook run`, then `chartbook snapshot`, there), pin that:\n{again}"
+    )
 
 
 def _refuse_code_that_is_not_there(base: Path, local: str) -> None:

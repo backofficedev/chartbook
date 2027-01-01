@@ -18,7 +18,7 @@ import tomli
 from chartbook import index
 from chartbook.manifest import load_manifest
 from tests.test_reviews_of_method_and_text import (  # noqa: F401 - outlook and reviewed are fixtures
-    CLAIM, HOLDS, LEE, NOTE, SAM, TABLE, _commit, _data, _git, _replace, _run, _write, everywhere, outlook, reviewed,
+    CLAIM, HOLDS, LEE, NOTE, SAM, TABLE, _commit, _data, _git, _replace, _result, _run, _write, everywhere, outlook, reviewed,
 )
 
 LAPSED = {**HOLDS, TABLE: {"method": "out of date"}}
@@ -113,6 +113,49 @@ def test_the_projects_code_is_that_of_each_asset(outlook):  # noqa: F811
     assert "src/settings.py changed since" in _line(outlook) and "src/settings.py changed since" in _line(outlook, CLAIM)
 
 
+#: One asset of each kind that something makes, beside the table and the claim
+MADE = """
+[models.fit]
+name = "Fit"
+path = "./_output/fit.bin"
+
+[charts.jobs]
+name = "Jobs, drawn"
+path = "./_output/jobs.html"
+
+[notebooks.look]
+name = "A look"
+path = "./_output/look.html"
+"""
+EACH = ["dataframe/jobs", TABLE, CLAIM, "model/fit", "chart/jobs", "notebook/look"]
+
+
+def _every_kind(folder: Path) -> Path:
+    _write(folder / "chartbook.toml", (folder / "chartbook.toml").read_text(encoding="utf-8") + MADE)
+    for name in ("fit.bin", "jobs.html", "look.html"):
+        _write(folder / "_output" / name, f"<p>{name}</p>\n")
+    return folder
+
+
+@pytest.mark.parametrize("ref", EACH)
+@pytest.mark.parametrize("whose", ["its own", "the project's"])
+def test_the_code_of_every_kind_of_asset_is_held_to(outlook, ref, whose):  # noqa: F811
+    kind, _, name = ref.partition("/")
+    _names(_every_kind(outlook), '"src/payrolls.py"', f"{kind}s.{name}" if whose == "its own" else "project")
+    _run(outlook, "review", "add", ref, *LEE)
+    assert "method reviewed by lee (approved)" in _run(outlook, "audit", ref, ok=False).output
+    _write(outlook / "src/payrolls.py", "RATE = 2\n")
+    assert "its method is out of date: src/payrolls.py changed since" in _run(outlook, "audit", ref, ok=False).output
+
+
+@pytest.mark.parametrize(("table", "kind"), [("notes.outlook", "note"), ("files.terms", "file")])
+def test_a_text_names_no_code_since_nothing_makes_it(outlook, table, kind):  # noqa: F811
+    _write(outlook / "chartbook.toml", (outlook / "chartbook.toml").read_text(encoding="utf-8") + '\n[files.terms]\nname = "Terms"\npath = "./README.md"\n')
+    _names(outlook, '"src"', table)
+    ran = _run(outlook, "audit", ok=False)
+    assert ran.exit_code == 1 and f"[{table}] takes no code: a {kind} is reviewed as it stands, and nothing makes it." in ran.output, ran.output
+
+
 def test_a_project_that_names_no_code_is_told_so_on_the_line_of_a_method_alone(outlook):  # noqa: F811
     assert "code" not in _run(outlook, "review", "ls").output and "code" not in _run(outlook, "audit").output
     said = _run(outlook, "review", "add", TABLE, *LEE).output
@@ -172,12 +215,13 @@ def test_a_long_list_of_files_is_kept_as_one_hash(outlook):  # noqa: F811
 # The desk's numbers, reviewed there and adopted here ---------------------------------------------------------------
 
 
-def _adopting(tmp_path: Path, source: str) -> Path:
+def _adopting(tmp_path: Path, source: str, rests_on=(TABLE,)) -> Path:
     folder = tmp_path / "letter"
     _write(folder / "chartbook.toml", (
         '[project]\nid = "acme/letter"\nname = "Letter"\n\n'
         f'[dependencies]\n"acme/outlook" = {{ {source} }}\n\n'
-        '[claims.strong]\nname = "Strong"\nbody = "It was a strong month."\ndepends_on = ["acme/outlook:table/payrolls"]\n\n'
+        '[claims.strong]\nname = "Strong"\nbody = "It was a strong month."\n'
+        f'depends_on = {[f"acme/outlook:{ref}" for ref in rests_on]}\n\n'
         '[policy.dependencies]\nreviews = "adopt"\n'
     ))
     _commit(folder)
@@ -214,3 +258,24 @@ def test_the_reviews_of_a_dependency_are_held_to_its_code_where_it_is_pinned(nam
     assert "method reviewed by lee (approved)" in _adopted(letter)  # until the pin moves
     _run(letter, "lock", "inputs", "--update")
     assert "the review of its method is out of date: src/payrolls.py changed since" in _adopted(letter)
+
+
+@pytest.mark.parametrize("kind", ["snapshot", "git"])
+def test_every_asset_of_a_dependency_is_reviewed_there_and_here(outlook, tmp_path, kind):  # noqa: F811
+    _names(_every_kind(outlook), '"src/payrolls.py"', "project")
+    _write(outlook / ".gitignore", "")
+    _commit(outlook)
+    for ref in EACH:
+        _run(outlook, "review", "add", ref, *LEE)
+    _commit(outlook)
+    if kind == "snapshot":
+        _run(outlook, "snapshot", "--as-is")
+    letter = _adopting(tmp_path, 'path = "../outlook"' if kind == "snapshot" else f'git = "{outlook.as_uri()}", rev = "main"', EACH)
+    _run(letter, "lock", "inputs")
+    said = _run(letter, "audit", "claim/strong", ok=False).output
+    assert said.count("method reviewed by lee (approved)") == len(EACH), said
+    pinned = [ref for ref in EACH if kind == "git" or not ref.startswith(("chart", "notebook"))]  # a store's are in its snapshot alone
+    for ref in pinned:
+        _run(letter, "review", "add", f"acme/outlook:{ref}", "--scope", "method", "--verdict", "approved", "--set", "reviewer=ann")
+    for ref in pinned:
+        assert "method reviewed by ann (approved)" in _run(letter, "audit", f"acme/outlook:{ref}", ok=False).output
