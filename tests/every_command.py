@@ -701,6 +701,10 @@ class Computer:
                 Path(path).write_bytes(held)
                 os.utime(path, ns=(written, written))
                 os.chmod(path, mode)
+        # git's index is in no :meth:`look`, and what was committed meanwhile is in none that was kept
+        inside = os.sep + ".git" + os.sep
+        for repository in {path.partition(inside)[0] for path, one in found.items() if inside in path and one is not None}:
+            self.git(Path(repository), "reset", "-q")
 
     # --- What must hold ---
 

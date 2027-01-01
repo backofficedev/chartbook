@@ -601,6 +601,24 @@ def test_a_number_that_moves_while_its_text_is_shown_is_said_in_a_line_and_the_w
     assert "1 approved, 1 skipped.\n" in said
 
 
+@pytest.mark.parametrize("spoilt, why", [
+    (None, "no file exists at"), ("jobs = {", "is not valid TOML"), ('people = 1\n', "has no data key 'jobs'"),
+], ids=["gone", "cut short", "without the key"])
+def test_a_text_whose_number_cannot_be_checked_is_shown_with_why(outlook, at_a_terminal, spoilt, why):
+    _run(outlook, "review", "add", CLAIM, *SAM[:-2])
+    _run(outlook, "review", "add", NOTE, "--verdict", "approved", "--set", "reviewer=kim")
+    _replace(outlook / "chartbook.toml", "a strong month", "a fair month")
+    _replace(outlook / "notes/outlook.md", "is strong", "is weak: [175,000](cb:claim/payrolls#jobs)")
+    assert "could not be checked" not in _walk(outlook, "s\ns\n")
+    if spoilt is None:
+        (outlook / "claims/payrolls.toml").unlink()
+    else:
+        _write(outlook / "claims/payrolls.toml", spoilt)
+    said = _walk(outlook, "s\ns\n")
+    lines = [line for line in said.splitlines() if line.startswith("  1 number in it could not be checked: ")]
+    assert len(lines) == 2 and all(why in line and str(outlook) not in line for line in lines), said
+
+
 def test_a_method_that_was_rejected_is_offered_again_to_who_rejected_it(outlook, at_a_terminal):
     _run(outlook, "review", "add", TABLE, "--scope", "method", "--verdict", "rejected", "--set", "reviewer=lee", "--set", "notes=The wrong source")
     said = _list(outlook)
