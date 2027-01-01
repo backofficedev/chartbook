@@ -3100,7 +3100,7 @@ def standing(of) -> str:
 
 
 def badge(of) -> str:
-    """What a site's badge says of an asset's reviews: how they stand, and of which kinds. ``Reviewed: method, text``, ``Out of date: text``, ``Not reviewed``; never a bare ``Reviewed``."""
+    """What a site's badge says of an asset's reviews: how they stand, and of which kinds. ``Reviewed: method, text``, ``Out of date: text``, ``Not reviewed``; never a bare ``Reviewed``. A kind that no person approved says who did, as an audit's line does: ``Reviewed: method, text (ai)``."""
     state = standing(of)
     if state == "none":
         return "Not reviewed"
@@ -3108,7 +3108,23 @@ def badge(of) -> str:
         "not_approved": ("Not approved", of.not_approved), "out_of_date": ("Out of date", of.lapsed),
         "reviewed": ("Reviewed", [word for word, revs in of.current.items() if revs]),
     }[state]
-    return f"{lead}: {', '.join(reviews_mod.called(word, of.kind.lower()) for word in words)}"
+    return f"{lead}: {', '.join(_by_whom(of, word) if state == 'reviewed' else reviews_mod.called(word, of.kind.lower()) for word in words)}"
+
+
+def _by_whom(of, word: str) -> str:
+    """A kind of review that holds, as a badge calls it: with the ``reviewer_type`` of those who approved it where none of them is a person, ``text (ai)``."""
+    from chartbook.identity import plain_line
+
+    called = reviews_mod.called(word, of.kind.lower())
+    given = [r.get("fields") or {} for r in _by_reviewer(of.current[word])]
+    types = [reviews_mod.type_shown(f) for f in given if reviews_mod.approves(f.get("verdict"))]
+    if not types or None in types:
+        return called
+    named: dict[str, str] = {}  # one type, whatever its capitals
+    for one in types:
+        said = plain_line(one, 30) or "no person"
+        named.setdefault(said.casefold(), said)
+    return f"{called} ({', '.join(named.values())})"
 
 
 def _mark_of(of) -> str:
@@ -3200,7 +3216,7 @@ def reviews_on_a_page(record: Mapping[str, Any], revs: Sequence[Mapping[str, Any
             words = f"Out of date: {', '.join(called[word] for word in behind)}"
         else:
             still = ", ".join(called[word] for word in lacking)
-            words = f"Reviewed: {', '.join(called[word] for word in holds)}; to review: {still}" if holds else f"To review: {still}"
+            words = f"Reviewed: {', '.join(_by_whom(of, word) for word in holds)}; to review: {still}" if holds else f"To review: {still}"
     if lacking:
         rules = list(dict.fromkeys(one["rule"] for one in asks))
         title += f". The policy asks more of it: {_say.a_few(rules, 3)}"
