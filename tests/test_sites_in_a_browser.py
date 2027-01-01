@@ -699,6 +699,31 @@ def test_a_badge_says_of_the_reviews_what_the_audit_says(desk, browser, which):
         reader.context.close()
 
 
+@pytest.mark.parametrize("which", ["own", "catalog"])
+def test_a_badge_is_green_only_where_every_kind_of_review_is_there(desk, found, browser, which):
+    """`Reviewed: method` of a claim had the green of a claim that was read: at a glance, somebody had read its sentence."""
+    reader = _Reader(browser, 1280, "light")
+    page = reader.page
+
+    def looks(of, address, where="main header"):
+        reader.open(of, address)
+        badge = page.locator(f"{where} [data-review=reviewed]").first
+        assert badge.locator("svg").count() == 1, address  # the check mark, either way
+        return badge.inner_text().strip(), "green" if badge.evaluate("e => (e.querySelector('.text-good') || e).classList.contains('text-good')") else "grey"
+
+    try:
+        for of, pipeline, asset, words, colour in (
+            (found[which], "found", "claim/forecast_band", "Reviewed: text", "grey"),
+            (desk["outlook" if which == "own" else which], "outlook", "claim/band", "Reviewed: method, text", "green"),
+            (desk["outlook" if which == "own" else which], "outlook", "table/errors", "Reviewed: method", "green"),
+        ):
+            assert looks(of, f"/p/acme--{pipeline}/{asset}") == (words, colour)
+            for address in (f"/{asset.partition('/')[0]}s", f"/p/acme--{pipeline}"):
+                assert looks(of, address, f"main a[href$='/p/acme--{pipeline}/{asset}']") == (words, colour), address
+    finally:
+        reader.context.close()
+
+
 def test_a_review_that_a_later_one_replaced_is_not_counted_and_is_folded_away(desk, browser):
     """A page said "2 of 4 current" of two reviewers' reviews and the two earlier ones of theirs, each marked stale as if it were to be mended."""
     reader = _Reader(browser, 1280, "light")

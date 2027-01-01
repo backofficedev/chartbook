@@ -35,6 +35,7 @@ from typing import Union
 from chartbook import jsonfile
 from chartbook._say import short
 from chartbook.index import INDEX_FILE, published, published_view
+from chartbook.reviewed import NOT_AS_STORED
 
 #: Fields whose change means the asset's data moved; the glimpse, dates and preview a page shows count for a record with no content hash (:func:`_timeless`).
 DATA_FIELDS = (
@@ -187,7 +188,10 @@ class Change:
         for name, words in COMPUTED_WORDS.items():
             if name in self.fields:
                 said.append(words)
+        if NOT_AS_STORED in self.fields:
+            said.append("a typed number is not the stored one" if self.fields[NOT_AS_STORED][1] else "its typed numbers are the stored ones")
         handled = set(DATA_FIELDS) | set(COMPUTED_WORDS) | {
+            NOT_AS_STORED,
             "dependencies", "versions", "snapshots", "from_snapshot", "aliases", "stale_inputs", "metrics", "date_range",
             "inputs_now",  # said by stale_inputs when it matters; the inputs' own records say the rest
             "spec_hash",   # derived from declared fields & docs; those fields explain what changed (Claim handles it explicitly)

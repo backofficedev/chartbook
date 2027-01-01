@@ -319,6 +319,11 @@ def test_the_reviews_of_a_dependency_are_held_to_its_code_where_it_is_pinned(nam
     assert "method reviewed by lee (approved)" in _adopted(letter)  # until the pin moves
     _run(letter, "lock", "inputs", "--update")
     assert "the review of its method is out of date: src/payrolls.py changed since" in _adopted(letter)
+    # Lee reviews it there: the list here has nothing to type, so no line sends anyone to it
+    assert _run(letter, "review", "ls").output.startswith("acme/letter: nothing is reviewed")
+    assert "chartbook review ls" not in _run(letter, "audit", ok=False).output
+    _replace(letter / "chartbook.toml", "[policy.dependencies]", '[scripts]\nbuild = "git --version"\n\n[policy.dependencies]')
+    assert "1 review is out of date. To see which:\n  chartbook audit" in _run(letter, "run").output
 
 
 @pytest.mark.parametrize("kind", ["snapshot", "git"])
@@ -338,6 +343,9 @@ def test_every_asset_of_a_dependency_is_reviewed_there_and_here(outlook, tmp_pat
     pinned = [ref for ref in EACH if kind == "git" or not ref.startswith(("chart", "notebook"))]  # a store's are in its snapshot alone
     for ref in pinned:
         _run(letter, "review", "add", f"acme/outlook:{ref}", "--scope", "method", "--verdict", "approved", "--set", "reviewer=ann")
+    for ref in {*EACH} - {*pinned}:
+        said = _run(letter, "review", "add", f"acme/outlook:{ref}", "--verdict", "approved", ok=False)
+        assert said.exit_code == 1 and "is reviewed in its own project" in said.output and 'reviews = "adopt"' in said.output and "lock inputs" not in said.output
     for ref in pinned:
         assert "method reviewed by ann (approved)" in _run(letter, "audit", f"acme/outlook:{ref}", ok=False).output
 
@@ -367,5 +375,33 @@ def test_a_rule_about_a_dependencys_claim_is_on_the_list_and_a_pin_of_an_older_c
 
     _write(letter / "chartbook.lock", locked)
     walked = CliRunner().invoke(main, ["review", "add", "--project-dir", str(letter)], input="a\n")
-    assert walked.exit_code == 0 and "[1 of 1] acme/outlook:claim/payrolls: text\n" in walked.output and "1 approved." in walked.output, walked.output
+    assert walked.exit_code == 0 and "[1 of 1] acme/outlook:claim/payrolls: text\n  Employers added [175,000](#jobs) jobs in May, a strong month.\n  jobs = 175,000 persons\n" in walked.output and "1 approved." in walked.output, walked.output
     assert _run(letter, "review", "ls").output == "Nothing to review: 1 text holds.\n"
+
+
+@pytest.mark.parametrize("kind", ["snapshot", "git"])
+def test_a_wrong_number_in_a_dependencys_claim_is_its_owners_to_type(outlook, tmp_path, monkeypatch, kind):  # noqa: F811
+    """The walk ended in a traceback at `a`, and the list called the claim `not yet read`."""
+    monkeypatch.setattr("chartbook.config.get_person_name", lambda folder=None: "ann")
+    _write(outlook / ".gitignore", "")
+    _data(outlook, 142000)
+    _commit(outlook)
+    if kind == "snapshot":
+        _run(outlook, "snapshot", "--as-is")
+    letter = _adopting(tmp_path, 'path = "../outlook"' if kind == "snapshot" else f'git = "{outlook.as_uri()}", rev = "main"')
+    _write(letter / "chartbook.toml", (letter / "chartbook.toml").read_text(encoding="utf-8") + '[[policy.reviews]]\nkinds = ["claim"]\nscope = "text"\n')
+    _run(letter, "lock", "inputs")
+    line = f"chartbook lock inputs --update acme/outlook --project-dir {letter}"
+    said = _run(letter, "review", "ls").output
+    assert (
+        "Typed numbers that are not the stored ones: 1\n  ! acme/outlook:claim/payrolls   it says “175,000” and the data says “142,000”\n"
+        f"  Once acme/outlook has typed its own again, pin that:\n    {line}\n"
+    ) in said, said
+    walked = CliRunner().invoke(main, ["review", "add", "--project-dir", str(letter)], input="s\n")
+    assert walked.exit_code == 0 and walked.output.endswith(f"Left until its number is typed again: 1 text.\nOnce acme/outlook has typed its own again, pin that:\n  {line}\n"), walked.output
+    _replace(outlook / "chartbook.toml", "175,000", "142,000")
+    _commit(outlook)
+    if kind == "snapshot":
+        _run(outlook, "snapshot", "--as-is")
+    _run(letter, *line.split()[1:-2])
+    assert "  · acme/outlook:claim/payrolls\n" in _run(letter, "review", "ls").output

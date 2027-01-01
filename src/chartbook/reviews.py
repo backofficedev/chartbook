@@ -1577,6 +1577,14 @@ def _resolve_target_hashes(
 
     from chartbook.run import in_its_folder
 
+    of, _, local = canon_id.rpartition(":")
+    kind = local.partition("/")[0]
+    from_git = {one.get("id") for one in locked.dependencies if (one.get("location") or {}).get("kind") == "git"} if locked is not None else set()
+    if locked is not None and kind in ("chart", "notebook") and of in {one.get("id") for one in locked.dependencies} - from_git:
+        raise ValueError(
+            f"{canon_id} is reviewed in its own project: chartbook.lock has no {kind} of a dependency that is read from a folder or a store.\n"
+            f"Its reviews there count here with this in chartbook.toml:\n  [policy.dependencies]\n  reviews = \"adopt\""
+        )
     raise ValueError(
         f"{canon_id!r} is no asset of this project, nor of its chartbook.lock.\n"
         f"If it is another pipeline's, pin it first:\n  chartbook lock inputs{in_its_folder(project_dir)}"
@@ -1677,7 +1685,7 @@ def _refuse_a_wrong_number(base: Path, asset: str) -> None:
         found = check.typed_otherwise(manifest, base).get(f"{manifest['project']['id']}:{asset}")
         whose = f"Type it again, and then it can be approved. To see where it is:\n  chartbook run --check{in_its_folder(base)}"
     if found:
-        raise ValueError(f"{asset} is not as the data is: {reviewed.not_as_stored_said(found)}. {whose}")
+        raise NotAsStored(asset, found, whose)
 
 
 def _refuse_code_that_is_not_there(base: Path, local: str) -> None:
@@ -1721,6 +1729,14 @@ class WhichScope(ValueError):
 
 class ChangedSince(ValueError):
     """What a reviewer was shown is another by the time of their verdict."""
+
+
+class NotAsStored(ValueError):
+    """A text to approve has a typed number that is not the stored one: ``short`` says it with no line to type."""
+
+    def __init__(self, asset: str, numbers: Sequence[Mapping[str, str]], what_to_do: str) -> None:
+        self.short = f"{asset} is not as the data is: {reviewed.not_as_stored_said(numbers)}."
+        super().__init__(f"{self.short} {what_to_do}")
 
 
 def which_scope(asset: str) -> str:
@@ -1889,7 +1905,7 @@ def raised_said(raised: Any, shown: str) -> str:
     """What to say of a manifest whose ``requires_chartbook`` a review asks more of (:func:`chartbook.lock.raise_the_floor_to`)."""
     why = f"since a ChartBook from before {SINCE} cannot read this review"
     if raised.written:
-        return f'{shown} now has requires_chartbook = "{raised.now}" (it was "{raised.was}"), {why}. Commit both files.'
+        return f'{shown} now has requires_chartbook = "{raised.now}" (it was "{raised.was}"), {why}. Commit it with the review.'
     return f'{shown}: write requires_chartbook = "{raised.now}" under [project], in place of "{raised.was}", {why}. It was not written for you: {raised.why_not}.'
 
 

@@ -171,7 +171,7 @@ Left for a role: 1 as signoff. If that is you:
   chartbook review add --set role=signoff
 ```
 
-That is why a number is never filled in for you: somebody has to read the sentence around it. What was rejected stays on the list, with the reason, until whoever writes it changes it. Then it is to be read again.
+That is why a number is never filled in for you: somebody has to read the sentence around it. A sentence that was rejected stays on the list, with the reason, until whoever writes it changes it. Then it is to be read again. A rejected method waits for the person who rejected it: once it is mended, the list has the line for them to type.
 
 ```console
 $ chartbook review ls
@@ -195,6 +195,7 @@ This is optional. A method review covers what `chartbook.toml` declares. To have
 ```toml
 [tables.payrolls]
 path = "./tables/payrolls.csv"
+key_cols = ["month"]
 code = ["src/payrolls.py", "src/settings.py"]
 ```
 
@@ -269,7 +270,7 @@ If the project locks its outputs, it ends with whether the data on disk is the d
 
 ## 6. What readers see
 
-The asset's page on your site and in a catalog shows its reviews, with the names and notes in them. A badge under the page's title says how they stand and of which kind, by the rule that gives a line of `chartbook audit` its mark: `Reviewed: method, text` where the audit prints `✓`, `Out of date: text` or `Not approved: text` where it prints `!`, and `Not reviewed` where it prints `·`. The lists of claims and tables have the same badge on each row. The page folds a reviewer's earlier reviews away under "Earlier".
+The asset's page on your site and in a catalog shows its reviews, with the names and notes in them. A badge under the page's title says how they stand and of which kind, by the rule that gives a line of `chartbook audit` its mark: `Reviewed: method, text` where the audit prints `✓`, `Out of date: text` or `Not approved: text` where it prints `!`, and `Not reviewed` where it prints `·`. The badge is green only where every kind of review the asset takes is there. A claim with `Reviewed: method` is grey, since nobody has read its sentence, and a table with the same words is green. The lists of claims and tables have the same badge on each row. The page folds a reviewer's earlier reviews away under "Earlier".
 
 A note's page, the document with the numbers, has one line under its title: of the numbers it cites from claims and tables, how many are reviewed and of which kind (`3 reviewed: method, text · 2 reviewed: method`), how many have a review out of date, how many are not approved and how many nobody reviewed, each a link to the list under the text ("Where its numbers come from"). A pipeline's page has the same line for its claims and tables. A pipeline with no review of anything has no badge and no such line at all, so a project that never set out to be reviewed is not told `Not reviewed` on every page. A catalog's Diagnostics page counts the claims, tables and models whose method was approved and the claims whose text was, lists the others, and names the pipelines it leaves out because they record no review. To leave the reviews and the badge out, write `show_reviews = false` under `[project]` in `chartbook.toml`, or see {ref}`config-site` to do it for a catalog or for every site you build.
 

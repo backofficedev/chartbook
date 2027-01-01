@@ -33,7 +33,7 @@ import subprocess
 import tempfile
 import warnings
 from collections import deque
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Callable, Collection, Iterable, Literal, Mapping, Optional, Protocol, Sequence, Union, runtime_checkable
 
@@ -2469,7 +2469,10 @@ def reviews_of(project_dir: Union[str, Path]) -> tuple[str, list[AssetReviewSumm
     if theirs:
         with contextlib.suppress(lock.LockError):  # the check of the pins says what is wrong with it
             pinned = lock.read_lock(base)
-            own += [pinned.assets[asset_id] for asset_id in sorted(theirs) if pinned is not None and asset_id in pinned.assets]
+            own += [
+                {**pinned.assets[asset_id], reviewed.NOT_AS_STORED: check_mod.typed_otherwise_where_pinned(base, asset_id)}
+                for asset_id in sorted(theirs) if pinned is not None and asset_id in pinned.assets
+            ]
     summaries = [_summarize_reviews(rec["id"], rec, reviews_by_asset) for rec in own]
     return root_id, summaries, [said for _, said in problems], violations
 
@@ -2490,7 +2493,7 @@ def format_reviews(root: str, assets: Sequence[AssetReviewSummary], todo: Sequen
     lines: list = []
     if todo or any(of.holds for of in assets):
         lines += to_review_mod.lines(root, assets, todo, there)
-        roles = {item.role for item in todo if item.state not in to_review_mod.AUTHORS}
+        roles = {item.role for item in todo if not item.waits}
         if how and roles:  # the walk leaves out what is asked of a role that nobody said is theirs
             from chartbook.missing import _quoted
 
@@ -2999,6 +3002,19 @@ def reviews_to_see(report: "AuditReport") -> tuple[int, int]:
     return _out_of_date(report), len(rules)
 
 
+def is_to_review(report: "AuditReport") -> bool:
+    """Whether ``chartbook review ls`` has something to list, for a line that names it.
+
+    The reviews a dependency adopts are its own to give again, and that list
+    leaves them out unless a rule here asks for one.
+    """
+    def given_here(revs: Mapping[str, list]) -> dict[str, list]:
+        return {word: [r for r in those if not r.get("adopted")] for word, those in revs.items()}
+
+    ours = [replace(of, current=given_here(of.current), stale=given_here(of.stale)) for of in _every_summary(report)]
+    return bool(to_review_mod.to_review(ours, report.policy_violations))
+
+
 def may_say_of_reviews(manifest: Mapping[str, Any], project_dir: Union[str, Path], policy: Optional[Mapping[str, Any]]) -> bool:
     """Whether an audit of a pipeline could say anything of reviews: it records one, or its policy asks for one or adopts those of what it depends on.
 
@@ -3115,7 +3131,8 @@ def reviews_on_a_page(record: Mapping[str, Any], revs: Sequence[Mapping[str, Any
     (:func:`badge`) and ``title`` its tooltip, the words of an audit's
     line. ``in_force`` is how many reviews are in force (:func:`in_force`)
     and ``current`` how many of those are current; ``holds`` names the kinds
-    of review that hold and approve.
+    of review that hold and approve, and ``lacks`` those it takes and has none
+    of: a claim whose method alone was approved was not read by anyone.
     A review of a whole dependency is on the page of the pipeline that
     recorded it, and is not among an asset's own.
     """
@@ -3128,7 +3145,8 @@ def reviews_on_a_page(record: Mapping[str, Any], revs: Sequence[Mapping[str, Any
         "title": _reviews_said(of),
         "in_force": len(held),
         "current": sum(1 for r in held if r.get("current")),
-        "holds": [word for word, those in of.current.items() if those and word not in of.not_approved],
+        "holds": (holds := [word for word, those in of.current.items() if those and word not in of.not_approved]),
+        "lacks": [word for word in reviews_mod.scopes_of(of.kind.lower()) if word not in holds],
     }
 
 
@@ -3381,7 +3399,7 @@ def format_audit_report(report: AuditReport, there: str = "", wide: Optional[int
     for pr in report.plugin_results:
         lines.append((f"Auditor {pr.auditor}: {'OK' if pr.ok else 'FAILED'}. {pr.summary}", 0))
         lines += [(f"  [{f.severity}] ({f.code}) {f'{f.asset}: ' if f.asset else ''}{f.message}", 4) for f in pr.findings]
-    if unmet or any(of.lapsed for of in summaries.values()):
+    if (unmet or any(of.lapsed for of in summaries.values())) and is_to_review(report):
         lines += [("To see what is to review:", 0), (f"  chartbook review ls{there}", None)]
     lines += _warnings_said(report.warnings if report.warnings_said is None else report.warnings_said, pinned_above=how_to_pin)
     return _folded(lines, wide)

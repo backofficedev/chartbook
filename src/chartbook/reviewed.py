@@ -472,8 +472,9 @@ def _text_changed(called: str, was: Any, is_now: Any, in_words: Optional[Callabl
 
 
 def _as_read(text: str) -> list[str]:
-    """A text's words as a page shows them: of a link, what it says."""
-    return re.sub(r"\[([^\]\n]*)\]\([^)\s]*\)", r"\1", text).split()
+    """A text's words as a page shows them: of a link what it says, a number with its unit being one word, and no marks of bold or code."""
+    text = re.sub(r"\[([^\]\n]*)\]\([^)\s]*\)", lambda m: m[1].replace(" ", "\0"), text)
+    return [word.replace("\0", " ") for word in re.sub(r"\*\*|__|`|(?<!\w)[*_](?=\S)|(?<=\S)[*_](?!\w)", "", text).split()]
 
 
 def _words(text: str) -> list[str]:

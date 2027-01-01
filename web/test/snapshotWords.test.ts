@@ -111,6 +111,10 @@ test("a review badge says the writer's word, the same beside a title and in a li
   assert.deepEqual(reviewWords({ state: "out_of_date", words: "Out of date: text" }), { state: "out_of_date", words: "Out of date: text", tone: "warn" });
   assert.deepEqual(reviewWords({ state: "not_approved", words: "Not approved: method" }), { state: "not_approved", words: "Not approved: method", tone: "warn" });
   assert.deepEqual(reviewWords({ state: "none", words: "Not reviewed" }), { state: "none", words: "Not reviewed", tone: "neutral" });
+  // green only where every kind that it takes is reviewed: of a method alone, a claim was read by nobody
+  assert.equal(reviewWords({ state: "reviewed", words: "Reviewed: method", lacks: ["text"] })?.tone, "neutral");
+  assert.equal(reviewWords({ state: "reviewed", words: "Reviewed: method", lacks: [] })?.tone, "good");
+  assert.equal(reviewWords({ state: "out_of_date", words: "Out of date: text", lacks: ["text"] })?.tone, "warn");
   // nothing where the writer said nothing (the pipeline records no review, or the site shows none), nor for a word this does not know
   assert.equal(reviewWords(undefined), undefined);
   assert.equal(reviewWords({ state: "constructor", words: "Reviewed" }), undefined);

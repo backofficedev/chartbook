@@ -422,6 +422,10 @@ class TestALockfile:
         assert len(was) == len(now) == 2
         assert now[0] == was[0]  # December is as it was
         assert now[1] != was[1] and now[1].startswith('"2026-01-01/2026-01-17"')  # January grew
+        # How it is made has its line above the data's, which a refresh does not touch
+        made = [[line for line in lines if '"method_hash"' in line] for lines in (before, after)]
+        keys = list(lock.read_lock(report).assets["acme/rates:treasury"])
+        assert made[0] == made[1] != [] and keys.index("method_hash") < keys.index("content_hash")
         assert '        "as_of": "2026-01-17",' in after and '        "row_count": 96' in after
 
     def test_what_says_why_rows_are_not_hashed_is_copied_too(self, rates, report, store):

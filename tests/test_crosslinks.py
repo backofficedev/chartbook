@@ -292,15 +292,15 @@ def test_a_build_of_the_site_says_once_that_links_are_broken_and_builds(tmp_path
     )
     (folder / "a.csv").write_text("i\n1\n", encoding="utf-8", newline="\n")
     (folder / "README.md").write_text("# X\n\n[a](cb:dataframe/a), [gone](cb:dataframe/gone)\n", encoding="utf-8", newline="\n")
-    (folder / "n.md").write_text("# N\n\n[one](cb:chart/one)\n\n[two](cb:chart/two)\n\n[a](cb:dataframe/a)\n", encoding="utf-8", newline="\n")
+    (folder / "n.md").write_text("# N\n\n[one](cb:chart/one)\n\n[two](cb:chart/two)\n\n[three](cb:chart/three)\n\n[a](cb:dataframe/a)\n", encoding="utf-8", newline="\n")
     monkeypatch.chdir(folder)
     result = CliRunner().invoke(main, ["docs", "build", "-f"])
     assert result.exit_code == 0 and "Built the site" in result.output, result.output
     said = result.output.splitlines()
-    at = said.index("Warning: 4 broken `cb:` links: README.md:3, chartbook.toml:6, n.md:3 and 1 more.")
+    at = said.index("Warning: 5 broken `cb:` links: README.md:3, chartbook.toml:6, n.md:3 and 2 more.")
     assert [line.strip() for line in said[at + 1:at + 3]] == ["To see each:", "chartbook run --check"] and result.output.count("cb:") == 1
     checked = CliRunner().invoke(main, ["run", "--check"])
-    assert checked.exit_code == 1 and all(name in checked.output for name in ("cb:dataframe/gone", "cb:chart/b", "cb:chart/one", "cb:chart/two")), checked.output
+    assert checked.exit_code == 1 and all(name in checked.output for name in ("cb:dataframe/gone", "cb:chart/b", "cb:chart/one", "cb:chart/two", "cb:chart/three")), checked.output
 
     # Mended, nothing is said
     (folder / "README.md").write_text("# X\n\n[a](cb:dataframe/a)\n", encoding="utf-8", newline="\n")

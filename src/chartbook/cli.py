@@ -6728,7 +6728,7 @@ def _run_script(
         if said:
             _say.to_type(
                 f"{step.id}: {said}" if len(to_see) > 1 else said,
-                f"chartbook audit{_in_its_folder(step.directory)}" if to_see[step.id].problem else f"chartbook review ls{_in_its_folder(step.directory)}",
+                f"chartbook audit{_in_its_folder(step.directory)}" if to_see[step.id].problem or not to_see[step.id].listed else f"chartbook review ls{_in_its_folder(step.directory)}",
             )
     if report.snapshots:
         # Once the run is over, for the catalog that shows them: a run makes one only where it was asked to
@@ -6795,6 +6795,7 @@ class _ReviewsStand(NamedTuple):
     rules_not_met: "int | None" = 0
     problem: str = ""  # why neither is known
     unreadable: bool = False  # whether that is a review file that cannot be read
+    listed: bool = True  # whether `chartbook review ls` has something to show
 
 
 def _reviews_to_see(folder, manifest) -> "_ReviewsStand | None":
@@ -6827,7 +6828,7 @@ def _reviews_to_see(folder, manifest) -> "_ReviewsStand | None":
         return _ReviewsStand(None, None, _said(error) or type(error).__name__)
     if found.reviews_not_read:
         return _ReviewsStand(None, None, found.reviews_not_read, unreadable=True)
-    return _ReviewsStand(*audit_mod.reviews_to_see(found))
+    return _ReviewsStand(*audit_mod.reviews_to_see(found), listed=audit_mod.is_to_review(found))
 
 
 def _reviews_said(stand: _ReviewsStand) -> str:
@@ -6840,7 +6841,7 @@ def _reviews_said(stand: _ReviewsStand) -> str:
         f"{_counted(stand.rules_not_met, 'review rule is', 'review rules are')} not met" if stand.rules_not_met else "",
     ]
     said = ", and ".join(filter(None, parts))
-    return f"{said}. To see what is to review:" if said else ""
+    return f"{said}. To see {'what is to review' if stand.listed else 'which'}:" if said else ""
 
 
 def _all_committed(directory) -> bool:
@@ -11621,9 +11622,9 @@ def _review_one_by_one(base, root, assets, todo, extra, file_path, there: str) -
     from chartbook import reviews as reviews_mod
     from chartbook import to_review
 
-    open_ones = [item for item in todo if item.state not in to_review.AUTHORS]
+    open_ones = [item for item in todo if item.is_for(str(extra.get("reviewer") or ""))]
     mine = [item for item in open_ones if item.role == extra.get("role")] or [item for item in open_ones if item.role is None]
-    left = to_review.waiting_said([item for item in todo if item not in mine], there)
+    left = to_review.waiting_said([item for item in todo if item not in mine], root, there)
     if not mine:
         if not todo and not any(of.holds for of in assets):
             left = [line for line, _ in to_review.to_begin(root, assets, there)]
@@ -11677,6 +11678,9 @@ def _review_this(base, root, summaries, item, which, extra, file_path) -> tuple:
             return answer, reviews_mod.add_review(base, ref, scope=item.scope, file_path=file_path, extra_fields={**fields, **verdict}, seen=seen)
         except reviews_mod.ChangedSince as error:
             click.echo(f"{error} Here it is as it is now.")
+        except reviews_mod.NotAsStored as error:  # the data moved meanwhile
+            click.echo(f"{error.short} Not recorded: its number is typed again first.")
+            return "s", None
 
 
 def _line_typed(prompt: str):
@@ -11703,8 +11707,9 @@ def _verdict_typed() -> str:
 def review_ls(project_dir):
     """List what is left to review: what changed since it was reviewed, and what a rule of the policy asks for.
 
-    First the methods, how each thing is made; then the texts of the claims; then
-    the notes and files to sign. A review that is out of date (marked !) says what
+    First the typed numbers that are not the stored ones; then the methods, how each
+    thing is made; the texts of the claims; the notes and files to sign; and last what
+    a reviewer did not approve. A review that is out of date (marked !) says what
     changed. What nobody reviewed and no rule asks for is not listed.
 
     \b

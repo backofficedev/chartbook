@@ -177,14 +177,20 @@ export type ReviewStanding = {
   current?: number;
   /** The kinds of review that hold and approve, `method` or `text`, however the others stand */
   holds?: string[];
+  /** The kinds of review it takes and has none of that holds and approves: of a claim whose method alone was reviewed, `text` */
+  lacks?: string[];
 };
 
 const TONES: Record<string, "good" | "warn" | "neutral"> = { reviewed: "good", out_of_date: "warn", not_approved: "warn", none: "neutral" };
 
-/** The words and the colour of a review badge, the same beside a title and on a list's row; nothing for a state this does not know. */
+/**
+ * The words and the colour of a review badge, the same beside a title and on a list's row; nothing for a state this does
+ * not know. Green is for what was reviewed in every way that it is reviewed: a claim whose method alone was has the
+ * words and no colour, since at a glance green says that somebody read it.
+ */
 export function reviewWords(s: ReviewStanding | undefined): { state: string; words: string; tone: "good" | "warn" | "neutral" } | undefined {
   const tone = s && own(TONES, s.state);
-  return tone && s.words ? { state: s.state, words: s.words, tone } : undefined;
+  return tone && s.words ? { state: s.state, words: s.words, tone: tone === "good" && s.lacks?.length ? "neutral" : tone } : undefined;
 }
 
 /** What a review badge's tooltip says: the writer's words, those of a line of the audit; on a page made from a snapshot, as that snapshot has them. */

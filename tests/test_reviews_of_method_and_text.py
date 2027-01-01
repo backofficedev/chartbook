@@ -22,8 +22,9 @@ import pytest
 import tomli
 from click.testing import CliRunner
 
-from chartbook import cli, config
+from chartbook import cli, config, indexdiff
 from chartbook.cli import main
+from chartbook.index import build_index
 from chartbook.manifest import load_manifest
 from tests.fixtures import use_site
 
@@ -167,6 +168,8 @@ def everywhere(folder: Path) -> dict[str, dict[str, str]]:
         states = said["audit"]
         left = {"numbers" if "numbers" in states else one["scope"] for one in answer["todo"] if one["id"].rpartition(":")[2] == ref}
         assert left == {word for word, state in states.items() if state != "current"}, ref
+        takes = {"claim": {"method", "text"}, "note": {"text"}}.get(ref.partition("/")[0], {"method"})
+        assert "review" not in pages[key] or {*pages[key]["review"]["lacks"]} == takes - {word for word, state in states.items() if state == "current"}, ref
         lead = "Out of date" if "out of date" in states.values() else "Reviewed"
         assert badge == (f"{lead}: {', '.join(w for w, s in states.items() if (s == 'current') == (lead == 'Reviewed'))}" if states else "Not reviewed"), ref
         found[ref] = states
@@ -222,6 +225,27 @@ def test_one_word_calls_back_the_reader_alone(reviewed):
     _replace(reviewed / "chartbook.toml", "a strong month", "a weak month")
     assert everywhere(reviewed) == {**HOLDS, CLAIM: {"method": "current", "text": "out of date"}}
     assert "since sam approved: it said “strong” and says “weak”" in _run(reviewed, "review", "ls").output
+
+
+def test_a_number_is_quoted_whole_with_its_unit_and_without_the_marks_of_bold(outlook):
+    """`it said “up 79” and says “down -5”`, of 79 and -5 basis points."""
+    _replace(outlook / "chartbook.toml", "added [175,000](#jobs) jobs in May, a strong month", "were **up** [79 bps](#move) in _May_")
+    _write(outlook / "claims/payrolls.toml", 'move = { value = 79, unit = "bps" }\n')
+    _run(outlook, "review", "add", CLAIM, *SAM)
+    _write(outlook / "claims/payrolls.toml", 'move = { value = -5, unit = "bps" }\n')
+    _replace(outlook / "chartbook.toml", "**up** [79 bps]", "**down** [-5 bps]")
+    assert "since sam approved: it said “up 79 bps” and says “down -5 bps”; as factcheck\n" in _list(outlook)
+
+
+def test_a_snapshots_history_says_a_wrong_number_in_words(reviewed):
+    _write(reviewed / ".gitignore", "")
+    _commit(reviewed)
+    _run(reviewed, "snapshot", "--as-is")
+    before = json.loads(json.dumps(build_index(load_manifest(reviewed))))
+    _data(reviewed, 142000)
+    after = json.loads(json.dumps(build_index(load_manifest(reviewed))))
+    [claim] = [one for one in indexdiff.diff(before, after).changed if one.id.endswith(CLAIM)]
+    assert "a typed number is not the stored one" in claim.words and "declared differently" not in " ".join(claim.words)
 
 
 def test_a_number_typed_again_never_leaves_a_sentence_reviewed(outlook):
@@ -559,8 +583,45 @@ def test_the_walk_says_how_to_begin_and_leaves_out_what_its_author_has_to_type(o
     assert _walk(outlook, "") == f"Left until its number is typed again: 1 text. To see where:\n  chartbook run --check --project-dir {outlook}\n"
 
 
+def test_a_number_that_moves_while_its_text_is_shown_is_said_in_a_line_and_the_walk_goes_on(outlook, at_a_terminal, monkeypatch):
+    _run(outlook, "review", "add", CLAIM, *SAM[:-2])
+    _run(outlook, "review", "add", NOTE, "--verdict", "approved", "--set", "reviewer=kim")
+    _replace(outlook / "chartbook.toml", "a strong month", "a fair month")
+    _replace(outlook / "notes/outlook.md", "strong", "weak")
+    typed = iter(["a", "a"])
+
+    def read(prompt):
+        _data(outlook, 142000)
+        return next(typed)
+
+    monkeypatch.setattr(cli, "_read_answer", read)
+    said = _walk(outlook, "")
+    assert "\nclaim/payrolls is not as the data is: it says “175,000” and the data says “142,000”. Not recorded: its number is typed again first.\n\n[2 of 2] note/outlook" in said, said
+    assert "1 approved, 1 skipped.\n" in said
+
+
+def test_a_method_that_was_rejected_is_offered_again_to_who_rejected_it(outlook, at_a_terminal):
+    _run(outlook, "review", "add", TABLE, "--scope", "method", "--verdict", "rejected", "--set", "reviewer=lee", "--set", "notes=The wrong source")
+    said = _list(outlook)
+    line = f"chartbook review add table/payrolls --scope method --verdict approved --project-dir {outlook}"
+    assert f"! table/payrolls   lee rejected it: “The wrong source”\n  Once the method is changed, lee reviews it again:\n    {line}\n" in said
+    assert "Whoever writes it" not in said
+    _run(outlook, "review", "add", CLAIM, "--scope", "text", "--verdict", "rejected", "--set", "reviewer=sam")
+    assert _walk(outlook, "") == "Left for lee, who did not approve it: 1 method.\n"
+    said = _walk(outlook, "a\n", "--set", "reviewer=Lee")
+    assert said.startswith("[1 of 1] table/payrolls: method\n") and "  lee rejected it: “The wrong source”.\n" in said and "1 approved." in said, said
+    assert "table/payrolls" not in _list(outlook) and "claim/payrolls   sam rejected it" in _list(outlook)
+
+
+def test_a_review_given_in_a_role_is_offered_again_to_that_role_alone(reviewed, at_a_terminal):
+    _replace(reviewed / "chartbook.toml", "a strong month", "a fair month")
+    assert "; as factcheck\n" in _list(reviewed)
+    assert _walk(reviewed, "").startswith("Left for a role: 1 as factcheck. If that is you:\n")
+    assert "1 approved." in _walk(reviewed, "a\n", "--set", "role=factcheck") and _list(reviewed).startswith("Nothing to review: ")
+
+
 def test_what_changes_while_it_is_shown_is_shown_again(outlook, at_a_terminal, monkeypatch):
-    _run(outlook, "review", "add", CLAIM, *SAM)
+    _run(outlook, "review", "add", CLAIM, *SAM[:-2])
     _replace(outlook / "chartbook.toml", "a strong month", "a fair month")
     typed = iter(["a", "s"])
 

@@ -169,7 +169,7 @@ def give_the_hashes(manifest: Mapping[str, Any], files: Mapping[str, str], recor
     hashes = {str(parse_asset_ref(local)): hash_of(those) for local, those in of_each(manifest, files).items()}
     for local, record in records.items():
         if local in hashes:
-            record["code_hash"] = hashes[local]
+            _before_its_content(record, "code_hash", hashes[local])
         if directory is None or record.get("spec_hash") or record.get("method_hash"):
             continue
         ref = parse_asset_ref(local)
@@ -177,7 +177,18 @@ def give_the_hashes(manifest: Mapping[str, Any], files: Mapping[str, str], recor
         entry = section.get(ref.name) if isinstance(section, Mapping) else None
         if isinstance(entry, Mapping) and ref.kind not in TEXTS:
             with contextlib.suppress(OSError, ValueError, TypeError):
-                record["method_hash"] = hashing.definition_hashes(ref.kind, dict(entry), directory)[0]
+                _before_its_content(record, "method_hash", hashing.definition_hashes(ref.kind, dict(entry), directory)[0])
+
+
+def _before_its_content(record: dict, key: str, value: str) -> None:
+    """Put how an asset is made in its record above what its data is: in a lockfile's diff, the lines of the data that moved stay the last, as they were."""
+    fields = {name: one for name, one in record.items() if name != key}
+    record.clear()
+    for name, one in fields.items():
+        if name == "content_hash":
+            record[key] = value
+        record[name] = one
+    record.setdefault(key, value)
 
 
 def refuse_what_is_no_path(manifest: Mapping[str, Any], directory: Union[str, Path], source: str) -> None:
