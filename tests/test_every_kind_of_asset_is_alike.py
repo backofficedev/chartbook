@@ -14,6 +14,7 @@ import copy
 import json
 import re
 import warnings
+import sys
 from pathlib import Path
 
 import pytest
@@ -125,6 +126,13 @@ def test_every_place_that_holds_an_asset_says_the_same_of_it(every_kind, tmp_pat
     folder, raw = every_kind
     texts = [kind for kind in KIND_TABLES if "code" in _refused_keys(folder, raw, kind)]
     raw = _given(raw, "code", [kind for kind in KIND_TABLES if kind not in texts])
+    for name, text in {"fit.py": "1\n", "typed_on_windows.py": "1\r\n2\r\n", "__pycache__/fit.cpython-313.pyc": "x"}.items():  # and what is no code of it
+        sites.put(folder, f"src/{name}", text.encode())
+    if sys.platform != "win32":  # where a link takes a right that few accounts have
+        (folder / "src" / "linked.py").symlink_to(folder / "src" / "fit.py")
+    sites.put(folder, ".gitignore", "__pycache__/\n")
+    for entry in (one["x"] for one in raw.values() if isinstance(one, dict) and "code" in one.get("x", {})):
+        entry["code"] = ["src"]
     here = _records(folder, raw)
     sites.commit(folder)
     monkeypatch.setenv(config.STORE_ENV_VAR, str(tmp_path / "store"))
