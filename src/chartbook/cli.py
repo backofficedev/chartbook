@@ -10991,8 +10991,9 @@ def claims_unlinked(paths, every, project_dir):
     its link, in a title or a caption, goes stale unseen. This reads what
     `chartbook run --check` reads: the claims' text, the notes and pages,
     and the LaTeX files with what they read in; or only PATHS. It lists
-    each number that a citation in its file writes too, or that has its unit
-    and is within 5% of its value. It is a report, and fails nothing.
+    each number that a citation in its file writes too, also with the other
+    sign ("fell by 12.2%" and -12.2%), or that has its unit and is within 5%
+    of its value. It is a report, and fails nothing.
     """
     from chartbook import units, unlinked
     from chartbook.check import Problem, shown_file
@@ -11026,7 +11027,8 @@ def claims_unlinked(paths, every, project_dir):
             if cited.line is not None:
                 linked = "" if cited.file == one.file else f" of {shown_file(cited.file, here)}"
                 scale = f" with ?scale={cited.query['scale']}" if cited.query and "scale" in cited.query else ""
-                said += f" (linked on line {cited.line}{linked}{scale})"
+                sign = f" as {' '.join(cited.written.split())}, with the other sign" if one.other_sign else ""
+                said += f" (linked on line {cited.line}{linked}{scale}{sign})"
         if alike[3:]:
             said += f"; and {len(alike) - 3} more written the same"
         click.echo(Problem(one.file, one.table, one.field, said, line=one.line, text_line=one.text_line).format(here))

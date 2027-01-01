@@ -230,7 +230,7 @@ Where one is meant to be the cited value, link it as the citation is linked: the
 
 Read the lines that say `differs from` first. Line 40 is a section title that kept the old number. Line 63 is another quantity, a standard deviation that happens to be close, and is right as it is. Only you can tell the two apart, so this is a report and stops nothing.
 
-Run it before you correct the linked numbers too. An unlinked copy is found by the old number that it shares with a linked one, so it is then listed however far the value has moved. {ref}`What is listed <numbers-with-no-link>` has the rule, and `--all`.
+Run it before you correct the linked numbers too. An unlinked copy is found by the old number that it shares with a linked one, so it is then listed however far the value has moved. So is a fall in words: `fell by 12.2%` is found by a linked `-12.2%`, whether the data now says -15% or +9.6%. {ref}`What is listed <numbers-with-no-link>` has the rule, and `--all`.
 
 (links-in-the-pdf)=
 ## 5. Links in the PDF, if you want them

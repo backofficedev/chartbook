@@ -158,6 +158,44 @@ def test_a_number_written_as_a_citation_is_beside_that_one_and_not_beside_a_near
     assert "Warning: 1 citation has no stored value, so no number is set beside it." in _run("notes/outlook.md").output
 
 
+def _rides(project, text, stored="-12.2"):
+    """The paper *text* beside a linked change of -12.2%, and what is listed of it."""
+    toml = project / "chartbook.toml"
+    toml.write_text(toml.read_text(encoding="utf-8").replace("r2 = 0.4213", f'change = {{ value = {stored}, unit = "pct" }}'), encoding="utf-8", newline="\n")
+    (project / "paper.tex").write_text(text, encoding="utf-8", newline="\n")
+    return _run("paper.tex").output
+
+
+def test_a_fall_written_in_words_is_a_copy_of_the_number_with_its_minus(project):
+    """"Rides fell by 12.2%" is -12.2, linked once: when the data moved to +9.6 the copy was not listed."""
+    paper = r"\section{Rides fell by 12.2\%}" + "\n" + r"The change is \cbcheck{-12.2\%}{claim/curve\#change}." + "\n"
+    assert r"paper.tex:1: 12.2\%: matches claim/curve#change, now -12.2 pct (linked on line 2 as -12.2\%, with the other sign)" in _rides(project, paper)
+
+
+@pytest.mark.parametrize("stored", ["9.6", "12.2", "-15.0"])
+def test_a_fall_written_in_words_differs_once_the_data_moves(project, stored):
+    """Also where the size is the same and only the sign moved: it fell no longer."""
+    paper = r"\section{Rides fell by 12.2\%}" + "\n" + r"The change is \cbcheck{-12.2\%}{claim/curve\#change}." + "\n"
+    said = _rides(project, paper, stored)
+    assert rf"paper.tex:1: 12.2\%: differs from claim/curve#change, now {stored} pct (linked on line 2 as -12.2\%, with the other sign)" in said, said
+
+
+@pytest.mark.parametrize("cited, text", [
+    (r"-12.2\%", r"It rose by +12.2\%."),  # a plus is no fall in words
+    (r"-12.2\%", r"It fell by 12.3\%."),  # another size
+    (r"-12.2\%", r"It fell by 12.2 bps."),
+    (r"-12.2\%", r"\begin{tabular}{ll} A & 12.2\% \\ \end{tabular}"),  # the cells of a column are of any sign
+], ids=["a plus", "another size", "another unit", "a cell"])
+def test_a_number_that_is_no_fall_in_words_is_not_listed_for_its_size(project, cited, text):
+    assert "No number typed without a link" in _rides(project, rf"The change is \cbcheck{{{cited}}}{{claim/curve\#change}}. {text}" + "\n")
+
+
+def test_a_citation_with_the_sign_of_the_number_is_named_before_one_with_the_other(project):
+    (project / "paper.tex").write_text(r"\cbcheck{-95.2 bps}{claim/curve\#slope} \cbcheck{95.2 bps}{claim/curve\#slope}, 95.2 bps." + "\n", encoding="utf-8", newline="\n")
+    said = _run("paper.tex").output
+    assert "95.2 bps: matches claim/curve#slope" in said and "other sign" not in said, said
+
+
 def test_a_number_written_as_two_citations_names_both_and_first_the_one_it_differs_from(project):
     """Growth of 2.1% and a forecast of 2.1%: after a refresh the title was set beside the forecast alone, which it still matched, or was nearer to."""
     manifest = (project / "chartbook.toml").read_text(encoding="utf-8")
