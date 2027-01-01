@@ -197,8 +197,6 @@ NO_NEWS = {
 }
 #: Fields of a record that only ``chartbook.lock`` has, which `index diff` does not read
 OF_THE_LOCK = ("rows", "not_hashed", "column_kinds")
-#: Shown by the name the program has for them, today. Take a line out once `index diff` has words for it: the test says when
-SHOWN_BY_THE_PROGRAMS_NAME = {("Pipeline", "asset_names")}
 #: What a person types in chartbook.toml, or in chartbook.links.toml: `declared differently: tags` is in their words
 THEIR_WORDS = {*manifest._ASSET_KEYS, *manifest.PROJECT_DEFAULTS, "scripts", "dependencies", "links"}
 
@@ -230,6 +228,5 @@ def test_index_diff_says_every_field_in_a_persons_words():
             elif names - THEIR_WORDS:
                 shown.add((file.stem, name))
     assert looked > 100
-    wrong += [f"{kind}.{name} is shown by the program's name for it: give it words in `indexdiff.Change.words`" for kind, name in sorted(shown - SHOWN_BY_THE_PROGRAMS_NAME)]
-    wrong += [f"{kind}.{name} has words now: take it out of SHOWN_BY_THE_PROGRAMS_NAME" for kind, name in sorted(SHOWN_BY_THE_PROGRAMS_NAME - shown)]
+    wrong += [f"{kind}.{name} is shown by the program's name for it: give it words in `indexdiff.Change.words`" for kind, name in sorted(shown)]
     assert not wrong, "\n".join(wrong)

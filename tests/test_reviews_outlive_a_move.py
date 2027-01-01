@@ -113,6 +113,13 @@ def _left_by_programs(folder: Path, to: Path) -> Path:
     return folder
 
 
+def _open_in_an_editor(folder: Path, to: Path) -> Path:
+    """What vim and Emacs have beside a file that is open, or that they saved: no .gitignore need name them."""
+    for name in (".fit.py.swp", ".fit.py.swo", "fit.py~", ".#fit.py", "#fit.py#"):
+        put(folder, f"src/{name}", "open\n")
+    return folder
+
+
 def _touched(folder: Path, to: Path) -> Path:
     for file in folder.rglob("*"):
         if file.is_file() and ".git" not in file.parts:
@@ -127,7 +134,8 @@ def _no_change(folder: Path, to: Path) -> Path:
 
 NO_CHANGE = {
     "asked a second time": _no_change, "cloned": _clone, "cloned as on Windows": _as_on_windows, "copied": _copied, "moved": _moved_further_in,
-    "read through a link": _through_a_link, "another worktree": _a_worktree, "files that programs leave": _left_by_programs, "touched": _touched,
+    "read through a link": _through_a_link, "another worktree": _a_worktree, "files that programs leave": _left_by_programs, "open in an editor": _open_in_an_editor,
+    "touched": _touched,
 }
 
 

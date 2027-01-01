@@ -64,6 +64,7 @@ COMPUTED_WORDS = {
     "code_changed_at": "source changed",
     "code_hash": "code changed",
     "assets": "assets changed",
+    "asset_names": "names of its assets changed",
     "pinned_inputs": "pins moved",
     "trained_with": "trained on other data",
     "trained_from": "trained from another snapshot",
