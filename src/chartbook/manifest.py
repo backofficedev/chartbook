@@ -698,7 +698,8 @@ def _with_a_line_more(text: str, value: str) -> Iterator[str]:
         for at in range(end - 1, header - 1, -1):
             if at > header and (not lines[at].strip() or lines[at].lstrip().startswith("#")):
                 continue
-            above = re.match(r"([ \t]*)([\w-]+)([ \t]*)=([ \t]*)", lines[at]) if at > header else None
+            # The nearest line with a key: a value may end some lines below its own
+            above = next(filter(None, (re.match(r"([ \t]*)([\w-]+)([ \t]*)=([ \t]*)", line) for line in lines[at:header:-1])), None)
             indent, key, before, after = above.groups() if above else ("", "", " ", " ")
             # In a column with the others, where they have one
             before = " " * max(len(key) + len(before) - len("requires_chartbook"), 1) if before else ""

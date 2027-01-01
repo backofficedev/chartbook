@@ -148,6 +148,7 @@ MANIFEST_PROJECT = """
 [project]
 id = "acme/study"
 name = "Study"
+requires_chartbook = ">=0.9.2.dev0"
 readme = "README.md"
 tex_files = ["paper.tex"]
 [scripts]

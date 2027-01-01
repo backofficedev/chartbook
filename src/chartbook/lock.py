@@ -437,7 +437,7 @@ def snapshot_at_hand(project_dir: Union[str, Path], entry: dict) -> bool:
 
     try:
         return bool(read_from(entry, snapshot.readable_snapshots(with_dependencies(project_dir))[0]))
-    except (OSError, ValueError, StoreError, snapshot.SnapshotError):
+    except (OSError, ValueError, StoreError, snapshot.SnapshotError):  # a store that is away: it has it no more than one that was lost
         return False
 
 
