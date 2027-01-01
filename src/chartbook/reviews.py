@@ -1307,16 +1307,20 @@ def load_reviews(
     entries: list[ReviewEntry] = []
     for review_file in discover_review_files(manifest, base, source=str(base / "chartbook.toml")):
         rel_posix = review_file.relative_to(base).as_posix()
-        try:
-            parsed = tomlfile.read(review_file)
-        except Exception as err:  # noqa: BLE001
-            raise ValueError(f"{review_file}: could not parse review TOML: {err}") from err
+        parsed = _read_review_file(review_file)
         entries.extend(reader.entries(parsed, str(review_file), rel_posix, f"./{rel_posix}"))
         if not stored_version_build():  # its owner was told; who builds a site of the snapshot can change nothing
             for idx, item in enumerate(parsed.get("review") or ()):
                 for said in misspelled(item):
                     warnings.warn(f"{rel_posix}: review[{idx}]: {said}", UserWarning, stacklevel=2)
     return entries
+
+
+def _read_review_file(review_file: Path) -> dict[str, Any]:
+    try:
+        return tomlfile.read(review_file)
+    except Exception as err:  # noqa: BLE001
+        raise ValueError(f"{review_file}: could not parse review TOML: {err}") from err
 
 
 def _code_by_id(manifest: Mapping[str, Any], pipeline_id: str, files: Optional[Mapping[str, str]]) -> dict[str, dict[str, str]]:
@@ -1426,18 +1430,42 @@ def _reviews_of_a_dependency(base, dep_id, entry, location, records_by_id, git_c
             for path, blob in sorted(read(paths).items()) if paths else []:
                 parsed = tomlfile.loads(tomlfile.text_of(blob, path))
                 found.extend(reader.entries(parsed, f"{shown}:{path}", path, f"{shown}:{path}"))
-            # A review that names the asset by the dependency's own ID is of the same asset
             own_id = project.get("id")
-            if isinstance(own_id, str) and own_id and own_id != dep_id:
-                for i, review in enumerate(found):
-                    if review.asset.startswith(f"{own_id}:"):
-                        asset = dep_id + review.asset[len(own_id):]
-                        now = judged(review.to_record(), records_by_id.get(asset), code=code_of.get(asset))
-                        found[i] = dataclasses.replace(review, asset=asset, current=now["current"], status=now["status"], why=now["why"])
+            for i, review in enumerate(found):
+                # A review that names the asset by the dependency's own ID is of the same asset
+                same = isinstance(own_id, str) and own_id and own_id != dep_id and review.asset.startswith(f"{own_id}:")
+                asset = dep_id + review.asset[len(own_id):] if same else review.asset
+                target = _with_its_other_hash(raw, asset, review, records_by_id.get(asset), entries, read)
+                if same or target is not records_by_id.get(asset):
+                    now = judged(review.to_record(), target, code=code_of.get(asset))
+                    found[i] = dataclasses.replace(review, asset=asset, current=now["current"], status=now["status"], why=now["why"])
             return found
     if kind in ("store", "path"):
         return _reviews_in_the_pinned_snapshot(dep_id, entry, records_by_id, store)
     return []
+
+
+def _with_its_other_hash(raw: Mapping[str, Any], asset: str, review: ReviewEntry, target, entries: Mapping[str, Any], read):
+    """*target*, a pin's record, with the hash of its definition as typed too, where *review*, of before 0.9.0, may name that one.
+
+    The pin of a claim or a table has both. Of another asset it is worked
+    out of the commit's own files, and taken where the one that the pin has
+    is of the same definition.
+    """
+    from chartbook import hashing
+
+    named = review.target_hash if review.scope == "definition" else review.spec_hash
+    if target is None or not named or not target.get("method_hash") or target.get("spec_hash") or reviewed.is_of_definition(named, target) or reviewed.read(review.kept):
+        return target
+    ref = parse_asset_ref(asset)
+    section = raw.get(KIND_TABLES[ref.kind])
+    entry = section.get(ref.name) if isinstance(section, Mapping) else None
+    if not isinstance(entry, Mapping):
+        return target
+    write_up = safe_relative(hashing.write_up_file(ref.kind, dict(entry)) or "")
+    docs = tomlfile.text_of(read([write_up])[write_up], write_up) if write_up in entries else None
+    now, typed = hashing.definition_hashes(ref.kind, dict(entry), docs_text=docs)
+    return {**target, reviewed.OTHER_HASH: typed} if now == target["method_hash"] else target
 
 
 def _tree_reader(base: Path, location: Mapping[str, Any], commit: str, git_cache):
@@ -1496,7 +1524,7 @@ def _reviews_in_the_pinned_snapshot(dep_id, entry, records_by_id, store) -> list
         target = records_by_id.get(asset)
         if target is not None and own.get(reviewed.NOT_AS_STORED):
             target = {**target, reviewed.NOT_AS_STORED: own[reviewed.NOT_AS_STORED]}
-        if target is not None and scope in ("method", "definition") and not (target.get("spec_hash") or target.get("definition_hash")):
+        if target is not None and not (target.get("spec_hash") or target.get("definition_hash")):
             # chartbook.lock has both names of a definition of claims and tables alone: of others the one a review of today gives
             target = {**target, **{key: own[key] for key in ("spec_hash", "definition_hash", reviewed.OTHER_HASH) if key in own}}
         seen = next((record[k] for k in ("spec_hash", "definition_hash") if isinstance(record.get(k), str)), None)  # 0.6 said definition_hash
@@ -1849,7 +1877,7 @@ def add_review(
         # The same review again (all but its time), where it is its reviewer's newest of this asset: not written
         # twice, which would count one person's word twice
         if target_file.is_file():
-            entries = reader.entries(raw := tomlfile.read(target_file), str(target_file), rel_posix, f"./{rel_posix}")
+            entries = reader.entries(raw := _read_review_file(target_file), str(target_file), rel_posix, f"./{rel_posix}")
             if _already_recorded(raw, entries, head_said, normalized_fields):
                 found = _entry_written(entries, head_said, normalized_fields, ignore_time=True)
                 if found is not None:

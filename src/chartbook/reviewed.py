@@ -457,7 +457,8 @@ def _text_changed(called: str, was: Any, is_now: Any, in_words: Optional[Callabl
     before, after = ((in_words or _words)(text) for text in (was, is_now))
     blocks = [op for op in difflib.SequenceMatcher(None, before, after, autojunk=False).get_opcodes() if op[0] != "equal"]
     if not blocks:
-        return [f"{called} is laid out otherwise"]
+        led, leads = (re.findall(r"\]\(([^)\s]*)", text) for text in (was, is_now))
+        return [f"{called} is laid out otherwise" if led == leads else f"{called} has a link that leads elsewhere"]
     old, new = before[blocks[0][1]:blocks[-1][2]], after[blocks[0][3]:blocks[-1][4]]
     if len(old) > _FEW_WORDS or len(new) > _FEW_WORDS:
         return [f"{called} changed"]
@@ -478,5 +479,5 @@ def _as_read(text: str) -> list[str]:
 
 
 def _words(text: str) -> list[str]:
-    """A text's words, with each checked number (a link, whose own text a review of a definition leaves out) as the key it comes from."""
-    return re.sub(r"\[\]\(([^)\s]+)\)", lambda m: f"[{m[1].rpartition('#')[2] or m[1]}]", text).split()
+    """:func:`_as_read`, with each checked number (a link, whose own text a review of a definition leaves out) as the key it comes from."""
+    return _as_read(re.sub(r"\[\]\(([^)\s]+)\)", lambda m: f"[{m[1].rpartition('#')[2] or m[1]}]", text))

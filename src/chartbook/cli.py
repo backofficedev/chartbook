@@ -5735,7 +5735,7 @@ def _warn_of_numbers_not_stored(project_dir, here: str) -> None:
             f"not in tex_files, and the snapshot has their numbers as written."
         )
     if uncompared:
-        pages = list(dict.fromkeys(shown_file(file, folder) for file in uncompared))
+        pages = list(dict.fromkeys(shown_file(one.file, folder) for one in uncompared))
         said.append(
             f"{_say.count(len(uncompared), 'number')} cited in {_say.a_few(pages)} {'has' if len(uncompared) == 1 else 'have'} no stored value here to be compared with, "
             f"and the snapshot has {'it' if len(uncompared) == 1 else 'them'} as written."
@@ -11631,15 +11631,22 @@ def _review_one_by_one(base, root, assets, todo, extra, file_path, there: str) -
         click.echo("\n".join(left or ["Nothing to review."]))
         return
     summaries = {of.asset_id: of for of in assets}
-    answers, entries = [], []
+    answers, entries, stopped = [], [], None
+    there_were = [name for name in ("chartbook.toml", "chartbook.lock") if (base / name).is_file()]
     for at, item in enumerate(mine, start=1):
         if at > 1:
             click.echo("")
-        answer, entry = _review_this(base, root, summaries, item, f"[{at} of {len(mine)}]", extra, file_path)
+        try:
+            answer, entry = _review_this(base, root, summaries, item, f"[{at} of {len(mine)}]", extra, file_path, there_were)
+        except click.ClickException as error:  # a file of the project went meanwhile: what is recorded already is said first
+            stopped = error
+            break
         if answer == "q":
             break
         answers.append(answer)
         entries += [entry] if entry is not None else []
+    if stopped is not None and not entries:
+        raise stopped
     click.echo("")
     counts = [f"{answers.count(key)} {what}" for key, what in (("a", "approved"), ("r", "rejected"), ("s", "skipped")) if key in answers]
     click.echo(f"{', '.join(counts) or 'Nothing recorded'}.")
@@ -11647,12 +11654,33 @@ def _review_one_by_one(base, root, assets, todo, extra, file_path, there: str) -
         click.echo(reviews_mod.raised_said(raised, "chartbook.toml"))
     if entries:
         click.echo(f"Commit {_say.a_few(dict.fromkeys(_file_said(base / entry.source_path) for entry in entries), 10)}.")
+    if stopped is not None:
+        raise stopped
     for line in left:
         click.echo(line)
 
 
-def _review_this(base, root, summaries, item, which, extra, file_path) -> tuple:
-    """Show one thing to review, ask, and write the review: the answer (:func:`_verdict_typed`), and what was written; None where nothing was."""
+def _why_unread(base, there_were) -> str | None:
+    """Why the project cannot be read now: a file of *there_were* is gone, or one is not what it should be; None where it can."""
+    from chartbook import lock
+    from chartbook.manifest import load_manifest
+
+    gone = next((name for name in there_were if not (base / name).is_file()), None)
+    if gone is not None:
+        return f"{gone} is gone."
+    try:
+        load_manifest(base)
+        lock.read_lock(base)
+    except Exception as error:  # noqa: BLE001 - half written, say
+        return _said(error)
+    return None
+
+
+def _review_this(base, root, summaries, item, which, extra, file_path, there_were) -> tuple:
+    """Show one thing to review, ask, and write the review: the answer (:func:`_verdict_typed`), and what was written; None where nothing was.
+
+    :raises click.ClickException: The project cannot be read any more, or the review not written: a person may take an hour to answer.
+    """
     from chartbook import reviews as reviews_mod
     from chartbook import to_review
     from chartbook.audit import _here
@@ -11662,7 +11690,10 @@ def _review_this(base, root, summaries, item, which, extra, file_path) -> tuple:
     while True:
         try:
             seen, _, what = reviews_mod.what_is_reviewed(base, ref, item.scope)
-        except (ValueError, OSError) as error:
+        except Exception as error:  # noqa: BLE001
+            unread = _why_unread(base, there_were)
+            if unread is not None:
+                raise click.ClickException(f"Stopped before {ref}: {unread}") from None
             click.echo(f"{which} {ref}: {_said(error)}")
             return "s", None
         click.echo(f"{which} {ref}: {item.scope}{f', as {item.role}' if item.role else ''}")
@@ -11681,6 +11712,8 @@ def _review_this(base, root, summaries, item, which, extra, file_path) -> tuple:
         except reviews_mod.NotAsStored as error:  # the data moved meanwhile
             click.echo(f"{error.short} Not recorded: its number is typed again first.")
             return "s", None
+        except Exception as error:  # noqa: BLE001
+            raise click.ClickException(f"Your review of {ref} is not recorded: {_why_unread(base, there_were) or _said(error)}") from None
 
 
 def _line_typed(prompt: str):

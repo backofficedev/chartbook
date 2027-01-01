@@ -150,3 +150,31 @@ def test_a_definition_that_changed_upstream_is_out_of_date_here_as_there(adoptin
     assert "built or pinned" not in said, said
     if "path" not in (adopting / "chartbook.toml").read_text(encoding="utf-8"):
         assert "acme/up:model/trend   the review of its method is out of date: it changed since" in said, said
+
+
+CHART = """
+[dataframes.daily]
+name = "Daily"
+path = "./daily.csv"
+
+[charts.trend]
+name = "Trend"
+path = "./trend.html"
+depends_on = ["dataframe/daily"]
+"""
+
+
+@pytest.mark.parametrize("declared", ['id = "acme/up"', 'path = "../up"'], ids=["by its ID", "by a path"])
+def test_what_a_chart_is_made_from_goes_by_the_name_that_this_project_has_for_the_dependency(tmp_path, monkeypatch, declared):
+    """No lockfile pins a chart: what it is made from is read from its snapshot, which has the dependency's own ID."""
+    monkeypatch.setenv("CHARTBOOK_STORE", str(tmp_path / "store"))
+    up = _project(tmp_path / "up", UP + CHART)
+    (up / "daily.csv").write_text("a\n1\n", encoding="utf-8", newline="\n")
+    (up / "trend.html").write_text("<p>up</p>\n", encoding="utf-8", newline="\n")
+    _commit(up)
+    assert _run(up, "snapshot", "--as-is").exit_code == 0
+    named = DOWN.replace('[dependencies]\n"acme/up" = {}', f"[dependencies.rates]\n{declared}").replace("acme/up:claim/peak", "rates:chart/trend")
+    folder = _project(tmp_path / "down", named)
+    assert _run(folder, "lock", "inputs").exit_code == 0
+    ran = _run(folder, "audit", "claim/spread")
+    assert ran.exit_code == 0 and "rates:chart/trend at " in ran.output and "rates:dataframe/daily at " in ran.output, ran.output
