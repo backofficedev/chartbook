@@ -6,6 +6,7 @@
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 /* ---- tokens: light ------------------------------------------------------ */
+/* --ink-3 is small text: in every look at least 4.5:1 on the page and on each grey (test/looks.test.ts) */
 :root {
   color-scheme: light;
   --bg: #f8f8f6;
@@ -16,7 +17,7 @@
   --line-strong: #d3d2cc;
   --ink: #141413;
   --ink-2: #52514e;
-  --ink-3: #868580;
+  --ink-3: #6a6a6a;
   --accent: #2a78d6;
   --accent-ink: #1c5cab;
   --accent-soft: #e8f1fc;
@@ -118,7 +119,7 @@
   --line-strong: #d4d4d4;
   --ink: #0a0a0a;
   --ink-2: #404040;
-  --ink-3: #808080;
+  --ink-3: #696969;
   --accent: #0a0a0a;
   --accent-ink: #0a0a0a;
   --accent-soft: #f0f0f0;
@@ -163,7 +164,7 @@
   --line-strong: #cfd4dc;
   --ink: #0f1720;
   --ink-2: #3d4652;
-  --ink-3: #7a8491;
+  --ink-3: #5f6977;
   --accent: #1f3a5f;
   --accent-ink: #1f3a5f;
   --accent-soft: #eaf0f7;
@@ -208,7 +209,7 @@
   --line-strong: #cbd5e1;
   --ink: #0f172a;
   --ink-2: #475569;
-  --ink-3: #7c8799;
+  --ink-3: #5d687b;
   --accent: #2563eb;
   --accent-ink: #1d4ed8;
   --accent-soft: #eaf1fe;

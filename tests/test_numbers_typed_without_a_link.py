@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 
 import re
+from pathlib import Path
 
 import pytest
 from click.testing import CliRunner
@@ -156,6 +157,44 @@ def test_a_number_written_as_a_citation_is_beside_that_one_and_not_beside_a_near
     (project / "notes" / "outlook.md").write_text(note, encoding="utf-8", newline="\n")
     assert _listed("notes/outlook.md")[-1:] == ["notes/outlook.md:3: 95.2 bps: differs from claim/curve#slope"]
     assert "Warning: 1 citation has no stored value, so no number is set beside it." in _run("notes/outlook.md").output
+
+
+def _rides(project, text, stored="-12.2"):
+    """The paper *text* beside a linked change of -12.2%, and what is listed of it."""
+    toml = project / "chartbook.toml"
+    toml.write_text(toml.read_text(encoding="utf-8").replace("r2 = 0.4213", f'change = {{ value = {stored}, unit = "pct" }}'), encoding="utf-8", newline="\n")
+    (project / "paper.tex").write_text(text, encoding="utf-8", newline="\n")
+    return _run("paper.tex").output
+
+
+def test_a_fall_written_in_words_is_a_copy_of_the_number_with_its_minus(project):
+    """"Rides fell by 12.2%" is -12.2, linked once: when the data moved to +9.6 the copy was not listed."""
+    paper = r"\section{Rides fell by 12.2\%}" + "\n" + r"The change is \cbcheck{-12.2\%}{claim/curve\#change}." + "\n"
+    assert r"paper.tex:1: 12.2\%: matches claim/curve#change, now -12.2 pct (linked on line 2 as -12.2\%, with the other sign)" in _rides(project, paper)
+
+
+@pytest.mark.parametrize("stored", ["9.6", "12.2", "-15.0"])
+def test_a_fall_written_in_words_differs_once_the_data_moves(project, stored):
+    """Also where the size is the same and only the sign moved: it fell no longer."""
+    paper = r"\section{Rides fell by 12.2\%}" + "\n" + r"The change is \cbcheck{-12.2\%}{claim/curve\#change}." + "\n"
+    said = _rides(project, paper, stored)
+    assert rf"paper.tex:1: 12.2\%: differs from claim/curve#change, now {stored} pct (linked on line 2 as -12.2\%, with the other sign)" in said, said
+
+
+@pytest.mark.parametrize("cited, text", [
+    (r"-12.2\%", r"It rose by +12.2\%."),  # a plus is no fall in words
+    (r"-12.2\%", r"It fell by 12.3\%."),  # another size
+    (r"-12.2\%", r"It fell by 12.2 bps."),
+    (r"-12.2\%", r"\begin{tabular}{ll} A & 12.2\% \\ \end{tabular}"),  # the cells of a column are of any sign
+], ids=["a plus", "another size", "another unit", "a cell"])
+def test_a_number_that_is_no_fall_in_words_is_not_listed_for_its_size(project, cited, text):
+    assert "No number typed without a link" in _rides(project, rf"The change is \cbcheck{{{cited}}}{{claim/curve\#change}}. {text}" + "\n")
+
+
+def test_a_citation_with_the_sign_of_the_number_is_named_before_one_with_the_other(project):
+    (project / "paper.tex").write_text(r"\cbcheck{-95.2 bps}{claim/curve\#slope} \cbcheck{95.2 bps}{claim/curve\#slope}, 95.2 bps." + "\n", encoding="utf-8", newline="\n")
+    said = _run("paper.tex").output
+    assert "95.2 bps: matches claim/curve#slope" in said and "other sign" not in said, said
 
 
 def test_a_number_written_as_two_citations_names_both_and_first_the_one_it_differs_from(project):
@@ -454,3 +493,33 @@ def test_the_citations_a_number_may_sit_beside_are_found_by_value():
             assert [at for at in near.to(number) if unlinked._rank(number, in_table, pool[at])] == beside, number
             pairs += len(beside)
     assert pairs > 500
+
+
+def test_an_old_number_in_a_title_is_found_before_the_linked_one_is_corrected_and_not_after(tmp_path):
+    """Why the order matters that the test below asks of every text that teaches it."""
+    (tmp_path / "chartbook.toml").write_text('[project]\nid = "acme/n"\n[claims.oil]\nbody = "Oil rose [9.6%](#rise)."\ndata = { rise = { value = 9.6, unit = "pct" } }\n[notes.n]\npath = "n.md"\n', encoding="utf-8")
+    note = tmp_path / "n.md"
+    note.write_text("# Oil rose 15.0% this year\n\nOil rose [15.0%](cb:claim/oil#rise) in the year.\n", encoding="utf-8")
+
+    def listed() -> list:
+        ran = CliRunner().invoke(main, ["claims", "unlinked", "--json", "--project-dir", str(tmp_path)])
+        assert ran.exit_code == 0, ran.output
+        return json.loads(ran.stdout)["result"]["unlinked"]
+
+    assert len(listed()) == 1
+    note.write_text(note.read_text(encoding="utf-8").replace("[15.0%]", "[9.6%]"), encoding="utf-8")
+    assert listed() == []
+
+
+@pytest.mark.parametrize("taught_in, begins, ends", [
+    ("src/chartbook/skills/SKILL.md", "### When a number in the text is wrong", "### Reviews"),
+    ("llms.txt", "### When a number in the text is wrong", "### Reviews"),
+    ("llm/llms-full.txt", "### When a number in the text is wrong", "### Reviews"),
+    ("src/chartbook/agents_section.md", "**When a number in the text is wrong:**", "\n"),
+    ("docs_src/guide/a-whole-paper.md", "(paper-agent)=", "(paper-reviewer)="),
+])
+def test_an_agent_is_told_to_look_for_the_copies_before_it_corrects_a_number(taught_in, begins, ends):
+    """The skill ran it last: the title kept the old number, and every check said OK."""
+    text = (Path(__file__).resolve().parents[1] / taught_in).read_text(encoding="utf-8")
+    steps = text[text.index(begins):].partition(ends)[0]
+    assert 0 < steps.index("chartbook claims unlinked") < steps.index("in place of `cited`")

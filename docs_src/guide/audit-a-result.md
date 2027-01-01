@@ -94,6 +94,8 @@ Each answer is recorded when it is given, so stop where you like. A review that 
 
 The review goes into `reviews/payrolls.toml`. Commit it: the history of that file is who approved what, and when. Of the two kinds only one fits a table or a note, so there `--scope` may be left out.
 
+If several people review the same claims, pull before you begin and push when you are done. Where git still stops at a file in `reviews/`, keep both entries whole, each from its `[[review]]` line.
+
 - **Who.** The reviewer is the name git has for you, and what you type at a terminal is marked `reviewer_type = "human"`.
 - **In what role.** `--set role=signoff`, `role=factcheck`, `role=legal`: a word of your own, which a rule can ask for. Any other field is yours to add.
 - **What they found.** `--verdict approved`, `rejected`, or a word of your own. An approval with a condition (`approved pending the fix`) is no approval ({ref}`which verdicts are <review-policies>`).
@@ -229,6 +231,7 @@ Any change counts, a comment too. Name the files that decide the numbers and lea
 ## What a review does not see
 
 - **New numbers in a table or a chart that a document draws.** A sign-off is of the document's text. The table's numbers are made by its method, which has a review of its own.
+- **A new sentence in a claim that a document draws.** Whoever reads that claim is called back, and whoever signed the document is not.
 - **A claim's title**, and how a printed table is laid out.
 - **Bad data that comes in.** Put a bound or a test on it: both are part of the method.
 
@@ -241,7 +244,7 @@ Each line starts with a mark:
 | `✓` | Its checks pass, and its reviews hold. |
 | `!` | Its checks pass, and a review of it is out of date, or is not an approval. |
 | `·` | Its checks pass, and nobody has reviewed it. |
-| `✗` | A check failed, or a policy asks more of it. Its line says what in a few words, and the rest is under it or in a list below all the lines: a number in the text, a license, a pin, something it is made from. |
+| `✗` | A check failed, or a policy asks more of it. Its line says what in a few words, and the rest is under it or in a list below all the lines: a number in the text, a license, a pin, something it is made from. Where a policy asks for another review, the badge on its page is not green either: `Reviewed: method; to review: text`. |
 
 Below the lines it says what there is to do, each thing once: every number in the paper, a note or a page that is not the stored one, by its file and line, and last each rule that is not met.
 
@@ -262,9 +265,9 @@ $ chartbook audit claim/forecast_band
 Audit of backofficedev/us_rates_outlook: OK (1 claim, 9 \cbcheck citations)
   ✓ claim/forecast_band   numbers match; method reviewed by lee (approved); text reviewed by sam (approved)
 claim/forecast_band rests on:
-  ├── backofficedev/us_treasury_curve:claim/curve_at_end at 7b18df4              ✓ method reviewed by lee (approved)
-  │   └── backofficedev/us_treasury_curve:dataframe/fed_yield_curve at 7b18df4   · not reviewed here
-  └── backofficedev/treasury_rate_forecasts:table/forecast_eval at 67388ce       · not reviewed here
+  ├── backofficedev/us_treasury_curve:claim/curve_at_end at e661106              ✓ method reviewed by lee (approved)
+  │   └── backofficedev/us_treasury_curve:dataframe/fed_yield_curve at e661106   · not reviewed here
+  └── backofficedev/treasury_rate_forecasts:table/forecast_eval at 61c10ba       · not reviewed here
 ```
 
 A dependency's asset is `not reviewed here` where this project has no review of it. Its owner may have one, which counts where your policy adopts it (`[policy.dependencies]`, {ref}`the rules <review-policies>`).
@@ -279,7 +282,7 @@ If the project locks its outputs, it ends with whether the data on disk is the d
 
 ## 6. What readers see
 
-An asset's page, on your site and in a catalog, shows its reviews, with the names and notes in them. A badge under its title says how they stand: `Reviewed: method, text`, `Out of date: text`, `Not approved: text` or `Not reviewed`. It is green only where every kind of review the asset takes is there: a claim with `Reviewed: method` is grey, since nobody has read its sentence. A note says under its title how many of the numbers it cites are reviewed ({doc}`../reference/sites`).
+An asset's page, on your site and in a catalog, shows its reviews, with the names and notes in them. A badge under its title says how they stand: `Reviewed: method, text`, `Out of date: text`, `Not approved: text` or `Not reviewed`. It is green only where every kind of review the asset takes is there: a claim with `Reviewed: method` is grey, since nobody has read its sentence. What no person approved says who did: `Reviewed: method, text (ai)`. A note says under its title how many of the numbers it cites are reviewed ({doc}`../reference/sites`).
 
 A project with no review of anything shows no badge. To leave reviews out of the sites, write `show_reviews = false` under `[project]` ({ref}`config-site`).
 
@@ -321,7 +324,7 @@ $ cd ../us-treasury-curve
 $ chartbook audit --impact claim/curve_at_end
 Nothing in this project depends on claim/curve_at_end: no asset, no citation.
 In the catalog, 7 assets of 1 other pipeline depend on it, by the newest snapshot of each:
-  backofficedev/us_rates_outlook at 8a4c751, made 2026-12-29 04:25 UTC
+  backofficedev/us_rates_outlook at 54763f7, made 2027-01-01 15:20 UTC
     backofficedev/us_rates_outlook:claim/curve_slope
     backofficedev/us_rates_outlook:claim/forecast_band
     backofficedev/us_rates_outlook:note/yield_outlook            by a link
@@ -343,8 +346,8 @@ On the site, an asset's page has the same in two lists: **Used by**, what names 
 ```console
 $ chartbook lineage
 backofficedev/us_rates_outlook (this folder)
-├── backofficedev/treasury_rate_forecasts: pinned from its git clone at 67388ce; not walked further
-└── backofficedev/us_treasury_curve: pinned from its git clone at 7b18df4; not walked further
+├── backofficedev/treasury_rate_forecasts: pinned from its git clone at 61c10ba; not walked further
+└── backofficedev/us_treasury_curve: pinned from its git clone at e661106; not walked further
 No gaps.
 ```
 

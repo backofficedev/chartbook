@@ -163,6 +163,12 @@ def relative_target(target: str) -> Optional[tuple]:
     return path, fragment
 
 
+def _figure_key(of: str) -> str:
+    """A name among the data files for a figure that no page of the site is about, by what it is *of*; its end is a hash, as in :meth:`ReactWriter.key`."""
+    digest = hashlib.sha256(of.encode("utf-8")).hexdigest()[:10]
+    return "of-" + re.sub(r"[^A-Za-z0-9._-]+", "--", of)[:180] + f"--{digest}"
+
+
 def shell_path() -> Path:
     """Where this copy of ChartBook keeps the shell."""
     return Path(str(importlib.resources.files("chartbook"))) / SHELL_DIR
@@ -1422,7 +1428,7 @@ class ReactWriter(SphinxWriter):
 
     def _put_figure(self, of: str, figure: dict) -> Optional[str]:
         """Write a figure that is of no page of the site beside those that are; its key, and None for one too large."""
-        key = "of-" + re.sub(r"[^A-Za-z0-9._-]+", "--", of)
+        key = _figure_key(of)
         file = self._html_dir / "data" / "charts" / f"{key}.js"
         if _script(file, f"chart:{key}", figure) > MAX_DATA_BYTES:
             file.unlink()
@@ -2004,6 +2010,8 @@ class ReactWriter(SphinxWriter):
         from chartbook.reviews import PIPELINE_SCOPE, kind_in, newest_first, called, is_of, why_in_short
 
         records = self.index.get("records", [])
+        # Of two reviews of one moment or one day the later in the file is the later: what stands is asked in that order
+        place = {id(r): i for i, r in enumerate(records)}
         for r in [*(r for r in records if r.get("kind") != "Review"), *newest_first([r for r in records if r.get("kind") == "Review"])]:
             if r.get("kind") == "Series":
                 if r.get("description"):
@@ -2044,19 +2052,30 @@ class ReactWriter(SphinxWriter):
             for r in self.index.get("records", [])
             if isinstance(r, dict) and r.get("kind") == "Pipeline" and r.get("show_reviews") is False
         }
+        of_a_pipeline = bool(self.manifest) and self.manifest["project"].get("type") != "catalog"
+        cited_of_pins = {} if not of_a_pipeline else audit.reviews_of_pins(self.manifest, records, {
+            asset for record in self.records.values() if record.get("kind") == "Note" for link in record.get("links_out") or ()
+            if (asset := str(link).partition("#")[0]) not in self.records and kind_in(asset) in ("claim", "table")
+        })
         for record in self.records.values():
             kind = record.get("kind")
             if kind not in ("Pipeline", "Dataframe", "Chart", "Table", "Model", "Notebook", "Note", "File", "Claim"):
                 continue
             view = self._view(record)
             recorded = reviews_as_recorded.get(record["id"], [])
+            as_written = sorted(recorded, key=lambda review: place[id(review)])
             if recorded:
-                held = {id(review) for review in audit.in_force(recorded)}
+                held = {id(review) for review in audit.in_force(as_written)}
                 # A reviewer's later review of the same thing takes the place of the earlier: the page lists those after
                 view["reviews"] = [{**shown, "in_force": id(review) in held} for shown, review in zip(reviews_by_asset[record["id"]], recorded)]
             if kind != "Pipeline" and record.get("pipeline") in reviewing:
                 # How its reviews stand, as `chartbook audit` marks it: the badge beside its title and on a list's row
-                view["review"] = audit.reviews_on_a_page(record, recorded)
+                view["review"] = audit.reviews_on_a_page(record, as_written)
+            if kind == "Note" and cited_of_pins:
+                # Of the numbers it cites from a dependency, which has no page here: how this project's own reviews of them stand
+                cited = {asset: cited_of_pins[asset] for link in record.get("links_out") or () if (asset := str(link).partition("#")[0]) in cited_of_pins}
+                if cited:
+                    view["cited_reviews"] = cited
             if kind == "Pipeline":
                 view["records_reviews"] = record["id"] in reviewing
             if kind == "Pipeline" and record["id"] in reviews_hidden:

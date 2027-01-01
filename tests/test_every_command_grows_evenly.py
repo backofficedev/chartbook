@@ -28,7 +28,8 @@ from tests.fixtures import copy_under_test
 from tests.test_cli_speed import _cli_env
 from tests.test_every_command_is_fast import STAND_IN, _write
 
-SIZES = (10, 20, 40)
+#: Small enough that each snapshot's record is under `store._PARSED_RECORD_MAX_BYTES`: past it, a record is read another way, which is a step and no growth
+SIZES = (8, 16, 32)
 #: How many times more the second step may cost than the first: 2 is even growth, and 4 is a loop in a loop
 MOST = 3.0
 #: Calls in the second step below which a count says nothing

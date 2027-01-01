@@ -373,7 +373,7 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
 // ---- dataframe ------------------------------------------------------------------
 
 function cell(v: unknown, dtype: string) {
-  if (v == null) return <span className="text-ink-3/60">null</span>;
+  if (v == null) return <span className="text-ink-3">null</span>;
   if (dtype.startsWith("datetime") || dtype === "date") return String(v).replace(/[T ]00:00:00(?:\.0+)?(?=$|[+-])/, "").replace("T", " ");
   if (typeof v === "number") {
     if (Number.isInteger(v)) return String(v); // as it is: a year, a date as 20240131 or a firm's number is no amount
@@ -1236,46 +1236,63 @@ export function NoteCollectionSide({ r }: { r: Rec }) {
 /**
  * The claims and tables a text cites a number of, with how many numbers of each: its links with a part
  * (`claim/band#low`, `table/errors#12/rmse`), as the writer lists them in `links_out`, each number once.
- * And how many are of claims and tables that this site does not show: a dependency's, on a pipeline's own site.
+ * One of a dependency's has no page on a pipeline's own site: it is there with how the reviews recorded here stand,
+ * and `elsewhere` counts the numbers of those that nobody reviewed here.
  */
-function numbersCited(r: Rec): { cited: { rec: Rec; numbers: number }[]; elsewhere: number } {
+type Cited = { id: string; rec?: Rec; review?: Rec["review"]; numbers: number };
+function numbersCited(r: Rec): { cited: Cited[]; elsewhere: number } {
   const of = new Map<string, number>();
   for (const link of r.links_out ?? []) {
     const at = link.indexOf("#");
     if (at > 0 && at < link.length - 1) of.set(link.slice(0, at), (of.get(link.slice(0, at)) ?? 0) + 1);
   }
   let elsewhere = 0;
-  const cited = [...of].flatMap(([id, numbers]) => {
+  const cited = [...of].flatMap(([id, numbers]): Cited[] => {
     const rec = byId.get(id);
-    if (!rec && /:(claim|table)\//.test(id)) elsewhere += numbers;
-    return rec && (rec.kind === "Claim" || rec.kind === "Table") ? [{ rec, numbers }] : [];
+    if (rec) return rec.kind === "Claim" || rec.kind === "Table" ? [{ id, rec, review: rec.review, numbers }] : [];
+    const review = own(r.cited_reviews ?? {}, id);
+    if (review) return [{ id, review, numbers }];
+    if (/:(claim|table)\//.test(id)) elsewhere += numbers;
+    return [];
   });
   return { cited, elsewhere };
 }
 
 /** Under a note's text: each claim and table it cites a number of, with how its reviews stand. Where the line under the title leads. */
-function NumbersCited({ cited }: { cited: { rec: Rec; numbers: number }[] }) {
-  if (!cited.some((c) => c.rec.review)) return null;
+function NumbersCited({ cited }: { cited: Cited[] }) {
+  if (!cited.some((c) => c.review)) return null;
   return (
     <section id="numbers-cited" className="scroll-mt-20">
       <SectionTitle aside={`${cited.length}`} title="The claims and tables whose numbers this text cites, each with how its reviews stand">
         Where its numbers come from
       </SectionTitle>
       <Card className="divide-y divide-line overflow-hidden">
-        {cited.map(({ rec, numbers }) => (
-          <RecLink key={rec.id} r={rec} className="group flex items-center gap-3 px-4 py-3 hover:bg-surface-2">
-            <span className="min-w-0 flex-1">
-              <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <span className="truncate text-[14px] font-medium text-ink group-hover:underline">{titleOf(rec)}</span>
-                <ReviewBadge r={rec} row />
+        {cited.map(({ id, rec, review, numbers }) => {
+          const kind = rec?.kind ?? (/:table\//.test(id) ? "Table" : "Claim");
+          const row = (
+            <>
+              <span className="min-w-0 flex-1">
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="truncate text-[14px] font-medium text-ink group-hover:underline">{rec ? titleOf(rec) : id.slice(id.lastIndexOf("/") + 1)}</span>
+                  <ReviewBadge r={rec ?? ({ kind, review } as Rec)} row />
+                </span>
+                <span className="block truncate font-mono text-[11.5px] text-ink-3">
+                  {kind} · {id}
+                </span>
               </span>
-              <span className="block truncate font-mono text-[11.5px] text-ink-3">
-                {rec.kind} · {rec.id}
-              </span>
-            </span>
-            <span className="tnum shrink-0 text-[12.5px] text-ink-3">{counted(numbers, "number")}</span>
-          </RecLink>
-        ))}
+              <span className="tnum shrink-0 text-[12.5px] text-ink-3">{counted(numbers, "number")}</span>
+            </>
+          );
+          return rec ? (
+            <RecLink key={id} r={rec} className="group flex items-center gap-3 px-4 py-3 hover:bg-surface-2">
+              {row}
+            </RecLink>
+          ) : (
+            <div key={id} data-cited-elsewhere={id} className="flex items-center gap-3 px-4 py-3">
+              {row}
+            </div>
+          );
+        })}
       </Card>
     </section>
   );
@@ -1303,8 +1320,9 @@ export function NotePage({ pipe, name }: { pipe: string; name: string }) {
       <PageHeader eyebrow={<Eyebrow r={r} />} title={r.name} description={r.description} aside={<Freshness r={r} />}>
         <HeadTags r={r} />
         <StandingLine
-          standings={[...cited.flatMap((c) => Array<Rec["review"]>(c.numbers).fill(c.rec.review)), ...Array<undefined>(elsewhere).fill(undefined)]}
+          standings={[...cited.flatMap((c) => Array<Rec["review"]>(c.numbers).fill(c.review)), ...Array<undefined>(elsewhere).fill(undefined)]}
           lead={(n) => (n === 1 ? "The one number it cites from a claim or table is" : `Of the ${n} numbers it cites from claims and tables:`)}
+          unsaid={site.mode === "catalog" ? undefined : "of another pipeline, with no review here"}
           to={toCited}
         />
       </PageHeader>

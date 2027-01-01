@@ -107,9 +107,12 @@
               "scope": {
                 "type": "string",
                 "enum": [
+                  "method",
+                  "text",
                   "value",
                   "definition"
-                ]
+                ],
+                "description": "The kind of review that the rule asks for. An index made before ChartBook 0.9.2 says 'definition' or 'value'."
               },
               "min_count": {
                 "type": "integer",

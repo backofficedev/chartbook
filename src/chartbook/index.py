@@ -33,6 +33,7 @@ The index schema is singular by design: there is one writer, this one.
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import json
 import os
@@ -802,7 +803,7 @@ DEFAULT_SIZE_THRESHOLD_MB = 50.0
 #: from the store has no file of: taken as it is, so no data is read.
 RECORDED_FACTS = (
     "content_hash", "size_bytes", "files", "file_count", "extensions", "columns", "row_count",
-    "date_range", "glimpse", "last_dates", "preview", "definition_hash", "spec_hash", "method_hash", "code_hash",
+    "date_range", "glimpse", "last_dates", "preview", "definition_hash", "spec_hash", "method_hash", "code_hash", reviewed.SAME_TEXT,
     "links_out", "cited_by", "body", "values", "table", "key_col", "units", "bounds",
     "verified_by", "provenance", "key_cols", "tier", "data_format", "data_path", "preview_path", "tex",
 )
@@ -860,6 +861,10 @@ def _well_formed(key: str, value: object) -> bool:
 
     if key in ("content_hash", "definition_hash", "spec_hash", "method_hash", "code_hash"):
         return text(value, 200)
+    if key == reviewed.SAME_TEXT:
+        return isinstance(value, list) and len(value) <= 2 and all(text(one, 200) for one in value)
+    if key == "review_rules_not_met":
+        return isinstance(value, list) and len(value) <= 20 and all(isinstance(one, dict) and set(one) == {"scope", "rule"} and all(text(v, 200) for v in one.values()) for one in value)
     if key == "not_as_stored":
         return isinstance(value, list) and len(value) <= 50 and all(isinstance(one, dict) and set(one) == {"typed", "stored"} and all(text(v) for v in one.values()) for one in value)
     if key == "body":
@@ -1187,7 +1192,7 @@ def _asset_records(
         try:
             spec_hash, bundle_hash = hashing.hash_claim(entry, base_dir, body_text=body_text)
             record["spec_hash"] = spec_hash
-            record["method_hash"] = hashing.claim_hashes(hashing.claim_definition_bytes(entry, base_dir, body_text=body_text))["method_hash"]
+            record["method_hash"] = hashing.claim_hashes(hashing.claim_definition_bytes(entry, base_dir, body_text=body_text), entry)["method_hash"]
             _note_the_other_hash(record, bundle_hash)
             record["content_hash"] = bundle_hash.content_hash
             record["size_bytes"] = bundle_hash.size_bytes
@@ -1242,16 +1247,27 @@ def _asset_records(
         _table_facts(record, entry, base_dir, ref, name, stored)
 
     if kind != "claim" and not (kind == "table" and hashing.table_is_structured(entry)):
+        from chartbook import code
+
         try:
             spec_hash, typed = hashing.definition_hashes(kind, entry, base_dir)
             # A version laid out from the store has the hash that was recorded of it, by the ChartBook of its day
             other = {spec_hash: typed, typed: spec_hash}.get(record.setdefault("spec_hash", spec_hash))
             if other and spec_hash != typed:
                 record[reviewed.OTHER_HASH] = other
+            if kind not in code.TEXTS:
+                record.setdefault("method_hash", hashing.method_hash(kind, entry, base_dir))
         except OSError:
             pass
 
     return [_finish(record, entry, skip=skip, base_dir=base_dir, cache=cache), *series]
+
+
+def _note_its_method(record: dict, entry: dict) -> None:
+    """Note the hash of a structured table's method, where it is another than its ``spec_hash``."""
+    found = hashing.method_of_a_table(record["spec_hash"], entry)
+    if found != record["spec_hash"]:
+        record["method_hash"] = found
 
 
 def _note_the_other_hash(record: dict, bundle: hashing.ContentHash) -> None:
@@ -1293,6 +1309,7 @@ def _table_facts(
     except OSError:
         return
     record["spec_hash"] = spec_hash
+    _note_its_method(record, entry)
     _note_the_other_hash(record, bundle)
     if data_file is None or (base_dir / data_file).is_file():
         record["content_hash"] = bundle.content_hash
@@ -1452,6 +1469,7 @@ def pipeline_records(
     known_pipelines: Optional[Mapping[str, Path]] = None,
     stored: Optional[Mapping[str, dict]] = None,
     size_threshold: float = DEFAULT_SIZE_THRESHOLD_MB,
+    of_claims: Optional[list] = None,
 ) -> list[dict]:
     """The records for one pipeline: itself, then its assets.
 
@@ -1468,6 +1486,7 @@ def pipeline_records(
         snapshot's own index, by ID (:func:`stored_index_records`); by
         default read from the folder when it is one.
     :param size_threshold: As for :func:`build_index`.
+    :param of_claims: As for :func:`build_index`.
     """
     base_dir = Path(pipeline_manifest["pipeline_base_dir"])
     if stored is None:
@@ -1569,8 +1588,12 @@ def pipeline_records(
             if said and _well_formed(NOT_AS_STORED, said):
                 asset[NOT_AS_STORED] = said
         found_reviews = reviews_mod.load_reviews(pipeline_manifest, base_dir, records_by_id=by_id, code_files=code_files)
-        found_reviews = reviews_mod.hold_to_the_numbers(pipeline_manifest, base_dir, found_reviews, by_id, own=not stored)
+        found_reviews = reviews_mod.hold_to_the_numbers(pipeline_manifest, base_dir, found_reviews, by_id, own=not stored, of_claims=of_claims)
         review_records = [r.to_record() for r in found_reviews]
+        if (pipeline_manifest.get("policy") or {}).get("reviews"):
+            from chartbook import audit
+
+            audit.note_the_rules_not_met(assets, review_records, pipeline_manifest["policy"], pipeline_id)
     except ValueError as err:
         warnings.warn(f"{base_dir / 'chartbook.toml'}: reviews skipped in index: {err}", stacklevel=2)
 
@@ -1868,6 +1891,8 @@ def build_index(
     skip_pipelines: Iterable[str] = (),
     generated_at: Optional[datetime] = None,
     size_threshold: float = DEFAULT_SIZE_THRESHOLD_MB,
+    of_claims: Optional[list] = None,
+    links: bool = True,
 ) -> dict:
     """Build the index for a loaded manifest, pipeline or catalog.
 
@@ -1886,6 +1911,10 @@ def build_index(
     :param generated_at: The time to record; defaults to now.
     :param size_threshold: Files over this many megabytes get no
         ``last_dates``: the same threshold the writer takes.
+    :param of_claims: What :func:`chartbook.check.check_claims` has just found
+        of this manifest, where the caller asked it.
+    :param links: Whether it has what ``chartbook.links.toml`` links. Without,
+        that file is not read, which may be one that cannot be.
     :returns: The full index, with ``resolved_path`` in each location. Pass
         it through :func:`published` before it leaves this machine.
     """
@@ -1923,6 +1952,7 @@ def build_index(
             cache,
             known_pipelines=known_pipelines,
             size_threshold=size_threshold,
+            of_claims=of_claims,
         )
     if project["type"] == "catalog":
         # A pipeline the catalog names with no folder here is shown from the store
@@ -1953,17 +1983,18 @@ def build_index(
             if modified:
                 record.setdefault("location", {})["modified_at"] = modified
         from chartbook.links import provenance
-        linked = provenance(manifest["base_dir"])
+        linked = provenance(manifest["base_dir"]) if links else []
         if linked:
             for record in records:
                 if record.get("kind") == "Pipeline":
                     record["links"] = linked
     stores_info = None
     unpublished_ids: set[str] = set()
+    policies: dict[str, Optional[dict]] = {}  # of each pipeline whose snapshot does not say which rules for reviews are not met
     if project["type"] == "catalog" and manifest.get("stores") is not None:
         from chartbook.hubs import enrich
         with manifest["stores"].reading():  # it asks the stores for each asset of each snapshot
-            stores_info = enrich(records, manifest["stores"], manifest.get("pipeline_notes"), unpublished_out=unpublished_ids)
+            stores_info = enrich(records, manifest["stores"], manifest.get("pipeline_notes"), unpublished_out=unpublished_ids, policies_out=policies)
         from chartbook import snapshot as snapshots
         found, _ = snapshots.readable_snapshots(manifest["stores"])
         by_pipeline = {}
@@ -1998,6 +2029,11 @@ def build_index(
                     rec["why"] = now["why"]
                 else:
                     rec.pop("why", None)
+    if policies:
+        from chartbook import audit
+
+        for pipeline_id, policy in policies.items():
+            audit.note_the_rules_of(records, manifest.get("policy") if policy is None else policy, pipeline_id)
 
     crosslinks.populate_backlinks(records, unpublished_ids=unpublished_ids if published_only else None)
     moment = generated_at or datetime.now(timezone.utc)
@@ -2016,9 +2052,18 @@ def build_index(
 
 def build_site_index(manifest: dict, **options) -> dict:
     """:func:`build_index` as a site shows it: without the reviews the site is not to show (:func:`chartbook.reviews.shown_on_sites`)."""
+    from chartbook.config import stored_version_build
     from chartbook.reviews import hide_from_site
 
-    return hide_from_site(build_index(manifest, **options), manifest)
+    index = build_index(manifest, **options)
+    if manifest["project"]["type"] != "catalog" and not manifest["_policy_declared"] and not stored_version_build():
+        from chartbook import audit
+        from chartbook.check import active_policy
+
+        # The rules of this machine's catalog hold for it, and the audit goes by them: a badge is not green where it fails
+        with contextlib.suppress(OSError, ValueError):  # the audit says what is wrong with that catalog
+            audit.note_the_rules_of(index["records"], active_policy(manifest)[0], manifest["project"]["id"])
+    return hide_from_site(index, manifest)
 
 
 def _apply_published_only_projection(

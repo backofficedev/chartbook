@@ -42,6 +42,7 @@ PROJECT_NOT_TEXT = {
     **dict.fromkeys(("repo_url", "site_url"), "is an address"),
     **dict.fromkeys(("readme", "logo", "favicon", "site_dir", "scratch", "includes", "reviews", "tex_files"), "names files"),
     "build": "is a command",
+    "chart_style": "is colours, or the name of a look",
     **dict.fromkeys(("enable_data_download", "show_reviews", "lock_outputs"), "is yes or no"),
 }
 

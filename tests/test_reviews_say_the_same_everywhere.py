@@ -21,7 +21,7 @@ import pytest
 import tomli_w
 from click.testing import CliRunner
 
-from chartbook import audit, config, hashing, index, missing, tomlfile
+from chartbook import assets, audit, config, hashing, index, missing, reviews, tomlfile
 from chartbook.cli import main
 from chartbook.manifest import load_manifest
 from chartbook.refs import KIND_TABLES
@@ -575,6 +575,51 @@ def test_the_workbook_says_a_review_that_is_out_of_date(paper, tmp_path):
 CONFLICT = '<<<<<<< HEAD\n[[review]]\nasset = "claim/headline"\n=======\n>>>>>>> theirs\n'
 
 
+@pytest.mark.parametrize("said_at", ["2026-12-31", "2026-12-31T10:00:00Z"])
+@pytest.mark.parametrize("before", [0, 11])
+def test_the_site_knows_the_last_of_two_reviews_of_one_moment(paper, tmp_path, said_at, before):
+    """The site read the reviews newest first, and took the earlier of two of one day for the later: `Reviewed: method` of what the audit says is rejected."""
+    shutil.rmtree(paper / "reviews")
+    for verdict in [*["approved"] * before, "approved", "rejected"]:
+        ran = _run(paper, "review", "add", "table/fit", "--scope", "method", "--verdict", verdict, "--set", "reviewer=maya", "--set", f"reviewed_at={said_at}", "--set", f"notes={verdict}{before}")
+        assert ran.exit_code == 0, ran.output
+    # As a person who reads the same table every day leaves it: one more review each time, and the last a rejection
+    (written,) = (paper / "reviews").rglob("*.toml")
+    first, last = written.read_text(encoding="utf-8").split("[[review]]")[1:]
+    _write(written, "[[review]]" + "[[review]]".join([first] * (before + 1) + [last]))
+
+    assert "rejected" in _line_of(_run(paper, "audit", "table/fit").output, "table/fit")
+    site = tmp_path / "site"
+    assert _run(paper, "docs", "build", "-f", str(site)).exit_code == 0
+    pages = json.loads((site / "site.js").read_text(encoding="utf-8").partition("=")[2].rstrip().rstrip(";"))["records"]
+    (page,) = [page for page in pages if _same(page.get("id", ""), "table/fit")]
+    assert page["review"]["state"] == "not_approved", page["review"]
+    assert [one["fields"]["verdict"] for one in page["reviews"] if one["in_force"]] == ["rejected"]
+    assert page["reviews"][0]["fields"]["verdict"] == "rejected"  # the newest first
+
+
+@pytest.mark.parametrize("where", ["the project", "the catalog", "both, and the project's holds"])
+def test_the_list_asks_the_rules_that_the_audit_asks(paper, where):
+    """`review ls` read the project's own rules alone: with a rule in the catalog it said "Nothing to review", and the audit failed."""
+    from chartbook.config import get_default_catalog_path
+
+    shutil.rmtree(paper / "reviews")
+    catalog = Path.home() / ".chartbook" / "catalog.toml"
+    assert not catalog.exists()
+    _write(catalog, "[catalog]\ntitle = \"Team\"\n\n" + (POLICY if where == "the catalog" else '[[policy.reviews]]\nkinds = ["note"]\nlabel = "notes"\nscope = "text"\n' if "both" in where else ""))
+    if where != "the catalog":
+        _write(paper / "chartbook.toml", MANIFEST + "\n" + POLICY)
+    assert get_default_catalog_path() == catalog
+
+    lacking = {(one["id"], next(scope for scope in ("method", "text") if f"{scope} review" in one["message"])) for one in _result(_run(paper, "audit", "--json"))["violations"]}
+    listed = {(one["id"], one["scope"]) for one in _result(_run(paper, "review", "ls", "--json"))["todo"]}
+    assert listed == lacking and len(lacking) >= len(MADE)
+    assert "Nothing to review" not in _run(paper, "review", "ls").output
+    checked = _run(paper, "run", "--check")
+    print(checked.output)
+    assert "review" in checked.output and _run(paper, "audit").exit_code == checked.exit_code == 1
+
+
 def test_an_audit_fails_where_a_review_file_cannot_be_read(paper):
     """After a merge left its marks in one file, every asset was `not reviewed` and the audit passed."""
     with open(paper / "reviews" / "fit.toml", "a", encoding="utf-8", newline="\n") as file:
@@ -590,7 +635,9 @@ def test_an_audit_fails_where_a_review_file_cannot_be_read(paper):
     assert alone.exit_code == 1 and "No review of" in alone.output, alone.output
     found = _result(_run(paper, "audit", "--json"))
     assert not found["passed"] and all(one["own_reviews"] is None for one in found["assets"])
-    assert _run(paper, "run", "--check").exit_code == 1  # as it did
+    check = _run(paper, "run", "--check")
+    assert check.exit_code == 1 and check.output.count("could not parse") == 1, check.output
+    assert "reviews/fit.toml: could not parse review TOML: Git's conflict marks are in it" in check.output.replace("\\", "/")
 
 
 def test_an_audit_says_a_review_of_an_asset_that_is_not_declared(paper):
@@ -865,8 +912,8 @@ def test_the_badge_of_a_page_is_the_mark_of_the_audit(paper, tmp_path):
         of = _page(paper, tmp_path, ref)["review"]
         return _row(_run(paper, "audit").output, ref).split()[0], of["state"], of["words"]
 
-    assert both("table/fit") == ("✓", "reviewed", "Reviewed: method")
-    assert both("claim/headline") == ("✓", "reviewed", "Reviewed: method, text")
+    assert both("table/fit") == ("✓", "reviewed", "Reviewed: method (ai)")
+    assert both("claim/headline") == ("✓", "reviewed", "Reviewed: method (ai), text (ai)")
     # Its method changes, and there is no review of this one
     _made_otherwise(paper)
     assert both("table/fit") == ("!", "out_of_date", "Out of date: method")
@@ -883,7 +930,120 @@ def test_the_badge_of_a_page_is_the_mark_of_the_audit(paper, tmp_path):
     assert both("table/fit") == ("!", "not_approved", "Not approved: method")
     # And approves it after all: their later word takes the place of the earlier
     assert _run(paper, "review", "add", "table/fit", "--verdict", "approved", "--set", "reviewer=bob", "--set", "reviewed_at=2099-01-01T00:00:00Z").exit_code == 0
-    assert both("table/fit") == ("✓", "reviewed", "Reviewed: method")
+    assert both("table/fit") == ("✓", "reviewed", "Reviewed: method (ai)")
+
+
+#: A policy in the project's own chartbook.toml: a person reads the words
+A_PERSON_READS = '\n[[policy.reviews]]\nkinds = ["claim"]\nscope = "text"\nlabel = "A person read it"\nmatch = { reviewer_type = "human" }\n'
+_PERSON, _AGENT = {"reviewer": "Ada Quill", "reviewer_type": "human"}, {"reviewer": "ada  quill", "reviewer_type": "ai"}
+#: What was said of a claim's text, in order, with `changes` where its words changed; then how its badge stands, and the words of it
+SAID_OF_A_TEXT = {
+    "a person approved": ([(_PERSON, "approved")], "reviewed", "Reviewed: method (ai), text"),
+    "an agent alone approved": ([(_AGENT, "approved")], "to_review", "Reviewed: method (ai); to review: text"),
+    "nobody reviewed": ([], "to_review", "Reviewed: method (ai); to review: text"),
+    "an agent in the name of who rejected": ([(_PERSON, "rejected"), (_AGENT, "approved")], "not_approved", "Not approved: text"),
+    "a person in the name of an agent that rejected": ([(_AGENT, "rejected"), (_PERSON, "approved")], "not_approved", "Not approved: text"),
+    "the person changed their mind": ([(_PERSON, "rejected"), (_AGENT, "approved"), (_PERSON, "approved")], "reviewed", "Reviewed: method (ai), text"),
+    "an agent after the words changed": ([(_PERSON, "approved"), "changes", (_AGENT, "approved")], "out_of_date", "Out of date: text"),
+    "a person after the words changed": ([(_PERSON, "approved"), "changes", (_PERSON, "approved")], "reviewed", "Reviewed: method (ai), text"),
+    "another person after the words changed": ([(_PERSON, "approved"), "changes", ({**_PERSON, "reviewer": "Ben"}, "approved")], "reviewed", "Reviewed: method (ai), text"),
+}
+
+
+@pytest.mark.parametrize("case", SAID_OF_A_TEXT)
+def test_a_badge_is_green_only_where_the_audit_and_the_list_ask_for_nothing(paper, tmp_path, case):
+    """An agent's approval in a person's name took the place of their rejection, and a badge was green where the audit had a cross for the same claim."""
+    said, state, words = SAID_OF_A_TEXT[case]
+    with open(paper / "chartbook.toml", "a", encoding="utf-8", newline="\n") as file:
+        file.write(A_PERSON_READS)
+    method = [one for one in _reviews_of(paper, "headline") if one["scope"] == "method"]
+    file, given = paper / "reviews" / "headline.toml", []
+    for at, step in enumerate(said):
+        if step == "changes":
+            _replace(paper / "chartbook.toml", "The spread is", "The spread was")
+            continue
+        fields, verdict = step
+        _write(file, tomli_w.dumps({"review": method}))
+        assert _run(paper, "review", "add", "claim/headline", "--scope", "text", "--verdict", verdict, "--set", "reviewer=zoe").exit_code == 0
+        given.append({**_reviews_of(paper, "headline")[-1], **fields, "reviewed_at": f"2099-01-0{at + 1}T00:00:00Z"})
+    _write(file, tomli_w.dumps({"review": [*method, *given]}))
+    use_site(writer="react")
+    badge = _page(paper, tmp_path, "claim/headline")["review"]
+    assert (badge["state"], badge["words"]) == (state, words)
+    green = state == "reviewed"
+    met = green or case == "a person in the name of an agent that rejected"  # whose word a rule for a person's does not ask
+    audited = _run(paper, "audit")
+    assert _row(audited.output, "claim/headline").startswith("  ✓ " if green else "  ! " if met else "  ✗ ") and (audited.exit_code == 0) == met, audited.output
+    assert ("A person read it" in badge["title"]) != met
+    assert [one["id"] for one in _result(_run(paper, "review", "ls", "--json"))["todo"]] == [f"{PIPELINE}:claim/headline"] * (not green)
+    assert (_run(paper, "run", "--check").exit_code == 0) == met
+    # Each reviewer once in each place, the program with what it is beside its name
+    who = {(one["reviewer"], one["reviewer_type"]): one["verdict"] for one in given[said.index("changes") if "changes" in said else 0:]}
+    for shown in (badge["title"], audited.output):
+        for (name, kind), verdict in who.items():
+            assert shown.count(f"{name} (ai, {verdict})" if kind == "ai" else f"{name} ({verdict})") == 1, shown
+
+
+#: Who approved each kind of a claim (None: its review has no `reviewer_type`), and what its badge says
+WHO_APPROVED = {
+    "an agent both": (["ai"], ["ai"], "Reviewed: method (ai), text (ai)"),
+    "a person the method, an agent the text": ([None], ["ai"], "Reviewed: method, text (ai)"),
+    "a person and an agent": (["human"], ["ai", "Human"], "Reviewed: method, text"),
+    "an agent and somebody with no type": (["human"], ["ai", None], "Reviewed: method, text"),
+    "several that are no person": (["ai", "AI"], ["ai", "a script"], "Reviewed: method (ai), text (ai, a script)"),
+    "a type with no character that shows": ([None], ["\u200b"], "Reviewed: method, text (no person)"),
+}
+
+
+@pytest.mark.parametrize("case", WHO_APPROVED)
+def test_a_badge_says_where_no_person_approved(paper, tmp_path, case):
+    """The green badge of a claim that only an agent had approved was that of one that a person had read."""
+    method, text, words = WHO_APPROVED[case]
+    given = []
+    for scope, types in (("method", method), ("text", text)):
+        (like,) = [one for one in _reviews_of(paper, "headline") if one["scope"] == scope]
+        given += [{**{k: v for k, v in like.items() if k != "reviewer_type"}, "reviewer": f"r{at}", **({"reviewer_type": said} if said else {})} for at, said in enumerate(types)]
+    _write(paper / "reviews" / "headline.toml", tomli_w.dumps({"review": given}))
+    use_site(writer="react")
+    badge = _page(paper, tmp_path, "claim/headline")["review"]
+    assert (badge["state"], badge["words"], badge["lacks"]) == ("reviewed", words, [])
+
+
+def _in_its_docs(folder: Path, ref: str) -> str:
+    """What `chartbook get-docs` says of an asset's reviews, newest first."""
+    records = index.build_index(load_manifest(folder))["records"]
+    (record,) = [one for one in records if _same(one["id"], ref)]
+    return "\n".join(assets._review_said(one, lambda said: str(said or "")) for one in reviews.newest_first([one for one in records if one["kind"] == "Review" and one["asset"] == record["id"]]))
+
+
+@pytest.mark.parametrize("case", ["an agent alone approved", "an agent in the name of who rejected", "an agent after the words changed"])
+def test_a_catalog_and_who_adopts_its_reviews_are_told_the_same(paper, tmp_path, monkeypatch, case):
+    test_a_badge_is_green_only_where_the_audit_and_the_list_ask_for_nothing(paper, tmp_path, case)
+    here = _page(paper, tmp_path, "claim/headline")["review"]
+    assert _from_elsewhere(paper, tmp_path, monkeypatch)
+    (round_,) = tmp_path.glob("elsewhere*")
+    ran = _run(round_ / "catalog", "docs", "build")
+    assert ran.exit_code == 0, ran.output
+    site = json.loads((round_ / "catalog" / "docs" / "site.js").read_text(encoding="utf-8").partition("=")[2].rstrip().rstrip(";"))
+    (there,) = [one["review"] for one in site["records"] if _same(one.get("id", ""), "claim/headline")]
+    assert (there["state"], there["words"], there["title"]) == (here["state"], here["words"], here["title"])
+    own = _result(_run(paper, "audit", "claim/headline", "--json"))["assets"][0]["own_reviews"]
+    for way in ("store", "path", "git"):
+        cone = _result(_run(round_ / way, "audit", "claim/k", "--json"))["assets"][0]["cone"]
+        (adopted,) = [one for one in cone if _same(one["id"], "claim/headline")]
+        for which in ("current_text", "stale_text"):
+            assert [(one["fields"]["reviewer"], one["fields"]["verdict"]) for one in adopted[which]] == [(one["fields"]["reviewer"], one["fields"]["verdict"]) for one in own[which]], way
+
+
+@pytest.mark.parametrize("word", ["ai", "manual", "Person", "robot"])
+def test_a_reviewer_type_that_is_not_human_is_beside_the_name_everywhere(paper, tmp_path, word):
+    """`manual` was shown nowhere, so that `Max Frey (approved)` read as a person's, beside a rule that no person had met."""
+    assert _run(paper, "review", "add", "table/fit", "--verdict", "rejected", "--set", "reviewer=Max Frey", "--set", f"reviewer_type={word}", "--set", "role=validation", "--set", "notes=Too few years.").exit_code == 0
+    assert f"Max Frey (validation, {word}, rejected)" in _row(_run(paper, "audit").output, "table/fit")
+    assert f"Max Frey ({word}) rejected it: “Too few years.”" in _run(paper, "review", "ls").output
+    use_site(writer="react")
+    assert word in _page(paper, tmp_path, "table/fit")["review"]["title"]
+    assert _in_its_docs(paper, "table/fit").startswith(f"- Max Frey (validation, {word}): rejected, 20") and "(method): “Too few years.”" in _in_its_docs(paper, "table/fit")
 
 
 def test_a_page_counts_the_reviews_in_force_and_lists_the_earlier_ones_apart(paper, tmp_path):
@@ -931,7 +1091,7 @@ def test_review_ls_says_what_needs_a_review(paper):
     lines = _run(paper, "review", "ls").output.splitlines()
     assert lines[:4] == [
         f"{PIPELINE}: 1 to review", "Method, to review again: 1",
-        "  ! table/fit   since maya approved: its method changed: its write-up is new", "Holding: 4 methods, 3 texts.",
+        "  ! table/fit   since maya (ai) approved: its method changed: its write-up is new", "Holding: 4 methods, 3 texts.",
     ]
     # A list changes nothing and fails nothing: the audit and a policy are what hold a pipeline to its reviews
     assert _run(paper, "review", "ls").exit_code == 0
@@ -1034,3 +1194,85 @@ def test_a_finding_about_a_dependencys_asset_says_how_to_review_it_here(scope, t
 def test_run_check_counts_the_notes(paper):
     ran = _run(paper, "run", "--check")
     assert ran.exit_code == 0 and "1 notebook, 1 note, 1 model, " in ran.output, ran.output
+
+
+def _typed_at_a_program(folder: Path, *args: str) -> None:
+    ran = _run(folder, "review", "add", *args)
+    assert ran.exit_code == 0, ran.output
+
+
+def test_one_name_is_one_reviewer_of_the_two_that_a_rule_asks_for(paper):
+    """What 0.9.1 recorded of a program does not say so, and the same program's review of today was counted beside it: `min_count = 2` held with one."""
+    shutil.rmtree(paper / "reviews")
+    _write(paper / "chartbook.toml", MANIFEST + '\n[[policy.reviews]]\nkinds = ["claim"]\nscope = "text"\nlabel = "two read it"\nmin_count = 2\n')
+    old_reviews.add(paper, "claim/headline", reviewer="codex")
+    _typed_at_a_program(paper, "claim/headline", "--scope", "text", "--verdict", "approved", "--set", "reviewer=codex", "--set", "reviewer_type=ai")
+    (lacking,) = _result(_run(paper, "audit", "--json"))["violations"]
+    assert "found 1" in lacking["message"]
+    _typed_at_a_program(paper, "claim/headline", "--scope", "text", "--verdict", "approved", "--set", "reviewer=maya", "--set", "reviewer_type=ai")
+    assert _result(_run(paper, "audit", "--json"))["violations"] == []
+
+
+def test_a_program_that_takes_back_what_0_9_1_wrote_for_it_is_told_how(paper):
+    """Its rejection does not say that it was a program's, and its approval of today changed nothing: the list printed the same line for ever."""
+    shutil.rmtree(paper / "reviews")
+    old_reviews.add(paper, "table/fit", "definition", reviewer="codex", verdict="rejected")
+    assert "codex rejected it" in _run(paper, "review", "ls").output
+    _typed_at_a_program(paper, "table/fit", "--scope", "method", "--verdict", "approved", "--set", "reviewer=codex", "--set", "reviewer_type=ai")
+    said = " ".join(_run(paper, "review", "ls").output.split())
+    assert 'If it was, write reviewer_type = "ai" in it, in reviews/fit.toml' in said
+    _replace(paper / "reviews" / "fit.toml", 'verdict = "rejected"', 'verdict = "rejected"\nreviewer_type = "ai"')
+    assert "table/fit" not in _run(paper, "review", "ls").output and "rejected" not in _run(paper, "audit", "table/fit").output
+
+
+def _badges(site: Path) -> dict[str, str]:
+    pages = json.loads((site / "site.js").read_text(encoding="utf-8").partition("=")[2].rstrip().rstrip(";"))["records"]
+    return {ref: page["review"]["state"] for ref in ASSETS for page in pages if _same(page.get("id", ""), ref) and "review" in page}
+
+
+@pytest.mark.parametrize("whose", ["the project's", "the catalog's"])
+def test_no_badge_is_green_where_the_audit_says_a_rule_is_not_met(paper, tmp_path, monkeypatch, whose):
+    """A catalog's own page of a claim was green of a snapshot that 0.9.1 made, whose index names no rule that is not met; and every page was of a rule in the catalog."""
+    rule = '[[policy.reviews]]\nkinds = ["claim", "table"]\nlabel = "a person"\nscope = "method"\nmatch = { reviewer_type = "human" }\n'
+    monkeypatch.setenv(config.STORE_ENV_VAR, str(tmp_path / "store"))
+    catalog = Path.home() / ".chartbook" / "catalog.toml"
+    _write(catalog, f'[project]\nname = "C"\n[stores]\nmine = {json.dumps(str(tmp_path / "store"))}\n' + (rule if whose == "the catalog's" else ""))
+    if whose == "the project's":
+        _write(paper / "chartbook.toml", MANIFEST + "\n" + rule)
+    _git(paper, "add", "-A")
+    _git(paper, "commit", "--quiet", "--allow-empty", "-m", "A rule")
+    crosses = {(one["id"].rpartition(":")[2]) for one in _result(_run(paper, "audit", "--json"))["violations"]}
+    assert crosses == {"claim/headline", "table/fit"}  # approved, and by no person
+
+    assert _run(paper, "docs", "build", "-f", str(tmp_path / "site")).exit_code == 0
+    with monkeypatch.context() as as_0_9_1:
+        as_0_9_1.setattr(audit, "note_the_rules_not_met", lambda *args, **kwargs: None)
+        ran = _run(paper, "snapshot", "--as-is")
+        assert ran.exit_code == 0, ran.output
+    ran = CliRunner().invoke(main, ["catalog", "build", "-f"])
+    assert ran.exit_code == 0, ran.output
+    for site in (tmp_path / "site", catalog.parent / "docs"):
+        found = _badges(site)
+        assert {ref for ref, state in found.items() if state == "to_review"} == crosses, (site, found)
+        assert found["dataframe/rates"] == "reviewed"
+
+
+def test_a_rejection_of_what_a_pin_does_not_say_is_still_said(paper, tmp_path, monkeypatch):
+    """With the store away and a lockfile of 0.9.1, which has no hash of a method, `review ls` said that nothing was reviewed."""
+    monkeypatch.setenv(config.STORE_ENV_VAR, str(tmp_path / "store"))
+    assert _run(paper, "snapshot", "--as-is").exit_code == 0
+    reader = tmp_path / "reader"
+    _write(reader / "chartbook.toml", tomli_w.dumps({
+        "project": {"id": "acme/reader", "name": "R"}, "dependencies": {PIPELINE: {}},
+        "claims": {"k": {"name": "K", "body": "Words.", "depends_on": [f"{PIPELINE}:table/fit"]}},
+    }))
+    _git(reader, "init", "--quiet", "-b", "main")
+    assert _run(reader, "lock", "inputs").exit_code == 0
+    _typed_at_a_program(reader, f"{PIPELINE}:table/fit", "--scope", "method", "--verdict", "rejected", "--set", "reviewer=maya")
+    assert "maya" in _run(reader, "review", "ls").output
+    pins = (reader / "chartbook.lock").read_text(encoding="utf-8")
+    _write(reader / "chartbook.lock", "".join(line for line in pins.splitlines(keepends=True) if "method_hash" not in line))
+    monkeypatch.setenv(config.STORE_ENV_VAR, str(tmp_path / "nothing"))
+    for command in ("review", "ls"), ("audit",):
+        said = _run(reader, *command).output
+        assert "maya" in said and "rejected" in said and "nothing is reviewed" not in said, said

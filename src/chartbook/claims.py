@@ -264,7 +264,7 @@ class ClaimValue:
             if len(rest) == 1 and rest[0] in ("0", "1"):
                 return ClaimValue(value=self.ci[int(rest[0])], unit=self.unit)
             raise KeyError(f"Invalid confidence interval index {'/'.join(rest)!r}; use '0' or '1'.")
-        raise KeyError(f"Unknown subfield {'/'.join(segments)!r} on scalar claim value.")
+        raise KeyError(f"It is one value, and has no {'/'.join(segments)!r} in it.")
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize to plain JSON-compatible dict for ``index.json`` and CLI ``--json``."""
@@ -727,7 +727,10 @@ class ClaimData:
             return item[rest[0]]
         if not rest:
             return item
-        return item.subfield(rest)
+        try:
+            return item.subfield(rest)
+        except KeyError as error:
+            raise KeyError(f"{self._noun} {self.ref!r}, '#{part}': {error.args[0]}") from None
 
     def unit_kept_in(self, part: str) -> Optional[tuple[str, str]]:
         """Where the unit of the value at *part* is given, as :func:`chartbook.units.check_prose_match` takes it; None for a number by itself.

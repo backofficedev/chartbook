@@ -304,6 +304,62 @@ def test_a_value_of_a_wrong_type_is_said(computer, opened_by):
     assert not wrong, "\n".join([f"{len(wrong)} of {tried}:", *wrong])
 
 
+#: The files of ours that a person edits or git merges, with what is written first where the scratch computer has none
+EDITED = {
+    "study/chartbook.toml": {},
+    "study/chartbook.lock": {},
+    "study/reviews/slope.toml": {},
+    "study/claims/slope.toml": {},
+    "study/tables/fit.toml": {},
+    "study/more/charts.toml": {
+        "study/more/charts.toml": '[charts.other]\nname = "Other"\npath = "_output/plot.html"\n',
+        "study/chartbook.toml": ('tex_files = ["paper.tex"]\n', 'tex_files = ["paper.tex"]\nincludes = ["more/*.toml"]\n'),
+    },
+    "study/chartbook.links.toml": {"study/chartbook.links.toml": '"acme/up" = "../up"\n'},
+    "home/system-settings.toml": {},
+    "home/user/.chartbook/settings.toml": {"home/user/.chartbook/settings.toml": '[site]\nwriter = "react"\n'},
+    "home/user/.chartbook/catalog.toml": {},
+    "home/user/.chartbook/trust.toml": {},
+}
+
+
+def _of_another_type(file: Path) -> bytes:
+    """The file with its first table, or value, a number."""
+    document = _read(file)
+    first = next(iter(document))
+    return (json.dumps if file.suffix == ".lock" else tomli_w.dumps)({first: 3, **{key: value for key, value in document.items() if key != first}}).encode()
+
+
+EDITED_WRONGLY = {
+    "is cut in a line": lambda file: file.read_bytes() + (b"x = [" if file.suffix == ".toml" else b"{"),
+    "has a merge's marks": lambda file: b"<<<<<<< HEAD\n" + file.read_bytes() + b"=======\n>>>>>>> other\n",
+    "has a number for a table": _of_another_type,
+}
+
+
+def test_one_that_a_person_edits_is_said_by_every_command(computer):
+    """No traceback, and the file is named where the command stops for it. Each quick command with a third of the files, by one of the ways in turn."""
+    wrong = []
+    for number, (name, first) in enumerate(EDITED.items()):
+        for at, line in enumerate(line for line in LINES if EVERY or not line.args.startswith(SLOW) or line.args == "run --check"):
+            for turn, (fault, broken) in enumerate(EDITED_WRONGLY.items()):
+                if not EVERY and line.args != "run --check" and (number + at) % (3 * len(EDITED_WRONGLY)) != turn:
+                    continue
+                for other, text in first.items():
+                    file = computer.here / other
+                    file.parent.mkdir(exist_ok=True)
+                    _write(file, (text if isinstance(text, str) else file.read_text(encoding="utf-8").replace(*text)).encode())
+                _write(computer.here / name, broken(computer.here / name))
+                ended = computer.run(line)
+                computer.put_back()
+                said = f"chartbook {line.args}, in {line.where}, {name} {fault}"
+                if ended.crash:
+                    wrong.append(f"{said}: {ended.crash}")
+                elif ended.code not in (0, line.code) and not any(word in ended.said for word in _names(name)):
+                    wrong.append(f"{said}: exit {ended.code}, and does not name the file: {ended.said[-300:]!r}")
+    assert not wrong, "\n".join([f"{len(wrong)} of them:", *wrong])
+
+
 def test_all_json_is_read_through_the_one_reader():
     """``json.loads`` raises what no reader looks for where a file is nested deep, and takes a byte-order mark for a fault: :mod:`chartbook.jsonfile`."""
     source = Path(chartbook.__file__).parent

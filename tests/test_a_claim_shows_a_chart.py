@@ -72,7 +72,7 @@ def _problems(folder: Path) -> list[str]:
 
 def _hashes(folder: Path) -> dict:
     entry = load_manifest(folder)["claims"]["upward"]
-    return hashing.claim_hashes(hashing.claim_definition_bytes(entry, folder))
+    return hashing.claim_hashes(hashing.claim_definition_bytes(entry, folder), entry)
 
 
 # --- what is written -------------------------------------------------------------------------
@@ -286,7 +286,7 @@ def test_the_claims_page_shows_it_with_its_limits_and_the_charts_page_whole(tmp_
         assert "<br>Sources: FRED, Authors&#x27; analysis</figcaption>" in page
 
 
-def test_the_catalog_and_a_project_that_pins_it_show_the_limits_too(tmp_path, monkeypatch):
+def test_the_catalog_and_a_project_that_pins_it_show_the_limits_too(tmp_path, monkeypatch, shell_in_other_processes):
     """A catalog has the chart from a snapshot, and showed the whole of it without a word."""
     from click.testing import CliRunner
 
@@ -321,8 +321,9 @@ def test_the_catalog_and_a_project_that_pins_it_show_the_limits_too(tmp_path, mo
     # On its own site, which has no page of the other project: its figure, with the limits and the words beside it
     sites.chartbook(paper, "docs build", "react")
     site = (paper / "docs/site.js").read_text(encoding="utf-8")
-    assert '"chart":"of-acme--rates--chart--slope","name":"The slope & the 10-year","caption":"Monthly.","sources_line":"Sources: FRED' in site
-    assert site.count("2024-12-31T00:00:00") == 1 and (paper / "docs/data/charts/of-acme--rates--chart--slope.js").is_file()
+    key = next((paper / "docs/data/charts").glob("of-acme--rates--chart--slope--*.js")).stem
+    assert f'"chart":"{key}","name":"The slope & the 10-year","caption":"Monthly.","sources_line":"Sources: FRED' in site
+    assert site.count("2024-12-31T00:00:00") == 1 and (paper / f"docs/data/charts/{key}.js").is_file()
     sites.commit(paper)
     run("snapshot", "--as-is", "--project-dir", str(paper))
     (tmp_path / "catalog").mkdir()
@@ -338,7 +339,7 @@ def test_the_catalog_and_a_project_that_pins_it_show_the_limits_too(tmp_path, mo
     run("snapshot", "--as-is", "--project-dir", str(rates))
     run("docs", "build")
     built = next(path for path in (tmp_path / "catalog").rglob("site.js") if "versions" not in path.parts)
-    (older,) = (built.parent / "data/charts").glob("of-acme--rates--chart--slope-*.js")
+    (older,) = (built.parent / "data/charts").glob("of-acme--rates--chart--slope-*--*.js")
     assert f'"chart":"{older.stem}"' in built.read_text(encoding="utf-8").replace('": "', '":"')
     assert "8.0" not in older.read_text(encoding="utf-8").split('"layout"')[0]
 

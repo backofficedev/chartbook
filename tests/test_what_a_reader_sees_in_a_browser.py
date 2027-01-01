@@ -123,7 +123,7 @@ class TestWhatWasReadFromAnEarlierSnapshot:
         """"Of the 1 numbers … 1 reviewed · 1 of a pipeline whose reviews are not here": those not known were not in the sum."""
         _open(page, catalog[0], "/p/acme--outlook/note/summary")
         line = page.locator("main header [data-standing-line]").inner_text()
-        assert line == "Of the 3 numbers it cites from claims and tables: 1 reviewed: text · 2 of a pipeline that records no reviews"
+        assert line == "Of the 3 numbers it cites from claims and tables: 1 reviewed: text (ai) · 2 of a pipeline that records no reviews"
 
     @pytest.mark.parametrize("width", [1280, 390])
     def test_a_number_read_from_an_earlier_snapshot_is_never_shown_as_the_newest(self, catalog, page, width):

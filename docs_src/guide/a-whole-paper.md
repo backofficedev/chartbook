@@ -164,7 +164,7 @@ A number in your paper may come from another project, yours or a co-author's. Yo
 
 ```console
 $ chartbook lock inputs
-backofficedev/us_treasury_curve: fetched https://github.com/backofficedev/us-treasury-curve at 7b18df4
+backofficedev/us_treasury_curve: fetched https://github.com/backofficedev/us-treasury-curve at e661106
 backofficedev/us_treasury_curve: 1 pinned
 Wrote chartbook.lock.
 ```
@@ -231,12 +231,12 @@ A refresh can change dozens of numbers. The check gives each one as data, with i
 ```{code-block} text
 :class: cb-prompt
 
-The data has changed. Use `chartbook run --check --json`. Each entry of `problems` with an `expected` has a file, a line and a position: put `expected` there in place of `cited`. On one line, start from the right, so that the other positions on it still hold. Change no other word. Repeat until no number is wrong. Then read each sentence you changed, and list the ones whose words no longer fit.
+The data has changed. First run `chartbook claims unlinked`, and keep the numbers it says differ: they are old, and no check reads them. Then use `chartbook run --check --json`. Each entry of `problems` with an `expected` has a file, a line and a position: put `expected` there in place of `cited`. On one line, start from the right, so that the other positions on it still hold. Change no other word. Repeat until no number is wrong. Correct the numbers from the first list too. Then read each sentence you changed, and list the ones whose words no longer fit.
 ```
 
 The last sentence matters most. "Rose" may have to become "fell", and that is yours to decide.
 
-Then look for the copies that were typed without a link, in a title or a caption, with `chartbook claims unlinked`. {ref}`findings-as-data` has every field, for a script of your own.
+`chartbook claims unlinked` comes first because it finds a copy typed without a link, in a title or a caption, by the old number that the linked one still has. Once the linked number is right, the copy matches nothing. {ref}`findings-as-data` has every field, for a script of your own.
 
 (paper-reviewer)=
 ## Hand a reviewer the list

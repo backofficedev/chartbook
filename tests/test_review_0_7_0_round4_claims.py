@@ -95,7 +95,7 @@ def test_a1_a_refused_tex_files_pattern_fails_the_audit(tmp_path):
         warnings.simplefilter("ignore")
         report = audit.audit_claims(folder)
     assert not report.ok
-    assert any(said.startswith("tex_files: ") and "gone.tex" in said for said in report.problems)
+    assert any("tex_files[0]" in said and "gone.tex" in said for said in report.problems)
 
 
 # A2 --------------------------------------------------------------------------------------------

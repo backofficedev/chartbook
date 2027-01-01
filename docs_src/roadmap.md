@@ -241,15 +241,40 @@ Found while 0.9.2 was made:
   role nobody has is a typo; a rule for the assets with a tag; the list of what is left for one document alone; and a sign-off
   that says which lines of the document changed. A sign-off does not notice new numbers in a table or chart that the document
   draws, which their method makes.
-- Of reviews, smaller: on macOS, a path of code in another letter case than the file's is found there and not on Linux. A note that git
-  checks out with other line endings (CRLF) loses its sign-off, since a note's hash is of its bytes; a claim's text does not. Where a file
+- Of reviews, smaller: on macOS, a path of code in another letter case than the file's is found there and not on Linux. Where a file
   listed in `[project] includes` names code that is not there, the message names `chartbook.toml`. A chart or a notebook of a
   dependency that is read from a folder or a store is not in `chartbook.lock`, so it is reviewed in its own project and adopted,
   and cannot be reviewed from here.
+- Two people who review the same claims in two clones always get a conflict in git, since both add at the end of one file. One file
+  per reviewer, or another layout, should be weighed.
+- An agent in a real terminal is recorded as a person. Variables such as `CLAUDECODE` could be looked at.
+- A model that is trained again and comes out with the same bytes is called out of date for ever.
+- A dependency's claim that changed says "its text changed", and not what was what.
+- `chartbook review ls` shows ten of a group, and only `--json` has the rest.
 - A `[files.x]` paper in `tex_files` keeps its sign-off when a number in it, a `\cbcheck`, goes wrong. The audit still fails on the number.
+- A git pin that moves while its content is the same does not say `moved to`.
+- A review of a whole dependency that is out of date is not in `chartbook review ls`.
+- On the pages of one snapshot, a badge follows the rules for reviews that the project had at that commit, and not those of a catalog.
+- On a site made with Sphinx or MkDocs, a link to a table's cell opens the table's page and not the cell, math in a claim is shown as
+  `$x^2$` in a catalog, and a README's link to a file of the repository leads nowhere. With Sphinx, a wide table in a note makes the
+  page wider than a phone.
+- On a React site, Back from a claim opens the first page of a long list, and a page that is opened by a link is not announced to a
+  screen reader.
+- In a column of numbers, whole ones get a comma and others do not: `12,345` and `13579.5`.
+- `chartbook store export ID --latest` in the sharing guide needs `--store` for a project in two stores.
+- "The commit is not pushed" is said of a commit that came from the remote.
 - A claim could point at a view of a chart, a table or a dataset, as it points at a number.
-- `chartbook run --snapshot` can build first and only then say that a store of your own is away, where it is listed after one
-  that is read-only. It could say so before.
+- `chartbook run --snapshot` builds before it finds that its store is away. It could say so before.
+- A results file taken back with git (`git checkout claims`) after a build is not made again: `doit` looks at what a step reads, and
+  not at what its output holds. The run, the audit and the snapshot then agree on the numbers of before. Delete such a file instead,
+  and the next run makes it. ChartBook could notice that a claim's file is not the one the last build left.
+- "Why is this number not last month's" has an answer, `chartbook index diff`, that needs the paths of two files in the store. It could
+  take two commits from `chartbook ls versions`.
+- `chartbook restore` ends with 0 in a shallow clone where it put nothing back.
+- A checkout that may not be written to gives a bare `Permission denied` from `docs build`, `publish` and `export tex`.
+- A rejected note, chart or dependency's asset that no claim rests on is in `chartbook review ls`, and not in `chartbook audit`.
+- `chartbook run` still offers `chartbook snapshot` where this commit has its snapshot already.
+- The audit of a project that pins many claims reads each one's files: 150 claims take a second, where 0.9.1 took 0.6.
 
 Found by three reviews of all that changed since 0.9.0, on 2026-12-31:
 

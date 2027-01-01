@@ -100,8 +100,8 @@ That ran the project's own build script, and checked that it made what the file 
 
 ```console
 $ chartbook snapshot
-Snapshot made: backofficedev/us_treasury_curve at 7b18df4
-  13 assets; 31 files, 36.0 MB
+Snapshot made: backofficedev/us_treasury_curve at e661106
+  13 assets; 31 files, 35.3 MB
 …
 You have no catalog yet, the site that shows your snapshots.
 Make one for your store at ~/.chartbook/store? [Y/n]:
@@ -109,7 +109,7 @@ Made ~/.chartbook/catalog.toml.
 …
 ```
 
-A snapshot is a copy that never changes, named by the git commit that made it: here `7b18df4`. It is in your *store*, the folder `~/.chartbook/store`. Other projects read it there, and your catalog shows it. If the command stops because of an old catalog, see {ref}`tutorial-stops`.
+A snapshot is a copy that never changes, named by the git commit that made it: here `e661106`. It is in your *store*, the folder `~/.chartbook/store`. Other projects read it there, and your catalog shows it. If the command stops because of an old catalog, see {ref}`tutorial-stops`.
 
 ## 3. Build a project that reads the first
 
@@ -145,13 +145,13 @@ $ chartbook trust .
 …
 $ chartbook run
 backofficedev/us_treasury_curve: 6 pinned
-  From its snapshot at 7b18df4, made 2026-12-31 05:07 UTC, …
+  From its snapshot at e661106, made 2027-01-01 15:07 UTC, …
 Wrote chartbook.lock.
 …
 Built backofficedev/treasury_rate_forecasts.
 …
 $ chartbook snapshot
-Snapshot made: backofficedev/treasury_rate_forecasts at 67388ce
+Snapshot made: backofficedev/treasury_rate_forecasts at 61c10ba
 …
 ```
 
@@ -166,9 +166,9 @@ $ cd ../us-rates-outlook
 $ chartbook trust .
 …
 $ chartbook run
-backofficedev/treasury_rate_forecasts: fetched https://github.com/… at 67388ce
+backofficedev/treasury_rate_forecasts: fetched https://github.com/… at 61c10ba
 backofficedev/treasury_rate_forecasts: 3 pinned
-backofficedev/us_treasury_curve: fetched https://github.com/… at 7b18df4
+backofficedev/us_treasury_curve: fetched https://github.com/… at e661106
 backofficedev/us_treasury_curve: 1 pinned
 …
 OK: 59 \cbcheck citations verified.
@@ -262,7 +262,7 @@ Then keep the results of this project too:
 
 ```console
 $ chartbook snapshot
-Snapshot made: backofficedev/us_rates_outlook at 437909a
+Snapshot made: backofficedev/us_rates_outlook at 54763f7
   18 assets; 66 files, 14.0 MB
 …
 ```
@@ -351,7 +351,7 @@ chartbook get-docs backofficedev/us_treasury_curve:claim/curve_at_end
 $ cd ../treasury-rate-forecasts
 $ chartbook lineage
 backofficedev/treasury_rate_forecasts (this folder)
-└── backofficedev/us_treasury_curve at 7b18df4, made 2026-12-31 05:07 UTC
+└── backofficedev/us_treasury_curve at e661106, made 2027-01-01 15:07 UTC
 No gaps: 1 snapshot upstream.
 ```
 

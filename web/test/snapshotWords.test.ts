@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { activityWords, changeWords, changeWordsGrown, grownWords, latestVerdict, pinWords, reviewCoverage, reviewedCommit, reviewStatusLabel, reviewTitle, reviewWords, sentence, severalStores, standingCounts, takenBackBy, verdictTone, verdictWords } from "../src/snapshotWords.ts";
+import { activityWords, changeWords, changeWordsGrown, grownWords, latestVerdict, pinWords, reviewCoverage, reviewedCommit, reviewStatusLabel, reviewTitle, reviewWords, sentence, severalStores, standingCounts, standingSaid, takenBackBy, verdictTone, verdictWords } from "../src/snapshotWords.ts";
 
 test("a snapshot says what changed in it", () => {
   assert.equal(changeWords({ changes: 0 }, false), "Nothing changed.");
@@ -161,6 +161,35 @@ test("what is reviewed is counted by its method and by its text, and a claim who
     { state: "out_of_date", said: "with a review out of date", count: 1 },
     { state: "none", said: "not reviewed", count: 1 },
   ]);
+});
+
+test("the newest verdict names a reviewer that is no person as what it is", () => {
+  const by = (reviewer_type?: string) => latestVerdict([{ current: true, fields: { reviewer: "Max", verdict: "rejected", ...(reviewer_type ? { reviewer_type } : {}) } }])?.reviewer;
+  assert.deepEqual([by("manual"), by("ai"), by("human"), by()], ["Max (manual)", "Max (ai)", "Max", "Max"]);
+});
+
+test("an asset of which the policy asks for more is not green, and is counted apart", () => {
+  // found on a site, 2026-12-31: a claim that only an AI had read had a green badge, and the audit a cross for it
+  const asked = { state: "to_review", words: "Reviewed: method; to review: text", holds: ["method"], lacks: ["text"] };
+  assert.deepEqual(reviewWords(asked), { state: "to_review", words: "Reviewed: method; to review: text", tone: "neutral" });
+  const green = { state: "reviewed", words: "Reviewed: method, text", holds: ["method", "text"] };
+  assert.deepEqual(standingCounts([asked, green, asked]), [
+    { state: "reviewed", said: "reviewed: method, text", count: 1 },
+    { state: "to_review", said: "reviewed: method; to review: text", count: 2 },
+  ]);
+});
+
+test("what only a program approved is counted apart, after what a person did, in the words of its badge", () => {
+  const person = { state: "reviewed", words: "Reviewed: method, text", holds: ["method", "text"] };
+  const agent = { state: "reviewed", words: "Reviewed: method, text (ai)", holds: ["method", "text"] };
+  const method = { state: "reviewed", words: "Reviewed: method (ai)", holds: ["method"], lacks: ["text"] };
+  assert.deepEqual(reviewWords(agent), { state: "reviewed", words: "Reviewed: method, text (ai)", tone: "good" }); // the colour stays
+  const counts = standingCounts([method, agent, person, agent]);
+  assert.deepEqual(counts.map((c) => [c.said, c.count]), [["reviewed: method, text", 1], ["reviewed: method, text (ai)", 2], ["reviewed: method (ai)", 1]]);
+  // what a count says is what each thing it counts says, by which a list is cut to them
+  assert.deepEqual([method, agent, person, agent].filter((s) => standingSaid(s) === counts[1].said), [agent, agent]);
+  assert.equal(standingSaid({ state: "out_of_date", words: "Out of date: text" }), "with a review out of date");
+  assert.equal(standingSaid(undefined), undefined);
 });
 
 test("a snapshot's store is named only where a project is in more than one", () => {

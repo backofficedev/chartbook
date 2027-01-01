@@ -109,6 +109,29 @@ class TestTheWriteUpIsInert:
             assert re.fullmatch(r"[A-Za-z0-9_+-]*", fence), shown
         assert set(re.findall(r"<(/?[a-z]+)", outside_code)) <= {"em", "/em", "strong", "/strong", "a", "/a", "br"}
 
+    def test_a_link_to_a_heading_of_its_own_leads_there(self):
+        """`[another section](#math-section)` was a link on the project's own site, and plain text in every catalog."""
+        text = "See [the maths](#math-section), [the second](#Costs-1) and [caf\u00e9](#caf%C3%A9).\n\n## Math section\n\n## Costs\n\n## Costs\n\n## Caf\u00e9\n\n## Nobody links here\n"
+        shell = inert_markdown(text, as_written=True)
+        assert "[the maths](#math-section)" in shell and "[the second](#costs-1)" in shell and "](#caf%C3%A9)" in shell
+        assert "<" not in shell
+        # Sphinx and MkDocs each name a heading in a way of their own: the place has an ID made here, just before it
+        shown = inert_markdown(text)
+        assert '<a href="#in-text-math-section">the maths</a>' in shown and '<div id="in-text-math-section"></div>\n\n## Math section' in shown
+        assert '<a href="#in-text-costs-1">the second</a>' in shown and shown.index("## Costs") < shown.index('<div id="in-text-costs-1">')
+        assert shown.count("<div id=") == 3 and "nobody" not in shown
+
+    @pytest.mark.parametrize("as_written", [True, False])
+    @pytest.mark.parametrize("href", ["#nowhere", "#", "#/p/acme--other", "#%2Fp%2Facme", "#reviews", "#%22onclick=alert(1)", "#in-text-costs", "#listed", "page.md#costs", "javascript:alert(1)#costs"])
+    def test_a_link_that_names_none_of_its_headings_is_its_words(self, href, as_written):
+        shown = inert_markdown(f"[words]({href})\n\n## Costs\n\n## \" onclick=alert(1)\n\n- ## Listed\n", as_written=as_written)
+        assert "words" in shown and "](" not in shown and "<a" not in shown and "<div" not in shown, shown
+
+    def test_a_heading_cannot_write_into_the_page(self):
+        text = '[a](#x-onmouseoveralert1-b)\n\n## x" onmouseover="alert(1) <b>\n'
+        assert '<div id="in-text-x-onmouseoveralert1-b"></div>' in inert_markdown(text)
+        assert "[a](#x-onmouseoveralert1-b)" in inert_markdown(text, as_written=True)
+
     def test_text_is_never_syntax(self):
         assert inert("# not a heading *nor* [a](link) `code` <b>|") == (
             "&#35; not a heading &#42;nor&#42; &#91;a&#93;&#40;link&#41; ‘code‘ ‹b›&#124;"
@@ -308,7 +331,7 @@ class TestWhichSnapshotsHaveASite:
         manifest = load_manifest(path.parent)
         built = index.build_index(manifest)
         asked = []
-        monkeypatch.setattr(versions, "render", lambda taken, store=None, show_reviews=True: asked.append(taken.commit) or versions.Rendered(tmp_path / "none", True))
+        monkeypatch.setattr(versions, "render", lambda taken, store=None, show_reviews=True, chart_colors=None: asked.append(taken.commit) or versions.Rendered(tmp_path / "none", True))
         monkeypatch.setattr(versions, "_too_deep", lambda rendered, targets: "")
         versions.render_listed(built, store=manifest["stores"])
         own = next(r for r in built["records"] if r["kind"] == "Pipeline")
@@ -562,7 +585,7 @@ class TestAVersionBuiltByTheReactWriter:
         site = tmp_path / "site"
         site.mkdir()
         (site / "index.html").write_text("<html></html>", encoding="utf-8", newline="\n")
-        monkeypatch.setattr(versions, "render", lambda taken, store=None, show_reviews=True: versions.Rendered(site, built=True))
+        monkeypatch.setattr(versions, "render", lambda taken, store=None, show_reviews=True, chart_colors=None: versions.Rendered(site, built=True))
         versions.render_listed(built, store=manifest["stores"])
         own = next(r for r in built["records"] if r["kind"] == "Pipeline")
         assert all("writer" not in e for e in own["snapshots"])

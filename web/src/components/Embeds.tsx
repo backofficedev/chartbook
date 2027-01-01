@@ -9,7 +9,7 @@ import { MathBox } from "./MathBox";
 import { boxedMath, byId, pipelineOf, site, useNativePlot, type CbEmbed, type CbLink, type Rec, type TexRun, type TexTable as TexIR } from "../data";
 import { pdfShown, tableDisplayKind, titleOf, withheldWords } from "../exhibit";
 import { useMyst } from "../mystLoader";
-import { crossHref, withoutCharts } from "../text";
+import { crossHref, cutWords, withoutCharts } from "../text";
 import { leaves as flatLeaves, shortText, shownColumns } from "../claimValues";
 import { keptWithNext, partialRules, type CellRule } from "../texRules";
 import { Markdown } from "./Myst";
@@ -17,7 +17,7 @@ import { Plot } from "./Plot";
 import { RowsTable } from "./RowsTable";
 import { cx } from "./ui";
 
-/** How many rows of values or a table an embed shows; its page has them all. */
+/** How many rows of values or a table an embed shows; its page has them all, and a line under it says so. */
 export const EMBED_ROWS = 20;
 
 const ALIGN = { l: "left", c: "center", r: "right" } as const;
@@ -250,8 +250,8 @@ export function tableDisplay(r: Rec, height: number): ReactNode {
   }
 }
 
-/** What a record draws in an embed; null when it has nothing to draw, and the embed is its caption, a link. */
-function drawn(r: Rec, axes?: CbEmbed["axes"]): ReactNode {
+/** What a record draws in an embed; null when it has nothing to draw, and the embed is its caption, a link. *axes* are the limits a chart is shown with, and *all* is the link to the rest of one that is cut. */
+function drawn(r: Rec, axes?: CbEmbed["axes"], all?: ReactNode): ReactNode {
   if (r.kind === "Chart") {
     if (r.file && (r.file_kind === "image" || r.file_kind === "pdf")) return <ExhibitFile r={r} height={380} />;
     if (r.file && !useNativePlot(r)) return <iframe src={r.file} title={r.name} sandbox="allow-scripts" className="cb-chart-frame h-[420px] w-full rounded-lg" />;
@@ -268,29 +268,38 @@ function drawn(r: Rec, axes?: CbEmbed["axes"]): ReactNode {
   // what a claim says, above the numbers it says it with; a cb: picture in it is a link, not an embed in an embed
   const says = r.kind === "Claim" && r.body ? <Markdown text={withoutCharts(r.body)} links={{}} cbLinks={r.body_cb_links ?? {}} cbEmbeds={{}} pipe={pipelineOf(r)?.key} numbered={false} /> : null;
   if (!says && !values && !table) return null;
+  const cut = values ? cutWords(EMBED_ROWS, flatLeaves(r.values!).length, "value") : table ? cutWords(EMBED_ROWS, r.table!.row_count ?? r.table!.rows.length, "row") : undefined;
   return (
     <div className="space-y-3">
       {says}
       {(values || table) && <div className="overflow-x-auto scrollbar-thin">{values ? <ValuesTable values={r.values!} /> : <RowsTable table={r.table!} limit={EMBED_ROWS} />}</div>}
+      {cut && (
+        <p data-cut="" className="text-[12.5px] text-ink-3">
+          {cut}. {all}
+        </p>
+      )}
     </div>
   );
 }
 
-/** The caption: the words of the picture's alt text, a link to the record's page. */
-function Caption({ embed, alt, r }: { embed: CbEmbed; alt: string; r?: Rec }) {
+/** A link to the page of what an embed shows. */
+function ToPage({ embed, children }: { embed: CbEmbed; children: ReactNode }) {
   const elsewhere = crossHref(embed.href);
   if (elsewhere)
     return (
       <a href={elsewhere} title={embed.tooltip}>
-        {alt || (r ? titleOf(r) : (embed.name ?? embed.id))}
+        {children}
       </a>
     );
   return (
     <Link to={embed.to as any} params={embed.params as any} search={embed.search as any} title={embed.tooltip}>
-      {alt || (r ? titleOf(r) : (embed.name ?? embed.id))}
+      {children}
     </Link>
   );
 }
+
+/** The caption: the words of the picture's alt text, a link to the record's page. */
+const Caption = ({ embed, alt, r }: { embed: CbEmbed; alt: string; r?: Rec }) => <ToPage embed={embed}>{alt || (r ? titleOf(r) : (embed.name ?? embed.id))}</ToPage>;
 
 /** An embed in place: what its record draws, under it the caption as a link. Inline (in a sentence) it is the link alone. */
 export function CbEmbedView({ embed, alt, inline = false }: { embed: CbEmbed; alt: string; inline?: boolean }) {
@@ -299,7 +308,7 @@ export function CbEmbedView({ embed, alt, inline = false }: { embed: CbEmbed; al
   const r = newest && embed.held ? { ...newest, body: undefined, values: undefined, table: undefined, body_cb_links: undefined, ...embed.held } : newest;
   // another project's chart, which this site has no page of, or one as an older snapshot had it: the writer put its figure beside the site's own
   const theirs = embed.chart && <Plot chartKey={embed.chart} height={380} axes={embed.axes} />;
-  const body = !inline && embed.block ? theirs || (r && drawn(r, embed.axes)) : null;
+  const body = !inline && embed.block ? theirs || (r && drawn(r, embed.axes, !embed.held && <ToPage embed={embed}>See all</ToPage>)) : null;
   const note = r ? r.kind === "Chart" && r.caption : embed.caption;
   const sources = r ? r.kind === "Chart" && r.sources_line : embed.sources_line;
   const limits = embed.limits && <span className="text-ink-3"> ({embed.limits})</span>;

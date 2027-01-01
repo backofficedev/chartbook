@@ -21,7 +21,7 @@ from chartbook import (
 )
 from chartbook.manifest import load_manifest
 from chartbook.store import windows_can_name
-from chartbook.writers import note_names_taken, sphinx
+from chartbook.writers import note_names_taken, react, sphinx
 from chartbook.writers.mkdocs import MkDocsWriter
 from chartbook.writers.react import ReactWriter
 from chartbook.writers.sphinx import SphinxWriter
@@ -99,6 +99,7 @@ MAKERS = {
     "sitefiles._slug": (sitefiles._slug, IDS, (_refused_by_the_site, "a site of both is refused")),
     "incremental._slug": (incremental._slug, IDS, (_refused_by_the_site, "a site of both is refused")),
     "writers/sphinx._slug": (sphinx._slug, IDS, (_refused_by_the_site, "a site of both is refused")),
+    "writers/react._figure_key": (react._figure_key, [f"{one}:chart/{two}" for one, two in itertools.product(IDS[:40], PARTS)], None),
     "sitefiles._plain_path": (sitefiles._plain_path, FILES, (_capitals, "two files of one folder that no Mac or Windows can hold")),
     "gitcache.repository_slug": (lambda url: gitcache.repository_slug(url).as_posix(), URLS, (lambda one, other: one.replace("host:", "host_") == other.replace("host:", "host_"), "a port is written after _, which no host's name has")),
     "backends.source_env_var": (backends.source_env_var, PARTS, (lambda one, other: re.sub(r"\W", "_", one).upper() == re.sub(r"\W", "_", other).upper(), "a variable's name has letters, digits and _ alone: a machine's setting, which a person writes")),
@@ -122,6 +123,7 @@ NO_NAME = {
     "manifest.chart_page_too_long": "how long a chart's page name is: test_what_a_manifest_takes_has_a_page_of_its_own",
     "_say.folded": "the lines of a sentence", "audit._folded": "the lines of a report", "reviewed._as_read": "the words of a text, to quote in a sentence", "rowhash._hash_in": "a time in a sentence", "writers/react._number": "a time",
     "writers/stored._code_lines": "code on a page",
+    "writers/stored._join_headings": "a heading's name as GitHub gives it, to hold a link of a page against",
     "sitefiles.write_pasted_pictures": "a picture's own name, under the number of its place and by _plain_path",
     "sitefiles.refuse_pages_that_would_collide": "the refusal itself",
     "snapshot._refuse_an_id_in_other_capitals": "the names of an older store, to compare",

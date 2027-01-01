@@ -1141,7 +1141,8 @@ class SphinxWriter:
                     rel = posixpath.relpath(self.page_path(src_rec), from_dir)
                 except KeyError:
                     rel = None
-                label = _as_text(src_rec.get("name") or source_id)  # another's name: never read as markup
+                # another's name: never read as markup. A pipeline's from the store is text already (_from_the_store), and made so twice it was "Rates and #44; Spreads"
+                label = src_rec["name"] if _is_from_the_store(src_rec) else _as_text(src_rec.get("name") or source_id)
                 lines.append(f"- [{label}]({rel}) ({_code(source_id)})" if rel else f"- {_code(source_id)}")
             elif ":site/" in source_id:
                 pipe_part, _, page_rel = source_id.partition(":site/")

@@ -122,6 +122,30 @@
       "pattern": "^[a-z0-9]+:[0-9a-f]+$",
       "description": "Canonical SHA-256 hash of the asset's declared specification and documentation, independent of runtime output bytes."
     },
+    "method_hash": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+:[0-9a-f]+$",
+      "description": "SHA-256 of what of that specification says how the asset is made, without what only describes it (its name, its tags, its licence): what a review of its method names."
+    },
+    "review_rules_not_met": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string"
+          },
+          "rule": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "scope",
+          "rule"
+        ]
+      },
+      "description": "Each rule of `[[policy.reviews]]` that is not met for the asset: the kind of review it asks for, and its label. `chartbook audit` fails for it."
+    },
     "size_bytes": {
       "type": "integer",
       "minimum": 0

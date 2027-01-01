@@ -155,6 +155,8 @@ export interface Rec {
   reviews?: ReviewRecord[];
   /** How its reviews stand, where its pipeline records a review of anything and the site shows reviews: what its badge says */
   review?: ReviewStanding;
+  /** Of a note: how this project's own reviews stand of each claim and table of a dependency that it cites and that has no page here, by its ID */
+  cited_reviews?: Record<string, ReviewStanding>;
   provenance?: Record<string, any>;
   docs_text?: string | null;
   /** What the write-up's relative links and pictures became in this site, by the link as written */

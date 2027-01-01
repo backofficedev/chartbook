@@ -17,6 +17,9 @@ no code and no mathematics. Each is set beside the citations of its file
   writes two values so, growth of 2.1% and a forecast of 2.1%, which of them
   the number is a copy of cannot be told: each is named, one that the number
   differs from now first, then the nearest in the text;
+- else, outside a table, one that writes it with a minus where the number
+  has no sign, or the other way round: ``fell by 12.2%`` is a copy of
+  ``-12.2%``, with the minus said in words;
 - else one whose stored value it is within :data:`CLOSE` of. A number with
   no unit says less about what it is, and must have as many decimals as
   the citation too. A cell of a table is never near: a column sets like
@@ -78,6 +81,8 @@ class Typed(NamedTuple):
     value: Decimal
     decimals: int
     unit: Optional[units.UnitSpec]
+    #: Whether it is typed with a plus: ``+12.2%`` is no fall
+    plus: bool = False
 
 
 @dataclass(frozen=True)
@@ -119,6 +124,8 @@ class Unlinked:
     matches: bool = False
     #: The citations of other values that are written as the number is, each with whether the number is right for it
     also: tuple = ()
+    #: Whether those are written with the other sign: ``fell by 12.2%`` beside ``-12.2%``
+    other_sign: bool = False
 
 
 @dataclass
@@ -172,7 +179,7 @@ def _number_at(text: str, at: re.Match, latex: bool) -> Optional[Typed]:
         if _NAMES_A_PART.search(text[max(0, start - 40):start]) or _HEADING_OPENS.search(text[max(0, start - 40):start]):
             return None
         parsed = units.parse_prose_value(text[start:end], latex=latex)
-    return Typed(start, end, parsed.value, parsed.decimals or 0, parsed.unit) if parsed.kind == "numeric" else None
+    return Typed(start, end, parsed.value, parsed.decimals or 0, parsed.unit, text[start] == "+") if parsed.kind == "numeric" else None
 
 
 def numbers_in(prose: str, *, latex: bool = False) -> list:
@@ -192,6 +199,10 @@ def _stored_in(cited: Cited, unit: Optional[units.UnitSpec]) -> Fraction:
     return Fraction(cited.number.value)
 
 
+#: How a number sits beside a citation, the surest first: written the same, written with the other sign, near its value
+_SAME, _OTHER_SIGN, _CLOSE = range(3)
+
+
 def _rank(number: Typed, in_table: bool, cited: Cited) -> Optional[tuple]:
     """How *number* sits beside *cited*, the nearest first; None where it does not."""
     unit = cited.number.unit
@@ -203,9 +214,15 @@ def _rank(number: Typed, in_table: bool, cited: Cited) -> Optional[tuple]:
     same = same_places and number.value == cited.number.value
     stored = _stored_in(cited, number.unit)
     gap = abs(Fraction(number.value) - stored)
-    if not same and (in_table or gap > CLOSE * abs(stored) or (number.unit is None and not same_places)):
+    if same:
+        return _SAME, gap, False
+    if in_table:
         return None
-    return not same, gap, not same_places
+    if same_places and number.value == -cited.number.value and not (number.plus or cited.written.lstrip().startswith("+")):
+        return _OTHER_SIGN, abs(Fraction(number.value) + stored), False
+    if gap > CLOSE * abs(stored) or (number.unit is None and not same_places):
+        return None
+    return _CLOSE, gap, not same_places
 
 
 def _right_for(cited: Cited, typed: str, latex: bool) -> bool:
@@ -213,6 +230,11 @@ def _right_for(cited: Cited, typed: str, latex: bool) -> bool:
     return units.check_prose_match(
         cited.stored_value, " ".join(typed.split()), stored_unit=cited.stored_unit, query=cited.query or None, latex=latex
     ).ok
+
+
+def _with_the_other_sign(typed: str) -> str:
+    """*typed* with a minus where it has none, and without the one it has."""
+    return typed[1:] if typed[0] in "-\u2212" else f"-{typed}"
 
 
 class _Near:
@@ -226,14 +248,14 @@ class _Near:
         self.stored: dict = {}  # by the unit of a number: each value in it, in order, and whose it is
 
     def to(self, number: Typed) -> list:
-        """The places in the pool that :func:`_rank` may take: what is written the same, and what is stored within :data:`CLOSE`."""
+        """The places in the pool that :func:`_rank` may take: what is written the same but for its sign, and what is stored within :data:`CLOSE`."""
         unit = repr(number.unit)
         if unit not in self.stored:
             self.stored[unit] = sorted((_stored_in(cited, number.unit), at) for at, cited in enumerate(self.pool))
         inner, outer = sorted(Fraction(number.value) / (1 + sign * Fraction(CLOSE)) for sign in (1, -1))
         values = self.stored[unit]
         close = values[bisect.bisect_left(values, (inner,)):bisect.bisect_left(values, (outer, len(self.pool)))]
-        return sorted({*self.written.get(number.value, ()), *(at for _, at in close)})
+        return sorted({*self.written.get(number.value, ()), *self.written.get(-number.value, ()), *(at for _, at in close)})
 
 
 def _placed(file: Path, table: str, field: str, text: str, number: Typed) -> tuple:
@@ -354,13 +376,16 @@ def find(manifest: dict, base_dir: Path, *, only: Sequence[Path] = (), every: bo
             line, text_line, position = _placed(file, table, field, text, number)
             on = line or text_line
             # Those written as it is say of which value it may be a copy; what is stored for them now, after a refresh, does not
-            alike = sorted((other, abs((pool[at].line or on) - on), at) for not_same, _, _, other, at in ranked if not not_same)
+            surest = min(ranked)[0] if ranked else _CLOSE
+            alike = sorted((other, abs((pool[at].line or on) - on), at) for how, _, _, other, at in ranked if how == surest != _CLOSE)
             named: dict = {}
             for *_, at in alike or ranked and [min(ranked)]:
                 named.setdefault(pool[at].ref, pool[at])
-            beside_it = sorted(((one, _right_for(one, typed, latex)) for one in named.values()), key=lambda one: one[1])
+            # "Fell by 12.2%" is right for -12.2, and is no longer right for 12.2
+            as_cited = _with_the_other_sign(typed) if surest == _OTHER_SIGN else typed
+            beside_it = sorted(((one, _right_for(one, as_cited, latex)) for one in named.values()), key=lambda one: one[1])
             cited, matches = beside_it[0] if beside_it else (None, False)
-            report.numbers.append(Unlinked(file, table, field, line, text_line, position, typed, cited, matches, tuple(beside_it[1:])))
+            report.numbers.append(Unlinked(file, table, field, line, text_line, position, typed, cited, matches, tuple(beside_it[1:]), surest == _OTHER_SIGN))
     report.files.extend(order)
     report.numbers.sort(key=lambda one: (order[one.file], one.line or 0, one.position or 0))
     report.cited = sum(counted.values())

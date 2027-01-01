@@ -23,7 +23,7 @@ import pytest
 import tomli_w
 
 import chartbook
-from chartbook import config, index, indexdiff, lock, manifest, snapshot, textcharts
+from chartbook import code, config, hashing, index, indexdiff, lock, manifest, snapshot, textcharts
 from chartbook.manifest import load_manifest
 from chartbook.refs import KIND_TABLES
 from chartbook.store import default_store
@@ -114,8 +114,43 @@ def test_a_key_does_for_every_kind_what_it_does_for_the_others(every_kind):
     assert not refused, f"Give these a value that most kinds take, in VALUES, or say that they are of a kind, in OF_A_KIND: {refused}"
 
 
+#: The sides of what a review of a method makes of a key, which is the same for every kind that takes it
+SIDES = {"how it is made": hashing.METHOD_FIELDS, "only describes it": hashing.ONLY_DESCRIBES, "its data, its text, or where it is": hashing.NO_PART_OF_A_METHOD}
+
+
+def test_every_key_is_of_the_method_or_is_not():
+    """A tag on a chart ended the review of how the chart is made, and the same tag on a table did not."""
+    on = {key: [side for side, keys in SIDES.items() if key in keys] for key in manifest._ASSET_KEYS}
+    assert not {key: sides for key, sides in on.items() if len(sides) != 1}, "Put each on one side, in `chartbook.hashing`: does it say how the thing is made?"
+    gone = set().union(*SIDES.values()) - set(on) - set(manifest.PROJECT_DEFAULTS) - {"title"}
+    assert not gone, f"no kind of asset takes these now: {gone}"
+
+
+def test_a_review_of_a_method_ends_where_how_it_is_made_changes_and_nowhere_else(every_kind):
+    """For each kind, each key that it takes: another value ends the review of its method where the key says how it is made, and only there."""
+    folder, raw = every_kind
+    was, wrong, looked = _records(folder, raw), [], 0
+    for key in manifest._ASSET_KEYS:
+        if key in OF_A_KIND:
+            continue
+        for kind in KIND_TABLES:
+            if kind in code.TEXTS:
+                continue  # it is reviewed as it is written
+            try:
+                now = _records(folder, _given(raw, key, [kind]))[kind]
+            except ValueError:
+                continue
+            looked += 1
+            # The code that it names is beside it, with a hash of its own
+            ended = any(now.get(field) != was[kind].get(field) for field in ("method_hash", "code_hash"))
+            if ended != (key in hashing.METHOD_FIELDS):
+                wrong.append(f"`{key}` on a {kind} {'ends' if ended else 'does not end'} the review of its method")
+    sites.put(folder, "chartbook.toml", tomli_w.dumps(raw))
+    assert looked > 100 and not wrong, "\n".join(wrong)
+
+
 #: What a review, a pin and a page are held to, each with the fields that may have it
-HELD_TO = {"its data": ("content_hash",), "how it is defined": ("spec_hash", "method_hash"), "its code": ("code_hash",)}
+HELD_TO = {"its data": ("content_hash",), "how it is defined": ("spec_hash", "method_hash"), "how it is made": ("method_hash",), "its code": ("code_hash",)}
 #: What a pin of a dependency that is read from a store or a folder leaves out: no number of theirs is read from here
 NOT_PINNED = ("chart", "notebook", "note", "file")
 
@@ -141,6 +176,8 @@ def test_every_place_that_holds_an_asset_says_the_same_of_it(every_kind, tmp_pat
     # What the loader fills in of an entry, and a pin reads as it is typed: a notebook's name, and a collection without its blanks. A series has no `column` already
     del raw["notebooks"]["x"]["name"]
     raw["notebooks"]["x"]["collection"] = " its own "
+    for table in ("claims", "tables"):  # whose definition.json has no sources
+        raw[table]["x"]["sources"] = ["FRED"]
     raw["tables"]["drawn"] = {"path": "drawn.html", "lock": True, "docs_path": "write_up.md", "code": ["src"]}
     sites.put(folder, "drawn.html", "<table></table>")
     pl.DataFrame({"date": [datetime.date(2026, 1, 1), datetime.date(2026, 2, 1)], "a": [1.0, 2.0]}).write_parquet(folder / "dated.parquet")
@@ -176,7 +213,7 @@ def test_every_place_that_holds_an_asset_says_the_same_of_it(every_kind, tmp_pat
             if kind.partition("/")[0] in NOT_PINNED and _id(kind) not in held and place.endswith(("store", "folder")) or kind not in ("claim", "table", DRAWN, SHOWS) and "results" in place:
                 continue
             for what, fields in HELD_TO.items():
-                if what == "how it is defined" and kind in (*texts, SHOWS) and "chartbook.lock" in place:
+                if what.startswith("how it is") and kind in (*texts, SHOWS) and "chartbook.lock" in place:
                     continue  # it is reviewed as it stands: its data is all of it
                 ours, theirs = ({one.get(field) for field in fields} - {None} for one in (mine, held.get(_id(kind), {})))
                 if ours & theirs or not ours and not theirs:
@@ -203,8 +240,8 @@ NO_NEWS = {
     **dict.fromkeys(("kind", "version", "id", "ref", "pipeline"), "says which record it is"),
     "location": "is where the file is, and another index has it elsewhere",
     **dict.fromkeys(("links_out", "cited_by"), "follows from the text, which is said to have changed"),
-    "method_hash": "is of the fields of spec_hash, which says it", "code_files": "is said of each asset whose code changed",
-    "inputs_now": "is said by stale_inputs", "why": "goes with status", "hashed_before": "says which ChartBook made the review",
+    "method_hash": "is of the fields of spec_hash, which says it", "same_text": "is the text as another checkout writes it", "code_files": "is said of each asset whose code changed",
+    "review_rules_not_met": "follows from the reviews, and from a policy that is the reader's own", "inputs_now": "is said by stale_inputs", "why": "goes with status", "hashed_before": "says which ChartBook made the review",
     **dict.fromkeys(("tier", "data_format", "key_cols", "data_path", "preview_path"), "of a table, its definition's hash says it"),
 }
 #: Fields of a record that only ``chartbook.lock`` has, which `index diff` does not read

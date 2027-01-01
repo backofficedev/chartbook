@@ -229,7 +229,7 @@ export function SearchPage() {
                   tag === t ? "border border-ink bg-ink font-medium text-bg" : "text-ink-3 hover:bg-surface-2 hover:text-ink-2",
                 )}
               >
-                #{t} <span className="tnum opacity-70">{count}</span>
+                #{t} <span className="tnum">{count}</span>
                 {tag === t && <X className="ml-1 inline size-3 align-[-2px]" />}
               </button>
             ))}

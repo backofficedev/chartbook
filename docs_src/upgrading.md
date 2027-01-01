@@ -42,6 +42,7 @@ depends_on = []
 
 To ask nothing of charts, as before, write `charts = []` under `[policy.required]`.
 
+(upgrading-reviews)=
 ### If you have reviews
 
 A review is now of one of two things ({doc}`guide/audit-a-result`): of the **method**, how an asset is made, or of the **text**, what is written. The reviews you have are read as they were given, so there is nothing to record again:
@@ -54,14 +55,24 @@ A review is now of one of two things ({doc}`guide/audit-a-result`): of the **met
 
 What you may have to change:
 
-- **A rule that asks for a review of the numbers.** A `[[policy.reviews]]` rule with `scope = "value"` over dataframes, tables, charts or models is refused, since such a review can no longer be made. Write `scope = "method"`. Over claims, notes and files it is read as `text`.
+- **A rule in the old words.** None is refused. A `[[policy.reviews]]` rule that says `value`, or has no `scope`, asks for the `text` of claims, notes and files, and for the `method` of every other kind. One that says `definition` asks for the `method`, and for the `text` of notes and files. A warning gives the lines to write. A review of a table's numbers does not meet such a rule: `chartbook audit` says that it is not met until somebody reviews the method.
+- **A review of another project's model, pinned by its commit.** 0.9.1 pinned no scores with it. After the next `chartbook lock inputs --update` the review is out of date: `its pin had no scores when it was reviewed`.
 - **A script that records reviews.** With nobody at a terminal, `chartbook review add` is refused unless the line names the reviewer: `--set reviewer=NAME`. It is then marked `reviewer_type = "ai"` unless the line gives another word, and the name that git has for you is refused, so a script of yours names itself. A review of a claim has to say `--scope method` or `--scope text`.
 - **A number that a refresh moved.** Until it is typed again, no review of its text counts. `chartbook review ls` begins with such numbers.
 - **What reads `--json`.** `chartbook audit` and `chartbook review ls` have new names for some keys: {doc}`changelog`.
 
-An older ChartBook cannot read the two words, so upgrade together with those you share reviews with. Where `chartbook.toml` has a `requires_chartbook` line, `chartbook review add` raises it to `>=0.9.2`. Where it has none, write one, and an older ChartBook then says that it is too old.
+An older ChartBook cannot read the two words. So the first review that you record writes `requires_chartbook = ">=0.9.2"` in `chartbook.toml`, or raises the line that is there, and says so. An older ChartBook then stops and says how to upgrade.
 
 To have the review of a method end when its code changes, name the code: {ref}`config-code`. Naming it ends the method reviews the asset has, once.
+
+### If you share a project and only one of you has upgraded
+
+Both versions read the same snapshots, stores and lockfiles, so you can go on working. Reviews that your co-author records with 0.9.1 count as in the table above. Then, in this order:
+
+1. Your co-author upgrades, with the lines above. Until then, record no review and leave the old words in the rules: either would stop them.
+2. One of you types `chartbook lock inputs --update`, and commits `chartbook.lock`. It now says what a review of another project's asset is held to. Without it, you can review what is pinned from a snapshot while you have its store, and nothing that is pinned by a commit.
+3. Record reviews, and commit `chartbook.toml` with the first one.
+4. Write the new words in the project's rules. In the rules of a catalog that you share, write them once everyone who uses it has 0.9.2.
 
 ## Upgrading to 0.9.0
 

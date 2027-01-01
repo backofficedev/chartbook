@@ -1197,10 +1197,8 @@ def _resolve_pinned(asset: AssetRef, manifest_dir: Path) -> Location:
             asset_id,
             "not_built",
             f"{asset_id!r} is a {record['location']['kind']} in a source of the pipeline "
-            f"{dependency.id!r} and has no pinned copy: a pin from a repository takes no table, "
-            f"and a snapshot writes one out only from a DuckDB file (`chartbook snapshot` "
-            f"there says what it could not). `chartbook snapshot` in that pipeline's folder, "
-            f"then `chartbook lock inputs --update` in {manifest_dir}, pins it.",
+            f"{dependency.id!r} and has no pinned copy. "
+            f"{locks.to_pin_a_table(dependency.id, entry, _in_its_folder(manifest_dir))}",
         )
     if not content_hash:
         raise AssetNotPinnedError(

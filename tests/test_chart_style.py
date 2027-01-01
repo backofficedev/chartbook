@@ -195,7 +195,7 @@ def test_a_setting_that_is_no_style_is_said_with_where_it_is(monkeypatch):
         config.get_site_chart_style()
 
 
-def test_a_catalog_and_the_sites_of_its_snapshots_have_one_style(tmp_path, monkeypatch):
+def test_a_catalog_and_the_sites_of_its_snapshots_have_one_style(tmp_path, monkeypatch, shell_in_other_processes):
     """So that the charts of every project in it look alike, whatever each chose for its own paper."""
     from tests import sites
 
