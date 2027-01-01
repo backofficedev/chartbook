@@ -59,7 +59,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **No badge is green where the audit says a rule is not met.** It was on a catalog's own page of a snapshot that 0.9.1 made, and on every page where the rule is in the catalog.
 - **A badge says where only an AI approved:** `Reviewed: method, text (ai)`. It read `Reviewed: method, text`, as if a person had.
 - **A count under a project's title shows what it counts.** A click on `1 not approved` went to the first ten claims, and the one it meant was on a later page of the list. Now the lists have only those, with `Show all` beside them.
-- **A table or a claim that a note shows cut says so:** `20 of 100 rows`, with a link to all of them.
+- **A table or a claim that a note shows cut says so:** `20 of 100 rows`, with a link to its page.
 - **A link to a heading of the same text works in a catalog:** `[the costs](#costs)` was plain text there.
 - Under "Cited By" on a Sphinx or MkDocs catalog, a project called `Rates, Spreads` has its name. It was `Rates and #44; Spreads`.
 - The small grey text of a site is darker in every theme, and easier to read.

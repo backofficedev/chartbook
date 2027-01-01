@@ -1222,6 +1222,18 @@ class TestADependencyThatHasToBeBuiltHere:
         self._typed(down, "run")
         self._typed(down, "run", "--frozen")
 
+    @pytest.mark.parametrize("named", ["rates", "acme/up"])
+    def test_a_table_is_read_by_the_dependencys_key_or_by_its_id(self, both, named):
+        """A dependency with a name of the project's own may be named by its pipeline's ID in the code: `lock --check` then said that all was pinned."""
+        _, down = both
+        manifest = down / "chartbook.toml"
+        manifest.write_text(manifest.read_text(encoding="utf-8").replace('"acme/up"', "rates").replace("acme/up:", "rates:"), encoding="utf-8", newline="\n")
+        self._typed(down, "run")
+        self._typed(down, "lock", "--check")
+        (down / "build.py").write_text(_READS.format(name="in_db").replace("acme/up", named), encoding="utf-8", newline="\n")
+        for words in (["lock", "--check"], ["run", "--frozen"]):
+            assert "rates:in_db: is used in build.py:5" in self._typed(down, *words, fails=True).output
+
     def test_a_fresh_clone_is_told_to_build_it(self, both, work, monkeypatch):
         """`--frozen` named `chartbook lock inputs`, which builds nothing, and said that the bytes were gone."""
         _, down = both

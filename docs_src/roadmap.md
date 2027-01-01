@@ -252,6 +252,10 @@ Found while 0.9.2 was made:
   page wider than a phone.
 - On a React site, Back from a claim opens the first page of a long list, and a page that is opened by a link is not announced to a
   screen reader.
+- A list of claims that a count opened (`3 not approved`) is whole again after Back from one of them: the filter is not in the address.
+- A name of a table that code puts together (`"rates:" + name`) is not seen by `chartbook lock --check`, which says OK of a table with
+  no pin. The build stops at it.
+- `chartbook audit` goes by ChartBook's default rules, and does not say so, where the catalog that the settings name is away.
 - In a column of numbers, whole ones get a comma and others do not: `12,345` and `13579.5`.
 - `chartbook store export ID --latest` in the sharing guide needs `--store` for a project in two stores.
 - "The commit is not pushed" is said of a commit that came from the remote.

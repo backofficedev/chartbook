@@ -33,7 +33,6 @@ The index schema is singular by design: there is one writer, this one.
 
 from __future__ import annotations
 
-import contextlib
 import copy
 import json
 import os
@@ -2047,8 +2046,11 @@ def build_site_index(manifest: dict, **options) -> dict:
         from chartbook.check import active_policy
 
         # The rules of this machine's catalog hold for it, and the audit goes by them: a badge is not green where it fails
-        with contextlib.suppress(OSError, ValueError):  # the audit says what is wrong with that catalog
+        try:
             audit.note_the_rules_of(index["records"], active_policy(manifest)[0], manifest["project"]["id"])
+        except (OSError, ValueError) as error:
+            if any(record.get("kind") == "Review" for record in index["records"]):
+                warnings.warn(f"The badges of reviews do not follow the rules of this computer's catalog, which cannot be read: {error}", stacklevel=2)
     return hide_from_site(index, manifest)
 
 
