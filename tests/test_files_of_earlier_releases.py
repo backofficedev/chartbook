@@ -1,6 +1,6 @@
 """What an earlier release wrote, this version reads: every review holds, every pin is met, and the snapshot is shown.
 
-The files are those that the release itself wrote, in ``fixtures/written_by_0.9.1.zip`` (see :mod:`tests.written_by_a_release`, which makes the zip
+The files are those that the release itself wrote, in ``fixtures/written_by_0.9.1.zip`` and those of the releases since (see :mod:`tests.written_by_a_release`, which makes the zip
 of the next release too: each one that is there is read). The rest of the suite writes its old reviews with :mod:`tests.old_reviews`, so that what it
 writes is held to the real ones here.
 
@@ -30,6 +30,9 @@ from tests.fixtures import use_site
 from tests.written_by_a_release import ASSETS, MADE
 
 WRITTEN = sorted((Path(__file__).parent / "fixtures").glob("written_by_*.zip"))
+#: Those of a release whose reviews were of a `value` and a `definition`: what is said of these words is read in their files alone
+IN_OLD_WORDS = [file for file in WRITTEN if file.stem == "written_by_0.9.1"]
+assert IN_OLD_WORDS, "without the files of 0.9.1, the tests of the old words would be left out and nothing would say so"
 #: What the reader of a project types
 ASKS = {
     "rates": ("audit", "review ls", "lock outputs --check", "run --check", "lineage --check"),
@@ -37,12 +40,21 @@ ASKS = {
 }
 
 
-@pytest.fixture(params=WRITTEN, ids=lambda file: file.stem.rpartition("_")[2])
-def written(request, tmp_path, monkeypatch) -> Path:
-    with zipfile.ZipFile(request.param) as file:
+def _unpacked(zipped: Path, tmp_path: Path, monkeypatch) -> Path:
+    with zipfile.ZipFile(zipped) as file:
         file.extractall(tmp_path)
     monkeypatch.setenv(config.STORE_ENV_VAR, str(tmp_path / "store"))
     return tmp_path
+
+
+@pytest.fixture(params=WRITTEN, ids=lambda file: file.stem.rpartition("_")[2])
+def written(request, tmp_path, monkeypatch) -> Path:
+    return _unpacked(request.param, tmp_path, monkeypatch)
+
+
+@pytest.fixture(params=IN_OLD_WORDS, ids=lambda file: file.stem.rpartition("_")[2])
+def in_old_words(request, tmp_path, monkeypatch) -> Path:
+    return _unpacked(request.param, tmp_path, monkeypatch)
 
 
 def _typed(folder: Path, args: str) -> str:
@@ -68,10 +80,17 @@ def test_every_review_holds_and_every_pin_is_met(written, monkeypatch):
     assert _files(written) == before, "a command that reads wrote"
     assets = json.loads(_typed(written / "rates", "review ls --json"))["result"]["assets"]
     assert len(assets) == len(ASSETS)
-    wrong = [one["id"] for one in assets if one["method_review"] != "current" or "current" not in (one["text_review"], one["numbers_review"])]
+    kinds = {one["id"]: one["id"].partition(":")[2].partition("/")[0] for one in assets}
+    wrong = [one["id"] for one in assets if any(one[f"{scope}_review"] != "current" for scope in reviews.scopes_of(kinds[one["id"]]))]
     assert not wrong, f"not reviewed: {wrong}"
     report = _typed(written / "report", "audit claim/summary")
     assert report.count("method reviewed by Maya") == 4, report  # each asset it is made from, by the reviews its own project gave
+
+
+def test_a_review_in_the_old_words_holds_for_the_numbers_too(in_old_words):
+    assets = json.loads(_typed(in_old_words / "rates", "review ls --json"))["result"]["assets"]
+    wrong = [one["id"] for one in assets if one["method_review"] != "current" or "current" not in (one["text_review"], one["numbers_review"])]
+    assert len(assets) == len(ASSETS) and not wrong, f"not reviewed: {wrong}"
 
 
 def test_to_pin_it_again_changes_what_this_version_adds_alone(written, monkeypatch):
@@ -88,8 +107,8 @@ def test_to_pin_it_again_changes_what_this_version_adds_alone(written, monkeypat
     assert held == {key: {one["id"]: one.get("content_hash") or one.get("pinned_hash") for one in now[key]} for key in ("dependencies", "records")}
 
 
-def test_the_reviews_that_the_suite_writes_as_old_ones_are_those_the_release_wrote(written):
-    folder = written / "rates"
+def test_the_reviews_that_the_suite_writes_as_old_ones_are_those_the_release_wrote(in_old_words):
+    folder = in_old_words / "rates"
     wrong = []
     for file in sorted((folder / "reviews").glob("*.toml")):
         for theirs in tomlfile.read(file)["review"]:
@@ -189,9 +208,19 @@ def _reader(written: Path, monkeypatch) -> Path:
     return folder
 
 
-def test_the_line_to_type_for_their_pin_of_a_commit_works(written, monkeypatch):
-    """No snapshot has what it does not say: the command says to pin it again, and that is enough."""
+def test_their_pin_of_a_commit_is_met(written, monkeypatch):
     folder = _reader(written, monkeypatch)
+    was = (folder / "chartbook.lock").read_bytes()
+    for args in ("audit", "audit claim/fit", "lock --check", "run --check", "lineage --check", "lock inputs"):
+        said = _typed(folder, args)
+        assert "out of date" not in said, said
+    assert "reviewed by Ann" in _typed(folder, "audit claim/fit")
+    assert (folder / "chartbook.lock").read_bytes() == was, "a lockfile that nobody asked to update was written"
+
+
+def test_the_line_to_type_for_their_pin_of_a_commit_works(in_old_words, monkeypatch):
+    """No snapshot has what it does not say: the command says to pin it again, and that is enough."""
+    folder = _reader(in_old_words, monkeypatch)
     args = "review add acme/rates:claim/level --scope text --verdict approved --set reviewer=sam --set reviewer_type=ai"
     ended = CliRunner().invoke(main, args.split())
     assert ended.exit_code == 1 and "Pin it again" in ended.output, ended.output
@@ -203,20 +232,20 @@ def test_the_line_to_type_for_their_pin_of_a_commit_works(written, monkeypatch):
     assert [one for one in held.values() if one not in ("current", None)] == [] and len(held) >= len(added), held
 
 
-def test_where_their_snapshot_does_not_hold_enough_a_new_one_is_made_once(written, monkeypatch):
+def test_where_their_snapshot_does_not_hold_enough_a_new_one_is_made_once(in_old_words, monkeypatch):
     monkeypatch.setattr(snapshot, "hashes_to_review", lambda *_: {})
-    folder = written / "rates"
+    folder = in_old_words / "rates"
     assert "another project can review" in " ".join(_typed(folder, "snapshot").split())
     assert "No new snapshot" in _typed(folder, "snapshot")
-    _typed(written / "report", "lock inputs --update")
-    records = lock.read_lock(written / "report").assets
+    _typed(in_old_words / "report", "lock inputs --update")
+    records = lock.read_lock(in_old_words / "report").assets
     for asset, keys in {"rates": ("method_hash",), "model/ar": ("method_hash",), "claim/level": ("method_hash", "text_hash")}.items():
         assert set(keys) <= set(records[f"acme/rates:{asset}"]), asset
 
 
-def test_a_review_of_a_model_whose_pin_had_no_scores_does_not_say_that_they_changed(written, monkeypatch):
+def test_a_review_of_a_model_whose_pin_had_no_scores_does_not_say_that_they_changed(in_old_words, monkeypatch):
     """A pin of a commit had the hash of the model alone. This version's has its scores too, which that reviewer never saw."""
-    folder = _reader(written, monkeypatch)
+    folder = _reader(in_old_words, monkeypatch)
     assert "numbers reviewed by Ann" in _typed(folder, "audit claim/fit")
     _typed(folder, "lock inputs --update")
     said = " ".join(_typed(folder, "audit claim/fit").split())
@@ -237,8 +266,8 @@ def _with_a_rule(manifest: Path, kinds, word) -> None:
 
 @pytest.mark.parametrize("word", OLD_WORDS, ids=str)
 @pytest.mark.parametrize("kind", KINDS)
-def test_an_old_rule_is_read_and_says_the_line_to_write(written, monkeypatch, kind, word):
-    folder = written / "rates"
+def test_an_old_rule_is_read_and_says_the_line_to_write(in_old_words, monkeypatch, kind, word):
+    folder = in_old_words / "rates"
     _with_a_rule(folder / "chartbook.toml", [kind], word)
     asks = "text" if kind in OLD_WORDS[word] else "method"
     with pytest.warns(UserWarning) as said:
@@ -271,9 +300,9 @@ def test_an_old_rule_over_every_kind_is_two_and_the_line_it_says_is_one_that_can
 
 
 @pytest.mark.parametrize("word", ["value", None], ids=str)
-def test_an_old_rule_that_an_old_review_no_longer_meets_is_not_met(written, word):
+def test_an_old_rule_that_an_old_review_no_longer_meets_is_not_met(in_old_words, word):
     """A review of a table's numbers, or of a dataframe as it is, says nothing of how it is made."""
-    folder = written / "rates"
+    folder = in_old_words / "rates"
     for file in (folder / "reviews").glob("*.toml"):
         kept = [one for one in tomlfile.read(file)["review"] if one["scope"] == "value"]
         file.write_text(tomli_w.dumps({"review": kept}), encoding="utf-8", newline="\n")
@@ -339,8 +368,8 @@ def test_the_first_review_writes_the_line_that_tells_a_co_author_to_upgrade(writ
     assert "requires_chartbook" not in _typed(folder, "review add claim/summary --scope method --verdict approved --set reviewer=sam --set reviewer_type=ai")
 
 
-def test_a_review_that_does_not_say_who_it_was_by_is_not_said_to_be_no_persons(written):
-    folder = written / "rates"
+def test_a_review_that_does_not_say_who_it_was_by_is_not_said_to_be_no_persons(in_old_words):
+    folder = in_old_words / "rates"
     with open(folder / "chartbook.toml", "a", encoding="utf-8", newline="\n") as manifest:
         manifest.write('\n[[policy.reviews]]\nkinds = ["claim"]\nscope = "text"\nmatch = { reviewer_type = "human" }\n')
     said = " ".join(CliRunner().invoke(main, ["review", "ls", "--project-dir", str(folder)]).output.split())
