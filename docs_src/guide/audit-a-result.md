@@ -114,7 +114,7 @@ Added a review of the text of acme/outlook:claim/unemployment: reviews/unemploym
 
 Away from a terminal a review is marked `reviewer_type = "ai"`, and the audit shows it as `claude (ai, approved)`. One in the name git has for you is refused there, and so is one marked as a person's. The rule of step 1 asks for a human, so the claim stays on your list: `approved by claude, not by a person`. **A rule with no `match` is met by an agent's approval too.** Where you mean a person, write `match = { reviewer_type = "human" }`.
 
-ChartBook cannot tell a person from a program that types at a terminal. [Signed commits](https://docs.github.com/en/authentication/managing-commit-signature-verification) can.
+ChartBook cannot tell a person from a program that types at a terminal. [Signed commits](https://docs.github.com/en/authentication/managing-commit-signature-verification) show whose key was used, which says more where an agent has no access to that key.
 
 ## 3. When the data is revised
 

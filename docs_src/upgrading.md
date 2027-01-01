@@ -30,7 +30,7 @@ A project that installs with pip: `pip install --upgrade chartbook`. The second 
 
 ### If a chart does not name its data
 
-`chartbook run --check` now fails on a chart with no `depends_on`. Name the dataframes it is drawn from, or say that there are none:
+From 0.9.3, `chartbook run --check` fails on a chart with no `depends_on`. Name the dataframes it is drawn from, or say that there are none:
 
 ```toml
 [charts.curve]

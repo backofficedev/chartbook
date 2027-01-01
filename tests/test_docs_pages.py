@@ -10,7 +10,6 @@ from pathlib import Path
 import pytest
 
 from chartbook import identity
-from chartbook.__about__ import __version__
 
 ROOT = Path(__file__).parent.parent
 #: The pages with admonitions of MyST, and what an agent or a new project reads
@@ -76,9 +75,7 @@ def test_the_example_pdf_is_fit_to_be_public():
     text = DEMO.pdf_text(ROOT / DEMO.PDF)
     assert DEMO.found_in("the PDF", text, [b"/Users/", b"/home/", b"C:\\Users", b"/private/"]) == []
     links = [link.decode() for link in DEMO._LINK.findall(text)]
-    # Until the PDF is made again for 0.9.2, the one in git links to the address the catalog had before. A release does not pass with it
-    before = [DEMO.ADDRESS.replace("/demo-catalog", "/chartbook/demo-catalog")] if __version__.startswith("0.9.2.dev") else []
-    assert links and all(link.startswith(tuple(f"{address}/#/p/" for address in (DEMO.ADDRESS, *before))) for link in links)
+    assert links and all(link.startswith(f"{DEMO.ADDRESS}/#/p/") for link in links)
 
 
 @pytest.mark.parametrize("local", [True, False])

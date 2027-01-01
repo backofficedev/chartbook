@@ -26,12 +26,13 @@ _LINKED = re.compile(r"""(?<=cb:)([^\s"'()<>@#?\\:]+:[^\s"'()<>@#?\\:]+)""")
 _COMMENT = re.compile(r"\s*(?:#|--|//)")
 
 
-def lines_that_use(project_dir: Path, project: str, wanted: Collection[str], dependencies: Mapping) -> dict[str, list[str]]:
+def lines_that_use(project_dir: Path, project: str, wanted: Collection[str], dependencies: Mapping, keys: Optional[Mapping[str, str]] = None) -> dict[str, list[str]]:
     """The lines of a project that name an asset, ``notes/summary.md:3``, by the asset's ID; one that no line names is not in it.
 
     :param project: The project's own ID.
     :param wanted: The IDs asked about, each as the lockfile names it.
     :param dependencies: The project's ``[dependencies]``.
+    :param keys: The key there of a dependency, by its pipeline's own ID, which code may name as well.
     """
     from chartbook.check import shown_file
     from chartbook.reviews import canonical_asset_id
@@ -44,6 +45,9 @@ def lines_that_use(project_dir: Path, project: str, wanted: Collection[str], dep
             asset_id = canonical_asset_id(reference, project, dependencies)
         except ValueError:
             continue  # not a reference, or one that a check says is wrong
+        owner, _, asset = asset_id.rpartition(":")
+        if asset_id not in wanted and owner in (keys or {}):
+            asset_id = f"{keys[owner]}:{asset}"
         if asset_id in wanted:
             place = shown_file(file, project_dir) + (f":{line}" if line else "")
             if place not in found.setdefault(asset_id, []):

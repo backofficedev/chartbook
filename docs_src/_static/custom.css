@@ -23,6 +23,12 @@ html[data-theme="light"] a:has(> .only-dark) {
     display: none !important;
 }
 
+/* Below a wide window the theme keeps the page's contents in a drawer beyond the right edge, and the page scrolled sideways to it */
+html,
+body {
+    overflow-x: clip;
+}
+
 /* A picture that is a link needs no icon after it */
 a.image-reference::after {
     display: none !important;
@@ -457,4 +463,11 @@ html[data-theme="dark"] .cb-showcase-stage {
 @keyframes cb-fade-in {
     from { opacity: 0.25; }
     to   { opacity: 1; }
+}
+
+/* From 1280 pixels the theme's header is as wide as the window, and the logo touched its edge */
+@media (max-width: 1312px) {
+    #main-header > .container {
+        padding-inline: 1rem;
+    }
 }

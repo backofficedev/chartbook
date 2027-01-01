@@ -43,6 +43,8 @@ Made bank_lending. To begin:
   cd bank_lending
   uv run chartbook run
   uv run chartbook docs open
+
+The run builds the project and its site. Commit what it wrote, chartbook.lock too. Then see what is still missing:
   uv run chartbook run --check
 …
 ```

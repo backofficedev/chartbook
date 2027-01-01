@@ -1257,6 +1257,13 @@ def test_no_badge_is_green_where_the_audit_says_a_rule_is_not_met(paper, tmp_pat
         assert found["dataframe/rates"] == "reviewed"
 
 
+def test_a_site_says_that_it_could_not_read_the_rules_of_the_catalog(paper):
+    """The audit stopped at the broken file, and the site was green with no word of it."""
+    _write(Path.home() / ".chartbook" / "catalog.toml", "[project\n")
+    with pytest.warns(UserWarning, match="do not follow the rules of this computer's catalog"):
+        index.build_site_index(load_manifest(paper))
+
+
 def test_a_rejection_of_what_a_pin_does_not_say_is_still_said(paper, tmp_path, monkeypatch):
     """With the store away and a lockfile of 0.9.1, which has no hash of a method, `review ls` said that nothing was reviewed."""
     monkeypatch.setenv(config.STORE_ENV_VAR, str(tmp_path / "store"))

@@ -5,7 +5,7 @@ Source "/tapes/_settings.tape"
 
 Hide
 Source "/tapes/_tutorial_store.tape"
-Type `mkdir -p /work/tutorial && cp -r /repos/us-rates-outlook /repos/treasury-rate-forecasts /work/tutorial/ && chartbook trust /work/tutorial/us-rates-outlook > /dev/null && chartbook trust /work/tutorial/treasury-rate-forecasts > /dev/null && cd /work/tutorial/us-rates-outlook && chartbook lock inputs > /dev/null 2>&1 && export PS1='\[\e[38;5;75m\]tutorial\[\e[0m\] $ ' && clear` Enter
+Type `git config --global safe.directory '*' && for r in us-treasury-curve treasury-rate-forecasts; do git config --global url./repos/$r.insteadOf https://github.com/backofficedev/$r; done; mkdir -p /work/tutorial && cp -r /repos/us-rates-outlook /repos/treasury-rate-forecasts /work/tutorial/ && chartbook trust /work/tutorial/us-rates-outlook > /dev/null && chartbook trust /work/tutorial/treasury-rate-forecasts > /dev/null && cd /work/tutorial/us-rates-outlook && chartbook lock inputs > /dev/null 2>&1 && chartbook export tex paper/chartbook-values.tex > /dev/null 2>&1 && export PS1='\[\e[38;5;75m\]tutorial\[\e[0m\] $ ' && clear` Enter
 Sleep 20s
 Show
 

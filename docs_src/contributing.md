@@ -253,7 +253,7 @@ A build that cannot record the commit stops and says what to do: a folder whose 
 
 Between releases, `main` carries a development version: right after `0.7.0` is released, `src/chartbook/__about__.py` says `0.7.1.dev0`. An install from `main` then never reads as the release, and `pip install -U chartbook-cli` replaces it with the release when that comes out (a development version is older than its release). The skill's `chartbook-version` in `src/chartbook/skills/SKILL.md` (and its two copies) follows it. The template's `_chartbook_version` in `template/cookiecutter.json` stays at the last release, `0.7.0`: it is the floor a new project asks for, and a development version is on no index, so a project made from `main`, or moved to it by `cruft update`, could not be installed.
 
-A release sets all of them to its own version (`0.8.0`), with the three places in `packages/chartbook-cli` that say it, and tests keep them in step: those and the skill's equal to the package's, and the template's equal to it at a release and an earlier release in between. Where `SINCE` in `src/chartbook/lock.py` names a development version (`0.8.0.dev0`), the release sets it to the final one (`0.8.0`); a test stops a release that did not. Once the release is published, `main` moves on to the next development version (`0.8.1.dev0`). When a breaking change is merged after that, the next release is no patch release, and the development version says so (`0.9.0.dev0`).
+A release sets all of them to its own version (`0.8.0`), with the three places in `packages/chartbook-cli` that say it. Then `uv lock` writes the new version into `uv.lock`, and in `docs_src/changelog.md` `[Unreleased]` becomes `[0.8.0] - 2026-12-24`. Tests keep the versions in step: those and the skill's equal to the package's, and the template's equal to it at a release and an earlier release in between. Where `SINCE` in `src/chartbook/lock.py` names a development version (`0.8.0.dev0`), the release sets it to the final one (`0.8.0`); a test stops a release that did not. Once the release is published, `main` moves on to the next development version (`0.8.1.dev0`). When a breaking change is merged after that, the next release is no patch release, and the development version says so (`0.9.0.dev0`).
 
 Publishing is by hand, never a doit task: after the tag, from the clean checkout at that commit,
 
@@ -280,16 +280,16 @@ cd ..
 uv run python docs_src/_demo/make_demo_catalog.py
 ```
 
-It clones the four public repositories into a temporary folder, and takes some five minutes. It needs `xelatex`. Where the four are ready for the release on your computer and not pushed yet, add `--projects-in FOLDER`, the folder that holds them: it clones what is committed there. It writes two things:
+It clones the four public repositories into a temporary folder, and takes some five minutes. It needs `xelatex` and `pdftoppm` (of Poppler). Where the four are ready for the release on your computer and not pushed yet, add `--projects-in FOLDER`, the folder that holds them: it clones what is committed there. It writes:
 
-- `docs_src/_static/examples/us-rates-outlook.pdf`, which is committed to `main` and reaches the site with the docs;
+- `docs_src/_static/examples/us-rates-outlook.pdf`, and the picture of it on the docs' home page, which are committed to `main` and reach the site with the docs;
 - `_build/demo-catalog/`, some 130 MB, which is not committed to `main`.
 
-It stops, and writes neither, where one of them holds a folder of your computer, its name or an email address, or where a link of the PDF has no page in the catalog.
+It stops, and writes nothing, where one of them holds a folder of your computer, its name or an email address, or where a link of the PDF has no page in the catalog.
 
 At a release:
 
-1. Run the script before the tag, at the version to be released: the foot of each page of the catalog says which ChartBook made it. Commit the PDF.
+1. Run the script before the tag, at the version to be released: the foot of each page of the catalog says which ChartBook made it. Commit the PDF and the picture.
 2. Put the catalog in its repository, as one commit in place of the earlier one, so that the repository does not grow by some 40 MB each time:
 
    ```bash

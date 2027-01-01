@@ -4647,7 +4647,8 @@ def _tables_read(project_dir: Path, project: str, locked: Lock, dependencies: di
         asset_id for asset_id, record in locked.assets.items()
         if not record.get("content_hash") and (record.get("location") or {}).get("kind") in ("table", "query")
     }
-    return lines_that_use(project_dir, project, unpinned, dependencies)
+    keys = {pipeline: entry["id"] for entry in locked.dependencies if (pipeline := pinned_pipeline(entry))}
+    return lines_that_use(project_dir, project, unpinned, dependencies, keys)
 
 
 def to_pin_a_table(key: str, entry: Optional[dict], there: str = "") -> str:
@@ -6652,7 +6653,7 @@ def _used_and_gone(
 
     project_dir = report.lockfile.parent
     project, dependencies = _read_pipeline(project_dir)
-    return dict(sorted(lines_that_use(project_dir, project, gone, dependencies).items()))
+    return dict(sorted(lines_that_use(project_dir, project, gone, dependencies, {newest.pipeline: key}).items()))
 
 
 def _still_used_said(key: str, used: dict[str, list[str]], newest: "snapshot.Snapshot", at_a_commit: bool, there: str) -> str:
