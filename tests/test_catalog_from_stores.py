@@ -104,6 +104,7 @@ def test_the_records_of_every_kind_in_a_catalog_match_their_schemas(computer, ha
         newest = list(computer.team.glob("increments/*/*/_chartbook/index.json"))
         assert newest
         for kept in newest:
+            kept.chmod(0o644)  # a store's file may not be written to, and Windows then removes none
             kept.unlink()
     records = index.build_index(load_manifest(computer.user / ".chartbook"))["records"]
     assert {"Claim", "Note", "Notebook", "Table", "Chart", "Model", "File", "Dataframe"} <= {one["kind"] for one in records}
