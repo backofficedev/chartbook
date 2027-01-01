@@ -337,12 +337,12 @@ answer["result"]["path"]
 | skipped_step | `pipeline`, `path`?, `message` |
 | snapshot | `pipeline`, `commit`, `made_at`, `store`? |
 | snapshots_size | `snapshot_count`, `size_bytes` |
-| step | `pipeline`, `path`, `origin`, `to_snapshot`, `outputs_check`? {outputs_check}, `older_outputs` [older_output], `reviews_out_of_date_count`?, `review_rules_not_met_count`?, `reviews_problem`? |
+| step | `pipeline`, `path`, `origin`, `to_snapshot`, `outputs_check`? {outputs_check}, `older_outputs` [older_output], `reviews_out_of_date_count`?, `review_rules_not_met_count`?, `reviewed_and_gone_count`?, `reviews_problem`? |
 | store_info | `store`, `url`, `read_only`, `reachable`, `message`?, `owner`?, `yours`, `holds`? [held], `routed`, `newest`?, `unreadable_count`?, `clearable`? {snapshots_size}, `trash`? {trash} |
 | store_problem | `content_hash`?, `path`, `message`, `status`, `kept_by` |
 | stored_snapshot | `pipeline`, `commit`, `made_at`, `store`?, `path`, `complete`, `made_by`, `added_bytes`, `elsewhere_count`, `builds_on`?, `missing_count` |
 | to_build | `pipeline`, `commit`?, `repository`?, `folder`? |
-| to_review | `id`, `scope`, `state`, `why`?, `rule`?, `to_type` |
+| to_review | `id`, `scope`, `state`, `why`?, `rule`?, `to_type`? |
 | trash | `run_count`, `size_bytes` |
 | trusted_folder | `path`, `level`, `id`?, `repository`?, `since`?, `worktrees` |
 | trusted_repository | `repository`, `level`, `since`? |
@@ -608,6 +608,7 @@ answer["result"]["path"]
 | `results` | a list of objects | The matches, the best first |
 | `review` | text | The review's ID |
 | `review_count` | a whole number | How many current reviews say it |
+| `reviewed_and_gone_count` | a whole number | How many assets that are not there have reviews, which fails `chartbook audit`; null where the pipeline records no review and its policy asks for none, and where `reviews_problem` says why it is not known |
 | `review_rules_not_met_count` | a whole number | How many review rules of the policy are not met, as `chartbook audit` says; null where the pipeline records no review and its policy asks for none, and where `reviews_problem` says why it is not known |
 | `reviews_not_staged` | a list of IDs | What has reviews that are not in the folder |
 | `reviews_out_of_date` | a list of objects | Assets no audited claim or table rests on that have a review out of date and none current |
@@ -678,7 +679,7 @@ answer["result"]["path"]
 | `tier` | any JSON | What the table is made of: 1 for a file to show, 2 for values, 3 for both |
 | `to_build` | a list of objects | Pipelines that have to be built and snapshotted before they can be pinned |
 | `to_snapshot` | true or false | Whether it was built and has no snapshot of it yet: `chartbook snapshot` in its folder makes one |
-| `to_type` | text | The command that records the review |
+| `to_type` | text | The command that records the review, with a place for the reviewer's name; null where a reviewer did not approve it, which is changed first |
 | `todo` | a list of objects | The reviews left to give, in the order to give them |
 | `tool` | text | The verifier's name |
 | `trash` | an object | What `chartbook store gc` moved, and can put back |

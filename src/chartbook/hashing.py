@@ -38,6 +38,7 @@ from __future__ import annotations
 import contextlib
 import errno
 import fnmatch
+import functools
 import glob
 import hashlib
 import json
@@ -47,7 +48,7 @@ import stat
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path, PurePath, PureWindowsPath
-from typing import Iterable, Optional, Union
+from typing import Any, Callable, Iterable, Iterator, Mapping, Optional, Union
 
 from chartbook import jsonfile, looking
 from chartbook.replacing import replace_when_let
@@ -830,6 +831,70 @@ def hash_path(
     return hash_files(found.files, found.root, cache)
 
 
+#: The bytes that git takes for no part of a text, where it decides whether a checkout may write a file's line endings its own way
+_NOT_TYPED = bytes(one for one in (*range(32), 127) if one not in b"\b\t\n\f\x1b")
+
+
+def as_text(chunks: Iterable[bytes]) -> Optional[tuple[str, str]]:
+    """The hash of a text file with each line ended by LF, and with each ended by CRLF; None of a file that is no text.
+
+    The words of a file are the same however a checkout ends its lines. What
+    is a text is decided as git does, which writes a text with CRLF on
+    Windows (``core.autocrlf``) and nothing else: no NUL, no CR alone, and
+    next to none of the other bytes that nobody types. A byte-order mark and
+    a file's encoding are left as they are.
+    """
+    plain, windows, typed, odd, held = hashlib.sha256(), hashlib.sha256(), 0, 0, b""
+    for chunk in chunks:
+        chunk = held + chunk
+        held = b"\r" if chunk.endswith(b"\r") else b""  # the LF after it may be in the next one
+        text = (chunk[:-1] if held else chunk).replace(b"\r\n", b"\n")
+        if b"\r" in text or b"\0" in text:
+            return None
+        found = len(text) - len(text.translate(None, _NOT_TYPED))
+        typed, odd = typed + len(text) - text.count(b"\n") - found, odd + found
+        plain.update(text)
+        windows.update(text.replace(b"\n", b"\r\n"))
+    return None if held or typed >> 7 < odd else (format_hash(plain.hexdigest()), format_hash(windows.hexdigest()))
+
+
+def _chunks(path: Path) -> Iterator[bytes]:
+    with open(path, "rb", opener=jsonfile.regular) as f:
+        while chunk := f.read(_CHUNK_SIZE):
+            yield chunk
+
+
+def path_as_text(path: Union[str, Path]) -> tuple[str, ...]:
+    """The hashes of what a declared ``path`` names, its texts with LF and its texts with CRLF; empty where nothing is there, or no text.
+
+    Of a folder or a glob each is of the listing (:func:`hash_files`), in
+    which a file that is no text has the hash of its bytes.
+    """
+    found = find_files(path)
+    if found is None:
+        return ()
+    if found.single:
+        return as_text(_chunks(found.files[0])) or ()
+    return listing_as_text({Path(os.path.relpath(file, os.path.abspath(found.root))).as_posix(): functools.partial(_chunks, Path(file)) for file in found.files})
+
+
+def listing_as_text(files: Mapping[str, Callable[[], Iterable[bytes]]]) -> tuple[str, ...]:
+    """:func:`path_as_text`, of several files, each by its path with what reads it."""
+    listed = []
+    for name, read in files.items():
+        listed.append((name, as_text(read()) or (format_hash(_hex_of(read())),) * 2))
+    if all(one == other for _, (one, other) in listed):
+        return ()
+    return tuple(hash_listing(FileEntry(name, 0, both[at]) for name, both in listed).content_hash for at in (0, 1))
+
+
+def _hex_of(chunks: Iterable[bytes]) -> str:
+    digest = hashlib.sha256()
+    for chunk in chunks:
+        digest.update(chunk)
+    return digest.hexdigest()
+
+
 def _normalize_text(text: str) -> str:
     """Normalize line endings to LF, and drop a leading byte-order mark, so hashes match across macOS, Linux, and Windows.
 
@@ -1042,20 +1107,21 @@ def text_hash(text: str) -> str:
     return format_hash(hashlib.sha256(_normalize_text(text).encode("utf-8", "surrogatepass")).hexdigest())
 
 
-def claim_hashes(definition: bytes) -> dict[str, str]:
+def claim_hashes(definition: bytes, entry: Mapping[str, Any]) -> dict[str, str]:
     """What a review of a claim names, from its ``definition.json``: the ``method_hash``, how its numbers are made, and the ``text_hash``, what it says.
 
     Beside them the ``spec_hash``, of the two together with the checked
     numbers left out, which a review from before 0.9.2 names. The method is
-    the definition as a review covers it (:func:`definition_reviewed`), less
-    the ``body``.
+    what :func:`method_in` leaves of the definition as a review covers it
+    (:func:`definition_reviewed`): all but the ``body``. And of what its
+    *entry* says beside that (:func:`beside_its_bundle`).
     """
     written = jsonfile.loads(definition.decode("utf-8"))
-    covered = definition_reviewed({key: value for key, value in written.items() if key != "body"}, claim=True)
+    covered = definition_reviewed(method_in(written), claim=True)
     body = str(written.get("body") or "")
     return {
         "spec_hash": spec_hash_of_definition(definition, claim=True),
-        "method_hash": format_hash(hashlib.sha256(_definition_bytes(covered)).hexdigest()),
+        "method_hash": method_hash_of({**covered, **beside_its_bundle(entry)}),
         **({"text_hash": text_hash(body)} if body.strip() else {}),
     }
 
@@ -1424,6 +1490,76 @@ _SPEC_EXCLUDED_KEYS = frozenset({
 })
 
 
+#: The fields of an asset's entry, by what a review of its method makes of them: the one list, for every kind. One that is
+#: in none of the three is a field of the author's own. It may say how the asset is made, so it is part of the method
+METHOD_FIELDS = frozenset({
+    # What it is made from, and where its data comes from
+    "depends_on", "trained_on", "derived_from", "dataframe", "source", "sources", "providers", "provider_links", "pull_method", "table", "query",
+    "mnemonic", "format", "read_options", "order_by",
+    # What its data is
+    "date_col", "key_col", "key_cols", "series", "unit", "units", "bounds", "frequency", "observation_period", "release_lag", "release_timing",
+    "seasonal_adjustment", "as_of", "start_date", "end_date", "tier",
+    # How it is made and checked, in words, in tests and in code
+    "docs", "docs_path", "code", "verified_by",
+})
+#: These only describe it: what it is called and filed under, who answers for it, and who may use it
+ONLY_DESCRIBES = frozenset({
+    "name", "title", "description", "tags", "aliases", "collection", "lead", "order", "publications", "maintainer", "contributors",
+    "provider_contact", "license", "license_expiration", "restrictions", "access_types", "contact_required", "pre_approved",
+})
+#: And these are its data and its text, where its files are, and what ChartBook does with them
+NO_PART_OF_A_METHOD = frozenset({
+    "data", "values", "body", "body_path", "path", "data_path", "table_path", "preview_path", "excel_path", "metrics_path",
+    "publish", "keep", "lock", "lock_output",
+})
+#: Of a column (``[dataframes.x.series.y]``), whose description says what its numbers are
+ONLY_DESCRIBES_A_COLUMN = frozenset({"name", "title", "tags"})
+
+
+def method_in(definition: Mapping[str, Any]) -> dict:
+    """How an asset is made, of its *definition*: the fields that a review of its method reads (:data:`METHOD_FIELDS`), and those of the author's own."""
+    left_out = ONLY_DESCRIBES | NO_PART_OF_A_METHOD
+    found = {key: value for key, value in definition.items() if key not in left_out}
+    if isinstance(found.get("series"), dict):
+        columns = {name: {key: value for key, value in one.items() if key not in ONLY_DESCRIBES_A_COLUMN} for name, one in found.pop("series").items() if isinstance(one, dict)}
+        said = {name: one for name, one in columns.items() if one}
+        found.update({"series": said} if said else {})
+    return found
+
+
+#: What the ``definition.json`` of a claim or of a structured table has (:func:`claim_definition_dict`, :func:`table_definition_dict`)
+_IN_A_BUNDLE = frozenset({"body", "data_format", "depends_on", "key_col", "key_cols", "units", "bounds", "verified_by", "docs"})
+
+
+def beside_its_bundle(entry: Mapping[str, Any]) -> dict:
+    """What the *entry* of a claim or a structured table says of how it is made and its ``definition.json`` has not: its ``sources``, a field of the author's own.
+
+    That file is as it was made by every ChartBook, and its hash is in
+    lockfiles and reviews. A review of a method covers these too, as it does
+    of a chart.
+    """
+    return {
+        key: _canonical_spec_value(value) for key, value in method_in(entry).items()
+        if isinstance(key, str) and not key.startswith("_") and key not in _IN_A_BUNDLE | _SPEC_EXCLUDED_KEYS and value not in (None, "", [], {})
+    }
+
+
+def of_its_bundle(definition: Mapping[str, Any]) -> dict:
+    """*definition* as a review from before 0.9.2 covers it: of a claim or a structured table, without :func:`beside_its_bundle`."""
+    return {key: value for key, value in definition.items() if key in _IN_A_BUNDLE} if "data_format" in definition else dict(definition)
+
+
+def method_of_a_table(spec_hash: str, entry: Mapping[str, Any]) -> str:
+    """The hash of a structured table's method: its *spec_hash*, or another where its entry says more than its ``definition.json`` (:func:`beside_its_bundle`)."""
+    more = beside_its_bundle(entry)
+    return method_hash_of({"definition": spec_hash, **more}) if more else spec_hash
+
+
+def method_hash_of(covered: Mapping[str, Any]) -> str:
+    """The hash that a review of a method names, of a definition as a review covers it (:func:`definition_reviewed`)."""
+    return format_hash(hashlib.sha256(_definition_bytes(method_in(covered))).hexdigest())
+
+
 def _canonical_spec_value(value):
     """Canonical JSON-safe value for ``spec_hash`` with normalized line endings."""
     if isinstance(value, str):
@@ -1557,14 +1693,23 @@ def hash_asset_spec(kind: str, entry: dict, base_dir: Optional[Union[str, Path]]
 
 
 def definition_now(kind: str, entry: dict, base_dir: Optional[Union[str, Path]] = None) -> Optional[dict]:
-    """The definition of an asset as a review of it covers it (:func:`definition_reviewed`): what its ``spec_hash`` is of; None if unreadable."""
+    """The definition of an asset as a review of it covers it (:func:`definition_reviewed`), and of a claim or a table :func:`beside_its_bundle`; None if unreadable."""
     kind = str(kind).lower()
     try:
         if kind == "table" and table_is_structured(entry):
-            return definition_reviewed(table_definition_dict(entry, base_dir))
-        return definition_reviewed(asset_spec_dict(kind, entry, base_dir), claim=kind == "claim")
+            return {**definition_reviewed(table_definition_dict(entry, base_dir)), **beside_its_bundle(entry)}
+        return {**definition_reviewed(asset_spec_dict(kind, entry, base_dir), claim=kind == "claim"), **(beside_its_bundle(entry) if kind == "claim" else {})}
     except (OSError, ValueError, TypeError):
         return None
+
+
+def method_hash(kind: str, entry: dict, base_dir: Optional[Union[str, Path]] = None, *, docs_text: Optional[str] = None) -> str:
+    """The hash of how an asset is made, which a review of its method names: of its definition, what :func:`method_in` leaves."""
+    kind = str(kind).lower()
+    if kind == "table" and table_is_structured(entry):
+        return method_of_a_table(definition_hashes(kind, entry, base_dir, docs_text=docs_text)[0], entry)
+    covered = definition_reviewed(method_in(asset_spec_dict(kind, entry, base_dir, docs_text=docs_text)), claim=kind == "claim")
+    return method_hash_of({**covered, **(beside_its_bundle(entry) if kind == "claim" else {})})
 
 
 def definition_hashes(kind: str, entry: dict, base_dir: Optional[Union[str, Path]] = None, *, docs_text: Optional[str] = None) -> tuple[str, str]:

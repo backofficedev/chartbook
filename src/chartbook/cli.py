@@ -6796,6 +6796,7 @@ class _ReviewsStand(NamedTuple):
     problem: str = ""  # why neither is known
     unreadable: bool = False  # whether that is a review file that cannot be read
     listed: bool = True  # whether `chartbook review ls` has something to show
+    gone: int = 0  # how many assets that are not there have reviews, which fails the audit
 
 
 def _reviews_to_see(folder, manifest) -> "_ReviewsStand | None":
@@ -6828,7 +6829,7 @@ def _reviews_to_see(folder, manifest) -> "_ReviewsStand | None":
         return _ReviewsStand(None, None, _said(error) or type(error).__name__)
     if found.reviews_not_read:
         return _ReviewsStand(None, None, found.reviews_not_read, unreadable=True)
-    return _ReviewsStand(*audit_mod.reviews_to_see(found), listed=audit_mod.is_to_review(found))
+    return _ReviewsStand(*audit_mod.reviews_to_see(found), listed=audit_mod.is_to_review(found), gone=found.reviewed_and_gone)
 
 
 def _reviews_said(stand: _ReviewsStand) -> str:
@@ -6841,6 +6842,9 @@ def _reviews_said(stand: _ReviewsStand) -> str:
         f"{_counted(stand.rules_not_met, 'review rule is', 'review rules are')} not met" if stand.rules_not_met else "",
     ]
     said = ", and ".join(filter(None, parts))
+    # It fails the audit, and the numbers above may be none
+    gone = f"{_counted(stand.gone, 'asset has', 'assets have')} reviews and {'is' if stand.gone == 1 else 'are'} not there, which fails `chartbook audit`" if stand.gone else ""
+    said = ". ".join(filter(None, (said, gone)))
     return f"{said}. To see {'what is to review' if stand.listed else 'which'}:" if said else ""
 
 
@@ -11509,13 +11513,17 @@ def review_add(asset_ref, scope, file_path, set_strings, set_toml, verdict, proj
             + to_type("--verdict", "approved", *who)
             + "\n`--verdict rejected`, or a word of your own, says otherwise."
         )
+    if not str(extra.get("reviewer_type") or "").strip():
+        extra.pop("reviewer_type", None)  # a word that is empty says nothing, and a review with none is read as a person's
     if not a_person and str(extra.get("reviewer_type")).strip().casefold() == "human":
         raise asked_for("A person's review is typed at a terminal, and nobody is at one here. Say who reviews: `--set reviewer_type=ai`.")
-    if named and gits and " ".join(named.split()).casefold() == " ".join(gits.split()).casefold():
+    is_gits = named and gits and " ".join(named.split()).casefold() == " ".join(gits.split()).casefold()
+    if is_gits or (named and not a_person and reviews_mod.a_person_reviews_as(base, named)):
         given = ["--verdict", extra["verdict"]] if verdict is not None else []
         ai = [] if "reviewer_type" in extra else ["--set", "reviewer_type=ai"]
+        whose = "is who git says works here" if is_gits else "is a person who reviews here"
         raise asked_for(
-            f"{named} is who git says works here, and a person's review is typed at a terminal. Name who reviews:\n"
+            f"{named} {whose}, and a person's review is typed at a terminal. Name who reviews:\n"
             + to_type(*given, "--set", "reviewer=NAME", *ai, but="reviewer")
         )
     if who:
@@ -11608,7 +11616,7 @@ def _left_to_review(base, scope, ask: bool) -> tuple:
     if _answer:
         _answer.nobody_to_ask(root, todo)
     else:
-        click.echo(audit_mod.format_reviews(root, assets, todo, problems, wide=_say.columns(), how=False))
+        click.echo(audit_mod.format_reviews(root, assets, todo, problems, wide=_say.columns(), how=False, who=to_review.NAME_YOURSELF))
     raise click.ClickException("Nobody is at a terminal to ask. A review is recorded one at a time:\n  chartbook review add ASSET --scope SCOPE --verdict VERDICT")
 
 
@@ -11622,9 +11630,9 @@ def _review_one_by_one(base, root, assets, todo, extra, file_path, there: str) -
     from chartbook import reviews as reviews_mod
     from chartbook import to_review
 
-    open_ones = [item for item in todo if item.is_for(str(extra.get("reviewer") or ""))]
+    open_ones = [item for item in todo if item.is_for(extra)]
     mine = [item for item in open_ones if item.role == extra.get("role")] or [item for item in open_ones if item.role is None]
-    left = to_review.waiting_said([item for item in todo if item not in mine], root, there)
+    left = to_review.waiting_said([item for item in todo if item not in mine], root, there, extra)
     if not mine:
         if not todo and not any(of.holds for of in assets):
             left = [line for line, _ in to_review.to_begin(root, assets, there)]
@@ -11760,7 +11768,7 @@ def review_ls(project_dir):
     if _answer:
         _answer.reviews(root, assets, problems, todo)
         return
-    click.echo(audit_mod.format_reviews(root, assets, todo, problems, _in_its_folder(base), _say.columns()))
+    click.echo(audit_mod.format_reviews(root, assets, todo, problems, _in_its_folder(base), _say.columns(), who=() if _can_ask() else to_review.NAME_YOURSELF))
 
 
 @main.command("link", short_help="Read a dependency's working folder in place of its pin")

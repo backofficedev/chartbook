@@ -802,7 +802,7 @@ DEFAULT_SIZE_THRESHOLD_MB = 50.0
 #: from the store has no file of: taken as it is, so no data is read.
 RECORDED_FACTS = (
     "content_hash", "size_bytes", "files", "file_count", "extensions", "columns", "row_count",
-    "date_range", "glimpse", "last_dates", "preview", "definition_hash", "spec_hash", "method_hash", "code_hash",
+    "date_range", "glimpse", "last_dates", "preview", "definition_hash", "spec_hash", "method_hash", "code_hash", reviewed.SAME_TEXT,
     "links_out", "cited_by", "body", "values", "table", "key_col", "units", "bounds",
     "verified_by", "provenance", "key_cols", "tier", "data_format", "data_path", "preview_path", "tex",
 )
@@ -860,6 +860,10 @@ def _well_formed(key: str, value: object) -> bool:
 
     if key in ("content_hash", "definition_hash", "spec_hash", "method_hash", "code_hash"):
         return text(value, 200)
+    if key == reviewed.SAME_TEXT:
+        return isinstance(value, list) and len(value) <= 2 and all(text(one, 200) for one in value)
+    if key == "review_rules_not_met":
+        return isinstance(value, list) and len(value) <= 20 and all(isinstance(one, dict) and set(one) == {"scope", "rule"} and all(text(v, 200) for v in one.values()) for one in value)
     if key == "not_as_stored":
         return isinstance(value, list) and len(value) <= 50 and all(isinstance(one, dict) and set(one) == {"typed", "stored"} and all(text(v) for v in one.values()) for one in value)
     if key == "body":
@@ -1187,7 +1191,7 @@ def _asset_records(
         try:
             spec_hash, bundle_hash = hashing.hash_claim(entry, base_dir, body_text=body_text)
             record["spec_hash"] = spec_hash
-            record["method_hash"] = hashing.claim_hashes(hashing.claim_definition_bytes(entry, base_dir, body_text=body_text))["method_hash"]
+            record["method_hash"] = hashing.claim_hashes(hashing.claim_definition_bytes(entry, base_dir, body_text=body_text), entry)["method_hash"]
             _note_the_other_hash(record, bundle_hash)
             record["content_hash"] = bundle_hash.content_hash
             record["size_bytes"] = bundle_hash.size_bytes
@@ -1242,16 +1246,27 @@ def _asset_records(
         _table_facts(record, entry, base_dir, ref, name, stored)
 
     if kind != "claim" and not (kind == "table" and hashing.table_is_structured(entry)):
+        from chartbook import code
+
         try:
             spec_hash, typed = hashing.definition_hashes(kind, entry, base_dir)
             # A version laid out from the store has the hash that was recorded of it, by the ChartBook of its day
             other = {spec_hash: typed, typed: spec_hash}.get(record.setdefault("spec_hash", spec_hash))
             if other and spec_hash != typed:
                 record[reviewed.OTHER_HASH] = other
+            if kind not in code.TEXTS:
+                record.setdefault("method_hash", hashing.method_hash(kind, entry, base_dir))
         except OSError:
             pass
 
     return [_finish(record, entry, skip=skip, base_dir=base_dir, cache=cache), *series]
+
+
+def _note_its_method(record: dict, entry: dict) -> None:
+    """Note the hash of a structured table's method, where it is another than its ``spec_hash``."""
+    found = hashing.method_of_a_table(record["spec_hash"], entry)
+    if found != record["spec_hash"]:
+        record["method_hash"] = found
 
 
 def _note_the_other_hash(record: dict, bundle: hashing.ContentHash) -> None:
@@ -1293,6 +1308,7 @@ def _table_facts(
     except OSError:
         return
     record["spec_hash"] = spec_hash
+    _note_its_method(record, entry)
     _note_the_other_hash(record, bundle)
     if data_file is None or (base_dir / data_file).is_file():
         record["content_hash"] = bundle.content_hash
@@ -1570,6 +1586,10 @@ def pipeline_records(
         found_reviews = reviews_mod.load_reviews(pipeline_manifest, base_dir, records_by_id=by_id, code_files=code_files)
         found_reviews = reviews_mod.hold_to_the_numbers(pipeline_manifest, base_dir, found_reviews, by_id, own=not stored)
         review_records = [r.to_record() for r in found_reviews]
+        if (pipeline_manifest.get("policy") or {}).get("reviews"):
+            from chartbook import audit
+
+            audit.note_the_rules_not_met(assets, review_records, pipeline_manifest["policy"], pipeline_id)
     except ValueError as err:
         warnings.warn(f"{base_dir / 'chartbook.toml'}: reviews skipped in index: {err}", stacklevel=2)
 

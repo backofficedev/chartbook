@@ -3909,8 +3909,8 @@ def check_reviews_and_verifiers(manifest: dict, base_dir: Union[str, Path]) -> l
         declared = {
             r.get("id") for r in index_mod.build_index(manifest).get("records", []) if isinstance(r, dict)
         }
-        for rec, said in reviews_mod.of_no_asset([e.to_record() for e in entries], pipeline_id, declared, manifest.get("dependencies") or {}, base):
-            problems.append(Problem(base / rec["source_path"], "review", rec["id"], said))
+        for file, said in reviews_mod.of_no_asset([e.to_record() for e in entries], pipeline_id, declared, manifest.get("dependencies") or {}, base):
+            problems.append(Problem(base / file, "review", "", said))
 
     # 3. Declarative [[policy.reviews]] and [policy.units] rules: what a policy writes is required
     from chartbook.diagnostics import get_active_policy

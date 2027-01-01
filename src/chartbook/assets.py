@@ -1035,16 +1035,19 @@ def _reviews_to_show(records: list, record: dict, manifest: dict, taken, stores,
 
 
 def _review_said(review: dict, line) -> str:
-    """One review in a line: ``- ann: approved, 2026-12-28 (numbers; out of date: its scores changed since: rmse was 0.21 and is 0.3)``."""
+    """One review in a line: ``- ann (lead): approved, 2026-12-28 (numbers; out of date: its scores changed since: rmse was 0.21 and is 0.3)``, or ``- codex (ai): rejected, 2026-12-28 (text): “May is a preliminary figure”``."""
     fields = review["fields"]
+    from chartbook.reviews import approves, called, is_of, kind_in, reason_of, type_shown
+
     who = line(fields.get("reviewer")) or "A reviewer"
-    from chartbook.reviews import kind_in, called, is_of
+    beside = ", ".join(text for text in (line(fields.get("role")), line(type_shown(fields))) if text)
 
     about = [called(is_of(review), kind_in(review.get("asset")))]
     if not review["current"]:
         about.append("not built" if review["status"] == "unbuilt" else "out of date" + (f": {line(review['why'])}" if review["why"] else ""))
     said = ", ".join(text for text in (line(fields.get("verdict")) or "no verdict", line(fields.get("reviewed_at"))[:10]) if text)
-    return f"- {who}: {said} ({'; '.join(about)})"
+    why = "" if approves(fields.get("verdict")) else line(reason_of(fields))  # of what was not approved, as the audit's list has it
+    return f"- {who}{f' ({beside})' if beside else ''}: {said} ({'; '.join(about)})" + (f": “{why}”" if why else "")
 
 
 def _page(record: dict, taken, write_up: Optional[str], series: Optional[dict] = None, reviews: Sequence[dict] = ()) -> str:
