@@ -36,7 +36,6 @@ Seven commands cover most of ChartBook (including two one-time helpers):
 - [Find Your Work Again](docs_src/guide/find-your-work.md): `chartbook search` and how it ranks, `chartbook ls` and each kind of it, the search box of the catalog; `cb:` links and embeds in Markdown
 - [Use Another Project's Data](docs_src/guide/depending-on-pipelines.md): snapshots, pins and `chartbook.lock`; `chartbook snapshot` (them), `chartbook add` / `lock inputs --update` (you); never read another pipeline's folder; `--frozen` in CI; output locks, which check that a fresh pull of your own data has the same rows, with no store
 - [Share With Your Co-authors](docs_src/guide/catalogs-and-data.md): a store is a folder, shared by Google Drive, Dropbox or a network drive; `chartbook store add NAME FOLDER --read-only` reads somebody else's, and snapshots go to your own; one project in two stores is normal; which store a snapshot goes to (`chartbook ls stores`, `--store NAME`); `chartbook publish --publish-dir`; the catalog's site on the web (`~/.chartbook/docs`: whoever has the address sees everything in it); cleaning up (`store gc`). Whose store it is, and a store that is away: [Stores](docs_src/reference/configuration.md)
-- [Lags, changes and logs in a chart](docs_src/reference/chart-formulas.md): every method of a chart's formula, and how it goes by the calendar, by unit and by frequency
 - [Keep the Numbers in Your Paper True](docs_src/guide/numbers-in-a-paper.md): one number from the build to a note and a LaTeX paper; `claims.write`, `[15.0%](cb:claim/x#key)`, `\cbcheck`; links in the PDF (`hyperref`, `--catalog-url`); after a data refresh; `chartbook claims unlinked`
 - [Check a Whole Paper](docs_src/guide/a-whole-paper.md): `[tables.*]` and its cells (`\cbcheck{23.80}{table/x\#row/column}`), `\cbtable`, `\cbchart`; another project's numbers with `mode = "results"`; typing new numbers after a refresh from `chartbook run --check --json`; `chartbook claims check-tex --appendix` for a reviewer
 - [Audit What a Result Rests On](docs_src/guide/audit-a-result.md): one rule that a person reads every claim; the two kinds of review, method and text; `chartbook review ls`, `chartbook review add`, `chartbook audit`, `--impact`, and `chartbook lineage`
@@ -47,6 +46,7 @@ Seven commands cover most of ChartBook (including two one-time helpers):
 ## Reference
 
 - [Configuration](docs_src/reference/configuration.md): Complete `chartbook.toml` reference with all fields, types, and defaults
+- [Lags, changes and logs in a chart](docs_src/reference/chart-formulas.md): every method of a chart's formula, and how it goes by the calendar, by unit and by frequency
 - [Claims, Tables, and Reviews Reference](docs_src/reference/claims-and-tables.md): units, `cb:` modifiers, `.tex` limits, `\cbcheck` decorations, reviews and which verdicts approve, `[policy]`, `verified_by`, and auditor plugins
 - [How the Build Works](docs_src/reference/sites.md): resolve (the index) → write (React, Sphinx, or MkDocs) → build
 - [Stability](docs_src/reference/stability.md): experimental; what may change between releases, and how to pin a version
