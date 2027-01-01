@@ -282,7 +282,7 @@ If the project locks its outputs, it ends with whether the data on disk is the d
 
 ## 6. What readers see
 
-An asset's page, on your site and in a catalog, shows its reviews, with the names and notes in them. A badge under its title says how they stand: `Reviewed: method, text`, `Out of date: text`, `Not approved: text` or `Not reviewed`. It is green only where every kind of review the asset takes is there: a claim with `Reviewed: method` is grey, since nobody has read its sentence. A note says under its title how many of the numbers it cites are reviewed ({doc}`../reference/sites`).
+An asset's page, on your site and in a catalog, shows its reviews, with the names and notes in them. A badge under its title says how they stand: `Reviewed: method, text`, `Out of date: text`, `Not approved: text` or `Not reviewed`. It is green only where every kind of review the asset takes is there: a claim with `Reviewed: method` is grey, since nobody has read its sentence. What no person approved says who did: `Reviewed: method, text (ai)`. A note says under its title how many of the numbers it cites are reviewed ({doc}`../reference/sites`).
 
 A project with no review of anything shows no badge. To leave reviews out of the sites, write `show_reviews = false` under `[project]` ({ref}`config-site`).
 
