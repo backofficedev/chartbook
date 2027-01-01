@@ -41,6 +41,7 @@ from pathlib import Path
 from typing import Any, Optional, Union
 
 from chartbook import chartstyle, formulas, units
+from chartbook.spans import Series
 
 #: Where the charts are drawn, in the pipeline's folder
 DRAWN_IN = "./_output/charts"
@@ -454,10 +455,11 @@ def make_figure(name: str, entry: Mapping[str, Any], frame, dataframe: Mapping[s
             raise TextChartError(f"{column!r} of {spec.data} is {rows[column].dtype}, and a {spec.type} is drawn of numbers. Write it as numbers in the script that writes the dataframe, or name another column.")
         numbers_of[said] = _numbers(rows[column])
     stored = {said: _canonical(table.get("unit")) for said, (_, table) in found.items()}
+    days = _days(x)
     period = {"xperiod": months, "xperiodalignment": "middle"} if bars and (months := _period(x)) else {}
     traces, unit_of = [], {}
     for number, line in enumerate(spec.lines):
-        y = _computed(line, numbers_of) if line.formula else numbers_of[line.column]
+        y = _computed(line, numbers_of, days, stored) if line.formula else numbers_of[line.column]
         what = f"{line.key!r}, {line.formula}, of {spec.data}" if line.formula else f"{found[line.column][0]!r} of {spec.data}"
         endless = next((at for at, one in zip(x, y) if isinstance(one, float) and math.isinf(one)), None)
         if endless is not None:
@@ -467,8 +469,10 @@ def make_figure(name: str, entry: Mapping[str, Any], frame, dataframe: Mapping[s
         kept_x, kept_y = [list(one) for one in zip(*((at, one) for at, one in zip(x, y) if one is not None))] or [[], []] if as_bars else _without_lone_points(x, y)
         if not kept_y:
             raise TextChartError(f"{what} has no value to draw." + (" No row has all of its series." if line.formula and len(wanted[line.key]) > 1 else ""))
-        unit_of[line.key] = _unit_of(line, stored)
+        unit_of[line.key] = _unit_of(line, stored)[0]
         declared = None if line.formula else found[line.column][1].get("name")
+        if line.formula:
+            declared = formulas.words(formulas.parse(line.formula), lambda said: str(found[said][1].get("name") or said))
         label = (line.label or (declared if isinstance(declared, str) else None) or line.column) + (ON_THE_RIGHT if line.right else "")
         meta = {"series": line.key, **({"unit": unit_of[line.key]} if unit_of[line.key] else {})}
         if as_bars:
@@ -683,39 +687,54 @@ def _refuse_two_rows_at_one_place(spec: Spec, column, x_name: str, x: list, name
         places[place] = at
 
 
-def _computed(line: Line, numbers_of: Mapping[str, list]) -> list:
-    """A formula's numbers: none where one of its series has none."""
-    import polars as pl
+def _days(x: list) -> Optional[list[date]]:
+    """The dates along the axis, for what goes back in time. A year that is a whole number is its first day; None of other numbers, names and times of day."""
+    if _dated(x):
+        return None if any("T" in one for one in x) else [date.fromisoformat(one) for one in x]
+    if x and all(type(one) is int and 1000 <= one <= 2999 for one in x):
+        return [date(one, 1, 1) for one in x]
+    return None
 
-    of = formulas.names(formulas.parse(line.formula))
+
+def _computed(line: Line, numbers_of: Mapping[str, list], days: Optional[list[date]], stored: Mapping[str, Optional[str]]) -> list:
+    """A formula's numbers, in the unit that the line is drawn in: none where one of its series has none."""
+    assert line.formula is not None
+    tree = formulas.parse(line.formula)
+    of = formulas.names(tree)
     large = next((said for said in of if any(isinstance(one, int) and abs(one) > 2**53 for one in numbers_of[said])), None)
     if large is not None:
         raise TextChartError(f'{line.key} = "{line.formula}": {large} has whole numbers above 2^53, which a formula would round. Make the column in the script that writes the dataframe.')
+    times = _unit_of(line, stored)[1]
+    left_out: dict = {}
     try:
-        result = formulas.value(formulas.parse(line.formula), lambda said: pl.Series(numbers_of[said], dtype=pl.Float64))
+        result = formulas.value(tree, lambda said: Series.of(days, [None if one is None else float(one) for one in numbers_of[said]]), left_out)
     except formulas.FormulaError as error:
         raise TextChartError(f'{line.key} = "{line.formula}": {error}') from None
-    whole = [all(numbers_of[said][row] is not None for said in of) for row in range(len(result))]
+    for why, count in left_out.items():
+        warnings.warn(f'{line.key} = "{line.formula}" {why}' + (f": {count} gap{'s' if count > 1 else ''} in the line." if why.startswith("has no") else "."), stacklevel=2)
     # Without the noise of binary arithmetic: 4.18 - 3.47 is 0.71, and not 0.7099999999999995. And 0/0 is no gap in the data
-    return [math.inf if one is None and here else units._without_noise(one) for one, here in zip(_numbers(result), whole)]
+    return [None if one is None else math.inf if not math.isfinite(one) else units._without_noise(one * times) for one in result.values]
 
 
-def _unit_of(line: Line, stored: Mapping[str, Optional[str]]) -> Optional[str]:
-    """What a line is in: what its series is declared in, or what follows from its formula, or what the chart says of that."""
+def _unit_of(line: Line, stored: Mapping[str, Optional[str]]) -> tuple[Optional[str], int]:
+    """What a line is in, and what its numbers are multiplied by for it: what its series is declared in, or what follows from its formula, or what the chart says of that."""
     if not line.formula:
-        return stored[line.column]
+        return stored[line.column], 1
     at = f"{'y2' if line.right else 'y'}.{line.key}"
     try:
         follows = formulas.unit_of(formulas.parse(line.formula), stored)
+        unit, times = formulas.drawn_in(follows, _canonical(line.unit))
     except formulas.FormulaError as error:
         raise TextChartError(f'{at} = "{line.formula}": {error}') from None
+    if times != 1 or follows is not None and follows.startswith(formulas.CHANGE):
+        return unit, times
     said = _canonical(line.unit)
     if said is None and follows == formulas.UNKNOWN:
         its = "ratio" if "/" in line.formula else "bps"
         raise TextChartError(f'What {at} = "{line.formula}" is in does not follow from its series. Say it: {at} = {{ formula = "{line.formula}", unit = "{its}" }}, with its own unit there')
     if said is not None and follows not in (None, formulas.UNKNOWN) and formulas.family(said) != formulas.family(follows):
         raise TextChartError(f'{at} = "{line.formula}" is in {follows}, and the chart says {said}. To draw it in {said}, multiply it in the formula.')
-    return said or follows
+    return said or follows, 1
 
 
 def _axis_title(lines: list[Line], unit_of: Mapping[str, Optional[str]], found: Mapping[str, tuple], *, one_more: bool) -> str:

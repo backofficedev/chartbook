@@ -14,13 +14,14 @@ quarterly one.
 from __future__ import annotations
 
 import calendar
+import math
 import re
 import statistics
 from bisect import bisect_right
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
-from typing import Optional
+from typing import Optional, Union
 
 #: How often a series has a value, and how many months one period of it is
 MONTHS_IN = {"month": 1, "quarter": 3, "year": 12}
@@ -28,6 +29,10 @@ MONTHS_IN = {"month": 1, "quarter": 3, "year": 12}
 _APART = (("day", 1, 4), ("week", 5, 9), ("month", 26, 35), ("quarter", 80, 100), ("year", 350, 380))
 #: Of daily data, how many days before the date asked for its last value may be: over a weekend with holidays, and no further
 REACH = 6
+#: What one value a month is called, in a formula
+ADVERB = {"week": "weekly", "month": "monthly", "quarter": "quarterly", "year": "yearly"}
+#: How many values become one
+HOWS: dict[str, Callable[[list], float]] = {"mean": statistics.fmean, "last": lambda inside: inside[-1], "first": lambda inside: inside[0], "sum": math.fsum, "min": min, "max": max, "product": math.prod}
 
 _SPAN = re.compile(r"([1-9]\d{0,3})(d|w|mo|q|y)")
 _WORDS = {"d": "day", "w": "week", "mo": "month", "q": "quarter", "y": "year"}
@@ -98,6 +103,29 @@ def period_of(day: date, every: str) -> int:
     return (day.year * 12 + day.month - 1) // MONTHS_IN[every]
 
 
+def first_day(number: int, every: str) -> date:
+    """The day a period begins on, of its number (:func:`period_of`)."""
+    if every in ("day", "week"):
+        return date.fromordinal(number if every == "day" else number * 7 + 1)
+    year, month = divmod(number * MONTHS_IN[every], 12)
+    return date(year, month + 1, 1)
+
+
+def _whole(days: list[date], number: int, fine: str, every: str, how: str, last: bool) -> bool:
+    """Whether the values on *days* are all that a period has, as far as *how* asks: :meth:`Series.less_often`."""
+    begins, after = first_day(number, every), first_day(number + 1, every)
+    if fine == "day":
+        weekdays_left = sum((days[-1] + timedelta(days=at)).weekday() < 5 for at in range(1, (after - days[-1]).days))
+        weekdays_before = sum((begins + timedelta(days=at)).weekday() < 5 for at in range((days[0] - begins).days))
+        return (not last or weekdays_left == 0) and (how == "last" or weekdays_before <= 1 or not last and (days[0] - begins).days <= REACH)
+    step = [period_of(day, fine) for day in days]
+    if fine == "week":  # a week is in the month that its value is dated in
+        ends = (after - days[-1]).days <= 7
+        return ends and (how == "last" or (days[0] - begins).days < 7 and (how == "first" or step[-1] - step[0] + 1 == len(step)))
+    first, end = period_of(begins, fine), period_of(after - timedelta(days=1), fine)
+    return step[-1] == end if how == "last" else step[0] == first if how == "first" else step == list(range(first, end + 1))
+
+
 def periods_in(span: Span, every: str) -> int:
     """How many periods of a series a length of time is. A year of weeks is 52 of them, which is the same weekday.
 
@@ -115,22 +143,131 @@ def periods_in(span: Span, every: str) -> int:
 
 @dataclass(frozen=True)
 class Series:
-    """Numbers on dates, one a row of their table, in order; None where there is none."""
+    """Numbers, one a row of their table, in order, and None where there is none; over dates, where its table has them.
 
-    days: Sequence[date]
+    :param days: The date of each row; None of a table over anything else, where there is no length of time.
+    :param known: How often it has a value, and None where its dates do not say. One that was worked out from another
+        has it from there: a change has fewer values than what it is of.
+    """
+
+    days: Optional[Sequence[date]]
     values: Sequence[Optional[float]]
+    known: Optional[str] = None
+
+    @classmethod
+    def of(cls, days: Optional[Sequence[date]], values: Sequence[Optional[float]]) -> Series:
+        """A column of a table: how often it has a value is read from its dates."""
+        return cls(days, values, None if days is None else frequency([day for day, one in zip(days, values) if one is not None]))
 
     def every(self) -> str:
         """How often it has a value. :raises SpanError: Where its dates do not say."""
-        held = [day for day, one in zip(self.days, self.values) if one is not None]
-        found = frequency(held)
-        if found is None:
-            why = "it has fewer than two values" if len(held) < 2 else "its dates are at no one step: not one a day, a week, a month, a quarter or a year"
-            raise SpanError(f"how often the series has a value cannot be told, so no length of time can be gone back in it: {why}.")
-        return found
+        if self.known is not None:
+            return self.known
+        if self.days is None:
+            raise SpanError("the chart is not over dates, so there is no length of time to go back. Write a number of values, such as 1.")
+        few = sum(one is not None for one in self.values) < 2
+        why = "it has fewer than two values" if few else "its dates are at no one step, such as one a day, a week, a month, a quarter or a year"
+        raise SpanError(f"how often the series has a value cannot be told, so no length of time can be gone back in it: {why}.")
+
+    def each(self, done: Callable[[float], Optional[float]]) -> Series:
+        """Each of its values, worked out from itself."""
+        return Series(self.days, [None if one is None else done(one) for one in self.values], self.known)
+
+    def beside(self, other: Union[Series, float], done: Callable[[float, float], Optional[float]]) -> Series:
+        """Each of its values with that of *other*: on the same date, or in the same month of two monthly ones, whichever day either is dated.
+
+        :raises SpanError: Of two that do not have a value equally often: which month of a quarter was meant is not ours to say.
+        """
+        if not isinstance(other, Series):
+            return self.each(lambda one: done(one, other))
+        theirs = other.values
+        if self.known is not None and other.known is not None:
+            if self.known != other.known:
+                often = [name for name, *_ in _APART]
+                fine, coarse = sorted((self.known, other.known), key=often.index)
+                raise SpanError(f"it puts a series with one value a {fine} together with one that has one a {coarse}. Say how the first becomes one a {coarse}, such as .{ADVERB[coarse]}('mean') or .{ADVERB[coarse]}('last').")
+            if self.known != "day":
+                assert self.days is not None
+                held, _ = other._by_period(self.known)
+                theirs = [held.get(period_of(day, self.known)) for day in self.days]
+        return Series(self.days, [None if a is None or b is None else done(a, b) for a, b in zip(self.values, theirs)], self.known or other.known)
+
+    def _count_of_values(self, count: int) -> None:
+        """Refuse a number of values for data that are monthly or the like: with a month missing it would be another month.
+
+        :raises SpanError: With the length of time to write.
+        """
+        if self.known not in (None, "day"):
+            instead = Span(count, {"week": "w", "month": "mo", "quarter": "q", "year": "y"}[self.known or ""])
+            raise SpanError(f"{count} is a number of values, which is read for daily data alone, and the series has one value a {self.known}. Write a length of time: '{instead}'.")
+
+    def before(self, count: int = 1) -> Series:
+        """The series *count* of its own values before: of daily data, the day before that has one."""
+        self._count_of_values(count)
+        held = [row for row, one in enumerate(self.values) if one is not None]
+        result: list[Optional[float]] = [None] * len(self.values)
+        for then, now in zip(held, held[count:]):
+            result[now] = self.values[then]
+        return Series(self.days, result, self.known)
+
+    def one_before(self) -> Series:
+        """The series one month before, of a monthly one; the value before, of a daily one."""
+        return self.before() if self.known in (None, "day") else self.shift(Span(1, {"week": "w", "month": "mo", "quarter": "q", "year": "y"}[self.known or ""]))
+
+    def over(self, count: int, done: Callable[[list], Optional[float]], least: int) -> Series:
+        """What *done* makes of its last *count* values, up to and with each: the average of 200 days."""
+        self._count_of_values(count)
+        held = [row for row, one in enumerate(self.values) if one is not None]
+        result: list[Optional[float]] = [None] * len(self.values)
+        for at, row in enumerate(held):
+            inside = [self.values[one] for one in held[max(0, at + 1 - count):at + 1]]
+            result[row] = done(inside) if len(inside) >= least else None
+        return Series(self.days, result, self.known)
+
+    def so_far(self, done: Callable[[float, float], float]) -> Series:
+        """Each of its values put together with all before it: a sum, or a product."""
+        result: list[Optional[float]] = []
+        total: Optional[float] = None
+        for one in self.values:
+            total = total if one is None else one if total is None else done(total, one)
+            result.append(None if one is None else total)
+        return Series(self.days, result, self.known)
+
+    def holes(self) -> list[str]:
+        """The months (weeks, quarters, years) between its first value and its last that have none, each by its first day. Of daily data none: a market is closed on many."""
+        if self.known in (None, "day") or self.days is None:
+            return []
+        numbers = {period_of(day, self.known or "") for day, one in zip(self.days, self.values) if one is not None}
+        return [first_day(one, self.known or "").isoformat() for one in range(min(numbers, default=0), max(numbers, default=0)) if one not in numbers]
+
+    def less_often(self, every: str, how: str) -> Series:
+        """One value a month of daily data, and so on down: its *how* (:data:`HOWS`), where the last value of that month is dated.
+
+        A period that is not whole has none. The last one is whole once its
+        last weekday has a value, or a later period has begun; the first, if
+        no more than a holiday of it is missing. Of monthly data made
+        quarterly, each of the three months is needed, or the last of them for
+        ``last``.
+        """
+        fine = self.every()
+        assert self.days is not None
+        often = [name for name, *_ in _APART]
+        if often.index(fine) >= often.index(every):
+            raise SpanError(f"the series has one value a {fine} already." if fine == every else f"the series has one value a {fine}, and what it was in each {every} between is not known.")
+        inside: dict[int, list[int]] = {}
+        for row, (day, one) in enumerate(zip(self.days, self.values)):
+            if one is not None:
+                inside.setdefault(period_of(day, every), []).append(row)
+        result: list[Optional[float]] = [None] * len(self.days)
+        for number, rows in inside.items():
+            if _whole([self.days[row] for row in rows], number, fine, every, how, number == max(inside)):
+                values = [self.values[row] for row in rows]
+                result[rows[-1]] = HOWS[how](values)
+        return Series(self.days, result, every)
 
     def _by_period(self, every: str) -> tuple[dict, dict]:
         """Of each period its value, and the row that a result for it stands in: that of its value, or its only row."""
+        assert self.days is not None
         values: dict = {}
         rows: dict = {}
         several = set()
@@ -148,38 +285,78 @@ class Series:
     def shift(self, span: Span) -> Series:
         """The series as it was that long before. Daily: on that date, or the last day with a value in the :data:`REACH` before it."""
         every = self.every()
+        assert self.days is not None
         if every == "day":
             held = [(day, one) for day, one in zip(self.days, self.values) if one is not None]
             days = [day for day, _ in held]
-            return Series(self.days, [_last_by(span.before(day), days, held) for day in self.days])
+            return Series(self.days, [_last_by(span.before(day), days, held) for day in self.days], every)
         back = periods_in(span, every)
         values, rows = self._by_period(every)
         result: list[Optional[float]] = [None] * len(self.days)
         for number, row in rows.items():
             result[row] = values.get(number - back)
-        return Series(self.days, result)
+        return Series(self.days, result, every)
 
-    def rolling(self, span: Span, total: bool = False) -> Series:
-        """Its mean over that long, up to and with each date, or its sum (*total*): none where a period of it is missing, or the series had not begun."""
+    def rolling(self, span: Span, done: Callable[[list], Optional[float]], least: Optional[int] = None) -> Series:
+        """What *done* makes of its values over that long, up to and with each date.
+
+        None where one of its months is missing, or where more are than
+        *least* allows. Daily, of the days that have a value, once the series
+        has gone on for that long.
+        """
         every = self.every()
+        assert self.days is not None
         result: list[Optional[float]] = [None] * len(self.days)
         if every == "day":
             held = [(day, one) for day, one in zip(self.days, self.values) if one is not None]
             days = [day for day, _ in held]
             for row, (day, one) in enumerate(zip(self.days, self.values)):
                 since = span.before(day)
-                if one is None or (days[0] - since).days > REACH:
+                if one is None or least is None and (days[0] - since).days > REACH:
                     continue
                 inside = [value for _, value in held[bisect_right(days, since):bisect_right(days, day)]]
-                result[row] = sum(inside) / (1 if total else len(inside))
-            return Series(self.days, result)
+                result[row] = done(inside) if len(inside) >= (least or 1) else None
+            return Series(self.days, result, every)
         count = periods_in(span, every)
+        if least is not None and least > count:
+            raise SpanError(f"min_samples = {least} is more than the {count} {every}s of {str(span)!r}.")
         values, rows = self._by_period(every)
         for number, row in rows.items():
             inside = [values[one] for one in range(number - count + 1, number + 1) if one in values]
-            if len(inside) == count:
-                result[row] = sum(inside) / (1 if total else count)
-        return Series(self.days, result)
+            if len(inside) >= (count if least is None else least):
+                result[row] = done(inside)
+        return Series(self.days, result, every)
+
+    def at(self, said: str) -> float:
+        """Its value in a month, a quarter or a year, or on a day: as ``2019-12``, ``2019-Q4``, ``2019`` or ``2019-12-31``.
+
+        :raises SpanError: Where it has none then, or the words name more than one of its values.
+        """
+        every = self.every()
+        assert self.days is not None
+        found = _WHEN.fullmatch(said)
+        try:
+            if found is None:
+                raise ValueError
+            month = int(found["quarter"]) * 3 if found["quarter"] else int(found["month"] or 12)
+            day = date(int(found["year"]), month, int(found["day"] or 1))
+        except ValueError:
+            raise SpanError(f"{said!r} is no date. Write '2019-12-31', '2019-12', '2019-Q4' or '2019'.") from None
+        names = "day" if found["day"] else "month" if found["month"] else "quarter" if found["quarter"] else "year"
+        order = [name for name, *_ in _APART]
+        if order.index(names) > order.index("day" if every == "week" else every):
+            raise SpanError(f"{said!r} is a {names}, and the series has one value a {every}. Name the {'day' if every in ('day', 'week') else every}: '{said[:4]}-12{'-31' if every in ('day', 'week') else ''}'.")
+        held = [(one, value) for one, value in zip(self.days, self.values) if value is not None]
+        if every == "day":
+            value = _last_by(day, [one for one, _ in held], held)
+        else:
+            value = next((value for one, value in held if period_of(one, every) == period_of(day, every)), None)
+        if value is None:
+            raise SpanError(f"it has no value at {said}. Its values go from {held[0][0]} to {held[-1][0]}.")
+        return value
+
+
+_WHEN = re.compile(r"(?P<year>\d{4})(?:-Q(?P<quarter>[1-4])|-(?P<month>\d{2})(?:-(?P<day>\d{2}))?)?")
 
 
 def _last_by(day: date, days: list, held: list) -> Optional[float]:

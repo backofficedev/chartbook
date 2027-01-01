@@ -3,6 +3,7 @@
 import calendar
 import random
 from datetime import date, timedelta
+from statistics import fmean
 
 import pytest
 
@@ -20,7 +21,7 @@ def _months(first: int, count: int, stamp: str = "first", step: int = 1) -> list
 
 
 def _shifted(days, values, span):
-    return list(Series(days, values).shift(read_span(span)).values)
+    return list(Series.of(days, values).shift(read_span(span)).values)
 
 
 @pytest.mark.parametrize("stamp", ["first", "last", "weekday"])
@@ -103,15 +104,15 @@ def test_dates_at_no_one_step_are_refused_and_a_span_is_typed_as_polars_has_it()
 def test_a_mean_over_months_needs_each_of_them():
     days = _months(2024, 24)
     values = [None if at == 9 else float(at) for at in range(24)]
-    found = Series(days, values).rolling(read_span("3mo")).values
+    found = Series.of(days, values).rolling(read_span("3mo"), fmean).values
     assert found == [None, None] + [None if at in (9, 10, 11) else at - 1.0 for at in range(2, 24)]
-    assert Series(days, values).rolling(read_span("3mo"), total=True).values[2] == 3.0
+    assert Series.of(days, values).rolling(read_span("3mo"), sum).values[2] == 3.0
 
 
 def test_a_mean_over_days_is_of_the_days_that_have_a_value_once_it_has_gone_that_long():
     days = [day for day in (date(2024, 1, 1) + timedelta(days=at) for at in range(100)) if day.weekday() < 5]
     values = [float(at) for at in range(len(days))]
-    found = Series(days, values).rolling(read_span("30d")).values
+    found = Series.of(days, values).rolling(read_span("30d"), fmean).values
     for row, day in enumerate(days):
         inside = [one for other, one in zip(days, values) if timedelta(0) <= day - other < timedelta(days=30)]
         begun = (days[0] - (day - timedelta(days=30))).days <= REACH
@@ -132,3 +133,86 @@ def test_by_time_is_by_rows_where_no_row_is_missing():
         kept = [at for at in range(40) if at not in gone]
         known = {at: whole[at] for at in kept if at not in empty}
         assert _shifted([days[at] for at in kept], [known.get(at) for at in kept], span) == [known.get(at - back) for at in kept]
+
+
+def test_one_missing_month_need_not_empty_a_year_of_means():
+    """October 2025 will never be published. `min_samples`, as polars has it, says how many months are enough."""
+    values = [None if at == 9 else 1.0 for at in range(36)]
+    one = Series.of(_months(2025, 36), values)
+    assert [at for at, found in enumerate(one.rolling(read_span("12mo"), fmean).values) if found is not None] == list(range(21, 36))
+    assert [at for at, found in enumerate(one.rolling(read_span("12mo"), fmean, 11).values) if found is not None][0] == 11
+    with pytest.raises(SpanError, match="more than the 12 months"):
+        one.rolling(read_span("1y"), fmean, 13)
+
+
+def test_a_number_of_values_is_for_daily_data_alone():
+    monthly = Series.of(_months(2025, 24), [1.0] * 24)
+    with pytest.raises(SpanError, match="Write a length of time: '12mo'"):
+        monthly.before(12)
+    with pytest.raises(SpanError, match="'12mo'"):
+        monthly.over(12, fmean, 12)
+    days = [date(2024, 1, 1) + timedelta(days=at) for at in range(6)]
+    daily = Series.of(days, [1.0, 2.0, None, 4.0, 5.0, None])  # a holiday has a row in some tables, and none in others
+    assert daily.before(1).values == [None, 1.0, None, 2.0, 4.0, None]
+    assert daily.over(3, fmean, 3).values == [None, None, None, pytest.approx(7 / 3), pytest.approx(11 / 3), None]
+
+
+def test_with_nothing_said_it_is_the_month_before_and_a_missing_one_is_a_gap():
+    days = [day for day in _months(2025, 24) if day != date(2025, 10, 1)]
+    found = dict(zip(days, Series.of(days, [float(day.month) for day in days]).one_before().values))
+    assert found[date(2025, 11, 1)] is None and found[date(2025, 12, 1)] == 11.0
+
+
+def test_two_monthly_series_meet_in_their_month_and_a_quarterly_one_is_refused():
+    days = sorted(_months(2024, 6) + _months(2024, 6, "last"))
+    first = Series.of(days, [float(day.month) if day.day == 1 else None for day in days])
+    last = Series.of(days, [float(day.month) if day.day > 1 else None for day in days])
+    assert [one for one in first.beside(last, lambda a, b: b - a).values if one is not None] == [0.0] * 6
+    quarters = Series.of(_months(2024, 12), [1.0 if at % 3 == 0 else None for at in range(12)])
+    with pytest.raises(SpanError, match=r"one value a month together with one that has one a quarter.*\.quarterly\('mean'\)"):
+        Series.of(_months(2024, 12), [1.0] * 12).beside(quarters, lambda a, b: a / b)
+
+
+def _weekdays(first: date, last: date) -> list:
+    return [day for day in (first + timedelta(days=at) for at in range((last - first).days + 1)) if day.weekday() < 5]
+
+
+def test_daily_data_become_monthly_and_a_month_that_is_not_over_has_no_value():
+    days = _weekdays(date(2026, 1, 2), date(2026, 3, 30))  # the 31st, a Tuesday, is still to come
+    daily = Series.of(days, [float(at) for at in range(len(days))])
+    found = {day: one for day, one in zip(days, daily.less_often("month", "last").values) if one is not None}
+    assert list(found) == [date(2026, 1, 30), date(2026, 2, 27)] and found[date(2026, 1, 30)] == days.index(date(2026, 1, 30))
+    whole = _weekdays(date(2026, 1, 2), date(2026, 3, 31))
+    assert sum(one is not None for one in Series.of(whole, [1.0] * len(whole)).less_often("month", "mean").values) == 3
+    late = _weekdays(date(2026, 1, 14), date(2026, 3, 31))  # of January the last value is known, and its mean is not
+    assert [sum(one is not None for one in Series.of(late, [1.0] * len(late)).less_often("month", how).values) for how in ("last", "mean")] == [3, 2]
+
+
+def test_monthly_data_become_quarterly_where_each_month_is_there():
+    """A sum over a quarter without October is no fall of a third."""
+    values = [None if at == 9 else 1.0 for at in range(14)]
+    monthly = Series.of(_months(2025, 14), values)
+    assert [sum(one is not None for one in monthly.less_often("quarter", how).values) for how in ("sum", "last", "first")] == [3, 4, 4]
+    for every, why in (("month", "one value a month already"), ("week", "what it was in each week between is not known")):
+        with pytest.raises(SpanError, match=why):
+            monthly.less_often(every, "mean")
+
+
+def test_what_adds_up_goes_on_over_a_hole_and_the_hole_is_named():
+    one = Series.of(_months(2025, 12), [None if at == 9 else 1.0 for at in range(12)])
+    assert one.so_far(lambda a, b: a + b).values == [*map(float, range(1, 10)), None, 10.0, 11.0]
+    assert one.holes() == ["2025-10-01"]
+
+
+def test_the_value_at_a_date():
+    monthly = Series.of(_months(2019, 24, "weekday"), [float(at) for at in range(24)])
+    assert monthly.at("2019-12") == monthly.at("2019-12-31") == monthly.at("2019-12-02") == 11.0
+    assert Series.of(_months(2019, 8, "last", 3), [float(at) for at in range(8)]).at("2019-Q4") == 3.0
+    for said, why in (("2019", "is a year"), ("2019-Q4", "is a quarter"), ("2022-01", "no value at 2022-01"), ("2019-13", "is no date"), ("Dec 2019", "is no date")):
+        with pytest.raises(SpanError, match=why):
+            monthly.at(said)
+    days = [day for day in (date(2019, 12, 2) + timedelta(days=at) for at in range(60)) if day.weekday() < 5 and day != date(2019, 12, 31)]
+    daily = Series.of(days, [float(at) for at in range(len(days))])
+    assert daily.at("2019-12-31") == daily.at("2019-12-30")
+    with pytest.raises(SpanError, match="Name the day: '2019-12-31'"):
+        daily.at("2019-12")
