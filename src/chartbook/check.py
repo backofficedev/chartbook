@@ -3751,12 +3751,15 @@ def _as_said(typed: Any, stored: Any) -> dict[str, str]:
     return {"typed": str(typed).strip("*_`~ "), "stored": str(stored).strip("*_`~ ")}
 
 
-def typed_otherwise(manifest: dict, base_dir: Union[str, Path]) -> dict[str, list[dict[str, str]]]:
-    """The claims and notes whose text has a number that is not the stored one, by their ID, each with those numbers (:data:`chartbook.reviewed.NOT_AS_STORED`)."""
+def typed_otherwise(manifest: dict, base_dir: Union[str, Path], found_already: Optional[list[Problem]] = None) -> dict[str, list[dict[str, str]]]:
+    """The claims and notes whose text has a number that is not the stored one, by their ID, each with those numbers (:data:`chartbook.reviewed.NOT_AS_STORED`).
+
+    :param found_already: What :func:`check_claims` has just found of *manifest*, where the caller asked it: nothing is checked again.
+    """
     from chartbook import units
 
     found: dict[str, list] = {}
-    for one in wrong_numbers(manifest, base_dir):
+    for one in wrong_numbers(manifest, base_dir) if found_already is None else [p for p in found_already if isinstance(p, WrongNumber)]:
         section, _, name = one.table.partition(".")
         if one.stored_value is None or not (section == "notes" or section == "claims" and one.field in ("body", "body_path")):
             continue
@@ -3865,11 +3868,15 @@ def check_code(manifest: dict, base_dir: Union[str, Path]) -> list[Problem]:
     ]
 
 
-def check_reviews_and_verifiers(manifest: dict, base_dir: Union[str, Path]) -> list[Problem]:
-    """Validate ``[[review]]`` files, static ``verified_by`` paths (no execution), and review/unit policies."""
+def check_reviews_and_verifiers(manifest: dict, base_dir: Union[str, Path], of_claims: Optional[list[Problem]] = None) -> list[Problem]:
+    """Validate ``[[review]]`` files, static ``verified_by`` paths (no execution), and review/unit policies.
+
+    :param of_claims: What :func:`check_claims` has just found, where the caller asked it: its numbers are not checked again.
+    """
     from chartbook import audit as audit_mod
     from chartbook import index as index_mod
     from chartbook import reviews as reviews_mod
+    from chartbook.diagnostics import get_active_policy
 
     problems: list[Problem] = []
     base = Path(base_dir).resolve()
@@ -3905,20 +3912,18 @@ def check_reviews_and_verifiers(manifest: dict, base_dir: Union[str, Path]) -> l
     # A review of an asset that there is not, of this pipeline or a dependency (a typo, a renamed asset), counts
     # for nothing, so it is said rather than passed over
     pipeline_id = str((manifest.get("project") or {}).get("id") or "")
+    policy = get_active_policy(manifest)
+    asks = bool(policy.get("reviews") or policy.get("units"))
+    # Built once for both: it reads every file that the project declares
+    records = index_mod.build_index(manifest, of_claims=of_claims).get("records", []) if asks or (entries and pipeline_id) else []
     if entries and pipeline_id:
-        declared = {
-            r.get("id") for r in index_mod.build_index(manifest).get("records", []) if isinstance(r, dict)
-        }
+        declared = {r.get("id") for r in records if isinstance(r, dict)}
         for rec, said in reviews_mod.of_no_asset([e.to_record() for e in entries], pipeline_id, declared, manifest.get("dependencies") or {}, base):
             problems.append(Problem(base / rec["source_path"], "review", rec["id"], said))
 
     # 3. Declarative [[policy.reviews]] and [policy.units] rules: what a policy writes is required
-    from chartbook.diagnostics import get_active_policy
-
-    policy = get_active_policy(manifest)
-    if policy.get("reviews") or policy.get("units"):
-        built = index_mod.build_index(manifest)
-        found = audit_mod.policy_violations(manifest, base, built.get("records", []), policy)
+    if asks:
+        found = audit_mod.policy_violations(manifest, base, records, policy)
         problems += [Problem(toml_file, label, "", f"{said}.") for label, said in audit_mod.rules_not_met(found, pipeline_id)]
         problems += [Problem(toml_file, v.rule, v.asset, v.message) for v in found if v.review_rule is None]
 
@@ -3981,11 +3986,11 @@ def _run_checks(manifest, base_dir, within_days, today, policy_label, skip_outpu
         *check_tables_are_read(manifest, base_dir, skip_outputs=skip_outputs and not_built is None),
         *check_series_bounds(manifest, base_dir, skip_outputs=skip_outputs and not_built is None),
         *check_crosslinks(manifest, base_dir),
-        *check_claims(manifest, base_dir, allow_untracked=allow_untracked),
+        *(of_claims := check_claims(manifest, base_dir, allow_untracked=allow_untracked)),
         *check_built_since_pins(manifest, base_dir),
         *check_older_than_data(manifest, base_dir),
         *check_code(manifest, base_dir),
-        *check_reviews_and_verifiers(manifest, base_dir),
+        *check_reviews_and_verifiers(manifest, base_dir, of_claims),
         *check_siblings(manifest, base_dir),
         *check_dependencies(manifest, base_dir),
         *check_dependency_cycles(manifest, base_dir),

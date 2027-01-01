@@ -1452,6 +1452,7 @@ def pipeline_records(
     known_pipelines: Optional[Mapping[str, Path]] = None,
     stored: Optional[Mapping[str, dict]] = None,
     size_threshold: float = DEFAULT_SIZE_THRESHOLD_MB,
+    of_claims: Optional[list] = None,
 ) -> list[dict]:
     """The records for one pipeline: itself, then its assets.
 
@@ -1468,6 +1469,7 @@ def pipeline_records(
         snapshot's own index, by ID (:func:`stored_index_records`); by
         default read from the folder when it is one.
     :param size_threshold: As for :func:`build_index`.
+    :param of_claims: As for :func:`build_index`.
     """
     base_dir = Path(pipeline_manifest["pipeline_base_dir"])
     if stored is None:
@@ -1568,7 +1570,7 @@ def pipeline_records(
             if said and _well_formed(NOT_AS_STORED, said):
                 asset[NOT_AS_STORED] = said
         found_reviews = reviews_mod.load_reviews(pipeline_manifest, base_dir, records_by_id=by_id, code_files=code_files)
-        found_reviews = reviews_mod.hold_to_the_numbers(pipeline_manifest, base_dir, found_reviews, by_id, own=not stored)
+        found_reviews = reviews_mod.hold_to_the_numbers(pipeline_manifest, base_dir, found_reviews, by_id, own=not stored, of_claims=of_claims)
         review_records = [r.to_record() for r in found_reviews]
     except ValueError as err:
         warnings.warn(f"{base_dir / 'chartbook.toml'}: reviews skipped in index: {err}", stacklevel=2)
@@ -1854,6 +1856,7 @@ def build_index(
     skip_pipelines: Iterable[str] = (),
     generated_at: Optional[datetime] = None,
     size_threshold: float = DEFAULT_SIZE_THRESHOLD_MB,
+    of_claims: Optional[list] = None,
 ) -> dict:
     """Build the index for a loaded manifest, pipeline or catalog.
 
@@ -1872,6 +1875,8 @@ def build_index(
     :param generated_at: The time to record; defaults to now.
     :param size_threshold: Files over this many megabytes get no
         ``last_dates``: the same threshold the writer takes.
+    :param of_claims: What :func:`chartbook.check.check_claims` has just found
+        of this manifest, where the caller asked it.
     :returns: The full index, with ``resolved_path`` in each location. Pass
         it through :func:`published` before it leaves this machine.
     """
@@ -1909,6 +1914,7 @@ def build_index(
             cache,
             known_pipelines=known_pipelines,
             size_threshold=size_threshold,
+            of_claims=of_claims,
         )
     if project["type"] == "catalog":
         # A pipeline the catalog names with no folder here is shown from the store

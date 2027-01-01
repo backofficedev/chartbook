@@ -612,10 +612,15 @@ def _scores_changed(then: Mapping[str, Any], now: Mapping[str, Any]) -> list[str
 
 def _method_holds(review: Mapping[str, Any], target: Mapping[str, Any]) -> str:
     """Of how it is made: while the definition is the one reviewed (:func:`chartbook.reviewed.is_of_definition`), and the code it names, if any. A refresh of the data is no change of it."""
-    if not reviewed.names_of_definition(target):
+    if not reviewed.names_of_definition(target) or _not_said_in(review, target):
         return "unbuilt"
     same_code = review.get(reviewed.CODE_HASH) == target.get(reviewed.CODE_HASH)
     return "fresh" if same_code and reviewed.is_of_definition(review.get("target_hash"), target) else "stale"
+
+
+def _not_said_in(review: Mapping[str, Any], target: Mapping[str, Any]) -> bool:
+    """Whether *review* is of the method of a claim whose pin, from before 0.9.2, does not say it, and whose snapshot is not at hand: nothing is known to have changed."""
+    return target.get("kind") == "Claim" and review.get("scope") == "method" and not target.get("method_hash") and not reviewed.is_of_definition(review.get("target_hash"), target)
 
 
 def _text_holds(review: Mapping[str, Any], target: Mapping[str, Any]) -> str:
@@ -828,7 +833,7 @@ def why_in_short(review: Mapping[str, Any]) -> Optional[str]:
 
 
 def hold_to_the_numbers(
-    manifest: Mapping[str, Any], base_dir: Union[str, Path], found: Sequence[ReviewEntry], records_by_id: Mapping[str, dict], *, own: bool = True,
+    manifest: Mapping[str, Any], base_dir: Union[str, Path], found: Sequence[ReviewEntry], records_by_id: Mapping[str, dict], *, own: bool = True, of_claims: Optional[list] = None,
 ) -> list[ReviewEntry]:
     """*found*, judged again where a number typed in the text that was reviewed is not the stored one.
 
@@ -836,6 +841,7 @@ def hold_to_the_numbers(
 
     :param own: Whether the numbers of this pipeline's own claims and notes
         are checked, and noted on their records: an index asks, once.
+    :param of_claims: What :func:`chartbook.check.check_claims` has just found, where the caller has it.
     """
     from chartbook import check
 
@@ -844,7 +850,7 @@ def hold_to_the_numbers(
     asked = any(word_of(rule.get("scope"), "claim") == "text" for rule in (manifest.get("policy") or {}).get("reviews") or () if isinstance(rule, Mapping))
     wrong: dict[str, list] = {}
     if own and (asked or any(asset.startswith(f"{root}:") for asset in of_texts)):
-        wrong = check.typed_otherwise(manifest, base_dir)
+        wrong = check.typed_otherwise(manifest, base_dir, of_claims)
         for asset, numbers in wrong.items():
             if asset in records_by_id:
                 records_by_id[asset][reviewed.NOT_AS_STORED] = numbers
@@ -1035,6 +1041,7 @@ class _ReviewReader:
         self._commits = commits
         self._commits_from = commits_from
         self._snapshots: Optional[Mapping[str, str]] = None
+        self._asked = False  # whether the snapshots pinned were asked for what the lockfile does not say
         self.adopted = adopted
 
     @property
@@ -1048,6 +1055,19 @@ class _ReviewReader:
         if self._snapshots is None:
             self._snapshots = pinned_snapshots(self._commits_from) if self._commits_from is not None else {}
         return self._snapshots
+
+    def _record_of(self, asset_id: str, scope: str, target_hash: str) -> Optional[Mapping[str, Any]]:
+        """What a review is of. A pin from before 0.9.2 does not say what a review of a method or a text names: its snapshot is asked, once for all."""
+        records = self.records_by_id
+        record = records.get(asset_id) if records is not None else None
+        if record is None or scope not in WORDS or asset_id.startswith(f"{self.pipeline_id}:") or self._commits_from is None or self._asked or not isinstance(records, dict):
+            return record
+        if target_hash not in (reviewed.names_of_definition(record) if scope == "method" else (text_hash_of(record),)):
+            from chartbook import lock
+
+            self._asked = True
+            records.update(lock.with_hashes_to_review(self._commits_from, records, list(records)))
+        return records.get(asset_id)
 
     def entries(self, parsed: Mapping[str, Any], shown: str, rel_posix: str, source_path: str) -> list[ReviewEntry]:
         bad_top = sorted(k for k in parsed if k != "review")
@@ -1122,7 +1142,7 @@ class _ReviewReader:
             if scope == PIPELINE_SCOPE:
                 current, status, why = self._whole_dependency_state(asset_id, raw_asset, target_hash)
             else:
-                target_record = self.records_by_id.get(asset_id) if self.records_by_id is not None else None
+                target_record = self._record_of(asset_id, scope, target_hash)
                 found_now = judged(
                     {"scope": scope, "target_hash": target_hash, "spec_hash": definition_hash, "scores_hash": scored, "scores": scores, **kept}, target_record,
                     self._definition_of(asset_id) if self._definition_of is not None and reviewed.DEFINITION in kept else None,
@@ -1377,6 +1397,9 @@ def adopted_reviews(
         return [], [str(error)]
     if locked is None:
         return [], []
+    if isinstance(records_by_id, dict):  # of a lockfile from before 0.9.2; a structured table's pin said it then too
+        wanted = [asset_id for asset_id, one in locked.assets.items() if not one.get("spec_hash") or one.get("kind") == "Claim"]
+        records_by_id.update(lock.with_hashes_to_review(base, records_by_id, wanted, store))
     found: list[ReviewEntry] = []
     unread: list[str] = []
     for entry in locked.dependencies:
@@ -1599,7 +1622,7 @@ def _resolve_target_hashes(
     # Cross-pipeline asset: inspect chartbook.lock
     locked = lock.read_lock(project_dir)
     if locked is not None and canon_id in locked.assets:
-        lrec = locked.assets[canon_id]
+        lrec = lock.with_hashes_to_review(project_dir, locked.assets, [canon_id]).get(canon_id, locked.assets[canon_id])
         spec_h = lrec.get("spec_hash") or lrec.get("definition_hash")
         return pipeline_id, canon_id, spec_h, lrec, None, {}, []
 
@@ -1690,11 +1713,14 @@ def _pinned_before(base: Path, record: Mapping[str, Any], what: str, asset: str)
     of = asset.partition(":")[0]
     entry = next((one for one in locked.dependencies if one.get("id") == of), {}) if locked is not None else {}
     again = f"  chartbook lock inputs --update{in_its_folder(base)}"
+    by_an_earlier = f"chartbook.lock does not say {what} of {asset}: a ChartBook from before {SINCE} pinned it"
     if (entry.get("location") or {}).get("kind") == "git":
-        return f"chartbook.lock does not say {what} of {asset}: a ChartBook from before {SINCE} pinned it. Pin it again:\n{again}"
+        return f"{by_an_earlier}. Pin it again:\n{again}"
+    if not lock.snapshot_at_hand(base, entry):
+        return f"{by_an_earlier}, and the snapshot pinned is in no store that can be read here. Pin the newest there is:\n{again}"
     return (
-        f"chartbook.lock does not say {what} of {asset}: the snapshot pinned is of a ChartBook from before {SINCE}.\n"
-        f"Once {of} has a new one (`chartbook run`, then `chartbook snapshot`, there), pin that:\n{again}"
+        f"{by_an_earlier}, and its snapshot does not hold what it is made from.\n"
+        f"Once {of} has a new one (`chartbook snapshot` there, by ChartBook {SINCE} or later), pin that:\n{again}"
     )
 
 
@@ -1933,8 +1959,10 @@ def raised_said(raised: Any, shown: str) -> str:
     """What to say of a manifest whose ``requires_chartbook`` a review asks more of (:func:`chartbook.lock.raise_the_floor_to`)."""
     why = f"since a ChartBook from before {SINCE} cannot read this review"
     if raised.written:
-        return f'{shown} now has requires_chartbook = "{raised.now}" (it was "{raised.was}"), {why}. Commit it with the review.'
-    return f'{shown}: write requires_chartbook = "{raised.now}" under [project], in place of "{raised.was}", {why}. It was not written for you: {raised.why_not}.'
+        was = f' (it was "{raised.was}")' if raised.was else ""
+        return f'{shown} now has requires_chartbook = "{raised.now}"{was}, {why}. Commit it with the review.'
+    was = f', in place of "{raised.was}"' if raised.was else ""
+    return f'{shown}: write requires_chartbook = "{raised.now}" under [project]{was}, {why}. It was not written for you: {raised.why_not}.'
 
 
 def _without_time(fields: Mapping[str, Any]) -> dict:

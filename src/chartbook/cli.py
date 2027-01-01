@@ -6415,6 +6415,11 @@ def _echo_snapshot(report, upstream=False, folder=None):
             f"the rows of {_counted(count, 'dataframe')}: this one records them, so that a rebuild can "
             f"meet a pin of {'it' if count == 1 else 'them'}."
         )
+    if getattr(report, "reviews_first", None) and report.made:
+        click.echo(
+            f"  The same files as the snapshot before it, which does not say how {_say.a_few(report.reviews_first, 3)} "
+            f"{'is' if len(report.reviews_first) == 1 else 'are'} made: this one does, so that another project can review {'it' if len(report.reviews_first) == 1 else 'them'}."
+        )
     if getattr(report, "not_whole", None) and report.made:
         # Made of the same files as one already here, because that one lacks a file of its own in the store:
         # the one it is made in, or another this run sends it to, which is then named

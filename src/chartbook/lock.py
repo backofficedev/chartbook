@@ -81,7 +81,7 @@ import uuid
 import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Callable, Iterable, Optional, Sequence, Union
+from typing import TYPE_CHECKING, Callable, Iterable, Mapping, Optional, Sequence, Union
 
 if TYPE_CHECKING:
     import threading
@@ -391,6 +391,54 @@ def names_a_snapshot(entry: Optional[dict]) -> bool:
         and isinstance(location.get("commit"), str) and bool(location["commit"])
         and isinstance(entry.get("snapshot"), str) and bool(entry["snapshot"])
     )
+
+
+def with_hashes_to_review(project_dir: Union[str, Path], assets: Mapping[str, dict], wanted: Iterable[str], store: Optional[Store] = None) -> dict[str, dict]:
+    """Those of *wanted* whose record in *assets*, pins of a lockfile, lacks what a review of it names, each with that.
+
+    A lockfile that a ChartBook from before 0.9.2 wrote does not say it, and
+    the snapshot pinned holds what it is made from
+    (:func:`chartbook.snapshot.hashes_to_review`). The lockfile stays as it
+    is until an update. One is left out where its snapshot is not at hand.
+    """
+    of_each: dict[str, list[dict]] = {}
+    for asset_id in wanted:
+        record = assets.get(asset_id)
+        if isinstance(record, dict) and record.get("content_hash") and not record.get("method_hash") and not (record.get("ref") or {}).get("rev"):
+            of_each.setdefault(asset_id.partition(":")[0], []).append(record)
+    found: dict[str, dict] = {}
+    if not of_each:
+        return found
+    try:
+        locked = read_lock(project_dir)
+        entries = [one for one in locked.dependencies if one.get("id") in of_each and from_a_snapshot(one)] if locked is not None else []
+        if not entries:
+            return found
+        if store is None:
+            from chartbook.multi_store import with_dependencies
+
+            store = with_dependencies(project_dir)
+        every = snapshot.readable_snapshots(store)[0]
+    except (OSError, ValueError, LockError, StoreError, snapshot.SnapshotError):
+        return found  # away, or not to be read: what asks says that the lockfile does not have it
+    for entry in entries:
+        taken = next(iter(read_from(entry, every)), None)
+        if taken is None:
+            continue
+        records = {snapshot.local_name(record): record for record in of_each[entry["id"]]}
+        hashes = snapshot.hashes_to_review(taken, store, records)
+        found.update({records[name]["id"]: snapshot.with_hashes_to_review(records[name], said) for name, said in hashes.items()})
+    return found
+
+
+def snapshot_at_hand(project_dir: Union[str, Path], entry: dict) -> bool:
+    """Whether a store that can be read here has the snapshot that a dependency's *entry* names, or another of that commit."""
+    from chartbook.multi_store import with_dependencies
+
+    try:
+        return bool(read_from(entry, snapshot.readable_snapshots(with_dependencies(project_dir))[0]))
+    except (OSError, ValueError, StoreError, snapshot.SnapshotError):
+        return False
 
 
 @dataclass
@@ -1005,7 +1053,7 @@ class Floor:
 
     Attributes:
         manifest: The manifest's path.
-        was: What it says, or said.
+        was: What it says, or said; empty where it said nothing of versions.
         now: What it says now, or is to say.
         written: Whether the manifest was written.
         asked: Whether the command is one that writes it: ``chartbook lock inputs``,
@@ -1081,7 +1129,7 @@ def cannot_be_raised(manifest_file: Union[str, Path], text: str, now: str) -> st
     given: the other name would keep the old text.
     """
     if with_requires_chartbook(text, now) is None:
-        return "its line there is not one that can be rewritten in place"
+        return "its line there is not one that can be rewritten in place" if "requires_chartbook" in text else "no place for the line was found"
     target = Path(os.path.realpath(manifest_file))
     try:
         links = target.stat().st_nlink
@@ -1202,10 +1250,21 @@ def _raise_the_floor(manifest_file: Path, text: str, was: str, now: str, write: 
     return floor
 
 
+def _with_no_floor(manifest_file: Path, since: str) -> Optional[tuple[str, str, str]]:
+    """As :func:`floor_of`, of a manifest with no ``requires_chartbook``: its text, nothing, and what it is to say; None where it has one or cannot be read."""
+    try:
+        with open(manifest_file, encoding="utf-8", newline="") as f:
+            text = f.read()
+        project = tomlfile.loads(text).get("project", {})
+    except (OSError, ValueError):
+        return None
+    return (text, "", f">={since}") if isinstance(project, dict) and "requires_chartbook" not in project else None
+
+
 def raise_the_floor_to(project_dir: Union[str, Path], since: str) -> Optional[Floor]:
-    """Have a manifest that says which ChartBook it needs ask for *since* or later, where it admits an earlier one: for what else than a lockfile such a one cannot read."""
+    """Have a manifest ask for *since* or later, where it admits an earlier ChartBook: for what else than a lockfile such a one cannot read. One that says nothing of versions is given the line."""
     manifest_file = Path(project_dir) / MANIFEST_NAME
-    found = floor_of(manifest_file, since)
+    found = floor_of(manifest_file, since) or _with_no_floor(manifest_file, since)
     return None if found is None else _raise_the_floor(manifest_file, *found, write=True)
 
 
@@ -6406,6 +6465,8 @@ def _sync_from_snapshots(
 
     records: dict[str, dict] = {}
     unlocked: set = set()
+    # Of a snapshot from before 0.9.2: what it does not say, and a review of the asset is held to
+    hashes = snapshot.hashes_to_review(newest, store, [name for name in selected_assets if in_lockfile(selected_assets[name])])
     for name in sorted(selected_assets):
         # `trained_on` is the owner's record, keyed in the owner's names,
         # and would read as asset IDs here that are not; it stays with the
@@ -6414,6 +6475,7 @@ def _sync_from_snapshots(
         record = {k: v for k, v in snapshot.renamed(selected_assets[name], key).items() if k not in ("trained_on", "keep", *COMPANIONS)}
         if _structured_table(record) and record.get("content_hash"):
             record.update(_companions_as_locked(selected_assets[name]))
+        record = snapshot.with_hashes_to_review(record, hashes.get(name))
         asset_id = record["id"]
         if not in_lockfile(record):
             # Not in the lockfile: read from this snapshot, and not pinned.
