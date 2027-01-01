@@ -231,6 +231,10 @@ Found while 0.9.2 was made:
   role nobody has is a typo; a rule for the assets with a tag; the list of what is left for one document alone; and a sign-off
   that says which lines of the document changed. A sign-off does not notice new numbers in a table or chart that the document
   draws, which their method makes.
+- Of reviews, smaller: on macOS, a path of code in another letter case than the file's is found there and not on Linux. A note that git
+  checks out with other line endings (CRLF) loses its sign-off, since a note's hash is of its bytes; a claim's text does not. Where a file
+  listed in `[project] includes` names code that is not there, the message names `chartbook.toml`. A chart or a notebook of a `path`
+  dependency is not in `chartbook.lock`, so it cannot be reviewed from here one at a time.
 - A claim could point at a view of a chart, a table or a dataset, as it points at a number.
 - `chartbook run --snapshot` can build first and only then say that a store of your own is away, where it is listed after one
   that is read-only. It could say so before.

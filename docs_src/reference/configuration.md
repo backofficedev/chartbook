@@ -312,6 +312,8 @@ code = ["src/payrolls.py", "src/pull_*.py"]    # a file, a folder ("./src") or a
 - **Which files.** Those of the project's folder that git tracks, or would add. A path that leaves the folder is refused, and `chartbook run --check`, `chartbook audit` and `chartbook review add` stop at a path, a folder or a glob that matches no file, a built notebook among them: name its `.py`.
 - **What is a change.** Anything in a file but its line endings: a comment and a blank line too. A new file that a folder or a glob takes in is one, and so is a file that is gone.
 - **Naming it later** ends the method reviews an asset has, once: nobody had said that they read its code. It changes no pin and no other review.
+- **Of what:** dataframes, tables, charts, models, notebooks and claims. A note and a file are text: `code` there is refused, and the project's does not reach them.
+- **Not among them:** `chartbook.toml` and `chartbook.lock`, which a folder or a glob passes over, and a symbolic link, which no reader follows. A link whose target is not named too is refused: name the file itself. In a folder without git, caches and environments (`__pycache__`, `.venv`, `node_modules`) are passed over.
 - **To ask for it everywhere,** write `tables = ["code"]` under `[policy.required]`. A `code` under `[project]` meets that too.
 
 ## `[charts]` — Chart Definitions

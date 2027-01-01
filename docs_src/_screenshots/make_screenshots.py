@@ -21,6 +21,9 @@ folder of the one that ``docs_src/guide/starting-a-project.md`` makes, which dow
 With ``--shared DOCS``, it photographs a catalog over two stores: Ben's of ``docs_src/guide/catalogs-and-data.md``,
 after his snapshot of Ana's project. Its project is ``oil-prices``, with the remote ``https://github.com/ana/oil-prices``.
 
+With ``--outlook DOCS``, it photographs the site of the project that ``docs_src/guide/audit-a-result.md`` follows, as it is after
+its first reviews: ``chartbook docs build`` in it.
+
 It needs the ChartBook of this checkout (``uv run python ...``) and Chrome or Edge installed;
 ``CHROME`` names the browser's executable where it is somewhere else. Nothing under ``~/.chartbook``
 is read or written: the home folder, the store, the cache and trust are pointed at the temporary folder.
@@ -88,6 +91,8 @@ CATALOG_SHOTS = [
     ("guide-table", "#/p/backofficedev--us_rates_outlook/table/rmse_by_horizon", (1440, 900), 0),
     ("guide-claim", "#/p/backofficedev--us_rates_outlook/claim/forecast_band", (1440, 900), 0),
 ]
+
+OUTLOOK_SHOTS = [("guide-reviewed-claim", "#/p/acme--outlook/claim/payrolls", (1440, 930), 0)]
 
 #: Optional callout annotations: name -> list of (target_xy, box_xy, label).
 ANNOTATIONS: dict[str, list[tuple[tuple[int, int], tuple[int, int], str]]] = {
@@ -271,6 +276,7 @@ def main() -> None:
     parser.add_argument("--catalog", type=Path, help="The tutorial catalog's built site, to photograph too")
     parser.add_argument("--template", type=Path, help="The docs/ folder of a project made from the template, to photograph too")
     parser.add_argument("--shared", type=Path, help="The site of a catalog over two stores, to photograph too")
+    parser.add_argument("--outlook", type=Path, help="The site of the project that the guide to audits follows, to photograph too")
     parser.add_argument("--only", nargs="*", help="Only photograph shots whose name matches")
     arguments = parser.parse_args()
     chrome = browser()
@@ -288,6 +294,8 @@ def main() -> None:
                 photograph(chrome, build(root / f"{example}-root", example, example), root, guide_shots)
         if arguments.template and (shots := [s for s in TEMPLATE_SHOTS if not only or s[0] in only]):
             photograph(chrome, arguments.template.resolve(), root, shots)
+        if arguments.outlook and (shots := [s for s in OUTLOOK_SHOTS if not only or s[0] in only]):
+            photograph(chrome, arguments.outlook.resolve(), root, shots)
         if arguments.shared and (shots := [s for s in SHARED_SHOTS if not only or s[0] in only]):
             photograph(chrome, arguments.shared.resolve(), root, shots)
         if arguments.catalog:

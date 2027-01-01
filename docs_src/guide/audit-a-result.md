@@ -10,14 +10,38 @@
 |---|---|---|
 | Says | It is made the right way. | What is written is right. |
 | Covers | What `chartbook.toml` declares: what it is made from, its units, bounds, tests and write-up. And its code, where that is named. | The text as it is typed, the numbers in it included. |
-| Ends when | One of those changes. Never when the data is refreshed: the method makes the numbers. | A word or a typed number changes. |
+| Ends when | One of those changes. Never when the data is refreshed: the method makes the numbers. | A word or a typed number changes, or the data moves away from a number that is typed. |
 | Of | A dataframe, table, chart, model, notebook or claim | A claim, a note or a file |
 
 A claim takes both. They are apart so that each change calls back one person: reword the sentence and its reader reads it again, and change how the number is made and the analyst does. A number quoted from a publication has no method here. It is text.
 
-## 1. See what is left to review
+## 1. Begin with one rule
 
-Take an outlook with a table, two claims and the document that cites them. Its policy asks for the method of each table and claim, for somebody to read each claim, and for a sign-off of the document.
+Nothing has to be reviewed until you say so. The shortest rule that is worth having: a person reads every claim. Put it in `chartbook.toml`:
+
+```toml
+[[policy.reviews]]
+label = "A person read every claim"
+kinds = ["claim"]
+scope = "text"
+match = { reviewer_type = "human" }
+```
+
+Now `chartbook review ls` lists the claims that nobody has read:
+
+```console
+$ chartbook review ls
+acme/outlook: 2 to review
+Text, not yet read: 2
+  · claim/payrolls
+  · claim/unemployment
+To go through them one at a time:
+  chartbook review add
+```
+
+On the list is each review that a rule asks for and nobody has given, and each that is out of date ({ref}`the rules <review-policies>`). With no rule, `chartbook review ls` prints the line that records a first review, and what nobody reviewed is on no list.
+
+An outlook that several people answer for asks for more. This one has a table, two claims and the document that cites them. Its policy asks for the method of each table and claim too, and for a sign-off: a review of the document's text, by the person who signs it.
 
 ```console
 $ chartbook review ls
@@ -35,15 +59,13 @@ To go through them one at a time:
   chartbook review add
 ```
 
-On the list is each review that is out of date, and each that a rule of the policy asks for and nobody has given ({ref}`the rules <review-policies>`). With no rule, nothing that was never reviewed is on it. A review of a note or a file is the sign-off of a document.
-
 ## 2. Record a review
 
 Name the asset, the kind and the verdict:
 
 ```console
 $ chartbook review add table/payrolls --scope method --verdict approved
-Added a review of the method of acme/outlook:table/payrolls, whose hash is 873700d: reviews/payrolls.toml
+Added a review of the method of acme/outlook:table/payrolls: reviews/payrolls.toml
 ```
 
 Or type `chartbook review add` alone, and it shows each review on the list in turn and asks:
@@ -51,20 +73,29 @@ Or type `chartbook review add` alone, and it shows each review on the list in tu
 ```console
 $ chartbook review add --scope text
 [1 of 2] claim/payrolls: text
-  Employers added [142,000](#jobs) jobs in May, a strong month.
-  jobs = 142,000 persons
-  Since sam approved (2026-12-29): it said “175,000” and says “142,000”.
+  Employers added [175,000](#jobs) jobs in May, a strong month.
+  jobs = 175,000 persons
   Made from dataframe/jobs.
-Approve, reject, skip or quit? [a/r/s/q] r
-Why? It is kept with the review: 142,000 is not a strong month
+Approve, reject, skip or quit? [a/r/s/q] a
+
+[2 of 2] claim/unemployment: text
+  The unemployment rate was [3.9%](#rate).
+  rate = 3.9 pct
+  Made from dataframe/jobs.
+Approve, reject, skip or quit? [a/r/s/q] a
+
+2 approved.
+Commit reviews/payrolls.toml, reviews/unemployment.toml.
+Left for a role: 1 as signoff. If that is you:
+  chartbook review add --set role=signoff
 ```
 
-Each answer is recorded when it is given, so stop where you like. Enter alone records nothing.
+Each answer is recorded when it is given, so stop where you like. Enter alone records nothing. A review that a rule asks of a role is not among them until you say that the role is yours, so nobody signs the document by typing `a` once more.
 
 The review goes into `reviews/payrolls.toml`. Commit it: the history of that file is who approved what, and when. Of the two kinds only one fits a table or a note, so there `--scope` may be left out.
 
-- **Who.** The reviewer is the name git has for you, and a review typed at a terminal in that name is marked `reviewer_type = "human"`. To name another, add `--set reviewer=NAME`.
-- **An agent or a script** names itself: `--set reviewer=NAME --set reviewer_type=ai`. Away from a terminal a review in your name is refused, and so is one marked as a person's. Git's answer to a program that types at a terminal is [signed commits](https://docs.github.com/en/authentication/managing-commit-signature-verification).
+- **Who.** The reviewer is the name git has for you, and what you type at a terminal is marked `reviewer_type = "human"`.
+- **An agent or a script** names itself: `--set reviewer=NAME`. Away from a terminal a review is marked `reviewer_type = "ai"`, which the audit shows as `(ai)`. One in the name git has for you is refused there, and so is one marked as a person's. ChartBook cannot tell a person from a program that types at a terminal; [signed commits](https://docs.github.com/en/authentication/managing-commit-signature-verification) can.
 - **In what role.** `--set role=signoff`, `role=factcheck`, `role=legal`: a word of your own, which a rule can ask for. Any other field is yours to add.
 - **What they found.** `--verdict approved`, `rejected`, or a word of your own.
 
@@ -74,17 +105,38 @@ A reviewer has one review of each kind for an asset: a later one takes the place
 
 ## 3. When the data is revised
 
-Payrolls are revised from 175,000 to 142,000 an hour before the outlook is published. The audit finds each place that says the old number:
+Payrolls are revised from 175,000 to 142,000 an hour before the outlook is published. The sentence and the document still say the old number, so nobody's review of them counts any more, and the list begins with them:
+
+```console
+$ chartbook review ls
+acme/outlook: 2 numbers to type again
+Typed numbers that are not the stored ones: 2
+  ! note/outlook     it says “175,000” and the data says “142,000”
+  ! claim/payrolls   it says “175,000” and the data says “142,000”
+  Type each again, and then the text can be reviewed. To see where they are:
+    chartbook run --check
+Holding: 3 methods, 1 text.
+```
+
+`chartbook audit` has the same, with the file and the line of each:
 
 ```console
 $ chartbook audit
 Audit of acme/outlook: FAILED (2 claims, 1 table)
-  ✗ claim/payrolls       2 values written are not the stored ones; method reviewed by lee (approved), no code named; text reviewed by sam (approved)
-  ✓ claim/unemployment   numbers match; method reviewed by lee (approved), no code named; text reviewed by sam (approved)
-  ✓ table/payrolls       numbers match; method reviewed by lee (approved), no code named
+  ✗ claim/payrolls       2 values written are not the stored ones; method reviewed by lee (approved); the review of its text is out of date: it says “175,000” and the data says “142,000”
+      ✗ the policy asks more of it: see below
+  ✓ claim/unemployment   numbers match; method reviewed by lee (approved); text reviewed by sam (approved)
+  ✓ table/payrolls       numbers match; method reviewed by lee (approved)
+1 other asset has a review that is out of date:
+  ! note/outlook   the review of its text is out of date: it says “175,000” and the data says “142,000”
 2 values written in the text are not the stored ones:
-  ✗ chartbook.toml:21: [claims.payrolls] body: [175,000](#jobs): the text says '175,000', the data says '142,000'.
+  ✗ chartbook.toml:20: [claims.payrolls] body: [175,000](#jobs): the text says '175,000', the data says '142,000'.
   ✗ notes/outlook.md:3: [175,000](cb:claim/payrolls#jobs): the text says '175,000', the data says '142,000'.
+2 rules of the policy are not met:
+  ✗ A person read every claim: claim/payrolls needs a text review
+  ✗ The outlook is signed: note/outlook needs a text review as signoff
+To see what is to review:
+  chartbook review ls
 ```
 
 You type the new number in both. That makes it another text, and the list says who has to read it:
@@ -101,11 +153,44 @@ To go through them one at a time:
   chartbook review add
 ```
 
-Nobody is asked about the table: its numbers are new and its method is the one that was approved. Sam reads one sentence and finds that "a strong month" no longer fits. That is why a number is never filled in for you: somebody has to read the sentence around it. A stored value that moves and still rounds to the number that is typed changes no text, and calls nobody back.
+Nobody is asked about the table: its numbers are new and its method is the one that was approved. Sam reads one sentence and finds that "a strong month" no longer fits:
+
+```console
+$ chartbook review add --scope text
+[1 of 1] claim/payrolls: text
+  Employers added [142,000](#jobs) jobs in May, a strong month.
+  jobs = 142,000 persons
+  Since sam approved (2027-01-01): it said “175,000” and says “142,000”.
+  Made from dataframe/jobs.
+Approve, reject, skip or quit? [a/r/s/q] r
+Why, in one line? 142,000 is not a strong month
+
+1 rejected.
+Commit reviews/payrolls.toml.
+Left for a role: 1 as signoff. If that is you:
+  chartbook review add --set role=signoff
+```
+
+That is why a number is never filled in for you: somebody has to read the sentence around it. What was rejected stays on the list, with the reason, until whoever writes it changes it. Then it is to be read again.
+
+```console
+$ chartbook review ls
+acme/outlook: 1 to review, 1 to change
+Sign-off, to give again: 1
+  ! note/outlook   since kim approved: its text changed; as signoff
+Not approved, to change first: 1
+  ! claim/payrolls   sam rejected it: “142,000 is not a strong month”
+  Whoever writes it changes it, and then it is reviewed again.
+Holding: 3 methods, 1 text.
+To go through them one at a time:
+  chartbook review add --set role=signoff
+```
+
+Before Kim signs again, the walk prints the line that shows what changed in the document: `git diff 902632c -- notes/outlook.md`. A stored value that moves and still rounds to the number that is typed changes no text, and calls nobody back.
 
 ## 4. Name the code, if you want changes to it noticed
 
-A method review covers what `chartbook.toml` declares. To have it cover the program too, name the files, as a path, a folder, a pattern, or a list of them:
+This is optional. A method review covers what `chartbook.toml` declares. To have it cover the program too, name the files, as a path, a folder, a pattern, or a list of them:
 
 ```toml
 [tables.payrolls]
@@ -116,13 +201,18 @@ code = ["src/payrolls.py", "src/settings.py"]
 From then on the method review ends when one of those files changes, and says which:
 
 ```console
-$ chartbook audit table/payrolls
-Audit of acme/outlook: OK, 1 review out of date (1 table)
-  ! table/payrolls   numbers match; the review of its method is out of date: src/payrolls.py changed since
-      To see the change: git diff 8a22f72 -- src/payrolls.py
+$ chartbook review ls
+acme/outlook: 1 to review
+Method, to review again: 1
+  ! table/payrolls   since lee approved: src/payrolls.py changed
+Holding: 2 methods, 3 texts.
+To go through them one at a time:
+  chartbook review add
 ```
 
-Any change counts, a comment too. Name the files that decide the numbers and leave out the ones that do not. Where no code is named, the line of a method review says `no code named`, and nothing else asks for it. Starting to name code ends the method reviews an asset has, once: nobody had said that they read it. The same key under `[project]` is added for every asset ({ref}`config-code`).
+The walk shows Lee the line to type, `git diff a8f5cff -- src/payrolls.py`, and so does `chartbook audit`.
+
+Any change counts, a comment too. Name the files that decide the numbers and leave out the ones that do not. Starting to name code ends the method reviews an asset has, once: nobody had said that they read it. The same key under `[project]` is added for every asset ({ref}`config-code`).
 
 ## What a review does not see
 
@@ -141,7 +231,7 @@ Each line starts with a mark:
 | `·` | Its checks pass, and nobody has reviewed it. |
 | `✗` | A check failed, or a policy asks more of it. Its line says what in a few words, and the rest is under it or in a list below all the lines: a number in the text, a license, a pin, something it is made from. |
 
-It counts every `\cbcheck` in the paper: those of this project's claims and tables, and those of other pipelines' that the paper cites. Below the lines it says what there is to do, each thing once. Every value written in the paper, a note or a page that is not the stored one is in one list, by its file and line, with what to write. A cause that explains many lines is said once, above them all: with no `chartbook.lock`, the audit says so first, with the line that pins. The findings of a policy are listed last. A finding about another pipeline's asset ends with the line that reviews it here.
+It counts every `\cbcheck` in the paper: those of this project's claims and tables, and those of other pipelines' that the paper cites. Below the lines it says what there is to do, each thing once. Every value written in the paper, a note or a page that is not the stored one is in one list, by its file and line, with what to write. A cause that explains many lines is said once, above them all: with no `chartbook.lock`, the audit says so first, with the line that pins. The findings of a policy are listed last, a line for each rule for reviews. A finding about another pipeline's asset ends with the line that reviews it here.
 
 The audit exits 1 where it prints `FAILED`: a check that fails, a pin that does not hold, a review file that cannot be read, a review of an asset that is not there (a typo, or one renamed since, here or in a dependency), or a finding of a policy. That is what CI needs, with no option. A review that is out of date, or an asset nobody reviewed, fails the audit only where a `[[policy.reviews]]` rule asks for that review. `chartbook run --check` says the same in its own form, a line for each problem.
 
@@ -149,20 +239,20 @@ A build is often what comes before a review is asked for again, so `chartbook ru
 
 ```text
 Built backofficedev/us_rates_outlook.
-2 reviews are out of date, and 1 review rule is not met. To see which:
-  chartbook audit
+2 reviews are out of date, and 1 review rule is not met. To see what is to review:
+  chartbook review ls
 ```
 
-The run still exits 0: a run builds, and the audit judges. The counts are the audit's own, and `chartbook run --json` has them for each pipeline it built, as `reviews_out_of_date_count` and `review_rules_not_met_count`. A project that records no review and whose policy asks for none is told nothing, and so is one where every review holds. Where a review file cannot be read, after a merge left its marks in one say, the line names it: `The reviews could not be read: reviews/slope.toml: ...`.
+The run still exits 0: a run builds, and the audit judges. The counts are the audit's own (the list is of reviews to give, so it may be shorter), and `chartbook run --json` has them for each pipeline it built, as `reviews_out_of_date_count` and `review_rules_not_met_count`. A project that records no review and whose policy asks for none is told nothing, and so is one where every review holds. Where a review file cannot be read, after a merge left its marks in one say, the line names it, `The reviews could not be read: reviews/slope.toml: ...`, and sends you to `chartbook audit`.
 
 Name one asset, and the audit is of it alone, with what it rests on drawn below: each asset upstream, the commit a dependency is pinned at, and how its reviews stand.
 
 ```console
 $ chartbook audit claim/forecast_band
 Audit of backofficedev/us_rates_outlook: OK (1 claim, 9 \cbcheck citations)
-  ✓ claim/forecast_band   numbers match; method reviewed by lee (approved), no code named; text reviewed by sam (approved)
+  ✓ claim/forecast_band   numbers match; method reviewed by lee (approved); text reviewed by sam (approved)
 claim/forecast_band rests on:
-  ├── backofficedev/us_treasury_curve:claim/curve_at_end at 7b18df4              ✓ method reviewed by lee (approved), no code named
+  ├── backofficedev/us_treasury_curve:claim/curve_at_end at 7b18df4              ✓ method reviewed by lee (approved)
   │   └── backofficedev/us_treasury_curve:dataframe/fed_yield_curve at 7b18df4   · not reviewed here
   └── backofficedev/treasury_rate_forecasts:table/forecast_eval at 67388ce       · not reviewed here
 ```
@@ -181,16 +271,16 @@ If the project locks its outputs, it ends with whether the data on disk is the d
 
 The asset's page on your site and in a catalog shows its reviews, with the names and notes in them. A badge under the page's title says how they stand and of which kind, by the rule that gives a line of `chartbook audit` its mark: `Reviewed: method, text` where the audit prints `✓`, `Out of date: text` or `Not approved: text` where it prints `!`, and `Not reviewed` where it prints `·`. The lists of claims and tables have the same badge on each row. The page folds a reviewer's earlier reviews away under "Earlier".
 
-A note's page, the document with the numbers, has one line under its title: of the numbers it cites from claims and tables, how many are reviewed, how many have a review out of date, how many are not approved and how many nobody reviewed, each a link to the list under the text ("Where its numbers come from"). A pipeline's page has the same line for its claims and tables. A pipeline with no review of anything has no badge and no such line at all, so a project that never set out to be reviewed is not told `Not reviewed` on every page. A catalog's Diagnostics page counts the claims, tables and models that are reviewed, lists the others, and names the pipelines it leaves out because they record no review. To leave the reviews and the badge out, write `show_reviews = false` under `[project]` in `chartbook.toml`, or see {ref}`config-site` to do it for a catalog or for every site you build.
+A note's page, the document with the numbers, has one line under its title: of the numbers it cites from claims and tables, how many are reviewed and of which kind (`3 reviewed: method, text · 2 reviewed: method`), how many have a review out of date, how many are not approved and how many nobody reviewed, each a link to the list under the text ("Where its numbers come from"). A pipeline's page has the same line for its claims and tables. A pipeline with no review of anything has no badge and no such line at all, so a project that never set out to be reviewed is not told `Not reviewed` on every page. A catalog's Diagnostics page counts the claims, tables and models whose method was approved and the claims whose text was, lists the others, and names the pipelines it leaves out because they record no review. To leave the reviews and the badge out, write `show_reviews = false` under `[project]` in `chartbook.toml`, or see {ref}`config-site` to do it for a catalog or for every site you build.
 
-```{image} ../_static/screenshots/guide-claim-light.png
-:alt: Claim page showing verified inline numbers, exact stored TOML values, content hashes, and Cited by links
+```{image} ../_static/screenshots/guide-reviewed-claim-light.png
+:alt: The page of a claim: under its title the badge Reviewed: method, text, and below it the sentence, the stored value and the two reviews
 :class: only-light cb-screenshot
 :align: center
 ```
 
-```{image} ../_static/screenshots/guide-claim-dark.png
-:alt: Claim page showing verified inline numbers, exact stored TOML values, content hashes, and Cited by links
+```{image} ../_static/screenshots/guide-reviewed-claim-dark.png
+:alt: The page of a claim: under its title the badge Reviewed: method, text, and below it the sentence, the stored value and the two reviews
 :class: only-dark cb-screenshot
 :align: center
 ```

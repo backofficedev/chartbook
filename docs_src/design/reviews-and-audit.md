@@ -23,18 +23,20 @@ was typed again.
 |---|---|---|
 | Of | dataframes, tables, charts, models, notebooks, claims | claims, notes, files |
 | Names | `spec_hash`; of a claim `method_hash`, the definition without the sentence; and `code_hash` where the asset names its code | the hash of the sentence as typed; of a note or a file, its `content_hash` |
-| Ends when | what is declared changes, or a named file does | a word or a typed number changes |
+| Ends when | what is declared changes, or a named file does | a word or a typed number changes, or a typed number is not the stored one |
 
 - **Why not `definition` and `value`.** A `definition` review of a claim covered the sentence and left out the numbers typed in
   it. After a slope fell from 79 to −5 basis points the text read "a −5 bps positive slope", and the review still held.
 - **The kinds are one list** (`chartbook.reviews.SCOPES`), each with the kinds of asset it is of and its rule. Another is one
   entry there.
+- **A text is not reviewed while a number in it is wrong.** The sentence is as it was read, and what it says is no longer so. An
+  approval is refused until the number is typed again.
 - **Code is opt in.** `code` names files, folders or globs; each file's hash is of its text, whatever its line endings. Any other
   change counts, since ChartBook does not read code. Naming it ends the method reviews there are, once.
 - **Old records are read for good,** by the rules they were given under: `definition` as `method`; `value` as `text` where the
   asset has one, and else as `numbers`, a kind that is shown and no longer offered.
-- **Who reviewed.** Away from a terminal a review with no reviewer named is refused, and so is one marked as a person's. That
-  keeps an agent from signing by accident; against one that types at a terminal, git has signed commits.
+- **Who reviewed.** What is typed at a terminal is a person's. Away from one the reviewer is named and marked `ai` unless another
+  word is given; a review marked as a person's, or in the name git has, is refused. That keeps an agent from signing by accident; against one that types at a terminal, git has signed commits.
 
 ## 1. The problem: sign-offs, refreshes, and the hash cycle
 

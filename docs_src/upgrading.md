@@ -41,7 +41,8 @@ A review is now of one of two things ({doc}`guide/audit-a-result`): of the **met
 What you may have to change:
 
 - **A rule that asks for a review of the numbers.** A `[[policy.reviews]]` rule with `scope = "value"` over dataframes, tables, charts or models is refused, since such a review can no longer be made. Write `scope = "method"`. Over claims, notes and files it is read as `text`.
-- **A script that records reviews.** With nobody at a terminal, `chartbook review add` is refused unless the line names the reviewer: `--set reviewer=NAME`, and `--set reviewer_type=ai` for an agent. A review of a claim has to say `--scope method` or `--scope text`.
+- **A script that records reviews.** With nobody at a terminal, `chartbook review add` is refused unless the line names the reviewer: `--set reviewer=NAME`. It is then marked `reviewer_type = "ai"` unless the line gives another word, and the name that git has for you is refused, so a script of yours names itself. A review of a claim has to say `--scope method` or `--scope text`.
+- **A number that a refresh moved.** Until it is typed again, no review of its text counts. `chartbook review ls` begins with such numbers.
 - **What reads `--json`.** `chartbook audit` and `chartbook review ls` have new names for some keys: {doc}`changelog`.
 
 `chartbook review add` writes `requires_chartbook = ">=0.9.2"` into `chartbook.toml`, since an older ChartBook cannot read the two words. Upgrade together with those you share reviews with.
