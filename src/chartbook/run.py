@@ -841,15 +841,16 @@ def lfs_pointers(directory: Union[str, Path]) -> list[tuple[str, str]]:
 def _does_not_load(directory: Path) -> Optional[str]:
     """What is wrong with a pipeline's manifest that no build would put right; None where it loads.
 
+    What the manifest warns of is said here, before its script runs: a
+    ``chartbook`` in the script then does not say it again.
+
     With an included file that git ignores, the build may be what writes
     it, and what is wrong is said after it.
     """
     from chartbook.manifest import load_manifest, read_merged_manifest_with_files
 
     try:
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")  # said after the build, as they were
-            load_manifest(directory)
+        load_manifest(directory)
     except ValueError as error:
         try:
             included = read_merged_manifest_with_files(directory)[2]
@@ -1461,6 +1462,9 @@ def execute(
         # (chartbook.resolve.batch). Another script, `lab` or `test`, is as
         # interactive as the shell it was run from.
         environment[BATCH_ENV_VAR] = "1"
+        environment[_say.WARNED_ENV_VAR] = " ".join(sorted(_say.warned()))
+    else:
+        environment.pop(_say.WARNED_ENV_VAR, None)  # a person may type commands in a notebook that it opens
     if name is not None:
         where = str(Path(directory).resolve())
         environment[RUN_DIR_ENV_VAR] = where
@@ -2455,6 +2459,8 @@ def run(
                 )
             echo(f"{step.id}: {script}{where}")
             refused: list = []
+            if building and step.source != "asked":
+                _does_not_load(step.directory)  # for its warnings; what is wrong in it is said after its build
             try:
                 with _no_links(frozen):
                     code = execute(

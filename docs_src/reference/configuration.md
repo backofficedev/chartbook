@@ -1184,7 +1184,7 @@ Until you trust it, a folder is shown and not run: `chartbook docs build` makes 
 
 ### Child process environment variables
 
-ChartBook sets `CHARTBOOK_RUN_DIR`, `CHARTBOOK_RUN_SCRIPT`, `CHARTBOOK_RUN_STACK`, `CHARTBOOK_BATCH=1`, `CHARTBOOK_RUN_UNDECLARED`, `CHARTBOOK_FROZEN=1` (under `--frozen`, where links are not followed), and (for store/untrusted builds) `CHARTBOOK_UNTRUSTED_SOURCE=1`.
+ChartBook sets `CHARTBOOK_RUN_DIR`, `CHARTBOOK_RUN_SCRIPT`, `CHARTBOOK_RUN_STACK`, `CHARTBOOK_BATCH=1`, `CHARTBOOK_RUN_UNDECLARED`, `CHARTBOOK_WARNED` (what it has warned of, so that a `chartbook` in the build does not say it again), `CHARTBOOK_FROZEN=1` (under `--frozen`, where links are not followed), and (for store/untrusted builds) `CHARTBOOK_UNTRUSTED_SOURCE=1`.
 
 ChartBook also sets `CHARTBOOK_TOOL` for each script, to the `chartbook` command of the environment it runs in, so that a `chartbook` in the script is the same one. Where that environment was made for ChartBook alone (`uv tool install`, `pipx` or `uvx`), its commands come last on the script's `PATH`.
 

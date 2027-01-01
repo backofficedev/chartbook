@@ -26,6 +26,7 @@ from typing import Callable, Iterator, Optional
 
 import click
 
+from chartbook import _say
 from chartbook.__about__ import __version__
 from chartbook._answer_results import Results
 
@@ -439,6 +440,7 @@ def run(main: click.Group, call: Callable, arguments: list, begin: Callable[[Opt
     :param own_process: Whether this process is the command's, and ends with it.
     """
     said = Answer()
+    os.environ.pop(_say.WARNED_ENV_VAR, None)  # the document has each warning, whatever a command that started this one said
     output, errors = sys.stdout, sys.stderr
     with open(os.devnull, "w", encoding="utf-8", newline="\n") as nowhere:
         for stream in (output, errors):

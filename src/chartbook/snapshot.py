@@ -6241,6 +6241,7 @@ def _version_index(directory: Path) -> dict:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
             manifest = load_manifest(directory)
+            of_the_manifest = len(caught)
             apply_code_change_times(manifest)
             built = index_module.build_index(manifest, cache=hashing.HashCache())
     finally:
@@ -6249,8 +6250,10 @@ def _version_index(directory: Path) -> dict:
                 os.environ.pop(UNTRUSTED_ENV_VAR, None)
             else:
                 os.environ[UNTRUSTED_ENV_VAR] = before
-    for warning in caught:
-        warnings.warn(f"While recording the version's index: {warning.message}", UserWarning, stacklevel=3)
+    for number, warning in enumerate(caught):
+        # The manifest's own are its words, as a command that has read it before says them
+        said = str(warning.message) if number < of_the_manifest else f"While recording the version's index: {warning.message}"
+        warnings.warn(said, UserWarning, stacklevel=3)
     return index_module.published(built)
 
 
