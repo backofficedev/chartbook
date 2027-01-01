@@ -11639,7 +11639,10 @@ def _role_still_asked(base, entry):
     from chartbook.check import active_policy
     from chartbook.manifest import load_manifest
 
-    rules = (active_policy(load_manifest(base))[0] or {}).get("reviews") or ()
+    try:
+        rules = (active_policy(load_manifest(base))[0] or {}).get("reviews") or ()
+    except (OSError, ValueError):  # the review is written; the audit says what is wrong with this computer's catalog
+        return None
     kind = reviews_mod.kind_in(entry.asset)
     if not reviews_mod.approves(entry.fields.get("verdict")) or not any(
         to_review.role_asked(rule) and rule["scope"] == entry.scope and kind in (rule.get("kinds") or ()) for rule in rules
