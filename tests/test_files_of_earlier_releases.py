@@ -32,6 +32,7 @@ from tests.written_by_a_release import ASSETS, MADE
 WRITTEN = sorted((Path(__file__).parent / "fixtures").glob("written_by_*.zip"))
 #: Those of a release whose reviews were of a `value` and a `definition`: what is said of these words is read in their files alone
 IN_OLD_WORDS = [file for file in WRITTEN if file.stem == "written_by_0.9.1"]
+assert IN_OLD_WORDS, "without the files of 0.9.1, the tests of the old words would be left out and nothing would say so"
 #: What the reader of a project types
 ASKS = {
     "rates": ("audit", "review ls", "lock outputs --check", "run --check", "lineage --check"),
@@ -205,6 +206,16 @@ def _reader(written: Path, monkeypatch) -> Path:
         (folder / name).write_bytes((folder / name).read_bytes().replace(MADE.encode(), (written / "rates").as_uri().encode()))
     monkeypatch.chdir(folder)
     return folder
+
+
+def test_their_pin_of_a_commit_is_met(written, monkeypatch):
+    folder = _reader(written, monkeypatch)
+    was = (folder / "chartbook.lock").read_bytes()
+    for args in ("audit", "audit claim/fit", "lock --check", "run --check", "lineage --check", "lock inputs"):
+        said = _typed(folder, args)
+        assert "out of date" not in said, said
+    assert "reviewed by Ann" in _typed(folder, "audit claim/fit")
+    assert (folder / "chartbook.lock").read_bytes() == was, "a lockfile that nobody asked to update was written"
 
 
 def test_the_line_to_type_for_their_pin_of_a_commit_works(in_old_words, monkeypatch):

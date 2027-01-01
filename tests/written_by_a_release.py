@@ -126,7 +126,7 @@ def make(root: Path) -> None:
     }
 
     def typed(folder: str, *command: str, may_fail: bool = False) -> bool:
-        done = subprocess.run(command, cwd=root / folder, env=given, capture_output=True, text=True)
+        done = subprocess.run(command, cwd=root / folder, env=given, stdin=subprocess.DEVNULL, capture_output=True, text=True)
         if done.returncode and not may_fail:
             raise SystemExit(f"{' '.join(command)}:\n{done.stdout}{done.stderr}")
         return not done.returncode
