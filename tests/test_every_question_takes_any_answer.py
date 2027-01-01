@@ -146,6 +146,32 @@ def test_every_question_is_here_or_is_answered_elsewhere():
     assert not here & set(ELSEWHERE)
 
 
+def _approvals(computer: Computer) -> list[str]:
+    """Each review that Zoe or Kim gave, and of what."""
+    from chartbook import tomlfile
+
+    return sorted(f"{one['reviewer']}: {one['scope']} of {one['asset']}" for file in computer.study.glob("reviews/*.toml") for one in tomlfile.read(file)["review"] if one["reviewer"] in ("Zoe", "Kim"))
+
+
+@pytest.mark.parametrize("asked_for", [1, 2], ids=["one approval asked for", "two asked for"])
+def test_an_answer_that_is_taken_is_written_and_is_asked_for_once(at_a_terminal, asked_for):
+    """Where a rule asks for two approvals, the walk offered an asset again to who had approved it, took the answer, and wrote nothing."""
+    computer, asked, _ = at_a_terminal
+    HERE["reviews asked for"](computer)
+    manifest = computer.study / "chartbook.toml"
+    manifest.write_text(manifest.read_text(encoding="utf-8").replace('label = "Somebody read it"', f'label = "Somebody read it"\nmin_count = {asked_for}'), encoding="utf-8", newline="\n")
+    first = computer.run(Line("review add --set reviewer=Zoe", typed="a\n" * 50))
+    given = _approvals(computer)
+    assert len(given) == len(asked) == len(set(given)) == 2, first.said
+    asked.clear()
+    again = computer.run(Line("review add --set reviewer=Zoe", typed="a\n" * 50))
+    assert _approvals(computer) == given and not asked, again.said
+    assert ("2 that you approved already wait for someone else: " in again.said) == (asked_for == 2), again.said
+    # And somebody else is asked, and told what it waits for
+    other = computer.run(Line("review add --set reviewer=Kim", typed="a\n" * 50))
+    assert len(_approvals(computer)) == 2 * asked_for and len(asked) == (2 if asked_for == 2 else 0), other.said
+
+
 def _gone(file: Path) -> None:
     file.unlink()
 
