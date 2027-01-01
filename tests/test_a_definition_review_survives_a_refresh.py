@@ -131,7 +131,7 @@ def test_a_refresh_leaves_the_review_of_a_definition_standing_and_the_rule_met(t
     report = audit.audit_claims(paper)
     assert report.policy_violations == []
     said = audit.format_audit_report(report)
-    assert "method reviewed by ann (approved), no code named; the review of its text is out of date: " in said
+    assert "method reviewed by ann (approved); the review of its text is out of date: " in said
 
 
 # What still makes a review of a definition out of date ----------------------------------------------
@@ -418,7 +418,7 @@ def test_a_review_recorded_before_0_9_of_an_unchanged_definition_counts_everywhe
         assert not [words for words in NOTHING_TO_DO if words in said], said
     assert listed == "Nothing to review: 1 method and 1 text hold.\n"
     said = audit.format_audit_report(report)
-    assert "  ✓ claim/curve_slope " in said and "method reviewed by ann (approved), no code named; text reviewed by ann (approved)" in said
+    assert "  ✓ claim/curve_slope " in said and "method reviewed by ann (approved); text reviewed by ann (approved)" in said
 
     # and for a program: current, with no reason, and no version to have been recorded before
     for found in (_answer(paper, "audit")["assets"][0]["own_reviews"], _answer(paper, "review", "ls")["assets"][0]):
@@ -459,7 +459,7 @@ def test_an_old_review_is_out_of_date_once_the_words_change(tmp_path):
     _edit(paper, _body(lambda body: body.replace("positive slope", "steep slope")))
     assert _standing(paper) == {"definition": False, "value": False}
     checked = _check(paper)
-    assert checked.exit_code != 0 and "requires >= 1 current method review matching reviewer_type='human', found 0." in checked.output
+    assert checked.exit_code != 0 and "claim/curve_slope needs a method review." in checked.output
     said = audit.format_audit_report(audit.audit_claims(paper))
     assert "the review of its method is out of date: " in said
     assert "recorded before" not in said + checked.output and "--set reviewer=ann" not in said + checked.output
@@ -478,7 +478,8 @@ def test_an_old_review_with_no_verdict_is_current_and_approves_nothing(tmp_path)
     _write(path, {"review": [{key: value for key, value in of_the_definition.items() if key != "verdict"}]})
     assert _standing(paper) == {"definition": True, "value": False}
     said = _check(paper)
-    assert said.exit_code != 0 and "found 0. Not counted: ann (no verdict)." in said.output, said.output
+    assert said.exit_code != 0 and "claim/curve_slope needs a method review." in said.output, said.output
+    assert "claim/curve_slope   ann gave no verdict\n" in CliRunner().invoke(main, ["review", "ls", "--project-dir", str(paper)]).output
 
 
 @pytest.mark.parametrize("by_0_8", [False, True], ids=["a review of now", "another of 0.8"])
@@ -495,7 +496,8 @@ def test_a_later_review_of_another_verdict_supersedes_an_old_one(tmp_path, by_0_
         reviews.add_review(paper, "claim/curve_slope", scope="method", extra_fields={**PERSON, "verdict": "rejected"})
         assert len(tomli.loads(path.read_text(encoding="utf-8"))["review"]) == 3  # written beside the old ones, which stay
     refused = _check(paper)
-    assert refused.exit_code != 0 and "found 0. Not counted: ann (rejected)." in refused.output, refused.output
+    assert refused.exit_code != 0 and "claim/curve_slope needs a method review." in refused.output, refused.output
+    assert "claim/curve_slope   ann rejected it\n" in CliRunner().invoke(main, ["review", "ls", "--project-dir", str(paper)]).output
     said = audit.format_audit_report(audit.audit_claims(paper))
     assert "method reviewed by ann (rejected)" in said and "  ✓ " not in said
 
@@ -764,11 +766,9 @@ def test_a_git_pin_of_a_claim_reviewed_before_0_9_adopts_the_review(tmp_path, na
     _commit(paper, "Other words")
     assert _findings(report) == []
     assert not lock.update(report).problems
-    (said,) = _findings(report)
-    assert "found 0" in said and "recorded before" not in said
-    # and what to type to review it here, last and on a line of its own
-    assert said.splitlines()[-2].endswith("To review it here:"), said
-    assert said.splitlines()[-1].strip().startswith("chartbook review add rates:claim/curve_slope --scope method --verdict approved"), said
+    assert _findings(report) == ["rates:claim/curve_slope needs a method review."]
+    # and it is on the list of what to review here, with why
+    assert "rates:claim/curve_slope   since ann approved: " in CliRunner().invoke(main, ["review", "ls", "--project-dir", str(report)]).output
 
 
 @pytest.mark.parametrize("made_by", MADE_BY)
@@ -801,8 +801,7 @@ def test_a_pinned_snapshot_gives_its_old_reviews_whichever_version_made_it(tmp_p
     _commit(paper, "Other words")
     _snapshot_made_by("now", paper, monkeypatch)
     assert not lock.update(report).problems
-    (said,) = _findings(report)
-    assert "found 0" in said and "recorded before" not in said
+    assert _findings(report) == ["rates:claim/curve_slope needs a method review."]
 
 
 @pytest.mark.parametrize("pinned_by", ["0.8", "now"])

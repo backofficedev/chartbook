@@ -134,22 +134,26 @@ test("a review that a later one replaced is earlier, and one of another version 
   assert.equal(reviewStatusLabel({ current: true, status: "fresh" }), "current");
 });
 
-test("a catalog counts, by kind, what is reviewed, and lists what is not, by the writer's word", () => {
+test("what is reviewed is counted by its method and by its text, and a claim whose method alone was approved was not read", () => {
+  const both = { state: "reviewed", words: "Reviewed: method, text", holds: ["method", "text"] };
+  const made = { state: "reviewed", words: "Reviewed: method", holds: ["method"] };
   const recs = [
-    { id: "c1", kind: "Claim", review: { state: "reviewed" } },
-    { id: "m1", kind: "Model", review: { state: "none" } },
-    { id: "c2", kind: "Claim", review: { state: "out_of_date" } },
-    { id: "c3", kind: "Claim", review: { state: "not_approved" } },
-    { id: "t1", kind: "Table", review: { state: "none" } },
-    { id: "t2", kind: "Table" }, // of a pipeline that records no review, or shows none: not counted
-    { id: "ch", kind: "Chart", review: { state: "reviewed" } }, // not a kind that is counted
+    { id: "c1", kind: "Claim", review: both },
+    { id: "c2", kind: "Claim", review: made },
+    { id: "c3", kind: "Claim", review: { state: "out_of_date", words: "Out of date: text", holds: ["method"] } },
+    { id: "c4", kind: "Claim" }, // of a pipeline that records no review
+    { id: "t1", kind: "Table", review: made },
+    { id: "t2", kind: "Table", review: { state: "none", words: "Not reviewed", holds: [] } },
+    { id: "ch", kind: "Chart", review: made }, // not a kind that is counted
   ];
-  const { counts, without } = reviewCoverage(recs, ["Claim", "Table", "Model"]);
-  assert.deepEqual(counts, [{ kind: "Claim", total: 3, reviewed: 1 }, { kind: "Table", total: 1, reviewed: 0 }, { kind: "Model", total: 1, reviewed: 0 }]);
-  assert.deepEqual(without.map((r) => r.id), ["c2", "c3", "t1", "m1"]);
-  assert.deepEqual(reviewCoverage([], ["Claim"]), { counts: [{ kind: "Claim", total: 0, reviewed: 0 }], without: [] });
-  assert.deepEqual(standingCounts(["none", "reviewed", undefined, "reviewed", "out_of_date"]), [
-    { state: "reviewed", said: "reviewed", count: 2 },
+  const { counts, without } = reviewCoverage(recs, ["Claim", "Table"]);
+  assert.deepEqual(counts, [
+    { kind: "Claim", scope: "method", total: 3, reviewed: 3 }, { kind: "Claim", scope: "text", total: 3, reviewed: 1 }, { kind: "Table", scope: "method", total: 2, reviewed: 1 },
+  ]);
+  assert.deepEqual(without.map((r) => r.id), ["c2", "c3", "t2"]);
+  assert.deepEqual(standingCounts([undefined, made, both, made, { state: "none" }, { state: "out_of_date", words: "Out of date: text" }]), [
+    { state: "reviewed", said: "reviewed: method, text", count: 1 },
+    { state: "reviewed", said: "reviewed: method", count: 2 },
     { state: "out_of_date", said: "with a review out of date", count: 1 },
     { state: "none", said: "not reviewed", count: 1 },
   ]);

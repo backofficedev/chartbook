@@ -363,7 +363,7 @@ export function TablesPage() {
                 <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span className="truncate text-[14px] font-medium text-ink group-hover:underline">{titleOf(t)}</span>
                   <ReviewBadge r={t} row />
-                  <LatestVerdict reviews={t.reviews} brief />
+                  <LatestVerdict r={t} brief />
                 </span>
                 <span className="block truncate text-[12.5px] text-ink-3">{t.description}</span>
                 <FromPipeline r={t} className="mt-1 max-w-full md:hidden" />
@@ -416,7 +416,7 @@ export function ClaimsPage() {
                     <span className="truncate text-[14.5px] font-medium text-ink group-hover:underline">{titleOf(c)}</span>
                     <Badge tone="neutral">{meta}</Badge>
                     <ReviewBadge r={c} row />
-                    <LatestVerdict reviews={c.reviews} brief />
+                    <LatestVerdict r={c} brief />
                   </span>
                   {preview && (
                     <span className="mt-1 line-clamp-2 block text-[13px] text-ink-3">
@@ -481,8 +481,8 @@ function DiagnosticLine({ row }: { row: DiagnosticRow }) {
 const REVIEWED: Record<string, string> = { Claim: "Claims", Table: "Tables", Model: "Models" };
 
 /**
- * Which claims, tables and models are reviewed as the catalog shows them: a count of each kind, and those that are
- * not, each with how its reviews stand, in the writer's word (a record's `review`, the rule `chartbook audit` marks
+ * Which claims, tables and models are reviewed as the catalog shows them: a count of each kind, by its method and by
+ * its text, and those that lack either, each with how its reviews stand, in the writer's word (a record's `review`, the rule `chartbook audit` marks
  * by). Nothing where the catalog shows no reviews. A pipeline that shows none, or that records no review of
  * anything, is not counted and is said under the list: the catalog does not know of the first's reviews, and the
  * second never set out to be reviewed.
@@ -497,13 +497,13 @@ function ReviewsOfTheCatalog() {
     <section className="mt-12" data-reviews-of-the-catalog="">
       <SectionTitle>Reviews</SectionTitle>
       <p className="mb-4 max-w-3xl text-[13.5px] text-ink-2">
-        How many claims, tables and models are reviewed as they are shown here: by reviews that are of this version and approve, as <code className="font-mono text-[12.5px]">chartbook audit</code> marks them in each pipeline's snapshot. Listed are the others, each with how its reviews stand.
+        For how many claims, tables and models someone approved the method, how it is made, and for how many claims the text, what is written: by reviews that are of the version shown here. Listed are the others, each with how its reviews stand.
       </p>
       <Card className="mb-4 grid grid-cols-2 gap-6 p-6 md:grid-cols-3">
         {counts
           .filter((c) => c.total)
           .map((c) => (
-            <Stat key={c.kind} label={`${own(REVIEWED, c.kind)} reviewed`} value={`${c.reviewed} of ${c.total}`} />
+            <Stat key={`${c.kind} ${c.scope}`} label={`${own(REVIEWED, c.kind)}: ${c.scope} reviewed`} value={`${c.reviewed} of ${c.total}`} />
           ))}
       </Card>
       {without.length ? (
@@ -531,7 +531,7 @@ function ReviewsOfTheCatalog() {
           {pager}
         </>
       ) : (
-        <Empty>Every claim, table and model counted here is reviewed.</Empty>
+        <Empty>Every method and every text counted here is reviewed.</Empty>
       )}
       {(leftOut > 0 || recordNone.length > 0) && (
         <p className="mt-3 text-[12.5px] text-ink-3" data-reviews-not-counted="">

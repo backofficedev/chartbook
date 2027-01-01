@@ -16,7 +16,8 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import json
-from pathlib import Path
+import os
+from pathlib import Path, PurePosixPath
 from typing import Any, Callable, Iterable, Mapping, Optional, Union
 
 from chartbook import hashing
@@ -38,6 +39,19 @@ def named(manifest: Mapping[str, Any], entry: Mapping[str, Any]) -> list[str]:
     """What an asset's *entry* names as its code, with what ``[project] code`` names for all, as each is written."""
     project = manifest.get("project")
     return list(dict.fromkeys([*_listed(entry.get("code")), *_listed(project.get("code") if isinstance(project, Mapping) else None)]))
+
+
+#: Folders that running the code, or a tool, writes: in no git repository nothing else says that they are no source
+_WRITTEN = frozenset({
+    "__pycache__", ".git", ".venv", "venv", ".tox", ".nox", "node_modules", ".ipynb_checkpoints", ".mypy_cache", ".pytest_cache", ".ruff_cache",
+})
+#: The project's own files, which a review of an asset writes to or is told of otherwise: no folder or glob means them
+_OF_THE_PROJECT = ("chartbook.toml", "chartbook.lock")
+
+
+def _is_code(name: str, patterns: Iterable[str]) -> bool:
+    """Whether a file that a folder or a glob matches may be code: no file of the project's own, unless one of *patterns* names it outright."""
+    return name not in _OF_THE_PROJECT or name in patterns
 
 
 def matching(patterns: Iterable[str], names: Iterable[str]) -> list[str]:
@@ -83,17 +97,25 @@ def in_folder(manifest: Mapping[str, Any], directory: Union[str, Path]) -> dict[
     patterns = [one for entry in entries_of(manifest).values() for one in named(manifest, entry)]
     return {
         name: file_hash((directory / name).read_bytes())
-        for name in matching(patterns, _sources(directory, patterns)) if (directory / name).is_file() and hashing.escapes(directory / name, directory) is None
+        for name in matching(patterns, _sources(directory, patterns)) if (directory / name).is_file()
     } if patterns else {}
 
 
 def _sources(directory: Path, patterns: Iterable[str]) -> list[str]:
-    """The files of a pipeline's folder that may be code: its source files, less ``chartbook.lock`` unless that is named outright."""
+    """The files of a pipeline's folder that may be code: its source files, and no link, which git keeps as a name alone."""
+    return [name for name in _listed_sources(directory, patterns) if not _is_a_link(directory, name)]
+
+
+def _is_a_link(directory: Path, name: str) -> bool:
+    """Whether a file is a symlink, or in a folder of the project's that is one."""
+    return any((directory / one).is_symlink() for one in (name, *map(str, PurePosixPath(name).parents)) if one != ".")
+
+
+def _listed_sources(directory: Path, patterns: Iterable[str]) -> list[str]:
     from chartbook import built
-    from chartbook.lock import LOCK_FILE
     from chartbook.snapshot import safe_relative
 
-    patterns = list(patterns)
+    plain = [one for one in map(safe_relative, patterns) if one]
     found = built.source_files(directory)
     if found is None:  # in no git repository: what is there
         try:
@@ -101,28 +123,32 @@ def _sources(directory: Path, patterns: Iterable[str]) -> list[str]:
         except (OSError, ValueError):
             written = set()
         found = {}
-        for one in filter(None, map(safe_relative, patterns)):
+        for one in plain:
             files = hashing.find_files(directory / one)
             found.update((file.relative_to(directory).as_posix(), file) for file in (files.files if files is not None else ()))
-        found = {name: file for name, file in found.items() if name not in written}
-    return [name for name in found if name != LOCK_FILE or LOCK_FILE in map(safe_relative, patterns)]
+        found = {
+            name: file for name, file in found.items()
+            if name not in written and (name in plain or not (_WRITTEN.intersection(name.split("/")) or name.endswith((".pyc", ".pyo"))))
+        }
+    return [name for name in found if _is_code(name, plain)]
 
 
 def in_tree(manifest: Mapping[str, Any], entries: Mapping[str, tuple], read: Callable[[list], Mapping[str, bytes]]) -> dict[str, str]:
     """:func:`in_folder`, of a commit in git: *entries* are its files, each with its mode, and *read* gives their bytes."""
-    from chartbook.lock import LOCK_FILE
+    from chartbook.reviews import DEFAULT_REVIEWS_DIR
 
     patterns = [one for entry in entries_of(manifest).values() for one in named(manifest, entry)]
     if not patterns:
         return {}
+    project = manifest.get("project") if isinstance(manifest.get("project"), Mapping) else {}
     outputs = [
         entry[key] for kind, table in KIND_TABLES.items() if kind != "note" and isinstance(manifest.get(table), Mapping)
         for entry in manifest[table].values() if isinstance(entry, Mapping) for key in _BUILT if isinstance(entry.get(key), str)
     ]
-    built = set(matching(outputs, entries))
+    built = set(matching([*outputs, *(_listed(project.get("reviews")) or [f"{DEFAULT_REVIEWS_DIR}/*.toml"])], entries))
     names = [
         name for name in matching(patterns, entries)
-        if name not in built and str(entries[name][0]).startswith("100") and (name != LOCK_FILE or LOCK_FILE in patterns)
+        if name not in built and str(entries[name][0]).startswith("100") and _is_code(name, patterns)
     ]
     return {name: file_hash(data) for name, data in read(names).items()} if names else {}
 
@@ -178,7 +204,9 @@ def refuse_what_is_no_path(manifest: Mapping[str, Any], directory: Union[str, Pa
         if not value or not isinstance(value, (str, list)) or len(_listed(value)) != (1 if isinstance(value, str) else len(value)):
             raise ValueError(f'{source}: [{table}] code is a file, a folder or a glob, or a list of them: code = ["src/fit.py", "src/pull_*.py"]. It is {value!r}.')
         for one in _listed(value):
-            if "\\" in one or safe_relative(one) is None or hashing.escapes(Path(directory) / one, directory) is not None:
+            if safe_relative(one) == "chartbook.toml":
+                raise ValueError(f"{source}: [{table}] code = \"{one}\" is no code: what chartbook.toml says of an asset is its method already. Leave it out.")
+            if "\\" in one or safe_relative(one) is None:
                 raise ValueError(f'{source}: [{table}] code = "{one}" is no path inside the project\'s folder. Write one relative to it: code = "src/fit.py".')
 
 
@@ -202,12 +230,19 @@ def naming_nothing(manifest: Mapping[str, Any], directory: Union[str, Path], loc
     patterns = [one for named_there in asked.values() for one in named_there]
     if not patterns:
         return []
-    sources = _sources(directory, patterns)
+    every = _listed_sources(directory, patterns)
+    links = [name for name in every if _is_a_link(directory, name)]
+    sources = [name for name in every if name not in links]
     in_git = built.source_files(directory) is not None
     said = []
     for table, named_there in asked.items():
         for one in named_there:
-            if matching([one], sources):
+            followed = {os.path.realpath(directory / name) for name in matching([one], sources)}
+            away = [name for name in matching([one], links) if os.path.realpath(directory / name) not in followed]
+            if away:
+                said.append((table, f'"{one}" {"is" if away[0] == one else f"reaches {away[0]}, which is"} a link, and a change of what it leads to is not seen: name the file itself, inside the project.'))
+                continue
+            if followed:
                 continue
             why = f'"{one}" names no file of this project' + (" that git knows" if in_git else "")
             there = hashing.find_files(directory / (safe_relative(one) or one))

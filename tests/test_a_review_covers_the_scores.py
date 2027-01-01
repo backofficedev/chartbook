@@ -175,9 +175,9 @@ def test_a_review_with_no_record_of_the_scores_is_out_of_date_until_the_method_i
     (review,) = _reviews(model)
     assert (review["current"], review["status"], review["why"]) == (False, "stale", reviews.NO_SCORES_RECORDED)
     row = f"  ! model/net   checks pass; the review of its numbers is out of date: {reviews.NO_SCORES_RECORDED}"
-    assert _run(model, "audit", "model/net").splitlines()[1:] == [row]
+    assert _run(model, "audit", "model/net").splitlines()[1:2] == [row]
     _run(model, "review", "add", "model/net", "--verdict", "approved", "--set", "reviewer=ann")
-    assert _run(model, "audit", "model/net").splitlines()[1:] == ["  ✓ model/net   checks pass; method reviewed by ann (approved), no code named"]
+    assert _run(model, "audit", "model/net").splitlines()[1:] == ["  ✓ model/net   checks pass; method reviewed by ann (ai, approved)"]
 
 
 def test_a_review_with_no_record_of_the_scores_holds_for_a_model_that_has_none(model):
@@ -195,7 +195,7 @@ def test_a_review_with_no_record_of_the_scores_of_another_file_is_out_of_date_as
     (model / "net.bin").write_bytes(b"other weights")
     (review,) = _reviews(model)
     assert not review["current"] and review["why"] == "its file changed since"
-    assert _run(model, "audit", "model/net").splitlines()[1:] == ["  ! model/net   checks pass; the review of its numbers is out of date: its file changed since"]
+    assert _run(model, "audit", "model/net").splitlines()[1:2] == ["  ! model/net   checks pass; the review of its numbers is out of date: its file changed since"]
 
 
 def test_the_last_review_says_why_where_an_older_one_has_no_record_of_the_scores(model):
@@ -206,7 +206,7 @@ def test_the_last_review_says_why_where_an_older_one_has_no_record_of_the_scores
     assert _run(model, "audit", "model/net").splitlines()[1:] == ["  ✓ model/net   checks pass; numbers reviewed by ann (approved)"]
     _score(model, {**FEW, "rmse": 0.3})
     why = "its scores changed since: rmse was 0.214 and is 0.3"
-    assert _run(model, "audit", "model/net").splitlines()[1:] == [f"  ! model/net   checks pass; the review of its numbers is out of date: {why}"]
+    assert _run(model, "audit", "model/net").splitlines()[1:2] == [f"  ! model/net   checks pass; the review of its numbers is out of date: {why}"]
 
 
 def test_scores_of_the_reviewers_own_are_a_field_as_before(model):
@@ -353,4 +353,4 @@ def test_a_review_of_the_whole_dependency_is_of_the_scores_in_its_snapshot(model
     assert "  ! up:model/net   checks pass; the review of its numbers is out of date: its scores changed since: rmse was 0.214 and is 0.3\n" in _run(down, "audit", "up:model/net")
     _run(down, "review", "add", "up", "--set", "reviewer=desk", "--set", "verdict=approved")
     said = _run(down, "audit", "up:model/net")
-    assert "  ✓ up:model/net   checks pass; method reviewed by desk (approved)\n" in said and "out of date" not in said
+    assert "  ✓ up:model/net   checks pass; method reviewed by desk (ai, approved)\n" in said and "out of date" not in said

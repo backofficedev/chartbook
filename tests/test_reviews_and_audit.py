@@ -437,7 +437,7 @@ class TestReviews:
             ],
         )
         assert res.exit_code == 0, res.output
-        assert "Added a review of the text of acme/alpha:claim/headline, whose hash is " in res.output
+        assert "Added a review of the text of acme/alpha:claim/headline: " in res.output
 
         loaded = reviews.load_reviews(load_manifest(proj), proj)
         assert len(loaded) == 1
@@ -1426,7 +1426,7 @@ class TestReleaseGateBenchmarks:
         # 4. Simulate data refresh on local executive_summary claim (36.0 -> 41.5 bps):
         # - LaTeX \cbcheck MUST now fail (stale prose caught!)
         # - The human review of the method stays FRESH (policy still passes!)
-        # - Reviews of the text hold until somebody types the new number in it
+        # - The text says a number that is no longer the stored one, so nobody has reviewed it
         claims.write("executive_summary", {"excess_spread": {"value": 41.5, "unit": "bps"}}, project_dir=report)
         stale_tex = runner.invoke(cli_main, ["claims", "check-tex", "--project-dir", str(report)])
         assert stale_tex.exit_code == 1
@@ -1435,7 +1435,7 @@ class TestReleaseGateBenchmarks:
         assert not refreshed_audit.ok  # stale inline + stale tex caught!
         own_rev = refreshed_audit.claims[0].own_reviews
         assert own_rev is not None
-        assert len(own_rev.current["method"]) == 1 and len(own_rev.current["text"]) == 2
+        assert len(own_rev.current["method"]) == 1 and len(own_rev.current["text"]) == 0 and len(own_rev.stale["text"]) == 2
         assert refreshed_audit.policy_violations == []  # the rule about the method is still met
 
 
@@ -1629,8 +1629,8 @@ def _report_on(root: Path, dependency: dict, policy: dict) -> Path:
 def _violations(report: Path, store) -> list[str]:
     from chartbook.check import check_reviews_and_verifiers
 
-    found = [p.message for p in check_reviews_and_verifiers(load_manifest(report), report)]
-    assert found == [v.message for v in audit.audit_claims(report, store=store).policy_violations] or not found
+    found = [v.message for v in audit.audit_claims(report, store=store).policy_violations]
+    assert bool(found) == bool(check_reviews_and_verifiers(load_manifest(report), report))
     return found
 
 

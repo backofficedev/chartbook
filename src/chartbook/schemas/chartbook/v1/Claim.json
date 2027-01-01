@@ -119,6 +119,25 @@
       "pattern": "^[a-z0-9]+:[0-9a-f]+$",
       "description": "SHA-256 directory hash of the canonical staged claim bundle."
     },
+    "not_as_stored": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "typed": {
+            "type": "string"
+          },
+          "stored": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "typed",
+          "stored"
+        ]
+      },
+      "description": "Each number typed in its text that is not the stored one, where its text is reviewed or a rule asks that it is: no review of the text holds while there is one."
+    },
     "code": {
       "type": [
         "string",

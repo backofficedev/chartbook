@@ -259,7 +259,8 @@ def test_much_wrong_is_said_in_the_order_it_is_done(made, tmp_path):
     assert sections == [
         "3 other assets have a review that is out of date:",  # the models, which no claim rests on: the last of the lines
         "2 values written in the text are not the stored ones:",
-        "4 findings of the policy:",
+        "2 rules of the policy are not met:",
+        "To see what is to review:",
     ], said
     # A wrong number is said as every command says it, by its file and line, with what to write: those that cite a claim
     # above and those that cite what is upstream are one list, and the line of the claim says how many are its own
@@ -269,7 +270,7 @@ def test_much_wrong_is_said_in_the_order_it_is_done(made, tmp_path):
         "  ✗ paper/main.tex:1: \\cbcheck{4.37\\%}{curve:claim/curve_at_end#ten_year}: the text says '4.37\\%', the data says '4.26\\%'.\n"
     ) in said
     (slope,) = [line for line in lines if line.startswith("  ✗ claim/slope ")]
-    assert slope.endswith("1 value written is not the stored one; method reviewed by ann (approved), no code named") and said.count("the text says") == 2
+    assert slope.endswith("1 value written is not the stored one; method reviewed by ann (approved)") and said.count("the text says") == 2
     # The line of the claim says which review, and why, where there is a reason of its own
     (band,) = [line for line in lines if line.startswith("  ✗ claim/band ")]
     assert band.endswith("; the review of its text is out of date: it says “about” too")
@@ -312,7 +313,7 @@ def test_one_wrong_number_is_one_line_more(project):
     said = _said(project, "audit")
     lines = said.splitlines()
     assert "FAILED" in lines[0] and len(lines) == 9, said
-    assert "  ✗ claim/slope    1 value written is not the stored one; method reviewed by ann (approved), no code named" in lines
+    assert "  ✗ claim/slope    1 value written is not the stored one; method reviewed by ann (approved)" in lines
     assert lines[-2:] == [
         "1 value written in the text is not the stored one:",
         "  ✗ paper/main.tex:1: \\cbcheck{61 bps}{claim/slope#slope}: the text says '61 bps', the data says '79 bps'.",
@@ -324,7 +325,7 @@ def test_one_review_out_of_date_is_said_on_its_line(project):
     said = _said(project, "audit")
     (line,) = [line for line in said.splitlines() if "out of date" in line and line.startswith("  ")]
     assert line.startswith("  ! claim/band ") and line.endswith("the review of its text is out of date: it says “about” too")
-    assert not _typed(said) and "OK, 1 review out of date (" in said.splitlines()[0]
+    assert _typed(said) == ["chartbook review ls"] and "OK, 1 review out of date (" in said.splitlines()[0]
     listed = _said(project, "review ls")
     assert listed.startswith("acme/outlook: 1 to review\nText, to read again: 1\n  ! claim/band   since ann approved: it says “about” too\nHolding: 7 methods.\n"), listed
     assert _typed(listed) == ["chartbook review add"]

@@ -204,7 +204,7 @@ def _of_lists(found: dict) -> tuple[str, str]:
 
 
 def _of_records(revs: list) -> tuple[str, str]:
-    method = [r for r in revs if r["scope"].startswith(("method", "definition"))]  # a page says the kind in words: `method, no code named`
+    method = [r for r in revs if r["scope"].startswith(("method", "definition"))]  # a page says the kind in words: `method`
     other = [r for r in revs if r not in method]
     return _state(any(r["current"] for r in method), method), _state(any(r["current"] for r in other), other)
 
@@ -224,7 +224,7 @@ def _line_of(text: str, ref: str) -> str:
 FRESH = {ref: (_state(ref in MADE, []), _state(ref in READ, [])) for ref in ASSETS}
 OLD = {ref: (_state(ref == "claim/headline", []), "current") for ref in ASSETS}
 #: What says only which reviews are out of date
-SAYS_WHAT_IS_WRONG = ("review ls", "run --check", "audit, of a policy")
+SAYS_WHAT_IS_WRONG = ("review ls", "audit, of a policy")
 
 
 def places(folder: Path, tmp_path: Path, fresh: dict = FRESH) -> dict[str, dict[str, tuple[str, str]]]:
@@ -263,12 +263,11 @@ def places(folder: Path, tmp_path: Path, fresh: dict = FRESH) -> dict[str, dict[
         left |= {(ref, "method" if group == "Method" and fresh[ref][0] != "none" else "text") for ref in ASSETS if line.split()[1:2] == [ref]}
     said["review ls"] = {ref: tuple("out of date" if (ref, word) in left else "" for word in ("method", "text")) for ref in ASSETS}
 
-    # A policy that asks for both reviews of every kind, under the two commands that hold a pipeline to one
+    # A policy that asks for both reviews of every kind: `run --check` says each rule that is not met once, the audit of each asset
     policy = str(folder / "policy.toml")
-    found = {
-        "run --check": [(one["field"], one["section"]) for one in _result(_run(folder, "run", "--check", "--policy", policy, "--json"))["problems"]],
-        "audit, of a policy": [(one["id"], one["rule"]) for one in _result(_run(folder, "audit", "--policy", policy, "--json"))["violations"]],
-    }
+    found = {"audit, of a policy": [(one["id"], one["rule"]) for one in _result(_run(folder, "audit", "--policy", policy, "--json"))["violations"]]}
+    checked = _result(_run(folder, "run", "--check", "--policy", policy, "--json"))["problems"]
+    assert sorted(one["message"].partition(" need")[2].split()[-2] for one in checked if " need" in one["message"]) == sorted({rule for _, rule in found["audit, of a policy"]})
     for place, problems in found.items():
         said[place] = {
             ref: (
@@ -471,7 +470,7 @@ def test_the_workbook_names_each_reviewer_once_with_their_last_verdict(paper, tm
     for who, verdict in (("bob", "approved"), ("bob", "rejected"), ("Maya", "approved")):
         assert _run(paper, "review", "add", "claim/headline", "--scope", "text", "--set", f"reviewer={who}", "--set", f"verdict={verdict}").exit_code == 0
     line = _line_of(_run(paper, "audit").output, "claim/headline")
-    assert "bob (rejected)" in line and "bob (approved)" not in line
+    assert "bob (ai, rejected)" in line and "bob (ai, approved)" not in line
     book = tmp_path / "fact-check.xlsx"
     _run(paper, "claims", "check-tex", "--appendix", str(book))
     for sheet, key in (("Assets & Lineage", "Asset ID"), ("Document Citations", "Asset Reference")):
@@ -560,7 +559,7 @@ def test_the_mark_of_a_line_is_a_tick_only_where_the_reviews_hold(paper):
     """
     ran = _run(paper, "audit")
     assert ran.exit_code == 0 and f"Audit of {PIPELINE}: OK (1 claim, 1 table, " in ran.output, ran.output
-    assert _row(ran.output, "table/fit") == "  ✓ table/fit        numbers match; method reviewed by maya (approved), no code named"
+    assert _row(ran.output, "table/fit") == "  ✓ table/fit        numbers match; method reviewed by maya (ai, approved)"
     # New numbers by the method that was reviewed leave the mark, and another method does not
     _replace(paper / "tables/fit.csv", "23.8", "23.9")
     _replace(paper / "paper/main.tex", "23.8", "23.9")
@@ -578,7 +577,7 @@ def test_the_mark_of_a_line_is_a_tick_only_where_the_reviews_hold(paper):
     assert f"Audit of {PIPELINE}: OK (1 claim, " in ran.output and ran.exit_code == 0
     # Its one reviewer rejected it
     assert _run(paper, "review", "add", "table/fit", "--verdict", "rejected", "--set", "reviewer=bob").exit_code == 0
-    assert _row(_run(paper, "audit").output, "table/fit") == "  ! table/fit        numbers match; method reviewed by bob (rejected), no code named"
+    assert _row(_run(paper, "audit").output, "table/fit") == "  ! table/fit        numbers match; method reviewed by bob (ai, rejected)"
     # A check that fails
     _replace(paper / "paper/main.tex", "23.9", "99.9")
     ran = _run(paper, "audit")
@@ -593,11 +592,11 @@ def test_a_review_counted_out_of_date_is_counted_once(paper):
     # Each line that rests on it names it, and how its reviews stand is said once, below them
     assert ran.output.count("      ! upstream, with a review out of date: dataframe/rates\n") == 2
     below = "1 other asset has a review that is out of date:\n  ! dataframe/rates   the review of its method is out of date: it changed since: its write-up said “Monthly” and says “Weekly”\n"
-    assert ran.output.endswith(below) and ran.output.count("changed since") == 1
+    assert ran.output.endswith(f"{below}To see what is to review:\n  chartbook review ls --project-dir {missing._quoted(paper)}\n") and ran.output.count("changed since") == 1
 
 
 #: A line of an audit with the names taken out: its mark, and its words
-_NAMES = [(r"by [\w-]+ \(\w+\)(, [\w-]+ \(\w+\))*", "by WHO"), (r"^  (\S) \S+ +", r"\1 "), (r"^Audit of \S+: ", ""), (r" \(\d.*\)$", ""), (r"\d+ reviews?", "N reviews"), (r"changed since: .*", "changed since: WHAT")]
+_NAMES = [(r"by [\w-]+ \([\w, ]+\)(, [\w-]+ \([\w, ]+\))*", "by WHO"), (r"^  (\S) \S+ +", r"\1 "), (r"^Audit of \S+: ", ""), (r" \(\d.*\)$", ""), (r"\d+ reviews?", "N reviews"), (r"changed since: .*", "changed since: WHAT"), (r"it says “.*", "it says WHAT")]
 
 
 def _shape(line: str) -> str:
@@ -621,7 +620,9 @@ def test_the_guide_shows_lines_the_audit_prints(paper):
         lambda: _run(paper, "review", "add", "claim/headline", "--scope", "method", "--verdict", "approved", "--set", "reviewer=maya"),
         lambda: _run(paper, "review", "add", "claim/headline", "--scope", "method", "--verdict", "approved", "--set", "reviewer=ana"),
         lambda: _replace(paper / "paper/main.tex", "14.0", "99.9"),  # a wrong number in the paper: FAILED, and the claim's line says how many
-        lambda: _replace(paper / "paper/main.tex", "99.9", "14.0") or _run(paper, "review", "add", "claim/headline", "--scope", "text", "--verdict", "approved", "--set", "reviewer=lee"),
+        lambda: _replace(paper / "paper/main.tex", "99.9", "14.0") or [
+            _run(paper, "review", "add", "claim/headline", "--scope", "text", "--verdict", "approved", "--set", f"reviewer={who}") for who in ("ben", "lee")
+        ],
         lambda: _replace(paper / "claims/headline.toml", "14.0", "88.8"),  # new data: the claim and the paper both type the old number
     ]
     for step in steps:
@@ -673,7 +674,7 @@ def test_a_review_with_no_verdict_is_refused_with_the_line_to_type(paper, named_
     assert (review["reviewer"], review["verdict"], review["note"], review["scope"]) == ("checker", "approved", "two words", "method")
     # A command that a script runs is not said to be a person's: only one typed at a terminal is
     assert review["reviewer_type"] == "ai"
-    assert "method reviewed by checker (approved)" in _run(paper, "audit").output
+    assert "method reviewed by checker (ai, approved)" in _run(paper, "audit").output
 
 
 def test_a_review_typed_at_a_terminal_in_gits_name_is_a_persons(paper, named_by_git, monkeypatch):
@@ -684,7 +685,7 @@ def test_a_review_typed_at_a_terminal_in_gits_name_is_a_persons(paper, named_by_
     assert _run(paper, "review", "add", "chart/curve", "--verdict", "approved", "--set", "reviewer=desk").exit_code == 0
     mine, named = _reviews_of(paper, "fit")[-1], _reviews_of(paper, "curve")[-1]
     assert (mine["reviewer"], mine["reviewer_type"]) == (named_by_git, "human")
-    assert named["reviewer"] == "desk" and "reviewer_type" not in named, "a reviewer who is named says what they are"
+    assert (named["reviewer"], named["reviewer_type"]) == ("desk", "human"), "whoever types at a terminal is a person"
 
 
 def test_a_review_by_nobody_is_refused_where_git_has_no_name(paper):
@@ -715,10 +716,10 @@ def _by_hand(paper: Path, *fields: str) -> None:
 @pytest.mark.parametrize(
     ("fields", "said", "not_counted"),
     [
-        ((), "method reviewed by someone unnamed (no verdict), no code named", "someone unnamed (no verdict)"),
-        (('reviewer = "bob"',), "method reviewed by bob (no verdict), no code named", "bob (no verdict)"),
-        (('reviewer = "bob"', 'verdict = "rejected"'), "method reviewed by bob (rejected), no code named", "bob (rejected)"),
-        (('reviewer = "bob"', 'verdict = "needs work"'), "method reviewed by bob (needs work), no code named", "bob (needs work)"),
+        ((), "method reviewed by someone unnamed (no verdict)", "someone unnamed (no verdict)"),
+        (('reviewer = "bob"',), "method reviewed by bob (no verdict)", "bob (no verdict)"),
+        (('reviewer = "bob"', 'verdict = "rejected"'), "method reviewed by bob (rejected)", "bob (rejected)"),
+        (('reviewer = "bob"', 'verdict = "needs work"'), "method reviewed by bob (needs work)", "bob (needs work)"),
     ],
     ids=["nobody, nothing", "no verdict", "rejected", "a word of their own"],
 )
@@ -732,9 +733,11 @@ def test_a_review_that_does_not_approve_is_never_said_as_an_approval(paper, tmp_
     assert f"      ! table/fit: {said}" in ran.output and "by reviewer" not in ran.output
     # A rule that asks for a review asks for an approval, under both commands that hold a pipeline to a policy
     held = _run(paper, "audit", "--policy", str(paper / "one-rule.toml"))
-    assert held.exit_code == 1 and f"found 0. Not counted: {not_counted}. A rule counts approvals" in held.output, held.output
+    assert held.exit_code == 1 and "  ✗ how it is made: table/fit needs a method review" in held.output, held.output
     checked = _run(paper, "run", "--check", "--policy", str(paper / "one-rule.toml"))
-    assert checked.exit_code == 1 and f"Not counted: {not_counted}." in checked.output, checked.output
+    assert checked.exit_code == 1 and "[how it is made] table/fit needs a method review." in checked.output, checked.output
+    (finding,) = _result(_run(paper, "audit", "--policy", str(paper / "one-rule.toml"), "--json"))["violations"]
+    assert f"found 0. Not counted: {not_counted}." in finding["message"]
     # The workbook says what the audit says
     book = tmp_path / "fact-check.xlsx"
     _run(paper, "claims", "check-tex", "--appendix", str(book))
@@ -806,7 +809,7 @@ def test_a_page_counts_the_reviews_in_force_and_lists_the_earlier_ones_apart(pap
     assert _run(paper, "review", "add", "claim/headline", "--scope", "text", "--verdict", "approved", "--set", "reviewer=maya", "--set", "reviewed_at=2099-01-01T00:00:00Z").exit_code == 0
     page = _page(paper, tmp_path, "claim/headline")
     # The method did not change, so its review is the one there was
-    method = "method, no code named"
+    method = "method"
     assert sorted((r["scope"], r["current"], r["in_force"]) for r in page["reviews"]) == [(method, True, True), ("text", False, False), ("text", True, True)]
     assert (page["review"]["state"], page["review"]["in_force"], page["review"]["current"]) == ("reviewed", 2, 2)
     # Another reviewer's review of the text as it was is nobody's earlier review: it is in force, and out of date
@@ -873,7 +876,7 @@ def test_an_audit_of_one_asset_draws_what_it_rests_on(paper):
         "      └── model/ar1",
         "          └── dataframe/rates",
     ]
-    said = "✓ method reviewed by maya (approved), no code named"
+    said = "✓ method reviewed by maya (ai, approved)"
     assert [line.rsplit("   ", 1)[1] for line in tree] == [said, said, "above", said, said, "above"]
     # How a review upstream stands is in the tree
     _replace(paper / "chartbook.toml", "An AR(1).", "An AR(2).")
@@ -926,10 +929,10 @@ def test_a_policys_finding_marks_its_line_and_says_its_rule_once(paper):
     lines = ran.output.splitlines()
     at = lines.index("  ✗ table/fit        numbers match; not reviewed")
     assert lines[at + 1] == "      ✗ the policy asks more of it: see below" and ran.exit_code == 1
-    assert f"  ✗ {PIPELINE}:table/fit: how it is made: requires >= 1 current method review, found 0." in lines
+    assert "  ✗ how it is made: table/fit needs a method review" in lines
     assert lines[1].startswith("  ✓ claim/headline "), "a line the policy has nothing against keeps its mark"
     checked = _run(paper, "run", "--check", "--policy", str(paper / "one-rule.toml")).output
-    assert f"[how it is made] {PIPELINE}:table/fit: requires >= 1 current method review, found 0." in checked and "made: requires" not in checked
+    assert checked.count("how it is made") == 1 and "[how it is made] table/fit needs a method review." in checked
 
 
 @pytest.mark.parametrize(("scope", "typed"), [("text", " --scope text"), ("method", " --scope method")])
@@ -943,14 +946,6 @@ def test_a_finding_about_a_dependencys_asset_says_how_to_review_it_here(scope, t
 
 
 # Small words --------------------------------------------------------------------------------------------
-
-
-def test_review_add_says_that_the_hex_is_a_hash(paper):
-    """`Added a review of the numbers of …, at 1c79a5a` read as a git commit: it is the hash of the numbers."""
-    import re
-
-    ran = _run(paper, "review", "add", "table/fit", "--verdict", "approved", "--set", "reviewer=bob")
-    assert re.search(rf"Added a review of the method of {PIPELINE}:table/fit, whose hash is [0-9a-f]{{7}}: ", ran.output), ran.output
 
 
 def test_run_check_counts_the_notes(paper):

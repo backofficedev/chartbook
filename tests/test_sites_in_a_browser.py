@@ -494,11 +494,11 @@ def test_a_catalog_says_what_was_reviewed_and_what_was_not(found, browser, tmp_p
     try:
         reader.open(found["catalog"], "/diagnostics")
         said = page.locator(part).inner_text()
-        for counted in (r"Claims reviewed\s+1 of 1", r"Tables reviewed\s+0 of 2", r"Models reviewed\s+0 of 1"):
+        for counted in (r"Claims: method reviewed\s+0 of 1", r"Claims: text reviewed\s+1 of 1", r"Tables: method reviewed\s+0 of 2", r"Models: method reviewed\s+0 of 1"):
             assert re.search(counted, said), said
         rows = page.locator(f"{part} li")
-        assert sorted(row.locator("a").get_attribute("href").rpartition("/p/")[2] for row in rows.all()) == ["acme--found/model/fit", "acme--found/table/picture", "acme--found/table/summary"]
-        assert rows.locator("[data-review=none]").count() == 3  # and not the claim, whose review is current
+        assert sorted(row.locator("a").get_attribute("href").rpartition("/p/")[2] for row in rows.all()) == ["acme--found/claim/forecast_band", "acme--found/model/fit", "acme--found/table/picture", "acme--found/table/summary"]
+        assert rows.locator("[data-review=none]").count() == 3 and rows.locator("[data-review=reviewed]").inner_text().strip() == "Reviewed: text"  # of the claim, whose method nobody reviewed
         assert not reader.look()
         rows.locator("a", has_text="summary").click()
         page.wait_for_function("location.hash.endsWith('/table/summary')", timeout=5_000)
@@ -762,7 +762,8 @@ def test_a_pipeline_that_records_no_review_has_no_badge_of_reviews(desk, browser
         # And the catalog's count is of the pipelines that record reviews, and names the one that does not
         reader.open(desk["catalog"], "/diagnostics")
         said = page.locator("main [data-reviews-of-the-catalog]").inner_text()
-        assert re.search(r"Claims reviewed\s+1 of 4", said) and re.search(r"Tables reviewed\s+1 of 2", said), said
+        for counted in (r"Claims: method reviewed\s+2 of 4", r"Claims: text reviewed\s+1 of 4", r"Tables: method reviewed\s+1 of 2"):
+            assert re.search(counted, said), said
         assert "Not counted: Quickstart, which records no review of anything." in said
         assert not page.locator("main [data-reviews-of-the-catalog] a[href*='/p/acme--quick/']").count()
     finally:
@@ -928,8 +929,8 @@ def test_a_document_under_files_is_opened_from_its_page(desk, browser, which):
 
 
 def _standing_line(page):
-    """What the line under a page's title counts, by the state each count is of."""
-    return {part.get_attribute("data-standing"): part.inner_text().strip() for part in page.locator("main header [data-standing-line] [data-standing]").all()}
+    """What the line under a page's title counts, in its order."""
+    return [part.inner_text().strip() for part in page.locator("main header [data-standing-line] [data-standing]").all()]
 
 
 @pytest.mark.parametrize("which", ["outlook", "catalog"])
@@ -943,7 +944,7 @@ def test_a_note_and_a_pipeline_say_how_the_reviews_of_their_numbers_stand(desk, 
         # The note cites seven numbers: two of the band, one each of three claims and two tables
         reader.open(desk[which], "/p/acme--outlook/note/outlook")
         assert "Of the 7 numbers it cites from claims and tables:" in page.locator("main header [data-standing-line]").inner_text()
-        assert _standing_line(page) == {"reviewed": "3 reviewed", "out_of_date": "1 with a review out of date", "not_approved": "1 not approved", "none": "2 not reviewed"}
+        assert _standing_line(page) == ["2 reviewed: method, text", "1 reviewed: method", "1 with a review out of date", "1 not approved", "2 not reviewed"]
         rows = page.locator("#numbers-cited a")
         assert rows.count() == 6 and sorted(row.get_attribute("data-review") for row in rows.locator("[data-review]").all()) == ["none", "none", "not_approved", "out_of_date", "reviewed", "reviewed"]
         assert "2 numbers" in rows.filter(has_text="The band around the forecast").inner_text()
@@ -956,7 +957,7 @@ def test_a_note_and_a_pipeline_say_how_the_reviews_of_their_numbers_stand(desk, 
         # The pipeline: its four claims and two tables, and a badge on each of their rows
         reader.open(desk[which], "/p/acme--outlook")
         assert "Of its 6 claims and tables:" in page.locator("main header [data-standing-line]").inner_text()
-        assert _standing_line(page) == {"reviewed": "2 reviewed", "out_of_date": "1 with a review out of date", "not_approved": "1 not approved", "none": "2 not reviewed"}
+        assert _standing_line(page) == ["1 reviewed: method, text", "1 reviewed: method", "1 with a review out of date", "1 not approved", "2 not reviewed"]
         assert page.locator("main [data-kind-list=Claim] [data-review]").count() == 4 and page.locator("main [data-kind-list=Table] [data-review]").count() == 2
         page.locator("main header [data-standing=out_of_date]").click()
         page.wait_for_function(in_view, arg=page.locator("main [data-kind-list] [data-review=out_of_date]").element_handle(), timeout=5_000)
@@ -980,7 +981,7 @@ def test_a_number_of_a_pipeline_the_site_does_not_show_is_counted(desk, browser,
         reader.open(site, "/p/acme--outlook/note/outlook")
         said = reader.page.locator("main header [data-standing-line]").inner_text()
         assert "Of the 8 numbers it cites from claims and tables:" in said and said.endswith("1 of a pipeline that records no reviews")
-        assert _standing_line(reader.page) == {"reviewed": "3 reviewed", "out_of_date": "1 with a review out of date", "not_approved": "1 not approved", "none": "2 not reviewed"}
+        assert _standing_line(reader.page) == ["2 reviewed: method, text", "1 reviewed: method", "1 with a review out of date", "1 not approved", "2 not reviewed"]
     finally:
         reader.context.close()
 

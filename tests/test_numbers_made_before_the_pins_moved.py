@@ -117,7 +117,7 @@ def test_numbers_of_the_pins_before_fail_the_check_and_the_audit_until_the_build
     assert checked.exit_code == 1 and f"{said}: claim/level. To build with the pins as they are now: chartbook run" in _text(checked), checked.output
     audited = _typed("audit")
     assert audited.exit_code == 1 and f"T{said[1:]}. To build" in _text(audited), audited.output
-    assert "✗ claim/level made before the pins moved; text reviewed by carol (approved)" in _text(audited)
+    assert "✗ claim/level made before the pins moved; text reviewed by carol (ai, approved)" in _text(audited)
     # What rests on a pin that did not move is as it was
     assert "claim/other numbers match" in _text(audited)
     assert _typed("audit", "claim/level").exit_code == 1 and _typed("audit", "claim/other").exit_code == 0

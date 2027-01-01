@@ -111,7 +111,7 @@ COMMANDS: dict[str, tuple[Line, ...]] = {
     "publish": (Line("publish", "project"),),
     "push": (Line("push", code=1),),
     "restore": (Line("restore", "lone", where="lone"),),
-    "review add": (Line("review add claim/slope --scope text --verdict approved --set reviewer=Maya", "project"),),
+    "review add": (Line("review add claim/slope --scope method --verdict approved --set reviewer=Maya", "project"),),
     "review ls": (Line("review ls"), Line("review ls --json")),
     "run": (
         Line("run", "project default team"), Line("run --frozen", "project"), Line("run --remake", "up", where="up"), Line("run --check"),

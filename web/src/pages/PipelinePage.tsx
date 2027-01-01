@@ -168,7 +168,7 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
         {(p.os_compatibility ?? []).map((o: string) => (
           <Tag key={o}>{o}</Tag>
         ))}
-        <StandingLine states={checked.map((r) => r.review?.state)} lead={() => claimsAndTablesLead(...claimsAndTables)} to={toStanding} />
+        <StandingLine standings={checked.map((r) => r.review)} lead={() => claimsAndTablesLead(...claimsAndTables)} to={toStanding} />
       </PageHeader>
 
       <Tabs

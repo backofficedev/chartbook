@@ -898,7 +898,7 @@ class TestTheStoreThatTakesNewSnapshots:
 
         for pipeline_id in ("a", "b", "c", "d"):
             route(pipeline_id, ["mine"], rosas)
-        assert listed()[0] == "a, b, c and 1 more go here"
+        assert listed()[0] == "a, b, c, d go here"
 
     def test_a_first_store_that_cannot_be_written_and_is_not_marked_stops_a_snapshot_before_the_build(self, tmp_path, monkeypatch):
         """`ls stores` said that new snapshots go there, and `run --snapshot` failed after the whole build, with the advice to add a store: one's own was listed."""

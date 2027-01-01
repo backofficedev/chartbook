@@ -20,7 +20,7 @@ from __future__ import annotations
 import difflib
 import hashlib
 import re
-from typing import Any, Callable, Mapping, NamedTuple, Optional
+from typing import Any, Callable, Mapping, NamedTuple, Optional, Sequence
 
 from chartbook import jsonfile
 
@@ -28,8 +28,12 @@ from chartbook import jsonfile
 VALUES, TEXT, BODY, DATA, DEFINITION = "reviewed_values", "reviewed_text", "reviewed_body", "reviewed_data", "reviewed_definition"
 #: And of the code that a method names (:mod:`chartbook.code`): its hash, each file with its own, and the commit that has them
 CODE_HASH, CODE, COMMIT = "code_hash", "reviewed_code", "at_commit"
-KEPT_KEYS = (VALUES, TEXT, BODY, DATA, DEFINITION, CODE_HASH, CODE, COMMIT)
+#: And how the files were named then, so that one that is named later is told from one that was added
+CODE_NAMED = "code_named"
+KEPT_KEYS = (VALUES, TEXT, BODY, DATA, DEFINITION, CODE_HASH, CODE, CODE_NAMED, COMMIT)
 _TEXTS = (BODY, CODE_HASH, COMMIT)
+#: On the record of a claim or a note: each number typed in its text that is not the stored one, as it is ``typed`` and as it is ``stored``
+NOT_AS_STORED = "not_as_stored"
 #: The most files of code that a review lists
 MOST_FILES = 50
 
@@ -93,6 +97,12 @@ def text_of(record: Optional[Mapping[str, Any]]) -> Optional[dict[str, str]]:
     return found or None
 
 
+def not_as_stored_said(numbers: Any) -> str:
+    """The numbers of :data:`NOT_AS_STORED` in words: ``it says “175,000” and the data says “142,000”``."""
+    pairs = [f"{'it says ' if not at else ''}“{one['typed']}” {'and' if not at else 'where'} the data says “{one['stored']}”" for at, one in enumerate(numbers[:NAMED])]
+    return "; ".join(pairs) + (f"; and {len(numbers) - NAMED} more" if len(numbers) > NAMED else "")
+
+
 def data_of(record: Optional[Mapping[str, Any]]) -> Optional[dict[str, Any]]:
     """How many rows a dataframe's record has, and its last date; None where it says neither."""
     if not isinstance(record, Mapping) or record.get("kind") != "Dataframe":
@@ -124,28 +134,29 @@ def method_in(definition: Optional[Mapping[str, Any]], record: Mapping[str, Any]
 
 def to_keep(
     record: Mapping[str, Any], scope: str, definition: Optional[Mapping[str, Any]],
-    code: Optional[Mapping[str, str]] = None, commit: Optional[str] = None,
+    code: Optional[Mapping[str, str]] = None, commit: Optional[str] = None, named: Sequence[str] = (),
 ) -> list[tuple[str, Any]]:
     """What a review of *record* writes of what it is given for, as ``(field, table)``; empty where there is nothing, or too much, to list.
 
     :param code: The files of code that the asset names, each with its hash, where who asks has them.
-    :param commit: The commit that has those files as they are.
+    :param commit: The commit that has those files as they are, or the file of a note.
+    :param named: The files of code as the asset and its project name them.
     """
     if scope == "method":
         found: list[tuple[str, Any]] = [(DEFINITION, definition_kept(method_in(definition, record))), (CODE_HASH, record.get(CODE_HASH))]
         if code and len(code) <= MOST_FILES:
-            return [(key, jsonfile.in_words(kept)) for key, kept in found if kept] + [(CODE, dict(code))] + ([(COMMIT, commit)] if commit else [])
+            return [(key, jsonfile.in_words(kept)) for key, kept in found if kept] + [(CODE, dict(code)), (CODE_NAMED, list(named))] + ([(COMMIT, commit)] if commit else [])
     else:
         body = record.get("body") if record.get("kind") == "Claim" else None
-        found = [(BODY, _whole_or_hashed(body.strip()) if isinstance(body, str) else None), (TEXT, text_of(record))]
+        found = [(BODY, _whole_or_hashed(body.strip()) if isinstance(body, str) else None), (TEXT, text_of(record)), (COMMIT, commit)]
     return [(key, jsonfile.in_words(kept)) for key, kept in found if kept and (isinstance(kept, str) or _fits(kept))]
 
 
 def read(item: Mapping[str, Any]) -> dict[str, Any]:
     """What a review's entry or record keeps of what it was given for, by its field."""
     return {
-        key: item[key] if key in _TEXTS else dict(item[key])
-        for key in KEPT_KEYS if isinstance(item.get(key), str if key in _TEXTS else Mapping)
+        key: item[key] if key in _TEXTS else [str(one) for one in item[key]] if key == CODE_NAMED else dict(item[key])
+        for key in KEPT_KEYS if isinstance(item.get(key), str if key in _TEXTS else list if key == CODE_NAMED else Mapping)
     }
 
 
@@ -223,8 +234,12 @@ def code_changes(review: Mapping[str, Any], target: Mapping[str, Any], code: Opt
     seen = review.get(CODE)
     if not isinstance(seen, Mapping) or code is None:
         return ["its code changed since"]
+    from chartbook.code import matching
+
     said = [f"{_line(name, 200)} {'changed since' if name in code else 'is gone'}" for name in seen if seen[name] != code.get(name)]
-    return said + [f"{_line(name, 200)} was added" for name in code if name not in seen] or ["its code changed since"]
+    new = [name for name in code if name not in seen]
+    as_named = set(matching(review[CODE_NAMED], new)) if isinstance(review.get(CODE_NAMED), list) else set(new)
+    return said + [f"{_line(name, 200)} {'was added' if name in as_named else 'was named since'}" for name in new] or ["its code changed since"]
 
 
 def what_changed(
@@ -279,11 +294,27 @@ def what_changed(
 def _text_is_another(kept: Mapping[str, Any], target: Mapping[str, Any]) -> Change:
     """Why a review of what is written is out of date: the words and numbers it read, and those there are now, where they are few and stand together; else each number that is typed otherwise."""
     body = target.get("body")
+    then, now = kept.get(TEXT) or {}, text_of(target) or {}
+    if BODY in kept and isinstance(body, str) and then and then.keys() == now.keys() and _but_for_numbers(kept[BODY]) == _but_for_numbers(body):
+        said = list(dict.fromkeys(f"it said “{_plain(then[link])}” and says “{_plain(now[link])}”" for link in then if then[link] != now[link]))
+        if said:  # the numbers alone: each whole, as it was typed
+            return Change(_few(said), True)
     if BODY in kept and isinstance(body, str):
         said = _text_changed("it", kept[BODY], body.strip(), _as_read)
         if said and "“" in said[0]:
             return Change(said[0], True)
     return _sentence("its file" if target.get("kind") == "File" else "its text", _text_changed_numbers(kept.get(TEXT) or {}, text_of(target) or {}, own=True))
+
+
+def _but_for_numbers(body: str) -> str:
+    from chartbook import crosslinks
+
+    return crosslinks.without_checked_text(body.strip(), owner_claim="this")
+
+
+def _plain(typed: Any) -> str:
+    """A typed number without the marks of its text: ``**4.26%**`` is 4.26%."""
+    return _line(str(typed).strip("*_`~ "))
 
 
 def _few(said: list[str]) -> str:
@@ -430,6 +461,9 @@ def _text_changed(called: str, was: Any, is_now: Any, in_words: Optional[Callabl
     old, new = before[blocks[0][1]:blocks[-1][2]], after[blocks[0][3]:blocks[-1][4]]
     if len(old) > _FEW_WORDS or len(new) > _FEW_WORDS:
         return [f"{called} changed"]
+    for side in (old, new):  # a word is said without the comma after it, unless the comma is what changed
+        if side and not (old and new and old[-1].rstrip(".,;:") == new[-1].rstrip(".,;:")):
+            side[-1] = side[-1].rstrip(".,;:") or side[-1]
     if not old:
         return [f"{called} says “{_line(' '.join(new), 120)}” too"]
     if not new:

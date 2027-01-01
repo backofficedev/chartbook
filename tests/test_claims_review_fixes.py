@@ -13,7 +13,7 @@ import pytest
 import tomli
 import tomli_w
 
-from chartbook import audit, check, claims, crosslinks, index, lock, reviews, run, snapshot, units
+from chartbook import audit, check, claims, crosslinks, index, lock, reviews, run, snapshot, to_review, units
 from chartbook.manifest import load_manifest
 from tests import old_reviews
 from tests.test_reviews_and_audit import isolated_env  # noqa: F401 - a fixture
@@ -261,8 +261,9 @@ def test_a_review_of_a_whole_dependency_written_without_its_snapshot_is_stale_an
     (entry,) = reviews.load_reviews(load_manifest(report), report)
     assert not entry.current and entry.status == "stale"
     assert "names no snapshot" in entry.why and "`chartbook review add rates`" in entry.why
-    text = audit.format_audit_report(audit.audit_claims(report, store=store))
-    assert "eview of the whole dependency by" in text and "names no snapshot" in text
+    root_id, summaries, _, violations = audit.reviews_of(report)
+    listed = audit.format_reviews(root_id, summaries, to_review.to_review(summaries, violations))
+    assert "rates:claim/peak   the review of the whole dependency by" in listed and "names no snapshot" in listed
 
 
 @pytest.mark.parametrize("named", ["rates:claim/peak", "acme/rates:claim/peak"])

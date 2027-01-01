@@ -78,7 +78,7 @@ def down(tmp_path, monkeypatch, request) -> Path:
 
 def test_it_is_neither_held_nor_out_of_date(down):
     held = _run(down, "audit", "claim/spread").output
-    assert "text reviewed by Ann (approved)" in held, held
+    assert "text reviewed by Ann (ai, approved)" in held, held
     (down / "chartbook.lock").unlink()
     for typed in (["audit"], ["audit", "claim/spread"]):
         said = " ".join(_run(down, *typed).output.split())
@@ -86,7 +86,7 @@ def test_it_is_neither_held_nor_out_of_date(down):
         assert "changed since" not in said and "out of date" not in said and "upstream, not reviewed" not in said, said
         if "path" in (down / "chartbook.toml").read_text(encoding="utf-8"):  # by its ID, all that rests on it is said to be unchecked, once
             assert "with a review that cannot be checked until it is built or pinned: acme/up:claim/peak" in said, said
-    assert "the review by Ann (approved) cannot be checked until this is built or pinned" in said, said
+    assert "the review by Ann (ai, approved) cannot be checked until this is built or pinned" in said, said
     ran = _run(down, "audit", "--json").stdout
     (claim,) = json.loads(ran[ran.index("{"):])["result"]["assets"]
     (upstream,) = [one for one in claim["cone"] if one["id"] == "acme/up:claim/peak"]
@@ -135,7 +135,7 @@ def test_a_pinned_asset_is_not_said_to_be_unpinned(adopting):
         said = " ".join(_run(adopting, *typed).output.split())
         assert "built or pinned" not in said and "out of date" not in said, said
     if "path" not in (adopting / "chartbook.toml").read_text(encoding="utf-8"):
-        assert "method reviewed by Bea (approved)" in said, said
+        assert "method reviewed by Bea (ai, approved)" in said, said
 
 
 def test_a_definition_that_changed_upstream_is_out_of_date_here_as_there(adopting):

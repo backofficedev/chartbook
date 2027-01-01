@@ -118,7 +118,7 @@ def test_a_dependencys_asset_is_not_said_to_be_unreviewed_by_everyone(down):
     # Where the policy adopts them, the owner's review is read, and said
     _write(down / "chartbook.toml", DOWN + '\n[policy.dependencies]\nreviews = "adopt"\n')
     assert "upstream, not reviewed" not in (said := _run(down, "audit")), said
-    assert "✓ text reviewed by Ann (approved)" in _run(down, "audit", "claim/spread")
+    assert "✓ text reviewed by Ann (ai, approved)" in _run(down, "audit", "claim/spread")
 
 
 @pytest.mark.parametrize("kind", sorted(KIND_TABLES))

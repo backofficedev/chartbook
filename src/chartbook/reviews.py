@@ -693,31 +693,35 @@ def called(word: str, kind: str) -> str:
     return "file" if word != "method" and kind in ("file", "chart", "notebook") else word
 
 
-#: Why a review of a model with scores that was recorded before 0.9.0 is out of date, though the model's file is the one reviewed
-def of_what(review: Mapping[str, Any], kind: str) -> str:
-    """What *review* is of, in the words of a line or a page: :func:`called`, and that no code was named where a method was reviewed and none was."""
-    word = called(is_of(review), kind)
-    bare = word == "method" and review.get("current") and not review.get(reviewed.CODE_HASH) and review.get("scope") != PIPELINE_SCOPE
-    return f"{word}{NO_CODE}" if bare else word
-
-
-NO_CODE = ", no code named"
-
-
-def see_the_change(review: Mapping[str, Any], files: Mapping[str, str]) -> Optional[str]:
-    """The ``git diff`` that shows what became of the code a review of a method read; None where it is as it was, or the review names no commit.
+def see_the_change(review: Mapping[str, Any], files: Mapping[str, str], base: Path, target: Mapping[str, Any]) -> Optional[str]:
+    """The ``git diff`` that shows what became of the code a review of a method read, or of the file of a note; None where the review names no commit.
 
     :param files: The files of code there are now, each with its hash.
+    :param base: The project's folder, which the line names where it is typed in another.
+    :param target: The record of what was reviewed.
     """
     seen, commit = review.get(reviewed.CODE), review.get(reviewed.COMMIT)
-    if not isinstance(seen, Mapping) or not isinstance(commit, str) or not re.fullmatch("[0-9a-f]{7,64}", commit):
+    if not isinstance(commit, str) or not re.fullmatch("[0-9a-f]{7,64}", commit):
         return None
     from chartbook.missing import _quoted
+    from chartbook.run import in_its_folder
 
-    changed = [_quoted(name) for name in seen if files.get(name) != seen[name]]
-    return f"To see the change: git diff {commit[:7]} -- {' '.join(changed)}" if changed else None
+    if isinstance(seen, Mapping):
+        changed = [name for name in seen if files.get(name) != seen[name]]
+    else:
+        changed = [path] if (path := _file_of(target)) else []
+    there = in_its_folder(base).replace(" --project-dir", " -C", 1)
+    return f"To see the change: git{there} diff {commit[:7]} -- {' '.join(map(_quoted, changed))}" if changed else None
 
 
+def _file_of(record: Mapping[str, Any]) -> Optional[str]:
+    """The file of a note or a file, by its path in the project; None of any other, and of one whose path is no such."""
+    location = record.get("location")
+    path = location.get("path") if isinstance(location, Mapping) and record.get("kind") in ("Note", "File") else None
+    return safe_relative(path) if isinstance(path, str) else None
+
+
+#: Why a review of a model with scores that was recorded before 0.9.0 is out of date, though the model's file is the one reviewed
 NO_SCORES_RECORDED = "it was recorded before ChartBook 0.9.0, which keeps a model's scores with a review of it, and it has none"
 
 
@@ -730,7 +734,10 @@ def judged(
     :func:`chartbook.reviewed.what_changed`, and ``named`` whether it names
     what was what, or only that something is another.
 
-    It holds as its :class:`Scope` says. A review of a model from before
+    It holds as its :class:`Scope` says. A review of a text holds, besides,
+    while each number typed in it is the stored one
+    (:data:`chartbook.reviewed.NOT_AS_STORED`): a sentence whose number is
+    wrong by now is nobody's to call reviewed. A review of a model from before
     0.9.2 that says ``value`` holds, besides, while the model's scores are
     the ones it was given for (``scores_hash``), and ``why`` says which
     changed. One with no record of them, of a model that has scores, is
@@ -747,6 +754,9 @@ def judged(
     scope, of_hash = review.get("scope") or "value", review.get("target_hash")
     holds = {"value": _value_holds}.get(scope) or next((one.holds for one in SCOPES if one.word == word_of(scope, "")), _value_holds)
     status = "unmatched" if target is None else holds(review, target)
+    typed = target.get(reviewed.NOT_AS_STORED) if target is not None and scope not in ("method", "definition") else None
+    if status == "fresh" and typed:  # the text is the one that was read, and a number in it is not the stored one now
+        return {"current": False, "status": "stale", "why": reviewed.not_as_stored_said(typed), "named": True}
     current = status == "fresh"
 
     def says(status: str, why: Optional[str] = None) -> dict[str, Any]:
@@ -815,6 +825,39 @@ def why_in_short(review: Mapping[str, Any]) -> Optional[str]:
     """Why a review is out of date, less the line to type that an index made before 0.9.2 has in it."""
     why = review.get("why")
     return _ITS_LINE.sub("", why) if isinstance(why, str) and why.startswith("it was recorded before ChartBook ") else why if isinstance(why, str) else None
+
+
+def hold_to_the_numbers(
+    manifest: Mapping[str, Any], base_dir: Union[str, Path], found: Sequence[ReviewEntry], records_by_id: Mapping[str, dict], *, own: bool = True,
+) -> list[ReviewEntry]:
+    """*found*, judged again where a number typed in the text that was reviewed is not the stored one.
+
+    Nothing is read where no review is of a text, and no rule asks for one.
+
+    :param own: Whether the numbers of this pipeline's own claims and notes
+        are checked, and noted on their records: an index asks, once.
+    """
+    from chartbook import check
+
+    root = str((manifest.get("project") or {}).get("id") or "")
+    of_texts = {one.asset for one in found if kind_in(one.asset) in ("claim", "note") and one.scope not in ("method", "definition", PIPELINE_SCOPE)}
+    asked = any(word_of(rule.get("scope"), "claim") == "text" for rule in (manifest.get("policy") or {}).get("reviews") or () if isinstance(rule, Mapping))
+    wrong: dict[str, list] = {}
+    if own and (asked or any(asset.startswith(f"{root}:") for asset in of_texts)):
+        wrong = check.typed_otherwise(manifest, base_dir)
+        for asset, numbers in wrong.items():
+            if asset in records_by_id:
+                records_by_id[asset][reviewed.NOT_AS_STORED] = numbers
+    for asset in {one.asset for one in found if one.current and one.asset in of_texts and not one.asset.startswith(f"{root}:")}:
+        wrong[asset] = check.typed_otherwise_where_pinned(base_dir, asset)
+    return [_with_its_numbers(one, records_by_id.get(one.asset), wrong.get(one.asset)) for one in found]
+
+
+def _with_its_numbers(entry: ReviewEntry, record: Optional[Mapping[str, Any]], numbers: Optional[list]) -> ReviewEntry:
+    if not numbers or record is None or not entry.current:
+        return entry
+    now = judged(entry.to_record(), {**record, reviewed.NOT_AS_STORED: numbers})
+    return dataclasses.replace(entry, current=now["current"], status=now["status"], why=now["why"])
 
 
 def judged_again(review: Mapping[str, Any], target: Mapping[str, Any]) -> dict[str, Any]:
@@ -1280,7 +1323,7 @@ def _code_by_id(manifest: Mapping[str, Any], pipeline_id: str, files: Optional[M
     """The files of code that each asset names, by its ID, of *files* that hold those of all (:func:`chartbook.code.of_each`)."""
     from chartbook import code
 
-    return {str(parse_asset_ref(local).in_pipeline(pipeline_id)): those for local, those in code.of_each(manifest, files).items()} if files else {}
+    return {str(parse_asset_ref(local).in_pipeline(pipeline_id)): those for local, those in code.of_each(manifest, files).items()} if files is not None else {}
 
 
 def _declared(manifest: Mapping[str, Any], pipeline_id: str, asset_id: str) -> Optional[tuple[str, dict]]:
@@ -1451,8 +1494,10 @@ def _reviews_in_the_pinned_snapshot(dep_id, entry, records_by_id, store) -> list
         if upstream != dep_id and asset.startswith(f"{upstream}:"):
             asset = dep_id + asset[len(upstream):]
         target = records_by_id.get(asset)
-        if target is not None and scope in ("method", "definition") and not reviewed.names_of_definition(target):
-            # chartbook.lock has the definition's hash of claims and tables alone
+        if target is not None and own.get(reviewed.NOT_AS_STORED):
+            target = {**target, reviewed.NOT_AS_STORED: own[reviewed.NOT_AS_STORED]}
+        if target is not None and scope in ("method", "definition") and not (target.get("spec_hash") or target.get("definition_hash")):
+            # chartbook.lock has both names of a definition of claims and tables alone: of others the one a review of today gives
             target = {**target, **{key: own[key] for key in ("spec_hash", "definition_hash", reviewed.OTHER_HASH) if key in own}}
         seen = next((record[k] for k in ("spec_hash", "definition_hash") if isinstance(record.get(k), str)), None)  # 0.6 said definition_hash
         scored = record.get("scores_hash") if scope == "value" and isinstance(record.get("scores_hash"), str) else None
@@ -1502,9 +1547,9 @@ def _code_in_an_index(record: Mapping[str, Any], whole: Mapping[str, Any]) -> Op
 def _resolve_target_hashes(
     project_dir: Path,
     asset_ref: str,
-) -> tuple[str, str, Optional[str], Mapping, Optional[dict], dict[str, str]]:
-    """Resolve *asset_ref* in *project_dir* and return ``(pipeline_id, canonical_id, spec_hash, record, definition, files of code)``."""
-    from chartbook import index, lock
+) -> tuple[str, str, Optional[str], Mapping, Optional[dict], dict[str, str], list[str]]:
+    """Resolve *asset_ref* in *project_dir* and return ``(pipeline_id, canonical_id, spec_hash, record, definition, files of code, how they are named)``."""
+    from chartbook import code, index, lock
     from chartbook.manifest import load_manifest
 
     manifest = load_manifest(project_dir)
@@ -1519,14 +1564,16 @@ def _resolve_target_hashes(
     if rec is not None:
         spec_h = rec.get("spec_hash") or rec.get("definition_hash")
         code_files = _code_by_id(manifest, pipeline_id, by_id.get(pipeline_id, {}).get("code_files")).get(canon_id, {})
-        return pipeline_id, canon_id, spec_h, rec, _definition_now(manifest, pipeline_id, canon_id, project_dir), code_files
+        declared = _declared(manifest, pipeline_id, canon_id)
+        named = code.named(manifest, declared[1]) if declared is not None else []
+        return pipeline_id, canon_id, spec_h, rec, _definition_now(manifest, pipeline_id, canon_id, project_dir), code_files, named
 
     # Cross-pipeline asset: inspect chartbook.lock
     locked = lock.read_lock(project_dir)
     if locked is not None and canon_id in locked.assets:
         lrec = locked.assets[canon_id]
         spec_h = lrec.get("spec_hash") or lrec.get("definition_hash")
-        return pipeline_id, canon_id, spec_h, lrec, None, {}
+        return pipeline_id, canon_id, spec_h, lrec, None, {}, []
 
     from chartbook.run import in_its_folder
 
@@ -1544,7 +1591,6 @@ def what_is_reviewed(base: Path, asset_ref: str, scope: Optional[str]) -> tuple[
 
     :raises ValueError: *asset_ref* names no asset and no dependency, or one that has no hash for *scope*.
     """
-    from chartbook.run import in_its_folder
 
     dependency = _a_dependency_named(base, asset_ref)
     if dependency is not None:
@@ -1566,7 +1612,7 @@ def what_is_reviewed(base: Path, asset_ref: str, scope: Optional[str]) -> tuple[
         with declared_in(base):  # a name with no kind is said with the kinds it is declared as
             parsed_input = parse_asset_ref(asset_ref.strip(), require_kind=True)
         # Its name first: the lines that ask which kind of review name it again
-        pipeline_id, canon_id, spec_h, record, definition, code_files = _resolve_target_hashes(base, parsed_input.explicit_str())
+        pipeline_id, canon_id, spec_h, record, definition, code_files, named = _resolve_target_hashes(base, parsed_input.explicit_str())
         scope = scope_typed(parsed_input.explicit_str(), parsed_input.kind, scope)
         if scope == "method":
             target_hash = record.get("method_hash") or spec_h
@@ -1592,8 +1638,9 @@ def what_is_reviewed(base: Path, asset_ref: str, scope: Optional[str]) -> tuple[
         # What the reviewer had before them, so that a later reader is told what is another, and not only that something is
         from chartbook import code
 
-        commit = code.committed_at(base, code_files) if scope == "method" and code_files else None
-        head += reviewed.to_keep(record, scope, definition, code_files, commit)
+        its_files = code_files if scope == "method" else [path] if canon_ref.pipeline_id == pipeline_id and (path := _file_of(record)) else ()
+        commit = code.committed_at(base, its_files) if its_files else None
+        head += reviewed.to_keep(record, scope, definition, code_files, commit, named)
         return head, parsed_input.name, (record, definition, code_files)
     return head, default_name, ()
 
@@ -1613,6 +1660,24 @@ def _pinned_before(base: Path, record: Mapping[str, Any], what: str, asset: str)
         f"chartbook.lock does not say {what} of {asset}: the snapshot pinned is of a ChartBook from before {SINCE}.\n"
         f"Once {of} has a new one (`chartbook run`, then `chartbook snapshot`, there), pin that:\n{again}"
     )
+
+
+def _refuse_a_wrong_number(base: Path, asset: str) -> None:
+    """Refuse to record that a text was approved while a number typed in it is not the stored one: the approval would hold for nothing."""
+    from chartbook import check
+    from chartbook.manifest import load_manifest
+    from chartbook.run import in_its_folder
+
+    if kind_in(asset) not in ("claim", "note"):
+        return
+    if ":" in asset:
+        found, whose = check.typed_otherwise_where_pinned(base, asset), f"{asset.partition(':')[0]} types it again, and then it can be approved."
+    else:
+        manifest = load_manifest(base)
+        found = check.typed_otherwise(manifest, base).get(f"{manifest['project']['id']}:{asset}")
+        whose = f"Type it again, and then it can be approved. To see where it is:\n  chartbook run --check{in_its_folder(base)}"
+    if found:
+        raise ValueError(f"{asset} is not as the data is: {reviewed.not_as_stored_said(found)}. {whose}")
 
 
 def _refuse_code_that_is_not_there(base: Path, local: str) -> None:
@@ -1725,6 +1790,9 @@ def add_review(
     if seen is not None and head != seen:
         raise ChangedSince(f"{asset_ref} changed while it was shown.")
 
+    head_said = dict(head)
+    if head_said.get("scope") == "text" and approves(fields_in.get("verdict")):
+        _refuse_a_wrong_number(base, str(head_said["asset"]))
     _refuse_no_date(fields_in.get("reviewed_at"))
     if "reviewed_at" not in fields_in:
         fields_in["reviewed_at"] = utc_now_iso()
@@ -1761,7 +1829,6 @@ def add_review(
     reader = _ReviewReader(manifest["project"]["id"], with_pinned_ids(manifest.get("dependencies") or {}, base), None, commits_from=base)
     # Two `review add`s at once, of one file, each read it and write it back with their own entry:
     # one at a time, so neither loses the other's (the lock a pin of chartbook.lock takes, by the file)
-    head_said = dict(head)
     with _one_at_a_time(target_file):
         # The same review again (all but its time), where it is its reviewer's newest of this asset: not written
         # twice, which would count one person's word twice

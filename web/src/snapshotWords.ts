@@ -175,6 +175,8 @@ export type ReviewStanding = {
   /** How many reviews are in force (a reviewer's later review of one thing takes the place of the earlier), and how many of those are current */
   in_force?: number;
   current?: number;
+  /** The kinds of review that hold and approve, `method` or `text`, however the others stand */
+  holds?: string[];
 };
 
 const TONES: Record<string, "good" | "warn" | "neutral"> = { reviewed: "good", out_of_date: "warn", not_approved: "warn", none: "neutral" };
@@ -199,24 +201,40 @@ export const STANDING_COUNTED: [string, string][] = [
   ["none", "not reviewed"],
 ];
 
+/** The kinds of review that a claim, a table or a model takes: its method, and of a claim its text. */
+const TAKEN: Record<string, string[]> = { Claim: ["method", "text"], Table: ["method"], Model: ["method"] };
+
 /**
- * Of *recs*, for each of *kinds*: how many say how their reviews stand, and how many of those are reviewed; and then
- * those that are not, by the same word. What a catalog's Diagnostics page says. A record with no `review` is of a
- * pipeline that records no review, or whose reviews the site does not show: it is not counted.
+ * Of *recs*, for each of *kinds* and each kind of review it takes: how many say how their reviews stand, and for how
+ * many of those one of that kind holds; and then those that lack one. What a catalog's Diagnostics page says. A
+ * record with no `review` is of a pipeline that records no review, or whose reviews the site does not show: it is
+ * not counted.
  */
-export function reviewCoverage<T extends { kind: string; review?: ReviewStanding }>(recs: T[], kinds: string[]): { counts: { kind: string; total: number; reviewed: number }[]; without: T[] } {
+export function reviewCoverage<T extends { kind: string; review?: ReviewStanding }>(recs: T[], kinds: string[]): { counts: { kind: string; scope: string; total: number; reviewed: number }[]; without: T[] } {
   const said = recs.filter((r) => r.review);
-  const reviewed = (r: T) => r.review?.state === "reviewed";
-  const counts = kinds.map((kind) => {
+  const holds = (r: T, scope: string) => Boolean(r.review?.holds?.includes(scope));
+  const counts = kinds.flatMap((kind) => {
     const of = said.filter((r) => r.kind === kind);
-    return { kind, total: of.length, reviewed: of.filter(reviewed).length };
+    return (own(TAKEN, kind) ?? []).map((scope) => ({ kind, scope, total: of.length, reviewed: of.filter((r) => holds(r, scope)).length }));
   });
-  return { counts, without: kinds.flatMap((kind) => said.filter((r) => r.kind === kind && !reviewed(r))) };
+  return { counts, without: kinds.flatMap((kind) => said.filter((r) => r.kind === kind && !(own(TAKEN, kind) ?? []).every((scope) => holds(r, scope)))) };
 }
 
-/** How many of *states* are each of the states a reader is told, in their order, those with none left out. */
-export function standingCounts(states: (string | undefined)[]): { state: string; said: string; count: number }[] {
-  return STANDING_COUNTED.map(([state, said]) => ({ state, said, count: states.filter((s) => s === state).length })).filter((c) => c.count);
+/**
+ * How many of *standings* are in each of the states a reader is told, in their order, those with none left out. What
+ * is reviewed is counted by the kinds of review it has, in the words of its badge: a claim whose method alone was
+ * approved is not a claim that was read.
+ */
+export function standingCounts(standings: (ReviewStanding | undefined)[]): { state: string; said: string; count: number }[] {
+  return STANDING_COUNTED.flatMap(([state, said]) => {
+    const counts = new Map<string, number>();
+    for (const s of standings) {
+      if (s?.state !== state) continue;
+      const words = state === "reviewed" && s.words ? `${s.words.charAt(0).toLowerCase()}${s.words.slice(1)}` : said;
+      counts.set(words, (counts.get(words) ?? 0) + 1);
+    }
+    return [...counts].sort(([a], [b]) => b.length - a.length).map(([words, count]) => ({ state, said: words, count }));
+  });
 }
 
 /** Why a review is out of date, as a sentence. A file's path keeps its own first letter: `src/fit.py changed since.` */

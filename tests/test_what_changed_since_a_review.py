@@ -168,9 +168,9 @@ data = {{ mid = {{ value = 2.0609, unit = "pct" }} }}
     assert cli("review", "add", "claim/ahead", "--scope", "text", "--verdict", "approved", "--set", "reviewer=ann", folder=folder).exit_code == 0
     assert _reasons(_index(folder)) == {("claim/ahead", "text"): None}
     written("1.95")
-    assert _reasons(_index(folder))[("claim/ahead", "text")] == "it said “2.07% today, 2.07%.” and says “1.95% today, 1.95%.”"
+    assert _reasons(_index(folder))[("claim/ahead", "text")] == "it said “2.07%” and says “1.95%”"
     written("2.07", own="2.1")
-    assert _reasons(_index(folder))[("claim/ahead", "text")] == "it said “2.06%.” and says “2.1%.”"
+    assert _reasons(_index(folder))[("claim/ahead", "text")] == "it said “2.06%” and says “2.1%”"
 
 
 ABOUT = 'description = "About it"\n'
@@ -206,6 +206,8 @@ def test_a_notes_text_is_never_called_new_for_a_review_that_did_not_keep_it(tmp_
     snapshot(folder, "Later")
     whole = f"its definition changed since: {why}"
     assert _reasons(_index(folder)) == _reasons(_index(Path.home() / ".chartbook")) == {("note/method", "definition"): whole}
-    for command in (["review", "ls"], ["audit", "note/method"], ["get-docs", "acme/rates:note/method"]):
+    # It is history: nobody is asked for it again, as no review of a note's definition can be made
+    assert "since" not in cli("review", "ls", folder=folder).output
+    for command in (["audit", "note/method"], ["get-docs", "acme/rates:note/method"]):
         said = " ".join(cli(*command, folder=folder).output.split())
         assert why in said and "write-up" not in said, said

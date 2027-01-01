@@ -2,23 +2,27 @@
 
 Naming the code is the project's choice: `code` on an asset's entry, or in
 `[project]` for all, as a file, a folder, a glob or a list of them. A
-project that names none is told nothing of code but on the line of a review
-of a method. The bank and its reviewers are those of
+project that names none is told nothing of code. The bank and its reviewers are those of
 `test_reviews_of_method_and_text.py`.
 """
 
 from __future__ import annotations
 
+import os
+import re
+import shlex
 import subprocess
 from pathlib import Path
 
 import pytest
 import tomli
+from click.testing import CliRunner
 
 from chartbook import index
+from chartbook.cli import main
 from chartbook.manifest import load_manifest
 from tests.test_reviews_of_method_and_text import (  # noqa: F401 - outlook and reviewed are fixtures
-    CLAIM, HOLDS, LEE, NOTE, SAM, TABLE, _commit, _data, _git, _replace, _result, _run, _write, everywhere, outlook, reviewed,
+    at_their_desks, CLAIM, HOLDS, LEE, MANIFEST, NOTE, SAM, TABLE, _commit, _data, _git, _replace, _result, _run, _write, everywhere, outlook, reviewed,
 )
 
 LAPSED = {**HOLDS, TABLE: {"method": "out of date"}}
@@ -59,13 +63,20 @@ def test_a_file_that_is_named_calls_the_reviewer_back_with_its_name_and_no_other
 
 def test_the_audit_of_one_asset_gives_the_line_that_shows_the_change(named):
     review = tomli.loads((named / "reviews/payrolls.toml").read_text(encoding="utf-8"))["review"][0]
+    assert review["code_named"] == ["src/payrolls.py", "src/pull_*.py"]
     commit = review["at_commit"]
     assert set(review["reviewed_code"]) == {"src/payrolls.py", "src/pull_jobs.py"}
     _write(named / "src/payrolls.py", "RATE = 2\n")
     said = _run(named, "audit", TABLE, ok=False).output
-    line = f"git diff {commit[:7]} -- src/payrolls.py"
+    line = f"git -C {named} diff {commit[:7]} -- src/payrolls.py"
     assert f"To see the change: {line}" in said
-    assert "+RATE = 2" in subprocess.run(line.split(), cwd=named, check=True, capture_output=True, text=True).stdout
+    assert "+RATE = 2" in subprocess.run(shlex.split(line), cwd=named.parent, check=True, capture_output=True, text=True).stdout
+
+
+def test_the_list_shows_what_changed_in_a_note_that_was_signed(named, monkeypatch):
+    _replace(named / "notes/outlook.md", "strong", "weak")
+    said = CliRunner().invoke(main, ["review", "add", "--set", "reviewer=kim", "--project-dir", str(named)], input="s\n").output
+    assert re.search(r"To see the change: git -C .* diff [0-9a-f]{7} -- notes/outlook\.md\n", said), said
 
 
 def test_a_comment_counts_and_the_line_endings_of_a_windows_checkout_do_not(named):
@@ -81,6 +92,9 @@ def test_a_file_that_comes_or_goes_is_named(named):
     assert "its method is out of date: src/pull_new.py was added" in _line(named)
     (named / "src/pull_jobs.py").unlink()
     assert "src/pull_jobs.py is gone; src/pull_new.py was added" in _line(named)
+    _names(named, '"src/settings.py"', "project")
+    assert "src/pull_jobs.py is gone; src/pull_new.py was added; src/settings.py was named since" in _line(named)
+    _replace(named / "chartbook.toml", 'code = "src/settings.py"\n', "")
     assert _run(named, "run", "--check", ok=False).output.count("names no file") == 0
     (named / "src/pull_new.py").unlink()
     _commit(named)
@@ -89,14 +103,18 @@ def test_a_file_that_comes_or_goes_is_named(named):
         assert ran.exit_code == 1 and 'code: "src/pull_*.py" names no file of this project that git knows.' in ran.output, ran.output
 
 
+def test_the_one_file_that_is_named_and_gone_is_named(outlook):  # noqa: F811
+    _run(_names(outlook, '"src/payrolls.py"'), "review", "add", TABLE, *LEE)
+    (outlook / "src/payrolls.py").unlink()
+    assert "its method is out of date: src/payrolls.py is gone" in _line(outlook)
+
+
 def test_code_that_is_named_later_ends_the_reviews_of_the_method_once(reviewed):  # noqa: F811
-    assert "method reviewed by lee (approved), no code named" in _line(reviewed)
     _names(reviewed, '"src/payrolls.py"')
     assert everywhere(reviewed) == LAPSED
     assert "is out of date: its code was named since, and was no part of this review" in _line(reviewed)
     _run(reviewed, "review", "add", TABLE, *LEE)
     assert everywhere(reviewed) == HOLDS
-    assert "no code named" not in _line(reviewed)
 
 
 def test_code_that_is_named_no_longer_ends_the_review_that_read_it(named):
@@ -156,12 +174,9 @@ def test_a_text_names_no_code_since_nothing_makes_it(outlook, table, kind):  # n
     assert ran.exit_code == 1 and f"[{table}] takes no code: a {kind} is reviewed as it stands, and nothing makes it." in ran.output, ran.output
 
 
-def test_a_project_that_names_no_code_is_told_so_on_the_line_of_a_method_alone(outlook):  # noqa: F811
-    assert "code" not in _run(outlook, "review", "ls").output and "code" not in _run(outlook, "audit").output
-    said = _run(outlook, "review", "add", TABLE, *LEE).output
-    assert "No code is named for table/payrolls, so a change of code does not end this review." in said
-    assert "code" not in _run(outlook, "review", "add", CLAIM, *SAM).output
-    assert _run(outlook, "review", "ls").output.count("code") == 0 and _run(outlook, "audit").output.count("code") == 1
+def test_a_project_that_names_no_code_is_told_nothing_of_it(outlook):  # noqa: F811
+    for command in (("review", "ls"), ("review", "add", TABLE, *LEE), ("review", "add", CLAIM, *SAM), ("review", "ls"), ("audit",), ("audit", TABLE)):
+        assert "code" not in _run(outlook, *command).output
     records = index.build_index(load_manifest(outlook))["records"]
     assert not any(key in record for record in records for key in ("code", "code_hash", "code_files", "reviewed_code", "at_commit"))
 
@@ -196,11 +211,57 @@ def test_a_method_is_not_reviewed_whose_code_is_not_there(outlook, code, said): 
 
 def test_naming_code_moves_no_hash_that_a_pin_or_a_review_names(reviewed):  # noqa: F811
     def hashes():
-        return {one["id"]: (one.get("spec_hash"), one.get("content_hash"), one.get("method_hash")) for one in index.build_index(load_manifest(reviewed))["records"] if one["kind"] in ("Table", "Claim")}
+        return {one["id"]: (one.get("spec_hash"), one.get("content_hash"), one.get("method_hash")) for one in index.build_index(load_manifest(reviewed))["records"] if "spec_hash" in one}
 
+    _every_kind(reviewed)
     before = hashes()
-    _names(_names(reviewed, '"src/payrolls.py"'), '"src"', "claims.payrolls")
+    assert len(before) == 7
+    for ref in EACH:
+        kind, _, name = ref.partition("/")
+        _names(reviewed, '"src"', f"{kind}s.{name}")
     assert hashes() == before
+
+
+def test_running_the_code_ends_no_review_in_a_folder_that_is_no_git_repository(tmp_path):
+    folder = tmp_path / "plain"
+    _write(folder / "chartbook.toml", MANIFEST)
+    _write(folder / "src/payrolls.py", "RATE = 1\n")
+    _write(folder / "notes/outlook.md", "Fine.\n")
+    _data(folder, 175000)
+    _run(_names(folder, '["src", "**/*.py"]'), "review", "add", TABLE, *LEE)
+    _write(folder / "src/__pycache__/payrolls.cpython-313.pyc", "x")
+    _write(folder / ".venv/lib/thing.py", "x = 1\n")
+    assert "method reviewed by lee (approved)" in _line(folder)
+    _write(folder / "src/payrolls.py", "RATE = 2\n")
+    assert "src/payrolls.py changed since" in _line(folder)
+
+
+def test_the_review_is_not_ended_by_its_own_recording(outlook):  # noqa: F811
+    """Recording one may raise `requires_chartbook` in chartbook.toml, which a glob that is code would reach."""
+    _replace(outlook / "chartbook.toml", 'name = "Outlook"\n\n[dataframes', 'name = "Outlook"\nrequires_chartbook = ">=0.8.0"\n\n[dataframes')
+    _run(_names(outlook, '["src", "*.toml", "**/*.py"]'), "audit", ok=False)
+    _replace(outlook / "chartbook.toml", '"*.toml", ', '"*", ')
+    _run(outlook, "review", "add", TABLE, *LEE)
+    assert "method reviewed by lee (approved)" in _line(outlook)
+    _replace(outlook / "chartbook.toml", '"*", ', '"chartbook.toml", ')
+    assert 'code = "chartbook.toml" is no code' in _run(outlook, "audit", ok=False).output
+
+
+@pytest.mark.skipif(os.name == "nt", reason="a symlink takes a right that few accounts have there")
+def test_a_link_among_the_code_is_said_and_read_by_no_one(outlook, tmp_path):  # noqa: F811
+    _write(tmp_path / "shared/fit.py", "x = 1\n")
+    (outlook / "src/fit.py").symlink_to(tmp_path / "shared/fit.py")
+    (outlook / "src/again.py").symlink_to(outlook / "src/settings.py")
+    _commit(_names(outlook, '"src"'))
+    said = _run(outlook, "run", "--check", ok=False).output
+    assert '"src" reaches src/fit.py, which is a link, and a change of what it leads to is not seen: name the file itself' in said and "again.py" not in said
+    from chartbook import code
+
+    manifest = load_manifest(outlook)
+    listed = subprocess.run(["git", "ls-tree", "-r", "HEAD"], cwd=outlook, check=True, capture_output=True, text=True).stdout.splitlines()
+    entries = {line.split("\t")[1]: (line.split()[0], line.split()[2]) for line in listed}
+    at_the_commit = code.in_tree(manifest, entries, lambda names: {name: (outlook / name).read_bytes() for name in names})
+    assert at_the_commit == code.in_folder(manifest, outlook) and set(at_the_commit) == {"src/payrolls.py", "src/settings.py"}
 
 
 def test_a_long_list_of_files_is_kept_as_one_hash(outlook):  # noqa: F811
@@ -246,7 +307,7 @@ def test_the_reviews_of_a_dependency_are_held_to_its_code_where_it_is_pinned(nam
     letter = _adopting(tmp_path, 'path = "../outlook"' if kind == "snapshot" else f'git = "{named.as_uri()}", rev = "main"' + (', mode = "results"' if kind == "results" else ""))
     _run(letter, "lock", "inputs")
     assert '"code_hash"' in (letter / "chartbook.lock").read_text(encoding="utf-8")
-    assert "method reviewed by lee (approved)" in _adopted(letter) and "no code named" not in _adopted(letter)
+    assert "method reviewed by lee (approved)" in _adopted(letter)
 
     _write(named / "src/settings.py", "YEAR = 2028\n")  # another commit, with the same code and method
     published()
@@ -279,3 +340,32 @@ def test_every_asset_of_a_dependency_is_reviewed_there_and_here(outlook, tmp_pat
         _run(letter, "review", "add", f"acme/outlook:{ref}", "--scope", "method", "--verdict", "approved", "--set", "reviewer=ann")
     for ref in pinned:
         assert "method reviewed by ann (approved)" in _run(letter, "audit", f"acme/outlook:{ref}", ok=False).output
+
+
+@pytest.mark.parametrize("kind", ["snapshot", "git"])
+def test_a_rule_about_a_dependencys_claim_is_on_the_list_and_a_pin_of_an_older_chartbook_says_what_to_do(outlook, tmp_path, monkeypatch, kind):  # noqa: F811
+    """`declares no asset to review` beside a rule that was not met, and a line to type that changed nothing where a snapshot is pinned."""
+    monkeypatch.setattr("chartbook.config.get_person_name", lambda folder=None: "ann")
+    _write(outlook / ".gitignore", "")
+    _commit(outlook)
+    if kind == "snapshot":
+        _run(outlook, "snapshot", "--as-is")
+    letter = tmp_path / "letter"
+    _write(letter / "README.md", "# Letter\n")
+    source = 'path = "../outlook"' if kind == "snapshot" else f'git = "{outlook.as_uri()}", rev = "main"'
+    rule = '[[policy.reviews]]\nkinds = ["claim"]\nscope = "text"\nmatch = { reviewer_type = "human" }\n'
+    _write(letter / "chartbook.toml", f'[project]\nid = "acme/letter"\n[dependencies]\n"acme/outlook" = {{ {source} }}\n{rule}')
+    _run(letter, "lock", "inputs")
+    assert "Text, not yet read: 1\n  · acme/outlook:claim/payrolls\n" in _run(letter, "review", "ls").output
+
+    locked = (letter / "chartbook.lock").read_text(encoding="utf-8")
+    _write(letter / "chartbook.lock", "".join(line for line in locked.splitlines(keepends=True) if '"text_hash"' not in line))
+    review = ("review", "add", "acme/outlook:claim/payrolls", "--scope", "text", "--verdict", "approved")
+    said = _run(letter, *review, ok=False).output
+    assert "does not say the text of acme/outlook:claim/payrolls" in said and "chartbook lock inputs --update" in said
+    assert ("chartbook snapshot" in said) == (kind == "snapshot"), said
+
+    _write(letter / "chartbook.lock", locked)
+    walked = CliRunner().invoke(main, ["review", "add", "--project-dir", str(letter)], input="a\n")
+    assert walked.exit_code == 0 and "[1 of 1] acme/outlook:claim/payrolls: text\n" in walked.output and "1 approved." in walked.output, walked.output
+    assert _run(letter, "review", "ls").output == "Nothing to review: 1 text holds.\n"

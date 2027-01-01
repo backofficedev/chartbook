@@ -860,6 +860,8 @@ def _well_formed(key: str, value: object) -> bool:
 
     if key in ("content_hash", "definition_hash", "spec_hash", "method_hash", "code_hash"):
         return text(value, 200)
+    if key == "not_as_stored":
+        return isinstance(value, list) and len(value) <= 50 and all(isinstance(one, dict) and set(one) == {"typed", "stored"} and all(text(v) for v in one.values()) for one in value)
     if key == "body":
         return text(value, 200_000)
     if key == "key_col":
@@ -1555,12 +1557,18 @@ def pipeline_records(
     review_records: list[dict] = []
     try:
         from chartbook import reviews as reviews_mod
+        from chartbook.reviewed import NOT_AS_STORED
 
         by_id: dict[str, dict] = {a["id"]: a for a in assets if isinstance(a, dict) and isinstance(a.get("id"), str)}
         if locked is not None:
             for asset_id, lrec in locked.assets.items():
                 by_id.setdefault(asset_id, lrec)
+        for asset in assets:  # a version laid out from the store: as its snapshot's own index says
+            said = (stored.get(asset["id"]) or {}).get(NOT_AS_STORED)
+            if said and _well_formed(NOT_AS_STORED, said):
+                asset[NOT_AS_STORED] = said
         found_reviews = reviews_mod.load_reviews(pipeline_manifest, base_dir, records_by_id=by_id, code_files=code_files)
+        found_reviews = reviews_mod.hold_to_the_numbers(pipeline_manifest, base_dir, found_reviews, by_id, own=not stored)
         review_records = [r.to_record() for r in found_reviews]
     except ValueError as err:
         warnings.warn(f"{base_dir / 'chartbook.toml'}: reviews skipped in index: {err}", stacklevel=2)

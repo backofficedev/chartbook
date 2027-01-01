@@ -3742,6 +3742,57 @@ def wrong_numbers(manifest: dict, base_dir: Union[str, Path], *, tex: bool = Fal
     return [p for p in found if isinstance(p, WrongNumber)]
 
 
+#: The most numbers of one text that its record lists
+_MOST_NUMBERS = 50
+
+
+def _as_said(typed: Any, stored: Any) -> dict[str, str]:
+    """A number as it is typed and as it is stored, each in plain words, without the marks of its text."""
+    return {"typed": str(typed).strip("*_`~ "), "stored": str(stored).strip("*_`~ ")}
+
+
+def typed_otherwise(manifest: dict, base_dir: Union[str, Path]) -> dict[str, list[dict[str, str]]]:
+    """The claims and notes whose text has a number that is not the stored one, by their ID, each with those numbers (:data:`chartbook.reviewed.NOT_AS_STORED`)."""
+    from chartbook import units
+
+    found: dict[str, list] = {}
+    for one in wrong_numbers(manifest, base_dir):
+        section, _, name = one.table.partition(".")
+        if one.stored_value is None or not (section == "notes" or section == "claims" and one.field in ("body", "body_path")):
+            continue
+        stored = one.expected if one.expected is not None else f"{units.as_stored(one.stored_value)} {one.stored_unit or ''}"
+        numbers = found.setdefault(f"{manifest['project']['id']}:{section[:-1]}/{name}", [])
+        if len(numbers) < _MOST_NUMBERS and (said := _as_said(one.cited, stored)) not in numbers:
+            numbers.append(said)
+    return found
+
+
+def typed_otherwise_where_pinned(base_dir: Union[str, Path], asset_id: str) -> list[dict[str, str]]:
+    """:func:`typed_otherwise`, of one claim of a dependency as ``chartbook.lock`` pins it; empty of a note, and where the pin is not at hand."""
+    from chartbook import claims, crosslinks, units
+
+    pipeline, _, local = asset_id.partition(":")
+    if not local.startswith("claim/"):
+        return []
+    numbers = []
+    try:
+        claim = claims.load(asset_id, project_dir=base_dir)
+    except Exception:  # noqa: BLE001 - not fetched here, or not to be read: its dependency's own warning says so
+        return []
+    for link in crosslinks.extract_links(claim.body, owner_claim=local.removeprefix("claim/")):
+        if link.error or link.ref is None or link.ref.pipeline_id is not None or not crosslinks.label_is_checked(link):
+            continue
+        try:
+            of = claim if f"{link.ref.kind}/{link.ref.name}" == local else claims.load(f"{pipeline}:{link.ref.kind}/{link.ref.name}", project_dir=base_dir)
+            value = of.get_part(link.ref.part)
+            match = units.check_prose_match(value.value, crosslinks.text_of(link), stored_unit=value.unit, query=link.query or None, latex=False)
+        except Exception:  # noqa: BLE001 - what it cites is not pinned, or is no value: nothing is known of the number
+            continue
+        if not match.ok and len(numbers) < _MOST_NUMBERS:
+            numbers.append(_as_said(crosslinks.text_of(link), match.expected_written or f"{units.as_stored(value.value)} {value.unit or ''}"))
+    return numbers
+
+
 def check_built_since_pins(manifest: dict, base_dir: Union[str, Path]) -> list[Problem]:
     """Whether the numbers of the claims and tables were made with what ``chartbook.lock`` pins now.
 
@@ -3843,8 +3894,9 @@ def check_reviews_and_verifiers(manifest: dict, base_dir: Union[str, Path]) -> l
     policy = get_active_policy(manifest)
     if policy.get("reviews") or policy.get("units"):
         built = index_mod.build_index(manifest)
-        for v in audit_mod.policy_violations(manifest, base, built.get("records", []), policy):
-            problems.append(Problem(toml_file, v.rule, v.asset, v.message))
+        found = audit_mod.policy_violations(manifest, base, built.get("records", []), policy)
+        problems += [Problem(toml_file, label, "", f"{said}.") for label, said in audit_mod.rules_not_met(found, pipeline_id)]
+        problems += [Problem(toml_file, v.rule, v.asset, v.message) for v in found if v.review_rule is None]
 
     return problems
 
