@@ -93,8 +93,9 @@ export function ReviewBadge({ r, row = false, toReviews }: { r: Rec; row?: boole
  *
  * @param standings One for each thing counted: its record's `review`, or undefined where it has none.
  * @param lead What is counted, before the counts: written by how many there are, those with no state among them.
+ * @param unsaid What is said of those with no state.
  */
-export function StandingLine({ standings, lead, to }: { standings: (ReviewStanding | undefined)[]; lead: (counted: number) => string; to: (state: string) => void }) {
+export function StandingLine({ standings, lead, unsaid: without = "of a pipeline that records no reviews", to }: { standings: (ReviewStanding | undefined)[]; lead: (counted: number) => string; unsaid?: string; to: (state: string) => void }) {
   const counts = standingCounts(standings);
   if (!counts.length) return null;
   const unsaid = standings.filter((s) => s === undefined).length;
@@ -109,7 +110,7 @@ export function StandingLine({ standings, lead, to }: { standings: (ReviewStandi
           </button>
         </span>
       ))}
-      {unsaid > 0 && <span>{" · "}{unsaid} of a pipeline that records no reviews</span>}
+      {unsaid > 0 && <span>{" · "}{unsaid} {without}</span>}
     </p>
   );
 }

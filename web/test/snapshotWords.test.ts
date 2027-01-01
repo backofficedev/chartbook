@@ -163,6 +163,22 @@ test("what is reviewed is counted by its method and by its text, and a claim who
   ]);
 });
 
+test("the newest verdict names a reviewer that is no person as what it is", () => {
+  const by = (reviewer_type?: string) => latestVerdict([{ current: true, fields: { reviewer: "Max", verdict: "rejected", ...(reviewer_type ? { reviewer_type } : {}) } }])?.reviewer;
+  assert.deepEqual([by("manual"), by("ai"), by("human"), by()], ["Max (manual)", "Max (ai)", "Max", "Max"]);
+});
+
+test("an asset of which the policy asks for more is not green, and is counted apart", () => {
+  // found on a site, 2026-12-31: a claim that only an AI had read had a green badge, and the audit a cross for it
+  const asked = { state: "to_review", words: "Reviewed: method; to review: text", holds: ["method"], lacks: ["text"] };
+  assert.deepEqual(reviewWords(asked), { state: "to_review", words: "Reviewed: method; to review: text", tone: "neutral" });
+  const green = { state: "reviewed", words: "Reviewed: method, text", holds: ["method", "text"] };
+  assert.deepEqual(standingCounts([asked, green, asked]), [
+    { state: "reviewed", said: "reviewed: method, text", count: 1 },
+    { state: "to_review", said: "reviewed: method; to review: text", count: 2 },
+  ]);
+});
+
 test("a snapshot's store is named only where a project is in more than one", () => {
   assert.equal(severalStores([{ store: "lab" }, { store: "default" }, { store: "lab" }]), true);
   assert.equal(severalStores([{ store: "lab" }, { store: "lab" }]), false);

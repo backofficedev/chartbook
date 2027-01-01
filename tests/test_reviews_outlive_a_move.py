@@ -7,6 +7,7 @@ said before. What is no change at all is a list; one more is one more line.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import shutil
@@ -15,12 +16,15 @@ import sys
 from pathlib import Path
 
 import pytest
+import tomli_w
 from click.testing import CliRunner
 
+from chartbook import hashing, tomlfile
 from chartbook.cli import main
 from chartbook.refs import KIND_TABLES
 from chartbook.reviews import scopes_of
 from tests.every_command import without_times
+from tests.fixtures import use_site
 from tests.sites import commit, notebook, put
 
 TABLES = {
@@ -42,7 +46,7 @@ FILES = {
     "notes/one.md": "# A note\n\nThe rate is [1.5 pct](cb:claim/one#rate).\n",
 }
 #: What asks how the project stands. Each is asked twice
-ASKS = ("audit", "audit --json", "review ls", "review ls --json", "run --check", "lineage --check", "lineage --json", "lock outputs --check")
+ASKS = ("audit", "audit note/one", "audit --json", "review ls", "review ls --json", "run --check", "lineage --check", "lineage --json", "lock outputs --check")
 
 
 def _ask(folder: Path) -> dict[str, str]:
@@ -146,20 +150,81 @@ OF_GIT = ("cloned", "cloned as on Windows", "another worktree")
 @pytest.mark.parametrize("what, git", [(what, git) for what in NO_CHANGE for git in ("in a repository", "in none") if git != "in none" or what not in OF_GIT])
 def test_what_is_no_change_changes_nothing_that_is_said(project, tmp_path, what, git):
     folder = Path(shutil.copytree(project, tmp_path / "rates", symlinks=True, ignore=None if git == "in a repository" else shutil.ignore_patterns(".git")))
+    # And what was not approved is not, wherever it is read
+    _review(folder, "text", "note", "rejected", "Ben")
+    _review(folder, "text", "file", "rejected", "Ben")
+    if git == "in a repository":
+        commit(folder)
     before = _ask(folder)
+    assert "reviewed by Maya (ai, approved), Ben (ai, rejected)" in before["audit note/one"], before["audit note/one"]
     assert "out of date" not in before["audit"] and "reviewed by Maya" in before["audit"], before["audit"]
     if what == "read through a link" and sys.platform == "win32":
         pytest.skip("a symlink takes a right that few accounts have there")
     after = _ask(NO_CHANGE[what](folder, tmp_path / "there"))
     if what == "cloned as on Windows":
-        before, after = _but_for_bytes(before), _but_for_bytes(after)
+        before, after = _of_reviews(before), _of_reviews(after)
     assert after == before, "\n".join(f"chartbook {args}:\n- {line}" for args in before for line in _differ(before[args], after[args]))
 
 
-def _but_for_bytes(said: dict) -> dict:
-    """How the reviews stand, but for those of a note and of a file, which are of bytes. A note's ends where git writes CRLF: that is on the roadmap."""
-    assets = json.loads(said["review ls --json"].partition("\n")[2])["result"]["assets"]
-    return {"review ls --json": json.dumps([one for one in assets if not one["id"].endswith((":note/one", ":file/one"))], indent=1)}
+def _of_reviews(said: dict) -> dict:
+    """How the reviews stand. The data is of other bytes there, which the other lines say."""
+    return {args: text for args, text in said.items() if args.startswith("review ls")}
+
+
+def _review(folder: Path, scope: str, kind: str, verdict: str, who: str) -> None:
+    ended = CliRunner().invoke(main, ["review", "add", f"{kind}/one", "--scope", scope, "--verdict", verdict, "--set", f"reviewer={who}", "--project-dir", str(folder)])
+    assert ended.exit_code == 0, ended.output
+
+
+#: Who recorded it in the checkout on Windows: this ChartBook names the text with LF, and those before 0.9.2 its bytes as they are there
+RECORDED = {"now": ("text", None), "by 0.9.1": ("value", "its bytes")}
+
+
+@pytest.mark.parametrize("by", RECORDED)
+@pytest.mark.parametrize("verdict, stands", [("rejected", "not_approved"), ("approved", "reviewed")])
+def test_a_verdict_given_on_windows_stands_on_every_system(project, tmp_path, by, verdict, stands):
+    """Git writes a note with CRLF there. A rejection of it was lost on a Mac, and the approval from before it counted again."""
+    there = _as_on_windows(project, tmp_path / "windows")
+    for kind in ("note", "file"):
+        name = f"{kind}s/one.md" if kind == "note" else "_data/filing.txt"
+        assert b"\r\n" in (there / name).read_bytes()
+        _review(there, "text", kind, verdict, "Ben")
+        scope, as_it_is = RECORDED[by]
+        if as_it_is:
+            file = next(file for file in (there / "reviews").rglob("*.toml") if f"{kind}/one" in file.read_text(encoding="utf-8"))
+            said = tomlfile.read(file)["review"]
+            said[-1] = {"asset": said[-1]["asset"], "scope": scope, "target_hash": hashing.hash_path(there / name).content_hash, "reviewer": "Ben", "reviewer_type": "ai", "verdict": verdict, "reviewed_at": said[-1]["reviewed_at"]}
+            put(there, file.relative_to(there).as_posix(), tomli_w.dumps({"review": said}))
+    commit(there)
+    for folder in (there, _clone(there, tmp_path / "mac")):
+        badges = {one["id"]: one["review"]["state"] for one in _site(folder) if one.get("review")}
+        assert {kind: badges[f"acme/rates:{kind}/one"] for kind in ("note", "file")} == dict.fromkeys(("note", "file"), stands), folder.name
+        found = {one["id"]: one for one in json.loads(CliRunner().invoke(main, ["review", "ls", "--json", "--project-dir", str(folder)]).output)["result"]["assets"]}
+        for kind in ("note", "file"):
+            one = found[f"acme/rates:{kind}/one"]
+            assert {r["fields"]["reviewer"]: r["fields"]["verdict"] for r in one["current_text"] + one["current_numbers"]} == {"Maya": "approved", "Ben": verdict}, folder.name
+
+
+def _site(folder: Path) -> list:
+    use_site(writer="react")
+    ended = CliRunner().invoke(main, ["docs", "build", "--project-dir", str(folder)])
+    assert ended.exit_code == 0, ended.output
+    return json.loads((folder / "docs" / "site.js").read_text(encoding="utf-8").partition("=")[2].rstrip().rstrip(";"))["records"]
+
+
+@pytest.mark.parametrize("held, is_text", [
+    (b"one\ntwo\n", True), (b"one\r\ntwo\r\n", True), (b"one\r\ntwo\n", True), (b"", True), ("Zürich\n".encode(), True), ("Zürich\n".encode("latin-1"), True),
+    (b"\xef\xbb\xbfone\r\n", True), (b"one\rtwo\n", False), (b"one\r", False), (b"%PDF\x00\r\n", False), ("one\r\n".encode("utf-16"), False),
+    (b"x" * (2 ** 20 - 1) + b"\r\n", True),
+])
+def test_the_words_of_a_text_have_one_hash_however_its_lines_end(tmp_path, held, is_text):
+    """And a file that is no text is its bytes."""
+    (tmp_path / "it").write_bytes(held)
+    found = hashing.path_as_text(tmp_path / "it")
+    as_lf = held.replace(b"\r\n", b"\n")
+    assert bool(found) == is_text
+    if is_text:
+        assert found == tuple(hashing.format_hash(hashlib.sha256(one).hexdigest()) for one in (as_lf, as_lf.replace(b"\n", b"\r\n")))
 
 
 def _differ(one: str, other: str) -> list[str]:

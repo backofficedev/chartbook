@@ -17,6 +17,7 @@ Implements Sections 2 and 6 of ``docs_src/design/reviews-and-audit.md``:
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import datetime as _dt
 import hashlib
@@ -373,6 +374,9 @@ def hide_from_site(index: dict, manifest: Mapping[str, Any]) -> dict:
                 isinstance(asset, str) and (asset in hidden or asset.rpartition(":")[0] in hidden)
             )
 
+        for record in records:  # nor which reviews a policy still asks for
+            if isinstance(record, dict) and (hidden is None or record.get("pipeline") in hidden):
+                record.pop("review_rules_not_met", None)
         index["records"] = [record for record in records if not is_hidden(record)]
     return index
 
@@ -611,11 +615,12 @@ def _scores_changed(then: Mapping[str, Any], now: Mapping[str, Any]) -> list[str
 
 
 def _method_holds(review: Mapping[str, Any], target: Mapping[str, Any]) -> str:
-    """Of how it is made: while the definition is the one reviewed (:func:`chartbook.reviewed.is_of_definition`), and the code it names, if any. A refresh of the data is no change of it."""
+    """Of how it is made: while the definition is the one reviewed (:func:`chartbook.reviewed.is_of_method`), and the code it names, if any. A refresh of the data is no change of it."""
     if not reviewed.names_of_definition(target) or _not_said_in(review, target):
         return "unbuilt"
     same_code = review.get(reviewed.CODE_HASH) == target.get(reviewed.CODE_HASH)
-    return "fresh" if same_code and reviewed.is_of_definition(review.get("target_hash"), target) else "stale"
+    is_of = reviewed.is_of_method if review.get("scope") == "method" else reviewed.is_of_definition
+    return "fresh" if same_code and is_of(review.get("target_hash"), target) else "stale"
 
 
 def _not_said_in(review: Mapping[str, Any], target: Mapping[str, Any]) -> bool:
@@ -625,8 +630,10 @@ def _not_said_in(review: Mapping[str, Any], target: Mapping[str, Any]) -> bool:
 
 def _text_holds(review: Mapping[str, Any], target: Mapping[str, Any]) -> str:
     """Of what is written: while it is as it was, each typed number too."""
-    now = text_hash_of(target)
-    return "unbuilt" if not now else "fresh" if now == review.get("target_hash") else "stale"
+    now, named = text_hash_of(target), review.get("target_hash")
+    if not now:
+        return "unbuilt"
+    return "fresh" if now == named or (target.get("kind") != "Claim" and reviewed.is_of_content(named, target)) else "stale"
 
 
 def text_hash_of(record: Mapping[str, Any]) -> Optional[str]:
@@ -641,10 +648,37 @@ def text_hash_of(record: Mapping[str, Any]) -> Optional[str]:
     return found if isinstance(found, str) and found else None
 
 
+def note_the_same_text(record: Mapping[str, Any], named: Any, other_forms: Callable[[], Iterable[str]]) -> None:
+    """Note on the *record* of a note or a file that *named*, which a review of it has, is the hash of the same text with its lines ended otherwise, where it is.
+
+    Git writes a text with CRLF on Windows and with LF elsewhere, so one
+    file has two hashes of its bytes. A review names the one with LF, or,
+    where a ChartBook from before 0.9.2 recorded it there, the one with CRLF.
+
+    :param other_forms: Gives the hashes of the file as a text (:func:`chartbook.hashing.path_as_text`). Not asked where the bytes are the ones reviewed.
+    """
+    if not isinstance(record, dict) or record.get("kind") not in ("Note", "File") or not record.get("content_hash") or reviewed.is_of_content(named, record):
+        return
+    with contextlib.suppress(OSError):
+        if named in other_forms():
+            record[reviewed.SAME_TEXT] = [*(record.get(reviewed.SAME_TEXT) or ()), named]
+
+
+def _as_text_here(record: Mapping[str, Any]) -> tuple[str, ...]:
+    """The hashes of the file of a note or a file of this project as a text, with LF first; empty where it is none, or is not here."""
+    from chartbook import hashing
+
+    location = record.get("location")
+    path = location.get("resolved_path") if isinstance(location, Mapping) and record.get("kind") in ("Note", "File") else None
+    with contextlib.suppress(OSError):
+        return hashing.path_as_text(path) if isinstance(path, str) else ()
+    return ()
+
+
 def _value_holds(review: Mapping[str, Any], target: Mapping[str, Any]) -> str:
     """The rule of a review from before 0.9.2 that says ``value``: while the files and, where it names one, the definition are the ones reviewed. Of a model's scores :func:`judged` asks besides."""
     now = target.get("content_hash")
-    status = "unbuilt" if not isinstance(now, str) or not now else "fresh" if now == review.get("target_hash") else "stale"
+    status = "unbuilt" if not isinstance(now, str) or not now else "fresh" if reviewed.is_of_content(review.get("target_hash"), target) else "stale"
     seen = review.get("spec_hash") or review.get("definition_hash")
     return "stale" if status == "fresh" and seen and reviewed.names_of_definition(target) and not reviewed.is_of_definition(seen, target) else status
 
@@ -799,6 +833,57 @@ def _is_of_a_pin(review: Mapping[str, Any]) -> bool:
     """Whether the pipeline that recorded *review* has its asset from a dependency, by ``chartbook.lock``."""
     asset, by = review.get("asset"), review.get("pipeline")
     return isinstance(asset, str) and isinstance(by, str) and bool(by) and not asset.startswith(f"{by}:")
+
+
+def reviewer_of(fields: Any) -> Optional[tuple[str, bool]]:
+    """Who gave a review, of its *fields*: the name, whatever its capitals and blanks, and whether a person's; None where it names nobody.
+
+    The one rule of who is the same reviewer. A person and a program are two
+    even with one name: what an agent records in a person's name takes the
+    place of nothing that the person said. A review with no
+    ``reviewer_type``, written by hand or by an older ChartBook, is a
+    person's.
+    """
+    fields = fields if isinstance(fields, Mapping) else {}
+    name = fields.get("reviewer")
+    return (" ".join(name.split()).casefold(), is_a_persons(fields)) if isinstance(name, str) and name.strip() else None
+
+
+def is_a_persons(fields: Mapping[str, Any]) -> bool:
+    return type_shown(fields) is None
+
+
+def type_shown(fields: Mapping[str, Any]) -> Optional[str]:
+    """What is said beside a reviewer's name, so that no other word reads as a person's: the ``reviewer_type``, unless it is ``human`` or none is given."""
+    said = " ".join(str(fields.get("reviewer_type") if fields.get("reviewer_type") is not None else "").split())
+    return said if said and said.casefold() != "human" else None
+
+
+def named(fields: Any) -> str:
+    """A reviewer as a sentence names them: ``Ada``, or ``Ada (ai)`` of one that is no person."""
+    fields = fields if isinstance(fields, Mapping) else {}
+    name, other = fields.get("reviewer"), type_shown(fields)
+    return (name if isinstance(name, str) and name.strip() else "someone unnamed") + (f" ({other})" if other else "")
+
+
+def reason_of(fields: Mapping[str, Any]) -> str:
+    """Why a reviewer found what they found, in their words; empty where the review does not say."""
+    return next((fields[key] for key in ("notes", "note", "reason", "comment") if isinstance(fields.get(key), str) and fields[key].strip()), "")
+
+
+def a_person_reviews_as(project_dir: Union[str, Path], name: str) -> bool:
+    """Whether a review in this project's own files is a person's of that *name*; of a file that cannot be read, nothing is known here."""
+    from chartbook.manifest import load_manifest
+
+    base = Path(project_dir).resolve()
+    asked = reviewer_of({"reviewer": name, "reviewer_type": "human"})
+    for review_file in discover_review_files(load_manifest(base), base):
+        with contextlib.suppress(OSError, ValueError):
+            listed = _read_review_file(review_file).get("review")
+            for item in listed if isinstance(listed, list) else ():
+                if isinstance(item, Mapping) and isinstance(item.get("reviewer_type"), str) and reviewer_of(item) == asked:
+                    return True
+    return False
 
 
 def definitions_named(
@@ -1156,6 +1241,8 @@ class _ReviewReader:
                 current, status, why = self._whole_dependency_state(asset_id, raw_asset, target_hash)
             else:
                 target_record = self._record_of(asset_id, scope, target_hash)
+                if target_record is not None and not self.adopted:
+                    note_the_same_text(target_record, target_hash, lambda record=target_record: _as_text_here(record))
                 found_now = judged(
                     {"asset": asset_id, "pipeline": self.pipeline_id, "scope": scope, "target_hash": target_hash, "spec_hash": definition_hash, "scores_hash": scored, "scores": scores, **kept},
                     target_record,
@@ -1411,9 +1498,8 @@ def adopted_reviews(
         return [], [str(error)]
     if locked is None:
         return [], []
-    if isinstance(records_by_id, dict):  # of a lockfile from before 0.9.2; a structured table's pin said it then too
-        wanted = [asset_id for asset_id, one in locked.assets.items() if not one.get("spec_hash") or one.get("kind") == "Claim"]
-        records_by_id.update(lock.with_hashes_to_review(base, records_by_id, wanted, store))
+    if isinstance(records_by_id, dict):  # of a lockfile from before 0.9.2
+        records_by_id.update(lock.with_hashes_to_review(base, records_by_id, list(locked.assets), store))
     found: list[ReviewEntry] = []
     unread: list[str] = []
     for entry in locked.dependencies:
@@ -1472,7 +1558,7 @@ def _reviews_of_a_dependency(base, dep_id, entry, location, records_by_id, git_c
                 # A review that names the asset by the dependency's own ID is of the same asset
                 same = isinstance(own_id, str) and own_id and own_id != dep_id and review.asset.startswith(f"{own_id}:")
                 asset = dep_id + review.asset[len(own_id):] if same else review.asset
-                target = _with_its_other_hash(raw, asset, review, records_by_id.get(asset), entries, read)
+                target = _as_its_commit_has_it(raw, asset, review, records_by_id.get(asset), entries, read)
                 if same or target is not records_by_id.get(asset):
                     now = judged(review.to_record(), target, code=code_of.get(asset))
                     found[i] = dataclasses.replace(review, asset=asset, current=now["current"], status=now["status"], why=now["why"])
@@ -1482,27 +1568,57 @@ def _reviews_of_a_dependency(base, dep_id, entry, location, records_by_id, git_c
     return []
 
 
-def _with_its_other_hash(raw: Mapping[str, Any], asset: str, review: ReviewEntry, target, entries: Mapping[str, Any], read):
-    """*target*, a pin's record, with the hash of its definition as typed too, where *review*, of before 0.9.0, may name that one.
+def _as_its_commit_has_it(raw: Mapping[str, Any], asset: str, review: ReviewEntry, target, entries: Mapping[str, Any], read):
+    """*target*, a pin's record, with what *review* may name of it and ``chartbook.lock`` has not, worked out of the commit's own files.
 
-    The pin of a claim or a table has both. Of another asset it is worked
-    out of the commit's own files, and taken where the one that the pin has
-    is of the same definition.
+    Of a note or a file the hash of its text with its lines ended otherwise
+    (:func:`note_the_same_text`). Of an asset whose pin has the hash of its
+    method alone, those of its whole definition, which a review from before
+    0.9.2 names: taken where the pin is of the same method.
     """
     from chartbook import hashing
 
-    named = review.target_hash if review.scope == "definition" else review.spec_hash
-    if target is None or not named or not target.get("method_hash") or target.get("spec_hash") or reviewed.is_of_definition(named, target) or reviewed.read(review.kept):
-        return target
+    if target is None:
+        return None
     ref = parse_asset_ref(asset)
     section = raw.get(KIND_TABLES[ref.kind])
     entry = section.get(ref.name) if isinstance(section, Mapping) else None
     if not isinstance(entry, Mapping):
         return target
+    if ref.kind in ("note", "file"):
+        found = dict(target)
+        note_the_same_text(found, review.target_hash, lambda: _as_text_in_a_commit(entry.get("path"), target["content_hash"], entries, read))
+        return found if reviewed.SAME_TEXT in found else target
+    named = review.target_hash if review.scope == "definition" else review.spec_hash
+    if not named or not target.get("method_hash") or target.get("spec_hash"):
+        return target
     write_up = safe_relative(hashing.write_up_file(ref.kind, dict(entry)) or "")
     docs = tomlfile.text_of(read([write_up])[write_up], write_up) if write_up in entries else None
+    if hashing.method_hash(ref.kind, dict(entry), docs_text=docs) != target["method_hash"]:
+        return target
     now, typed = hashing.definition_hashes(ref.kind, dict(entry), docs_text=docs)
-    return {**target, reviewed.OTHER_HASH: typed} if now == target["method_hash"] else target
+    return {**target, "spec_hash": now, reviewed.OTHER_HASH: typed}
+
+
+def _as_text_in_a_commit(path: Any, content_hash: str, entries: Mapping[str, Any], read) -> tuple[str, ...]:
+    """The hashes as a text of what *path* names in a commit; empty where those are not the files that are pinned."""
+    from chartbook import hashing
+    from chartbook.code import matching
+
+    plain = safe_relative(path) if isinstance(path, str) else None
+    names = [name for name in matching([plain], entries) if str(entries[name][0]).startswith("100") and not hashing.is_ignored(name)] if plain else []
+    if not names:
+        return ()
+    blobs = read(names)
+    if names == [plain]:
+        forms = hashing.as_text([blobs[plain]]) or ()
+        whole = hashing.format_hash(hashlib.sha256(blobs[plain]).hexdigest())
+    else:
+        root = plain if all(name.startswith(f"{plain}/") for name in names) else hashing.glob_root(plain).as_posix()
+        under = {name if root == "." else name[len(root) + 1:]: blobs[name] for name in names}
+        forms = hashing.listing_as_text({name: (lambda blob=blob: [blob]) for name, blob in under.items()})
+        whole = hashing.hash_listing(hashing.FileEntry(name, len(blob), hashing.format_hash(hashlib.sha256(blob).hexdigest())) for name, blob in under.items()).content_hash
+    return (whole, *forms) if content_hash in (whole, *forms) else ()
 
 
 def _tree_reader(base: Path, location: Mapping[str, Any], commit: str, git_cache):
@@ -1561,6 +1677,8 @@ def _reviews_in_the_pinned_snapshot(dep_id, entry, records_by_id, store) -> list
         target = records_by_id.get(asset)
         if target is not None and own.get(reviewed.NOT_AS_STORED):
             target = {**target, reviewed.NOT_AS_STORED: own[reviewed.NOT_AS_STORED]}
+        if target is not None and own.get(reviewed.SAME_TEXT) and own.get("content_hash") == target.get("content_hash"):
+            target = {**target, reviewed.SAME_TEXT: own[reviewed.SAME_TEXT]}
         if target is not None and not (target.get("spec_hash") or target.get("definition_hash")):
             # chartbook.lock has both names of a definition of claims and tables alone: of others the one a review of today gives
             target = {**target, **{key: own[key] for key in ("spec_hash", "definition_hash", reviewed.OTHER_HASH) if key in own}}
@@ -1694,7 +1812,8 @@ def what_is_reviewed(base: Path, asset_ref: str, scope: Optional[str]) -> tuple[
             if canon_id.startswith(f"{pipeline_id}:"):
                 _refuse_code_that_is_not_there(base, parsed_input.explicit_local_name)
         else:
-            target_hash = text_hash_of(record)
+            as_text = _as_text_here(record)
+            target_hash = as_text[0] if as_text and record.get("content_hash") else text_hash_of(record)
             if not target_hash and record.get("kind") == "Claim" and "body" not in record:
                 raise ValueError(_pinned_before(base, record, "the text", canon_id))
             if not target_hash:
@@ -2003,13 +2122,13 @@ def _already_recorded(raw: Mapping[str, Any], entries: list, head_said: dict, fi
     # In the order they were said: a merge of two branches may leave the older of two below the newer
     items = [(raw["review"][i], is_of(entries[i].to_record())) for i in _in_order([e.to_record() for e in entries])]
     new = {**head_said, **_without_time(fields)}
-    who = fields.get("reviewer")
+    who = reviewer_of(fields)
     asset = head_said.get("asset", head_said.get("pipeline"))
     newest = None
     for item, word in items:
         if item.get("asset", item.get("pipeline")) != asset or word != head_said.get("scope", word):
             continue
-        if item.get("reviewer") != who:
+        if reviewer_of(item) != who:
             continue
         newest = item
     return newest is not None and _without_time(dict(newest)) == new
@@ -2108,8 +2227,8 @@ def _a_dependency_named(base: Path, asset_ref: str) -> Optional[tuple[str, str]]
 
 def of_no_asset(
     revs: Iterable[Mapping[str, Any]], pipeline_id: str, declared: Collection[Any], dependencies: Mapping[str, Any], base_dir: Union[str, Path],
-) -> list[tuple[Mapping[str, Any], str]]:
-    """Those of *revs*, ``Review`` records, that are of an asset that there is not, each with what to say: it counts for nothing.
+) -> list[tuple[str, str]]:
+    """Each asset that there is not and that some of *revs*, ``Review`` records, are of: the file they are in, and what to say, with what to do.
 
     An asset of this pipeline that it does not declare, by a typo or since
     it was renamed or removed; one of a dependency that ``chartbook.lock``
@@ -2117,16 +2236,24 @@ def of_no_asset(
     is no dependency. Of a dependency nothing pins yet, nothing is known,
     and nothing is said.
 
+    :param revs: Every review the pipeline records, so that it is known whether a file has those of another asset too.
     :param declared: The IDs of the assets the pipeline declares.
     :param dependencies: Its ``[dependencies]``.
     """
     from chartbook import lock
 
+    def file_of(review: Mapping[str, Any]) -> str:
+        return str(review.get("source_path") or "").removeprefix("./")
+
+    revs = list(revs)
     pinned: Optional[tuple[set, Collection[str]]] = None  # the dependencies pinned, and their assets: read once, where one is asked for
-    found = []
+    found: dict[str, tuple[str, list]] = {}
     for review in revs:
         asset_id = str(review.get("asset") or "")
         if not pipeline_id or review.get("scope") == PIPELINE_SCOPE or asset_id in declared:
+            continue
+        if asset_id in found:
+            found[asset_id][1].append(review)
             continue
         owner = asset_id.rpartition(":")[0]
         if owner == pipeline_id:
@@ -2143,8 +2270,20 @@ def of_no_asset(
             if owner not in pinned[0] or asset_id in pinned[1]:
                 continue
             said = f"asset {asset_id!r} is not an asset chartbook.lock pins from {owner}"
-        found.append((review, f"{said}, so this review counts for nothing."))
-    return found
+        found[asset_id] = said, [review]
+    lines = []
+    for said, those in found.values():
+        files = list(dict.fromkeys(map(file_of, those)))
+        alone = all(one in those for one in revs if file_of(one) in files)
+        one, here = len(those) == 1, len(files) == 1
+        count = "this review counts" if one else f"its {len(those):,} reviews{'' if here else f' (in {_listed(files)})'} count"
+        what = f"delete the file{'' if here else 's'}" if alone else f"delete {'its `[[review]]` entry' if one else 'their `[[review]]` entries'}"
+        lines.append((files[0], f"{said}, so {count} for nothing. If it was renamed, correct the `asset` line{'' if one else 's'}. If it is gone, {what}."))
+    return lines
+
+
+def _listed(names: Sequence[str]) -> str:
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
 
 
 def match_review_rule(review: Mapping[str, Any], rule: Mapping[str, Any]) -> bool:

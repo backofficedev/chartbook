@@ -21,7 +21,7 @@ import pytest
 import tomli_w
 from click.testing import CliRunner
 
-from chartbook import audit, config, hashing, index, missing, tomlfile
+from chartbook import assets, audit, config, hashing, index, missing, reviews, tomlfile
 from chartbook.cli import main
 from chartbook.manifest import load_manifest
 from chartbook.refs import KIND_TABLES
@@ -886,6 +886,94 @@ def test_the_badge_of_a_page_is_the_mark_of_the_audit(paper, tmp_path):
     assert both("table/fit") == ("✓", "reviewed", "Reviewed: method")
 
 
+#: A policy in the project's own chartbook.toml: a person reads the words
+A_PERSON_READS = '\n[[policy.reviews]]\nkinds = ["claim"]\nscope = "text"\nlabel = "A person read it"\nmatch = { reviewer_type = "human" }\n'
+_PERSON, _AGENT = {"reviewer": "Ada Quill", "reviewer_type": "human"}, {"reviewer": "ada  quill", "reviewer_type": "ai"}
+#: What was said of a claim's text, in order, with `changes` where its words changed; then how its badge stands, and the words of it
+SAID_OF_A_TEXT = {
+    "a person approved": ([(_PERSON, "approved")], "reviewed", "Reviewed: method, text"),
+    "an agent alone approved": ([(_AGENT, "approved")], "to_review", "Reviewed: method; to review: text"),
+    "nobody reviewed": ([], "to_review", "Reviewed: method; to review: text"),
+    "an agent in the name of who rejected": ([(_PERSON, "rejected"), (_AGENT, "approved")], "not_approved", "Not approved: text"),
+    "a person in the name of an agent that rejected": ([(_AGENT, "rejected"), (_PERSON, "approved")], "not_approved", "Not approved: text"),
+    "the person changed their mind": ([(_PERSON, "rejected"), (_AGENT, "approved"), (_PERSON, "approved")], "reviewed", "Reviewed: method, text"),
+    "an agent after the words changed": ([(_PERSON, "approved"), "changes", (_AGENT, "approved")], "out_of_date", "Out of date: text"),
+    "a person after the words changed": ([(_PERSON, "approved"), "changes", (_PERSON, "approved")], "reviewed", "Reviewed: method, text"),
+    "another person after the words changed": ([(_PERSON, "approved"), "changes", ({**_PERSON, "reviewer": "Ben"}, "approved")], "reviewed", "Reviewed: method, text"),
+}
+
+
+@pytest.mark.parametrize("case", SAID_OF_A_TEXT)
+def test_a_badge_is_green_only_where_the_audit_and_the_list_ask_for_nothing(paper, tmp_path, case):
+    """An agent's approval in a person's name took the place of their rejection, and a badge was green where the audit had a cross for the same claim."""
+    said, state, words = SAID_OF_A_TEXT[case]
+    with open(paper / "chartbook.toml", "a", encoding="utf-8", newline="\n") as file:
+        file.write(A_PERSON_READS)
+    method = [one for one in _reviews_of(paper, "headline") if one["scope"] == "method"]
+    file, given = paper / "reviews" / "headline.toml", []
+    for at, step in enumerate(said):
+        if step == "changes":
+            _replace(paper / "chartbook.toml", "The spread is", "The spread was")
+            continue
+        fields, verdict = step
+        _write(file, tomli_w.dumps({"review": method}))
+        assert _run(paper, "review", "add", "claim/headline", "--scope", "text", "--verdict", verdict, "--set", "reviewer=zoe").exit_code == 0
+        given.append({**_reviews_of(paper, "headline")[-1], **fields, "reviewed_at": f"2099-01-0{at + 1}T00:00:00Z"})
+    _write(file, tomli_w.dumps({"review": [*method, *given]}))
+    use_site(writer="react")
+    badge = _page(paper, tmp_path, "claim/headline")["review"]
+    assert (badge["state"], badge["words"]) == (state, words)
+    green = state == "reviewed"
+    met = green or case == "a person in the name of an agent that rejected"  # whose word a rule for a person's does not ask
+    audited = _run(paper, "audit")
+    assert _row(audited.output, "claim/headline").startswith("  ✓ " if green else "  ! " if met else "  ✗ ") and (audited.exit_code == 0) == met, audited.output
+    assert ("A person read it" in badge["title"]) != met
+    assert [one["id"] for one in _result(_run(paper, "review", "ls", "--json"))["todo"]] == [f"{PIPELINE}:claim/headline"] * (not green)
+    assert (_run(paper, "run", "--check").exit_code == 0) == met
+    # Each reviewer once in each place, the program with what it is beside its name
+    who = {(one["reviewer"], one["reviewer_type"]): one["verdict"] for one in given[said.index("changes") if "changes" in said else 0:]}
+    for shown in (badge["title"], audited.output):
+        for (name, kind), verdict in who.items():
+            assert shown.count(f"{name} (ai, {verdict})" if kind == "ai" else f"{name} ({verdict})") == 1, shown
+
+
+def _in_its_docs(folder: Path, ref: str) -> str:
+    """What `chartbook get-docs` says of an asset's reviews, newest first."""
+    records = index.build_index(load_manifest(folder))["records"]
+    (record,) = [one for one in records if _same(one["id"], ref)]
+    return "\n".join(assets._review_said(one, lambda said: str(said or "")) for one in reviews.newest_first([one for one in records if one["kind"] == "Review" and one["asset"] == record["id"]]))
+
+
+@pytest.mark.parametrize("case", ["an agent alone approved", "an agent in the name of who rejected", "an agent after the words changed"])
+def test_a_catalog_and_who_adopts_its_reviews_are_told_the_same(paper, tmp_path, monkeypatch, case):
+    test_a_badge_is_green_only_where_the_audit_and_the_list_ask_for_nothing(paper, tmp_path, case)
+    here = _page(paper, tmp_path, "claim/headline")["review"]
+    assert _from_elsewhere(paper, tmp_path, monkeypatch)
+    (round_,) = tmp_path.glob("elsewhere*")
+    ran = _run(round_ / "catalog", "docs", "build")
+    assert ran.exit_code == 0, ran.output
+    site = json.loads((round_ / "catalog" / "docs" / "site.js").read_text(encoding="utf-8").partition("=")[2].rstrip().rstrip(";"))
+    (there,) = [one["review"] for one in site["records"] if _same(one.get("id", ""), "claim/headline")]
+    assert (there["state"], there["words"], there["title"]) == (here["state"], here["words"], here["title"])
+    own = _result(_run(paper, "audit", "claim/headline", "--json"))["assets"][0]["own_reviews"]
+    for way in ("store", "path", "git"):
+        cone = _result(_run(round_ / way, "audit", "claim/k", "--json"))["assets"][0]["cone"]
+        (adopted,) = [one for one in cone if _same(one["id"], "claim/headline")]
+        for which in ("current_text", "stale_text"):
+            assert [(one["fields"]["reviewer"], one["fields"]["verdict"]) for one in adopted[which]] == [(one["fields"]["reviewer"], one["fields"]["verdict"]) for one in own[which]], way
+
+
+@pytest.mark.parametrize("word", ["ai", "manual", "Person", "robot"])
+def test_a_reviewer_type_that_is_not_human_is_beside_the_name_everywhere(paper, tmp_path, word):
+    """`manual` was shown nowhere, so that `Max Frey (approved)` read as a person's, beside a rule that no person had met."""
+    assert _run(paper, "review", "add", "table/fit", "--verdict", "rejected", "--set", "reviewer=Max Frey", "--set", f"reviewer_type={word}", "--set", "role=validation", "--set", "notes=Too few years.").exit_code == 0
+    assert f"Max Frey (validation, {word}, rejected)" in _row(_run(paper, "audit").output, "table/fit")
+    assert f"Max Frey ({word}) rejected it: “Too few years.”" in _run(paper, "review", "ls").output
+    use_site(writer="react")
+    assert word in _page(paper, tmp_path, "table/fit")["review"]["title"]
+    assert _in_its_docs(paper, "table/fit").startswith(f"- Max Frey (validation, {word}): rejected, 20") and "(method): “Too few years.”" in _in_its_docs(paper, "table/fit")
+
+
 def test_a_page_counts_the_reviews_in_force_and_lists_the_earlier_ones_apart(paper, tmp_path):
     """A claim's page said "2 of 4 current" of two reviewers' reviews and the two earlier ones of theirs that these replaced."""
     _replace(paper / "chartbook.toml", "The spread is", "The spread was")
@@ -931,7 +1019,7 @@ def test_review_ls_says_what_needs_a_review(paper):
     lines = _run(paper, "review", "ls").output.splitlines()
     assert lines[:4] == [
         f"{PIPELINE}: 1 to review", "Method, to review again: 1",
-        "  ! table/fit   since maya approved: its method changed: its write-up is new", "Holding: 4 methods, 3 texts.",
+        "  ! table/fit   since maya (ai) approved: its method changed: its write-up is new", "Holding: 4 methods, 3 texts.",
     ]
     # A list changes nothing and fails nothing: the audit and a policy are what hold a pipeline to its reviews
     assert _run(paper, "review", "ls").exit_code == 0

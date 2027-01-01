@@ -34,6 +34,8 @@ KEPT_KEYS = (VALUES, TEXT, BODY, DATA, DEFINITION, CODE_HASH, CODE, CODE_NAMED, 
 _TEXTS = (BODY, CODE_HASH, COMMIT)
 #: On the record of a claim or a note: each number typed in its text that is not the stored one, as it is ``typed`` and as it is ``stored``
 NOT_AS_STORED = "not_as_stored"
+#: On the record of a note or a file that is a text: each other hash of the same words that a review of it names, which a checkout gives where it ends the lines its own way
+SAME_TEXT = "same_text"
 #: The most files of code that a review lists
 MOST_FILES = 50
 
@@ -125,11 +127,11 @@ def definition_kept(definition: Optional[Mapping[str, Any]]) -> Optional[dict[st
     return kept if _fits(kept) else None
 
 
-def method_in(definition: Optional[Mapping[str, Any]], record: Mapping[str, Any]) -> Optional[Mapping[str, Any]]:
-    """How the asset of *record* is made, of its *definition*: all of it, but a claim's text."""
-    if definition is None or record.get("kind") != "Claim":
-        return definition
-    return {key: value for key, value in definition.items() if key != "body"}
+def method_in(definition: Optional[Mapping[str, Any]]) -> Optional[dict[str, Any]]:
+    """How an asset is made, of its *definition* (:func:`chartbook.hashing.method_in`); None of none."""
+    from chartbook import hashing
+
+    return None if definition is None else hashing.method_in(definition)
 
 
 def to_keep(
@@ -143,7 +145,7 @@ def to_keep(
     :param named: The files of code as the asset and its project name them.
     """
     if scope == "method":
-        found: list[tuple[str, Any]] = [(DEFINITION, definition_kept(method_in(definition, record))), (CODE_HASH, record.get(CODE_HASH))]
+        found: list[tuple[str, Any]] = [(DEFINITION, definition_kept(method_in(definition))), (CODE_HASH, record.get(CODE_HASH))]
         if code and len(code) <= MOST_FILES:
             return [(key, jsonfile.in_words(kept)) for key, kept in found if kept] + [(CODE, dict(code)), (CODE_NAMED, list(named))] + ([(COMMIT, commit)] if commit else [])
     else:
@@ -193,8 +195,8 @@ SAID_BY_0_9_0 = "it was recorded before ChartBook 0.9.0, which leaves the checke
 def names_of_definition(record: Mapping[str, Any]) -> tuple[str, ...]:
     """The hashes by which a review may name the definition *record* has: its ``spec_hash``, and the other ones where the record has them.
 
-    Since 0.9.2 a claim's ``method_hash``, of the definition without the
-    text, is what a review of its method names.
+    Since 0.9.2 a review of a method names the ``method_hash``, of what
+    :func:`chartbook.hashing.method_in` leaves of the definition.
 
     Before 0.9.0 the ``spec_hash`` was of the definition as typed. A claim's
     or a table's pinned record has it as the hash of ``definition.json``.
@@ -203,6 +205,17 @@ def names_of_definition(record: Mapping[str, Any]) -> tuple[str, ...]:
     bundled = next((f.get("content_hash") for f in files if isinstance(f, Mapping) and f.get("path") == "definition.json"), None)
     found = (record.get("spec_hash") or record.get("definition_hash"), record.get(OTHER_HASH), bundled, record.get("method_hash"))
     return tuple(one for one in found if isinstance(one, str) and one)
+
+
+def is_of_method(named: Optional[str], record: Mapping[str, Any]) -> bool:
+    """Whether a review of a method that names *named* is of how the asset of *record* is made now.
+
+    A table whose record has a ``method_hash`` is made as that says, and not
+    as its ``spec_hash`` does, which its ``sources`` are no part of
+    (:func:`chartbook.hashing.beside_its_bundle`).
+    """
+    method = record.get("method_hash")
+    return named == method if method and record.get("kind") == "Table" else is_of_definition(named, record)
 
 
 def is_of_definition(named: Optional[str], record: Mapping[str, Any]) -> bool:
@@ -214,6 +227,12 @@ def is_of_definition(named: Optional[str], record: Mapping[str, Any]) -> bool:
     numbers, and is of those very ones.
     """
     return named in names_of_definition(record)
+
+
+def is_of_content(named: Any, record: Mapping[str, Any]) -> bool:
+    """Whether *named* is the hash of the files *record* has: of their bytes, or of the same text with its lines ended otherwise (:data:`SAME_TEXT`)."""
+    same = record.get(SAME_TEXT)
+    return isinstance(named, str) and bool(named) and (named == record.get("content_hash") or (isinstance(same, list) and named in same))
 
 
 # What changed since -------------------------------------------------------------------------------------------------
@@ -253,12 +272,14 @@ def what_changed(
         it; None where who asks has only the record of the asset.
     :param code: As :func:`code_changes` takes it.
     """
+    from chartbook import hashing
+
     kept = read(review)
     if review.get("scope") in ("method", "definition"):
         old = review.get("scope") == "definition"  # of a claim's sentence too, so its method may be as it was
-        it, now_is = ("its definition", definition) if old else ("its method", method_in(definition, target))
+        it, now_is = ("its definition", None if definition is None else hashing.of_its_bundle(definition)) if old else ("its method", method_in(definition))
         of_code = code_changes(review, target, code)
-        if is_of_definition(review.get("target_hash"), target):
+        if (is_of_definition if old else is_of_method)(review.get("target_hash"), target):
             return Change(_few(of_code), of_code != ["its code changed since"])
         said = _definition_changes(kept[DEFINITION], now_is) if DEFINITION in kept and now_is is not None else []
         return Change(_few([f"{_sentence(it, said).why}", *of_code]), bool(said)) if of_code else _sentence(it, said)
@@ -266,7 +287,7 @@ def what_changed(
         return _text_is_another(kept, target)
     seen = review.get("spec_hash") or review.get("definition_hash")
     redefined = bool(isinstance(seen, str) and seen and names_of_definition(target) and not is_of_definition(seen, target))
-    same_files = target.get("content_hash") == review.get("target_hash")
+    same_files = is_of_content(review.get("target_hash"), target)
     kind = target.get("kind")
     if kind in ("Claim", "Table"):
         now = values_of(target)

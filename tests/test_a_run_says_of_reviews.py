@@ -102,6 +102,20 @@ def test_one_of_the_two_is_said_alone(tmp_path, monkeypatch):
     assert lines[at + 1] == f"  chartbook review ls --project-dir {_quoted(policy)}", "the command works from where the run was typed"
 
 
+def test_what_is_gone_and_has_reviews_is_named_since_the_audit_fails_on_it(tmp_path, monkeypatch):
+    """A claim was renamed. The run said that all was well, and the audit failed."""
+    base = _pipeline(tmp_path / "paper")
+    monkeypatch.chdir(base)
+    _reviewed(base)
+    manifest = base / "chartbook.toml"
+    manifest.write_text(manifest.read_text(encoding="utf-8").replace("[claims.peak]", "[claims.top]"), encoding="utf-8", newline="\n")
+    lines = _lines(_typed(base, "run"))
+    (said,) = [line for line in lines if "1 asset has reviews and is not there, which fails `chartbook audit`" in line]
+    assert _typed(base, "audit").exit_code == 1
+    step = json.loads((out := _typed(base, "run", "--json").output)[out.index('{\n  "schema"'):])["result"]["ran"][0]
+    assert step["reviewed_and_gone_count"] == 1
+
+
 def test_nothing_is_said_where_all_is_well(tmp_path, monkeypatch):
     base = _pipeline(tmp_path / "paper")
     monkeypatch.chdir(base)

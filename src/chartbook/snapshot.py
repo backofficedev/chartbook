@@ -868,7 +868,7 @@ def materialize_claims(
         with _staged(staging, f"claims/{name}", store, prefix=f"chartbook-claim-{name}-") as scratch:
             bundle_dir = Path(scratch)
             hashing.stage_claim_bundle(entry, directory, bundle_dir)
-            hashes = hashing.claim_hashes(hashing.claim_definition_bytes(entry, directory))
+            hashes = hashing.claim_hashes(hashing.claim_definition_bytes(entry, directory), entry)
             if isinstance(store, PendingSnapshot):
                 stored = store.put(bundle_dir, place=f"{CLAIMS_DIR}/{name}", links=LINKS)
             else:
@@ -922,6 +922,9 @@ def table_record(
     record.update(table_presentation(entry))
     if spec_hash:
         record["spec_hash"] = spec_hash
+        method = hashing.method_of_a_table(spec_hash, entry)
+        if method != spec_hash:
+            record["method_hash"] = method
     if entry.get("code_hash"):
         record["code_hash"] = entry["code_hash"]
     if keep:
@@ -9519,6 +9522,13 @@ def _since_0_9(version: object) -> bool:
     return numbers is not None and (int(numbers[1]), int(numbers[2])) >= (0, 9)
 
 
+def _says_methods(taken: Snapshot) -> bool:
+    """Whether a ChartBook that says how each table is made, 0.9.2 or later, made *taken*."""
+    version = taken.built_with.get("chartbook") if isinstance(taken.built_with, dict) else None
+    numbers = re.match(r"(\d+)\.(\d+)\.(\d+)", version) if isinstance(version, str) else None
+    return numbers is not None and tuple(int(one) for one in numbers.groups()) >= (0, 9, 2)
+
+
 def _said_first(snapshot: Snapshot, earlier: Snapshot, store: Store) -> list[str]:
     """The assets whose record in *snapshot* has a hash that a review names, or that of its code, which *earlier*, of the same files, neither has nor can give."""
     lacking = {}
@@ -9681,7 +9691,9 @@ def hashes_to_review(taken: Snapshot, store: Store, names: Iterable[str]) -> dic
     :func:`chartbook.hashing.spec_hash_of_definition` and
     :func:`chartbook.code.give_the_hashes`), so that the two give one hash
     at one commit. One that cannot be made so is left out: its write-up is
-    not among the documents, or it names code, which no snapshot holds.
+    not among the documents, or it names code, which no snapshot holds. Of a
+    claim or a structured table whose entry cannot be read, the
+    ``method_hash`` alone is left out (:func:`chartbook.hashing.beside_its_bundle`).
     Nothing is read where no record lacks any.
     """
     import tempfile
@@ -9689,7 +9701,7 @@ def hashes_to_review(taken: Snapshot, store: Store, names: Iterable[str]) -> dic
     def lacks(name: str, record: Optional[dict]) -> bool:
         if not isinstance(record, dict) or not record.get("content_hash") or record.get("method_hash") or parse_asset_ref(name).kind in code_of_assets.TEXTS:
             return False
-        return (record.get("location") or {}).get("kind") != "table_bundle" or not hashes_words_alone(taken)
+        return (record.get("location") or {}).get("kind") != "table_bundle" or not _says_methods(taken)
 
     asked = {name: taken.assets[name] for name in names if lacks(name, taken.assets.get(name))}
     found: dict[str, dict[str, str]] = {}
@@ -9713,7 +9725,14 @@ def hashes_to_review(taken: Snapshot, store: Store, names: Iterable[str]) -> dic
             continue
         with contextlib.suppress(OSError, ValueError, KeyError, TypeError, RecursionError, StoreError):
             definition = _definition_held(taken, store, record)
-            found[name] = hashing.claim_hashes(definition) if kept_as == "claim" else {"spec_hash": hashing.spec_hash_of_definition(definition)}
+            entry = entries[name][1] if name in entries else None
+            if kept_as == "claim":
+                hashes = hashing.claim_hashes(definition, entry or {})
+            else:
+                spec_hash = hashing.spec_hash_of_definition(definition)
+                method = hashing.method_of_a_table(spec_hash, entry or {})
+                hashes = {"spec_hash": spec_hash, **({"method_hash": method} if method != spec_hash else {})}
+            found[name] = hashes if entry is not None else {key: one for key, one in hashes.items() if key != "method_hash"}
     return found
 
 

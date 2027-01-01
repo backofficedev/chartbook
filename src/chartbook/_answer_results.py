@@ -70,9 +70,14 @@ def problem(one) -> dict:
 
 
 def to_review(pipeline: str, todo: list) -> list:
-    """The reviews left to give, as ``review ls`` lists them."""
+    """The reviews left to give, as ``review ls`` lists them. What a reviewer did not approve has no line to type: it would approve it as it stands."""
+    from chartbook.to_review import NAME_YOURSELF, REFUSED, WRONG
+
+    def typed(item) -> Optional[str]:
+        return None if item.state == REFUSED else item.to_type(pipeline, who=() if item.state == WRONG else NAME_YOURSELF)
+
     return [
-        {"id": item.asset, "scope": item.scope, "state": item.state, "why": item.why, "rule": "; ".join(item.rules) or None, "to_type": item.to_type(pipeline)}
+        {"id": item.asset, "scope": item.scope, "state": item.state, "why": item.why, "rule": "; ".join(item.rules) or None, "to_type": typed(item)}
         for item in todo
     ]
 
@@ -353,6 +358,7 @@ class Results:
                     "outputs_check": checks.get(one.id), "older_outputs": older_outputs(one.id, report.older.get(one.id, ())),
                     "reviews_out_of_date_count": to_see[one.id].out_of_date if one.id in to_see else None,
                     "review_rules_not_met_count": to_see[one.id].rules_not_met if one.id in to_see else None,
+                    "reviewed_and_gone_count": to_see[one.id].gone if one.id in to_see and not to_see[one.id].problem else None,
                     "reviews_problem": (to_see[one.id].problem or None) if one.id in to_see else None,
                 }
                 for one in report.ran

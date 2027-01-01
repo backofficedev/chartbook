@@ -3918,8 +3918,8 @@ def check_reviews_and_verifiers(manifest: dict, base_dir: Union[str, Path], of_c
     records = index_mod.build_index(manifest, of_claims=of_claims).get("records", []) if asks or (entries and pipeline_id) else []
     if entries and pipeline_id:
         declared = {r.get("id") for r in records if isinstance(r, dict)}
-        for rec, said in reviews_mod.of_no_asset([e.to_record() for e in entries], pipeline_id, declared, manifest.get("dependencies") or {}, base):
-            problems.append(Problem(base / rec["source_path"], "review", rec["id"], said))
+        for file, said in reviews_mod.of_no_asset([e.to_record() for e in entries], pipeline_id, declared, manifest.get("dependencies") or {}, base):
+            problems.append(Problem(base / file, "review", "", said))
 
     # 3. Declarative [[policy.reviews]] and [policy.units] rules: what a policy writes is required
     if asks:
