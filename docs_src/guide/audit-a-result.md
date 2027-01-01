@@ -94,6 +94,8 @@ Each answer is recorded when it is given, so stop where you like. Enter alone re
 
 The review goes into `reviews/payrolls.toml`. Commit it: the history of that file is who approved what, and when. Of the two kinds only one fits a table or a note, so there `--scope` may be left out.
 
+If several people review the same claims, pull before you begin and push when you are done. Where git still stops at a file in `reviews/`, keep both entries whole, each from its `[[review]]` line.
+
 - **Who.** The reviewer is the name git has for you, and what you type at a terminal is marked `reviewer_type = "human"`.
 - **An agent or a script** names itself: `--set reviewer=NAME`. Away from a terminal a review is marked `reviewer_type = "ai"`, which the audit shows as `(ai)`. One in the name git has for you is refused there, and so is one marked as a person's. ChartBook cannot tell a person from a program that types at a terminal; [signed commits](https://docs.github.com/en/authentication/managing-commit-signature-verification) can.
 - **In what role.** `--set role=signoff`, `role=factcheck`, `role=legal`: a word of your own, which a rule can ask for. Any other field is yours to add.
@@ -218,6 +220,7 @@ Any change counts, a comment too. Name the files that decide the numbers and lea
 ## What a review does not see
 
 - **New numbers in a table or a chart that a document draws.** A sign-off is of the document's text. The table's numbers are made by its method, which has a review of its own.
+- **A new sentence in a claim that a document draws.** Whoever reads that claim is called back, and whoever signed the document is not.
 - **A claim's title**, and how a printed table is laid out.
 - **Bad data that comes in.** Put a bound or a test on it: both are part of the method.
 
@@ -285,6 +288,8 @@ A note's page, the document with the numbers, has one line under its title: of t
 :class: only-dark cb-screenshot
 :align: center
 ```
+
+The badge is grey, too, where a rule of your policy asks for more than the reviews it has: `Reviewed: method; to review: text`. So it is never green where the audit has a `✗` for the reviews.
 
 ## 7. Check what a change would touch (`--impact`)
 
