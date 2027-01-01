@@ -89,9 +89,9 @@ ChartBook finds wrong numbers and rewrites none, since the sentence around a num
 
 1. `chartbook run`, if the data, the script or the pins moved. It stores the new values, and then stops with exit 1 at each number in the text that is not the stored one. That is expected.
 2. `chartbook run --check --json`. Each of `result.problems` with a `fault` has `file`, `line`, `position`, `cited` (the text as it is) and `expected` (the stored value, written the same way: `61 bps`, `4.37\%`, `March 31, 2026`).
-3. Put `expected` in place of `cited`, from the right on a line. Where `expected` is null, no number would be right: `message` says why. With `missing_unit`, read in the script whether the value is a share or a percent, and store the unit with it.
-4. **Read every sentence you changed.** "A strong month" may no longer be one, and a slope that changed sign needs other words. Change the words, and tell the person which.
-5. `chartbook claims unlinked` lists the numbers typed with no link beside a cited value: a title or a caption that no check reads. Read those that `differ`.
+3. `chartbook claims unlinked`, **before you correct anything**. It lists the numbers typed with no link beside a cited value: a title or a caption that no check reads. Keep the ones that `differ`, which are old. It knows an old number by the linked ones, so once those are corrected it says nothing.
+4. Put `expected` in place of `cited`, from the right on a line. Where `expected` is null, no number would be right: `message` says why. With `missing_unit`, read in the script whether the value is a share or a percent, and store the unit with it. Then correct the numbers from step 3 by hand.
+5. **Read every sentence you changed.** "A strong month" may no longer be one, and a slope that changed sign needs other words. Change the words, and tell the person which.
 6. `chartbook run`, then `chartbook run --check`. No number is left. What may be left is the person's: a review that a rule asks for, and `chartbook.lock`, which still has the data of before.
 7. Commit the text and the data, and tell the person what is theirs, in this order: read what `chartbook review ls` lists (`chartbook review add`, at a terminal), accept the changed data (`chartbook lock outputs --update`), commit `reviews/` and `chartbook.lock`, and then `chartbook snapshot`.
 
