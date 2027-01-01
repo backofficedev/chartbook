@@ -19,6 +19,8 @@ chartbook
 ../apidocs/chartbook/chartbook.tables
 ../apidocs/chartbook/chartbook.charts
 ../apidocs/chartbook/chartbook.textcharts
+../apidocs/chartbook/chartbook.formulas
+../apidocs/chartbook/chartbook.shown
 ../apidocs/chartbook/chartbook.sourcing
 ../apidocs/chartbook/chartbook.texir
 ../apidocs/chartbook/chartbook.export_tex

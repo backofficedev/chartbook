@@ -10716,7 +10716,7 @@ def charts_group():
 def charts_draw(names, project_dir):
     """Draw each chart written with `data` and `y`, or those named, as a page and as a PDF for a paper.
 
-    `chartbook run` does it after the build, and `chartbook export tex` before it writes.
+    `chartbook run` does it after the build, and `chartbook docs build` and `chartbook export tex` do it before they write.
     """
     from chartbook import textcharts
     from chartbook.manifest import load_manifest

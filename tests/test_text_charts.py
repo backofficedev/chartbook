@@ -564,6 +564,30 @@ def test_a_run_draws_what_the_build_has_just_written(tmp_path, monkeypatch):
     assert "chart/yields is not drawn: dataframe/treasury_yields has no column 'three'" in " ".join(done.output.split())
 
 
+@pytest.mark.parametrize("writer, theme", [("react", "mono"), ("sphinx", "classic")])
+def test_a_site_built_inside_the_projects_own_build_has_its_charts(tmp_path, monkeypatch, writer, theme):
+    """As the template's is: `chartbook run` draws only after the build, and the site is built in it."""
+    _project(tmp_path)
+    monkeypatch.setenv("CHARTBOOK_SITE_WRITER", writer)
+    monkeypatch.setenv("CHARTBOOK_SITE_THEME", theme)
+    monkeypatch.chdir(tmp_path)
+    done = CliRunner().invoke(main, ["docs", "build"])
+    assert done.exit_code == 0, done.output
+    assert (tmp_path / "_output/charts/yields.html").is_file() and (tmp_path / "_output/charts/yields.pdf").is_file()
+    # And a chart drawn of older data is drawn of these before the site shows it
+    _project(tmp_path, dgs10=[4.1, 4.12, 4.99])
+    done = CliRunner().invoke(main, ["docs", "build"])
+    assert done.exit_code == 0, done.output
+    assert charts.get("chart/yields#dgs10/2026-12-31", project_dir=tmp_path).value == 4.99
+
+
+def test_a_site_says_which_chart_cannot_be_drawn(tmp_path, monkeypatch):
+    _project(tmp_path, chart=CHART.replace('"two"', '"dgs3"'))
+    monkeypatch.chdir(tmp_path)
+    done = CliRunner().invoke(main, ["docs", "build"])
+    assert done.exit_code == 1 and "chart/yields is not drawn" in done.output and "dgs3" in done.output
+
+
 def test_a_project_of_charts_alone_needs_no_build_script(tmp_path, monkeypatch):
     monkeypatch.setenv("CHARTBOOK_TRUST", "all")
     folder = _project(tmp_path / "p")

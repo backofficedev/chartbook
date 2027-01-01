@@ -532,6 +532,23 @@ def warn_of_wrong_links(manifest: dict, project_dir: Path, broken: bool = True, 
         _say.warning(_say.then("\n".join([*said, f"To see {'it' if len(nowhere) + len(wrong) == 1 else 'each'}:"]), f"chartbook run --check{in_its_folder(project_dir)}"))
 
 
+def _draw_its_text_charts(manifest: dict, project_dir: Path) -> None:
+    """Draw the charts that are written as text, of their data as they are now.
+
+    A site is often built inside the project's own build, as the template's is, and ``chartbook run`` draws them after it.
+    One whose data are not here is left: it is shown as it was drawn, or said to be missing.
+
+    :raises chartbook.textcharts.TextChartError: If one cannot be drawn of its data, naming it.
+    """
+    from chartbook import textcharts
+
+    for name in textcharts.names_in(manifest):
+        try:
+            textcharts.draw(project_dir, [name], manifest=manifest)
+        except textcharts.DataNotThereError:
+            continue
+
+
 def generate_docs(
     output_dir: Path,
     project_dir: Path,
@@ -628,6 +645,8 @@ def generate_docs(
     # Validate that all source files exist
     from chartbook.config import stored_version_build, untrusted_source
 
+    if pipeline_theme == "pipeline" and not untrusted_source():
+        _draw_its_text_charts(manifest, project_dir)
     missing_files = validate_source_files(manifest, project_dir, allow_empty_dirs=True)
     if stored_version_build():
         missing_files = _not_shown_from_the_index(missing_files, project_dir)
