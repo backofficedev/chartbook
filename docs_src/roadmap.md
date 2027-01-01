@@ -206,6 +206,7 @@ decided or found out first. They are roughly in order of how soon they could sta
 A chart can be a few lines of `chartbook.toml` ({ref}`config-text-charts`). What it cannot do yet:
 
 - Points of the Plotly charts that scripts draw, more than one dataframe in a chart, and the formatting rules of a journal or an office.
+- The polars code of a formula. The words are polars' already, and ChartBook works the numbers out itself ({doc}`reference/chart-formulas`). First a command that prints the polars code which gives the same numbers, missing months and all, to check or to put into a script. Then perhaps a line that takes a polars expression as it is. That would run code out of `chartbook.toml`, so it needs the trust that a build script needs, and its unit would have to be said.
 - A line at a level, such as a target of 2 percent, a lead, and picks in different units out of one table ({doc}`reference/chart-formulas`).
 
 Known, and left for now:

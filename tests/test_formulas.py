@@ -120,7 +120,7 @@ def test_what_a_line_is_in_and_is_called(text, unit, words):
 
 @pytest.mark.parametrize("text, why", [
     ("rate.pct_change('1y')", "a percent of a percent for points. Write .diff()"),
-    ("rate.log()", "in pct already"),
+    ("rate.log()", "the log of a rate says nothing"),
     ("rate.rolling_sum('1y')", "a sum of rates is no rate. Write .rolling_mean()"),
     ("rate.quarterly('sum')", "Write 'mean' or 'last'"),
     ("rate.cum_prod()", "Write 1 + series / 100"),
@@ -211,3 +211,69 @@ def test_every_formula_of_the_page_is_read_and_has_numbers(formula):
 
 def test_the_page_names_every_method():
     assert [one for one in formulas.METHODS if one not in PAGE] == []
+
+
+@pytest.mark.parametrize("formula", [
+    "(cpi.pct_change('3mo') * 4)", "4 * cpi.pct_change('3mo')", "(cpi / cpi.shift('3mo')) ** 4 - 1", "cpi.diff('1y') / cpi.shift('1y')", "cpi / cpi.shift('1y') - 1",
+    "(1 + cpi.pct_change('3mo')) ** 4 - 1", "(cpi.pct_change('1y') + cpi.pct_change('3mo')) / 2",
+])
+@pytest.mark.parametrize("said", [None, "pct"])
+def test_a_percent_change_written_out_is_drawn_in_percent_too_and_never_a_hundredth_of_it(formula, said):
+    assert formulas.drawn_in(formulas.unit_of(formulas.parse(formula), {"cpi": "index"}), said) == ("pct", 100)
+
+
+def test_ten_thousand_times_a_change_is_in_basis_points():
+    assert formulas.drawn_in(formulas.unit_of(formulas.parse("10000 * cpi.pct_change('1y')"), {"cpi": "index"}), None) == ("bps", 1)
+
+
+@pytest.mark.parametrize(("text", "why"), [
+    ("x.resample('M').mean()", "Write .monthly('mean')"), ("x.rolling(200).mean()", "Write .rolling_mean(200)"), ("x.rolling_mean('12mo', min_periods=11)", "Write min_samples = 11"),
+    ("x.monthly('avg')", "takes one word in quotes"), ("x.shift('-3mo')", "A lead is a column that your build makes"),
+])
+def test_what_pandas_has_is_answered_with_what_to_write(text, why):
+    with pytest.raises(formulas.FormulaError) as error:
+        formulas.parse(text)
+    assert why in str(error.value)
+
+
+def test_a_product_of_changes_is_refused_and_of_one_and_the_changes_is_not():
+    for text in ("r.cum_prod()", "x.pct_change().cum_prod()", "x.pct_change().yearly('product')"):
+        with pytest.raises(formulas.FormulaError, match="which soon makes 0"):
+            formulas.unit_of(formulas.parse(text), UNITS)
+    assert formulas.unit_of(formulas.parse("(1 + x.pct_change()).cum_prod()"), UNITS) == formulas.GROWTH
+
+
+def test_two_hundred_values_of_daily_data_are_a_200_day_average():
+    def called(text: str, daily: bool) -> str | None:
+        return formulas.words(formulas.parse(text), lambda name: name, daily=daily)
+
+    assert called("x.rolling_mean(200)", True) == "x, 200-day average"
+    assert called("x.rolling_mean(200)", False) == "x, average of 200 values"
+    assert called("x.rolling_mean('200d')", True) == "x, average over 200 calendar days"
+
+
+def test_what_falls_by_all_it_was_has_no_annual_rate():
+    told: dict = {}
+    quarters = [date(2020 + at // 4, at % 4 * 3 + 1, 1) for at in range(6)]
+    result = formulas.value(formulas.parse("x.pct_change().annualized()"), lambda _: Series.of(quarters, [5.0, 6.0, 5.0, -19.0, 4.0, 5.0]), told)
+    assert result.values[3] is None and told["has no annual rate where it falls by 100 percent or more"] == 1
+
+
+def test_a_rate_declared_as_a_fraction_stands_beside_a_change():
+    units = {"x": "index", "rf": "decimal"}
+    assert formulas.drawn_in(formulas.unit_of(formulas.parse("x.pct_change('1y') - rf"), units), None) == ("pp", 100)
+    assert formulas.drawn_in(formulas.unit_of(formulas.parse("x.pct_change('1y') + rf"), units), None) == ("pct", 100)
+
+
+def test_growth_less_where_it_began_is_in_percent():
+    assert formulas.unit_of(formulas.parse("100 * (1 + r).cum_prod() - 100"), UNITS) == "pct"
+    assert formulas.unit_of(formulas.parse("100 * (1 + r).cum_prod()"), UNITS) == "Growth of 100"
+
+
+@pytest.mark.parametrize(("text", "why"), [
+    ("x.lead('1y')", "A lead is a column that your build makes"), ("x.at('2020-01')", "write 100 * x / x.at('2020-01')"), ("x / x.at('2020-01').shift('1y')", "is one number, which has no .shift()"),
+])
+def test_what_cannot_be_meant_is_refused_in_words(text, why):
+    with pytest.raises(formulas.FormulaError) as error:
+        formulas.parse(text)
+    assert why in str(error.value)

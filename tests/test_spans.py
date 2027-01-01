@@ -96,9 +96,11 @@ def test_a_span_that_does_not_fit_is_refused(step, span):
 def test_dates_at_no_one_step_are_refused_and_a_span_is_typed_as_polars_has_it():
     with pytest.raises(SpanError, match="cannot be told"):
         _shifted([date(2024, 1, 1), date(2024, 1, 20), date(2024, 5, 1)], [1, 2, 3], "1y")
-    for said in ("1m", "1Y", "12", "0y", "-1y", "1y6mo", "1 y", "", "1.5y"):
+    for said in ("1m", "1Y", "12", "0y", "1y6mo", "1 y", "", "1.5y"):
         with pytest.raises(SpanError, match="is no length of time"):
             read_span(said)
+    with pytest.raises(SpanError, match="A lead is a column that your build makes"):
+        read_span("-3mo")
 
 
 def test_a_mean_over_months_needs_each_of_them():
@@ -206,13 +208,58 @@ def test_what_adds_up_goes_on_over_a_hole_and_the_hole_is_named():
 
 def test_the_value_at_a_date():
     monthly = Series.of(_months(2019, 24, "weekday"), [float(at) for at in range(24)])
-    assert monthly.at("2019-12") == monthly.at("2019-12-31") == monthly.at("2019-12-02") == 11.0
+    assert monthly.at("2019-12") == monthly.at("2019-12-31") == 11.0
+    with pytest.raises(SpanError, match="none is dated 2019-12-02. Write the month: '2019-12'"):
+        monthly.at("2019-12-02")
     assert Series.of(_months(2019, 8, "last", 3), [float(at) for at in range(8)]).at("2019-Q4") == 3.0
     for said, why in (("2019", "is a year"), ("2019-Q4", "is a quarter"), ("2022-01", "no value at 2022-01"), ("2019-13", "is no date"), ("Dec 2019", "is no date")):
         with pytest.raises(SpanError, match=why):
             monthly.at(said)
-    days = [day for day in (date(2019, 12, 2) + timedelta(days=at) for at in range(60)) if day.weekday() < 5 and day != date(2019, 12, 31)]
+    days = [day for day in (date(2019, 12, 2) + timedelta(days=at) for at in range(60)) if day.weekday() < 5]
     daily = Series.of(days, [float(at) for at in range(len(days))])
-    assert daily.at("2019-12-31") == daily.at("2019-12-30")
     with pytest.raises(SpanError, match="Name the day: '2019-12-31'"):
         daily.at("2019-12")
+
+
+def test_the_value_at_a_day_is_of_that_day_or_the_day_to_write_is_said():
+    days = [date(2019, 12, 30), date(2019, 12, 31), date(2020, 1, 2), date(2020, 1, 3)]
+    daily = Series.of(days, [1.0, 2.0, 3.0, 4.0])
+    assert daily.at("2019-12-31") == 2.0
+    with pytest.raises(SpanError, match="no value on 2020-01-01, and the last one before it is on 2019-12-31"):
+        daily.at("2020-01-01")
+    with pytest.raises(SpanError, match="Name the day: '2020-02-29'"):
+        daily.at("2020-02")
+
+
+def _weekdays(first: date, last: date, *without: tuple) -> list:
+    days = [first + timedelta(days=at) for at in range((last - first).days + 1)]
+    return [day for day in days if day.weekday() < 5 and not any(a <= day <= b for a, b in without)]
+
+
+def _monthly(days: list, how: str = "mean") -> dict:
+    found = Series.of(days, [1.0] * len(days)).less_often("month", how)
+    return {f"{day:%Y-%m}" for day, one in zip(days, found.values) if one is not None}
+
+
+def test_a_month_whose_days_stop_early_has_no_monthly_value():
+    days = _weekdays(date(2023, 1, 2), date(2023, 6, 30), (date(2023, 1, 11), date(2023, 2, 17)))
+    for how in ("mean", "sum", "last"):
+        assert "2023-01" not in _monthly(days, how), how
+    assert _monthly(days) == {"2023-03", "2023-04", "2023-05", "2023-06"}
+    inside = _weekdays(date(2023, 1, 2), date(2023, 3, 31), (date(2023, 2, 6), date(2023, 2, 20)))
+    assert _monthly(inside) == {"2023-01", "2023-03"} and "2023-02" in _monthly(inside, "last")
+    # A week of holidays at its beginning is no hole
+    assert "2023-10" in _monthly(_weekdays(date(2023, 9, 1), date(2023, 11, 30), (date(2023, 9, 29), date(2023, 10, 8))))
+
+
+def test_the_value_before_is_not_one_from_before_a_hole_of_months():
+    days = _weekdays(date(2023, 1, 2), date(2023, 6, 30), (date(2023, 3, 1), date(2023, 4, 30)))
+    daily = Series.of(days, [float(at) for at in range(len(days))])
+    after = days.index(date(2023, 5, 1))
+    assert daily.before().values[after] is None and daily.before().values[after + 1] == after
+    assert daily.before(5).values[after + 4] is None and daily.before(5).values[after + 5] == after
+
+
+def test_every_fourth_week_is_no_month():
+    assert frequency([date(2024, 1, 15) + timedelta(days=28 * at) for at in range(6)]) is None
+    assert frequency([date(2023, 2, 1), date(2023, 3, 1)]) == "month"

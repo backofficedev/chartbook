@@ -30,7 +30,7 @@ How often a series has a value is read from its dates, for each column on its ow
 - **Weekly:** weeks are counted, and `'1y'` is 52 of them. `'1mo'` is refused: write `'4w'`.
 - **Daily:** the same date that long before, or the last day with a value in the six days before it. So a date that fell on a weekend takes the Friday.
 - **With nothing in the brackets,** `.diff()` is from one period earlier: the month before, or for daily data the value before.
-- **A number** in the brackets, as in `.rolling_mean(200)`, counts values: 200 trading days. It is read for daily data only. For monthly data `12` would be wrong as soon as a month is missing, so ChartBook asks for `'12mo'`.
+- **A number** in the brackets, as in `.rolling_mean(200)`, counts values: 200 trading days. It is read for daily data, and for data at no regular step. For monthly data `12` would be wrong as soon as a month is missing, so ChartBook asks for `'12mo'`.
 
 ## The methods
 
@@ -47,7 +47,7 @@ How often a series has a value is read from its dates, for each column on its ow
 | `x.monthly('mean')` | one value a month: `'mean'`, `'last'`, `'first'`, `'sum'`, `'min'`, `'max'` or `'product'`. Also `weekly`, `quarterly`, `yearly` | the unit of `x` |
 | `100 * x / x.at('2019-12')` | an index that is 100 in December 2019 | Index, 2019-12 = 100 |
 | `x.cum_sum()` | the running total | the unit of `x` |
-| `(1 + r).cum_prod()` | what 1 has grown to, of returns `r` in decimals | Growth of 1 |
+| `(1 + r).cum_prod()` | what 1 has grown to, of returns `r` declared with `unit = "decimal"` | Growth of 1 |
 
 They follow one another, and stand in a formula with `+ - * / **` and brackets: `cpi.pct_change('1y') - wages.pct_change('1y')`.
 
@@ -63,7 +63,11 @@ y.real = "dgs10 - 100 * cpi.pct_change('1y')"
 
 Without the `100 *` this is refused, and not drawn a hundred times too small.
 
-**The change of a rate is `.diff()`.** A percent change of something in percent is refused, as readers take "up 10 percent" for 10 points. If you mean it, write `dgs10 / dgs10.shift('1y') - 1`, and say its unit.
+A change that is written out is known as one too: `cpi / cpi.shift('1y') - 1`, and `4 * cpi.pct_change('3mo')`, are drawn in percent.
+
+**`unit` on any other formula** says what its numbers are in as they come out. It does not change them: `{ formula = "100 * (dgs10 - dgs2)", unit = "bps" }`.
+
+**The change of a rate is `.diff()`.** A percent change of something in percent is refused, as readers take "up 10 percent" for 10 points. If you mean it, write `dgs10 / dgs10.shift('1y') - 1`.
 
 ## Two frequencies in one formula
 
@@ -73,11 +77,15 @@ Refused, until they are the same. Say how the finer one becomes the coarser:
 y.spread = "dgs10.monthly('mean') - fedfunds"
 ```
 
-A month that has not ended has no value yet.
+A month that has not ended has no value yet, and neither has one in which more than ten days in a row are missing.
+
+**Its date.** A month made of days stands on the last day that has a value. Where a monthly column is in the same chart, it stands where that one has its months, so that the two line up. A quarter made of months that are dated on the first stands on the first day of the quarter, as in FRED.
 
 ## A value that is missing
 
 A missing month is a gap in the line, and so is all that needs it. A percent change from zero or below, and a log of it, is a gap too, and `chartbook run` says how many there are. An average over a year needs each of its months. `rolling_mean('12mo', min_samples=10)` is content with ten.
+
+An annual rate of what fell by 100 percent or more is a gap as well.
 
 `cum_sum` and `cum_prod` go on over a hole, as if nothing had happened in it, and ChartBook warns of it.
 

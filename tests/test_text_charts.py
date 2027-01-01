@@ -149,8 +149,8 @@ def _second_line(tmp_path, days: list, values: list) -> dict:
 
 
 def test_a_gap_stays_a_gap(tmp_path):
-    days = [date(2026, 1, 1) + timedelta(days=at) for at in range(14)]
-    line = _second_line(tmp_path, days, [None, 1.0, 2.0, *[None] * 7, 3.0, None, None, None])
+    days = [date(2026, 1, 1) + timedelta(days=at) for at in range(20)]
+    line = _second_line(tmp_path, days, [None, 1.0, 2.0, *[None] * 13, 3.0, None, None, None])
     assert (line["x"][0], line["y"]) == ("2026-01-02", [1.0, 2.0, None, 3.0])
     assert line["marker"]["size"] == [0, 0, 0, 6]  # no line passes through it: a dot, or nobody sees it
 
@@ -1226,3 +1226,12 @@ def test_a_field_named_shown_by_is_left_out_of_a_claims_method_alone():
         assert hashing.method_hash(kind, entry) != hashing.method_hash(kind, {**entry, "shown_by": "Ann"})
     claim = {"body": "Yields rose.", "depends_on": ["dataframe/a"]}
     assert hashing.method_hash("claim", claim) == hashing.method_hash("claim", {**claim, "shown_by": ["chart/yields"]})
+
+
+def test_rows_that_are_not_there_break_a_line_as_empty_ones_do(tmp_path):
+    months = [date(2026, month, 1) for month in (1, 2, 3, 6, 7, 8)]
+    line = _second_line(tmp_path, months, [1.0, 2.0, 3.0, 6.0, 7.0, 8.0])
+    assert (line["x"][3], line["y"]) == ("2026-04-01", [1.0, 2.0, 3.0, None, 6.0, 7.0, 8.0])
+    assert textcharts.points(_draw(tmp_path))["two"].to_dict()["values"].keys() == {str(one) for one in months}
+    line = _second_line(tmp_path, [2001, 2002, 2003, 2007, 2008], [1.0, 2.0, 3.0, 7.0, 8.0])
+    assert (line["x"], line["y"]) == ([2001, 2002, 2003, 2004, 2007, 2008], [1.0, 2.0, 3.0, None, 7.0, 8.0])

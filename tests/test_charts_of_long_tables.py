@@ -1,6 +1,6 @@
 """A chart written as text of a table with a row for each country or firm: ``pick`` names the rows of each line."""
 
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 import polars as pl
@@ -122,3 +122,21 @@ def test_another_pick_makes_the_drawn_chart_out_of_date_and_its_method_another(t
     assert "cds" not in textcharts.not_as_drawn(folder, first) and "cds" in textcharts.not_as_drawn(folder, now)
     specs = [hashing.method_in(dict(one["charts"]["cds"])) for one in (first, now)]
     assert specs[0]["pick"] != specs[1]["pick"]
+
+
+def test_the_name_of_the_axis_and_dates_as_pandas_writes_them(tmp_path):
+    folder = _project(tmp_path, 'x = "mat"\npick.now = { on = 2026-01-02 }\nvalue = "y"\ny = ["now"]\n')
+    text = (folder / "chartbook.toml").read_text(encoding="utf-8")
+    (folder / "chartbook.toml").write_text(text.replace("[charts.cds]", 'series.mat = { name = "Maturity", unit = "yr" }\n\n[charts.cds]', 1), encoding="utf-8", newline="\n")
+    pl.DataFrame({"mat": [1, 2, 1, 2], "on": [datetime(2026, 1, 2)] * 2 + [datetime(2026, 1, 3)] * 2, "y": [3.0, 4.0, 5.0, 6.0]}).write_parquet(folder / "_data/cds.parquet")
+    figure = _draw(folder)
+    assert (figure["layout"]["xaxis"]["title"]["text"], figure["data"][0]["y"]) == ("Maturity (years)", [3.0, 4.0])
+
+
+def test_a_pick_may_be_named_as_a_column_is_and_a_number_out_of_reach_is_in_no_row(tmp_path):
+    figure = _draw(_project(tmp_path, 'pick.ds = { country = "Spain" }\nvalue = "y"\ny = ["ds"]\n'))
+    assert figure["data"][0]["y"] == [50.0, 60.0, 80.0]
+    with pytest.raises(ValueError, match="has no row where tenor is -5"):
+        folder = _project(tmp_path, 'pick.a = { tenor = -5 }\nvalue = "y"\ny = ["a"]\n')
+        pl.DataFrame(ROWS, schema_overrides={"tenor": pl.UInt8}).write_parquet(folder / "_data/cds.parquet")
+        _draw(folder)

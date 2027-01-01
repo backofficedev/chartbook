@@ -66,7 +66,7 @@ METHODS = {
 _MEANT = {
     "lag": "shift", "yoy": "pct_change", "pct": "pct_change", "pctchange": "pct_change", "growth": "pct_change", "change": "diff", "difference": "diff", "delta": "diff", "ln": "log", "annualised": "annualized",
     "annualize": "annualized", "moving_average": "rolling_mean", "ma": "rolling_mean", "mean": "rolling_mean", "rolling": "rolling_mean", "sum": "rolling_sum", "index": "at", "rebase": "at",
-    "median": "rolling_median", "std": "rolling_std", "min": "rolling_min", "max": "rolling_max", "cumsum": "cum_sum", "cumprod": "cum_prod", "resample": "monthly", "annual": "yearly", "lead": "shift",
+    "median": "rolling_median", "std": "rolling_std", "min": "rolling_min", "max": "rolling_max", "cumsum": "cum_sum", "cumprod": "cum_prod", "resample": "monthly", "annual": "yearly",
 }
 _TAKES = "A formula has series, numbers, + - * / **, brackets, and methods such as .pct_change('1y'). Anything else is made in the script that writes the dataframe"
 
@@ -96,7 +96,7 @@ def parse(text: str) -> ast.expr:
     if not names(tree):
         raise FormulaError("it names no series.")
     if isinstance(tree, ast.Call) and _method(tree) == "at":
-        raise FormulaError(f"it is one number, the value at a date, and a line needs one for each. For an index, write {_source(text, tree.func.value)} / {_source(text, tree)}.")  # type: ignore[attr-defined]
+        raise FormulaError(f"it is one number, the value at a date, and a line needs one for each. For an index, write 100 * {_source(text, tree.func.value)} / {_source(text, tree)}.")  # type: ignore[attr-defined]
     return tree
 
 
@@ -130,13 +130,25 @@ def _check_call(node: ast.Call, text: str) -> None:
     if isinstance(of, ast.Name) and of.id == "pl":
         raise FormulaError("`pl.` is not written here: a column is its name alone, such as cpi.pct_change('1y').")
     if name not in METHODS:
+        before = _method(of)
+        if before in ("resample", "rolling", "group_by_dynamic"):  # pandas: dgs10.rolling(200).mean()
+            inside = _source(text, of.args[0]) if of.args else "..."  # type: ignore[attr-defined]
+            write = f".rolling_{name}({inside})" if before == "rolling" and f"rolling_{name}" in METHODS else f".monthly({name!r})" if before != "rolling" and name in HOWS else None
+            if write:
+                raise FormulaError(f".{before}().{name}() is one method here. Write {write}" + (", or .weekly, .quarterly or .yearly." if before != "rolling" else "."))
+        if name.lower() == "lead":
+            raise FormulaError(".lead() is not read: a chart looks back. A lead is a column that your build makes.")
         meant = _MEANT.get(name.lower())
         raise FormulaError(f".{name}() is not read. " + (f"Write .{METHODS[meant]}." if meant else f"These are: {', '.join(f'.{one}()' for one in METHODS)}."))
     _check(of, text)
     if not names(of):
         raise FormulaError(f"{_source(text, node)!r} is of no series.")
+    if _method(of) == "at":
+        raise FormulaError(f"{_source(text, of)!r} is one number, which has no .{name}(). Write .{name}() before it.")
     given, keywords = node.args, {one.arg: one.value for one in node.keywords}
     usual = f"Write .{METHODS[name]}."
+    if "min_periods" in keywords and name in _ROLLING:
+        raise FormulaError(f".{name}() has polars' word for `min_periods`. Write min_samples = {_source(text, keywords['min_periods'])}.")
     if set(keywords) - ({"min_samples"} if name in _ROLLING else set()):
         raise FormulaError(f".{name}() does not take `{next(one for one in keywords if one != 'min_samples' or name not in _ROLLING)}`. {usual}")
     if name in (*_OF_EACH, *_SO_FAR, "annualized"):
@@ -148,7 +160,7 @@ def _check_call(node: ast.Call, text: str) -> None:
     if name in _LESS_OFTEN:
         how = given[0].value if len(given) == 1 and isinstance(given[0], ast.Constant) else None
         if how not in HOWS:
-            raise FormulaError(f".{name}() says how many values become one: {', '.join(repr(one) for one in HOWS)}. {usual}")
+            raise FormulaError(f".{name}() takes one word in quotes, for how its values become one: {', '.join(repr(one) for one in HOWS)}. {usual}")
         return
     if len(given) != 1 and not (name in _GO_BACK and not given):
         raise FormulaError(f".{name}() takes one {'date' if name == 'at' else 'length of time'}. {usual}")
@@ -294,7 +306,8 @@ def _called(node: ast.expr, series: Series, left_out: dict) -> Union[Series, flo
         times = _a_year(_of(node), series)
         if _change_in(_of(node)) == "log":
             return series.each(lambda one: one * times)
-        return series.each(lambda one: _done(ast.Sub(), _done(ast.Pow(), 1 + one, times), 1))
+        # What fell by all it was, or from a gain to a loss, has nothing that could go on for a year
+        return series.each(lambda one: _done(ast.Sub(), _done(ast.Pow(), 1 + one, times), 1) if one > -1 else _gap(left_out, "has no annual rate where it falls by 100 percent or more"))
     before = series.shift(given) if isinstance(given, Span) else series.before(given) if isinstance(given, int) else series.one_before()
     if name == "shift":
         return before
@@ -402,6 +415,8 @@ def _unit(tree: ast.expr, of: Mapping[str, Optional[str]]) -> tuple[Optional[str
     (left, up, a), (right, down, b) = _unit(tree.left, of), _unit(tree.right, of)
     if isinstance(tree.op, ast.Pow):
         return (CHANGE, 1, 0) if left == CHANGE else (_A_NUMBER, 0, 1) if left == _A_NUMBER else (UNKNOWN, 1, 0) if left is not None else (None, 1, 0)
+    if isinstance(tree.op, ast.Div) and _over_itself_before(tree):
+        return CHANGE, 1, 0  # x / x.shift('1y') is 1 and the change, whatever x is in
     if isinstance(tree.op, (ast.Mult, ast.Div)):
         number = next((one.value for one in (tree.left, tree.right) if isinstance(one, ast.Constant)), None)
         if GROWTH in (left, right) and number is not None and isinstance(tree.op, ast.Mult):
@@ -411,7 +426,12 @@ def _unit(tree: ast.expr, of: Mapping[str, Optional[str]]) -> tuple[Optional[str
         return (left, 0, 1) if left == right == _A_NUMBER else (None, 1, 0) if {left, right} <= {None, _A_NUMBER} else (UNKNOWN, 1, 0)
     if left == GROWTH and isinstance(tree.op, ast.Sub) and isinstance(tree.right, ast.Constant) and tree.right.value == 1:
         return CHANGE, 1, 0
+    if str(left).startswith("Growth of ") and isinstance(tree.op, ast.Sub) and isinstance(tree.right, ast.Constant) and left == f"Growth of {tree.right.value:,g}" and tree.right.value == 100:
+        return "pct", 1, 0  # 100 times what 1 has grown to, less the 100
     down, b = (down, b) if isinstance(tree.op, ast.Add) else (-down, -b)
+    if {left, right} == {CHANGE, "decimal"}:  # a rate that is declared as a fraction is one
+        left = right = CHANGE
+        up, down = 1, down or (1 if isinstance(tree.op, ast.Add) else -1)
     if CHANGE in (left, right):
         if left != right and _A_NUMBER not in (left, right):
             other = right if left == CHANGE else left
@@ -440,11 +460,20 @@ def _times_a_change(tree: ast.BinOp, left: Optional[str], right: Optional[str], 
     number = next((one.value for one in (tree.left, tree.right) if isinstance(one, ast.Constant)), None)
     if left == right:
         return CHANGE, 1, 0
-    if number == 100 and isinstance(tree.op, ast.Mult):
-        return "pct", level, 0
-    if _A_NUMBER in (left, right) and isinstance(tree.op, ast.Div) and right == _A_NUMBER and (number or 0) > 1:
-        return CHANGE, level, 0
+    if number in (100, 10000) and isinstance(tree.op, ast.Mult):
+        return "pct" if number == 100 else "bps", level, 0
+    if _A_NUMBER in (left, right) and (isinstance(tree.op, ast.Mult) or right == _A_NUMBER):
+        return CHANGE, level, 0  # four times a change over a quarter, or the half of two added up, is a fraction still
     return UNKNOWN, 1, 0
+
+
+def _over_itself_before(tree: ast.BinOp) -> bool:
+    """Whether it is ``x / x.shift('1y')`` or ``x.diff('1y') / x.shift('1y')``: a percent change, written out."""
+    now, then = tree.left, tree.right
+    if _method(then) != "shift":
+        return False
+    of = ast.dump(_of(then))
+    return ast.dump(now) == of or _method(now) == "diff" and ast.dump(_of(now)) == of and _given(now) == _given(then)
 
 
 def _unit_of_a_method(tree: ast.expr, of: Mapping[str, Optional[str]]) -> tuple[Optional[str], int, int]:
@@ -463,8 +492,10 @@ def _unit_of_a_method(tree: ast.expr, of: Mapping[str, Optional[str]]) -> tuple[
     if name == "diff":
         return (CHANGE, 1, 0) if unit == LOG else (unit, 0, 0)
     if name == "log":
-        if rate or unit == LOG:
-            raise FormulaError(f"`.log()` is of something that is {'a log' if unit == LOG else f'in {unit}'} already.")
+        if unit == LOG:
+            raise FormulaError("`.log()` is of a log already.")
+        if rate:
+            raise FormulaError(f"`.log()` is of something in {unit}, and the log of a rate says nothing to a reader. For a log return, write (1 + series / 100).log().")
         return (CHANGE if unit == CHANGE else LOG), 1, 0
     if name == "exp":
         return (None if unit is None else UNKNOWN), 1, 0
@@ -473,6 +504,8 @@ def _unit_of_a_method(tree: ast.expr, of: Mapping[str, Optional[str]]) -> tuple[
     if name == "cum_prod" or name in _LESS_OFTEN and _given(tree) == "product":
         if rate:
             raise FormulaError(f"`.{name}()` multiplies what is in {unit}. Write 1 + series / 100 in brackets before it, which is how much 1 becomes.")
+        if (unit == CHANGE and _method(_of(tree)) is not None and not _has_a_one(_of(tree))) or unit == "decimal" and isinstance(_of(tree), ast.Name):
+            raise FormulaError(f"`.{name}()` multiplies changes such as 0.02, which soon makes 0. What 1 has grown to is (1 + change).{name}({'' if name == 'cum_prod' else repr('product')}).")
         if name == "cum_prod":
             return (None if unit is None else GROWTH if unit in (CHANGE, UNKNOWN, "decimal") else UNKNOWN), 1, 0
         return (unit if unit in (None, CHANGE) else UNKNOWN), 1, 0
@@ -483,17 +516,25 @@ def _unit_of_a_method(tree: ast.expr, of: Mapping[str, Optional[str]]) -> tuple[
     return unit, level, numbers
 
 
+def _has_a_one(tree: ast.expr) -> bool:
+    """Whether a number stands in it, as in ``1 + x``."""
+    return any(isinstance(one, ast.BinOp) and any(isinstance(side, ast.Constant) for side in (one.left, one.right)) for one in ast.walk(tree))
+
+
 # ---------------------------------------------------------------------------
 # What it is called
 # ---------------------------------------------------------------------------
 
 
-def words(tree: ast.expr, name_of: Callable[[str], str]) -> Optional[str]:
-    """What a formula of one series does to it: ``CPI, percent change from a year earlier``. None for one that puts several together, which the chart names."""
+def words(tree: ast.expr, name_of: Callable[[str], str], *, daily: bool = False) -> Optional[str]:
+    """What a formula of one series does to it: ``CPI, percent change from a year earlier``. None for one that puts several together, which the chart names.
+
+    :param daily: Whether the series is a daily one, whose last 200 values are 200 days on a market.
+    """
     if isinstance(tree, ast.BinOp) and isinstance(tree.op, ast.Mult) and CHANGE == _unit_or_none(tree):
         hundred = [one for one in (tree.left, tree.right) if isinstance(one, ast.Constant) and one.value == 100]
         if hundred:
-            return words(tree.right if hundred[0] is tree.left else tree.left, name_of)
+            return words(tree.right if hundred[0] is tree.left else tree.left, name_of, daily=daily)
     if _index_base(tree) is not None:
         found = names(tree)
         return name_of(found[0]) if len(found) == 1 and isinstance(_now(tree), ast.Name) else None
@@ -502,9 +543,9 @@ def words(tree: ast.expr, name_of: Callable[[str], str]) -> Optional[str]:
         name = _method(tree)
         if name == "annualized":
             tree = _of(tree)
-            steps.insert(0, _in_words(tree) + ", annual rate")
+            steps.insert(0, _in_words(tree, daily) + ", annual rate")
         else:
-            steps.insert(0, _in_words(tree))
+            steps.insert(0, _in_words(tree, daily))
         if _method(tree) == "diff" and _method(_of(tree)) == "log":
             tree = _of(tree)  # "log change" is of both
         tree = _of(tree)
@@ -524,7 +565,7 @@ def _unit_is_a_change(node: ast.expr) -> bool:
     return _method(node) in ("pct_change", "annualized") or _change_in(node) is not None
 
 
-def _in_words(node: ast.expr) -> str:
+def _in_words(node: ast.expr, daily: bool = False) -> str:
     name, given = _method(node), _given(node)
     assert name is not None
     if name in _LESS_OFTEN:
@@ -535,8 +576,9 @@ def _in_words(node: ast.expr) -> str:
     if name in _ROLLING:
         what = _ROLLING[name][1]
         if isinstance(given, Span):
-            return f"{given.words.replace(' ', '-').removesuffix('s')} {what}"
-        return f"{what} of {given} values"
+            # "200-day average" is, to everyone who reads markets, of 200 days on which they are open
+            return f"{what} over {given.count} calendar days" if given.unit == "d" else f"{given.words.replace(' ', '-').removesuffix('s')} {what}"
+        return f"{given}-day {what}" if daily else f"{what} of {given} values"
     if name == "shift":
         return ("the value before" if given in (None, 1) else f"{given} values before") if not isinstance(given, Span) else f"{_a(given)} earlier"
     if name in ("diff", "pct_change"):

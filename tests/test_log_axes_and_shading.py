@@ -74,11 +74,13 @@ def test_the_ticks_of_a_log_axis(low, high, ticks):
 def test_every_log_axis_holds_its_values_with_a_few_ticks():
     for power in range(-6, 12):
         for first in (1, 1.7, 3.3, 9.9):
-            for ratio in (1.0001, 1.03, 1.5, 3.9, 4.1, 30, 999, 1e5, 1e9):
+            for ratio in (1.0001, 1.03, 1.5, *(1.5 + 0.05 * at for at in range(60)), 30, 999, 1e5, 1e9):
                 low, high = first * 10.0 ** power, first * 10.0 ** power * ratio
                 ends = textcharts.log_ends([low, high])
                 assert ends[0] <= low * (1 + 1e-6) and ends[1] >= high * (1 - 1e-6)
-                assert 2 <= len(textcharts.log_ticks(ends)) <= 9, (low, high)
+                ticks = textcharts.log_ticks(ends)
+                assert 2 <= len(ticks) <= 9, (low, high)
+                assert math.isclose(ticks[0], ends[0]) and math.isclose(ticks[-1], ends[1]), (low, high, ends, ticks)
 
 
 def test_zero_has_no_place_on_a_log_axis_and_a_warning_says_so(tmp_path):
@@ -94,6 +96,9 @@ def test_zero_has_no_place_on_a_log_axis_and_a_warning_says_so(tmp_path):
     (LOG + 'type = "bar"\n', "a bar stands on 0, which a log axis never reaches"),
     (LOG + 'y2 = ["usrec"]\n', "A chart with a log axis has no `y2`"),
     ('y = ["gdp"]\nlog = true\n', 'write y_scale = "log"'),
+    ('y = ["gdp"]\nlog_y = true\n', 'write y_scale = "log"'),
+    ('y = ["gdp"]\nstart = "2020-03"\n', "`start` is not read. A chart is drawn whole"),
+    ('y = ["gdp.log()"]\n', 'y.short_key = "gdp.log()"'),
     ('y = ["gdp"]\nshade = true\n', "`shade` is the name of one column"),
     ('y = ["gdp"]\nrecessions = true\n', 'shade = "usrec"'),
     ('y = ["gdp"]\nshade = "usrce"\n', "Did you mean 'usrec'?"),
@@ -176,3 +181,47 @@ def test_under_the_pointer_a_month_is_a_month_and_a_computed_number_has_few_deci
     assert (figure["layout"]["xaxis"]["hoverformat"], figure["data"][0]["yhoverformat"]) == ("%b %Y", ",.2~f")
     plain = _figure(tmp_path, 'y = ["gdp"]\n', date=[date(2020, 1, day) for day in range(1, 7)])
     assert plain["layout"]["xaxis"]["hoverformat"] == "%b %-d, %Y" and "yhoverformat" not in plain["data"][0]
+
+
+def test_a_monthly_average_stands_where_the_monthly_column_beside_it_does(tmp_path):
+    days = pl.date_range(date(2020, 1, 1), date(2020, 4, 30), eager=True).to_list()
+    columns = {"date": days, "gdp": [float(day.month) for day in days], "usrec": [float(day.month) if day.day == 1 else None for day in days]}
+    alone, beside = (_figure(tmp_path, chart, **columns)["data"][0]["x"] for chart in ('y.a = "gdp.monthly(\'mean\')"\n', 'y.a = "gdp.monthly(\'mean\')"\ny2 = ["usrec"]\n'))
+    assert alone == ["2020-01-31", "2020-02-29", "2020-03-31", "2020-04-30"]
+    assert beside == ["2020-01-01", "2020-02-01", "2020-03-01", "2020-04-01"]
+    # A month that the other has no value in stands among the rest all the same
+    columns["usrec"] = [None if day.month == 2 else one for day, one in zip(days, columns["usrec"])]
+    figure = _figure(tmp_path, 'y.a = "gdp.monthly(\'mean\')"\ny2 = ["usrec"]\n', **columns)
+    assert figure["data"][0]["x"] == beside
+
+
+def test_a_quarter_made_of_months_dated_on_the_first_begins_on_its_first_day(tmp_path):
+    chart = 'y.a = "gdp.quarterly(\'mean\')"\n'
+    assert _figure(tmp_path, chart)["data"][0]["x"] == ["2020-01-01", "2020-04-01"]
+    ends = [date(2020, month, day) for month, day in ((1, 31), (2, 29), (3, 31), (4, 30), (5, 31), (6, 30))]
+    assert _figure(tmp_path, chart, date=ends)["data"][0]["x"] == ["2020-03-31", "2020-06-30"]
+
+
+def test_one_chart_that_cannot_be_drawn_does_not_stop_the_others(tmp_path):
+    with pytest.raises(ValueError) as error:
+        _figure(tmp_path, SHADED + "".join(f'\n[charts.{name}]\ndata = "dataframe/macro"\ny = ["{name}"]\n' for name in ("aaa", "zzz")))
+    assert "chart/aaa" in str(error.value) and "chart/zzz" in str(error.value)
+    assert (tmp_path / "_output/charts/gdp.pdf").is_file()
+
+
+def test_chosen_ends_of_a_log_axis_have_three_numbers_at_least():
+    for ends in ([11, 49], [3, 300], [96, 104], [1.1, 1.9], [0.021, 0.049], [6, 9]):
+        ticks = textcharts.log_ticks(ends)
+        assert 3 <= len(ticks) <= 12 and ends[0] <= ticks[0] and ticks[-1] <= ends[1], (ends, ticks)
+
+
+def test_bars_over_years_and_days_are_shaded_whole(tmp_path):
+    bars = SHADED + 'type = "bar"\n'
+    assert _bands(_figure(tmp_path, bars, date=[2001, 2002, 2003, 2004, 2005, 2006])) == [(2002.5, 2004.5)]
+    days = [date(2020, 1, day) for day in (1, 2, 3, 6, 7, 8)]
+    assert _bands(_figure(tmp_path, bars, date=days)) == [("2020-01-02T12:00:00", "2020-01-06T12:00:00")]
+
+
+def test_a_growth_may_have_a_unit_of_its_own(tmp_path):
+    figure = _figure(tmp_path, 'y.a = { formula = "(1 + gdp).cum_prod()", unit = "USD" }\n', gdp=[0.01] * 6)
+    assert textcharts.unit_over(figure["layout"], "yaxis") == "USD"

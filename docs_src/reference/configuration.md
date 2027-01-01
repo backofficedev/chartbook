@@ -408,7 +408,7 @@ y.two = { column = "dgs2", label = "2-year" }   # `two` is its name in an addres
 
 **A point has an address:** the chart, the line and the date. `cb:chart/yields#dgs10/2026-12-31` is checked wherever a claim's value is ({doc}`claims-and-tables`). Click a point on the site to see its address, with a button that copies it. A site built with Sphinx shows the chart and no addresses. Along an axis of numbers it is `#rate/2.5`.
 
-**What is refused,** with what to do: lines in two units on one axis, a line with no unit beside one that has one, two rows for one date, a column that is not numbers, and a column that is not there. A missing value is a gap in its line, and a value with a gap on both sides is a dot. A holiday is no gap: a daily line goes on over up to six days. A monthly series in a daily table is drawn from month to month.
+**What is refused,** with what to do: lines in two units on one axis, a line with no unit beside one that has one, two rows for one date, a column that is not numbers, and a column that is not there. A missing value is a gap in its line, and a value with a gap on both sides is a dot. A holiday is no gap: a daily line goes on over up to ten days without a value. A monthly series in a daily table is drawn from month to month.
 
 **A formula** has series of the dataframe, numbers, `+ - * / **` and brackets, and lags, changes, percent changes, averages and logs, such as `cpi.pct_change('1y')`. {doc}`chart-formulas` has them all. Its key is the line's name in an address:
 
