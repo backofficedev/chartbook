@@ -3067,18 +3067,22 @@ def _search_records_from_manifest(manifest, base_dir=None):
     help="Search a single local pipeline directory instead of the catalog.",
 )
 def search_cmd(query, kinds, pipelines, tags, sort, limit, catalog, project_dir):
-    """Fuzzy and full-text search across catalog or pipeline assets.
+    """Search the names, the texts and the tags of the assets of the catalog, or of one pipeline.
 
     Finds what the site's search finds, in its order: names first, then what
     a claim says (its body, and the keys of its values), then tags,
     descriptions, IDs, a dataset's columns, a table's rows and columns, the
     sources (`H.15`, or a series code such as `DGS10`), the maintainer and
-    the words of write-ups, with filters by asset type, pipeline and tag. Several words are found in any
-    order, with quotes around them or without, each where it starts a word,
-    and a word typed with a hyphen is
+    the words of write-ups, with filters by asset type, pipeline and tag.
+    Several words are found in any order, with quotes around them or
+    without, each where it starts a word, and a word typed with a hyphen is
     found written with an underscore or a space: `ten-year` finds the key
-    `ten_year`. The words are those of the site as it was last built, and,
-    for a pipeline snapshotted since, those of its newest snapshot.
+    `ten_year`. Letters may be left out of a name (`cyc` finds Current
+    Yield Curve); a word with a wrong letter, or two in the wrong order, is
+    not found.
+
+    The words are those of the site as it was last built, and, for a
+    pipeline snapshotted since, those of its newest snapshot.
 
     \b
     Examples:
@@ -6173,7 +6177,8 @@ def run_command(script, project_dir, force, make_snapshot, frozen, remake, upstr
       2. Runs the `build` script of chartbook.toml.
       3. Looks for what chartbook.toml declares. Something with a path
          that the build did not write, or the file of a DuckDB source,
-         fails the run.
+         fails the run. So does a number typed in a text or a paper
+         and linked to a claim, where the data now says another.
       4. Locks the hash of each dataframe it made and has not locked yet
          in chartbook.lock, and checks the others against it. One that
          differs is a warning; --no-output-lock and --snapshot lock
@@ -6777,6 +6782,8 @@ def _run_script(
             for one in otherwise:
                 _say.warning(f"{one.name} is kept, and what is on disk is {one.said}.")
             _say.to_type(*snapshots.put_back_said(otherwise, step.directory))
+        if step.id in report.not_as_locked or to_see.get(step.id, _ReviewsStand()).rules_not_met:
+            continue  # what comes first was said, and a snapshot is not next
         # What a build ran on is noted by asking git, so a build before there was a repository is no build to snapshot
         if step.id in report.not_in_git:
             _say.to_type(f"Put this folder in git and commit. Then, to put it in your catalog, {readable}", f"chartbook run{there}", f"chartbook snapshot{there}")
@@ -6784,7 +6791,7 @@ def _run_script(
             pass  # a snapshot of it would be refused, as was just said
         elif step.id in report.build_again:
             _say.to_type(f"Commit, then build once more and put it in your catalog, {readable}", f"chartbook run{there}", f"chartbook snapshot{there}")
-        elif step.id not in report.not_as_locked and _all_committed(step.directory):
+        elif _all_committed(step.directory):
             _say.to_type(f"To put it in your catalog, {readable}", f"chartbook snapshot{there}")
         else:
             _say.to_type(f"Commit, then put it in your catalog, {readable}", f"chartbook snapshot{there}")
@@ -10259,7 +10266,7 @@ def install_agents(ctx, force):
 
 
 @catalog.command("migrate", short_help="Make a catalog.toml of an old folder catalog, and keep a backup")
-@click.option("--catalog", "catalog_path", type=_Path())
+@click.option("--catalog", "catalog_path", type=_Path(), help="The folder of the old catalog, where it is not this one or your default")
 def catalog_migrate(catalog_path):
     """Replace a folder catalog with catalog.toml, keeping an exact backup."""
     from chartbook.catalog_config import migrate
@@ -11259,7 +11266,7 @@ def _audit_fails_by_itself(context, _option, typed):
         )
 
 
-@claims_group.command("audit", short_help="Check where claims and tables come from, or what one feeds")
+@claims_group.command("audit", short_help="Check where claims come from, or what one feeds")
 @click.argument("ref", required=False, default=None)
 @click.option(
     "--impact",
@@ -11302,7 +11309,11 @@ def claims_audit(
     allow_untracked,
     project_dir,
 ):
-    """Check where claims and tables come from; or, with --impact, list what depends on one asset, here and in the catalog's other pipelines.
+    """Check where claims come from, or list what depends on one asset.
+
+    `chartbook audit` does the same for tables too, and for any asset that
+    you name. --impact lists what depends on an asset, here and in the
+    catalog's other pipelines.
 
     Exits 1 where a check, a pin, a locked output or a rule of the policy fails.
     """
@@ -11369,9 +11380,12 @@ def audit_cmd(
     _audit_command(True, ref, impact_ref, run_verifiers, auditor_names, auditor_opts, policy_path, allow_untracked, project_dir)
 
 
-@main.group("review", short_help="Record reviews of assets")
+@main.group("review", short_help="Record reviews, and list what is left to review")
 def review_group():
-    """Record who reviewed an asset and what they found, and list how the reviews of each asset stand."""
+    """Record who reviewed an asset and what they found, and list what is left to review.
+
+    How the reviews of each asset stand is in `chartbook audit`.
+    """
 
 
 @review_group.command("add", short_help="Record a review of an asset, or go through all that is left to review")
@@ -11920,7 +11934,7 @@ def _url_here(url) -> str:
 
 @store.command("remove", short_help="Take a store out of your catalog; its files stay")
 @click.argument("name")
-@click.option("--catalog", "catalog_path", type=_Path())
+@click.option("--catalog", "catalog_path", type=_Path(), help="Another catalog.toml than this machine's own")
 def store_remove(name, catalog_path):
     """Remove a store from the catalog; its files are untouched."""
     from chartbook import tomlfile

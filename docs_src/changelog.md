@@ -56,6 +56,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A wrong `k`, `M`, `B` or `T` typed right after a linked amount of money is found:** `$[8.1](…)M` passed where the data says 8.1 billion. The words `million` and `billion` were read already.
 - **`chartbook snapshot` no longer asks you to commit a file in which only the line endings differ from the checkout,** as on Windows, where a build writes LF and git checked the file out with CRLF. There was nothing to commit, and it was refused all the same. ([#403](https://github.com/backofficedev/chartbook/issues/403))
 - `chartbook snapshot` no longer refuses a build because `chartbook install agents` wrote `AGENTS.md` after it.
+- **`chartbook claims unlinked` lists a fall that is written in words:** where a paper links −12.2% and also says "fell by 12.2%", the second is listed, `with the other sign`, as soon as the data moves.
+- **A build of a project from the template runs nothing where nothing changed.** It built the site anew each time. A project you made before keeps its own `dodo.py`.
+- **Messages that were said twice, or were not so:**
+  - A warning about `chartbook.toml` is said once in a command, also where the build starts `chartbook` again, and a `tex_files` path that does not exist is one short line.
+  - An output whose `date_col` is not the locked one is counted once, as wrong. It was counted among those that match too. A misspelt `datecol` is no longer answered with the command that would lock the mistake.
+  - After a run that stopped at a wrong number, `chartbook run --check` no longer says that the build failed.
+  - `chartbook run` does not suggest `chartbook snapshot` where an output is not as locked or a review rule is not met. What comes first is said alone.
 - **A git worktree has the ID of its main checkout, also where the repository has no remote.** It was named after its own folder. An agent's worktree then built another pipeline, and its snapshot stood apart in the catalog.
 - **`chartbook.env.get` reads the `.env` of your project, and no other.** Where the project had none, it could take values from a `.env` in a folder above the project, or above the one ChartBook is installed in. It now also finds the project's `.env` from a git worktree, and for a script run from another folder. When `chartbook run` builds a git dependency, that build gets the keys in your project's `.env`, and none of your project's folders. If a name is nowhere, the message names the files that were read, or the one to make. {ref}`the-env-file` has the order.
 - **A pipeline keeps its color in the catalog when you add another project.** The color now follows from its ID.

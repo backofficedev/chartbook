@@ -157,3 +157,93 @@ def test_a_lockfile_that_cannot_be_read_is_named_once(rides):
     (rides / "chartbook.lock").write_text("{", encoding="utf-8", newline="\n")
     found = [line for line in _said(rides, "run", "--check", code=1).splitlines() if line.startswith("chartbook.lock: [lock] ")]
     assert len(found) == 1 and found[0].startswith("chartbook.lock: [lock] cannot be read: ") and str(rides) not in found[0], found
+
+
+CLAIM = '''
+[claims.total]
+name = "Total"
+body = "There were [22](#rides) rides."
+depends_on = ["dataframe/rides"]
+
+[claims.total.data]
+rides = { value = 22 }
+'''
+
+
+def _with_a_claim(folder, more=""):
+    with (folder / "chartbook.toml").open("a", encoding="utf-8", newline="\n") as file:
+        file.write(CLAIM + more)
+    _commit(folder)
+
+
+@pytest.mark.posix
+def test_a_typed_number_that_is_wrong_is_not_said_to_be_a_failed_build(rides):
+    _edit(rides, '"{python}" -m chartbook._launcher run --check || true\n'.replace("{python}", sys.executable), "")
+    _with_a_claim(rides)
+    _edit(rides, "[22](#rides)", "[21](#rides)")
+    _commit(rides)
+    assert "'21'" in _said(rides, "run", code=1)
+    said = _said(rides, "run", "--check", code=1)
+    assert "'21'" in said and "last build" not in said, said
+    said = _said(rides, "snapshot", code=1)
+    assert "its last build here ended, and the check after it found something wrong (it began " in said, said
+    assert "failed, was stopped" not in said and "chartbook run --check\n" in said, said
+    # A build script that fails is said to have failed, as before
+    (rides / "build.py").write_text("raise SystemExit(3)\n", encoding="utf-8", newline="\n")
+    _said(rides, "run", code=3)
+    assert "its last build here failed, was stopped, or is still running" in _said(rides, "run", "--check", code=1)
+
+
+@pytest.mark.posix
+def test_a_run_names_no_snapshot_where_something_else_comes_first(rides):
+    assert "chartbook snapshot" in _said(rides, "run")
+    (rides / "build.py").write_text(BUILD.replace(",12", ",13"), encoding="utf-8", newline="\n")
+    said = _said(rides, "run")
+    assert "chartbook lock outputs --update" in said and "chartbook snapshot" not in said, said
+    (rides / "build.py").write_text(BUILD, encoding="utf-8", newline="\n")
+    _with_a_claim(rides, '\n[[policy.reviews]]\nkinds = ["claim"]\nscope = "text"\n')
+    said = _said(rides, "run")
+    assert "chartbook review ls" in said and "chartbook snapshot" not in said, said
+
+
+def test_the_records_of_reviews_and_of_a_catalog_are_as_their_schemas_say(rides, tmp_path):
+    """Each kind of review, one of a method with the code it names, and a catalog whose rule asks for one."""
+    import jsonschema
+
+    from chartbook import index
+    from chartbook.manifest import load_manifest
+
+    _with_a_claim(rides)
+    _edit(rides, "[claims.total]\n", '[claims.total]\ncode = "build.py"\n')
+    _commit(rides)
+    for scope in ("method", "text"):
+        _said(rides, "review", "add", "claim/total", "--scope", scope, "--verdict", "approved", "--set", "reviewer=ann")
+    catalog = tmp_path / "catalog"
+    catalog.mkdir()
+    (catalog / "catalog.toml").write_text(
+        '[catalog]\nname = "C"\n\n[[policy.reviews]]\nkinds = ["claim"]\nscope = "text"\n', encoding="utf-8", newline="\n"
+    )
+    of_reviews = [one for one in index.build_index(load_manifest(rides))["records"] if one["kind"] == "Review"]
+    assert sorted(one["scope"] for one in of_reviews) == ["method", "text"]
+    of_catalog, = [one for one in index.build_index(load_manifest(catalog))["records"] if one["kind"] == "Catalog"]
+    assert of_catalog["policy"]["reviews"]
+    for record in (*of_reviews, of_catalog):
+        schema = json.loads(index.schema_path(record["kind"]).read_text(encoding="utf-8"))
+        jsonschema.validate(json.loads(json.dumps(record)), schema)
+        assert "value review" not in json.dumps(schema)
+
+
+def test_the_help_says_what_each_command_does():
+    from click.testing import CliRunner
+
+    from chartbook.cli import main
+
+    def help_of(*words):
+        return " ".join(CliRunner().invoke(main, [*words, "--help"]).output.split())
+
+    assert "uzzy" not in help_of("search")
+    assert "list what is left to review" in help_of("review")
+    assert "claims and tables" not in help_of("claims", "audit")
+    assert "linked to a claim, where the data now says another" in help_of("run")
+    assert "--catalog PATH The folder of the old catalog" in help_of("catalog", "migrate")
+    assert "--catalog PATH Another catalog.toml" in help_of("store", "remove")

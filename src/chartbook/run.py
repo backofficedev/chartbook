@@ -52,7 +52,6 @@ import signal
 import subprocess
 import sys
 import tempfile
-import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable, Optional, Union
@@ -2630,6 +2629,8 @@ def run(
                     report.failed, report.exit_code = step, 1
                     report.undeclared = its_own
                     report.not_as_it_says = list(_post_problems)
+                    if noted is not None:
+                        built.not_as_it_says(noted)
                     # One problem a line, each as `chartbook run --check` says it
                     shown = _say.advice_once(_say.ended(p.format(step.directory)) for p in _post_problems[:5])
                     report.reason = "post-build check failed:\n  " + "\n  ".join(shown)

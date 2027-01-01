@@ -44,7 +44,7 @@ Type a command in the project's folder or in any folder inside it. In one inside
 | `chartbook restore` | Put missing `keep = true` outputs, the files that a kept folder has lost, or the outputs you name, back on disk from this pipeline's snapshots: the newest version that passes `chartbook.lock`, else the newest. |
 | `chartbook review` | List what is left to review (`review ls`), record a review of how an asset is made or of what is written (`review add ASSET --scope method --verdict approved`), and go through the list one at a time (`review add`). |
 | `chartbook run` | Lock inputs and outputs, run the build script, and fail where a declared output is not there or a dataframe cannot be read (add `--check` for strict checks). |
-| `chartbook search` | Fuzzy-search assets, write-ups, and pipelines across your stores with type, pipeline, and tag filters. |
+| `chartbook search` | Search the assets, write-ups and pipelines of your catalog, by type, pipeline and tag too. Words are found in any order, each from its beginning. |
 | `chartbook snapshot` | Freeze a committed build in your store for downstream pipelines and the catalog. |
 | `chartbook store` | Add, list, inspect, take (`store own`), or clean up (`store gc`, `store forget`) stores, move a pipeline from one to another (`store move`), or send its snapshots to someone (`store export`, `store import`). |
 | `chartbook tables` | Inspect, read, or write structured data for declared tables. |

@@ -10597,6 +10597,10 @@ def _check_outputs_build_guard(project_dir: Path, root: str, *, as_is: bool) -> 
             return (
                 "The last `chartbook run` did not finish cleanly." + first
             )
+        if error.why == "checked":
+            return (
+                "The check after the last `chartbook run` found something wrong." + first.replace("Build it first:", "Once that is right:")
+            )
         if error.why == "none":
             return (
                 "No `chartbook run` of this folder is recorded." + first
