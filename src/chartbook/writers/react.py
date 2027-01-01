@@ -374,6 +374,7 @@ def thumbnail(figure: dict, points: int = 90) -> Optional[list]:
     """A chart card's picture: its first lines, each as at most *points* bucket means, scaled to 0..1."""
     lines = []
     categories: dict[str, int] = {}
+    logged = ((figure.get("layout") or {}).get("yaxis") or {}).get("type") == "log"
     for trace in figure.get("data", [])[:8]:
         kind = trace.get("type", "scatter")
         if kind not in ("scatter", "scattergl", "bar"):
@@ -393,6 +394,8 @@ def thumbnail(figure: dict, points: int = 90) -> Optional[list]:
             num_xs = [float(categories.setdefault(x, len(categories))) for x in xs]
         pairs = [(x, _number(y)) for x, y in zip(num_xs, ys)]
         pairs = [(x, y) for x, y in pairs if x is not None and y is not None]
+        if logged and (trace.get("yaxis") or "y") == "y":
+            pairs = [(x, math.log10(y)) for x, y in pairs if y > 0]
         if len(pairs) < 2:
             continue
         mode = trace.get("mode", "lines")

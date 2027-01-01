@@ -489,14 +489,18 @@ name = "Treasury yields"                # the title, and the figure's caption in
 caption = "Monthly averages."           # printed as "Note: ..."
 data = "dataframe/treasury_yields"      # no depends_on, path or preview_path: ChartBook fills them in
 y.dgs10 = { label = "10-year" }         # a column; without a label, its name on the dataframe
-y.slope = "dgs10 - dgs2"                # a formula: series, numbers, + - * / and brackets
+y.slope = "dgs10 - dgs2"                # a formula: series, numbers, + - * / **, brackets, and the methods below
 y2.policy_rate = "effr"                 # read on a second axis, on the right
 # type = "bar"                          # draws `y` as bars, over dates or names (x = "country")
 ```
 
 - Plain columns are a list: `y = ["dgs10", "dgs2"]`. Names and units come from `series.dgs10 = { name = "...", unit = "pct" }` on the dataframe, and the `Sources:` line from the dataframe's `sources`.
 - One axis has one unit. Where a formula multiplies or divides, say its unit: `y.bps = { formula = "100 * (dgs10 - dgs2)", unit = "bps" }`.
-- A lag, a filter, a join or an average by group is made in the build, as a column.
+- Transform a series in the formula, in polars' words with lengths of time: `cpi.pct_change('1y')`, `cpi.pct_change('3mo').annualized()`, `dgs10.diff('1y')`, `dgs10.rolling_mean(200)` (a bare count is for daily data only), `gdp.log()`, `100 * gdp / gdp.at('2019-12')`, `dgs10.monthly('mean')` (also `weekly`, `quarterly`, `yearly`; `'last'`, `'sum'`, ...), `(1 + ret).cum_prod()`. Spans: `'1y'`, `'1q'`, `'3mo'`, `'4w'`, `'30d'`, by the calendar and not by rows.
+- A percent change is a fraction inside a formula and percent on the chart. With a series in percent, write `100 *` before it: `dgs10 - 100 * cpi.pct_change('1y')`. The change of a rate is `.diff()`.
+- `y_scale = "log"` is a log axis (lines, no `y2`). `shade = "usrec"` greys where that 0/1 column is 1.
+- Of a table with a row per country or firm, pick the rows of each line: `pick.italy = { country = "Italy", tenor = "5Y" }`, `value = "spread"`, then `y = ["italy"]` or `y.gap = "italy - spain"`. A pick may have a `value` of its own, for numbers in another column.
+- A join, any other filter, a mean by group, and seasonal adjustment are made in the build, as a column.
 - All the charts of a project have one look, on the site and in a paper: `chart_style` under `[project]`, a name (`"outlook"`, the default, or `"bright"`), colours (`["#1f3a5f", "#b5542b"]`), a table (`colors`, `dark_colors`, `font` `"serif"` or `"sans"`, `font_size`, `line_width`) or a `.toml` file. In `catalog.toml` it is for every chart of the catalog. Try one with `chartbook charts draw --style bright`. Do not choose colours the person did not ask for.
 - Cite a point by its line and its place along the axis: `[4.18%](cb:chart/yields#dgs10/2026-12-31)`, `\cbcheck{4.18}{chart/yields\#dgs10/2026-12-31}`. Read one with `chartbook charts get "chart/yields#dgs10/2026-12-31"`.
 - A claim shows the chart with limits of its own: `shown_by = [{ asset = "chart/yields", x_range = ["2024-01", "2026-12"] }]` (`y_range`, `y2_range`, `caption`). In a note or a README: `![](cb:chart/yields?x_range=2024-01..2026-12)`. New limits reopen the review of the claim's text. Ask the person before you choose limits that change what the eye sees.

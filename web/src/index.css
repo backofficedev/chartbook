@@ -595,6 +595,11 @@ body {
   }
 }
 
+/* The line under the pointer without the white edge that plotly gives it on a page it takes for white */
+.js-plotly-plot line.spikeline[stroke="rgb(255, 255, 255)"] {
+  display: none;
+}
+
 /* plotly's modebar, in the site's ink */
 .js-plotly-plot .modebar,
 .js-plotly-plot .modebar-group {

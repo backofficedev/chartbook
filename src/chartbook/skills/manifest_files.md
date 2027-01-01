@@ -445,7 +445,10 @@ y = ["dgs10", "dgs2"]
 - `y` is a list of columns of one unit, or a row each: `y.two = { column = "dgs2", label = "2-year" }`.
   A row may be a formula: `y.slope = "dgs10 - dgs2"`, or `{ formula = "100 * (dgs10 - dgs2)", unit = "bps" }`.
 - `y2` takes the same, and is read on a second axis, on the right. `y` and `y2` have at most 8 lines together.
+  Methods change a series, by the calendar: `"cpi.pct_change('1y')"`, `"gdp.log()"`, `"dgs10.rolling_mean('3mo')"` (SKILL.md, "Charts").
 - `type = "bar"` draws `y` as bars. `y2` is always lines.
+- `y_scale = "log"` is a log axis, for lines with no `y2`. `shade = "usrec"` greys where that column is 1.
+- `pick.italy = { country = "Italy" }` and `value = "spread"` take lines out of a table with a row per country or firm.
 - `sources_line = "..."` replaces the line of sources.
 
 **A claim that shows a chart, with limits of its own:**
