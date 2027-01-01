@@ -1,9 +1,9 @@
 import { fmtScore } from "../claimValues";
-import { counted, dotted } from "../text";
+import { counted, dotted, withoutCharts } from "../text";
 import { ArrowRight, BookOpen, CheckCircle2, Cpu, FolderOpen, Layers, Quote, Table2 } from "lucide-react";
 import { useMemo } from "react";
 import { movedInputs } from "../training";
-import { byId, byKey, charts, claims, dataframes, fileAssets, fmtBytes, fmtDataDate, fmtInt, models, notebooks, notes, pipelineColor, hasPolicy, pipelineOf, pipelines, records, site, tableMeta, tables, titleCase, type DiagnosticRow, type Rec } from "../data";
+import { byId, byKey, charts, claims, dataframes, fileAssets, fmtBytes, fmtDataDate, fmtInt, models, notebooks, notes, pipelineColor, hasPolicy, mustHave, pipelineOf, pipelines, records, site, tableMeta, tables, titleCase, type DiagnosticRow, type Rec } from "../data";
 import { Chip, Filters, FromPipeline, inView, SortHead, useListView } from "../components/listing";
 import { ChartCard, Lineage } from "../components/parts";
 import { Badge, Card, cx, Empty, PageHeader, RecLink, SectionTitle, Stat, usePaged } from "../components/ui";
@@ -385,7 +385,7 @@ export function ClaimsPage() {
   const [view, change] = useListView();
   // every claim is filtered first, then paged; a store's body is read as the page shows it ("150&#44;000" is "150,000")
   const matching = claims.filter(
-    (c) => inView(c, { ...view, q: undefined }) && (!view.q || folded(decodeReferences(`${titleOf(c)} ${c.name} ${c.description ?? ""} ${c.body ?? ""} ${c.id}`)).includes(folded(view.q))),
+    (c) => inView(c, { ...view, q: undefined }) && (!view.q || folded(decodeReferences(`${titleOf(c)} ${c.name} ${c.description ?? ""} ${withoutCharts(c.body ?? "")} ${c.id}`)).includes(folded(view.q))),
   );
   const { shown, pager } = usePaged(matching, 25, JSON.stringify([view.pipeline, view.tag, view.q]));
   return (
@@ -405,7 +405,7 @@ export function ClaimsPage() {
                 : c.values && Object.keys(c.values).length
                   ? counted(Object.keys(c.values).length, "value")
                   : "words only";
-            const preview = c.description || c.body;
+            const preview = c.description || withoutCharts(c.body ?? "");
             return (
               <RecLink key={c.id} r={c} className="group flex items-start gap-4 px-5 py-4 hover:bg-surface-2">
                 <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-lg bg-surface-2">
@@ -464,7 +464,7 @@ function DiagnosticLine({ row }: { row: DiagnosticRow }) {
       {row.missing.length ? (
         <span className="flex flex-wrap gap-1.5 md:max-w-[55%] md:justify-end">
           {row.missing.map((m) => (
-            <span key={m} className={cx("rounded-md px-1.5 py-0.5 font-mono text-[11.5px] [overflow-wrap:anywhere]", hasPolicy ? "bg-warn-soft text-warn" : "bg-surface-2 text-ink-2")}>
+            <span key={m} className={cx("rounded-md px-1.5 py-0.5 font-mono text-[11.5px] [overflow-wrap:anywhere]", mustHave(row).includes(m) ? "bg-warn-soft text-warn" : "bg-surface-2 text-ink-2")}>
               {m}
             </span>
           ))}
@@ -555,9 +555,10 @@ export function DiagnosticsPage() {
   if (!d) return <Empty>Diagnostics are made for a catalog: this site is a pipeline's.</Empty>;
   const rows = d.rows;
   const complete = rows.filter((r) => !r.missing.length).length;
-  // With no policy in catalog.toml nothing is required, and these are the fields ChartBook suggests: a pipeline
+  // With no policy in catalog.toml nothing is required but the data a chart is drawn from, and these are the fields ChartBook suggests: a pipeline
   // that leaves one out fails nothing, and no word or colour here says that it does
   const policy = hasPolicy;
+  const noData = policy ? 0 : rows.filter((r) => mustHave(r).length).length;
   const lacking = policy ? "Missing a required field" : "Could say more";
   const shown = all ? rows : rows.filter((r) => r.missing.length);
   const byPipeline = new Map<string, DiagnosticRow[]>();
@@ -569,14 +570,14 @@ export function DiagnosticsPage() {
         description={
           policy
             ? "What each pipeline and asset declares in its chartbook.toml, against the fields this catalog's policy requires."
-            : "What each pipeline and asset could still say of itself in its chartbook.toml. This catalog has no policy, so none of these fields is required."
+            : `What each pipeline and asset could still say of itself in its chartbook.toml. This catalog has no policy, so ${noData ? "one of these fields alone is required: the depends_on of a chart, which names the data it is drawn from (an empty list says that there is none)" : "none of these fields is required"}.`
         }
       />
       <Card className="mb-10 grid grid-cols-2 gap-6 p-6 md:grid-cols-3">
         {policy ? (
           <Stat label="Meet the policy" value={`${complete} of ${rows.length}`} sub={rows.length ? `${Math.round((100 * complete) / rows.length)}%` : undefined} />
         ) : (
-          <Stat label="Pipelines and assets" value={rows.length} sub="nothing is required of them" subWraps />
+          <Stat label="Pipelines and assets" value={rows.length} sub={noData ? `${counted(noData, "chart")} ${noData === 1 ? "does" : "do"} not name the data` : "nothing is required of them"} subWraps />
         )}
         <Stat label={lacking} value={rows.length - complete} sub={policy ? undefined : "optional fields they leave out"} subWraps />
         <Stat label="Pipelines" value={new Set(rows.map((r) => r.pipeline)).size} />

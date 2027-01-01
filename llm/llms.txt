@@ -40,7 +40,7 @@ Seven commands cover most of ChartBook (including two one-time helpers):
 - [Check a Whole Paper](docs_src/guide/a-whole-paper.md): `[tables.*]` and its cells (`\cbcheck{23.80}{table/x\#row/column}`), `\cbtable`, `\cbchart`; another project's numbers with `mode = "results"`; typing new numbers after a refresh from `chartbook run --check --json`; `chartbook claims check-tex --appendix` for a reviewer
 - [Audit What a Result Rests On](docs_src/guide/audit-a-result.md): one rule that a person reads every claim; the two kinds of review, method and text; `chartbook review ls`, `chartbook review add`, `chartbook audit`, `--impact`, and `chartbook lineage`
 - [Protect Costly Outputs](docs_src/guide/keeping-costly-outputs.md): `keep = true` on expensive outputs; `chartbook run` stops before it makes a missing one again while your store has it; `chartbook restore` puts it back
-- [Upgrading](docs_src/upgrading.md): from 0.9.1 to 0.9.2 (reviews of a method and of a text), from 0.8 to 0.9.0 (two packages; what to do once on your computer and in each project), from 0.7 to 0.8.0 (each project, each store, the commands that changed), and from 0.6 or earlier (`chartbook upgrade`)
+- [Upgrading](docs_src/upgrading.md): from 0.9.1 to 0.9.2 (reviews of a method and of a text) and to 0.9.3 (a chart names its data), from 0.8 to 0.9.0 (two packages; what to do once on your computer and in each project), from 0.7 to 0.8.0 (each project, each store, the commands that changed), and from 0.6 or earlier (`chartbook upgrade`)
 - [Roadmap](docs_src/roadmap.md): what works now (one machine, a store in a shared or synced folder), what is untested (SQL warehouses), what is next
 
 ## Reference
@@ -73,7 +73,7 @@ When a command stops, its message says what is wrong and what to type next. Show
 
 ### Build, and add an output
 
-1. Declare the output in `chartbook.toml` first: `[dataframes.NAME]` with `path` and `docs`, or `[charts.NAME]`, `[tables.NAME]`, `[claims.NAME]`, `[notes.NAME]`, `[notebooks.NAME]`, `[models.NAME]`, `[files.NAME]`. Name what it is made from: `depends_on = ["dataframe/yields"]`. A chart is an `.html`, `.png`, `.jpg`, `.svg` or `.pdf`. `_data/` and `_output/` stay out of git.
+1. Declare the output in `chartbook.toml` first: `[dataframes.NAME]` with `path` and `docs`, or `[charts.NAME]`, `[tables.NAME]`, `[claims.NAME]`, `[notes.NAME]`, `[notebooks.NAME]`, `[models.NAME]`, `[files.NAME]`. Name what it is made from: `depends_on = ["dataframe/yields"]`. For a chart of lines or bars from one dataframe, write `data` and `y` and no script: ChartBook draws it (below). Any other chart is an `.html`, `.png`, `.jpg`, `.svg` or `.pdf` at a `path`. `_data/` and `_output/` stay out of git.
 2. Have the build write that path. In Python: `data.path("NAME")` for a dataframe, `assets.path("chart/NAME")` for any other.
 3. `chartbook run`, not the script by itself. It pins what has no pin, runs `[scripts] build`, and fails where a declared output was not written, a dataframe cannot be read, or a linked number in the text is not the stored one.
 4. `chartbook run --check`. It builds nothing, and lists every problem: missing metadata, broken paths and links, wrong numbers, licenses about to end.
@@ -221,7 +221,9 @@ chartbook claims check-tex [PATHS...]           # Checks each \cbcheck of a LaTe
 chartbook claims unlinked [PATHS...]            # Numbers typed with no link, beside a cited value (--all)
 chartbook claims audit [REF]                    # `chartbook audit` of claims alone
 chartbook tables show REF     # A table's values. One cell: chartbook tables get REF#ROW/COLUMN; write its data: chartbook tables write NAME --set KEY=VALUE
-chartbook export tex OUT.tex  # Macros for a paper: \cbval, \cbtable, \cbchart (--catalog-url URL --underline-links: each number links to the catalog)
+chartbook charts draw [NAME...]    # Draws the charts written as text again, without a build (`chartbook run` draws them after it)
+chartbook charts get REF#LINE/PLACE   # One point of such a chart (--as UNIT)
+chartbook export tex OUT.tex  # Macros for a paper: \cbval, \cbtable, \cbchart, \cbfigure, \cbnotes (--catalog-url URL --underline-links: each number links to the catalog)
 chartbook review ls           # What is left to review
 chartbook review add ASSET --scope method|text --verdict WORD --set KEY=VALUE   # Records one (--set-toml, --file PATH)
 chartbook audit [KIND/NAME]   # Every check, review and rule, and what each result rests on. Exit 1 where it prints FAILED (--run-verifiers, --auditor NAME, --policy PATH)
@@ -305,6 +307,34 @@ path = "./_data/data.parquet"
 date_col = "date"
 docs = "Documentation for this dataset."
 ```
+
+A chart of lines or bars needs no script. Write it in `chartbook.toml`, and `chartbook run` draws it (HTML for the site, PDF for a paper):
+
+```toml
+[project]
+sources_last = "Authors' analysis"      # ends the line of sources under every chart
+
+[charts.yields]
+name = "Treasury yields"                # the title, and the figure's caption in LaTeX
+caption = "Monthly averages."           # printed as "Note: ..."
+data = "dataframe/treasury_yields"      # no depends_on, path or preview_path: ChartBook fills them in
+y.dgs10 = { label = "10-year" }         # a column; without a label, its name on the dataframe
+y.slope = "dgs10 - dgs2"                # a formula: series, numbers, + - * / and brackets
+y2.policy_rate = "effr"                 # read on a second axis, on the right
+# type = "bar"                          # draws `y` as bars, over dates or names (x = "country")
+```
+
+- Plain columns are a list: `y = ["dgs10", "dgs2"]`. Names and units come from `series.dgs10 = { name = "...", unit = "pct" }` on the dataframe, and the `Sources:` line from the dataframe's `sources`.
+- One axis has one unit. Where a formula multiplies or divides, say its unit: `y.bps = { formula = "100 * (dgs10 - dgs2)", unit = "bps" }`.
+- A lag, a filter, a join or an average by group is made in the build, as a column.
+- All the charts of a project have one look, on the site and in a paper: `chart_style` under `[project]`, a name (`"outlook"`, the default, or `"bright"`), colours (`["#1f3a5f", "#b5542b"]`), a table (`colors`, `dark_colors`, `font` `"serif"` or `"sans"`, `font_size`, `line_width`) or a `.toml` file. In `catalog.toml` it is for every chart of the catalog. Try one with `chartbook charts draw --style bright`. Do not choose colours the person did not ask for.
+- Cite a point by its line and its place along the axis: `[4.18%](cb:chart/yields#dgs10/2026-12-31)`, `\cbcheck{4.18}{chart/yields\#dgs10/2026-12-31}`. Read one with `chartbook charts get "chart/yields#dgs10/2026-12-31"`.
+- A claim shows the chart with limits of its own: `shown_by = [{ asset = "chart/yields", x_range = ["2024-01", "2026-12"] }]` (`y_range`, `y2_range`, `caption`). In a note or a README: `![](cb:chart/yields?x_range=2024-01..2026-12)`. New limits reopen the review of the claim's text. Ask the person before you choose limits that change what the eye sees.
+- In LaTeX, `\cbfigure{yields}` is the whole figure, `\cbchart{yields}` the picture, `\cbnotes{yields}` its note and sources. `\cbfigure{claim/NAME}` prints the chart as that claim shows it. The paper needs `\usepackage{graphicx}`, and the build runs `chartbook export tex` before LaTeX. Another project's chart is printed through a claim of this project that shows it.
+- After the data change, `chartbook run` or `chartbook charts draw` draws it again. Until then `chartbook run --check` fails.
+- In a shared project, the first such chart comes with `requires_chartbook = ">=0.9.3"` under `[project]`: an older ChartBook misreads it.
+
+Every chart names its dataframes: `depends_on = ["dataframe/x"]` (`data` does it for a chart written as text), or `depends_on = []` for one drawn from no data. `chartbook run --check` fails without it.
 
 ## Directory Structure
 

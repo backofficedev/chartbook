@@ -1,7 +1,7 @@
 // Run with `npm test`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { dayOf, localDate, paramText, safeDecode, withoutMarkers, yearOf, counted, cutWords, withoutTitle, shortDtype, kindsWords, publicationOf, crossHref, dotted, mathParts, upstreamWords, withoutFormulas, headingNamed, headingSlug, claimsAndTablesLead, kindUnderName, openedAtHome } from "../src/text.ts";
+import { dayOf, localDate, paramText, safeDecode, withoutMarkers, yearOf, counted, withoutTitle, shortDtype, kindsWords, publicationOf, crossHref, dotted, mathParts, upstreamWords, withoutFormulas, headingNamed, headingSlug, claimsAndTablesLead, kindUnderName, openedAtHome, withoutCharts, cutWords } from "../src/text.ts";
 
 test("a bad escape is kept as written", () => {
   assert.equal(safeDecode("%E0%A4"), "%E0%A4");
@@ -140,4 +140,10 @@ test("how to add a project is for whoever has the catalog on their own computer"
   assert.ok(openedAtHome({ protocol: "file:", hostname: "" }));
   assert.ok(openedAtHome({ protocol: "http:", hostname: "127.0.0.1" }));
   assert.ok(!openedAtHome({ protocol: "https:", hostname: "research.example.org" }));
+});
+
+test("a list and a search have no address of a chart that a claim shows", () => {
+  assert.equal(withoutCharts("The curve rose.\n\n![](cb:chart/slope?x_range=2024-01..2024-12)"), "The curve rose.");
+  assert.equal(withoutCharts("![A \\[big\\] rise](cb:acme/rates:chart/slope)"), "A [big] rise");
+  for (const kept of ["It rose to [4.18%](cb:chart/yields#dgs10/2026-12-31).", "![a photo](photo.png)", ""]) assert.equal(withoutCharts(kept), kept);
 });

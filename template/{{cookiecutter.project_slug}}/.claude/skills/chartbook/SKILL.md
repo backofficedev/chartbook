@@ -2,7 +2,7 @@
 name: chartbook
 description: Help users work with ChartBook - package management for data science projects, with pipelines that declare their dataframes, charts and models, a lockfile, lineage and a catalog
 metadata:
-  chartbook-version: "0.9.2"
+  chartbook-version: "0.9.3.dev0"
 ---
 
 # ChartBook Assistant
@@ -57,7 +57,7 @@ When a command stops, its message says what is wrong and what to type next. Show
 
 ### Build, and add an output
 
-1. Declare the output in `chartbook.toml` first: `[dataframes.NAME]` with `path` and `docs`, or `[charts.NAME]`, `[tables.NAME]`, `[claims.NAME]`, `[notes.NAME]`, `[notebooks.NAME]`, `[models.NAME]`, `[files.NAME]`. Name what it is made from: `depends_on = ["dataframe/yields"]`. A chart is an `.html`, `.png`, `.jpg`, `.svg` or `.pdf`. `_data/` and `_output/` stay out of git.
+1. Declare the output in `chartbook.toml` first: `[dataframes.NAME]` with `path` and `docs`, or `[charts.NAME]`, `[tables.NAME]`, `[claims.NAME]`, `[notes.NAME]`, `[notebooks.NAME]`, `[models.NAME]`, `[files.NAME]`. Name what it is made from: `depends_on = ["dataframe/yields"]`. For a chart of lines or bars from one dataframe, write `data` and `y` and no script: ChartBook draws it (below). Any other chart is an `.html`, `.png`, `.jpg`, `.svg` or `.pdf` at a `path`. `_data/` and `_output/` stay out of git.
 2. Have the build write that path. In Python: `data.path("NAME")` for a dataframe, `assets.path("chart/NAME")` for any other.
 3. `chartbook run`, not the script by itself. It pins what has no pin, runs `[scripts] build`, and fails where a declared output was not written, a dataframe cannot be read, or a linked number in the text is not the stored one.
 4. `chartbook run --check`. It builds nothing, and lists every problem: missing metadata, broken paths and links, wrong numbers, licenses about to end.
@@ -205,7 +205,9 @@ chartbook claims check-tex [PATHS...]           # Checks each \cbcheck of a LaTe
 chartbook claims unlinked [PATHS...]            # Numbers typed with no link, beside a cited value (--all)
 chartbook claims audit [REF]                    # `chartbook audit` of claims alone
 chartbook tables show REF     # A table's values. One cell: chartbook tables get REF#ROW/COLUMN; write its data: chartbook tables write NAME --set KEY=VALUE
-chartbook export tex OUT.tex  # Macros for a paper: \cbval, \cbtable, \cbchart (--catalog-url URL --underline-links: each number links to the catalog)
+chartbook charts draw [NAME...]    # Draws the charts written as text again, without a build (`chartbook run` draws them after it)
+chartbook charts get REF#LINE/PLACE   # One point of such a chart (--as UNIT)
+chartbook export tex OUT.tex  # Macros for a paper: \cbval, \cbtable, \cbchart, \cbfigure, \cbnotes (--catalog-url URL --underline-links: each number links to the catalog)
 chartbook review ls           # What is left to review
 chartbook review add ASSET --scope method|text --verdict WORD --set KEY=VALUE   # Records one (--set-toml, --file PATH)
 chartbook audit [KIND/NAME]   # Every check, review and rule, and what each result rests on. Exit 1 where it prints FAILED (--run-verifiers, --auditor NAME, --policy PATH)
@@ -274,7 +276,7 @@ Projects use `chartbook.toml` with these sections (all `[project]` keys are opti
 - `[files]`: Files that are not tables, whatever is inside (gzipped JSON lines, text, HTML, PDFs, images, arrays, a SQLite file, a vendor's zip): `path` (a file, a folder or a glob) and a dataframe's governance fields (`description`, a write-up, `sources`, `providers`, `license`, `restrictions`, `tags`, `keep`). Addressed `file/<name>`. One file that is a document (`.pdf`, `.docx`, `.xlsx`, `.pptx`; up to 40 MB) is copied into a React site and opened or downloaded from its page; a folder, a glob or any other type is listed and never copied.
 - `[dependencies]`: Other pipelines this one reads from, by ID: `"acme/rates" = {}` (its snapshots in the store), `{ path = "../x" }` (a folder, for two pipelines in one repository) or `{ git = "…" }` (a repository). Add `mode = "results"` to pin committed plain-text claims and tables with data directly from a bare git repo or store without running upstream builds or reading restricted data (`mode = "claims"`, its old name, is refused). `run` and `lock inputs` say `changed upstream` of it only where a store has a newer snapshot; they never ask the network
 - `[sources]`: Named database connections (DuckDB; Databricks, experimental) that a dataframe's `table` or `query` is read from
-- `[charts]`: Chart definitions with metadata
+- `[charts]`: Chart definitions with metadata: one that a script drew (`path`), or one written as text that ChartBook draws (`data`, `y`; see Charts below)
 - `[dataframes]`: Data source definitions with governance info and optional `[dataframes.<id>.series.<col>]` dimensional units
 - `[claims]`: Finished empirical assertions, summary numbers and vectors committed as plain text in git: `body` (or `body_path`), and `data_path` (a TOML file) or an inline `[claims.<name>.data]` table. A keyed CSV is a `[tables.*]`, never a claim (`table_path`/`key_col`/`values` on a claim are refused). Append-only hash-bound `[[review]]` logs live in `./reviews/*.toml` (or `[project] reviews`)
 - `[tables]`: A paper's or report's table. `path` is a display file (`.tex`, `.html`, `.md`, `.png`, `.svg`, `.pdf`; optional `preview_path`), or its data: a `.csv` with `key_col`/`key_cols` (and `units`, `bounds`) or a `.toml` of values; a display file can add `data_path` (`.toml`/`.csv`) or inline `data`. Data files are committed to git. Read with `chartbook.tables` (`load`, `get("table/x#row/col")`, `path`, `data_path`, `write`); ChartBook never lays a table out
@@ -476,7 +478,35 @@ my-pipeline/
 
 ## Charts
 
-Generate charts with your preferred library (`matplotlib`, `plotly`, `seaborn`, `ggplot2`, etc.) and declare `path` (`.html`, `.png`, `.jpg`, `.svg`, or `.pdf`) in `[charts.<name>]`. For `.html` charts, an optional `preview_path` (`.pdf`, `.png`, `.eps`, `.jpg`) enables `chartbook export tex` (`\cbchart`) in LaTeX. A Quarto or R Markdown report is a chart too: write it as ONE file (`embed-resources: true`, `self_contained: true`), since a catalog has only the declared file and not the folder beside it.
+A chart of lines or bars needs no script. Write it in `chartbook.toml`, and `chartbook run` draws it (HTML for the site, PDF for a paper):
+
+```toml
+[project]
+sources_last = "Authors' analysis"      # ends the line of sources under every chart
+
+[charts.yields]
+name = "Treasury yields"                # the title, and the figure's caption in LaTeX
+caption = "Monthly averages."           # printed as "Note: ..."
+data = "dataframe/treasury_yields"      # no depends_on, path or preview_path: ChartBook fills them in
+y.dgs10 = { label = "10-year" }         # a column; without a label, its name on the dataframe
+y.slope = "dgs10 - dgs2"                # a formula: series, numbers, + - * / and brackets
+y2.policy_rate = "effr"                 # read on a second axis, on the right
+# type = "bar"                          # draws `y` as bars, over dates or names (x = "country")
+```
+
+- Plain columns are a list: `y = ["dgs10", "dgs2"]`. Names and units come from `series.dgs10 = { name = "...", unit = "pct" }` on the dataframe, and the `Sources:` line from the dataframe's `sources`.
+- One axis has one unit. Where a formula multiplies or divides, say its unit: `y.bps = { formula = "100 * (dgs10 - dgs2)", unit = "bps" }`.
+- A lag, a filter, a join or an average by group is made in the build, as a column.
+- All the charts of a project have one look, on the site and in a paper: `chart_style` under `[project]`, a name (`"outlook"`, the default, or `"bright"`), colours (`["#1f3a5f", "#b5542b"]`), a table (`colors`, `dark_colors`, `font` `"serif"` or `"sans"`, `font_size`, `line_width`) or a `.toml` file. In `catalog.toml` it is for every chart of the catalog. Try one with `chartbook charts draw --style bright`. Do not choose colours the person did not ask for.
+- Cite a point by its line and its place along the axis: `[4.18%](cb:chart/yields#dgs10/2026-12-31)`, `\cbcheck{4.18}{chart/yields\#dgs10/2026-12-31}`. Read one with `chartbook charts get "chart/yields#dgs10/2026-12-31"`.
+- A claim shows the chart with limits of its own: `shown_by = [{ asset = "chart/yields", x_range = ["2024-01", "2026-12"] }]` (`y_range`, `y2_range`, `caption`). In a note or a README: `![](cb:chart/yields?x_range=2024-01..2026-12)`. New limits reopen the review of the claim's text. Ask the person before you choose limits that change what the eye sees.
+- In LaTeX, `\cbfigure{yields}` is the whole figure, `\cbchart{yields}` the picture, `\cbnotes{yields}` its note and sources. `\cbfigure{claim/NAME}` prints the chart as that claim shows it. The paper needs `\usepackage{graphicx}`, and the build runs `chartbook export tex` before LaTeX. Another project's chart is printed through a claim of this project that shows it.
+- After the data change, `chartbook run` or `chartbook charts draw` draws it again. Until then `chartbook run --check` fails.
+- In a shared project, the first such chart comes with `requires_chartbook = ">=0.9.3"` under `[project]`: an older ChartBook misreads it.
+
+Every chart names its dataframes: `depends_on = ["dataframe/x"]` (`data` does it for a chart written as text), or `depends_on = []` for one drawn from no data. `chartbook run --check` fails without it.
+
+For any other chart, generate it with your preferred library (`matplotlib`, `plotly`, `seaborn`, `ggplot2`, etc.) and declare `path` (`.html`, `.png`, `.jpg`, `.svg`, or `.pdf`) in `[charts.<name>]`. For `.html` charts, an optional `preview_path` (`.pdf`, `.png`, `.eps`, `.jpg`) enables `chartbook export tex` (`\cbchart`) in LaTeX. A Quarto or R Markdown report is a chart too: write it as ONE file (`embed-resources: true`, `self_contained: true`), since a catalog has only the declared file and not the folder beside it.
 
 ## Quick Start Configuration
 

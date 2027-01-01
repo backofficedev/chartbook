@@ -71,6 +71,8 @@ Every field is optional. Types and defaults:
 | `includes` | list of paths or globs: more files of asset tables, of any kind (`[claims.*]`, `[tables.*]`, `[charts.*]`, …). Paths inside them are relative to the pipeline's folder. An included file holds asset tables only (no `[project]`, no `[[review]]`, no `includes` of its own), and a name may not be declared twice. `claims = [...]`, its name before 0.7.0, is refused with a message to rename it | `[]` |
 | `reviews` | list of paths or globs: the review files to read ({doc}`../guide/audit-a-result`) | `["./reviews/*.toml"]` when that folder exists |
 | `code` | a path, a folder or a glob, or a list of them: code that every asset of this project is made by, added to what each names of its own ({ref}`config-code`) | `[]` |
+| `sources_last` | string: what ends the line of sources under every chart, such as `"Authors' analysis"` ({ref}`config-chart-sources`) | `""` |
+| `chart_style` | a name, a row of colours, a table or a `.toml` file: the colours and letters of the charts that ChartBook draws, in this project's paper and on its site ({ref}`config-chart-style`). In a `catalog.toml`: on every page of that catalog | `"outlook"` |
 | `tex_files` | list of paths or globs: LaTeX files whose `\cbcheck` citations `chartbook run --check` checks, in this order, with the files they read in. A `.tex` file that git tracks, is not reached from here and has a citation that no file read has too fails the check ({doc}`../guide/numbers-in-a-paper`) | `[]` |
 
 Each field has the one type the table gives, and a value of another type is refused by `chartbook run --check` and `chartbook docs build` (a `catalog build` leaves that version's site out, with a warning): the error names the file, the table and the key, says what the value is, and shows the form to write. Nothing is guessed. `chartbook run` builds such a pipeline and then fails, saying its checks were not run and why (an upstream that `--upstream` builds on the way gets a `warning:` line instead); a read does not check it; and a snapshot of such a manifest is made with its bytes and documents but records no index, and says so (`index not recorded: …`); what this page says "does not load" below is refused in the same places. A list is written in brackets even with one item: `contributors = "Alice Smith"` is refused, not read as a list of one (it would otherwise be read letter by letter); write `contributors = ["Alice Smith"]`. The same holds in every table below: `path`, every `*_path` and `docs` are strings, and `tags`, `sources`, `providers` and `provider_links` are lists of strings.
@@ -207,10 +209,14 @@ models     = ["name", "depends_on", "docs"]
 charts     = ["units", "frequency"]
 ```
 
-What a policy writes is all it asks. Nothing is required that a `[policy.required]` list does not
-name. A kind left out of `[policy.recommended]` keeps ChartBook's recommended fields
+**One thing is required with no policy: a chart names the dataframes it is drawn from,** in
+`depends_on`, or in `data` for {ref}`a chart written as text <config-text-charts>`. Write
+`depends_on = []` for a chart that is drawn from no data, such as a diagram. A policy with a
+`charts` list of its own replaces this, and `charts = []` under `[policy.required]` asks nothing.
+
+Nothing else is required that a `[policy.required]` list does not name. A kind left out of `[policy.recommended]` keeps ChartBook's recommended fields
 (`maintainer`, `sources`, `units` and so on); `charts = []` turns them off for charts. Without a
-`[policy]` section nothing is required and ChartBook's recommended fields are warnings.
+`[policy]` section, ChartBook's other recommended fields are warnings.
 
 Each list is a list of field names, in brackets; `project = "description"` is refused, not read as
 one name (nor as its letters), and the error shows the form to write. In a list, `docs` means "a
@@ -319,6 +325,8 @@ code = ["src/payrolls.py", "src/pull_*.py"]    # a file, a folder ("./src") or a
 
 ## `[charts]` — Chart Definitions
 
+There are two kinds of chart. {ref}`One written as text <config-text-charts>` is a few lines here, and ChartBook draws it. One that your script draws is a file, and its table says where it is:
+
 ```toml
 [charts.revenue_trend]
 name = "Revenue Trend Analysis"
@@ -359,6 +367,126 @@ A chart's `path` can be an interactive `.html` file (Plotly, Altair, Bokeh, etc.
 | `.png`, `.jpg`, `.webp`, `.pdf` | Shown |
 
 **A report with files beside it.** Quarto and R Markdown write an `.html` report and a folder of its pictures and styles, `report_files/`. Declare the `.html` alone, as a chart. The project's own site and `chartbook publish` take the files beside it too, and a catalog has only the file that is declared. To have the report whole in both, write it as one file: `embed-resources: true` in Quarto, `self_contained: true` in R Markdown. `chartbook run --check` names a report that needs it, and any file that the report shows and that is not there.
+
+(config-text-charts)=
+### A chart written as text
+
+Name a dataframe and the columns to draw. `chartbook run` draws the chart after the build, and `chartbook charts draw` without one. A project that has only such charts, of another project's data, needs no `build` script. In a git dependency without one, a chart is drawn where git has its data, and is otherwise not built:
+
+```toml
+[charts.yields]
+name = "Treasury yields"
+caption = "Daily, constant maturity."
+data = "dataframe/treasury_yields"
+y = ["dgs10", "dgs2"]
+```
+
+| Key | Required | Meaning |
+|---|---|---|
+| `data` | yes | The dataframe, of this project or of one in `[dependencies]`: `"acme/rates:dataframe/treasury_yields"`. It is the chart's `depends_on` too, so you do not write that |
+| `y` | yes | The columns to draw, one line each |
+| `y2` | no | The same, read on a second axis, on the right. `y` and `y2` have 8 lines at most together |
+| `type` | no | `"bar"` draws `y` as bars. `y2` is always lines |
+| `x` | no | The column along the bottom: dates or numbers, and for bars names too. Left out, it is the dataframe's `date_col` |
+| `name` | no | The title on the site, and the caption of the figure in a paper |
+| `caption` | no | A note under the chart. It is printed as `Note: …` |
+| `sources_line` | no | The whole line of sources, in place of the one that ChartBook writes |
+
+The other keys of a chart work as above, but for `path` and `preview_path`. ChartBook writes `_output/charts/yields.html` for the site and `_output/charts/yields.pdf` for a paper. `chartbook docs build` draws the chart too, if its data or its entry changed.
+
+A chart shows all of its dates. To show a part of it, give the limits in the claim that is about that part ({ref}`claims-shown-by`).
+
+**The name and the unit of a line** are those of the column, {ref}`where the dataframe is declared <config-series>`: `series.dgs10 = { name = "10-year Treasury yield", unit = "pct" }`. A column with no name there is shown by its own. For another name in this chart alone, write a row for each line:
+
+```toml
+y.dgs10 = { label = "10-year" }
+y.two = { column = "dgs2", label = "2-year" }   # `two` is its name in an address
+```
+
+**A point has an address:** the chart, the line and the date. `cb:chart/yields#dgs10/2026-12-31` is checked wherever a claim's value is ({doc}`claims-and-tables`). Click a point on the site to see its address, with a button that copies it. A site built with Sphinx shows the chart and no addresses. Along an axis of numbers it is `#rate/2.5`.
+
+**What is refused,** with what to do: lines in two units on one axis, a line with no unit beside one that has one, two rows for one date, a column that is not numbers, and a column that is not there. A missing value is a gap in its line, and a value with a gap on both sides is a dot. A monthly series in a daily table is drawn from point to point.
+
+**A formula** has series of the dataframe, numbers, `+ - * /` and brackets. Its key is the line's name in an address:
+
+```toml
+y.dgs10 = { label = "10-year" }
+y.slope = { formula = "dgs10 - dgs2", label = "10-year less 2-year" }
+y2.policy_rate = "effr"                 # on the right; the legend says so
+```
+
+`y.slope = "dgs10 - dgs2"` is the short form, and the line is then called `slope`. ChartBook knows that the difference of two series in `pct` is in `pp`, and draws both on one axis. Where a formula multiplies or divides, it asks for the unit: `{ formula = "100 * (dgs10 - dgs2)", unit = "bps" }`. A date on which one of the series has no value has none for the formula.
+
+**Bars** stand over dates, or over names in the order of the rows. Over dates that are one a month, a quarter or a year, each bar stands over its whole month, quarter or year, whichever day of it the data has:
+
+```toml
+[charts.holders]
+name = "Who holds Treasuries"
+data = "dataframe/holders"
+type = "bar"
+x = "holder"
+y = ["y2025", "y2026"]
+```
+
+In the address of a bar over a name, one dash stands for whatever is not a plain letter, a digit, a dot, `_` or `-`: `cb:chart/holders#y2026/Non-bank-dealers`. A name with no plain letter or digit in it, as one in Chinese, has no address, and the PDF has no letters for it: `chartbook run` names those.
+
+**Filters, lags and joins** are not for here: make the column in your build. Colours and letters are the same for all the charts of a project ({ref}`config-chart-style`). For one that looks like no other, use a script.
+
+**If you share the project,** write `requires_chartbook = ">=0.9.3"` under `[project]` with the first such chart, so that an older ChartBook says to upgrade. `chartbook review add` writes it too.
+
+**When the data change,** `chartbook run` draws the chart again. Until then `chartbook run --check` and `chartbook audit` fail on it, and a number that cites it is held to the data as they are now. A build script that reads a point with `chartbook.charts.get` reads the chart of the last run: type `chartbook charts draw` before it in the script.
+
+(config-chart-style)=
+### Colours and letters
+
+The charts that ChartBook draws have one look, on the site and in a paper. To have your own, for all the charts of a project:
+
+```toml
+[project]
+chart_style = { colors = ["#1f3a5f", "#b5542b"], font = "serif" }
+```
+
+| Key | Meaning | Left out |
+|---|---|---|
+| `colors` | The colours of the lines and bars, in order, 8 at most. Where a chart has more lines than you name, it goes on with those of ChartBook's own that are least like yours | ChartBook's own |
+| `dark_colors` | The same for a site in the dark | Worked out from `colors` |
+| `font` | The letters in a paper: `"serif"`, or `"sans"`, which is Inter, as on the site | `"sans"` |
+| `font_size` | Their size in a paper, in points | `8`, and `9` with `"serif"` |
+| `line_width` | The width of a line in a paper, in points | `1.25`, and `1` in a chart of more than 1,000 points |
+
+There are shorter ways to say it:
+
+- **A name:** `chart_style = "outlook"` is the look they have if you say nothing. `"bright"` has stronger colours.
+- **Colours alone:** `chart_style = ["#1f3a5f", "#b5542b"]`, or in one string, `"#1f3a5f,#b5542b"`.
+- **A file for several projects:** `chart_style = "house.toml"`, with the same keys in it. The path is read from the folder of `chartbook.toml`. Whoever clones the project needs the file too, so commit it.
+
+To try a look without keeping it, name it in the command. Colours alone leave the letters as they are. The next `chartbook run` goes back to the project's own:
+
+```bash
+chartbook charts draw --style bright
+```
+
+**In a catalog,** every chart that ChartBook drew has the same colours, whatever each project chose for its paper. Choose them with `chart_style` under `[project]` in your `catalog.toml`. For every site you build, put it under `[site]` in {ref}`your settings <config-site>`: it gives a site its colours where the project or the catalog names none, and leaves papers as they are. A Plotly chart that a script drew with Plotly's own colours takes them too. One whose script chose its colours keeps them. A site built with Sphinx or MkDocs shows each chart as its project drew it.
+
+The two named looks are told apart by people who do not see red or green well. With colours of your own, print the chart in grey once and see.
+
+(config-chart-sources)=
+### The line of sources
+
+Every chart has a line under it, on the site and in `\cbfigure` and `\cbnotes`:
+
+```text
+Sources: Bloomberg, FRED, Authors' analysis
+```
+
+ChartBook writes it from the `sources` of each dataframe the chart depends on, each once and in alphabetical order. It looks at what those dataframes depend on too, also in another project. The end is `sources_last` under `[project]`:
+
+```toml
+[project]
+sources_last = "Authors' analysis"
+```
+
+It begins with `Sources:` also where there is one. To write the line yourself, put `sources_line = "Source: Refinitiv"` on the chart: it is printed as you typed it. Where a chart written as text has no source to name, `chartbook run --check` warns. It warns too where another project does not say the sources of its data: the line then has `data of acme/rates`.
 
 Where a chart is not drawn, its page says why. Give it a `preview_path` that is a `.png`, and that picture is shown in its place, on its page and on its card.
 
@@ -539,6 +667,7 @@ Give columns code-friendly names: letters, digits and underscores, starting with
 
 A name for people to read, such as "10Y-2Y Spread", is metadata. Put it in a series table (next section), not in the data. A column called `10Y 2Y Spread` still loads and is still listed, but it has no address of its own until a series table gives it one.
 
+(config-series)=
 ### Documenting a column: `[dataframes.<id>.series.<key>]`
 
 A dataframe with a date column and several value columns holds several time series. To give one of them a name, units and a write-up of its own, add a series table under the dataframe:
@@ -566,7 +695,7 @@ unit = "pp"
 
 The column a table names may be spelled any way at all, which is how one called `10Y 2Y Spread` gets an address when the data cannot be changed. Every field is optional, and you may add fields of your own.
 
-You do not have to declare a series for it to exist. Every column except the `date_col` is listed in the build's `index.json` whether or not it has a table; a table only documents one. The dataframe's page shows each column's `unit` and `description` in its Columns tab. Its `name` is in `index.json`, and is not on the site yet.
+You do not have to declare a series for it to exist. Every column except the `date_col` is listed in the build's `index.json` whether or not it has a table; a table only documents one. The dataframe's page shows each column's `unit` and `description` in its Columns tab. Its `name` is the name of its line in {ref}`a chart written as text <config-text-charts>`, and is in `index.json`.
 
 **A series address is for documentation, not for loading.** `treasury_rates#dgs10` names the column so that a name, units and a write-up can be attached to it. It does not load it: `data.load("treasury_rates#dgs10")` is refused, on purpose. ChartBook says where a dataframe is and which copy you get; picking columns and rows is for polars or SQL.
 
@@ -595,6 +724,7 @@ tags = ["Rates"]
 |---|---|
 | `body` or `body_path` | The statement, in Markdown with `$…$` math; `#key` links name the claim's own values and `cb:` links any asset. Required; one of the two |
 | `name`, `description`, `tags`, `depends_on`, `verified_by`, `publish`, `docs`/`docs_path` | As for every asset ({ref}`config-universal`). `depends_on` is what the claim was made from: dataframes, charts, tables, models, notebooks, files, other claims, here or in a dependency |
+| `shown_by` | The charts and tables to show under the statement, each with limits of its own if you like: `[{ asset = "chart/yields", x_range = ["2024-01", "2026-12"] }]` ({ref}`claims-shown-by`) |
 | `data_path` | A TOML file of the claim's values, which `claims.write` or `chartbook claims write` writes. Or a `.json` file of the same |
 | `data` | A `[claims.<name>.data]` table, for a few fixed values written in place |
 
@@ -1078,6 +1208,7 @@ own: one look, chosen once, keeps all of them alike.
 writer = "react"          # "react" (the default), "sphinx", or "mkdocs"
 theme = "navy"            # the writer's own: see below
 accent_color = "#1f6feb"  # the React site's accent; "" (the default) for the look's own
+chart_style = "bright"    # the colours of the charts: a name, colours or a .toml file
 ```
 
 | Key | What it says | Default |
@@ -1086,9 +1217,10 @@ accent_color = "#1f6feb"  # the React site's accent; "" (the default) for the lo
 | `theme` | React: `"mono"`, `"navy"`, `"slate"`, `"warm"`. Sphinx: `"classic"`, `"report"`. MkDocs: `"material"` | `"mono"` / `"classic"` / `"material"` |
 | `accent_color` | CSS hex colour (`#rgb` or `#rrggbb`) for React links, tags, and highlights | `""` |
 | `catalog_url` | The address of a catalog's site on the web ({ref}`how to put it there <catalog-on-the-web>`). A pipeline's React site links to it, and opens a dependency's assets there | `""` |
+| `chart_style` | The colours of the charts on every React site you build, where the project or the catalog names none itself ({ref}`config-chart-style`). The path of a file is read from the folder of these settings | `"outlook"` |
 | `show_reviews` | `true` or `false`: whether the sites you build show the reviews recorded with `chartbook review add` | `true` |
 
-Keys are resolved in order: `CHARTBOOK_SITE_WRITER` / `CHARTBOOK_SITE_THEME` / `CHARTBOOK_SITE_ACCENT_COLOR` / `CHARTBOOK_SITE_CATALOG_URL` / `CHARTBOOK_SITE_SHOW_REVIEWS` env vars → `~/.chartbook/settings.toml` → system settings (`/etc/chartbook/settings.toml` or `%ProgramData%\chartbook\settings.toml` or `CHARTBOOK_SYSTEM_SETTINGS`) → defaults. Putting `[site]` or `writer`/`theme`/`accent_color` inside `chartbook.toml` or `catalog.toml` is refused; `logo` and `favicon` stay in `[project]`.
+Keys are resolved in order: `CHARTBOOK_SITE_WRITER` / `CHARTBOOK_SITE_THEME` / `CHARTBOOK_SITE_ACCENT_COLOR` / `CHARTBOOK_SITE_CATALOG_URL` / `CHARTBOOK_SITE_SHOW_REVIEWS` / `CHARTBOOK_SITE_CHART_STYLE` env vars → `~/.chartbook/settings.toml` → system settings (`/etc/chartbook/settings.toml` or `%ProgramData%\chartbook\settings.toml` or `CHARTBOOK_SYSTEM_SETTINGS`) → defaults. Putting `[site]` or `writer`/`theme`/`accent_color` inside `chartbook.toml` or `catalog.toml` is refused; `logo` and `favicon` stay in `[project]`.
 
 **Showing reviews.** A pipeline's site and a catalog show the reviews of each asset, with the reviewer's name, verdict and notes. To leave them out, say so in one of three places:
 

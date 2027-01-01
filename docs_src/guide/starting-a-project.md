@@ -135,16 +135,14 @@ Open your agent in the project's folder, and say what you want to see. You need 
 - "Pull the prime rate from FRED in a step of its own, and declare it as a dataset. Say what each column means."
 - "Read `prices` from my `oil_prices` project, and plot it beside the 10-year yield."
 
-The agent knows the order of the work: declare the output in `chartbook.toml`, write the script, add the step to the build, then run and check. For the first request, that is this entry, one script in `src/`, and one step in `dodo.py`:
+The first request takes one entry in `chartbook.toml`, and no script. ChartBook draws such a chart itself ({ref}`config-text-charts`):
 
 ```toml
 [charts.term_spread]
 name = "The 10-Year Less the 2-Year"
 description = "The slope of the Treasury curve. Below zero, the curve is inverted."
-depends_on = ["dataframe/fed_yield_curve"]
-units = "Percentage points"
-path = "./_output/term_spread.html"
-docs = "Made by `src/chart_term_spread.py`."
+data = "dataframe/fed_yield_curve"
+y.spread = { formula = "SVENY10 - SVENY02", label = "10-year less 2-year", unit = "pp" }
 ```
 
 ```console
@@ -153,12 +151,13 @@ bank_lending: build
 -- config
 -- pull:fed_yield_curve
 -- charts:treasury_yields
-.  charts:term_spread
 …
 Built bank_lending.
 ```
 
-The two dashes mark a step that was left alone. Only the new chart was drawn, and the data was not pulled again.
+The two dashes mark a step that was left alone: the data was not pulled again. ChartBook drew the new chart as it built the site.
+
+For the other two, the agent declares the output in `chartbook.toml`, writes a script in `src/`, adds its step to `dodo.py`, then runs and checks.
 
 ## 6. Read the change, then keep it
 

@@ -338,13 +338,13 @@ def declared_in(project_dir):
 def kindless_said(original: str, pipeline_text: Optional[str], name: str, part: Optional[str], rev: Optional[str]) -> str:
     """What to say of a reference written with no kind: the kinds the pipeline declares the name as, where that is known.
 
-    A ``#part`` addresses a value, which only a claim or a table holds: only
+    A ``#part`` addresses a value, which a claim, a table or a chart holds: only
     those are offered then. Where nothing says which kind the name is, the
     kinds are listed, and none is put first as the one meant.
     """
     prefix = f"{pipeline_text}:" if pipeline_text is not None else ""
     suffix = (f"#{part}" if part else "") + (f"@{rev}" if rev else "")
-    allowed = ("claim", "table") if part else KINDS
+    allowed = ("claim", "table", "chart") if part else KINDS
     found: list = []
     looking_in = _looking_in.get()
     if looking_in is not None:
@@ -363,8 +363,8 @@ def kindless_said(original: str, pipeline_text: Optional[str], name: str, part: 
         ) + "."
     if part:
         return (
-            f"{said}: a #part names a value, which a claim or a table holds: write "
-            f"'{prefix}claim/{name}{suffix}' or '{prefix}table/{name}{suffix}' (or "
+            f"{said}: a #part names a value, which a claim, a table or a chart holds: write "
+            f"'{prefix}claim/{name}{suffix}', '{prefix}table/{name}{suffix}' or '{prefix}chart/{name}{suffix}' (or "
             f"'{prefix}dataframe/{name}{suffix}' for a dataframe's series). The kinds are: {', '.join(KINDS)}."
         )
     return (

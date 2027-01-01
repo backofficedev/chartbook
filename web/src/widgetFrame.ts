@@ -77,7 +77,7 @@ export function themeCss(colors: Colors = {}, scheme?: string): string {
   const surface = safeColor(colors.surface, "#ffffff");
   const surface2 = safeColor(colors.surface2, "#f2f2ef");
   const line = safeColor(colors.line, "#d3d2cc");
-  const accent = safeColor(colors.accent, "#2a78d6");
+  const accent = safeColor(colors.accent, "#2e5ea8");
   // a frame whose scheme differs from its page's is painted white
   return `:root:root{color-scheme:${scheme === "dark" ? "dark" : "light"};--jp-widgets-color:${ink};--jp-widgets-label-color:${ink2};--jp-widgets-readout-color:${ink2};--jp-widgets-input-color:${ink};--jp-widgets-input-background-color:${surface};--jp-widgets-input-border-color:${line};--jp-widgets-slider-handle-background-color:${surface};--jp-widgets-slider-handle-border-color:${ink3};--jp-widgets-slider-active-handle-color:${accent};--jp-layout-color0:${surface};--jp-layout-color1:${surface};--jp-layout-color2:${surface2};--jp-layout-color3:${line};--jp-border-color1:${line};--jp-border-color2:${line};--jp-ui-font-color0:${ink};--jp-ui-font-color1:${ink};--jp-ui-font-color2:${ink2};--jp-ui-font-color3:${ink3};--jp-content-font-color1:${ink};--jp-brand-color1:${accent};--jp-widgets-font-size:13px;--jp-ui-font-family:"Inter Variable",system-ui,sans-serif}html,body{color:${ink2}}`;
 }

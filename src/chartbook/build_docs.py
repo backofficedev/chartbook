@@ -11,7 +11,7 @@ from typing import Optional
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
-from chartbook import _say, hashing, index, jsonfile, sitefiles
+from chartbook import _say, chartstyle, hashing, index, jsonfile, sitefiles
 from chartbook.config import site_look_of
 from chartbook.diagnostics import generate_metadata_diagnostics
 from chartbook.errors import MissingSourceFilesError, ValidationError, handle_validation_error
@@ -398,6 +398,12 @@ def _missing_files_hint(manifest: dict, missing_files: list, after_build: bool, 
         return ["This version's snapshot does not hold them."]
     if manifest["project"]["type"] != "pipeline":
         return None
+    from chartbook import textcharts
+    from chartbook.run import in_its_folder
+
+    drawn = [missing for missing in missing_files if missing.item_id in textcharts.names_in(manifest) and "chart" in missing.file_type.lower()]
+    if len(drawn) == len(missing_files):
+        return ["ChartBook draws these charts. To draw them:", f"  chartbook charts draw{in_its_folder(project_dir)}"]
     hint = ["Put them there, or correct the paths in chartbook.toml."]
     if any(missing.file_type in OUTPUT_FILE_TYPES for missing in missing_files):
         if after_build:
@@ -526,6 +532,23 @@ def warn_of_wrong_links(manifest: dict, project_dir: Path, broken: bool = True, 
         _say.warning(_say.then("\n".join([*said, f"To see {'it' if len(nowhere) + len(wrong) == 1 else 'each'}:"]), f"chartbook run --check{in_its_folder(project_dir)}"))
 
 
+def _draw_its_text_charts(manifest: dict, project_dir: Path) -> None:
+    """Draw the charts that are written as text, of their data as they are now.
+
+    A site is often built inside the project's own build, as the template's is, and ``chartbook run`` draws them after it.
+    One whose data are not here is left: it is shown as it was drawn, or said to be missing.
+
+    :raises chartbook.textcharts.TextChartError: If one cannot be drawn of its data, naming it.
+    """
+    from chartbook import textcharts
+
+    for name in textcharts.names_in(manifest):
+        try:
+            textcharts.draw(project_dir, [name], manifest=manifest)
+        except textcharts.DataNotThereError:
+            continue
+
+
 def generate_docs(
     output_dir: Path,
     project_dir: Path,
@@ -622,6 +645,8 @@ def generate_docs(
     # Validate that all source files exist
     from chartbook.config import stored_version_build, untrusted_source
 
+    if pipeline_theme == "pipeline" and not untrusted_source():
+        _draw_its_text_charts(manifest, project_dir)
     missing_files = validate_source_files(manifest, project_dir, allow_empty_dirs=True)
     if stored_version_build():
         missing_files = _not_shown_from_the_index(missing_files, project_dir)
@@ -832,6 +857,7 @@ def _render_versions(manifest: dict, built: dict, into: tuple = ()) -> Optional[
         into=into,
         all_versions=bool(manifest.get("all_versions")),
         show_reviews=shown_on_sites(manifest),
+        chart_colors=chartstyle.in_words(chartstyle.of_site(manifest)),
         echo=lambda line: _say.warning(line.removeprefix("warning: ")),
         progress=lambda line: click.echo(line, err=True),
     )
@@ -853,6 +879,7 @@ def _add_versions(manifest: dict, built: dict, html_build_dir: Path, rendered: O
         rendered_by_moment=rendered,
         react=site_look_of(manifest)["writer"] == "react",
         show_reviews=shown_on_sites(manifest),
+        chart_colors=chartstyle.in_words(chartstyle.of_site(manifest)),
     )
 
 

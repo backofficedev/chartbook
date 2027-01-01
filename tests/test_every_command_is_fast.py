@@ -162,6 +162,7 @@ docs = "A copy of the returns."
 name = "Plot"
 path = "_output/plot.html"
 docs = "How many rows there are."
+depends_on = ["dataframe/copy"]
 [claims.slope]
 name = "Slope"
 body = "The slope is [0.42](#slope)."
@@ -328,7 +329,8 @@ BUDGETS = [
     # are taken from the listing of tracked files that the check asks git for already, so git is asked no more often
     # Whether a merge is in progress is looked for in git's folder, by the names of the files it leaves there
     # 3 opens and 9 looks of it are for the note of the last build (did it end, is an output older than its data), whatever the project's size
-    Budget("run --check", opens=93, each=6, stats=(385, 14), git=(11, 0), imports=READS_AND_TEMPLATES, seconds=4),
+    # 2 looks are for the colours of the charts in the settings, `[site] chart_style`, which the check reads as it reads the rest of a site's look
+    Budget("run --check", opens=93, each=6, stats=(387, 14), git=(11, 0), imports=READS_AND_TEMPLATES, seconds=4),
     # On Windows a file's times do not tell a rewrite in place from no change (built._as_it_is), so a run hashes each of the
     # five source files again, three times, and reads the manifest twice more: 15 opens that no other system makes
     Budget("run", opens=143, each=6, stats=(860, 14), git=(14, 0), programs=(2, 0), imports=READS_AND_TEMPLATES, seconds=4, windows=15),
@@ -358,6 +360,8 @@ BUDGETS = [
 
 #: The commands with no budget, each with why
 WITHOUT = {
+    "charts draw": "draws a picture for each chart written as text, and the project here has none",
+    "charts get": "reads one drawn chart, as `tables get` reads one table",
     "add": "asks what to add, and is measured by the `lock inputs` it ends with",
     "catalog disable": "writes one setting",
     "catalog enable": "writes one setting",

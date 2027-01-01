@@ -109,6 +109,7 @@ body_path = "./own.md"
 [charts.curve]
 path = "./curve.html"
 docs_path = "./curve.md"
+depends_on = []
 [files.kept]
 path = "./curve.html"
 docs = '''

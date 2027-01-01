@@ -1978,7 +1978,7 @@ def _kindless_ref_said(text, start_dir, command):
             return None
     # This pipeline's own name, or a dependency's (up:chart_0_0): as its manifest, its pins or its snapshot declare it
     pipeline_text = text.split("#", 1)[0].split("@", 1)[0].rsplit(":", 1)[0] if ":" in text.split("#", 1)[0] else None
-    allowed = ("claim", "table") if bare.part else tuple(KIND_TABLES)
+    allowed = ("claim", "table", "chart") if bare.part else tuple(KIND_TABLES)
     from dataclasses import replace
 
     try:
@@ -10746,13 +10746,14 @@ def export_group():
     help="Underline each number linked to the catalog, so that a reader of the PDF sees what to click (toggle with \\cbUnderlinetrue / \\cbUnderlinefalse)",
 )
 def export_tex_cmd(output, project_dir, relative_to, catalog_url, underline_links):
-    """Write OUTPUT, a .tex file of \\cbval, \\cbtable and \\cbchart macros a paper \\inputs.
+    """Write OUTPUT, a .tex file of \\cbval, \\cbtable, \\cbchart and \\cbfigure macros a paper \\inputs.
 
     \b
     \\cbval{claim/fit}{r2}     a claim's or a table's value, expandable (works in \\num{...})
     \\cbvallink{claim/fit}{r2} the same value wrapped in a catalog hyperlink when --catalog-url is set
     \\cbtable{returns}        a table: \\input of its .tex, or \\includegraphics of its .pdf/.png
     \\cbchart[width=\\linewidth]{yields}   a chart's .pdf/.png (or its preview_path)
+    \\cbfigure{yields}       a chart as a whole figure: caption, label, picture, note and sources
     """
     from chartbook.export_tex import CatalogAddressError, export_tex
 
@@ -10773,6 +10774,83 @@ def export_tex_cmd(output, project_dir, relative_to, catalog_url, underline_link
             path=report.output, changed=not getattr(report, "unchanged", False), relative_to=report.relative_to,
             value_count=report.values, exhibit_count=report.exhibits,
         )
+
+
+@main.group("charts", short_help="Draw the charts written as text, and read points")
+def charts_group():
+    """Draw the charts that chartbook.toml writes as text, with `data` and `y`, and read a point of one."""
+
+
+@charts_group.command("draw", short_help="Draw the charts written in chartbook.toml")
+@click.argument("names", nargs=-1, metavar="[NAME]...")
+@click.option("--style", default=None, metavar="STYLE", help='Their look, for this once: "outlook", "bright", colours such as "#1f3a5f,#b5542b", or a .toml file')
+@click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline")
+def charts_draw(names, style, project_dir):
+    """Draw each chart written with `data` and `y`, or only each NAME, as a page and as a PDF for a paper.
+
+    `chartbook run` does it after the build, and `chartbook docs build` and `chartbook export tex` do it before they write.
+
+    Their colours and letters are those of `chart_style` under `[project]`. To try others, name them with --style: colours alone leave the letters as they are.
+    A site's colours are its project's, or else those of the settings; in a catalog, every chart has the catalog's.
+    """
+    from chartbook import chartstyle, shown, textcharts
+    from chartbook.manifest import load_manifest
+
+    base = _project_named(project_dir)
+    try:
+        manifest = load_manifest(base)
+        known = textcharts.names_in(manifest)
+        wanted = [name.removeprefix("chart/") for name in names]
+        for name in wanted:
+            if name not in known:
+                scripted = name in (manifest.get("charts") or {})
+                raise ValueError(
+                    f"chart/{name} is drawn by a script: it has no `data` and `y` in chartbook.toml." if scripted
+                    else f"chartbook.toml writes no chart {name!r}. " + (f"Those it does: {', '.join(known)}." if known else "It writes none as text, with `data` and `y`.")
+                )
+        look = chartstyle.read_style(style, Path.cwd(), over=chartstyle.of_project(manifest, base)) if style is not None else None
+        drawn = textcharts.draw(base, list(dict.fromkeys(wanted)) or None, manifest=manifest, style=look)
+        as_claims_show = list(shown.draw_again_for_a_paper([one.name for one in drawn], manifest, base, look))
+    except Exception as error:  # noqa: BLE001
+        raise click.ClickException(_said(error)) from None
+    if _answer:
+        from chartbook._answer_results import asset_id
+
+        _answer.give(charts=[
+            {"id": asset_id(one.name, _pipeline_id_here(base) or "", "chart"), "paths": [one.html, one.pdf], "changed": bool(one.written)} for one in drawn
+        ])
+        return
+    if not drawn:
+        click.echo("No chart in chartbook.toml is written as text, with `data` and `y`.")
+    for one in drawn:
+        click.echo(f"{'Drew' if one.written else 'Unchanged:'} chart/{one.name}: {_file_said(one.html)}, {_file_said(one.pdf)}")
+    for name, path in as_claims_show:
+        click.echo(f"Drew it for the paper as {name} shows it: {_file_said(path)}")
+    if look and drawn and look != chartstyle.of_project(manifest, base):
+        click.echo("This look is not the project's own. To keep it, write it as `chart_style` under [project]. To go back: chartbook charts draw")
+
+
+@charts_group.command("get", short_help="Print one point of a chart")
+@click.argument("ref")
+@click.option("--as", "as_unit", default=None, help="Convert value to this unit (e.g. bps, pct, USD:B)")
+@click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline")
+def charts_get(ref, as_unit, project_dir):
+    """Print the point of a chart that REF names, such as chart/x#line/2026-12-31."""
+    from chartbook import charts as charts_mod
+
+    base = _project_named(project_dir, say=False)
+    try:
+        cv = charts_mod.get(ref, project_dir=base)
+        changed = charts_mod.not_as_drawn(ref, base)
+        said = {**cv.to_dict(), **({"value": cv.as_unit(as_unit), "unit": as_unit} if as_unit is not None else {})}
+    except Exception as error:  # noqa: BLE001
+        raise click.ClickException(_said(error)) from None
+    if changed:
+        _say.warning(f"{ref.partition('#')[0]}: {changed}")
+    if _answer:
+        _answer.one_value("chart", ref, _pipeline_id_here(base), said, cv)
+    else:
+        click.echo(str(said["value"]) if as_unit is not None else _cell_said(cv.value))
 
 
 @main.group("tables", short_help="Read and write the values of tables")
@@ -11012,7 +11090,7 @@ def claims_check_tex(paths, appendices, catalog_url, no_follow_inputs, project_d
         holds = "holds" if len(tex_files) == 1 else "hold"
         if macros_seen:
             others = "its 1 other macro was" if len(macros_seen) == 1 else f"its {len(macros_seen)} other macros were"
-            nothing = f"{names} {holds} no \\cbcheck citation; {others} checked (\\cbval, \\cbtable, \\cbchart)."
+            nothing = f"{names} {holds} no \\cbcheck citation; {others} checked ({', '.join(sorted({one.split('{')[0].split('[')[0].strip() for one in macros_seen}))})."
         else:
             nothing = f"{names} {holds} no \\cbcheck citation: nothing was checked."
             refused = bool(paths)

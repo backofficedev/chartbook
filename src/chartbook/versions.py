@@ -352,27 +352,35 @@ def _kept_by_04(taken) -> Path:
     return get_cache_path() / VERSIONS_DIR / slug(taken.pipeline) / name
 
 
-def _built_with(show_reviews: bool = True) -> str:
+def _built_with(show_reviews: bool = True, chart_colors: Optional[str] = None) -> str:
     """What a kept site is built with: this ChartBook (:func:`fingerprint`) and the look the settings give.
 
     A change of either builds the versions again: a catalog's snapshot sites look as its own pages do.
     """
     from chartbook.config import get_site_look
 
-    look = get_site_look()
-    return f"{fingerprint()} {look['writer']}/{look['theme']}/{look['accent_color']}" + ("" if show_reviews else " no-reviews")
+    look, colors = get_site_look(), _colors_of(chart_colors)
+    return f"{fingerprint()} {look['writer']}/{look['theme']}/{look['accent_color']}" + ("" if show_reviews else " no-reviews") + (f" charts={colors}" if colors else "")
 
 
-def _why_done(kept: Path, show_reviews: bool = True) -> str | None:
+def _colors_of(chart_colors: Optional[str]) -> str:
+    """The colours of the charts of a catalog's snapshots: the catalog's, or where it was not said, those of the settings (:func:`chartbook.chartstyle.in_words`)."""
+    from chartbook import chartstyle
+    from chartbook.config import get_site_chart_style
+
+    return chart_colors if chart_colors is not None else chartstyle.in_words(chartstyle.read_style(get_site_chart_style()))
+
+
+def _why_done(kept: Path, show_reviews: bool = True, chart_colors: Optional[str] = None) -> str | None:
     """Why a kept site could not be built (empty if it was); None if it is not finished, or another ChartBook built it, or in another look."""
     try:
         built_with, _, why = (kept / _DONE).read_text(encoding="utf-8").partition("\n")
     except OSError:
         return None
-    return why.strip() if built_with.strip() == _built_with(show_reviews) else None
+    return why.strip() if built_with.strip() == _built_with(show_reviews, chart_colors) else None
 
 
-def render(taken, store: Optional[Store] = None, timeout: float = BUILD_TIMEOUT, show_reviews: bool = True) -> Rendered:
+def render(taken, store: Optional[Store] = None, timeout: float = BUILD_TIMEOUT, show_reviews: bool = True, chart_colors: Optional[str] = None) -> Rendered:
     """A snapshot's site: kept from an earlier build, or built now from the store alone.
 
     :param taken: A :class:`chartbook.snapshot.Snapshot`.
@@ -391,7 +399,7 @@ def render(taken, store: Optional[Store] = None, timeout: float = BUILD_TIMEOUT,
     )
 
     kept = _kept(taken)
-    why = _why_done(kept, show_reviews)
+    why = _why_done(kept, show_reviews, chart_colors)
     if why is not None:
         return Rendered(kept / "site", built=not why, why=why)
 
@@ -450,6 +458,7 @@ def render(taken, store: Optional[Store] = None, timeout: float = BUILD_TIMEOUT,
                             **_without_credentials(os.environ),
                             **site_look_environment(),
                             SITE_ENV_VARS["show_reviews"]: "true" if show_reviews else "false",
+                            SITE_ENV_VARS["chart_style"]: _colors_of(chart_colors),
                             UNTRUSTED_ENV_VAR: "1",
                             STORED_VERSION_ENV_VAR: "1",
                             PUBLISHED_ONLY_ENV_VAR: "1",
@@ -474,8 +483,8 @@ def render(taken, store: Optional[Store] = None, timeout: float = BUILD_TIMEOUT,
             shutil.rmtree(staging / "site", ignore_errors=True)
             _placeholder(staging / "site", taken, why)
         if not again:
-            (staging / _DONE).write_text(f"{_built_with(show_reviews)}\n{why}\n", encoding="utf-8", newline="\n")
-        if kept.is_dir() and _why_done(kept, show_reviews) is None:
+            (staging / _DONE).write_text(f"{_built_with(show_reviews, chart_colors)}\n{why}\n", encoding="utf-8", newline="\n")
+        if kept.is_dir() and _why_done(kept, show_reviews, chart_colors) is None:
             # The placeholder of a build that is to be tried again, or what another ChartBook built: this replaces it
             shutil.rmtree(kept, ignore_errors=True)
         try:
@@ -484,7 +493,7 @@ def render(taken, store: Optional[Store] = None, timeout: float = BUILD_TIMEOUT,
 
             rename_when_let(staging, kept)
         except OSError as error:
-            done = _why_done(kept, show_reviews)
+            done = _why_done(kept, show_reviews, chart_colors)
             if done is None:
                 # Not kept, by this build or another: said, and built again next time
                 why = f"its site was built and could not be kept: {_one_line(error)}"
@@ -640,7 +649,7 @@ def built_by_react(folder: Path) -> bool:
     return (Path(folder) / DATA_FILE).is_file()
 
 
-def render_listed(index: dict, store=None, echo=print, into=(), progress=None, all_versions: bool = False, show_reviews: bool = True) -> dict:
+def render_listed(index: dict, store=None, echo=print, into=(), progress=None, all_versions: bool = False, show_reviews: bool = True, chart_colors: Optional[str] = None) -> dict:
     """Build (or find kept) the site of every snapshot a catalog's index lists and :func:`wanted` chooses, and say on each entry whether it was built.
 
     An entry whose snapshot is not chosen is marked ``site: False``, stays
@@ -694,7 +703,7 @@ def render_listed(index: dict, store=None, echo=print, into=(), progress=None, a
             for entry in record.get("snapshots") or []:
                 moment = (record["id"], entry.get("commit"), entry.get("made_at"))
                 try:
-                    if moment in chosen and moment in by_moment and _why_done(_kept(by_moment[moment]), record["id"] not in without_reviews) is None:
+                    if moment in chosen and moment in by_moment and _why_done(_kept(by_moment[moment]), record["id"] not in without_reviews, chart_colors) is None:
                         to_build.setdefault(moment, len(to_build) + 1)
                 except ValueError:
                     continue
@@ -726,7 +735,7 @@ def render_listed(index: dict, store=None, echo=print, into=(), progress=None, a
                 progress(f"  {to_build[moment]}/{len(to_build)} {record['id']} at {taken.commit[:7]}")
             try:
                 with store.reading():  # or the store's records are looked through again for every asset of the version
-                    rendered = render(taken, store, show_reviews=record["id"] not in without_reviews)
+                    rendered = render(taken, store, show_reviews=record["id"] not in without_reviews, chart_colors=chart_colors)
             except ValueError:
                 continue
             if rendered.built:
@@ -756,7 +765,7 @@ def render_listed(index: dict, store=None, echo=print, into=(), progress=None, a
     return done
 
 
-def add_to_site(index: dict, html_dir: Path, store=None, echo=print, rendered_by_moment: dict | None = None, react: bool = False, show_reviews: bool = True) -> list[Rendered]:
+def add_to_site(index: dict, html_dir: Path, store=None, echo=print, rendered_by_moment: dict | None = None, react: bool = False, show_reviews: bool = True, chart_colors: Optional[str] = None) -> list[Rendered]:
     """Put the site of every snapshot a catalog's index lists into its rendered site.
 
     Each is built once on this machine and kept (:func:`render`), and copied
@@ -803,7 +812,7 @@ def add_to_site(index: dict, html_dir: Path, store=None, echo=print, rendered_by
             # What render_listed built has been said there: only what is built here now is said here
             said = rendered is not None and rendered.folder.is_dir()
             if not said:
-                rendered = render(taken, store, show_reviews=show_reviews and record.get("show_reviews") is not False)  # not built yet, or cleared since: build it now
+                rendered = render(taken, store, show_reviews=show_reviews and record.get("show_reviews") is not False, chart_colors=chart_colors)  # not built yet, or cleared since: build it now
             target = html_dir / site_path(record["id"], name)
             newest = entry is record["snapshots"][0]
             # A commit names the last snapshot made of it: an earlier one of the same commit cannot be asked for by it

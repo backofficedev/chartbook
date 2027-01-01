@@ -88,7 +88,7 @@ dev = [
     "pandas>=2.1.4",
     # Reads the .cruft.json that chartbook init writes
     "cruft",
-    # The charts and notebooks the tests draw; ChartBook itself imports neither
+    # The charts and notebooks the tests draw; of the two, the tool has matplotlib
     "matplotlib",
     "plotly",
     "requests",
@@ -198,6 +198,7 @@ extra-dependencies = [
     "mdit-py-plugins>=0.4.0",
     "cookiecutter>=2.2",
     "openpyxl>=3.1",
+    "matplotlib>=3.8",
     # The Sphinx site writer's stack (chartbook-cli's sphinx extra)
     "ablog>=0.11.11",
     "linkify-it-py>=2.0.3,<3",
@@ -225,7 +226,7 @@ extra-dependencies = [
     # Reads the .cruft.json that chartbook init writes
     "cruft",
     "openpyxl",
-    # The charts and notebooks the tests draw; ChartBook itself imports neither
+    # The charts and notebooks the tests draw; of the two, the tool has matplotlib
     "matplotlib",
     "plotly",
     "requests",

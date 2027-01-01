@@ -25,6 +25,7 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.request
 import zipfile
 from pathlib import Path
 
@@ -101,10 +102,13 @@ print("total", data.load("rates:yields").collect()["rate"].sum(), "rows", data.l
 
 #: The newest release, which a new project asks for (`_chartbook_version`): a coworker, or another project, still has it.
 LAST_RELEASE = json.loads((Path(__file__).resolve().parents[2] / "template" / "cookiecutter.json").read_text(encoding="utf-8"))["_chartbook_version"]
-if f'"{LAST_RELEASE}"' in (Path(__file__).resolve().parents[2] / "src" / "chartbook" / "__about__.py").read_text(encoding="utf-8"):
-    # The commit of a release, which PyPI does not have yet: the release before it, as the changelog has it
+with urllib.request.urlopen("https://pypi.org/pypi/chartbook-cli/json", timeout=60) as _answer:
+    _ON_PYPI = set(json.load(_answer)["releases"]) | {"0.8.0"}  # which was one package
+if LAST_RELEASE not in _ON_PYPI or f'"{LAST_RELEASE}"' in (Path(__file__).resolve().parents[2] / "src" / "chartbook" / "__about__.py").read_text(encoding="utf-8"):
+    # The commit of a release, or one after it, and PyPI does not have it yet: the newest before it that PyPI has, as the changelog has them
+    print(f"ChartBook {LAST_RELEASE} is not on PyPI yet, or is this one: the coworker has the release before it.")
     changes = (Path(__file__).resolve().parents[2] / "docs_src" / "changelog.md").read_text(encoding="utf-8")
-    LAST_RELEASE = next(v for v in re.findall(r"^## \[(\d+\.\d+\.\d+)\] - ", changes, re.M) if v != LAST_RELEASE)
+    LAST_RELEASE = next(v for v in re.findall(r"^## \[(\d+\.\d+\.\d+)\] - ", changes, re.M) if v != LAST_RELEASE and v in _ON_PYPI)
 
 #: All that a project gets with ChartBook. polars is in two packages since 1.35, and click has colorama on Windows.
 SMALL = {

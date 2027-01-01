@@ -27,10 +27,36 @@ range = { min = 0, max = 25 }
 
 `bounds = "probability"`, `"correlation"`, or `"nonnegative"` are shorthands. Missing values are skipped; `NaN` and infinities fail `chartbook run --check`. The older `units = "Percent"` still loads as `pct`.
 
+(claims-shown-by)=
+## A claim that shows a chart
+
+`shown_by` puts a chart under the sentence, with limits chosen for what it says:
+
+```toml
+[claims.slope]
+body = "The curve steepened through 2026."
+shown_by = [{ asset = "chart/yields", x_range = ["2024-01", "2026-12"] }]
+```
+
+| Key | Meaning |
+|---|---|
+| `asset` | The chart, of this project or of another: `"chart/yields"`, `"acme/rates:chart/yields"`. A table is shown whole |
+| `x_range` | Where the axis begins and ends. `["2024-01", "2026-12"]` takes both months whole, `["2024"]` is all since then, and `["", "2026-12"]` all until then |
+| `y_range`, `y2_range` | The same of the axis on the left, and of the one on the right: `[-1, 1]`. Left out, they fit what is seen |
+| `caption` | The words under the chart, in place of its name |
+
+`shown_by = ["chart/yields"]` shows it whole. The claim's page says the limits, and links to the whole chart. Limits need {ref}`a chart written as text <config-text-charts>`. On a site built with Sphinx, another project's chart is a link with the limits beside it.
+
+In a catalog, a claim that pins an older snapshot of another project shows the chart as that snapshot had it.
+
+- **The chart is part of what the claim says.** New limits reopen the review of its text, and not the review of how the chart is made.
+- **It is short for a picture at the end of the text:** `![](cb:chart/yields?x_range=2024-01..2026-12)`. Type that yourself to have the chart in another place, in a claim whose text is a file (`body_path`), or in a note or a README.
+
 ## `cb:` links and query parameters
 
 - Inside a claim's own `body`, `#key` names one of its values.
 - Everywhere else (notes, site pages, write-ups, notebook Markdown), use `cb:` with the asset kind: `cb:dataframe/yields`, `cb:claim/peak_10y#peak`, `cb:table/fit#ols/beta`.
+- A point of {ref}`a chart written as text <config-text-charts>` is cited by its line and its date, or the name that a bar stands over: `[4.18%](cb:chart/yields#dgs10/2026-12-31)`. A date with no point fails, and the message names the nearest ones. In the address of a time, the colons are dashes: `2026-12-31T09-30-00`. A chart that a script drew has no points to cite: put the number in a claim.
 - A number linked with `cb:` in an asset's `description` is checked too. The asset's page shows a description as it is typed, so a text with links goes in `docs`.
 - Another pipeline's value takes the pipeline's name first, in a claim's body too: `[4.26%](cb:rates:claim/curve_at_end#ten_year)`, or with its scope, `cb:acme/rates:claim/curve_at_end#ten_year`. The pipeline is one of `[dependencies]`, named by its key there or by its own ID: after `chartbook add acme/rates --as rates`, `cb:rates:claim/...` and `cb:acme/rates:claim/...` are the same.
 - An HTML anchor is read as the Markdown link of the same address and text: `<a href="#ten_year">4.26%</a>` in a claim's own `body`, `<a href="cb:claim/peak_10y#peak">4.98%</a>` elsewhere. One in code or in a comment is no link.
@@ -207,7 +233,7 @@ When another pipeline depends on a table that has data, its `chartbook.lock` nam
 
 ## LaTeX checking: `\cbcheck`, decorations, and `export tex`
 
-In LaTeX, `\cbcheck{written}{ref}` checks `written` against a claim value or table cell (`claim/...` or `table/...`). `\#`, `\_` and `\&` inside `ref` are read as `#`, `_` and `&`.
+In LaTeX, `\cbcheck{written}{ref}` checks `written` against a claim value, a table cell or a point of a chart (`claim/...`, `table/...` or `chart/...`). `\#`, `\_` and `\&` inside `ref` are read as `#`, `_` and `&`.
 
 Common regression-table decorations are stripped when parsing `written`:
 
@@ -221,7 +247,7 @@ Common regression-table decorations are stripped when parsing `written`:
 `\sym{...}` and `\textsuperscript{...}` are read as decorations only for stars, daggers, or a single note letter (`\textsuperscript{a}`). A value with stars whose `p_value` is above 0.10 produces a warning (not a failure).
 
 - **Checking and fact-checking workbooks:** `chartbook claims check-tex paper.tex --appendix appendix.tex --appendix fact-check.xlsx --catalog-url https://catalog.example/` checks all `\cbcheck` citations and writes numbered fact-checker appendices: LaTeX (`.tex`), Markdown (`.md`), or a styled Excel IV&V / legal sign-off workbook (`.xlsx`) with `Document Citations` and `Assets & Lineage` sheets and clickable catalog links. Listing `tex_files = ["paper/main.tex"]` in `[project]` makes `chartbook run --check` check them automatically.
-- **A macro that is nearly ChartBook's fails.** ChartBook's macros are `\cbcheck`, `\cbval`, `\cbvallink`, `\cbtable`, `\cbchart`, `\cbchecklink`, `\cbclaimsappendix` and the `\cbLinks` switch. Another `\cb…` macro fails the check where its name is close to one of these (`\cbchek`, `\cbvall`) or it is given a reference (`\cbnumber{claim/fit\#beta}`), unless the paper or a `.sty` or `.cls` file beside it defines it. Those of `changebar` (`\cbstart`, `\cbend`) are known.
+- **A macro that is nearly ChartBook's fails.** ChartBook's macros are `\cbcheck`, `\cbval`, `\cbvallink`, `\cbtable`, `\cbchart`, `\cbfigure`, `\cbnotes`, `\cbchecklink`, `\cbclaimsappendix` and the `\cbLinks` switch. Another `\cb…` macro fails the check where its name is close to one of these (`\cbchek`, `\cbvall`) or it is given a reference (`\cbnumber{claim/fit\#beta}`), unless the paper or a `.sty` or `.cls` file beside it defines it. Those of `changebar` (`\cbstart`, `\cbend`) are known.
 - **The `#` of a reference** is written `\#`. A bare `#` is read too, and the export defines both, but LaTeX stops at a bare one inside a caption or a heading.
 - **Only LaTeX source is read.** A file whose name ends as that of a Word, PowerPoint or Excel file or a PDF does, or whose content is not text, is refused: `paper.docx is a Word file, and check-tex reads LaTeX source (.tex): no number in it was checked.` A number outside LaTeX goes in a note, which `chartbook run --check` checks. A text file with another ending that holds `\cbcheck` is read as before.
 - **When there is nothing to check,** the answer is not `OK`: `paper.tex holds no \cbcheck citation: nothing was checked.` The exit code is 1 where the files were named on the command line, and 0 for the files of `tex_files` (a paper may have no citation yet; `chartbook run --check` passes). A file with `\cbval`, `\cbtable` or `\cbchart` and no `\cbcheck` has those checked, and says how many. With `--json`: `citation_count`, and `tex_files`, the files read.
@@ -229,7 +255,7 @@ Common regression-table decorations are stripped when parsing `written`:
 - **A file with citations that `tex_files` does not reach fails.** A `.tex` file that git tracks in the project's folder and that uses `\cbcheck`, `\cbval`, `\cbvallink`, `\cbtable` or `\cbchart` is one of `tex_files`, a table's file, or read in by one of them; otherwise its numbers are not checked. `chartbook run --check`, `chartbook run` after its build and `chartbook audit` fail on it, once for the file, at the line of its first citation: `paper/outlook.tex:3: 2 \cbcheck citations here are not checked: the file is not in tex_files, and no file there reads it in. To check them, under [project] in chartbook.toml: tex_files = ["paper/outlook.tex"]` (with `--json`, `fault` is `unlisted`). Where several files are outside it, each line lists them all, without those that another of them reads in. `chartbook snapshot` warns of it. Not counted: a citation that a file that is read has too (the same macro and the same arguments), as where a build puts tracked sections together into the file the paper reads in; a file git does not track, a macro in a comment, in `verbatim` or in a definition, the file `chartbook export tex` writes, a file that is not text, a file below a folder with a `chartbook.toml` of its own, and any file of a project that is not in git. There is no setting to switch this off: an old draft stays out by not being tracked, or by having no macro. While an `\input` names a file that is not there, what the paper reads is not known whole, and no file fails for this.
 - **A macro of your own round `\cbcheck`,** `\newcommand{\chk}[2]{\cbcheck{#1}{claim/fit\##2}}`, is not read: what you give to `\chk` is not checked, and a note says so. Write `\cbcheck` where the number is.
 - **When a file is not there:** `\input{sections/intro}` or `\input{intro.tex}` fails the check. There is only a note, and the citations in the file are not checked, where git ignores the file (the build has not written it yet) or the project is not in git, the path is made of a macro (`\input{\PathToOutput/t.tex}`; list that file in `tex_files`), or the file is outside the project. A file the paper itself asks about first (`\IfFileExists`) never fails, nor does a bare name such as `\input{intro}`, which LaTeX may find elsewhere. The files that a build writes and has not written yet are one note, with how many there are, the first few, and `chartbook run`, the line that writes them; with `--json`, `warnings` has a text for each, with its file and line. After a `chartbook run` whose build did not write them, the note says that.
-- **Exporting macros:** `chartbook export tex paper/chartbook-values.tex` writes `\cbval{claim/...}{key}`, `\cbvallink{claim/...}{key}`, `\cbtable{...}`, and `\cbchart{...}` macros for `\input` in LaTeX. Pass `--catalog-url https://catalog.example/` to enable clickable `\href` links in `\cbvallink` and `\cbcheck` (toggleable in LaTeX with `\cbLinkstrue` / `\cbLinksfalse`; `\cbval` stays purely expandable). `--underline-links` draws a line under each linked number, in the link's colour (`\cbUnderlinetrue` / `\cbUnderlinefalse`; `\cbLinkStyle` is the macro each link's text is set in, to redefine). (With `--json`, `chartbook claims check-tex` lists each citation with its `macro`: `cbcheck`, `cbval`, `cbtable` or `cbchart`. See {doc}`json`.)
+- **Exporting macros:** `chartbook export tex paper/chartbook-values.tex` writes `\cbval{claim/...}{key}`, `\cbvallink{claim/...}{key}`, `\cbtable{...}`, `\cbchart{...}`, `\cbfigure{...}` and `\cbnotes{...}` macros for `\input` in LaTeX. It draws the charts written as text first. Of their points, the file holds those that the paper cites: after you cite a new one, export again. Pass `--catalog-url https://catalog.example/` to enable clickable `\href` links in `\cbvallink` and `\cbcheck` (toggleable in LaTeX with `\cbLinkstrue` / `\cbLinksfalse`; `\cbval` stays purely expandable). `--underline-links` draws a line under each linked number, in the link's colour (`\cbUnderlinetrue` / `\cbUnderlinefalse`; `\cbLinkStyle` is the macro each link's text is set in, to redefine). (With `--json`, `chartbook claims check-tex` lists each citation with its `macro`: `cbcheck`, `cbval`, `cbtable` or `cbchart`. See {doc}`json`.)
 - **Splitting manifests:** `[project] includes = ["./claims/*.toml"]` lets you split asset declarations across TOML files; paths inside them remain relative to the pipeline folder.
 
 ### A paper's files, and what the check says of them
@@ -272,10 +298,29 @@ FAIL paper.tex:2: \cbchek{7.5\%}{claim/inflation_now\#peak}: \cbchek is no macro
 - **`--catalog-url`** is the address of a catalog's site on the web ({ref}`how to put it there <catalog-on-the-web>`), and begins with `http://` or `https://`. Given a folder or a `file://` address, which a PDF cannot open, `chartbook export tex` and `chartbook claims check-tex` stop, and print the lines that serve your catalog's site on your own computer, to try the links there. Each link is that address and the page of the claim or the table: `https://catalog.example.com/#/p/oil_note/claim/price_rise?part=rise`.
 - **A look of your own:** `\renewcommand\cbLinkStyle[1]{\textbf{#1}}` after the `\input`. In a citation of several words, set them with `\textbf{...}` and not `\bfseries`: each word is underlined by itself, so that the line can break, and a declaration ends with the first.
 
-## Reading claims and tables from Python or CLI
+(paper-figure-macros)=
+### The figures of a paper
+
+| Macro | It prints |
+|---|---|
+| `\cbchart[width=3in]{yields}` | The picture alone. A chart written as text is as wide as the text if you give no width |
+| `\cbnotes{yields}` | The note and the line of sources, to go under a picture in a figure of your own |
+| `\cbfigure[width=3in]{yields}` | The whole figure: the chart's `name` as its caption, the label `fig:yields`, the picture, the note and the sources. As wide as the text, if you give no width |
+
+The note is the chart's `caption`, printed as you typed it, and the sources are {ref}`the same line as on the site <config-chart-sources>`. All three take a chart that a script drew too, where it has a picture that LaTeX can read.
+
+- **As a claim shows it:** each of the three takes `claim/NAME` too, and prints the chart with {ref}`the limits of that claim <claims-shown-by>`: `\cbfigure{claim/slope}`, with the label `fig:claim/slope`. Of a claim that shows several charts, `claim/slope/2` is the second.
+- **A figure across two columns** is one of your own, `\begin{figure*}`, with `\cbchart` and `\cbnotes` in it. `\cbfigure` is a whole figure and goes in no other.
+- **After a change of a name, a caption or a source,** export again. Until then `chartbook run --check` says that the paper's file has the old words.
+- **The paper needs `\usepackage{graphicx}`.** Without it LaTeX stops and says so.
+- **Put `chartbook export tex` in your build,** before LaTeX runs, so that the paper has the charts of the data it was built from.
+- **Another project's chart** is printed through a claim of yours that shows it: `shown_by = ["acme/rates:chart/yields"]`, then `\cbfigure{claim/NAME}`.
+- **A chart that cannot be drawn** of its data is left out of the file, and LaTeX stops where the paper has it.
+
+## Reading claims, tables and charts from Python or CLI
 
 ```python
-from chartbook import claims, tables
+from chartbook import charts, claims, tables
 
 c = claims.load("peak_10y")
 c["peak"].value          # 5.0213
@@ -283,9 +328,12 @@ c["peak"].as_unit("bps") # 502.13
 
 tables.get("table/table6#S1B1/alpha").as_unit("bps/mo")
 tables.load("table/table6").to_dataframe()  # a polars DataFrame, where the data is a .csv
+
+charts.get("chart/yields#dgs10/2026-12-31").value   # 4.18
+charts.load("chart/yields")["dgs10"].values         # every point of one line, by its date
 ```
 
-CLI commands: `chartbook ls claims`, `chartbook claims show <name>`, `chartbook claims get claim/<name>#<key> --as bps`, `chartbook claims write`, `chartbook ls tables`, `chartbook tables show <name>`, `chartbook tables get table/<name>#<row>/<col>`, `chartbook tables write`.
+CLI commands: `chartbook ls claims`, `chartbook claims show <name>`, `chartbook claims get claim/<name>#<key> --as bps`, `chartbook claims write`, `chartbook ls tables`, `chartbook tables show <name>`, `chartbook tables get table/<name>#<row>/<col>`, `chartbook tables write`, `chartbook charts get chart/<name>#<line>/<date>`, `chartbook charts draw`.
 
 (review-policies)=
 ## Reviews: scopes, policies, `verified_by`, and auditors

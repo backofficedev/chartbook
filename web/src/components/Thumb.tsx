@@ -55,7 +55,7 @@ export function ChartPreview({ r, height = 120 }: { r: Rec; height?: number }) {
 }
 
 export function Thumb({ r, height = 120 }: { r: Rec; height?: number }) {
-  const lines: { pts: [number, number][]; bar?: boolean; base?: number; mode?: string }[] = r.thumb ?? [];
+  const lines: { pts: [number, number][]; bar?: boolean; base?: number; mode?: string; beside?: [number, number] }[] = r.thumb ?? [];
   const W = 320;
   const H = height;
   const pad = 10;
@@ -78,14 +78,16 @@ export function Thumb({ r, height = 120 }: { r: Rec; height?: number }) {
         <line key={g} x1={0} x2={W} y1={y(g)} y2={y(g)} stroke="var(--line)" strokeWidth={1} vectorEffect="non-scaling-stroke" />
       ))}
       {lines.map((l, i) => {
-        const color = `var(--s${(i % 8) + 1})`;
+        const color = `var(--c${(i % 8) + 1})`;
         if (l.bar) {
           const w = barWidth(l.pts.length);
           const zero = y(l.base ?? 0);
+          // the bars of several series over one place stand side by side, as in the chart
+          const [at, of] = l.beside ?? [0, 1];
           return (
-            <g key={i} opacity={0.55}>
+            <g key={i} opacity={0.9}>
               {l.pts.map(([a, b], j) => (
-                <rect key={j} x={x(a) - w / 2} y={Math.min(y(b), zero)} width={w} height={Math.abs(zero - y(b))} fill={color} rx={1} />
+                <rect key={j} x={x(a) - w / 2 + (w / of) * at} y={Math.min(y(b), zero)} width={w / of} height={Math.abs(zero - y(b))} fill={color} rx={1} />
               ))}
             </g>
           );
@@ -122,7 +124,7 @@ export function Spark({ values, width = 96, height = 24 }: { values: number[]; w
   const d = values.map((v, i) => `${i ? "L" : "M"}${((i / (values.length - 1)) * width).toFixed(1)},${(height - 2 - v * (height - 4)).toFixed(1)}`).join("");
   return (
     <svg width={width} height={height} className="block" aria-hidden>
-      <path d={d} fill="none" stroke="var(--s1)" strokeWidth={1.5} strokeLinejoin="round" />
+      <path d={d} fill="none" stroke="var(--c1)" strokeWidth={1.5} strokeLinejoin="round" />
     </svg>
   );
 }

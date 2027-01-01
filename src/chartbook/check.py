@@ -21,13 +21,13 @@ import os
 import posixpath
 import re
 import warnings
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from dataclasses import field as _listed
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Iterable, Optional, Union
 
-from chartbook import _say, looking, tomlfile
+from chartbook import _say, looking, shown, tomlfile
 from chartbook.conf_validation import OUTPUT_FILE_TYPES, built_nothing, validate_source_files
 from chartbook.diagnostics import build_diagnostics
 from chartbook.errors import DECLARED_FILES
@@ -582,8 +582,8 @@ def check_required_fields(
     """Report every field the active policy requires that is missing or empty, and warn of recommended ones.
 
     The policy is the manifest's resolved ``policy``, or ChartBook's default
-    (:func:`chartbook.diagnostics.get_active_policy`), which requires nothing
-    and recommends ChartBook's fields. A field ``[policy.required]`` lists is
+    (:func:`chartbook.diagnostics.get_active_policy`), which requires that a
+    chart names its dataframes and recommends ChartBook's other fields. A field ``[policy.required]`` lists is
     a problem; one ``[policy.recommended]`` lists (or ChartBook recommends,
     for a kind the policy leaves out) is a warning. A missing write-up is a
     problem whatever the policy: the format requires one for each dataframe
@@ -608,7 +608,13 @@ def check_required_fields(
 
     problems = []
     for toml_file, table, field in missing(("required",)):
-        problems.append(Problem(toml_file, table, field, f"required by {policy_label}, but missing or empty"))
+        said = f"required by {policy_label}, but missing or empty"
+        if table.startswith("charts.") and field == "depends_on":
+            said = (
+                'a chart names the dataframes it is drawn from, and this one names none. Write depends_on = ["dataframe/<name>"], '
+                "or depends_on = [] where it is drawn from no data"
+            )
+        problems.append(Problem(toml_file, table, field, said))
     for toml_file, table, field in missing(("recommended",)):
         warnings.warn(Recommended(shown_file(toml_file, base_dir), table, field), stacklevel=2)
     return problems
@@ -1329,6 +1335,20 @@ def _pinned_asset_names(pipeline_dir: Path, key: str) -> Optional[set[str]]:
     return {asset_id[len(prefix):] for asset_id in pinned}
 
 
+def _and_not_locked(pipeline_dir: Path, key: str, kind: str, pinned: set[str], manifest: dict) -> set[str]:
+    """*pinned*, and with it the assets of *kind* in the pinned snapshot that a lockfile does not list.
+
+    A chart, a note or a table to show is in the lockfile only where its
+    owner says ``lock = true``, and is read from the snapshot all the same.
+    """
+    from chartbook import sourcing
+    from chartbook.lock import LOCKED_KINDS
+
+    if kind in LOCKED_KINDS or _pinned_in_results_mode(pipeline_dir, key):
+        return pinned
+    return pinned | {name for name in sourcing._stored_elsewhere(key, manifest, pipeline_dir) if name.startswith(f"{kind}/")}
+
+
 def _linked_dir(pipeline_dir: Path, key: str) -> Optional[Path]:
     """The folder that ``chartbook link`` has reads of a dependency follow, whose pin is then not in use; None where it is not linked."""
     from chartbook import links
@@ -1941,7 +1961,7 @@ def check_site_look(manifest: dict, base_dir: Path) -> list[Problem]:
     environment or the user's settings that ChartBook cannot use stops every build
     (:func:`chartbook.config.get_site_look`). The check said OK of both, and the build then stopped.
     """
-    from chartbook.config import get_global_settings_path, get_site_look, get_site_show_reviews
+    from chartbook.config import get_global_settings_path, get_site_chart_style, get_site_look, get_site_show_reviews
     from chartbook.manifest import SITE_KEYS, _is_look_table, _read_manifest_file
 
     problems = []
@@ -1970,6 +1990,7 @@ def check_site_look(manifest: dict, base_dir: Path) -> list[Problem]:
     try:
         get_site_look()
         get_site_show_reviews()
+        get_site_chart_style()
     except ValueError as error:
         problems.append(_site_setting_problem(str(error)))
     return problems
@@ -2243,6 +2264,8 @@ def _gone_from_the_pin(pipeline_dir: Path, key: str, reference, pinned: Iterable
     from chartbook.refs import KIND_TABLES
     from chartbook.resolve import which_snapshot_has_it
 
+    if reference.kind not in ("claim", "table") and _pinned_in_results_mode(pipeline_dir, key):
+        return f"{key!r} is pinned with mode = \"results\", for its claims and tables alone, and {reference.kind}/{reference.name} is neither. Take the mode out of [dependencies], and type `chartbook lock inputs --update {key}`."
     return "\n".join([
         f"the snapshot of {key!r} pinned in chartbook.lock has no {reference.kind} {reference.name!r}. "
         + _say.nearest(reference.name, _of_a_kind(pinned, reference.kind), f"Its {KIND_TABLES[reference.kind]}"),
@@ -2804,6 +2827,29 @@ def warn_of_picture_files(manifest: dict, base_dir: Path) -> None:
                     )
 
 
+def warn_of_charts_with_no_source(manifest: dict, base_dir: Path) -> None:
+    """Say which charts written as text have no line of sources under them: no dataframe behind them names one."""
+    from chartbook.sourcing import sources_behind, sources_line
+    from chartbook.textcharts import names_in
+
+    for pipeline_id, pipeline_dir in get_pipeline_dirs(manifest).items():
+        pipeline_manifest = get_pipeline_manifest(manifest, pipeline_id)
+        for name in names_in(pipeline_manifest):
+            data = pipeline_manifest["charts"][name]["data"]
+            unknown = [] if pipeline_manifest["charts"][name].get("sources_line") else sources_behind("chart", name, pipeline_manifest, pipeline_dir)[1]
+            if unknown:
+                warnings.warn(
+                    f"[charts.{name}]: {' and '.join(unknown)} does not say where its data are from, so the chart's line of sources has "
+                    f"{', '.join(f'data of {one}' for one in unknown)!r}. Its owner can add `sources`, or you can give the chart a sources_line.",
+                    UserWarning, stacklevel=2,
+                )
+            elif sources_line("chart", name, pipeline_manifest, pipeline_dir) is None:
+                warnings.warn(
+                    f"[charts.{name}]: nothing says where its data are from, so it has no line of sources. Give {data} its sources, "
+                    f'such as sources = ["FRED"], or the chart a sources_line.', UserWarning, stacklevel=2,
+                )
+
+
 def warn_of_chart_scripts(manifest: dict, base_dir: Path) -> None:
     """Say which HTML charts and tables load a script, a style or a picture from a file that is not there, and which show files that a catalog does not have."""
     from chartbook.sitefiles import files_beside, scripts_beside
@@ -2985,10 +3031,10 @@ def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
                     )
                 )
                 return
-            if qref.part is not None and qref.kind not in ("dataframe", "claim", "table"):
+            if qref.part is not None and qref.kind not in ("dataframe", "claim", "table", "chart"):
                 problems.append(
                     _at(Problem, source_file, table, field, (line, raw_href), f"broken cross-link '{raw_href}' — a #part names a series of a "
-                        f"dataframe or a value of a claim/table, and a {qref.kind} has neither.",
+                        f"dataframe, a point of a chart or a value of a claim/table, and a {qref.kind} has none of these.",
                     )
                 )
                 return
@@ -3057,7 +3103,7 @@ def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
                     pinned_names = None if dep_dir is not None and (dep_dir / "chartbook.toml").is_file() else _pinned_asset_names(pipeline_dirs[pipeline_id], dep_key)
                     if pinned_names is not None:
                         wanted = f"{qref.kind}/{qref.name}" if qref.kind != "dataframe" else qref.name
-                        if wanted not in pinned_names:
+                        if wanted not in pinned_names and not (pinned_names := _and_not_locked(pipeline_dirs[pipeline_id], dep_key, qref.kind, pinned_names, get_pipeline_manifest(manifest, pipeline_id))) >= {wanted}:
                             problems.append(
                                 _at(Problem, source_file, table, field, (line, raw_href), f"broken {'live embed' if is_embed else 'cross-link'} '{raw_href}' — "
                                     + _gone_from_the_pin(pipeline_dirs[pipeline_id], dep_key, qref, pinned_names),
@@ -3088,12 +3134,26 @@ def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
                 problems.append(_at(Problem, source_file, table, field, link, str(link.error)))
                 continue
             _validate_target(link.ref, link.raw_href, link.line, is_embed=False)
+            if (limits := [key for key in shown.LIMITS if key in link.query]) and not crosslinks.names_a_value(link):
+                problems.append(_at(Problem, source_file, table, field, link, f"[...]({link.raw_href}): {limits[0]} is a limit of a chart that is drawn in the text, ![...]({link.raw_href}). A link opens the whole chart: leave it out."))
 
+        typed = shown.typed((get_pipeline_manifest(manifest, pipeline_id).get("claims") or {}).get(owner_claim)) if owner_claim else {}
         for emb in crosslinks.extract_embeds(text, require_kind=True):
             if emb.error or emb.ref is None:
                 problems.append(_at(Problem, source_file, table, field, emb, str(emb.error)))
                 continue
+            # What `shown_by` added to the text is said where it is typed
+            added = typed.get(emb.raw_href)
+            at = field if added is None else "shown_by"
+            before = len(problems)
             _validate_target(emb.ref, emb.raw_href, emb.line, is_embed=True)
+            if added is not None:
+                problems[before:] = [replace(one, field="shown_by", line=_line_of_text(source_file, table, "shown_by", 1, "shown_by")) for one in problems[before:]]
+            limits = [key for key in shown.LIMITS if key in emb.query]
+            if limits and len(problems) == before:
+                wrong = f"{limits[0]} is a limit of a chart, and this is a {emb.ref.kind}." if emb.ref.kind != "chart" else shown.problem(emb.ref_text, emb.query, pipeline_dirs[pipeline_id], get_pipeline_manifest(manifest, pipeline_id))
+                if wrong:
+                    problems.append(_at(Problem, source_file, table, at, emb if added is None else (1, "shown_by"), f"![...]({emb.raw_href}): {wrong}" if added is None else f"{added}: {wrong}"))
 
     for pipeline_id, pipeline_dir in pipeline_dirs.items():
         for page in crosslinks.prose_of(get_pipeline_manifest(manifest, pipeline_id), pipeline_dir):
@@ -3186,6 +3246,7 @@ def check_claims(
     :param built: Whether a run's build has just ended: a file that the paper reads in and that is not there
         was not written by it, and the run is no line to type for it.
     """
+    from chartbook.shown import LIMITS
     from chartbook import claims as claims_mod
     from chartbook import crosslinks, units as units_mod
     from chartbook.errors import AssetNotDeclaredError, AssetNotPinnedError
@@ -3369,11 +3430,13 @@ def check_claims(
     # 3. Verify every inline #part and cb:claim/...#part prose citation across all prose surfaces
     # A table's values, by (pipeline, name): a numbered link to a cell is checked as a claim's is
     loaded_tables: dict[tuple[str, str], Any] = {}
+    #: And a chart's points
+    loaded_charts: dict[tuple[str, str], Any] = {}
     _DISPLAY_ONLY = object()  # a table that is a display file alone
 
     def _load_target_claim(target_pipe: str, claim_name: str, from_dir: Path, ref_raw: AssetRef) -> Optional[Any]:
         kind = ref_raw.kind
-        cache: dict = loaded_tables if kind == "table" else loaded_claims
+        cache: dict = {"table": loaded_tables, "chart": loaded_charts}.get(kind, loaded_claims)
         if (target_pipe, claim_name) in cache:
             return cache[(target_pipe, claim_name)]
         whole = AssetRef(
@@ -3396,6 +3459,9 @@ def check_claims(
                 cache[(target_pipe, claim_name)] = tdata
                 return tdata
             return None
+        if kind == "chart":
+            cache[(target_pipe, claim_name)] = claims_mod._points_of(str(whole), loc, from_dir)
+            return cache[(target_pipe, claim_name)]
         if isinstance(loc, ClaimLocation):
             cdata = claims_mod.load_from_location(str(whole), loc)
             cache[(target_pipe, claim_name)] = cdata
@@ -3414,11 +3480,26 @@ def check_claims(
             why = getattr(page.error, "strerror", None) or str(page.error)
             problems.append(Problem(page.file, page.table, page.field, f"cannot be read, so its links and numbers are not checked: {why}."))
 
+    def _no_point_said(link, ref: AssetRef, pipeline_dir: Path) -> Optional[str]:
+        """What to say of a number linked to a whole chart that is written as text; None for one that a script drew, whose points have no address, or that is not here."""
+        from chartbook import charts
+
+        try:
+            lines = charts.load(link.ref_text, project_dir=pipeline_dir)
+            line = next(iter(lines))
+            place = list(lines[line].values)[-1]
+        except Exception:  # noqa: BLE001 - not drawn, not there, or a script's: nothing is known of its points
+            return None
+        address = link.raw_href.partition("#")[0]
+        return f"a number linked to a whole chart is checked against nothing: name its point, such as [{link.label}]({address}#{line}/{place})."
+
     def _no_key_said(link, ref: AssetRef, qref: AssetRef, pipeline_dir: Path) -> Optional[str]:
         """What to say of a number linked to a whole claim (*qref*), with no key: the claim's keys, and the link to write.
 
         None for a claim that is not there: the link is broken, and check_crosslinks says that.
         """
+        if ref.kind == "chart":
+            return _no_point_said(link, ref, pipeline_dir)
         shown = crosslinks.text_of(link)
         keys: list[str] = []
         right_for: list[str] = []
@@ -3471,13 +3552,14 @@ def check_claims(
                     said = _no_key_said(link, ref, whole, pipeline_dir) if whole is not None else None
                     if said is not None:
                         problems.append(_at(WrongNumber, source_file, table, field, link, f"{written}: {said}", ref=str(whole), cited=link.label, fault="link"))
-                if link.query:
-                    given = ", ".join(f"?{key}" for key in link.query)
+                asked = [key for key in link.query if key not in LIMITS]  # a limit is said where links are checked
+                if asked:
+                    given = ", ".join(f"?{key}" for key in asked)
                     problems.append(
                         _at(Problem, source_file, table, field, link, f"{written}: {given} "
-                            + ("check" if len(link.query) > 1 else "checks")
-                            + " a claim's or a table's value against its label, so it belongs on a link to one value "
-                            "(cb:claim/<name>#<key> or cb:table/<name>#<row>/<column>); on this link it would check nothing.",
+                            + ("check" if len(asked) > 1 else "checks")
+                            + " a claim's, a table's or a chart's value against its label, so it belongs on a link to one value "
+                            "(cb:claim/<name>#<key>, cb:table/<name>#<row>/<column> or cb:chart/<name>#<line>/<date>); on this link it would check nothing.",
                         )
                     )
                 continue
@@ -3892,6 +3974,26 @@ def check_older_than_data(manifest: dict, base_dir: Union[str, Path]) -> list[Pr
     return [Problem(base / "chartbook.toml", f"{KIND_TABLES[kind]}.{name}", "", older.said_whole(found, in_its_folder(base)))]
 
 
+def check_text_charts(manifest: dict, base_dir: Union[str, Path]) -> list[Problem]:
+    """Whether each chart written as text (:mod:`chartbook.textcharts`) was drawn from its data and its entry as they are now, and whether their style can be read."""
+    from chartbook import chartstyle, textcharts
+    from chartbook.run import in_its_folder
+
+    problems = []
+    for pipeline_id, pipeline_dir in get_pipeline_dirs(manifest).items():
+        declared = get_pipeline_manifest(manifest, pipeline_id)
+        try:
+            chartstyle.of_project(declared, pipeline_dir)
+        except chartstyle.ChartStyleError as error:
+            problems.append(Problem(_manifest_file(manifest, pipeline_id, Path(base_dir)), "project.chart_style", "", str(error).partition("chart_style: ")[2]))
+        for name, why in textcharts.not_as_drawn(pipeline_dir, declared).items():
+            problems.append(Problem(
+                _manifest_file(manifest, pipeline_id, Path(base_dir)), f"charts.{name}", "",
+                why if why.startswith("it cannot be drawn") else f"{why}\nTo draw it again:\n  chartbook charts draw {name}{in_its_folder(pipeline_dir)}",
+            ))
+    return problems
+
+
 def check_code(manifest: dict, base_dir: Union[str, Path]) -> list[Problem]:
     """Each ``code`` that names no file: a review would be told nothing of a change."""
     from chartbook import code
@@ -4013,6 +4115,7 @@ def _run_checks(manifest, base_dir, within_days, today, policy_label, skip_outpu
     warn_of_tags_alike(manifest, base_dir)
     warn_of_files_declared_twice(manifest, base_dir)
     warn_of_chart_scripts(manifest, base_dir)
+    warn_of_charts_with_no_source(manifest, base_dir)
     warn_of_unread_endings(manifest, base_dir)
     problems = [
         *check_links(manifest, base_dir),
@@ -4026,6 +4129,7 @@ def _run_checks(manifest, base_dir, within_days, today, policy_label, skip_outpu
         *(of_claims := check_claims(manifest, base_dir, allow_untracked=allow_untracked)),
         *check_built_since_pins(manifest, base_dir),
         *check_older_than_data(manifest, base_dir),
+        *check_text_charts(manifest, base_dir),
         *check_code(manifest, base_dir),
         *check_reviews_and_verifiers(manifest, base_dir, of_claims),
         *check_siblings(manifest, base_dir),

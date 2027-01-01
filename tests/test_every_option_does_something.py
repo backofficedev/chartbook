@@ -79,6 +79,8 @@ TYPED = [
     _of("claims check-tex paper.tex --appendix out.md", "--appendix", changes="project"),
     _of("claims check-tex paper.tex --appendix out.xlsx --catalog-url https://example.org/x", "--appendix", "--catalog-url", changes="project"),
     _of("claims check-tex paper.tex --no-follow-inputs", "--no-follow-inputs"),
+    _of("charts draw few --style bright", "--style", changes="drawn", where="drawn"),
+    _of("charts get chart/few#b/1 --as pct", "--as", code=1, where="drawn"),
     _of("claims get claim/slope#slope --as pct", "--as", code=1),
     _of("claims write claim/slope --from-json {here}/extra/slope.json", "--from-json", changes="project"),
     _of("config --catalog {here}/extra", "--catalog", changes="home"),

@@ -196,6 +196,8 @@ answer["result"]["path"]
 | `chartbook catalog init` | `catalog`, `made` |
 | `chartbook catalog migrate` | `catalog`, `without_snapshot` [unmoved] |
 | `chartbook catalog open` | `catalog`, `site`, `url`, `opened`, `up_to_date`? |
+| `chartbook charts draw` | `charts` [drawn_chart] |
+| `chartbook charts get` | `id`, `value`?, `unit`?, `se`?, `ci`?, `p_value`?, `n`?, `bounds`?, `range`?, `note`?, `source_value`?, `source_unit`? |
 | `chartbook claims audit` | `pipeline`, `passed`, `assets` [audited_asset], `violations` [violation], `auditors` [auditor], `problems` [message], `numbers` [manifest_problem], `citation_count`, `outputs_check`? {outputs_check}, `older_outputs` [older_output], `reviews_out_of_date` [reviews], `verdicts_not_counted` [verdict_not_counted], `versions_apart` [audited_apart] |
 | `chartbook claims audit --impact` | `id`, `assets` [impacted_asset], `citations` [impacted_citation], `depth_capped`, `catalog`?, `pipeline_count`, `pipeline`? |
 | `chartbook claims check-tex` | `passed`, `citation_count`, `citations` [citation], `tex_files`, `appendices` |
@@ -286,6 +288,7 @@ answer["result"]["path"]
 | dead_link | `page`, `target` |
 | dependency | `dependency`, `linked`, `snapshot`? {snapshot} |
 | document | `name`, `message` |
+| drawn_chart | `id`, `paths`, `changed` |
 | finding | `id`?, `code`?, `severity`, `message`, `details`? |
 | gc | `stores` [gc_store], `kept` [gc_snapshot], `going` [gc_snapshot], `left_alone` [left_alone], `left_over` [left_over], `freed_bytes`, `dry_run`, `keep_days`, `emptied_bytes`, `moved`, `moved_count`, `moved_bytes`, `kept_after_all` [after_all] |
 | gc_snapshot | `pipeline`, `commit`, `made_at`, `store`?, `size_bytes`, `message` |

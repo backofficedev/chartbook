@@ -21,7 +21,7 @@ from chartbook import (
 )
 from chartbook.manifest import load_manifest
 from chartbook.store import windows_can_name
-from chartbook.writers import note_names_taken, sphinx
+from chartbook.writers import note_names_taken, react, sphinx
 from chartbook.writers.mkdocs import MkDocsWriter
 from chartbook.writers.react import ReactWriter
 from chartbook.writers.sphinx import SphinxWriter
@@ -99,6 +99,7 @@ MAKERS = {
     "sitefiles._slug": (sitefiles._slug, IDS, (_refused_by_the_site, "a site of both is refused")),
     "incremental._slug": (incremental._slug, IDS, (_refused_by_the_site, "a site of both is refused")),
     "writers/sphinx._slug": (sphinx._slug, IDS, (_refused_by_the_site, "a site of both is refused")),
+    "writers/react._figure_key": (react._figure_key, [f"{one}:chart/{two}" for one, two in itertools.product(IDS[:40], PARTS)], None),
     "sitefiles._plain_path": (sitefiles._plain_path, FILES, (_capitals, "two files of one folder that no Mac or Windows can hold")),
     "gitcache.repository_slug": (lambda url: gitcache.repository_slug(url).as_posix(), URLS, (lambda one, other: one.replace("host:", "host_") == other.replace("host:", "host_"), "a port is written after _, which no host's name has")),
     "backends.source_env_var": (backends.source_env_var, PARTS, (lambda one, other: re.sub(r"\W", "_", one).upper() == re.sub(r"\W", "_", other).upper(), "a variable's name has letters, digits and _ alone: a machine's setting, which a person writes")),
@@ -108,6 +109,8 @@ AS_THE_USER_NAMED_IT = {"sitefiles._plain_path", "snapshot.record_name", "snapsh
 
 #: What cleans, joins or shortens text and makes no name of a file: what it makes, or where it is tested
 NO_NAME = {
+    "textcharts.as_address": "the place of a point in an address, which is looked for among those of its line",
+    "textcharts.draw": "the id of the one chart in a page",
     "catalog_config.route": "which store a write goes to", "claims._plain_key": "a key to suggest, in a sentence",
     "crosslinks._as_anchor": "a heading's name, to hold a link of a page against",
     "sharing.export": "a time as a record holds it, to find a snapshot by",

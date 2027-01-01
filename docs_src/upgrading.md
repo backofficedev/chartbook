@@ -28,6 +28,24 @@ chartbook install agents
 
 A project that installs with pip: `pip install --upgrade chartbook`. The second line is for a project that has ChartBook's files for agents already. Commit what the two changed. Snapshots, stores and pins stay as they are.
 
+### If a chart does not name its data
+
+From 0.9.3, `chartbook run --check` fails on a chart with no `depends_on`. Name the dataframes it is drawn from, or say that there are none:
+
+```toml
+[charts.curve]
+depends_on = ["dataframe/yields"]
+
+[charts.diagram]
+depends_on = []
+```
+
+To ask nothing of charts, as before, write `charts = []` under `[policy.required]`.
+
+### If a chart has a `y`, a `y2` or a `data` of your own
+
+From 0.9.3 these say what ChartBook draws ({ref}`config-text-charts`). If a script draws the chart and you had given it one of them, every command now stops and names it. Give it another name.
+
 (upgrading-reviews)=
 ### If you have reviews
 
@@ -59,6 +77,8 @@ Both versions read the same snapshots, stores and lockfiles, so you can go on wo
 2. One of you types `chartbook lock inputs --update`, and commits `chartbook.lock`. It now says what a review of another project's asset is held to. Without it, you can review what is pinned from a snapshot while you have its store, and nothing that is pinned by a commit.
 3. Record reviews, and commit `chartbook.toml` with the first one.
 4. Write the new words in the project's rules. In the rules of a catalog that you share, write them once everyone who uses it has 0.9.2.
+
+Charts written as text and `shown_by` are read from 0.9.3 on. Before you commit the first one in a project that you share, write `requires_chartbook = ">=0.9.3"` under `[project]`: an older ChartBook then says to upgrade. Otherwise it calls the links to its points broken, and says that reviews are out of date.
 
 ## Upgrading to 0.9.0
 

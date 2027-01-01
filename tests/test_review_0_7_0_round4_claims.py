@@ -116,7 +116,7 @@ def test_a2_tol_on_a_link_to_a_whole_table_names_tables_too(tmp_path):
     _write(folder / "README.md", "# Rates\n\nSee [the fit](cb:table/fit?tol=0.1).\n")
     problems = [p.message for p in check.check_claims(load_manifest(folder), folder, allow_untracked=True)]
     (said,) = [m for m in problems if "?tol" in m]
-    assert "a claim's or a table's value" in said and "cb:table/<name>#<row>/<column>" in said
+    assert "a claim's, a table's or a chart's value" in said and "cb:table/<name>#<row>/<column>" in said
 
 
 # A3, A6 ----------------------------------------------------------------------------------------

@@ -82,6 +82,10 @@ PROJECT_DEFAULTS = {
     "show_reviews": True,
     # Lock this pipeline's own file-backed dataframes in chartbook.lock outputs by default
     "lock_outputs": True,
+    # What the line of sources under each chart ends with: "Authors' analysis"
+    "sources_last": "",
+    # The colours and letters of the charts that ChartBook draws (chartbook.chartstyle): a name, a .toml file or a table
+    "chart_style": "",
     # Which ChartBook the project needs, as a requirement: ">=0.2.0"
     "requires_chartbook": "",
     # Optional relative paths or globs of extra manifest TOML files (any of the 8 asset kinds)
@@ -819,7 +823,14 @@ def with_normal_paths(raw_manifest: dict) -> dict:
     a snapshot took such a path, and the site of that snapshot, which reads no path with a ``..``, could not be built. One that leaves the folder is left
     as it is written, and refused where a path outside is; so is one written with backslashes, and a glob with a
     pattern before its ``..``, which no text alone says the meaning of.
+
+    And a chart written as text (:mod:`chartbook.textcharts`) as the chart it is: with the files it is drawn in, and its dataframe in ``depends_on``; and the charts
+    that a claim's ``shown_by`` names as pictures at the end of its text (:mod:`chartbook.shown`).
     """
+    from chartbook import shown, textcharts
+
+    textcharts.expand(raw_manifest)
+    shown.expand(raw_manifest)
     for _, holder, key, value, rest in _paths_named_in(raw_manifest):
         if not isinstance(value, str) or ".." not in value.split("/") or "\\" in value or posixpath.isabs(value) or PureWindowsPath(value).drive:
             continue
@@ -849,6 +860,21 @@ def _toml_word(value) -> str:
         if isinstance(value, kind):
             return word
     return "a date" if hasattr(value, "year") else type(value).__name__
+
+
+def _require_a_style(value, where: str) -> None:
+    """Refuse a ``chart_style`` that is none, a ``.toml`` file apart, which is read as a chart is drawn (:mod:`chartbook.chartstyle`).
+
+    :raises ValueError: Naming the key, and what is wrong.
+    """
+    from chartbook import chartstyle
+
+    if isinstance(value, str) and value.strip().lower().endswith(".toml"):
+        return
+    try:
+        chartstyle.read_style(value)
+    except chartstyle.ChartStyleError as error:
+        raise ValueError(f"{where} chart_style: {error}") from None
 
 
 def _require_string(value, where: str, key: str, example: str) -> None:
@@ -1957,7 +1983,7 @@ _ASSET_KEYS = (
     "dataframe", "key_col", "key_cols", "units", "bounds", "frequency", "observation_period", "release_lag", "release_timing",
     "seasonal_adjustment", "mnemonic", "publications", "pull_method", "license", "license_expiration", "restrictions",
     "access_types", "contact_required", "pre_approved", "collection", "lead", "order", "aliases", "trained_on", "derived_from",
-    "start_date", "end_date", "order_by", "tier", "values", "unit", "code",
+    "start_date", "end_date", "order_by", "tier", "values", "unit", "code", "x", "y", "y2", "type", "caption", "sources_line", "shown_by",
 )
 
 
@@ -2040,6 +2066,9 @@ def _resolve_project(raw_manifest: dict, base_dir: Path, project_type: str) -> d
     # list of people is a list. What is not is refused here, by name, and
     # not where a page would read it
     for key, default in PROJECT_DEFAULTS.items():
+        if key == "chart_style":
+            _require_a_style(project_raw.get(key), f"{source}: [project]")
+            continue
         if key not in project_raw or key in ("type", "code"):  # checked by resolve_project_type, and with the assets' own code
             continue
         value = project_raw[key]
@@ -3048,9 +3077,18 @@ def _load_pipeline_manifest(raw_manifest):
             raise ValueError(f"{src}: {error}") from None
 
     # Process charts (depends_on is optional and validated uniformly below)
+    from chartbook import textcharts
+
     for chart_id in manifest.get("charts", {}):
         chart_manifest = manifest["charts"][chart_id]
         src = source_map.get(("charts", chart_id), base_dir / "chartbook.toml")
+        try:
+            if textcharts.is_text(chart_manifest):
+                textcharts.read_spec(chart_id, chart_manifest)
+            for key in ("caption", "sources_line"):
+                textcharts.check_text(key, chart_manifest.get(key))
+        except textcharts.TextChartError as error:
+            raise ValueError(f"{src}: [charts.{chart_id}]: {error}") from None
         if "tags" in chart_manifest:
             chart_manifest["tags"] = tags_as_written(chart_manifest["tags"])
         if "preview_path" in chart_manifest and chart_manifest["preview_path"] is not None:
@@ -3650,6 +3688,7 @@ def validate_claims(
     - Inline ``data`` parsed & validated (with gentle non-blocking tip when long)
     """
     from chartbook import claims as claims_mod
+    from chartbook import shown
 
     claims_table = manifest.get("claims")
     if not claims_table:
@@ -3687,6 +3726,11 @@ def validate_claims(
             if not entry["body_path"].strip():
                 raise ValueError(f"{where}: 'body_path' cannot be empty.")
             entry["_resolved_body_path"] = Path(os.path.normpath(base / entry["body_path"]))
+
+        try:
+            shown.check_entry(entry)
+        except shown.ShownError as error:
+            raise ValueError(f"{where}: {error}") from None
 
         # Optional docs vs docs_path
         if entry.get("docs") and entry.get("docs_path"):
@@ -3837,8 +3881,9 @@ def validate_depends_on(
                         if stored_version:
                             continue  # e.g. a chart omitted by too_long in a historical snapshot
                         declared = ", ".join(sorted(declared_local.get(reference.kind, set()))) or "(none)"
+                        named_by = "data" if kind == "chart" and entry.get("data") == text else "depends_on"  # which textcharts.expand puts in it
                         raise ValueError(
-                            f"{where}: depends_on names {text!r}, which is not declared in "
+                            f"{where}: {named_by} names {text!r}, which is not declared in "
                             f"[{KIND_TABLES[reference.kind]}] (declared: {declared})."
                         )
                 else:
@@ -4004,14 +4049,16 @@ def _resolve_policy(raw_manifest: dict, source: str) -> dict:
     What a policy writes is all it asks: ``[policy.required]`` lists fail
     ``chartbook run --check``, ``[policy.recommended]`` lists are warned
     about, and a kind it leaves out of ``recommended`` keeps ChartBook's
-    recommended fields. Nothing is required that a policy does not write.
+    recommended fields. Nothing else is required but what
+    :data:`chartbook.diagnostics.DEFAULT_REQUIRED_FIELDS` has for a kind the
+    policy's ``required`` leaves out: that a chart names its dataframes.
 
     :param raw_manifest: The raw parsed manifest.
     :param source: Label used in error messages.
     :returns: Dict with per-kind ``required`` and ``recommended`` field lists,
         ``dependencies``, and ``reviews`` and ``units`` where written.
     """
-    from chartbook.diagnostics import DEFAULT_RECOMMENDED_FIELDS
+    from chartbook.diagnostics import DEFAULT_RECOMMENDED_FIELDS, DEFAULT_REQUIRED_FIELDS
 
     policy_raw = raw_manifest.get("policy", {})
     if not isinstance(policy_raw, dict):
@@ -4053,7 +4100,7 @@ def _resolve_policy(raw_manifest: dict, source: str) -> dict:
 
     required_raw = field_lists("required")
     recommended_raw = field_lists("recommended")
-    required = {kind: list(required_raw.get(kind, [])) for kind in DEFAULT_RECOMMENDED_FIELDS}
+    required = {kind: list(required_raw.get(kind, DEFAULT_REQUIRED_FIELDS.get(kind, []))) for kind in DEFAULT_RECOMMENDED_FIELDS}
     recommended = {
         kind: [f for f in recommended_raw.get(kind, defaults) if f not in required[kind]]
         for kind, defaults in DEFAULT_RECOMMENDED_FIELDS.items()

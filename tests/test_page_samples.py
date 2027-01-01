@@ -43,7 +43,7 @@ def _samples(language):
 
 @pytest.mark.parametrize("sample", _samples("toml"))
 def test_a_toml_sample_loads(sample, tmp_path, monkeypatch):
-    if re.search(r"^\[(store|auditors)\]", sample, re.M):  # the settings file's
+    if re.search(r"^\[(store|auditors|site)\]", sample, re.M):  # the settings file's
         (tmp_path / "settings.toml").write_text(sample, encoding="utf-8", newline="\n")
         monkeypatch.setenv("CHARTBOOK_SYSTEM_SETTINGS", str(tmp_path / "settings.toml"))
         assert read_system_settings()

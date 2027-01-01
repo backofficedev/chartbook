@@ -1356,7 +1356,8 @@ def check(directory: Union[str, Path], pipeline: str) -> bool:
     :returns: True where it is what the last build here ran on and left,
         so that its snapshot may say ChartBook ran the build. False for a
         pipeline with no ``build`` script, which is not asked: it commits
-        what it declares, and its commit is the whole of it.
+        what it declares, and its commit is the whole of it. One whose charts
+        are written as text is asked: a run draws them.
     :raises NotHeld: Otherwise, with why.
     :raises OSError: If there is no ``chartbook.toml`` there to read.
     :raises ValueError: If it is not valid TOML.
@@ -1366,11 +1367,14 @@ def check(directory: Union[str, Path], pipeline: str) -> bool:
 
     directory = Path(os.path.abspath(directory))
     try:
-        scripts = read_scripts(_read_manifest(directory))
+        declared = _read_manifest(directory)
+        scripts = read_scripts(declared)
     except ValueError as error:
         # Whether anything builds it cannot be told: not a reason to take its files unasked
         raise NotHeld("unreadable", detail=(str(error).strip().splitlines() or [""])[0].rstrip(".")) from None
-    if BUILD_SCRIPT not in scripts:
+    from chartbook.textcharts import names_in
+
+    if BUILD_SCRIPT not in scripts and not names_in(declared):
         tracked = _tracked(directory)
         tracked_by_case = {t.casefold(): directory / t for t in tracked}
         # A file outside the pipeline's folder is not asked of here: the snapshot says of it what is to be said

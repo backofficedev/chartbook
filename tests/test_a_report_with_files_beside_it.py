@@ -48,7 +48,7 @@ def project(tmp_path):
     sites.put(folder, ".gitignore", "docs/\n_docs*/\n")
     sites.put(folder, "chartbook.toml", (
         '[project]\nid = "acme/report"\nname = "Report"\n[scripts]\nbuild = "echo built"\n'
-        '[charts.report]\nname = "Report"\npath = "out/report.html"\n[tables.report]\nname = "Report"\npath = "out/report.html"\n'
+        '[charts.report]\ndepends_on = []\nname = "Report"\npath = "out/report.html"\n[tables.report]\nname = "Report"\npath = "out/report.html"\n'
     ))
     sites.commit(folder)
     return folder

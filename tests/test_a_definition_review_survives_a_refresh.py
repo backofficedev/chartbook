@@ -268,7 +268,7 @@ def _with_a_write_up(folder: Path) -> Path:
     def more(raw):
         raw["tables"] = {"errors": {"name": "Errors", "path": "./tables/errors.csv", "key_cols": ["model"], "docs_path": "./docs/errors.md"}}
         raw["charts"] = {"curve": {
-            "name": "The curve", "path": "./_output/curve.html", "description": "The yield curve.",
+            "name": "The curve", "path": "./_output/curve.html", "description": "The yield curve.", "depends_on": ["claim/curve_slope"],
             "docs": "On [December 31, 2025](cb:claim/curve_slope#as_of) the ten-year yield was [4.26%](cb:claim/curve_slope#ten_year).",
         }}
         raw["policy"]["reviews"][0]["kinds"] = ["claim", "table", "chart"]

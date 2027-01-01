@@ -5,7 +5,7 @@
 name = "chartbook-cli"
 # Written out here and below, and equal to src/chartbook/__about__.py (tests/test_packaging.py): read
 # from there, it would be missing from the sdist
-version = "0.9.2"
+version = "0.9.3.dev0"
 description = "The chartbook command: runs, locks, snapshots and publishes data science projects"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -28,7 +28,7 @@ classifiers = [
     "Programming Language :: Python :: Implementation :: PyPy",
 ]
 dependencies = [
-    "chartbook==0.9.2",
+    "chartbook==0.9.3.dev0",
     # DuckDB's lazy frames are built on polars' IO-plugin seam: DuckDB 1.5's
     # ask it for is_pure, which polars has from 1.33
     "polars>=1.33",
@@ -51,6 +51,8 @@ dependencies = [
     "cookiecutter>=2.2",
     # Excel fact-checking workbook export (`chartbook claims check-tex --appendix ...xlsx`)
     "openpyxl>=3.1",
+    # Charts written as a few lines of chartbook.toml, drawn as a PDF for a paper (chartbook.textcharts)
+    "matplotlib>=3.8",
 ]
 
 # An extra of the tool goes where the tool is: `uv tool install "chartbook-cli[sphinx]"`

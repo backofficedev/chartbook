@@ -3,7 +3,7 @@
 // `chartbook search` finds by the same rule (src/chartbook/search.py): test/search_cases.json asks both for one order.
 import type { Rec } from "./data";
 import { keyColumns, rowKey } from "./claimValues.ts";
-import { A_FORMULA, decodeReferences, holdsALink, withoutFormulas, withoutMarkers } from "./text.ts";
+import { A_FORMULA, decodeReferences, holdsALink, withoutCharts, withoutFormulas, withoutMarkers } from "./text.ts";
 
 export { decodeReferences };
 
@@ -50,7 +50,7 @@ export function folded(s: string): string {
 /** Everything a record's pages say in words: its write-up, its pipeline's site pages, a notebook's markdown. */
 export function textOf(r: Rec): string {
   const pages = r.pages && typeof r.pages === "object" ? Object.values(r.pages) : [];
-  return [r.body, r.docs_text, r.search_text, ...pages].filter((v): v is string => typeof v === "string").join("\n\n");
+  return [typeof r.body === "string" ? withoutCharts(r.body) : r.body, r.docs_text, r.search_text, ...pages].filter((v): v is string => typeof v === "string").join("\n\n");
 }
 
 /** What is looked for in a text: where *at* finds it, which is where it starts a word; and for what was typed whole, *anywhere* it is. */
@@ -209,7 +209,7 @@ function fieldsOf(r: Rec): Fields {
       tagged: tags.map((t) => `#${t}`).join("\n"),
       description: folded(String(r.description ?? "")),
       ...idsOf(r),
-      body: claim && typeof r.body === "string" ? folded(decodeReferences(r.body.replace(AN_ADDRESS, "]"))) : "",
+      body: claim && typeof r.body === "string" ? folded(decodeReferences(withoutCharts(r.body).replace(AN_ADDRESS, "]"))) : "",
       keys,
       keyed: keys.join("\n"),
     };

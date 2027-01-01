@@ -197,3 +197,7 @@ export function kindUnderName(name: string, kind: string): string | undefined {
 /** Whether a site is open on the computer that built it, from its files or its own server: whoever reads it there can add to it. */
 export const openedAtHome = (at: { protocol: string; hostname: string }) =>
   at.protocol === "file:" || ["localhost", "127.0.0.1", "[::1]"].includes(at.hostname);
+
+/** A claim's text without the charts it shows, for a list, a search or a place that draws none: `![](cb:chart/yields?x_range=2024..)` is not words. The caption typed for one stays. */
+export const withoutCharts = (text: string): string =>
+  text.replace(/!\[((?:\\.|[^\]\\\n]){0,2000})\]\(cb:[^)\s]{1,2000}\)/g, (_, caption: string) => caption.replace(/\\(.)/g, "$1")).trim();

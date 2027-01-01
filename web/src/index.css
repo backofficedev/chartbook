@@ -27,14 +27,14 @@
   --warn-soft: #fff3bf;
   --bad: #b3261e;
   --bad-soft: #fcebea;
-  --s1: #2a78d6;
-  --s2: #eb6834;
-  --s3: #1baf7a;
-  --s4: #eda100;
-  --s5: #e87ba4;
-  --s6: #008300;
-  --s7: #6250d6;
-  --s8: #e34948;
+  --s1: #2e5ea8;
+  --s2: #c05131;
+  --s3: #0e93a8;
+  --s4: #d19a1f;
+  --s5: #7a4fa0;
+  --s6: #4f9a4a;
+  --s7: #b23a6f;
+  --s8: #5b8fd6;
   --shadow: 0 1px 2px rgb(20 20 19 / 0.04), 0 1px 1px rgb(20 20 19 / 0.03);
   --shadow-lg: 0 24px 48px -12px rgb(20 20 19 / 0.18), 0 2px 6px rgb(20 20 19 / 0.06);
 }
@@ -61,14 +61,14 @@
     --warn-soft: rgb(224 164 58 / 0.12);
     --bad: #f2857c;
     --bad-soft: rgb(242 133 124 / 0.14);
-    --s1: #3987e5;
-    --s2: #d95926;
-    --s3: #199e70;
-    --s4: #c98500;
-    --s5: #d55181;
-    --s6: #008300;
-    --s7: #9085e9;
-    --s8: #e66767;
+    --s1: #5083e2;
+    --s2: #dd7350;
+    --s3: #1eaea8;
+    --s4: #c8922a;
+    --s5: #9d78d4;
+    --s6: #66b05a;
+    --s7: #c44c7c;
+    --s8: #6b9cec;
     --shadow: 0 1px 2px rgb(0 0 0 / 0.3);
     --shadow-lg: 0 24px 48px -12px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.04);
   }
@@ -93,14 +93,14 @@
   --warn-soft: rgb(224 164 58 / 0.12);
   --bad: #f2857c;
   --bad-soft: rgb(242 133 124 / 0.14);
-  --s1: #3987e5;
-  --s2: #d95926;
-  --s3: #199e70;
-  --s4: #c98500;
-  --s5: #d55181;
-  --s6: #008300;
-  --s7: #9085e9;
-  --s8: #e66767;
+  --s1: #5083e2;
+  --s2: #dd7350;
+  --s3: #1eaea8;
+  --s4: #c8922a;
+  --s5: #9d78d4;
+  --s6: #66b05a;
+  --s7: #c44c7c;
+  --s8: #6b9cec;
   --shadow: 0 1px 2px rgb(0 0 0 / 0.3);
   --shadow-lg: 0 24px 48px -12px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.04);
 }
@@ -285,6 +285,52 @@
   font-family: var(--font-sans);
   font-weight: 650;
   letter-spacing: -0.025em;
+}
+
+/* ---- the colours of the charts (chart_style of [project] or [site]) --------
+   main.tsx sets --series-1 to -8, --series-dark-1 to -8 and data-series. Only the charts read
+   --c1 to --c8: code, badges and the dots of the pipelines keep --s1 to --s8. */
+:root {
+  --c1: var(--s1);
+  --c2: var(--s2);
+  --c3: var(--s3);
+  --c4: var(--s4);
+  --c5: var(--s5);
+  --c6: var(--s6);
+  --c7: var(--s7);
+  --c8: var(--s8);
+}
+:root[data-series] {
+  --c1: var(--series-1);
+  --c2: var(--series-2);
+  --c3: var(--series-3);
+  --c4: var(--series-4);
+  --c5: var(--series-5);
+  --c6: var(--series-6);
+  --c7: var(--series-7);
+  --c8: var(--series-8);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-series]:not([data-theme="light"]) {
+    --c1: var(--series-dark-1);
+    --c2: var(--series-dark-2);
+    --c3: var(--series-dark-3);
+    --c4: var(--series-dark-4);
+    --c5: var(--series-dark-5);
+    --c6: var(--series-dark-6);
+    --c7: var(--series-dark-7);
+    --c8: var(--series-dark-8);
+  }
+}
+:root[data-series][data-theme="dark"] {
+  --c1: var(--series-dark-1);
+  --c2: var(--series-dark-2);
+  --c3: var(--series-dark-3);
+  --c4: var(--series-dark-4);
+  --c5: var(--series-dark-5);
+  --c6: var(--series-dark-6);
+  --c7: var(--series-dark-7);
+  --c8: var(--series-dark-8);
 }
 
 /* ---- the accent colour ([site] accent_color in the settings) -------------

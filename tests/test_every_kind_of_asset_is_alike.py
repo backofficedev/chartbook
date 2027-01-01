@@ -11,17 +11,19 @@ from __future__ import annotations
 
 import collections
 import copy
+import datetime
 import json
 import re
 import warnings
 import sys
 from pathlib import Path
 
+import polars as pl
 import pytest
 import tomli_w
 
 import chartbook
-from chartbook import code, config, hashing, index, indexdiff, lock, manifest, snapshot
+from chartbook import code, config, hashing, index, indexdiff, lock, manifest, snapshot, textcharts
 from chartbook.manifest import load_manifest
 from chartbook.refs import KIND_TABLES
 from chartbook.store import default_store
@@ -40,6 +42,7 @@ IN_PLACE_OF = {"docs": "docs_path"}
 OF_A_KIND = {
     "path", "data", "data_path", "body", "body_path", "table", "table_path", "query", "source", "values", "series", "bounds", "key_col", "key_cols",
     "date_col", "trained_on", "derived_from", "dataframe", "aliases", "metrics_path", "format", "read_options", "collection", "order_by", "tier",
+    "x", "y", "y2", "type", "caption", "sources_line", "shown_by",
 }
 
 
@@ -154,6 +157,8 @@ NOT_PINNED = ("chart", "notebook", "note", "file")
 
 #: A table with no data, which its owner locks: `mode = "results"` pins it as it pins claims and the tables that have data
 DRAWN = "table/drawn"
+#: A chart written as text, and a claim that shows it: each is read as if more stood in its entry than is typed (chartbook.textcharts, chartbook.shown)
+WRITTEN, SHOWS = "chart/written", "claim/shows"
 
 
 def test_every_place_that_holds_an_asset_says_the_same_of_it(every_kind, tmp_path, monkeypatch):
@@ -175,8 +180,15 @@ def test_every_place_that_holds_an_asset_says_the_same_of_it(every_kind, tmp_pat
         raw[table]["x"]["sources"] = ["FRED"]
     raw["tables"]["drawn"] = {"path": "drawn.html", "lock": True, "docs_path": "write_up.md", "code": ["src"]}
     sites.put(folder, "drawn.html", "<table></table>")
+    pl.DataFrame({"date": [datetime.date(2026, 1, 1), datetime.date(2026, 2, 1)], "a": [1.0, 2.0]}).write_parquet(folder / "dated.parquet")
+    raw["dataframes"]["dated"] = {"path": "dated.parquet", "date_col": "date"}
+    raw["charts"]["written"] = {"name": "Written", "data": "dataframe/dated", "y": {"twice": "2 * a"}, "type": "bar", "code": ["src"]}
+    raw["claims"]["shows"] = {"body": "It doubled.", "shown_by": [{"asset": WRITTEN, "x_range": ["2026-01"]}]}
     here = _records(folder, raw)
-    here[DRAWN] = next(one for one in index.build_index(load_manifest(folder))["records"] if one["id"] == _id(DRAWN))
+    textcharts.draw(folder)
+    here = _records(folder, raw)
+    for more in (DRAWN, WRITTEN, SHOWS):
+        here[more] = next(one for one in index.build_index(load_manifest(folder))["records"] if one["id"] == _id(more))
     sites.commit(folder)
     monkeypatch.setenv(config.STORE_ENV_VAR, str(tmp_path / "store"))
     sites.chartbook(folder, "snapshot --as-is", "react")
@@ -190,7 +202,7 @@ def test_every_place_that_holds_an_asset_says_the_same_of_it(every_kind, tmp_pat
         reader = tmp_path / way.replace(" ", "_")
         sites.put(reader, "chartbook.toml", tomli_w.dumps({
             "project": {"id": f"acme/{reader.name}", "name": way}, "dependencies": {"acme/texts": declared},
-            "claims": {"k": {"name": "K", "body": "Words.", "depends_on": [f"acme/texts:{DRAWN}", *(f"acme/texts:{kind}/x" for kind in KIND_TABLES if kind in ("claim", "table") or kind != "note" and "results" not in way)]}},
+            "claims": {"k": {"name": "K", "body": "Words.", "depends_on": [f"acme/texts:{DRAWN}", f"acme/texts:{SHOWS}", *([] if "results" in way else [f"acme/texts:{WRITTEN}"]), *(f"acme/texts:{kind}/x" for kind in KIND_TABLES if kind in ("claim", "table") or kind != "note" and "results" not in way)]}},
         }))
         sites.commit(reader)
         sites.chartbook(reader, "lock inputs", "react")
@@ -198,10 +210,10 @@ def test_every_place_that_holds_an_asset_says_the_same_of_it(every_kind, tmp_pat
     wrong = []
     for place, held in places.items():
         for kind, mine in here.items():
-            if kind in NOT_PINNED and _id(kind) not in held and place.endswith(("store", "folder")) or kind not in ("claim", "table", DRAWN) and "results" in place:
+            if kind.partition("/")[0] in NOT_PINNED and _id(kind) not in held and place.endswith(("store", "folder")) or kind not in ("claim", "table", DRAWN, SHOWS) and "results" in place:
                 continue
             for what, fields in HELD_TO.items():
-                if what.startswith("how it is") and kind in texts and "chartbook.lock" in place:
+                if what.startswith("how it is") and kind in (*texts, SHOWS) and "chartbook.lock" in place:
                     continue  # it is reviewed as it stands: its data is all of it
                 ours, theirs = ({one.get(field) for field in fields} - {None} for one in (mine, held.get(_id(kind), {})))
                 if ours & theirs or not ours and not theirs:

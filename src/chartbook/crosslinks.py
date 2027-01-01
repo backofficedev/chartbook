@@ -28,8 +28,8 @@ from chartbook.refs import AssetRef, parse_asset_ref
 #: Mandatory URI scheme prefix for cross-asset Markdown links.
 CB_SCHEME = "cb:"
 
-#: Allowed query parameters on a ``cb:`` or local claim ``#key`` link.
-ALLOWED_QUERY_KEYS = frozenset({"as", "tol", "scale"})
+#: Allowed query parameters on a ``cb:`` or local claim ``#key`` link: three of a number, and the limits of a chart drawn in place (:data:`chartbook.shown.LIMITS`).
+ALLOWED_QUERY_KEYS = frozenset({"as", "tol", "scale", "x_range", "y_range", "y2_range"})
 
 #: MyST fenced directives whose body is code or math (never scanned for links).
 _SKIP_DIRECTIVES = frozenset({
@@ -67,6 +67,8 @@ _INLINE_LINK_RE = re.compile(
     + _LINK_GAP + r"(?:<(?P<angle>[^>\n]+)>|(?P<bare>[^\s()\n]+(?:\([^\s()\n]*\)[^\s()\n]*)*))"
     r"(?:(?=\s)" + _LINK_GAP + r"(?:\"[^\"]*\"|'[^']*'|\([^()\n]*\)))?" + _LINK_GAP + r"\)"
 )
+#: One whose address has a space in it, which Markdown reads as text: no page links it, and no check would hold its number
+_SPACED_LINK_RE = re.compile(r"(?<!!)\[(?P<label>" + _LABEL + r")\]\([ \t]*(?P<href>cb:[^\s()<>\"']+(?:[ \t]+[^\s()<>\"']+)+)[ \t]*\)")
 _AUTOLINK_RE = re.compile(r"<(?P<href>cb:[^<>\s\n]+)>")
 _REF_DEF_RE = re.compile(
     r"^[ \t]{0,3}\[(?P<id>[^\]\n]+)\]:" + _LINK_GAP + r"(?:<(?P<angle>[^>\n]+)>|(?P<bare>[^\s\n]+))",
@@ -531,7 +533,7 @@ _ENVIRONMENT_RE = re.compile(r"\\begin\{(?P<name>[A-Za-z]+\*?)\}.*?\\end\{(?P=na
 def keys_in_braces(markdown: str) -> list[tuple[int, str]]:
     """The words in braces of *markdown*, each with its line: in a claim's body, one that is a key of it was meant to become the value.
 
-    Not one that is part of something else: a MyST role, code by its indent, a formula, the address of a
+    Not one that is part of something else: a MyST role (``{term}``), code by its indent, a formula, the address of a
     page or a query (https://example.com/{date}.csv).
     """
     if not markdown or "{" not in markdown:
@@ -796,6 +798,31 @@ def extract_links(
                 )
             )
 
+    # Only where Markdown would read a link, were its spaces none: not in code that is indented, after a
+    # backslash, or in HTML
+    spaced = list(_SPACED_LINK_RE.finditer(blanked))
+    would_be = _ast_verified_hrefs(_SPACED_LINK_RE.sub(
+        lambda m: m[0][: m.start("href") - m.start()] + re.sub(r"[ \t]", "%20", m["href"]) + m[0][m.end("href") - m.start() :],
+        blank_non_prose(markdown, fill=_AS_TEXT),
+    )) if spaced else frozenset()
+    for m in spaced:
+        if html.unescape(m["href"]).replace("\t", " ") not in would_be:
+            continue
+        written = re.sub(r"\s+", " ", m["href"])
+        address, _, name = written.partition("#")
+        # Of a name alone, which ends where the limits begin: a caption is not to lose its spaces
+        named, asked, limits = name.partition("?")
+        said = (
+            f" An address has - where a name has a space: {address}#{re.sub(' ', '-', named)}{asked}{limits}"
+            if " " in named and not re.search(r"\s", address + limits) and not re.search("[\u201c\u201d\u2018\u2019]", named) else ""
+        )
+        links.append(ProseLink(
+            label=m["label"], raw_href=written, ref_text="", ref=None, query={}, line=line_number(markdown, m.start()), start=m.start(), end=m.end(),
+            href_start=m.start("href"), href_end=m.end("href"), is_local_shorthand=False, style="inline",
+            error=f"{written!r} has a space in it, so it is no link, and nothing checks its number.{said}",
+            label_start=m.start("label"), label_end=m.end("label"),
+        ))
+
     # 2. Autolinks: <cb:...>, never the <cb:...> destination of an inline link found above, nor a
     # reference definition's, [id]: <cb:...>, which step 3 reads
     inline_spans = [(link.start, link.end) for link in links if link.style != "html"]
@@ -918,8 +945,8 @@ def extract_links(
 
 
 def names_a_value(link: ProseLink) -> bool:
-    """Whether *link* is to one value of a claim or a table: ``#key``, ``cb:claim/x#key``, ``cb:table/t#row/column``."""
-    return link.error is None and link.ref is not None and link.ref.kind in ("claim", "table") and link.ref.part is not None
+    """Whether *link* is to one value of a claim, a table or a chart: ``#key``, ``cb:claim/x#key``, ``cb:table/t#row/column``, ``cb:chart/c#line/date``."""
+    return link.error is None and link.ref is not None and link.ref.kind in ("claim", "table", "chart") and link.ref.part is not None
 
 
 def is_its_own_label(link: ProseLink) -> bool:
@@ -928,8 +955,8 @@ def is_its_own_label(link: ProseLink) -> bool:
 
 
 def is_a_number_of_no_key(link: ProseLink) -> bool:
-    """Whether *link* shows a number and is to a whole claim, ``[4.26%](cb:claim/curve)``: it looks checked, and is held to nothing."""
-    if link.error is not None or link.ref is None or link.ref.kind != "claim" or link.ref.part is not None or is_its_own_label(link):
+    """Whether *link* shows a number and is to a whole claim or chart, ``[4.26%](cb:claim/curve)``: it looks checked, and is held to nothing."""
+    if link.error is not None or link.ref is None or link.ref.kind not in ("claim", "chart") or link.ref.part is not None or is_its_own_label(link):
         return False
     return units.parse_prose_value(text_of(link)).kind == "numeric"
 
@@ -1834,7 +1861,7 @@ def _tex_table_links(r, rid, base_dir, pipe_id, deps, pipeline_ids, unpub, outgo
             ref = parse_asset_ref(hit.raw_ref, require_kind=True)
         except ValueError:
             continue
-        if ref.kind not in ("claim", "table"):
+        if ref.kind not in ("claim", "table", "chart"):
             continue
         qref, err = qualify_ref(ref, pipe_id, deps, pipeline_ids)
         if err or qref is None:

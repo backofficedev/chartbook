@@ -1599,6 +1599,7 @@ SITE_ENV_VARS = {
     "accent_color": "CHARTBOOK_SITE_ACCENT_COLOR",
     "catalog_url": "CHARTBOOK_SITE_CATALOG_URL",
     "show_reviews": "CHARTBOOK_SITE_SHOW_REVIEWS",
+    "chart_style": "CHARTBOOK_SITE_CHART_STYLE",
 }
 
 #: The site tools ``[site] writer`` may name; each is a module of :mod:`chartbook.writers`.
@@ -1646,7 +1647,13 @@ def _site_table(settings: dict, origin: Path) -> dict:
                 raise ValueError(f"{origin}: [site] {key} must be true or false, with no quotes, e.g. {key} = false.")
             value = "true" if value else "false"
         if not isinstance(value, str):
-            raise ValueError(f'{origin}: [site] {key} must be a string, e.g. {key} = "{_SITE_EXAMPLES[key]}".')
+            file = ", or the path of a .toml file" if key == "chart_style" else ""
+            raise ValueError(f'{origin}: [site] {key} must be a string, e.g. {key} = "{_SITE_EXAMPLES[key]}"{file}.')
+        if key == "chart_style" and value.strip().lower().endswith(".toml"):  # a path, from the folder of the file that names it
+            try:
+                value = str(origin.parent / Path(value.strip()).expanduser())
+            except RuntimeError:
+                raise ValueError(f"{origin}: [site] chart_style: there is no file {value.strip()}: this computer has no such user.") from None
         found[key] = (value.strip(), f'{origin}: [site] {key} = "{value.strip()}"')
     return found
 
@@ -1656,6 +1663,7 @@ _SITE_EXAMPLES = {
     "theme": "navy",
     "accent_color": "#1f6feb",
     "catalog_url": "https://catalog.example.com",
+    "chart_style": "bright",
 }
 
 
@@ -1673,6 +1681,13 @@ def _site_value_fault(key: str, value: str) -> str:
         return 'is not a colour ChartBook reads. Write a CSS hex colour, #rgb or #rrggbb, e.g. "#1f6feb".'
     if key == "show_reviews" and value.lower() not in _TRUE_OR_FALSE:
         return "is not true or false."
+    if key == "chart_style":
+        from chartbook.chartstyle import ChartStyleError, read_style
+
+        try:
+            read_style(value)
+        except ChartStyleError as error:
+            return f"cannot be used: {error}"
     if key == "catalog_url":
         from urllib.parse import urlsplit
 
@@ -1822,6 +1837,11 @@ def _one_site_setting(key: str) -> tuple[str, str]:
 def get_site_catalog_url() -> str:
     """Optional catalog URL from ``CHARTBOOK_SITE_CATALOG_URL`` or ``[site] catalog_url``, or ``""``."""
     return _one_site_setting("catalog_url")[0].rstrip("/")
+
+
+def get_site_chart_style() -> str:
+    """The style whose colours the charts of every site have that says none itself, from ``[site] chart_style`` (:mod:`chartbook.chartstyle`), or ``""``."""
+    return _one_site_setting("chart_style")[0]
 
 
 def get_site_show_reviews() -> bool:

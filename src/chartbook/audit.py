@@ -1785,7 +1785,7 @@ def _as_the_check_finds(manifest: dict, base: Path, of_claims: Sequence[Any]) ->
     With them, each ``code`` that names no file, which no review would be
     told of (:func:`chartbook.check.check_code`).
     """
-    return check_mod.as_listed([*check_mod.check_crosslinks(manifest, base), *check_mod.check_code(manifest, base), *of_claims])
+    return check_mod.as_listed([*check_mod.check_crosslinks(manifest, base), *check_mod.check_text_charts(manifest, base), *check_mod.check_code(manifest, base), *of_claims])
 
 
 def _audit(

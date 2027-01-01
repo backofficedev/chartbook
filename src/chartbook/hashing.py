@@ -1121,7 +1121,7 @@ def claim_hashes(definition: bytes, entry: Mapping[str, Any]) -> dict[str, str]:
     body = str(written.get("body") or "")
     return {
         "spec_hash": spec_hash_of_definition(definition, claim=True),
-        "method_hash": method_hash_of({**covered, **beside_its_bundle(entry)}),
+        "method_hash": method_hash_of({**covered, **beside_its_bundle(entry, claim=True)}),
         **({"text_hash": text_hash(body)} if body.strip() else {}),
     }
 
@@ -1501,16 +1501,20 @@ METHOD_FIELDS = frozenset({
     "seasonal_adjustment", "as_of", "start_date", "end_date", "tier",
     # How it is made and checked, in words, in tests and in code
     "docs", "docs_path", "code", "verified_by",
+    # What a chart written as text draws, and how
+    "x", "y", "y2", "type", "sources_line",
 })
 #: These only describe it: what it is called and filed under, who answers for it, and who may use it
 ONLY_DESCRIBES = frozenset({
     "name", "title", "description", "tags", "aliases", "collection", "lead", "order", "publications", "maintainer", "contributors",
     "provider_contact", "license", "license_expiration", "restrictions", "access_types", "contact_required", "pre_approved",
+    "caption",
 })
 #: And these are its data and its text, where its files are, and what ChartBook does with them
 NO_PART_OF_A_METHOD = frozenset({
     "data", "values", "body", "body_path", "path", "data_path", "table_path", "preview_path", "excel_path", "metrics_path",
     "publish", "keep", "lock", "lock_output",
+    "shown_by",  # pictures at the end of a claim's text
 })
 #: Of a column (``[dataframes.x.series.y]``), whose description says what its numbers are
 ONLY_DESCRIBES_A_COLUMN = frozenset({"name", "title", "tags"})
@@ -1519,6 +1523,10 @@ ONLY_DESCRIBES_A_COLUMN = frozenset({"name", "title", "tags"})
 def method_in(definition: Mapping[str, Any]) -> dict:
     """How an asset is made, of its *definition*: the fields that a review of its method reads (:data:`METHOD_FIELDS`), and those of the author's own."""
     left_out = ONLY_DESCRIBES | NO_PART_OF_A_METHOD
+    if "drawn_from" not in definition:
+        left_out -= {"caption"}  # of anything but a chart written as text it was a field of the author's own, and reviews from before 0.9.3 cover it
+    if definition.get("kind") != "claim":
+        left_out -= {"shown_by"}  # so was this, of anything but a claim
     found = {key: value for key, value in definition.items() if key not in left_out}
     if isinstance(found.get("series"), dict):
         columns = {name: {key: value for key, value in one.items() if key not in ONLY_DESCRIBES_A_COLUMN} for name, one in found.pop("series").items() if isinstance(one, dict)}
@@ -1531,7 +1539,7 @@ def method_in(definition: Mapping[str, Any]) -> dict:
 _IN_A_BUNDLE = frozenset({"body", "data_format", "depends_on", "key_col", "key_cols", "units", "bounds", "verified_by", "docs"})
 
 
-def beside_its_bundle(entry: Mapping[str, Any]) -> dict:
+def beside_its_bundle(entry: Mapping[str, Any], claim: bool = False) -> dict:
     """What the *entry* of a claim or a structured table says of how it is made and its ``definition.json`` has not: its ``sources``, a field of the author's own.
 
     That file is as it was made by every ChartBook, and its hash is in
@@ -1540,7 +1548,7 @@ def beside_its_bundle(entry: Mapping[str, Any]) -> dict:
     """
     return {
         key: _canonical_spec_value(value) for key, value in method_in(entry).items()
-        if isinstance(key, str) and not key.startswith("_") and key not in _IN_A_BUNDLE | _SPEC_EXCLUDED_KEYS and value not in (None, "", [], {})
+        if isinstance(key, str) and not key.startswith("_") and key not in _IN_A_BUNDLE | _SPEC_EXCLUDED_KEYS and not (claim and key == "shown_by") and value not in (None, "", [], {})
     }
 
 
@@ -1647,6 +1655,9 @@ def asset_spec_dict(
     resolved_depends = _normalize_depends_on(entry, kind=kind_lower, inputs=inputs)
     if resolved_depends:
         spec["depends_on"] = resolved_depends
+    if kind_lower == "chart" and isinstance(entry.get("data"), str):
+        # Of the dataframes in `depends_on`, the one that a chart written as text is drawn from
+        spec["drawn_from"] = _canonical_spec_value(entry["data"])
 
     # Canonical series specifications on Dataframes (units, bounds, range, descriptions)
     if kind_lower == "dataframe" and isinstance(entry.get("series"), dict) and entry["series"]:
@@ -1700,7 +1711,7 @@ def definition_now(kind: str, entry: dict, base_dir: Optional[Union[str, Path]] 
     try:
         if kind == "table" and table_is_structured(entry):
             return {**definition_reviewed(table_definition_dict(entry, base_dir)), **beside_its_bundle(entry)}
-        return {**definition_reviewed(asset_spec_dict(kind, entry, base_dir), claim=kind == "claim"), **(beside_its_bundle(entry) if kind == "claim" else {})}
+        return {**definition_reviewed(asset_spec_dict(kind, entry, base_dir), claim=kind == "claim"), **(beside_its_bundle(entry, claim=True) if kind == "claim" else {})}
     except (OSError, ValueError, TypeError):
         return None
 
@@ -1711,7 +1722,7 @@ def method_hash(kind: str, entry: dict, base_dir: Optional[Union[str, Path]] = N
     if kind == "table" and table_is_structured(entry):
         return method_of_a_table(definition_hashes(kind, entry, base_dir, docs_text=docs_text)[0], entry)
     covered = definition_reviewed(method_in(asset_spec_dict(kind, entry, base_dir, docs_text=docs_text)), claim=kind == "claim")
-    return method_hash_of({**covered, **(beside_its_bundle(entry) if kind == "claim" else {})})
+    return method_hash_of({**covered, **(beside_its_bundle(entry, claim=True) if kind == "claim" else {})})
 
 
 def definition_hashes(kind: str, entry: dict, base_dir: Optional[Union[str, Path]] = None, *, docs_text: Optional[str] = None) -> tuple[str, str]:

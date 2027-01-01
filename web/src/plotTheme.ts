@@ -97,6 +97,9 @@ function ownColor(t: any): string | undefined {
  */
 export function themeFigure(fig: PlotFigure, compact: boolean, palette: PlotPalette): PlotFigure {
   const { ink, ink2, ink3, line, lineStrong, surface, series } = palette;
+  // The colours of a chart ChartBook drew (chartbook.textcharts) are this site's, in the light: taken anew, for the dark too
+  const text = fig.layout?.meta?.chartbook === "text";
+  if (text) fig = { ...fig, data: fig.data.map((t) => (t.type === "bar" ? { ...t, marker: { ...t.marker, color: undefined } } : { ...t, line: { ...t.line, color: undefined } })) };
   const template = fig.layout?.template;
   const given = fig.layout?.colorway ?? template?.layout?.colorway;
   const colorway: string[] | null =
@@ -160,7 +163,7 @@ export function themeFigure(fig: PlotFigure, compact: boolean, palette: PlotPale
     if (type === "bar") {
       const own = ownColor(t);
       out.marker = { ...t.marker, color: byPoint(t.marker?.color) ? t.marker.color : own ? filled(t, own) : nextHue(), line: outlined(t) ? outline(t) : { width: 0 } };
-      out.opacity = t.opacity ?? 0.85;
+      out.opacity = t.opacity ?? (text ? 1 : 0.85); // the paper's own colours
     } else if (COLORED.includes(type) && !LINES.includes(type)) {
       const own = ownColor(t);
       const c = own ? hue(own) : byPoint(t.marker?.color) ? undefined : nextHue();
@@ -208,6 +211,7 @@ export function themeFigure(fig: PlotFigure, compact: boolean, palette: PlotPale
 
   const axis = (a: any = {}, isX: boolean) => ({
     ...a,
+    ...(Array.isArray(a.range) && { range: [...a.range] }), // Plotly writes a zoom into the list it is given, and the page keeps this one
     title:
       typeof a.title === "string"
         ? { text: a.title, font: { size: 12, color: ink3 }, standoff: 8 }
@@ -215,7 +219,7 @@ export function themeFigure(fig: PlotFigure, compact: boolean, palette: PlotPale
           ? { ...a.title, font: { size: 12, color: ink3 }, standoff: 8 }
           : a.title,
     gridcolor: isX ? "rgba(0,0,0,0)" : line,
-    zerolinecolor: lineStrong,
+    zerolinecolor: text ? ink3 : lineStrong,
     linecolor: isX ? lineStrong : "rgba(0,0,0,0)",
     tickcolor: lineStrong,
     tickfont: { size: 11.5, color: ink3 },
@@ -223,7 +227,7 @@ export function themeFigure(fig: PlotFigure, compact: boolean, palette: PlotPale
     ticks: isX ? "outside" : "",
     ticklen: 4,
     automargin: true,
-    showspikes: isX,
+    showspikes: isX && !(text && fig.layout?.hovermode === "closest"), // over bars its edge, of the page's colour, cuts one in two
     spikemode: "across",
     spikethickness: 1,
     spikecolor: lineStrong,
@@ -264,18 +268,21 @@ export function themeFigure(fig: PlotFigure, compact: boolean, palette: PlotPale
   if (!layout.hovermode && verticalCartesian) {
     layout.hovermode = "x unified";
   }
-  layout.hoverlabel = { bgcolor: surface, bordercolor: lineStrong, font: { family: "Inter Variable, ui-sans-serif", size: 12, color: ink } };
+  layout.hoverlabel = { namelength: -1, bgcolor: surface, bordercolor: lineStrong, font: { family: "Inter Variable, ui-sans-serif", size: 12, color: ink } };
   layout.legend = { orientation: "h", x: 0, xanchor: "left", y: 1.02, yanchor: "bottom", bgcolor: "rgba(0,0,0,0)", font: { size: 12, color: ink2 }, itemclick: "toggle" };
   // As Plotly decides: the author's word, or more than one entry; a pie's slices are named nowhere else
   layout.showlegend =
     fig.layout?.showlegend ?? (data.filter((t) => t.showlegend !== false).length > 1 || data.some((t) => t.showlegend === true || (t.type === "pie" && t.showlegend !== false)));
+  // The unit of an axis stands over it, where a legend would else make the room
+  if (text && !layout.showlegend && fig.layout?.annotations?.length) layout.margin.t = 28;
   layout.shapes = (fig.layout?.shapes ?? []).map((s: any) =>
+    text ? { ...s, line: { ...s.line, color: s.y1 === 0 ? ink3 : line } } :
     s.type === "rect" && !s.fillcolor && !oneColor(s.line?.color)
       ? { ...s, fillcolor: ink3, opacity: 0.09, line: { width: 0 } } // recession shading and the like
       : s.fillcolor || oneColor(s.line?.color)
         ? { ...s, line: { ...s.line, ...(oneColor(s.line?.color) ? { color: visible(s.line.color) } : { width: 0 }) } } // a colour its author chose
         : { ...s, line: { ...s.line, color: ink3, width: s.line?.width ?? 1, dash: s.line?.dash ?? "dot" } },
   );
-  layout.annotations = (fig.layout?.annotations ?? []).map((a: any) => ({ ...a, font: { ...a.font, size: a.font?.size ?? 11, color: oneColor(a.font?.color) ? visible(a.font.color) : ink3 }, bgcolor: "rgba(0,0,0,0)" }));
+  layout.annotations = (fig.layout?.annotations ?? []).map((a: any) => text ? { ...a, font: { size: 11.5, color: ink3 } } : ({ ...a, font: { ...a.font, size: a.font?.size ?? 11, color: oneColor(a.font?.color) ? visible(a.font.color) : ink3 }, bgcolor: "rgba(0,0,0,0)" }));
   return frames ? { data, layout, frames } : { data, layout };
 }

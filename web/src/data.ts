@@ -29,6 +29,14 @@ export interface CbEmbed extends CbLink {
   drawable?: boolean;
   /** Of a claim cited at an earlier snapshot (`pinned`): what it said there, which is what is drawn */
   held?: { body?: string; values?: Record<string, any>; table?: Rec["table"] };
+  /** Of a chart shown with limits (chartbook.shown): where each axis begins and ends, and the limits in words */
+  axes?: Partial<Record<"xaxis" | "yaxis" | "yaxis2", [string | number, string | number]>>;
+  limits?: string;
+  /** Of another project's chart, which the site has no record of: the key of its figure (loadData), and the words beside it */
+  chart?: string;
+  name?: string;
+  caption?: string;
+  sources_line?: string;
   /** For one picture: whether the page draws it in place (embedBudget.ts reads the tree; the writer never says) */
   block?: boolean;
 }
@@ -176,8 +184,12 @@ export interface Rec {
   page_cb_links?: Record<string, Record<string, CbLink>>;
   /** Assets or site pages linking to this record via cb: links */
   cited_by?: string[];
-  /** Of a chart: the sources behind it, through models and tables too, and the pipelines whose data this site has nothing of (chartbook.provenance.drawn_from) */
-  drawn_from?: { sources: string[]; pipelines: string[] };
+  /** Of a chart that ChartBook drew (chartbook.textcharts): its points have addresses, chartPoint.ts */
+  points?: boolean;
+  /** Of a chart: the note under it */
+  caption?: string;
+  /** Of a chart: the line that says where its data are from, whole, or "" (chartbook.provenance.sources_line) */
+  sources_line?: string;
   links_out?: string[];
   /** Per-column series metadata (description, unit, bounds, range) */
   series_meta?: Record<string, { description?: string; unit?: string; units?: string; bounds?: string; range?: { min?: number; max?: number } }>;
@@ -219,7 +231,7 @@ export interface Site {
   /** In a catalog: each pipeline's and asset's fields the policy requires and it lacks. */
   diagnostics?: { required: Record<string, string[]>; rows: DiagnosticRow[] } | null;
   /** From the manifest the site is built from ([project] logo, favicon, accent_color); never from a store. */
-  brand?: { logo?: string; favicon?: string; accent?: string } | null;
+  brand?: { logo?: string; favicon?: string; accent?: string; series?: string[]; series_dark?: string[] } | null;
   /** Which of the shell's looks: the settings' [site] theme (index.css); mono when the writer gives none. */
   look?: string;
   /** False where the site shows no reviews (show_reviews = false): then nothing says of an asset that it has none. */
@@ -294,6 +306,7 @@ export const tables = ofKind("Table");
  */
 export function useNativePlot(r: Rec): boolean {
   if (!r.figure) return false;
+  if (r.points) return true; // its points are marked and linked here, which a frame's are not
   if (r.loads === "missing" || (r.loads === "beside" && location.protocol === "file:")) return true;
   return Boolean(r.external_script && (site.untrusted || r.from_store));
 }
@@ -309,7 +322,10 @@ export function pipelineColor(id?: string) {
 }
 
 /** Whether the catalog's own catalog.toml requires any field: with no policy, what Diagnostics lists is a suggestion and no fault. */
-export const hasPolicy = Object.values(site.catalog?.policy?.required ?? {}).some((fields) => Array.isArray(fields) && fields.length > 0);
+export const hasPolicy = Object.entries(site.catalog?.policy?.required ?? {}).some(([kind, fields]) => Array.isArray(fields) && fields.some((field) => !(kind === "charts" && field === "depends_on")));
+
+/** What a row of Diagnostics lacks and must have: with no policy, a chart's `depends_on`, the data it is drawn from, and nothing else. */
+export const mustHave = (row: DiagnosticRow): string[] => (hasPolicy ? row.missing : row.missing.filter((field) => row.type === "chart" && field === "depends_on"));
 
 export const pipelineOf = (r: Rec) => byId.get(r.pipeline ?? "") ?? (r.kind === "Pipeline" ? r : undefined);
 export const shortName = (id: string) => id.split(":").pop()!.split("/").pop()!;

@@ -103,10 +103,10 @@ def test_the_client_is_small():
 
 
 def test_the_tool_has_the_rest():
-    """One install of it runs, locks, snapshots and builds a site: without Sphinx or plotting."""
+    """One install of it runs, locks, snapshots and builds a site: without Sphinx. matplotlib draws the PDF of a chart written as text."""
     names = _names(_tool()["dependencies"])
     assert names == {
-        "chartbook", "polars", "pyarrow", "duckdb", "numpy", "jinja2", "markdown-it-py", "mdit-py-plugins", "cookiecutter", "openpyxl",
+        "chartbook", "polars", "pyarrow", "duckdb", "numpy", "jinja2", "markdown-it-py", "mdit-py-plugins", "cookiecutter", "openpyxl", "matplotlib",
     }
 
 

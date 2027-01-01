@@ -142,7 +142,7 @@ const TONE: Record<string, string> = {
   accent: "border-[var(--accent)] bg-accent-soft/50 [&_.adm-title]:text-accent-ink",
   good: "border-good bg-good-soft/60 [&_.adm-title]:text-good",
   warn: "border-warn bg-warn-soft/60 [&_.adm-title]:text-warn",
-  bad: "border-[var(--s8)] bg-[color-mix(in_oklab,var(--s8)_10%,transparent)] [&_.adm-title]:text-[var(--s8)]",
+  bad: "border-[var(--bad)] bg-[color-mix(in_oklab,var(--bad)_10%,transparent)] [&_.adm-title]:text-[var(--bad)]",
 };
 
 function admonitionKind(n: MystNode) {

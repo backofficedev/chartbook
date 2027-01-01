@@ -34,7 +34,7 @@ NOT_TEXT = {
     **dict.fromkeys(("docs", "body"), "is Markdown, which a page renders"),
     **dict.fromkeys(("depends_on", "trained_on", "derived_from", "dataframe", "aliases", "table", "query", "source"), "names something that must be there"),
     **dict.fromkeys(("publish", "keep", "lock", "lock_output", "lead", "order", "tier", "contact_required", "pre_approved"), "is yes or no, or a number"),
-    **dict.fromkeys(("format", "read_options", "units", "unit", "bounds", "values", "data", "series", "verified_by", "key_col", "key_cols", "date_col", "order_by"), "has a grammar of its own, which refuses what is not in it"),
+    **dict.fromkeys(("format", "read_options", "units", "unit", "bounds", "values", "data", "series", "verified_by", "key_col", "key_cols", "date_col", "order_by", "x", "y", "y2", "type", "shown_by"), "has a grammar of its own, which refuses what is not in it"),
     **dict.fromkeys(("as_of", "license_expiration", "start_date", "end_date"), "is a date"),
 }
 PROJECT_NOT_TEXT = {
@@ -42,6 +42,7 @@ PROJECT_NOT_TEXT = {
     **dict.fromkeys(("repo_url", "site_url"), "is an address"),
     **dict.fromkeys(("readme", "logo", "favicon", "site_dir", "scratch", "includes", "reviews", "tex_files"), "names files"),
     "build": "is a command",
+    "chart_style": "is colours, or the name of a look",
     **dict.fromkeys(("enable_data_download", "show_reviews", "lock_outputs"), "is yes or no"),
 }
 

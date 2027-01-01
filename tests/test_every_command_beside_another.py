@@ -46,6 +46,7 @@ PAIRS = [
 ]
 #: Commands that are in no pair, each with why
 ALONE = {
+    "charts draw": "writes each file whole, and the same one each time",
     "config": "writes one setting, of which the last is right",
     "init": "makes a folder that must not be there",
     "install agents": "writes files that are the same each time",

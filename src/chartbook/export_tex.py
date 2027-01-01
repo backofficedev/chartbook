@@ -20,11 +20,23 @@ The file written defines these commands:
   those, and a ``\\PackageError`` saying so where neither is. A table of
   data alone (a ``.csv`` or ``.toml`` ``path``) has no ``\\cbtable``: its
   values are what is exported, and it is said only when the paper cites it.
+- ``\\cbfigure[opts]{name}``: a chart as a whole figure: its ``name`` as the
+  caption, ``\\label{fig:name}``, the picture, and under it ``\\cbnotes{name}``:
+  its ``caption`` as a note, and the line of its sources
+  (:mod:`chartbook.sourcing`). In a figure of the paper's own,
+  ``\\cbchart`` and ``\\cbnotes`` are those two parts. Each takes
+  ``claim/<name>`` too: the chart that a claim is shown by, with the limits
+  that the claim gives it (:mod:`chartbook.shown`).
 
 Values: every claim and structured table of the pipeline, under
 ``claim/<name>`` and ``table/<name>``, and every one of another pipeline that
 the paper cites (``\\cbval`` or ``\\cbcheck``) under the name it is cited by,
-read from the lockfile's pins as ``chartbook.claims.load`` reads them.
+read from the lockfile's pins as ``chartbook.claims.load`` reads them. Of a
+chart, which has thousands of points, only those the paper cites.
+
+The charts written as text in ``chartbook.toml`` are drawn first
+(:mod:`chartbook.textcharts`): a paper is often compiled inside the build,
+before ``chartbook run`` would draw them.
 
 The file needs e-TeX (``\\ifcsname``), as every engine in use has. It
 changes ``@``'s catcode while it is read and puts it back as it found it.
@@ -38,14 +50,14 @@ import re
 import urllib.parse
 import urllib.request
 import uuid
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Iterator, Optional, Union
 
-from chartbook import _say, units
+from chartbook import _say, shown, units
 from chartbook.errors import DependencyNotDeclaredError
 from chartbook.replacing import replace_when_let
 
@@ -56,6 +68,8 @@ GRAPHIC_SUFFIXES = (".pdf", ".png", ".eps", ".jpg", ".jpeg")
 _UNSAFE_PATH = re.compile(r"[%#{}\\~^&$\s]")
 _CBVAL_RE = re.compile(r"\\cbval(?:link)?\s*\{([^{}]*)\}\s*\{([^{}]*)\}")
 _CBTABLE_RE = re.compile(r"\\cbtable\s*(?:\[[^\[\]{}]*\])?\s*\{([^{}]*)\}")
+_WITH_NOTES_RE = re.compile(r"\\cb(?:figure|notes)\s*(?:\[[^\[\]{}]*\])?\s*\{([^{}]*)\}")
+_CHART_RE = re.compile(r"\\cb(?:chart|figure|notes)\s*(?:\[[^\[\]{}]*\])?\s*\{([^{}]*)\}")
 #: A table whose own file is one of these is data alone: ``\\cbtable`` has nothing to include for it
 DATA_SUFFIXES = (".csv", ".toml")
 
@@ -73,8 +87,19 @@ class ExportReport:
     unchanged: bool = False
 
 
+#: Characters that LaTeX's first font encoding (OT1) has at another place, or that pdfLaTeX does not know: what gives each in every engine
+_OTHER_IN_LATEX = {
+    "<": r"\textless{}", ">": r"\textgreater{}", "|": r"\textbar{}",
+    **{one: rf"\ensuremath{{{name}}}" for one, name in {
+        "≤": r"\leq", "≥": r"\geq", "≠": r"\neq", "≈": r"\approx", "−": "-", "→": r"\rightarrow", "∞": r"\infty", "∆": r"\Delta", "Δ": r"\Delta",
+        "Σ": r"\Sigma", "Ω": r"\Omega", "α": r"\alpha", "β": r"\beta", "γ": r"\gamma", "δ": r"\delta", "ε": r"\varepsilon", "θ": r"\theta",
+        "λ": r"\lambda", "μ": r"\mu", "π": r"\pi", "ρ": r"\rho", "σ": r"\sigma", "τ": r"\tau", "φ": r"\varphi", "χ": r"\chi", "ω": r"\omega",
+    }.items()},
+}
+
+
 def _latex_text(text: str) -> str:
-    """*text* as LaTeX writes it: each character LaTeX gives a meaning escaped, ``#`` as ``\\#`` inside a macro body."""
+    """*text* as LaTeX writes it: each character LaTeX gives a meaning escaped, ``#`` as ``\\#`` inside a macro body, and straight quotes as a pair."""
     out = []
     # every line or page break and other control character is a space: one would end TeX's line inside a \def
     for ch in "".join(" " if ord(c) < 32 or c in "\x7f\x85\u2028\u2029" else c for c in text.replace("\r\n", " ")):
@@ -86,6 +111,10 @@ def _latex_text(text: str) -> str:
             out.append(r"\textasciitilde{}")
         elif ch == "^":
             out.append(r"\textasciicircum{}")
+        elif ch in _OTHER_IN_LATEX:
+            out.append(_OTHER_IN_LATEX[ch])
+        elif ch == '"':
+            out.append("``" if not out or out[-1][-1:] in (" ", "(", "[") else "''")
         else:
             out.append(ch)
     return "".join(out)
@@ -163,25 +192,44 @@ def _is_an_export(path: Path) -> bool:
         return False
 
 
-def _cited(tex_files: list[Path]) -> list[str]:
-    """The assets the paper's ``\\cbval`` and ``\\cbcheck`` name, as written, in the order first written."""
+def _cited(texts: list[str], hits: list) -> list[str]:
+    """The assets the paper's ``\\cbval`` and ``\\cbcheck`` name, as written, in the order first written.
+
+    :param texts: The paper's files (:func:`_paper_text`).
+    :param hits: Their ``\\cbcheck`` citations, with those of every file they read in.
+    """
     from chartbook import claims as claims_mod
     from chartbook.texir import unescape_ref
 
     written: dict[str, None] = {}
-    for text in _paper_text(tex_files):
+    for text in texts:
         for m in _CBVAL_RE.finditer(text):
             if not claims_mod._TEX_PARAMETER.search(m.group(1)):  # in a macro's definition: it names nothing yet
                 written.setdefault(unescape_ref(m.group(1)), None)
-    for hit in claims_mod.scan_tex_cbchecks(tex_files, follow_inputs=False):  # already with every file they read in
+    for hit in hits:
         if hit.raw_ref:
             written.setdefault(hit.raw_ref.split("#", 1)[0].strip(), None)
     return list(written)
 
 
-def _cited_tables(tex_files: list[Path]) -> set[str]:
+def _cited_points(texts: list[str], hits: list) -> dict[str, set]:
+    """Each chart whose points the paper cites, as written, with the points: ``{"chart/yields": {"dgs10/2026-12-31"}}``."""
+    from chartbook.texir import unescape_ref
+
+    found: dict[str, set] = {}
+    written = [(unescape_ref(m.group(1)), m.group(2)) for text in texts for m in _CBVAL_RE.finditer(text)]
+    for hit in hits:
+        if hit.raw_ref and "#" in hit.raw_ref:
+            written.append(tuple(hit.raw_ref.split("#", 1)))  # type: ignore[arg-type]
+    for asset, part in written:
+        if "chart/" in asset:
+            found.setdefault(asset.strip(), set()).add(part.strip())
+    return found
+
+
+def _cited_tables(texts: list[str]) -> set[str]:
     """The names the paper's ``\\cbtable`` gives."""
-    return {m.group(1).strip() for text in _paper_text(tex_files) for m in _CBTABLE_RE.finditer(text)}
+    return {m.group(1).strip() for text in texts for m in _CBTABLE_RE.finditer(text)}
 
 
 def _undeclared_said(undeclared: dict) -> list[str]:
@@ -214,7 +262,98 @@ def _load(ref_text: str, base: Path):
         return tables_mod.load(ref_text, project_dir=base)
     if ref.kind == "claim":
         return claims_mod.load(ref_text, project_dir=base)
-    raise ValueError(f"{ref_text!r} names a {ref.kind}; \\cbval reads claims and tables")
+    if ref.kind == "chart":
+        from chartbook import charts as charts_mod
+
+        return charts_mod.load(ref_text, project_dir=base)
+    raise ValueError(f"{ref_text!r} names a {ref.kind}; \\cbval reads claims, tables and charts")
+
+
+def _draw_its_charts(base: Path, manifest: Mapping[str, Any], warnings: list[str]) -> set[str]:
+    """Draw the charts that are written as text, each by itself, and give those that are left out of the export, each of which is said.
+
+    One that cannot be drawn of its data is left out: its files are of
+    other data, and a paper would print them without a word. Where the
+    data are not on this computer and the chart is, it is taken as it is.
+    """
+    from chartbook import chartstyle, textcharts
+
+    left_out = set()
+    names = textcharts.names_in(manifest)
+    if names:
+        chartstyle.of_project(manifest, base)  # a style that cannot be read is no reason to leave every chart out of the paper, and stops here
+    for name in names:
+        try:
+            textcharts.draw(base, [name], manifest=manifest)
+        except (ValueError, OSError, ModuleNotFoundError) as error:
+            there = isinstance(error, textcharts.DataNotThereError) and all((base / one).is_file() for one in textcharts.paths_of(name))
+            warnings.append(f"{error} The chart is exported as it was drawn before." if there else str(error))
+            if not there:
+                left_out.add(name)
+    return left_out
+
+
+def _title_of(name: str, manifest: Mapping[str, Any]) -> str:
+    said = manifest["charts"][name].get("name")
+    return said if isinstance(said, str) and said.strip() else name
+
+
+def _figure_begins(name: str, title: str) -> str:
+    return r"\expandafter\def" + _csname("cb@figure@", name) + r"#1{\begin{figure}\centering\caption{" + _latex_text(title) + r"}\label{fig:" + name + "}"
+
+
+def words_of(name: str, macro: str, manifest: Mapping[str, Any], base: Path) -> tuple[str, str]:
+    """How the line of a chart's ``cbfigure`` or ``cbnotes`` begins and ends in an export of today: all its words, and not where its picture is.
+
+    Of a chart as a claim shows it, and then of its ``cbchart`` too, what its picture was drawn of is in the line, as a
+    comment (:func:`chartbook.shown.noted_in_a_paper`): only the export draws that picture, and a run does not.
+    """
+    if shown.named_in_a_paper(name):
+        title, note, sources = shown.words_in_a_paper(name, manifest, base)
+        under, ending = _under(note, sources), "% " + shown.noted_in_a_paper(name, manifest, base)
+        if macro == "cbchart":
+            return r"\expandafter\def" + _csname("cb@chart@", name) + "#1{", "}" + ending
+    else:
+        title, under, ending = _title_of(name, manifest), _notes_of(name, manifest, base)[0], ""
+    if macro == "cbnotes":
+        whole = r"\expandafter\def" + _csname("cb@notes@", name) + "{" + under + "}"
+        return whole, whole
+    return _figure_begins(name, title), under + "\\end{figure}}" + ending
+
+
+def _notes_of(name: str, manifest: Mapping[str, Any], base: Path) -> tuple[str, Optional[str]]:
+    """What ``\\cbnotes`` puts under a chart, its caption as a note and then its sources, each on a line; and its line of sources, None where nothing says them."""
+    from chartbook.sourcing import sources_line
+
+    caption = manifest["charts"][name].get("caption")
+    sources = sources_line("chart", name, manifest, base)
+    return _under(caption, sources), sources
+
+
+def _under(caption: object, sources: Optional[str]) -> str:
+    lines = [*([f"Note: {caption.strip()}"] if isinstance(caption, str) and caption.strip() else []), *([sources] if sources else [])]
+    return r"{\par\smallskip\footnotesize\raggedright " + r"\par ".join(map(_latex_text, lines)) + r"\par}" if lines else ""
+
+
+def _shown_by_claims(names: Iterable[str], manifest: Mapping[str, Any], base: Path, rel_dir: Path, warnings: list[str]) -> Iterator[str]:
+    """The lines of the export for each chart that the paper prints as a claim shows it (``\\cbfigure{claim/slope}``), which is drawn here."""
+    for name in names:
+        try:
+            title, note, sources = shown.words_in_a_paper(name, manifest, base)
+            path, absolute = _written_path(shown.draw_for_a_paper(name, manifest, base), rel_dir)
+            noted = "% " + shown.noted_in_a_paper(name, manifest, base) + "\n"
+        except (ValueError, OSError, ModuleNotFoundError) as error:
+            warnings.append(f"{name}: {error}")
+            continue  # LaTeX stops at it, as at any name that is not in the export
+        if absolute:
+            warnings.append(f"{name}: no relative path leads to {path}, so it is written absolute")
+        if sources is None:
+            warnings.append(f"{name}: nothing says the sources of its chart: give its dataframe `sources`, or the chart a `sources_line`")
+        body = r"\if\relax\detokenize{#1}\relax\includegraphics[width=\linewidth]{" + path + r"}\else\includegraphics[#1]{" + path + r"}\fi"
+        under = _under(note, sources)
+        yield r"\expandafter\def" + _csname("cb@chart@", name) + "#1{" + body + "}" + noted
+        yield r"\expandafter\def" + _csname("cb@notes@", name) + "{" + under + "}\n"
+        yield _figure_begins(name, title) + body + under + "\\end{figure}}" + noted
 
 
 def _written_path(target: Path, relative_to: Path) -> tuple[str, bool]:
@@ -374,6 +513,8 @@ def _csname(prefix: str, *names: str) -> str:
 HEADER = r"""% Written by `chartbook export tex`: values and exhibits of {pipeline}. Do not edit; export again.
 % \cbval{{claim/<name>}}{{<part>}} gives a value; \cbtable[<opts>]{{<name>}} and \cbchart[<opts>]{{<name>}}
 % an exhibit (\includegraphics needs \usepackage{{graphicx}}). Paths are relative to {relative_to}.
+% \cbfigure[<opts>]{{<name>}} is a chart as a whole figure, with its caption, \label{{fig:<name>}}, note and sources;
+% \cbnotes{{<name>}} is the note and the sources alone, for a figure of your own.
 \edef\cbexportrestoreat{{\catcode64=\the\catcode64\relax}}
 \catcode64=11\relax
 """
@@ -423,11 +564,23 @@ MACROS = r"""\newif\ifcbLinks
     \expandafter\@firstoftwo\else\expandafter\@secondoftwo\fi
   {{\begingroup{table_cbcheck}\csname cb@table@\detokenize{{#2}}\endcsname{{#1}}\endgroup}}%
   {{\PackageError{{chartbook}}{{No table \detokenize{{#2}} in the export}}{{Export again with chartbook export tex, or check the name.}}}}}}
-\newcommand\cbchart[2][]{{%
+% A picture needs the package that prints one. Without it LaTeX names a command that nobody typed
+\def\cb@pictures{{\ifdefined\includegraphics\else\PackageError{{chartbook}}{{A chart needs \string\usepackage{{graphicx}} in the preamble}}{{Add it above \string\begin{{document}}.}}\fi}}
+\newcommand\cbchart[2][]{{\cb@pictures
   \ifcsname cb@chart@\detokenize{{#2}}\endcsname
     \expandafter\@firstoftwo\else\expandafter\@secondoftwo\fi
   {{\csname cb@chart@\detokenize{{#2}}\endcsname{{#1}}}}%
   {{\PackageError{{chartbook}}{{No chart \detokenize{{#2}} in the export}}{{Export again with chartbook export tex, or check the name.}}}}}}
+\newcommand\cbfigure[2][width=\linewidth]{{\cb@pictures
+  \ifcsname cb@figure@\detokenize{{#2}}\endcsname
+    \expandafter\@firstoftwo\else\expandafter\@secondoftwo\fi
+  {{\csname cb@figure@\detokenize{{#2}}\endcsname{{#1}}}}%
+  {{\PackageError{{chartbook}}{{No chart \detokenize{{#2}} in the export}}{{Export again with chartbook export tex, or check the name.}}}}}}
+\newcommand\cbnotes[1]{{%
+  \ifcsname cb@notes@\detokenize{{#1}}\endcsname
+    \expandafter\@firstoftwo\else\expandafter\@secondoftwo\fi
+  {{\csname cb@notes@\detokenize{{#1}}\endcsname}}%
+  {{\PackageError{{chartbook}}{{No chart \detokenize{{#1}} in the export}}{{Export again with chartbook export tex, or check the name.}}}}}}
 """
 
 
@@ -452,7 +605,9 @@ def export_tex(
     if underline_links and catalog_url is None:
         raise ValueError("--underline-links needs --catalog-url: without it the paper has no link to underline.")
     from chartbook import claims as claims_mod
+    from chartbook import textcharts
     from chartbook.manifest import load_manifest
+    from chartbook.sourcing import sources_behind
 
     base = Path(project_dir).resolve()
     norm_catalog = _validate_catalog_url(catalog_url) if catalog_url is not None else None
@@ -484,9 +639,17 @@ def export_tex(
         rel_dir = out.parent
     report = ExportReport(output=out, relative_to=rel_dir, warnings=warnings)
 
+    undrawn = _draw_its_charts(base, manifest, warnings)
     values: dict[tuple[str, str], str] = {}
+    texts, hits = list(_paper_text(scanned)), claims_mod.scan_tex_cbchecks(scanned, follow_inputs=False)
+    cited_points = _cited_points(texts, hits)
 
     def add(asset: str, data) -> None:
+        if asset in cited_points:  # a chart, whose points are many: those the paper cites, each as it is written there
+            for part in sorted(cited_points[asset]):
+                with contextlib.suppress(KeyError, ValueError):  # no such point: the check says so, and LaTeX stops there
+                    values.setdefault((asset, part), str(render_value(data.get_part(part).value)))
+            return
         for part, value in iter_parts(data):
             text = render_value(value)
             if text is not None:
@@ -507,8 +670,8 @@ def export_tex(
         except Exception as err:  # noqa: BLE001
             warnings.append(f"table/{name}: not exported: {err}")
     undeclared: dict = {}  # each pipeline once, however much of it the paper cites
-    for written in _cited(scanned):
-        if any(asset == written for asset, _part in values):
+    for written in _cited(texts, hits):
+        if any(asset == written for asset, _part in values) or written in {f"chart/{name}" for name in undrawn}:
             continue
         try:
             add(written, _load(written, base))
@@ -553,12 +716,15 @@ def export_tex(
             lines.append(r"\expandafter\def" + _csname("cb@url@", key) + "{" + url + "}\n")
     report.values = len(values)
 
-    cited_tables = _cited_tables(scanned)
+    cited_tables = _cited_tables(texts)
+    noted = {m.group(1).strip() for text in texts for m in _WITH_NOTES_RE.finditer(text)}
     for section, prefix in (("tables", "cb@table@"), ("charts", "cb@chart@")):
         for name, entry in (manifest.get(section) or {}).items():
             notes: list[str] = []
             how, path, why = _exhibit(entry, base, rel_dir, notes)
             noun = section[:-1]
+            if section == "charts" and name in undrawn:
+                how, why = None, "it is not drawn: chartbook charts draw says why"
             warnings.extend(f"{noun}/{name}: {note}" for note in notes)
             own = entry.get("path") if isinstance(entry.get("path"), str) else ""
             if how is None and section == "tables" and Path(own).suffix.lower() in DATA_SUFFIXES:
@@ -573,11 +739,27 @@ def export_tex(
                 body = r"\input{" + path + "}"
             elif how == "graphic":
                 body = r"\includegraphics[#1]{" + path + "}"
+                if section == "charts" and textcharts.is_text(entry):
+                    # Drawn wider than the text of most papers: as wide as the text, unless a size is given
+                    body = r"\if\relax\detokenize{#1}\relax\includegraphics[width=\linewidth]{" + path + r"}\else" + body + r"\fi"
             else:
-                warnings.append(f"{noun}/{name}: {why}")
+                if name not in undrawn or section != "charts":
+                    warnings.append(f"{noun}/{name}: {why}")
                 body = r"\PackageError{chartbook}{" + _latex_text(f"{noun}/{name}: {why}") + "}{}"
             lines.append(r"\expandafter\def" + _csname(prefix, name) + "#1{" + body + "}\n")
+            if section == "charts":
+                under, sources = _notes_of(name, manifest, base)
+                if name in noted and textcharts.is_text(entry) and not entry.get("sources_line") and (unknown := sources_behind("chart", name, manifest, base)[1]):
+                    warnings.append(f"chart/{name}: {' and '.join(unknown)} does not say its sources, and the paper prints: {sources}")
+                if sources is None and name in noted:
+                    warnings.append(f"chart/{name}: nothing says its sources: give its dataframe `sources`, or the chart a `sources_line`")
+                lines.append(r"\expandafter\def" + _csname("cb@notes@", name) + "{" + under + "}\n")
+                lines.append(_figure_begins(name, _title_of(name, manifest)) + body + under + "\\end{figure}}\n")
             report.exhibits += how is not None
+    of_claims = sorted({name for text in texts for m in _CHART_RE.finditer(text) if shown.named_in_a_paper(name := m.group(1).strip())})
+    written = list(_shown_by_claims(of_claims, manifest, base, rel_dir, warnings))
+    lines += written
+    report.exhibits += len(written) // 3
 
     lines.append(
         MACROS.format(

@@ -76,9 +76,11 @@ CLAIM_FIELDS: list[str] = []
 # Mutually exclusive doc fields (optional unless [policy.required] asks for "docs")
 DOCS_FIELDS: tuple[str, str] = ("docs_path", "docs")
 
+#: What is required where a policy does not say: a chart names the dataframes it is drawn from
+DEFAULT_REQUIRED_FIELDS: dict[str, list[str]] = {"charts": ["depends_on"]}
+
 #: ChartBook's recommended fields, by kind: what a missing field is warned about, never
-#: failed for. A policy's [policy.recommended] replaces a kind's list; only what a
-#: policy writes in [policy.required] is required.
+#: failed for. A policy's [policy.recommended] replaces a kind's list.
 DEFAULT_RECOMMENDED_FIELDS: dict[str, list[str]] = {
     "project": PROJECT_FIELDS,
     "dataframes": DATAFRAME_FIELDS,
@@ -154,6 +156,8 @@ def _collect_missing_fields(
             # A dataframe in a source has a table or a query where a file
             # has a path: the place is given, which is what the rule asks
             continue
+        elif field == "depends_on" and isinstance(spec.get(field), list):
+            continue  # an empty list is an answer: made from nothing
         elif field not in spec or _value_is_missing(spec[field]):
             missing.append(field)
     return missing
@@ -212,10 +216,12 @@ def _build_page_link(object_type: str, identifier: str, pipeline_id: str) -> str
 
 
 def default_policy() -> dict[str, Any]:
-    """The policy with nothing written: nothing required, ChartBook's recommended fields, own reviews only."""
+    """The policy with nothing written: a chart names its dataframes, ChartBook's recommended fields, own reviews only."""
     return {
-        "required": {kind: [] for kind in DEFAULT_RECOMMENDED_FIELDS},
-        "recommended": {kind: list(fields) for kind, fields in DEFAULT_RECOMMENDED_FIELDS.items()},
+        "required": {kind: list(DEFAULT_REQUIRED_FIELDS.get(kind, [])) for kind in DEFAULT_RECOMMENDED_FIELDS},
+        "recommended": {
+            kind: [field for field in fields if field not in DEFAULT_REQUIRED_FIELDS.get(kind, [])] for kind, fields in DEFAULT_RECOMMENDED_FIELDS.items()
+        },
         "dependencies": {"reviews": "own"},
     }
 

@@ -16,8 +16,9 @@ date: "{{chart_date | yaml_escape}}"
 {% elif chart_kind == "pdf" %}<iframe src="../../_static/{{pipeline_id | replace('/', '--')}}/{{chart_id}}{{chart_ext | default('.html')}}" height="500px" width="100%"></iframe>
 {% elif chart_kind == "pdf_link" %}<a href="../../_static/{{pipeline_id | replace('/', '--')}}/{{chart_id}}{{chart_ext | default('.html')}}" target="_blank" rel="noopener noreferrer">Open PDF chart</a>
 {% else %}<iframe src="../../_static/{{pipeline_id | replace('/', '--')}}/{{chart_id}}{{chart_ext | default('.html')}}" height="500px" width="100%" sandbox="allow-scripts"></iframe>
-{% endif %}{% if sources_said %}
-<p style="text-align: center;">Sources: {{sources_said | map('e') | join(', ') | replace('`', '&#96;')}}</p>
+{% endif %}{% if caption %}
+<p style="text-align: center;">Note: {{caption | e | replace('`', '&#96;') | replace('\n', ' ')}}</p>{% endif %}{% if sources_line %}
+<p style="text-align: center;">{{sources_line | e | replace('`', '&#96;')}}</p>
 {% endif %}```
 [Full Screen Chart](../download_chart/{{pipeline_id | replace('/', '--')}}/{{chart_id}}{{chart_ext | default('.html')}})
 {% endif %}

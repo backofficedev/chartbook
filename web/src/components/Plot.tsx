@@ -1,9 +1,10 @@
 import { Download, Maximize2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { addressOf, findPoint, hasPoints, upright, withAxes, withPoint, type AxisRanges } from "../chartPoint";
 import { loadData, loadPlotly } from "../data";
 import { themeFigure, type PlotFigure as Figure } from "../plotTheme";
 import { token, useTheme } from "../theme";
-import { cx } from "./ui";
+import { CopyButton, cx } from "./ui";
 
 const RANGES = [
   { id: "1Y", years: 1 },
@@ -22,6 +23,14 @@ function isDateAxis(fig: Figure) {
 /** The range button that is lit as a chart opens: none where its author gave the axis a range. */
 const opensAt = (fig: Figure) => (Array.isArray(fig.layout?.xaxis?.range) ? "" : "All");
 
+/** A chart of lines that ChartBook drew, with its axis from its first place to its last, as Plotly draws it: said, so that the dot on a chosen point, for which Plotly makes room, moves nothing. */
+function withEnds(fig: Figure): Figure {
+  const axis = fig.layout?.xaxis;
+  if (!hasPoints(fig) || axis?.range || !["date", "linear"].includes(axis?.type) || fig.data.some((t) => t.type !== "scatter" || String(t.mode).includes("markers"))) return fig;
+  const ends = fig.data.flatMap((t) => [t.x[0], t.x.at(-1)]).sort((a, b) => (typeof a === "number" ? a - b : a < b ? -1 : 1));
+  return ends.length && ends[0] !== ends.at(-1) ? { ...fig, layout: { ...fig.layout, xaxis: { ...axis, range: [ends[0], ends.at(-1)] } } } : fig;
+}
+
 function lastX(fig: Figure): Date | null {
   let best: number | null = null;
   for (const t of fig.data) {
@@ -32,6 +41,47 @@ function lastX(fig: Figure): Date | null {
   return best == null ? null : new Date(best);
 }
 
+/** Each vertical axis fitted to its data, the one on the right too, which a claim's own limits may have set. */
+function fitted(fig: Figure): Record<string, unknown> {
+  const { yaxis, yaxis2, meta } = fig.layout ?? {};
+  const whole = hasPoints(fig) ? (meta.whole ?? { yaxis: yaxis?.range, yaxis2: yaxis2?.range }) : {};
+  const back = (axis: "yaxis" | "yaxis2", ends: unknown) => (Array.isArray(ends) ? upright(axis, ends as [number, number]) : { [`${axis}.autorange`]: true });
+  return { ...back("yaxis", whole.yaxis), ...(yaxis2 && back("yaxis2", whole.yaxis2)) };
+}
+
+/** How many rows its legend has on this screen beyond two, which the chart's height has room for. */
+function moreRows(fig: Figure): number {
+  const names = fig.data.map((t) => String(t.name ?? "").length);
+  const room = Math.min(window.innerWidth - 80, 900);
+  const columns = Math.max(1, Math.floor(room / (45 + 6.6 * Math.max(...names, 1))));
+  return Math.max(0, Math.ceil(names.length / columns) - 2);
+}
+
+/** The height that the names under bars take where there is no room for them side by side, and they stand aslant; else 0. */
+function slantedNames(fig: Figure): number {
+  if (!hasPoints(fig) || fig.layout?.xaxis?.type !== "category") return 0;
+  const names = new Set(fig.data.flatMap((t) => (Array.isArray(t.x) ? t.x.map(String) : [])));
+  const room = Math.min(window.innerWidth - 130, 850) / Math.max(names.size, 1);
+  const long = Math.max(...[...names].map((n) => n.length), 0) * 6.6;
+  return long > room ? Math.round(long * 0.64) : 0; // the sine of 40 degrees
+}
+
+/** What the legend and the names under the axis take beyond a chart's usual height. */
+const taller = (fig: Figure): number => 19 * moreRows(fig) + slantedNames(fig);
+
+/** The ranges that a drawn chart's axes have now, but for those that Plotly fits to the data. */
+function viewOf(node: HTMLElement): Record<string, unknown> {
+  const { xaxis, yaxis, yaxis2 } = (node as any)._fullLayout ?? {};
+  const held = Object.entries({ xaxis, yaxis, yaxis2 }).filter(([, axis]) => axis?.range && !axis.autorange);
+  return Object.fromEntries(held.map(([name, axis]) => [`${name}.range`, [...axis.range]]));
+}
+
+/** What a chart is told to show the whole of itself. */
+function whole(fig: Figure): Record<string, unknown> {
+  const ends = withEnds({ ...fig, layout: { ...fig.layout, xaxis: { ...fig.layout?.xaxis, range: undefined } } }).layout?.xaxis?.range;
+  return { ...(ends ? { "xaxis.range": ends } : { "xaxis.autorange": true }), ...fitted(fig) };
+}
+
 function themed(fig: Figure, compact: boolean): Figure {
   return themeFigure(fig, compact, {
     ink: token("ink"),
@@ -40,7 +90,7 @@ function themed(fig: Figure, compact: boolean): Figure {
     line: token("line"),
     lineStrong: token("line-strong"),
     surface: token("surface"),
-    series: Array.from({ length: 8 }, (_, i) => token(`s${i + 1}`)),
+    series: Array.from({ length: 8 }, (_, i) => token(`c${i + 1}`)),
   });
 }
 
@@ -52,7 +102,24 @@ function scalable(node: HTMLElement) {
   }
 }
 
-export function Plot({ chartKey, figure: given, height = 460, compact = false, toolbar = true }: { chartKey?: string; figure?: Figure; height?: number; compact?: boolean; toolbar?: boolean }) {
+/** Of the points under the pointer, one for each line where the hover is unified, the one that was clicked: the nearest up or down. */
+function clicked(event: any, node: HTMLElement): { curveNumber: number; pointIndex: number } | undefined {
+  const at = (event.event?.clientY ?? 0) - node.getBoundingClientRect().top;
+  const away = (p: any) => Math.abs((p.yaxis?._offset ?? 0) + (p.yaxis?.l2p?.(p.y) ?? 0) - at);
+  return [...(event.points ?? [])].sort((a, b) => away(a) - away(b))[0];
+}
+
+/**
+ * @param point the address of a point (`dgs10/2026-12-31`), which is marked
+ * @param onPoint told the address of a point that is clicked
+ * @param axes where its axes begin and end, where a claim shows it with limits of its own
+ * @param address the chart's own (`cb:chart/yields`), by which the marked point is cited
+ */
+export function Plot({
+  chartKey, figure: given, height = 460, compact = false, toolbar = true, point, onPoint, address, axes,
+}: {
+  chartKey?: string; figure?: Figure; height?: number; compact?: boolean; toolbar?: boolean; point?: string; onPoint?: (address: string) => void; address?: string; axes?: AxisRanges;
+}) {
   const el = useRef<HTMLDivElement>(null);
   const [fig, setFig] = useState<Figure | null>(given ?? null);
   const [err, setErr] = useState<string | null>(null);
@@ -73,9 +140,10 @@ export function Plot({ chartKey, figure: given, height = 460, compact = false, t
     }
     let live = true;
     loadData<Figure>("chart", chartKey).then(
-      (f) => {
+      (whole) => {
         if (!live) return;
-        setFig(f);
+        const f = withAxes(whole, axes);
+        setFig(withEnds(f));
         setRange(opensAt(f));
       },
       (e) => live && setErr(String(e)),
@@ -83,9 +151,15 @@ export function Plot({ chartKey, figure: given, height = 460, compact = false, t
     return () => {
       live = false;
     };
-  }, [chartKey, given]);
+    // `axes` is a part of the record, which does not change while its page is open
+  }, [chartKey, given, axes]);
 
   const dated = useMemo(() => (fig ? isDateAxis(fig) : false), [fig]);
+  const marked = useMemo(() => (fig && point ? findPoint(fig, point) : null), [fig, point]);
+  const told = useRef(onPoint);
+  told.current = onPoint;
+  // What is seen of the chart, by a button or by hand: Plotly draws anew for a chosen point and for the dark, and forgets a range that a button set
+  const seen = useRef<{ of: Figure | null; view: Record<string, unknown> }>({ of: null, view: {} });
 
   useEffect(() => {
     if (!fig || !el.current) return;
@@ -93,14 +167,59 @@ export function Plot({ chartKey, figure: given, height = 460, compact = false, t
     const node = el.current;
     loadPlotly().then(async (Plotly) => {
       if (!live) return;
-      const t = themed(fig, compact);
+      const plain = themed(fig, compact);
+      // Its legend stands over the units of its axes, by pixels: Plotly measures it in parts of the chart's height
+      if (hasPoints(fig)) plain.layout.legend = { ...plain.layout.legend, y: 1 + 25 / Math.max(node.clientHeight - 90 - taller(fig), 120) };
+      // Down to the left: as Plotly slants them, the last one leaves a band free at the right of the chart
+      if (slantedNames(fig)) plain.layout.xaxis = { ...plain.layout.xaxis, tickangle: -40 };
+      const t = marked ? withPoint(plain, marked, token("surface")) : plain;
+      // A double click goes back to what was drawn at first; Plotly's own way fits the axes to the data, off their ticks.
       // showSendToCloud: Plotly's own button would upload the chart, with its data, to Plotly's servers
-      const config = { displaylogo: false, showSendToCloud: false, responsive: true, displayModeBar: window.matchMedia("(hover: none)").matches ? false : "hover", modeBarButtonsToRemove: ["lasso2d", "select2d", "autoScale2d"] };
-      await Plotly.react(node, { data: t.data, layout: t.layout, frames: t.frames, config });
+      const config = { displaylogo: false, showSendToCloud: false, responsive: true, ...(hasPoints(fig) && { doubleClick: "reset" }), displayModeBar: window.matchMedia("(hover: none)").matches ? false : "hover", modeBarButtonsToRemove: ["lasso2d", "select2d", "autoScale2d"] };
+      await Plotly.react(node, { data: t.data, layout: { ...t.layout, uirevision: chartKey ?? "chart" }, frames: t.frames, config });
+      if (!live) return;
+      if (seen.current.of !== fig) seen.current = { of: fig, view: {} };
+      const all = fitted(fig);
+      // With the lines and the ticks that go with the whole of a chart, where a claim shows a part of it and that was left
+      const before = Array.isArray(all["yaxis.range"]) && String(seen.current.view["yaxis.range"]) === String(all["yaxis.range"]) ? { ...seen.current.view, ...all } : seen.current.view;
+      if (Object.keys(before).length && String(Object.values(before)) !== String(Object.values(viewOf(node)))) await Plotly.relayout(node, before);
+      if (!live) return;
+      // A link to a point of a line that was hidden, or outside what is shown, has it seen
+      if (marked && (node as any)._fullData?.at(marked.trace)?.visible === "legendonly") await Plotly.restyle(node, { visible: true }, [marked.trace]);
+      const along = marked && (node as any)._fullLayout?.xaxis;
+      if (along?.range && along.type !== "category") {
+        const [at, from, to] = [along.d2l(marked!.x), ...along.range.map((one: unknown) => along.r2l(one))];
+        if (at < Math.min(from, to) || at > Math.max(from, to)) {
+          await Plotly.relayout(node, whole(fig));
+          if (live) setRange("All");
+        }
+      }
       if (!live) return;
       scalable(node);
       (node as any).removeAllListeners?.("plotly_afterplot");
       (node as any).on?.("plotly_afterplot", () => scalable(node));
+      (node as any).removeAllListeners?.("plotly_click");
+      (node as any).on?.("plotly_click", (event: any) => {
+        const hit = clicked(event, node);
+        const to = hit && addressOf(fig, hit.curveNumber, hit.pointIndex);
+        if (to) told.current?.(to);
+      });
+      // Back from the whole of a chart to the part that a claim shows, its lines come back with its axes
+      (node as any).removeAllListeners?.("plotly_doubleclick");
+      if (hasPoints(fig) && Array.isArray(fig.layout.yaxis?.range)) (node as any).on?.("plotly_doubleclick", () => setTimeout(() => {
+        if (!live) return;
+        Plotly.relayout(node, upright("yaxis", fig.layout.yaxis.range));
+        setRange(axes?.xaxis ? "" : "All");
+      }));
+      // Zoomed by hand, no button says what is seen
+      (node as any).removeAllListeners?.("plotly_relayout");
+      (node as any).on?.("plotly_relayout", (change: any) => {
+        const ends = whole(fig)["xaxis.range"] as unknown[] | undefined;
+        seen.current = { of: fig, view: viewOf(node) };
+        const along = seen.current.view["xaxis.range"];
+        if (change?.["xaxis.autorange"] === true || (ends && along && String(along) === String(ends))) setRange("All");
+        else if (change && "xaxis.range[0]" in change) setRange("");
+      });
     }).catch((e) => {
       // Its file is its author's: one with a value no chart can have says so here, where it left an empty box
       console.error(e);
@@ -109,7 +228,7 @@ export function Plot({ chartKey, figure: given, height = 460, compact = false, t
     return () => {
       live = false;
     };
-  }, [fig, theme, compact]);
+  }, [fig, theme, compact, marked, chartKey]);
 
   // The node, kept: React has emptied the ref by the time this runs, and Plotly was never told to let the chart go
   useEffect(() => {
@@ -120,18 +239,18 @@ export function Plot({ chartKey, figure: given, height = 460, compact = false, t
   function pick(id: string, years: number) {
     setRange(id);
     if (!fig || !el.current || !window.Plotly) return;
-    if (!years) return window.Plotly.relayout(el.current, { "xaxis.autorange": true, "yaxis.autorange": true });
+    if (!years) return window.Plotly.relayout(el.current, whole(fig));
     const end = lastX(fig) ?? new Date();
     const start = new Date(end);
     start.setFullYear(end.getFullYear() - years);
-    window.Plotly.relayout(el.current, { "xaxis.range": [start.toISOString(), end.toISOString()], "yaxis.autorange": true });
+    window.Plotly.relayout(el.current, { "xaxis.range": [start.toISOString(), end.toISOString()], ...fitted(fig) });
   }
 
   return (
     <div>
       {toolbar && (
         <div className="mb-3 flex items-center justify-between gap-3">
-          <div className="flex gap-0.5 rounded-lg bg-surface-2 p-0.5">
+          <div className={cx("flex gap-0.5 rounded-lg p-0.5", dated && "bg-surface-2")}>
             {dated &&
               RANGES.map((r) => (
                 <button
@@ -160,11 +279,29 @@ export function Plot({ chartKey, figure: given, height = 460, compact = false, t
           </div>
         </div>
       )}
-      <div className="relative bg-surface" style={{ height }}>
+      <div className="relative bg-surface" style={{ height: fig && hasPoints(fig) ? `calc(clamp(240px, 62vw, ${height}px) + ${taller(fig)}px)` : height }}>
         {!fig && !err && <div className="absolute inset-0 animate-pulse rounded-lg bg-surface-2" />}
         {err && <div className="grid h-full place-items-center text-[13px] text-ink-3">{err}</div>}
         <div ref={el} className="h-full w-full" />
       </div>
+      {address && fig && hasPoints(fig) && (
+        <p className="tnum mt-3 flex flex-wrap items-center gap-x-2 text-[12.5px] text-ink-3" data-part-hit={marked ? "" : undefined}>
+          {marked ? (
+            <>
+              <span className="text-ink">
+                {marked.name}, {String(marked.x)}: {marked.y}
+                {marked.unit ? ` ${marked.unit}` : ""}
+              </span>
+              <code>{`${address}#${point}`}</code>
+              <CopyButton text={`${address}#${point}`} />
+            </>
+          ) : point?.includes("/") ? (
+            <>This chart has no point at {point}.</>
+          ) : (
+            <>Click a point for the link that cites it.</>
+          )}
+        </p>
+      )}
     </div>
   );
 }

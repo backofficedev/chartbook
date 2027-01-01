@@ -57,7 +57,7 @@ These names take the letters A to Z, digits, `.`, `_` and `-`. Where a row is a 
 
 ## Put in the tables and figures
 
-Two more macros put in what the build made, so that nothing is pasted by hand:
+Two more macros put in what the build made:
 
 ```latex
 \cbtable{rmse_by_horizon}
@@ -77,6 +77,78 @@ Two more macros put in what the build made, so that nothing is pasted by hand:
 :class: only-dark cb-screenshot
 :align: center
 ```
+
+(paper-text-charts)=
+## Write a chart in a few lines
+
+A chart of one or more columns over time needs no script. Put it in `chartbook.toml`, with the names and the source beside the data:
+
+```toml
+[project]
+sources_last = "Authors' analysis"
+
+[dataframes.treasury_yields]
+path = "./_data/treasury_yields.parquet"
+date_col = "date"
+sources = ["FRED"]
+series.dgs10 = { name = "10-year Treasury yield", unit = "pct" }
+series.dgs2 = { name = "2-year Treasury yield", unit = "pct" }
+series.effr = { name = "Federal funds rate", unit = "pct" }
+
+[charts.yields]
+name = "Treasury yields"
+caption = "Daily, constant maturity."
+data = "dataframe/treasury_yields"
+y = ["dgs10", "dgs2"]
+```
+
+One macro puts the whole figure in the paper:
+
+```latex
+Yields rose through the year (Figure~\ref{fig:yields}).
+
+\cbfigure{yields}
+```
+
+`\cbfigure` needs `\usepackage{graphicx}` in the preamble. It prints the caption "Treasury yields", the chart, and two lines under it: `Note: Daily, constant maturity.` and `Sources: FRED, Authors' analysis`. ChartBook writes the sources from the data, and `chartbook run --check` says so when the paper has old ones. For a figure laid out your own way, `\cbchart{yields}` is the picture and `\cbnotes{yields}` the two lines.
+
+You can cite any point of the chart, by its line and its date:
+
+```latex
+The ten-year yield ended the year at \cbcheck{4.18}{chart/yields\#dgs10/2026-12-31} percent.
+```
+
+```markdown
+The ten-year yield ended the year at [4.18%](cb:chart/yields#dgs10/2026-12-31).
+```
+
+To give all the charts of the paper your own colours and letters, write {ref}`one line in chartbook.toml <config-chart-style>`.
+
+On the site, click a point for its address. The link in the paper opens the chart with that point marked. {ref}`All the keys <config-text-charts>`.
+
+**A formula, and a second axis.** To draw the difference of the two, with the policy rate on the right:
+
+```toml
+[charts.slope]
+name = "The yield curve and the policy rate"
+data = "dataframe/treasury_yields"
+y.slope = { formula = "dgs10 - dgs2", label = "10-year less 2-year" }
+y2.policy_rate = "effr"
+```
+
+**The part that a sentence is about.** A claim can show the chart with dates of its own, and the paper prints it so:
+
+```toml
+[claims.steeper]
+body = "The curve [steepened](cb:chart/slope) through 2026."
+shown_by = [{ asset = "chart/slope", x_range = ["2024-01", "2026-12"] }]
+```
+
+```latex
+\cbfigure{claim/steeper}
+```
+
+Whoever reviewed the sentence is asked again when you change the dates, and whoever reviewed the chart is not. {ref}`More about it <claims-shown-by>`.
 
 (paper-other-projects)=
 ## Cite another project's numbers

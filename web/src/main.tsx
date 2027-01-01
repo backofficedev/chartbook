@@ -33,6 +33,13 @@ if (site.brand?.accent && /^#(?:[0-9a-f]{3}){1,2}$/i.test(site.brand.accent)) {
   document.documentElement.dataset.accent = "";
 }
 
+// The colours of its charts, where they are not index.css's own: eight for the light and eight for the dark (the writer checked them)
+for (const [name, colors] of [["series", site.brand?.series], ["series-dark", site.brand?.series_dark]] as const) {
+  if (!Array.isArray(colors) || colors.length !== 8 || !colors.every((c) => /^#[0-9a-f]{6}$/.test(c))) continue;
+  colors.forEach((c, i) => document.documentElement.style.setProperty(`--${name}-${i + 1}`, c));
+  if (name === "series-dark") document.documentElement.dataset.series = "";
+}
+
 // Code-based routes: the same tree a TanStack Start app would have, so moving to
 // server rendering later keeps every page and every link.
 const root = createRootRoute({

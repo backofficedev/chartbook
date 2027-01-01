@@ -40,7 +40,7 @@ from typing import Callable, Iterable, Optional
 
 from importlib import metadata
 
-from chartbook import jsonfile
+from chartbook import chartstyle, jsonfile
 from chartbook.__about__ import __version__
 from chartbook.config import site_look_of
 from chartbook.manifest import _working_pipeline_ids, get_pipeline_manifest
@@ -378,6 +378,7 @@ def global_fingerprint(manifest: dict, theme_dir: Path, options: dict) -> str:
                 # The look, from the settings: the writer, another theme's files laid over
                 # the classic ones, the accent colour
                 "look": site_look_of(manifest),
+                "chart_colors": chartstyle.in_words(chartstyle.of_site(manifest)),
                 "reviews": shown_on_sites(manifest),
                 "enable_data_download": bool(
                     manifest["project"].get("enable_data_download", False)

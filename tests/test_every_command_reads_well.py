@@ -29,7 +29,7 @@ from tests.fixtures import remove_tree
 #: Its snapshots are made with `--as-is`, and `lineage` and `ls versions` have a line under each that says what that let through
 LINES_AT_MOST = {
     "add": 3, "audit": 4, "catalog build": 10, "catalog disable": 1, "catalog enable": 1, "catalog init": 1, "catalog migrate": 1, "catalog open": 3,
-    "claims audit": 3, "claims check-tex": 1, "claims get": 1, "claims show": 7, "claims unlinked": 1, "claims write": 1, "config": 5, "create-data-glimpses": 1,
+    "charts draw": 2, "charts get": 1, "claims audit": 3, "claims check-tex": 1, "claims get": 1, "claims show": 7, "claims unlinked": 1, "claims write": 1, "config": 5, "create-data-glimpses": 1,
     "data get-docs": 15, "data get-docs-path": 1, "data get-path": 1, "docs build": 2, "docs open": 1, "export tex": 3, "get-docs": 15, "index diff": 15,
     "init": 11, "install agents": 2, "install claude-skill": 1, "lineage": 4, "link": 2, "lock": 23, "lock inputs": 6, "lock outputs": 1, "ls": 18,
     "ls charts": 1, "ls claims": 1, "ls dataframes": 5, "ls files": 2, "ls models": 1, "ls notebooks": 1, "ls notes": 1, "ls pipelines": 3, "ls stores": 4, "ls tables": 1,
@@ -55,7 +55,7 @@ REFUSED = (
     # A name that is nothing here
     *(Line(args, code=1) for args in (
         "path dataframe/cpy", "path acme/up:dataframe/return", "path acme/nobody:dataframe/x", "path nonsense", "get-docs acme/nobody", "get-docs acme/up:dataframe/return",
-        "add acme/nobody", "claims get claim/slope#other", "claims get claim/none#slope", "claims show claim/none", "tables get table/fit#ols/gamma", "tables show table/none",
+        "add acme/nobody", "claims get claim/slope#other", "claims get claim/none#slope", "claims show claim/none", "tables get table/fit#ols/gamma", "tables show table/none", "charts get chart/plot#b/1", "charts draw none",
         "claims write claim/none --set a=1", "audit claim/none", "review add claim/none --scope text --verdict approved", "restore file/none", "run nothing",
         "data get-path --pipeline acme/up --dataframe none", "data get-path --pipeline acme/nobody --dataframe x", 
         "store own nowhere", "store remove nowhere", "store ls --store nowhere", "store move acme/nobody --to team",

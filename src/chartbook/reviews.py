@@ -45,6 +45,8 @@ DEFAULT_REVIEWS_DIR = "reviews"
 REVIEW_SCOPES = ("method", "text", "definition", "value")
 #: The first ChartBook that reads ``method`` and ``text``
 SINCE = "0.9.2"
+#: And the first that reads a chart written as text, and a claim's `shown_by`
+SINCE_TEXT_CHARTS = "0.9.3"
 
 #: The scope of a review of a whole dependency at one commit (``pipeline`` and ``commit`` in the file).
 PIPELINE_SCOPE = "pipeline"
@@ -2082,22 +2084,28 @@ def add_review(
         # index.json holds: the last one with what this call wrote, which no other `review add` follows yet
         entries = reader.entries(tomlfile.read(target_file), str(target_file), rel_posix, f"./{rel_posix}")
     written = _entry_written(entries, head_said, normalized_fields) or entries[-1]
-    raised = lock.raise_the_floor_to(base, _reads_this()) if written.scope in WORDS else None
+    raised = lock.raise_the_floor_to(base, _reads_this(manifest)) if written.scope in WORDS else None
     return dataclasses.replace(written, current=True, status="fresh", why=None, raised=raised)
 
 
-def _reads_this() -> str:
-    """The first ChartBook that reads ``method`` and ``text``: :data:`SINCE`, or the one that runs, a development version of it."""
+def _reads_this(manifest: Optional[Mapping[str, Any]] = None) -> str:
+    """The first ChartBook that reads ``method`` and ``text``, and the charts of a project of this (loaded) *manifest*: :data:`SINCE`, or :data:`SINCE_TEXT_CHARTS`; or the one that runs, a development version of it."""
     from packaging.version import Version
 
+    from chartbook import textcharts
     from chartbook.__about__ import __version__
 
-    return __version__ if Version(__version__) < Version(SINCE) else SINCE
+    since = SINCE
+    claims = ((manifest or {}).get("claims") or {}).values()
+    if textcharts.names_in(manifest or {}) or any(isinstance(one, Mapping) and "shown_by" in one for one in claims):
+        since = SINCE_TEXT_CHARTS  # an earlier one reads another definition of them, and would say that the review is out of date
+    return __version__ if Version(__version__) < Version(since) else since
 
 
 def raised_said(raised: Any, shown: str) -> str:
     """What to say of a manifest whose ``requires_chartbook`` a review asks more of (:func:`chartbook.lock.raise_the_floor_to`)."""
-    why = f"since a ChartBook from before {SINCE} cannot read this review"
+    since = SINCE_TEXT_CHARTS if raised.now.startswith(f">={SINCE_TEXT_CHARTS}") else SINCE
+    why = f"since a ChartBook from before {since} cannot read this review"
     if raised.written:
         was = f' (it was "{raised.was}")' if raised.was else ""
         return f'{shown} now has requires_chartbook = "{raised.now}"{was}, {why}. Commit it with the review.'

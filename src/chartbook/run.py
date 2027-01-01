@@ -52,6 +52,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable, Optional, Union
@@ -832,6 +833,58 @@ def unwritten(directory: Union[str, Path]) -> list[tuple[str, str]]:
     return [(shown, declared) for shown, declared, files in what_a_build_writes(directory) if not files or hashing.lfs_pointer(files) is not None]
 
 
+def draw_text_charts(directory: Union[str, Path]) -> Optional[str]:
+    """Draw the charts of a pipeline that are written as text (:mod:`chartbook.textcharts`); why one could not be drawn, or None.
+
+    A manifest that cannot be read or does not load is no matter of a chart: None, and what reads it next says so.
+    """
+    from chartbook import textcharts
+    from chartbook.manifest import load_manifest
+
+    try:
+        raw = _read_manifest(directory)
+        if not textcharts.names_in(raw):
+            return None
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")  # said by what reads it next
+            manifest = load_manifest(directory)
+    except (OSError, ValueError, KeyError):
+        return None
+    try:
+        textcharts.draw(directory, manifest=manifest)
+    except (ValueError, OSError, ModuleNotFoundError) as error:
+        return str(error)
+    return None
+
+
+def _draw_what_it_can(directory: Path) -> None:
+    """Draw the charts written as text of a git dependency with no ``build`` script, in ChartBook's own copy of it: each whose data are there.
+
+    Its data may be what git does not hold, as licensed data are not. That
+    is no failure of the run that depends on it, which may read no more than
+    a claim of it: such a chart is "not built", as any other file that is not there.
+    """
+    from chartbook import textcharts
+    from chartbook.manifest import load_manifest
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        try:
+            if not textcharts.names_in(_read_manifest(directory)):
+                return
+            manifest = load_manifest(directory)
+        except (OSError, ValueError, KeyError):
+            return  # what reads it next says so
+        missed = False
+        for name in textcharts.names_in(manifest):
+            try:
+                textcharts.draw(directory, [name], manifest=manifest)
+            except (ValueError, OSError, ModuleNotFoundError):
+                missed = True
+    if not missed:
+        mark_built(directory)
+
+
 def lfs_pointers(directory: Union[str, Path]) -> list[tuple[str, str]]:
     """Of what a build is to write, what is on disk as the pointer git leaves in place of a file kept in Git LFS and not fetched: no snapshot can be made of it. As :func:`unwritten` gives them."""
     from chartbook import hashing
@@ -1093,6 +1146,11 @@ def plan(
             scripts = read_scripts(raw)
         except ValueError as error:
             raise ValueError(f"{manifest_path}: {error}") from None
+        from chartbook import textcharts
+
+        if BUILD_SCRIPT not in scripts and source != "git" and textcharts.names_in(raw):
+            # (A git dependency's are drawn where they can be: :func:`_draw_what_it_can`.) Charts written as text, of data that another project builds: there is no script to run, and they are drawn
+            scripts = {**scripts, BUILD_SCRIPT: ""}
         if git and any(entry.get("_store") for entry in dependencies.values()):
             # One named by its ID that pin will get from its repository on the
             # default host (lock.clone_instead, the one decision both make) is
@@ -2188,6 +2246,8 @@ def run(
                     echo(f"{step.id}: not run. {why[0].upper()}{why[1:]}.")
                 # A git dependency with no build script is the ordinary case of
                 # a repository that commits its data. There is nothing to say.
+                if building and step.source == "git" and (force or not step.built):
+                    _draw_what_it_can(step.directory)
                 report.skipped.append((step, why))
                 continue
 
@@ -2467,7 +2527,7 @@ def run(
                 _does_not_load(step.directory)  # for its warnings; what is wrong in it is said after its build
             try:
                 with _no_links(frozen):
-                    code = execute(
+                    code = 0 if not command.strip() else execute(
                         command, step.directory, script, foreign=step.source == "git",
                         undeclared=refused if building and step.source == "asked" else None, asked_by=step.asked_by,
                     )
@@ -2533,6 +2593,15 @@ def run(
                     )
                 report.undeclared = its_own
                 break
+            if building:
+                # The charts written as text are drawn from what the build has just written. What is wrong
+                # with the manifest itself is said below, as of any build
+                undrawn = draw_text_charts(step.directory)
+                if undrawn:
+                    report.failed, report.exit_code = step, 1
+                    report.undeclared = its_own
+                    report.reason = undrawn
+                    break
             if step.source == "git":
                 mark_built(step.directory)
             report.ran.append(step)
