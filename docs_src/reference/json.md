@@ -390,7 +390,7 @@ answer["result"]["path"]
 | `auditor` | text | The name of an auditor of your own |
 | `auditors` | a list of objects | What the pipeline's own auditors found |
 | `before` | any JSON | The value in the first index |
-| `beside` | an object | The citation the number sits beside: one that writes the same number, or one whose unit it has and whose stored value it is within 5% of; null, with `--all`, for a number beside none |
+| `beside` | an object | The citation the number sits beside: one that writes the same number, or writes it with the other sign, or one whose unit it has and whose stored value it is within 5% of; null, with `--all`, for a number beside none |
 | `body` | text | What the claim says, as the manifest has it |
 | `bounds` | any JSON | The lowest and the highest that the value could be |
 | `builds_on` | text | The complete snapshot, by its folder's name, that keeps the rest of an increment's files |
@@ -520,7 +520,7 @@ answer["result"]["path"]
 | `manifest_date_col` | text | The `date_col` in the manifest |
 | `manifests` | a list of objects | The files that the upgrade is of |
 | `match_count` | a whole number | How many matches there are, those not listed included |
-| `matches` | true or false | Whether the number is right for the value stored now, as a link would be checked |
+| `matches` | true or false | Whether the number is right for the value stored now, as a link would be checked; for one written with the other sign, whether it would be with that sign |
 | `message` | text | What a person is told |
 | `method_review` | text | How the reviews of how it is made stand: `current`, `out of date` or `none`; null where it takes none |
 | `missing` | text | The first of the files that are missing |
@@ -608,8 +608,8 @@ answer["result"]["path"]
 | `results` | a list of objects | The matches, the best first |
 | `review` | text | The review's ID |
 | `review_count` | a whole number | How many current reviews say it |
-| `reviewed_and_gone_count` | a whole number | How many assets that are not there have reviews, which fails `chartbook audit`; null where the pipeline records no review and its policy asks for none, and where `reviews_problem` says why it is not known |
 | `review_rules_not_met_count` | a whole number | How many review rules of the policy are not met, as `chartbook audit` says; null where the pipeline records no review and its policy asks for none, and where `reviews_problem` says why it is not known |
+| `reviewed_and_gone_count` | a whole number | How many assets that are not there have reviews, which fails `chartbook audit`; null where the pipeline records no review and its policy asks for none, and where `reviews_problem` says why it is not known |
 | `reviews_not_staged` | a list of IDs | What has reviews that are not in the folder |
 | `reviews_out_of_date` | a list of objects | Assets no audited claim or table rests on that have a review out of date and none current |
 | `reviews_out_of_date_count` | a whole number | How many reviews are out of date, as `chartbook audit` counts them; null where the pipeline records no review and its policy asks for none, and where `reviews_problem` says why it is not known |

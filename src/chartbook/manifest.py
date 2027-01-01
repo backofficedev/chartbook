@@ -1987,6 +1987,11 @@ def _nearly(word: str, known: Iterable[str], beside: Iterable[str]) -> Optional[
     return close[0]
 
 
+def misspelled(entry: Mapping, field: str) -> Optional[str]:
+    """The key of an asset's *entry* that :func:`_warn_misspelled` takes for a slip of *field*: ``datecol`` for ``date_col``; None where there is none."""
+    return next((key for key in entry if _nearly(key, _ASSET_KEYS, entry) == field), None)
+
+
 def _warn_misspelled(raw_manifest: dict, source: str) -> None:
     """Warn about a table, or a field of an asset, whose name is one letter or so from one that ChartBook reads.
 
@@ -3130,9 +3135,7 @@ def expand_project_globs(
         else:
             cand = base / pat
             if not cand.is_file():
-                raise ValueError(
-                    f"{source}: {where} = {pat!r} does not exist at {cand}."
-                )
+                raise ValueError(f"{source}: {where} = {pat!r} does not exist.")
             candidates = [cand]
         for cand in candidates:
             if escapes(cand, base) is not None:
@@ -3200,7 +3203,7 @@ def _expand_include_files(
                     f"{source}: {where} = {pat!r} cannot include chartbook.toml itself."
                 )
             if not cand.is_file():
-                raise ValueError(f"{source}: {where} = {pat!r} does not exist at {cand}.")
+                raise ValueError(f"{source}: {where} = {pat!r} does not exist.")
             candidates = [cand]
         for cand in candidates:
             if escapes(cand, base) is not None:

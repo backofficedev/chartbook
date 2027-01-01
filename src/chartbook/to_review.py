@@ -268,7 +268,7 @@ def lines(root: str, summaries: Sequence[Any], todo: Sequence[ToReview], there: 
     said: list = [(f"{root}: " + ", ".join(what if what[0].isdigit() else f"{number:,} {what}" for number, what in counts if number), None)]
     for title in dict.fromkeys(item.group for item in todo):
         these = [item for item in todo if item.group == title]
-        said.append((f"{title}: {len(these):,}", 0))
+        said.append((f"{title}: " + (f"{wrong:,} in {_say.count(len(these), 'text')}" if these[0].state == WRONG and wrong != len(these) else f"{len(these):,}"), 0))
         widest = max(len(_here(item.asset, root)) for item in these[:11])
         rows = [
             f"  {'·' if item.state == NEW else '!'} {_here(item.asset, root).ljust(widest)}   "

@@ -1816,12 +1816,7 @@ def _audit(
 
     # A review file that cannot be read leaves the index with no review at all: said below as a problem, which
     # fails, and not as the index's warning above lines that say `not reviewed`
-    with warnings.catch_warnings(record=True) as index_said:
-        warnings.simplefilter("always")
-        built_index = index.build_index(manifest)
-    for one in index_said:
-        if "reviews skipped in index" not in str(one.message):
-            warnings.warn_explicit(one.message, one.category, one.filename, one.lineno)
+    built_index = index_without_that_warning(manifest)
     all_records = list(built_index.get("records", []))
     review_problems = _review_file_problems(manifest, base, root_id, all_records) if is_pipeline else []
 
@@ -1997,7 +1992,7 @@ def _audit(
             if tex_files:
                 tex_results_all = claims_mod.check_tex_files(tex_files, base, follow_inputs=True, notes=tex_notes)
         except ValueError as err:
-            inline_problems_by_claim.setdefault("*", []).append(str(err))
+            inline_problems_by_claim.setdefault("*", []).append(check_mod.Problem(base / "chartbook.toml", "project", "tex_files", str(err)).format(base))
 
     # Each \cbcheck's claim or table, found once: the asset it is credited to, or none (a typo, a ref not read)
     def _tex_said(tr: claims_mod.TexCheckResult) -> str:
@@ -2212,7 +2207,7 @@ def _audit(
 
     # What fails and no audited asset owns: a \cbcheck of no declared claim or table (a typo), one not read,
     # a tex_files pattern refused. Said and failed, as `chartbook run --check` fails them
-    report_problems: list[str] = [f"tex_files: {said}" for said in inline_problems_by_claim.get("*", ())]
+    report_problems: list[str] = [said for said in inline_problems_by_claim.get("*", ()) if target is not None or said not in prose_problems]
     if target is None:
         # In the order every command lists them: chartbook.toml and the notes (as the check sorted them), then the paper below
         report_problems.extend(prose_problems)
@@ -2453,12 +2448,7 @@ def reviews_of(project_dir: Union[str, Path]) -> tuple[str, list[AssetReviewSumm
     base = Path(project_dir).resolve()
     manifest = load_manifest(base)
     root_id = manifest["project"]["id"]
-    with warnings.catch_warnings(record=True) as index_said:
-        warnings.simplefilter("always")
-        records = [rec for rec in index.build_index(manifest).get("records", []) if isinstance(rec, dict)]
-    for one in index_said:
-        if "reviews skipped in index" not in str(one.message):
-            warnings.warn_explicit(one.message, one.category, one.filename, one.lineno)
+    records = [rec for rec in index_without_that_warning(manifest).get("records", []) if isinstance(rec, dict)]
     problems = _review_file_problems(manifest, base, root_id, records)
     unreadable = [said for whole, said in problems if whole]
     if unreadable:
@@ -2520,6 +2510,17 @@ def format_reviews(root: str, assets: Sequence[AssetReviewSummary], todo: Sequen
         lines.append((f"Reviews of {_say.count(len(problems), 'asset')} that {'is' if len(problems) == 1 else 'are'} not there:", 0))
         lines += [(f"  ! {said}", 4) for said in problems]
     return _folded(lines, wide)
+
+
+def index_without_that_warning(manifest: dict, **options) -> dict:
+    """:func:`chartbook.index.build_index` for what reports a review file that cannot be read as the problem it is: without its warning of the same."""
+    with warnings.catch_warnings(record=True) as said:
+        warnings.simplefilter("always")
+        built = index.build_index(manifest, **options)
+    for one in said:
+        if "reviews skipped in index" not in str(one.message):
+            warnings.warn_explicit(one.message, one.category, one.filename, one.lineno)
+    return built
 
 
 def _review_file_problems(manifest: Mapping[str, Any], base: Path, root_id: str, records: Sequence[Any]) -> list[tuple[bool, str]]:
@@ -3546,7 +3547,9 @@ def _output_locks_said(locks: Mapping) -> list[str]:
     """How the outputs stand beside chartbook.lock: how many match, and a line for each that does not."""
 
     checks = locks.get("checks") or []
-    fine = [one for one in checks if one["status"] in ("EXACT", "MATCH", "APPENDED")]
+    drifted = [(one["kind"], one["name"]) for one in locks.get("date_col_drift") or []]
+    matching = [one for one in checks if one["status"] in ("EXACT", "MATCH", "APPENDED")]
+    fine = [one for one in matching if (one["kind"], one["name"]) not in drifted]  # the same rows under another date_col are no match
 
     def reach(one: Mapping) -> str:
         # Asked of one claim: whether what it says of an output bears on it
@@ -3554,19 +3557,19 @@ def _output_locks_said(locks: Mapping) -> list[str]:
 
     wrong = [f"  ✗ {locks['error']}"] if locks.get("error") else []
     for one in checks:
-        if one not in fine:
+        if one not in matching:
             said = one.get("message") or f"{'-' if one['status'] == 'UNBUILT' else '✗'} {one['name']}: {one['detail']}"
             wrong.append(f"  {said}{reach(one)}")
     wrong += [f"  ✗ {one['name']} ({one['kind']}): locked, and no longer declared in chartbook.toml{reach(one)}" for one in locks.get("orphans") or []]
     wrong += [
-        f"  ✗ {one['name']} ({one['kind']}): date_col is {one['manifest_date_col']!r} in chartbook.toml but {one['lock_date_col']!r} in chartbook.lock{reach(one)}"
+        f"  ✗ {one['name']} ({one['kind']}): {lock.date_col_said(one['manifest_date_col'], one['lock_date_col'])}{reach(one)}"
         for one in locks.get("date_col_drift") or []
     ]
     if locks.get("require_outputs"):
         wrong += [f"  ✗ {one['name']} ({one['kind']}): not locked, and [policy.locks] asks for it{reach(one)}" for one in locks.get("unlocked") or []]
     lines = [f"{_say.count(len(fine), 'output')} {'matches' if len(fine) == 1 else 'match'} chartbook.lock."] if fine else []
     if wrong:
-        lines += ["Outputs beside chartbook.lock:" if locks.get("ok", True) else "The outputs do not match chartbook.lock:", *wrong]
+        lines += ["Outputs beside chartbook.lock:" if locks.get("ok", True) else f"The {'other ' if fine else ''}outputs do not match chartbook.lock:", *wrong]
     return lines
 
 

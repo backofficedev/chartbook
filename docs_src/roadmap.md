@@ -339,7 +339,6 @@ Found by reviews and by the first runs on Windows, and left for a later version:
 - A snapshot holds no list of what the paper cites, so the owner of an upstream claim cannot see
   that a paper cites it.
 - `chartbook lineage` prints a gap and exits 0; `chartbook audit` exits 1 for one.
-- A review of a value goes out of date when its number is typed again with another rounding.
 - Search: a link's address is searched in two forms by the site and by the command; an excerpt
   can show a raw `<a href>`; the command's excerpt keeps Markdown marks that the site removes.
 - An upstream table that nobody reviewed is passed over by the whole audit, where an upstream

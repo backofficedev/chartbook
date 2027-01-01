@@ -63,15 +63,29 @@
     },
     "location": {
       "type": "object",
-      "description": "Where the asset's content is.",
+      "description": "Where the asset's content is: kind file, with its path. In a catalog, kind store alone.",
       "required": [
-        "kind",
-        "path"
+        "kind"
       ],
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "file"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "path"
+        ]
+      },
       "additionalProperties": false,
       "properties": {
         "kind": {
-          "const": "file"
+          "enum": [
+            "file",
+            "store"
+          ]
         },
         "path": {
           "type": "string",

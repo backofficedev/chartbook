@@ -80,19 +80,19 @@
     },
     "spec_hash": {
       "type": "string",
-      "description": "On a value review: the asset's spec_hash when it was reviewed, so that a new definition of the same data makes the review stale. Written as `definition_hash` before ChartBook 0.7."
+      "description": "Of a review from before ChartBook 0.9.2, with the scope `value`: the asset's spec_hash when it was reviewed, so that the review is out of date once the asset is made in another way. Written as `definition_hash` before ChartBook 0.7."
     },
     "scores_hash": {
       "type": "string",
-      "description": "On a value review of a model: the hash of the scores it was given for."
+      "description": "Of a review from before ChartBook 0.9.2, with the scope `value`: the hash of the scores of a model that it was given for."
     },
     "scores": {
       "type": "object",
-      "description": "On a value review of a model: those scores, where they are few and short."
+      "description": "Of a review from before ChartBook 0.9.2, with the scope `value`: those scores, where they are few and short."
     },
     "reviewed_values": {
       "type": "object",
-      "description": "On a value review of a claim or a table: each number it was given for by its part (`ten_year`, `ols/beta`, `2026-10/rate`), where they are at most 50 and short."
+      "description": "Of a review from before ChartBook 0.9.2, with the scope `value`: each number of a claim or a table that it was given for, by its part (`ten_year`, `ols/beta`, `2026-10/rate`), where they are at most 50 and short."
     },
     "reviewed_text": {
       "type": "object",
@@ -104,7 +104,7 @@
     },
     "reviewed_data": {
       "type": "object",
-      "description": "On a value review of a dataframe: how many rows it had (`rows`) and its last date (`last`)."
+      "description": "Of a review from before ChartBook 0.9.2, with the scope `value`: of a dataframe, how many rows it had (`rows`) and its last date (`last`)."
     },
     "reviewed_definition": {
       "type": "object",
@@ -121,9 +121,16 @@
       },
       "description": "On a method review: each file of that code with its hash, where they are at most 50."
     },
+    "code_named": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "On a method review: the files and patterns that `code` had when it was reviewed."
+    },
     "at_commit": {
       "type": "string",
-      "description": "On a method review: the commit that has those files as they were reviewed, where they were committed."
+      "description": "The commit that has what was reviewed as it was, where it was committed."
     },
     "why": {
       "type": "string",

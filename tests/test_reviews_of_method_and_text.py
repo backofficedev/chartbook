@@ -215,6 +215,13 @@ def test_a_sentence_is_not_reviewed_while_its_number_is_not_the_stored_one(revie
     assert everywhere(reviewed) == HOLDS
 
 
+def test_two_wrong_numbers_of_one_claim_are_two_in_both_lines_of_the_list(reviewed):
+    """"2 numbers to type again" stood above "Typed numbers that are not the stored ones: 1": one counted numbers, and the other claims."""
+    _replace(reviewed / "chartbook.toml", "[175,000](#jobs)", "[175,000](#jobs), or [175.0k](#jobs),")
+    _data(reviewed, 142000)
+    assert _list(reviewed).splitlines()[:2] == ["acme/outlook: 2 numbers to type again", "Typed numbers that are not the stored ones: 2 in 1 text"]
+
+
 def test_a_note_is_not_signed_while_a_number_it_cites_is_not_the_stored_one(reviewed):
     _replace(reviewed / "notes/outlook.md", "is strong", "added [175,000](cb:claim/payrolls#jobs) jobs")
     _run(reviewed, "review", "add", NOTE, "--verdict", "approved", "--set", "reviewer=kim", "--set", "role=signoff")

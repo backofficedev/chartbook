@@ -42,3 +42,22 @@ jobs:
     - name: Run tests
       if: steps.install.outputs.ready == 'true'
       run: uv run --no-sync pytest -n logical -rfE
+
+  # What a person gets who installs ChartBook today: the newest of every library, which uv.lock does not have.
+  # A pull request tries the same, and a library can break it in a week without one.
+  installed-today:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+
+    - name: Set up uv
+      uses: astral-sh/setup-uv@v6
+
+    - name: Build both packages
+      run: |
+        uv build --out-dir _installed_check
+        uv build --package chartbook-cli --out-dir _installed_check
+
+    - name: Install them, and run projects with them
+      run: uv run --no-project tests/installed/check.py _installed_check --python "$NOW"

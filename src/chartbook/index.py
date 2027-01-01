@@ -1877,6 +1877,7 @@ def build_index(
     generated_at: Optional[datetime] = None,
     size_threshold: float = DEFAULT_SIZE_THRESHOLD_MB,
     of_claims: Optional[list] = None,
+    links: bool = True,
 ) -> dict:
     """Build the index for a loaded manifest, pipeline or catalog.
 
@@ -1897,6 +1898,8 @@ def build_index(
         ``last_dates``: the same threshold the writer takes.
     :param of_claims: What :func:`chartbook.check.check_claims` has just found
         of this manifest, where the caller asked it.
+    :param links: Whether it has what ``chartbook.links.toml`` links. Without,
+        that file is not read, which may be one that cannot be.
     :returns: The full index, with ``resolved_path`` in each location. Pass
         it through :func:`published` before it leaves this machine.
     """
@@ -1965,7 +1968,7 @@ def build_index(
             if modified:
                 record.setdefault("location", {})["modified_at"] = modified
         from chartbook.links import provenance
-        linked = provenance(manifest["base_dir"])
+        linked = provenance(manifest["base_dir"]) if links else []
         if linked:
             for record in records:
                 if record.get("kind") == "Pipeline":

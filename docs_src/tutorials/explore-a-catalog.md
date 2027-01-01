@@ -26,20 +26,20 @@ In about fifteen minutes you build three small projects that read each other. Th
 
 At the end you have:
 
-- **a catalog** on your computer, with every chart, table and number of the three. [See the one this tutorial makes](https://backofficedev.github.io/chartbook/demo-catalog/).
+- **a catalog** on your computer, with every chart, table and number of the three. [See the one this tutorial makes](https://backofficedev.github.io/demo-catalog/).
 - **a paper** as a PDF, in which each number can link to its source. [Open ours](https://backofficedev.github.io/chartbook/_static/examples/us-rates-outlook.pdf), and click an underlined number.
 
 ```{image} ../_static/screenshots/tutorial-catalog-home-light.png
 :alt: The first page of the catalog, with the projects worked on last and their charts
 :class: only-light cb-screenshot
-:target: https://backofficedev.github.io/chartbook/demo-catalog/
+:target: https://backofficedev.github.io/demo-catalog/
 :align: center
 ```
 
 ```{image} ../_static/screenshots/tutorial-catalog-home-dark.png
 :alt: The first page of the catalog, with the projects worked on last and their charts
 :class: only-dark cb-screenshot
-:target: https://backofficedev.github.io/chartbook/demo-catalog/
+:target: https://backofficedev.github.io/demo-catalog/
 :align: center
 ```
 
@@ -211,13 +211,13 @@ This step needs LaTeX. Give the build the web address of a catalog, and it makes
 ::::{tab-set}
 :::{tab-item} macOS and Linux
 ```bash
-export CHARTBOOK_CATALOG_URL="https://backofficedev.github.io/chartbook/demo-catalog"
+export CHARTBOOK_CATALOG_URL="https://backofficedev.github.io/demo-catalog"
 chartbook run
 ```
 :::
 :::{tab-item} Windows PowerShell
 ```powershell
-$env:CHARTBOOK_CATALOG_URL = "https://backofficedev.github.io/chartbook/demo-catalog"
+$env:CHARTBOOK_CATALOG_URL = "https://backofficedev.github.io/demo-catalog"
 chartbook run
 ```
 :::

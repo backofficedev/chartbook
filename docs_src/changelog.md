@@ -36,7 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - {doc}`guide/a-whole-paper`: a table's cells, another project's numbers, an agent that types the new ones, and a list for a reviewer.
 - **The tutorial is written anew.** You break a number in a paper on purpose, and see ChartBook find it. It says when to commit, when you pin by hand, and what to do if you come from an older ChartBook. ([#404](https://github.com/backofficedev/chartbook/issues/404) to [#411](https://github.com/backofficedev/chartbook/issues/411))
 - **A review recorded before 0.9.0 counts while the definition it is of is unchanged.** 0.9.0 called each older review of an asset that cites a number out of date, though nothing had changed. Now it holds while the words and the numbers its reviewer saw are the ones there, and there is nothing to type. Another word or another number, and it is out of date. ([#402](https://github.com/backofficedev/chartbook/issues/402))
-- **A demo catalog and an example paper are on the web.** Each number in the [PDF](https://backofficedev.github.io/chartbook/_static/examples/us-rates-outlook.pdf) links to its page in the [catalog](https://backofficedev.github.io/chartbook/demo-catalog/).
+- **A demo catalog and an example paper are on the web.** Each number in the [PDF](https://backofficedev.github.io/chartbook/_static/examples/us-rates-outlook.pdf) links to its page in the [catalog](https://backofficedev.github.io/demo-catalog/).
 - **The docs are easier to use.** The copy button takes the commands, and leaves out the `$` and what they print. Diagrams fit a phone. Videos wait until you start them.
 - **A wrong number is said with what to type in its place:** `the text says '0.0%', the data says '14.3%' (exactly 14.28571428571429 pct).` The second is written as your text writes it, `14.3\%` in LaTeX. Where the text has a unit and the stored value has none, the message gives {ref}`the line that stores one <a-value-with-no-unit>`. What `--json` gives has the same keys. `chartbook claims check-tex` begins the line with the file, `FAIL paper.tex:4: …`, and no longer with the citation's place in the appendix, `[3]`.
 - **The last lines of a run and of a first snapshot say what to do next.** A run ends with `Commit, then put it in your catalog, where other projects can read it too:` and `chartbook snapshot`. After your first snapshot, the question whether to make a catalog comes first, and the line that opens it last.
@@ -54,6 +54,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A site made with Sphinx builds again in a new installation.** A new version of a library that it uses (linkify-it-py 3.0.0, of 2026-12-30) stopped every build with `chartbook-cli[sphinx]`. With 0.9.1: `uv tool install "chartbook-cli[sphinx]" --with "linkify-it-py<3"`.
 - **A review of a note or a file holds on every system.** Git ends the lines of a text its own way on Windows, and a review was of the bytes. So a rejection given there was lost on a Mac, and the approval before it counted again. Reviews you have count as they are.
 - **What an agent records in a person's name no longer takes the place of that person's review.** An `ai` approval replaced a rejection by the same name. A person and a program are two reviewers now, whatever their names.
 - **Every `reviewer_type` that is not `human` is shown beside the name:** `Max (manual, approved)` read as a person's. `chartbook get-docs` also says the reviewer's role, and why they did not approve.
@@ -61,6 +62,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A wrong `k`, `M`, `B` or `T` typed right after a linked amount of money is found:** `$[8.1](…)M` passed where the data says 8.1 billion. The words `million` and `billion` were read already.
 - **`chartbook snapshot` no longer asks you to commit a file in which only the line endings differ from the checkout,** as on Windows, where a build writes LF and git checked the file out with CRLF. There was nothing to commit, and it was refused all the same. ([#403](https://github.com/backofficedev/chartbook/issues/403))
 - `chartbook snapshot` no longer refuses a build because `chartbook install agents` wrote `AGENTS.md` after it.
+- **`chartbook claims unlinked` lists a fall that is written in words:** where a paper links −12.2% and also says "fell by 12.2%", the second is listed, `with the other sign`, as soon as the data moves.
+- **A build of a project from the template runs nothing where nothing changed.** It built the site anew each time. A project you made before keeps its own `dodo.py`.
+- **A `chartbook.links.toml` that cannot be read ends no command in a traceback.** `chartbook run --check` did. It and `chartbook link` now name the file, and git's conflict marks where they are the reason.
+- The template's `dodo.py` lists every script that a task runs, and what those import. A change to `pandas_to_latex_demo.py` did not make its table again.
+- `--help` says what each option and argument is, of every command.
+- The schemas of a claim, a note and a notebook take the records of a catalog, which are in a store and in no folder.
+- **Messages that were said twice, or were not so:**
+  - A warning about `chartbook.toml` is said once in a command, also where the build starts `chartbook` again, and a `tex_files` path that does not exist is one short line. So is a review file that cannot be read, in `chartbook run --check`.
+  - An output whose `date_col` is not the locked one is counted once, as wrong. It was counted among those that match too. A misspelt `datecol` is no longer answered with the command that would lock the mistake.
+  - After a run that stopped at a wrong number, `chartbook run --check` no longer says that the build failed.
+  - `chartbook run` does not suggest `chartbook snapshot` where an output is not as locked or a review rule is not met. What comes first is said alone.
 - **A git worktree has the ID of its main checkout, also where the repository has no remote.** It was named after its own folder. An agent's worktree then built another pipeline, and its snapshot stood apart in the catalog.
 - **`chartbook.env.get` reads the `.env` of your project, and no other.** Where the project had none, it could take values from a `.env` in a folder above the project, or above the one ChartBook is installed in. It now also finds the project's `.env` from a git worktree, and for a script run from another folder. When `chartbook run` builds a git dependency, that build gets the keys in your project's `.env`, and none of your project's folders. If a name is nowhere, the message names the files that were read, or the one to make. {ref}`the-env-file` has the order.
 - **A pipeline keeps its color in the catalog when you add another project.** The color now follows from its ID.

@@ -5172,7 +5172,7 @@ def _check_output_locks_for_snapshot(directory: Path, manifest: dict, store: Opt
     for kind, name in report.orphans:
         problems.append(f"✗ {name} ({kind}): locked in chartbook.lock but no longer declared or eligible. {lock.orphan_remedy(kind, name, directory)}")
     for kind, name, lock_dc, man_dc in report.date_col_drift:
-        problems.append(f"✗ {name} ({kind}): date_col is {man_dc!r} in chartbook.toml but {lock_dc!r} in chartbook.lock")
+        problems.append(f"✗ {name} ({kind}): {lock.date_col_said(man_dc, lock_dc)}")
     if req_outputs and report.unlocked:
         joined = ", ".join(name for _, name in report.unlocked)
         problems.append(f"{_say.count(len(report.unlocked), 'output')} not locked, and [policy.locks] has require_outputs = true: {joined}")
@@ -5183,10 +5183,13 @@ def _check_output_locks_for_snapshot(directory: Path, manifest: dict, store: Opt
         with contextlib.suppress(SnapshotError, lock.LockError, StoreError, OSError, ValueError):
             back = put_back_said(kept_otherwise(directory, store, lock.differing(report)), directory)
         here_only = lock.kept_here_only(directory, "locks")
-        raise SnapshotError(
-            f"Output lock check failed, so no snapshot was made:\n  {summary}{more}\n"
-            f"If the change is meant, run `chartbook lock outputs --update`{'' if here_only else ', commit chartbook.lock,'} and snapshot again"
+        if_meant = (
+            f"\nIf the change is meant, run `chartbook lock outputs --update`{'' if here_only else ', commit chartbook.lock,'} and snapshot again"
             f"{f' ({here_only})' if here_only else ''}."
+        )
+        raise SnapshotError(
+            f"Output lock check failed, so no snapshot was made:\n  {summary}{more}"
+            + (f"\n{lock.slips_said(report)}." if report.misspelled else if_meant)
             + (f"\n{back[0]}\n  {back[1]}" if back else "")
         )
 
@@ -6250,6 +6253,7 @@ def _version_index(directory: Path) -> dict:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
             manifest = load_manifest(directory)
+            of_the_manifest = len(caught)
             apply_code_change_times(manifest)
             built = index_module.build_index(manifest, cache=hashing.HashCache())
     finally:
@@ -6258,8 +6262,10 @@ def _version_index(directory: Path) -> dict:
                 os.environ.pop(UNTRUSTED_ENV_VAR, None)
             else:
                 os.environ[UNTRUSTED_ENV_VAR] = before
-    for warning in caught:
-        warnings.warn(f"While recording the version's index: {warning.message}", UserWarning, stacklevel=3)
+    for number, warning in enumerate(caught):
+        # The manifest's own are its words, as a command that has read it before says them
+        said = str(warning.message) if number < of_the_manifest else f"While recording the version's index: {warning.message}"
+        warnings.warn(said, UserWarning, stacklevel=3)
     return index_module.published(built)
 
 

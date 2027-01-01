@@ -1,4 +1,4 @@
-"""Fuzzy and full-text search across ChartBook catalog and pipeline records."""
+"""Search by name and by text across ChartBook catalog and pipeline records."""
 
 from __future__ import annotations
 

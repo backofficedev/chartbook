@@ -623,7 +623,7 @@ def test_an_exception_of_any_kind_that_is_dropped_says_why():
 #: Set by ChartBook alone, for what it starts: a person sets none of them
 SET_FOR_ITS_OWN = {
     "CHARTBOOK_RUN_DIR", "CHARTBOOK_RUN_SCRIPT", "CHARTBOOK_RUN_STACK", "CHARTBOOK_FROZEN", "CHARTBOOK_UNTRUSTED_SOURCE",
-    "CHARTBOOK_TESTS_UPDATE_INDEX",
+    "CHARTBOOK_TESTS_UPDATE_INDEX", "CHARTBOOK_WARNED",
 }
 #: Yes or no: read by ``config.says_yes``, which knows what says no, and asked by these alone
 YES_OR_NO = {"CI": config.in_ci, "CHARTBOOK_BATCH": resolve.batch}

@@ -208,11 +208,11 @@ CI runs these on every pull request, besides the suite on each Python and on Win
 | `tests/test_a_site_built_again.py` | a site built again after a change is, byte for byte, the one built from nothing, and one built again with no change writes nothing. Every file that a page is made of is changed in turn |
 | `tests/test_a_site_of_an_untrusted_folder.py` | from a folder that is somebody else's, a site has nothing from outside it: by a link, by a field, or by what a text asks for. What a snapshot says runs nothing on a catalog's own pages |
 | `tests/test_a_report_with_files_beside_it.py` | an HTML report with a folder of pictures and styles beside it is whole on every site and in what `publish` stages |
-| `tests/installed/check.py` | the two packages as people install them; and someone still on the last release (the template's `_chartbook_version`) reads what this version pinned and snapshotted, and this version what that one made; and a release after this one, which is this one with a later number: the tool or a project is brought to it before the other, the tool says that there is one, and each line that is then said is typed as it is |
+| `tests/installed/check.py` | the two packages as people install them; and someone still on the last release (the template's `_chartbook_version`) reads what this version pinned and snapshotted, and this version what that one made; and a release after this one, which is this one with a later number: the tool or a project is brought to it before the other, the tool says that there is one, and each line that is then said is typed as it is; and a site made with Sphinx and with MkDocs from the newest version of every library, which `uv.lock` does not have. It also runs each Monday (`next-python.yml`), since a library can break a new installation with no change of ours |
 
 A new command fails the suite until it has a line in `BUDGETS`, one in `LINES` of `tests/test_every_command_in_json.py`, and its keys in `src/chartbook/_answer_shapes.py`. It is then in `tests/test_every_command_behaves.py` too, but not in its check of a command run twice, which has a list of its own: `AGAIN`. The counts are what catches a slow command, as they are the same on every computer; the time limit is for a cost they miss, such as what polars and DuckDB read by themselves. If a budget stops you, look at what the command opens before you raise the number, and give the reason in the pull request.
 
-The seven that begin with `test_every_command_` and use `tests/every_command.py` type every command on one small computer: three stores, four projects, a home. A new command fails until it has a `Line` in `COMMANDS` there, with the places it may change, and a command that writes fails until it is in a pair of `test_every_command_beside_another.py`. The files that are broken are found by what the commands open. To be fast they try a share of the cases, the same ones each time. Before you change how ChartBook writes or reads its files, try them all, which takes many minutes: set `CHARTBOOK_EVERY_WRITE=1`, `CHARTBOOK_EVERY_STATE=1` and `CHARTBOOK_EVERY_FAULT=1`. The share of `test_every_command_with_a_broken_file.py` moves when a command gets a line, so CI also tries every file broken in every way with every command that opens it, in the job `every-fault`: `CHARTBOOK_EVERY_FAULT=1 uv run pytest -n logical tests/test_every_command_with_a_broken_file.py -k "not a_value_of_a_wrong_type"`.
+The seven that begin with `test_every_command_` and use `tests/every_command.py` type every command on one small computer: three stores, four projects, a home. A new command fails until it has a `Line` in `COMMANDS` there, with the places it may change, and a command that writes fails until it is in a pair of `test_every_command_beside_another.py`. The files that are broken are found by what the commands open, and those that a person edits or git merges are listed in `EDITED` of `test_every_command_with_a_broken_file.py`: put a new one there. To be fast they try a share of the cases, the same ones each time. Before you change how ChartBook writes or reads its files, try them all, which takes many minutes: set `CHARTBOOK_EVERY_WRITE=1`, `CHARTBOOK_EVERY_STATE=1` and `CHARTBOOK_EVERY_FAULT=1`. The share of `test_every_command_with_a_broken_file.py` moves when a command gets a line, so CI also tries every file broken in every way with every command that opens it, in the job `every-fault`: `CHARTBOOK_EVERY_FAULT=1 uv run pytest -n logical tests/test_every_command_with_a_broken_file.py -k "not a_value_of_a_wrong_type"`.
 
 Whether one of ChartBook's own files is there (the catalog, the settings, the trust record, a store's `store.json`) is asked with `chartbook.jsonfile.is_file`, which says no only where nothing is there and raises, naming the file, for a folder or a dead link in its place; `tests/test_source_rules.py` refuses `.is_file()` and `.exists()` on them.
 
@@ -270,7 +270,7 @@ That is PyPI, with the token from `UV_PUBLISH_TOKEN` or `--token`.
 
 ### The docs and the demo catalog
 
-GitHub Pages serves the `docs/` folder of the `gh-pages` branch, and a release replaces it with a fresh `uv run doit sphinx`. Beside the docs is the demo catalog, in `docs/demo-catalog/`: the catalog that {doc}`the tutorial <tutorials/explore-a-catalog>` makes. The numbers of the tutorial's example PDF link into it, so one script makes both. It does what the tutorial says, and publishes nothing:
+GitHub Pages serves the docs from the `docs/` folder of this repository's `gh-pages` branch. It serves the demo catalog, the one that {doc}`the tutorial <tutorials/explore-a-catalog>` makes, from a repository of its own, [backofficedev/demo-catalog](https://github.com/backofficedev/demo-catalog). The numbers of the tutorial's example PDF link into it, so one script makes both. It does what the tutorial says, and publishes nothing:
 
 ```bash
 cd web
@@ -280,7 +280,7 @@ cd ..
 uv run python docs_src/_demo/make_demo_catalog.py
 ```
 
-It clones the four public repositories into a temporary folder, and takes some five minutes. It needs `xelatex`. It writes two things:
+It clones the four public repositories into a temporary folder, and takes some five minutes. It needs `xelatex`. Where the four are ready for the release on your computer and not pushed yet, add `--projects-in FOLDER`, the folder that holds them: it clones what is committed there. It writes two things:
 
 - `docs_src/_static/examples/us-rates-outlook.pdf`, which is committed to `main` and reaches the site with the docs;
 - `_build/demo-catalog/`, some 130 MB, which is not committed to `main`.
@@ -290,11 +290,21 @@ It stops, and writes neither, where one of them holds a folder of your computer,
 At a release:
 
 1. Run the script before the tag, at the version to be released: the foot of each page of the catalog says which ChartBook made it. Commit the PDF.
-2. Build the docs.
-3. In a checkout of `gh-pages`, replace what is in `docs/` with the new docs, then copy `_build/demo-catalog` to `docs/demo-catalog`. Replacing the docs takes the old catalog away, so do not leave the copy out.
-4. When GitHub Pages has built, click a few numbers of the PDF on the site.
+2. Put the catalog in its repository, as one commit in place of the earlier one, so that the repository does not grow by some 40 MB each time:
 
-Where neither the tutorial's repositories nor the look of a catalog has changed, keep the PDF and the `docs/demo-catalog/` that are there: a new copy adds some 40 MB to the repository.
+   ```bash
+   cd _build/demo-catalog
+   git init -b main
+   git add -A
+   git commit -m "The demo catalog, made with ChartBook 0.9.2"
+   git push --force https://github.com/backofficedev/demo-catalog.git main
+   ```
+
+   The script has written its `README.md`, and the `.nojekyll` that GitHub Pages needs. In the settings of the repository, Pages serves the branch `main` from `/`, which is set once.
+3. Replace what is in `docs/` on `gh-pages` with a fresh `uv run doit sphinx`.
+4. When GitHub Pages has built both, click a few numbers of the PDF on the site. Push the four projects, if they were not, so that the catalog's links to their commits work.
+
+Where neither the tutorial's repositories nor the look of a catalog has changed, keep the PDF and the catalog that are there.
 
 ## Questions?
 

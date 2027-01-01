@@ -124,6 +124,12 @@ class Problem:
     #: Where on its line ``cited`` starts, counted from 1 in characters (:func:`placed`); None where the line does not have it as written
     position: Optional[int] = None
 
+    def __post_init__(self) -> None:
+        # An error that names the file it is of, which each finding does by itself
+        said = self.message.removeprefix(f"{self.file}: ")
+        unread = f"Cannot read {self.file}: "
+        object.__setattr__(self, "message", f"cannot be read: {said[len(unread):]}" if said.startswith(unread) else said)
+
     def format(self, relative_to: Optional[Path] = None) -> str:
         """Render on one line, as every command says it: ``file:line: message`` where the line is known, else ``file: [table] field: message``.
 
@@ -141,6 +147,8 @@ class Problem:
             if self.field.startswith("cell["):  # a notebook is read by its cells: nb.ipynb:57: cell[2]: ...
                 section = f"{self.field}: "
             return f"{shown}:{self.line}: {section}{self.message}"
+        if self.message.startswith(f"[{self.table}] "):  # it says where by itself: [project] tex_files[0] = ...
+            return f"{shown}: {self.told()}"
         if not self.field:  # a fault of the whole table: no key to name
             return f"{shown}: [{self.table}] {self.told()}"
         return f"{shown}: [{self.table}] {self.field}: {self.told()}"
@@ -3874,7 +3882,6 @@ def check_reviews_and_verifiers(manifest: dict, base_dir: Union[str, Path], of_c
     :param of_claims: What :func:`check_claims` has just found, where the caller asked it: its numbers are not checked again.
     """
     from chartbook import audit as audit_mod
-    from chartbook import index as index_mod
     from chartbook import reviews as reviews_mod
     from chartbook.diagnostics import get_active_policy
 
@@ -3907,7 +3914,8 @@ def check_reviews_and_verifiers(manifest: dict, base_dir: Union[str, Path], of_c
     try:
         entries = reviews_mod.load_reviews(manifest, base)
     except ValueError as err:
-        problems.append(Problem(toml_file, "reviews", "", str(err)))
+        named = re.match(r".+?\.toml(?=: )", str(err))  # the review file, where it is of one
+        problems.append(Problem(Path(named[0]) if named else toml_file, "reviews", "", str(err)))
         entries = []
     # A review of an asset that there is not, of this pipeline or a dependency (a typo, a renamed asset), counts
     # for nothing, so it is said rather than passed over
@@ -3915,7 +3923,9 @@ def check_reviews_and_verifiers(manifest: dict, base_dir: Union[str, Path], of_c
     policy = get_active_policy(manifest)
     asks = bool(policy.get("reviews") or policy.get("units"))
     # Built once for both: it reads every file that the project declares
-    records = index_mod.build_index(manifest, of_claims=of_claims).get("records", []) if asks or (entries and pipeline_id) else []
+    records = (
+        audit_mod.index_without_that_warning(manifest, links=False, of_claims=of_claims).get("records", []) if asks or (entries and pipeline_id) else []
+    )
     if entries and pipeline_id:
         declared = {r.get("id") for r in records if isinstance(r, dict)}
         for file, said in reviews_mod.of_no_asset([e.to_record() for e in entries], pipeline_id, declared, manifest.get("dependencies") or {}, base):
@@ -4077,10 +4087,13 @@ def check_output_locks(
     for kind, name, lock_dc, man_dc in report.date_col_drift:
         if kind == "dataframe" and any(line.startswith(f"[dataframes.{name}] ") for line in missing):
             continue  # not a change to lock
+        if name in report.misspelled:  # nor is this, in the words of the manifest's own warning
+            problems.append(Problem(toml_file, f"{kind}s.{name}", "date_col", f"{report.misspelled[name]!r} is not read by ChartBook. Did you mean 'date_col'?"))
+            continue
         problems.append(
             Problem(
                 toml_file, f"{kind}s.{name}", "date_col",
-                f"date_col is {man_dc!r} in chartbook.toml but {lock_dc!r} in chartbook.lock. "
+                f"{lock.date_col_said(man_dc, lock_dc)}. "
                 f"Run `chartbook lock outputs --update {name}` to update chartbook.lock.",
             )
         )
