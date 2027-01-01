@@ -857,6 +857,34 @@ def draw_text_charts(directory: Union[str, Path]) -> Optional[str]:
     return None
 
 
+def _draw_what_it_can(directory: Path) -> None:
+    """Draw the charts written as text of a git dependency with no ``build`` script, in ChartBook's own copy of it: each whose data are there.
+
+    Its data may be what git does not hold, as licensed data are not. That
+    is no failure of the run that depends on it, which may read no more than
+    a claim of it: such a chart is "not built", as any other file that is not there.
+    """
+    from chartbook import textcharts
+    from chartbook.manifest import load_manifest
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        try:
+            if not textcharts.names_in(_read_manifest(directory)):
+                return
+            manifest = load_manifest(directory)
+        except (OSError, ValueError, KeyError):
+            return  # what reads it next says so
+        missed = False
+        for name in textcharts.names_in(manifest):
+            try:
+                textcharts.draw(directory, [name], manifest=manifest)
+            except (ValueError, OSError, ModuleNotFoundError):
+                missed = True
+    if not missed:
+        mark_built(directory)
+
+
 def lfs_pointers(directory: Union[str, Path]) -> list[tuple[str, str]]:
     """Of what a build is to write, what is on disk as the pointer git leaves in place of a file kept in Git LFS and not fetched: no snapshot can be made of it. As :func:`unwritten` gives them."""
     from chartbook import hashing
@@ -1120,8 +1148,8 @@ def plan(
             raise ValueError(f"{manifest_path}: {error}") from None
         from chartbook import textcharts
 
-        if BUILD_SCRIPT not in scripts and textcharts.names_in(raw):
-            # Charts written as text, of data that another project builds: there is no script to run, and they are drawn
+        if BUILD_SCRIPT not in scripts and source != "git" and textcharts.names_in(raw):
+            # (A git dependency's are drawn where they can be: :func:`_draw_what_it_can`.) Charts written as text, of data that another project builds: there is no script to run, and they are drawn
             scripts = {**scripts, BUILD_SCRIPT: ""}
         if git and any(entry.get("_store") for entry in dependencies.values()):
             # One named by its ID that pin will get from its repository on the
@@ -2218,6 +2246,8 @@ def run(
                     echo(f"{step.id}: not run. {why[0].upper()}{why[1:]}.")
                 # A git dependency with no build script is the ordinary case of
                 # a repository that commits its data. There is nothing to say.
+                if building and step.source == "git" and (force or not step.built):
+                    _draw_what_it_can(step.directory)
                 report.skipped.append((step, why))
                 continue
 

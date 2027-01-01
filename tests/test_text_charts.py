@@ -1,5 +1,6 @@
 """A chart written as a few lines of ``chartbook.toml``: read, drawn for the site and for a paper, and cited by its points."""
 
+import json
 import logging
 import math
 import random
@@ -1139,3 +1140,69 @@ def test_a_review_asks_for_a_chartbook_that_reads_the_charts(tmp_path):
     (folder / "claims/up.toml").write_text('[claims.up]\ntitle = "Up"\nbody = "Yields rose."\nshown_by = ["chart/theirs"]\n', encoding="utf-8", newline="\n")
     assert load_manifest(folder)["claims"]["up"]["shown_by"]
     assert reviews._reads_this(load_manifest(folder)).startswith("0.9.3")
+
+
+def _git_dependency(tmp_path: Path, ignored: str) -> Path:
+    """A study that depends on a repository with a chart written as text, and no build script."""
+    rates, study = _project(tmp_path / "rates"), tmp_path / "study"
+    (rates / ".gitignore").write_text(ignored, encoding="utf-8", newline="\n")
+    study.mkdir()
+    (study / "README.md").write_text("# Study\n", encoding="utf-8", newline="\n")
+    (study / "chartbook.toml").write_text(
+        f"[project]\nid = \"acme/study\"\n[scripts]\nbuild = \"echo built\"\n[dependencies]\n\"acme/rates\" = {{ git = '{rates.as_uri()}' }}\n",
+        encoding="utf-8", newline="\n",
+    )
+    for folder in (rates, study):
+        subprocess.run(["git", "init", "-q"], cwd=folder, check=True)
+        _committed(folder)
+    return study
+
+
+@pytest.mark.parametrize("ignored, drawn", [("_output/\n", True), ("_data/\n_output/\n", False)])
+def test_a_git_dependencys_charts_are_drawn_where_its_data_are_and_else_stop_no_run(ignored, drawn, tmp_path, monkeypatch):
+    """Data that git does not hold, as licensed data never is, stopped every run of a project downstream."""
+    monkeypatch.setenv("CHARTBOOK_TRUST", "all")
+    monkeypatch.setenv("CHARTBOOK_STORE", str(tmp_path / "store"))
+    study = _git_dependency(tmp_path, ignored)
+    _typed(study, "run")
+    records = json.loads((study / "chartbook.lock").read_text(encoding="utf-8"))["inputs"]["records"]
+    (pinned,) = [one for one in records if one["id"] == "acme/rates:chart/yields"]
+    assert bool(pinned.get("content_hash")) is drawn
+    _typed(study, "run")
+
+
+def test_the_list_of_what_to_build_first_draws_the_charts_of_a_dependency_of_charts_alone(tmp_path, monkeypatch):
+    """It said `chartbook snapshot --as-is`, and that snapshot has no chart in it."""
+    monkeypatch.setenv("CHARTBOOK_TRUST", "all")
+    monkeypatch.setenv("CHARTBOOK_STORE", str(tmp_path / "store"))
+    study = _git_dependency(tmp_path, "_output/\n")
+    toml = study / "chartbook.toml"
+    toml.write_text(re.sub(r"git = '[^']*'", f"path = '{(tmp_path / 'rates').as_posix()}'", toml.read_text(encoding="utf-8")), encoding="utf-8", newline="\n")
+    said = _typed(study, "run", code=1)
+    assert "chartbook run --snapshot" in said and "--as-is" not in said
+
+
+@pytest.mark.parametrize("text", [
+    "Write:\n\n    [9%](cb:claim/held#Mutual funds)\n", "Write \\[9%](cb:claim/held#Mutual funds) so.\n", "<pre>\n[9%](cb:claim/held#Mutual funds)\n</pre>\n",
+])
+def test_an_address_with_a_space_is_no_problem_where_markdown_reads_no_link(text):
+    assert crosslinks.extract_links(text) == []
+    assert [link.error is not None for link in crosslinks.extract_links("It is [9%](cb:claim/held#Mutual funds).\n")] == [True]
+
+
+@pytest.mark.parametrize("address, suggested", [
+    ("cb:claim/held#Mutual funds", "cb:claim/held#Mutual-funds"), ("cb:claim/held#Mutual funds?as=x", "cb:claim/held#Mutual-funds?as=x"),
+    ("cb:chart/held ?x_range=1..2", None), ("cb:chart/held?caption=My words", None), ("cb:chart/held \u201ca title\u201d", None),
+])
+def test_an_address_is_suggested_only_for_a_space_in_a_name(address, suggested):
+    (link,) = crosslinks.extract_links(f"See [it]({address}).\n")
+    assert "has a space in it" in link.error
+    assert link.error.endswith(suggested) if suggested else "An address has -" not in link.error
+
+
+def test_a_field_named_shown_by_is_left_out_of_a_claims_method_alone():
+    """Of a chart or a table it was the author's own before 0.9.3, as `caption` was."""
+    for kind, entry in (("chart", {"path": "c.html"}), ("dataframe", {"path": "d.parquet"})):
+        assert hashing.method_hash(kind, entry) != hashing.method_hash(kind, {**entry, "shown_by": "Ann"})
+    claim = {"body": "Yields rose.", "depends_on": ["dataframe/a"]}
+    assert hashing.method_hash("claim", claim) == hashing.method_hash("claim", {**claim, "shown_by": ["chart/yields"]})

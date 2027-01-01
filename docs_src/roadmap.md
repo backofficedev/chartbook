@@ -207,6 +207,12 @@ A chart can be a few lines of `chartbook.toml` ({ref}`config-text-charts`). What
 
 - Points of the Plotly charts that scripts draw, more than one dataframe in a chart, and the formatting rules of a journal or an office.
 
+Known, and left for now:
+
+- A snapshot made before 0.9.3, of a script's chart with a `y`, a `y2` or a `data` of the author's own, has no site in the catalog: the fields are now read as a chart's text, and a snapshot cannot be edited.
+- For a project of such charts alone, `chartbook run --upstream` without trust asks for trust to run its script, and `chartbook run` there says that its `build` script was not run. It has no script.
+- Once a project has such a chart, a review of any asset there asks for 0.9.3, and the message gives the review as the reason. The reason is the charts.
+
 Filters and joins stay out: they are for the build. So is the style of a single chart: a project has one for all of them ({ref}`config-chart-style`).
 
 ## Checks to add

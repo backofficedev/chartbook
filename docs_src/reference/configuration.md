@@ -371,7 +371,7 @@ A chart's `path` can be an interactive `.html` file (Plotly, Altair, Bokeh, etc.
 (config-text-charts)=
 ### A chart written as text
 
-Name a dataframe and the columns to draw. `chartbook run` draws the chart after the build, and `chartbook charts draw` without one. A project that has only such charts, of another project's data, needs no `build` script:
+Name a dataframe and the columns to draw. `chartbook run` draws the chart after the build, and `chartbook charts draw` without one. A project that has only such charts, of another project's data, needs no `build` script. In a git dependency without one, a chart is drawn where git has its data, and is otherwise not built:
 
 ```toml
 [charts.yields]

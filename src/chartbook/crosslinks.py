@@ -798,12 +798,28 @@ def extract_links(
                 )
             )
 
-    for m in _SPACED_LINK_RE.finditer(blanked):
+    # Only where Markdown would read a link, were its spaces none: not in code that is indented, after a
+    # backslash, or in HTML
+    spaced = list(_SPACED_LINK_RE.finditer(blanked))
+    would_be = _ast_verified_hrefs(_SPACED_LINK_RE.sub(
+        lambda m: m[0][: m.start("href") - m.start()] + re.sub(r"[ \t]", "%20", m["href"]) + m[0][m.end("href") - m.start() :],
+        blank_non_prose(markdown, fill=_AS_TEXT),
+    )) if spaced else frozenset()
+    for m in spaced:
+        if html.unescape(m["href"]).replace("\t", " ") not in would_be:
+            continue
         written = re.sub(r"\s+", " ", m["href"])
+        address, _, name = written.partition("#")
+        # Of a name alone, which ends where the limits begin: a caption is not to lose its spaces
+        named, asked, limits = name.partition("?")
+        said = (
+            f" An address has - where a name has a space: {address}#{re.sub(' ', '-', named)}{asked}{limits}"
+            if " " in named and not re.search(r"\s", address + limits) and not re.search("[\u201c\u201d\u2018\u2019]", named) else ""
+        )
         links.append(ProseLink(
             label=m["label"], raw_href=written, ref_text="", ref=None, query={}, line=line_number(markdown, m.start()), start=m.start(), end=m.end(),
             href_start=m.start("href"), href_end=m.end("href"), is_local_shorthand=False, style="inline",
-            error=f"{written!r} has a space in it, so it is no link, and nothing checks its number. An address has - where a name has a space: {written.replace(' ', '-')}",
+            error=f"{written!r} has a space in it, so it is no link, and nothing checks its number.{said}",
             label_start=m.start("label"), label_end=m.end("label"),
         ))
 
