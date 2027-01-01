@@ -70,6 +70,8 @@ A change that is written out is known as one too: `cpi / cpi.shift('1y') - 1`, a
 
 **Millions and billions.** A series in `USD:M` is not added to one in `USD:B`, nor divided by it: the result would be 1,000 times off. ChartBook refuses, and says what to write: `100 * (reserves / 1000) / assets`.
 
+**`decimal` is a rate written as a fraction,** such as a return of 0.02. `100 * r` is then in percent, and `dgs10 / 100` is a fraction. A ratio that is no rate, such as a price over earnings, is declared with `unit = "ratio"`: it has a log and a percent change, as a price has.
+
 **The change of a rate is `.diff()`.** A percent change of something in percent is refused, as readers take "up 10 percent" for 10 points. If you mean it, write `dgs10 / dgs10.shift('1y') - 1`.
 
 ## Two frequencies in one formula

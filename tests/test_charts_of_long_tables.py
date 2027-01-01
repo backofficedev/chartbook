@@ -154,10 +154,13 @@ def test_picks_may_have_their_numbers_in_columns_of_their_own(tmp_path):
 
 def test_a_line_says_what_its_own_rows_are_in_and_a_formula_of_it_knows(tmp_path):
     """Rates and volumes in one column, of which each was drawn in percent."""
-    chart = 'pick.rate = { unique_id = "ITALY 5Y" }\npick.volume = { unique_id = "ITALY 10Y" }\nvalue = "y"\n'
-    figure = _draw(_project(tmp_path, chart + 'y = ["rate"]\ny2.volume = { unit = "USD" }\n'))
+    chart = 'pick.rate = { unique_id = "ITALY 5Y" }\npick.volume = { unique_id = "ITALY 10Y" }\nvalue = "mixed"\n'
+    mixed = {"mixed": ROWS["y"]}
+    figure = _draw(_project(tmp_path, chart + 'y.rate = { unit = "bps" }\ny2.volume = { unit = "USD" }\n', **mixed))
     assert [one["meta"]["unit"] for one in figure["data"]] == ["bps", "USD"]
-    figure = _draw(_project(tmp_path, chart + 'y.volume = { unit = "USD" }\ny2.growth = "volume.pct_change()"\n'))
+    with pytest.raises(textcharts.TextChartError, match="declared in bps. If its rows are in several units"):
+        _draw(_project(tmp_path, chart.replace("mixed", "y") + 'y.volume = { unit = "USD" }\n'))
+    figure = _draw(_project(tmp_path, chart + 'y.volume = { unit = "USD" }\ny2.growth = "volume.pct_change()"\n', **mixed))
     assert figure["data"][1]["meta"]["unit"] == "pct" and figure["data"][1]["y"][0] == 100
 
 

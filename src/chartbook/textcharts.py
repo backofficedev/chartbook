@@ -31,7 +31,6 @@ import json
 import logging
 import math
 import re
-import statistics
 import textwrap
 import warnings
 from collections.abc import Callable, Mapping, Sequence
@@ -61,7 +60,7 @@ SCALES = ("linear", "log")
 #: What a legend says after the name of a line that is read on the right
 ON_THE_RIGHT = " (right axis)"
 
-_UNIT_WORDS = {"pct": "Percent", "pp": "Percentage points", "bps": "Basis points", "decimal": "Fraction (0.01 = 1 percent)", "count": "", "yr": "Years", "mo": "Months", "wk": "Weeks", "day": "Days"}
+_UNIT_WORDS = {"pct": "Percent", "pp": "Percentage points", "bps": "Basis points", "decimal": "Fraction (0.01 = 1 percent)", "ratio": "Ratio", "count": "", "yr": "Years", "mo": "Months", "wk": "Weeks", "day": "Days"}
 _SCALE_WORDS = {"k": "Thousands", "M": "Millions", "B": "Billions", "T": "Trillions"}
 _PERIOD_WORDS = {"yr": "year", "qtr": "quarter", "mo": "month", "wk": "week", "day": "day"}
 
@@ -381,6 +380,8 @@ def unit_words(unit: Optional[str]) -> str:
     """A unit as the title of an axis: ``pct`` is Percent, ``USD:B`` is Billions of USD. One of someone's own stays as it is written."""
     if not unit:
         return ""
+    if unit == "ratio":
+        return _UNIT_WORDS[unit]
     try:
         spec = units.parse_unit(unit)
     except units.UnitError:
@@ -473,7 +474,7 @@ def _line_through(x: list, y: list, days: Optional[list[date]]) -> tuple[list, l
 
 
 def _slower(days: list[date]) -> set[int]:
-    """Which steps of a daily series are of a part with fewer values, and no holes in it: one a month until 1999, say. Six in a row at least, each about as long as the others."""
+    """Which steps of a daily series are of a part with fewer values, and no holes in it: one a month until 1999, say, or a quarter or a year. Six in a row at least."""
     found: set[int] = set()
     apart = [(b - a).days for a, b in zip(days, days[1:])]
     begun = 0
@@ -481,9 +482,9 @@ def _slower(days: list[date]) -> set[int]:
         if at < len(apart) and far(days[at], days[at + 1]):
             continue
         part = apart[begun:at]
-        if len(part) >= 6:
-            usual = statistics.median(part)
-            found |= {begun + i for i, one in enumerate(part) if one <= 1.5 * usual}
+        every = frequency(days[begun:at + 1]) if len(part) >= 6 else None
+        if every in MONTHS_IN:
+            found |= {i for i in range(begun, at) if period_of(days[i + 1], every) - period_of(days[i], every) == 1}
         begun = at + 1
     return found
 
@@ -728,8 +729,10 @@ def _picked(spec: Spec, frame, series: Mapping[str, Any], x_name: str, wanted: l
         label = ", ".join(str(one) for one in spec.pick[name].values())
         if len(values) > 1:  # two columns of the same rows: each with its own name
             label += f", {about.get('name') or value}"
-        # Rows of one table may be rates and volumes: then the line says what its own are in
+        # Rows of one column may be rates and volumes: then the line says what its own are in, and the column nothing
         unit = next((line.unit for line in spec.lines if line.unit and not line.formula and line.column == name), about.get("unit"))
+        if about.get("unit") and _canonical(unit) != _canonical(about["unit"]):
+            raise TextChartError(f"The line of {name!r} says unit = \"{unit}\", and {value!r} of {spec.data} is declared in {about['unit']}. If its rows are in several units, remove the unit where the dataframe is declared, and say it on each line.")
         named[name] = {"name": label, "column": f"{name} (pick)", **({"unit": unit} if unit else {})}
     assert table is not None
     if shade:
@@ -972,6 +975,9 @@ def _dated(x: list) -> bool:
 
 
 def _canonical(unit: object) -> Optional[str]:
+    """A unit as it is written once. ``ratio`` stays itself: to a claim it is ``decimal``, and here a price over earnings is no rate."""
+    if isinstance(unit, str) and unit.strip() == "ratio":
+        return "ratio"
     return units.parse_unit(unit).canonical if isinstance(unit, str) and unit.strip() else None
 
 

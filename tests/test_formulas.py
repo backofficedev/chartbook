@@ -398,3 +398,23 @@ def test_each_method_takes_a_series_with_no_value_left(every):
             assert "no value on any date" in str(error) or "has one value a" in str(error), (name, str(error))  # .at(), and one value a month of yearly data
         else:
             assert list(found.values) == [None] * 40, name
+
+
+SHARES = {**MONEY, "pe": "ratio", "fx": "USD/EUR", "barrel": "USD/bbl", "x": "index"}
+
+
+@pytest.mark.parametrize("formula, unit", [
+    ("pe.log()", formulas.LOG), ("pe.pct_change('1y')", "change:pct"), ("(1 + pe).log()", formulas.LOG), ("(1 - r).log()", formulas.LOG), ("(1 + rate / 100).log()", "change:pct"), ("(1 + points / 10000).log()", "change:pct"),
+    ("100 * r", "pct"), ("10000 * r", "bps"), ("rate / 100", "decimal"), ("100 * (r - r.shift('1y'))", "pp"), ("rate / 100 - x.pct_change('1y')", "change:pp"), ("100 * pe", formulas.UNKNOWN), ("100 * rate", formulas.UNKNOWN),
+    ("(x - x.shift('1y')) / x.shift('1y')", "change:pct"), ("100 * (x - x.shift('1y')) / x.shift('1y')", "pct"), ("(x - x.shift('1y')) / x.shift('2y')", formulas.UNKNOWN),
+    ("small / fx", formulas.UNKNOWN), ("large / barrel", formulas.UNKNOWN), ("100 * (x.pct_change('1y') - 0.02)", "pp"), ("-100 * (x.pct_change('1y') - 0.02)", "pp"), ("100 * (1 + x.pct_change('1y'))", "pct"),
+])
+def test_rates_ratios_and_prices_are_told_apart(formula, unit):
+    """What the messages say to write is right when it is written: (1 + pe).log() of a price over earnings was drawn as 321 percent."""
+    assert formulas.unit_of(formulas.parse(formula), SHARES) == unit
+
+
+def test_a_fraction_is_told_of_the_unit_of_a_ratio():
+    for formula in ("r.log()", "r.pct_change('1y')"):
+        with pytest.raises(formulas.FormulaError, match='unit = "ratio"'):
+            formulas.unit_of(formulas.parse(formula), SHARES)

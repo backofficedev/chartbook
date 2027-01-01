@@ -369,7 +369,7 @@ def drawn_in(follows: Optional[str], said: Optional[str]) -> tuple[Optional[str]
     if follows is None or not re.match(rf"{CHANGE}(?=:|$)", follows):
         return said or follows, 1
     unit = said or follows.partition(":")[2] or "pct"
-    times = {"pct": 100, "pp": 100, "bps": 10000, "decimal": 1}.get(unit)
+    times = {"pct": 100, "pp": 100, "bps": 10000, "decimal": 1, "ratio": 1}.get(unit)
     if times is None:
         raise FormulaError(f"is a percent change, and the chart says {unit}. It is in pct, pp, bps or decimal.")
     return unit, times
@@ -384,6 +384,8 @@ def unit_of(tree: ast.expr, of: Mapping[str, Optional[str]]) -> Optional[str]:
     """
     while isinstance(tree, ast.UnaryOp):  # of a minus before the whole of it, what it is of
         tree = tree.operand
+    if isinstance(tree, ast.BinOp) and isinstance(tree.op, ast.Mult) and (_number(tree.left) or 0) < 0:  # and of -100 *, what 100 * is
+        tree = ast.BinOp(ast.Constant(-(_number(tree.left) or 0)), tree.op, tree.right)
     base = _index_base(tree)
     if base is not None:
         _unit(tree, of)  # for what it refuses
@@ -396,7 +398,7 @@ def unit_of(tree: ast.expr, of: Mapping[str, Optional[str]]) -> Optional[str]:
     # A share less another is in points, and so is a share less a number (inflation - 2); a share and points make a
     # share, and so does a number less shares (100 - unemployment). Points less a share may be either
     if level < 0:
-        return found if numbers > 0 or isinstance(tree, ast.BinOp) and isinstance(tree.op, (ast.Mult, ast.Div)) else UNKNOWN  # -100 * a change is one
+        return found if numbers > 0 else UNKNOWN
     return "pp" + found.removeprefix("pct") if level == 0 or level == 1 and numbers < 0 else found
 
 
@@ -446,7 +448,13 @@ def _unit(tree: ast.expr, of: Mapping[str, Optional[str]]) -> tuple[Optional[str
         if GROWTH in (left, right) and number is not None and isinstance(tree.op, ast.Mult):
             return f"Growth of {number:,g}", 1, 0
         if CHANGE in (left, right):
-            return _times_a_change(tree, left, right, up + down)
+            return _times_a_change(tree, left, right, up + down, a if left == CHANGE else b)
+        if number is not None and (isinstance(tree.op, ast.Mult) or right == _A_NUMBER):  # a fraction in percent, and percent as a fraction
+            rate = right if left == _A_NUMBER else left
+            by = number if isinstance(tree.op, ast.Mult) else 1 / number if number else 0.0
+            to = next((unit for (one, unit), times in _AS_A_SHARE.items() if one == rate and math.isclose(by, times)), None)
+            if to is not None:
+                return to, up + down, a if left == rate else b
         return (left, 0, 1) if left == right == _A_NUMBER else (None, 1, 0) if {left, right} <= {None, _A_NUMBER} else (UNKNOWN, 1, 0)
     if left == GROWTH and isinstance(tree.op, ast.Sub) and isinstance(tree.right, ast.Constant) and tree.right.value == 1:
         return CHANGE, 1, 0
@@ -482,6 +490,8 @@ def _unit(tree: ast.expr, of: Mapping[str, Optional[str]]) -> tuple[Optional[str
     return left, up + down, a + b
 
 
+#: What a rate is multiplied by to be in another unit, where nobody would mean anything else by it
+_AS_A_SHARE = {("decimal", "pct"): 100, ("decimal", "bps"): 10000, ("pct", "decimal"): 0.01, ("bps", "decimal"): 0.0001}
 #: How many of the smallest of its kind a unit is: thousands, millions; and a hundredth of a percent
 _SCALES = {"k": 1e3, "M": 1e6, "B": 1e9, "T": 1e12}
 _PARTS = {"bps": 1.0, "pct": 100.0}
@@ -490,7 +500,7 @@ _PARTS = {"bps": 1.0, "pct": 100.0}
 def _times_apart(left: Optional[str], right: Optional[str]) -> Optional[float]:
     """What the numbers of one unit are multiplied by to be in another of the same thing: 0.001 of ``USD:M`` beside ``USD:B``. None of one unit, and of two things."""
     def read(unit: Optional[str]) -> tuple[Optional[str], float]:
-        whole = (unit or "").partition("/")[0]  # a year's GDP, USD:B/yr, is in billions of dollars too
+        whole = re.sub(r"/(yr|qtr|mo|wk|day)$", "", unit or "")  # a year's GDP, USD:B/yr, is in billions of dollars too; USD/EUR is a price
         thing, _, scale = whole.partition(":")
         return ("a share", _PARTS[whole]) if whole in _PARTS else (thing, _SCALES.get(scale, 1.0)) if not scale or scale in _SCALES else (None, 1.0)
 
@@ -527,7 +537,7 @@ def _bring(node: ast.expr, times: float) -> str:
     return f"Bring one into the unit of the other first: {said} {'*' if times > 1 else '/'} {max(times, 1 / times):.0f}, in brackets."
 
 
-def _times_a_change(tree: ast.BinOp, left: Optional[str], right: Optional[str], level: int) -> tuple[Optional[str], int, int]:
+def _times_a_change(tree: ast.BinOp, left: Optional[str], right: Optional[str], level: int, numbers: int) -> tuple[Optional[str], int, int]:
     """Of a change that is multiplied or divided: by 100 it is in percent, by 400 too (a quarter's, at an annual rate), and by 4 or by a half it is a fraction still."""
     times = isinstance(tree.op, ast.Mult)
     if left == right:  # (1 + a) / (1 + b) is growth, and a / b how many times the one is the other
@@ -538,10 +548,10 @@ def _times_a_change(tree: ast.BinOp, left: Optional[str], right: Optional[str], 
     if not number:
         return UNKNOWN, 1, 0
     by = abs(number if times else 1 / number)
-    level = -level if number < 0 else level
+    level, numbers = (-level, -numbers) if number < 0 else (level, numbers)
     for unit, hundred in ((CHANGE, 1), ("pct", 100), ("bps", 10000)):
         if any(math.isclose(by, hundred * one) for one in _IN_A_YEAR) or unit == CHANGE and by < 100 and not math.isclose(by, 100):
-            return unit, level, 0
+            return unit, level, numbers
     return UNKNOWN, 1, 0  # 150 times it may be either
 
 
@@ -566,7 +576,7 @@ def _gross(node: ast.expr) -> bool:
         if isinstance(node.op, ast.Add):
             return 1 in (_number(node.left), _number(node.right))
         if isinstance(node.op, ast.Div) and _over_itself_before(node):
-            return _method(node.left) != "diff" or _method(_of(node.right)) == "diff"
+            return ast.dump(node.left) == ast.dump(_of(node.right))  # type: ignore[arg-type] # and not the change alone, over what it was
         if isinstance(node.op, (ast.Mult, ast.Div)):
             return _gross(node.left) and _gross(node.right)
         return isinstance(node.op, ast.Pow) and _gross(node.left)
@@ -574,11 +584,13 @@ def _gross(node: ast.expr) -> bool:
 
 
 def _over_itself_before(tree: ast.BinOp) -> bool:
-    """Whether it is ``x / x.shift('1y')`` or ``x.diff('1y') / x.shift('1y')``: a percent change, written out."""
+    """Whether it is ``x / x.shift('1y')``, or ``x.diff('1y')`` or ``(x - x.shift('1y'))`` over ``x.shift('1y')``: a percent change, written out."""
     now, then = tree.left, tree.right
     if _method(then) != "shift":
         return False
     of = ast.dump(_of(then))
+    if isinstance(now, ast.BinOp) and isinstance(now.op, ast.Sub):
+        return ast.dump(now.left) == of and ast.dump(now.right) == ast.dump(then)
     return ast.dump(now) == of or _method(now) == "diff" and ast.dump(_of(now)) == of and _given(now) == _given(then)
 
 
@@ -593,7 +605,7 @@ def _unit_of_a_method(tree: ast.expr, of: Mapping[str, Optional[str]]) -> tuple[
         if rate or fraction or unit == CHANGE:
             was = "a percent change" if unit == CHANGE else f"in {unit}"
             points = {"pct": ", which is in percentage points", "bps": ", which is in basis points"}.get((unit or "").partition("/")[0], "")
-            raise FormulaError(f"`.pct_change()` is of something that is {was} already, and readers take a percent of a percent for points. Write .diff(){points or (', which is in percentage points' if unit == CHANGE else '')}" + ("." if unit == CHANGE else "; or x / x.shift('1y') - 1, if a percent of it is meant."))
+            raise FormulaError(f"`.pct_change()` is of something that is {was} already, and readers take a percent of a percent for points. Write .diff(){points or (', which is in percentage points' if unit == CHANGE else '')}" + ("." if unit == CHANGE else "; or x / x.shift('1y') - 1, if a percent of it is meant." + (" If it is no rate, and a ratio such as a price over earnings, declare it with unit = \"ratio\"." if fraction else "")))
         if unit == LOG:
             raise FormulaError("`.pct_change()` is of a log. Write .diff(): the change of a log is near the percent change.")
         return CHANGE, 1, 0
@@ -607,8 +619,8 @@ def _unit_of_a_method(tree: ast.expr, of: Mapping[str, Optional[str]]) -> tuple[
         if unit == CHANGE and not _has_a_one(_of(tree)) and not _gross(_of(tree)):
             raise FormulaError("`.log()` is of a percent change, which has one only where it rises. For a log return, write (1 + change).log(), or series.log().diff('1y').")
         if rate or fraction:
-            raise FormulaError(f"`.log()` is of something in {unit}, and the log of a rate says nothing to a reader. For a log return, write (1 + series{by}).log().")
-        return (CHANGE if unit in (CHANGE, "decimal") else LOG), 1, 0  # the log of 1 + a return is one
+            raise FormulaError(f"`.log()` is of something in {unit}, and the log of a rate says nothing to a reader. For a log return, write (1 + series{by}).log()." + (" If it is no rate, and a ratio such as a price over earnings, declare it with unit = \"ratio\"." if fraction else ""))
+        return (CHANGE if unit == CHANGE or unit == "decimal" and _gross(_of(tree)) else LOG), 1, 0  # the log of 1 + a return is one
     if name == "exp":
         return (None if unit is None else UNKNOWN), 1, 0
     if name == "rolling_std":

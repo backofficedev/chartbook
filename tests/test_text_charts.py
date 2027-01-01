@@ -1274,3 +1274,14 @@ def test_dates_with_a_time_of_day_are_said_to_be_the_reason(tmp_path):
 def test_two_bases_of_an_index_are_answered_with_one(tmp_path):
     said = _refused(_project(tmp_path, _with("y.a = \"100 * dgs10 / dgs10.at('2026-12-28')\"\ny.b = \"100 * two / two.at('2026-12-31')\"")))
     assert "one axis has one base" in said
+
+
+def test_a_ratio_is_called_one_and_is_cited_as_any_number(tmp_path):
+    lines = _with('y.it = { formula = "dgs10 / two", unit = "ratio" }')
+    for said, right in (("1.19", True), ("1.29", False)):
+        folder = _project(tmp_path / said, lines.replace('docs = "Yields."', f'docs = "It was [{said}](cb:chart/yields#it/2026-12-31)."'))
+        figure = _draw(folder)
+        assert textcharts.unit_over(figure["layout"], "yaxis") == "Ratio"
+        assert charts.get("chart/yields#it/2026-12-31", project_dir=folder).value == pytest.approx(4.18 / 3.52)
+        found = [one.message for one in run_checks(load_manifest(folder), folder, allow_untracked=True)]
+        assert any("1.29" in one for one in found) is not right, found

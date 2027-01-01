@@ -258,3 +258,13 @@ def test_a_daily_line_is_broken_by_eleven_days_without_a_value_and_not_by_ten(tm
 def test_an_endless_number_within_a_formula_is_said_with_its_date(tmp_path):
     with pytest.raises(textcharts.TextChartError, match="divides by zero where date is"):
         _figure(tmp_path, 'y.a = { formula = "(gdp / usrec).rolling_min(2)", unit = "ratio" }\n', date=[date(2020, 1, day) for day in range(1, 7)])
+    assert textcharts.unit_words("ratio") == "Ratio"
+
+
+def test_holes_of_daily_data_that_are_as_long_as_each_other_are_holes(tmp_path):
+    """One value every 18 days in an outage is no series of some other frequency."""
+    first = [date(2024, 1, 1) + timedelta(days=at) for at in range(60)]
+    sparse = [first[-1] + timedelta(days=18 * at) for at in range(1, 9)]
+    days = [*first, *sparse, *(sparse[-1] + timedelta(days=at) for at in range(1, 60))]
+    line, = _figure(tmp_path, 'y = ["gdp"]\n', date=days, gdp=[1.0 + at for at in range(len(days))], usrec=[0] * len(days))["data"]
+    assert line["y"].count(None) == 8
