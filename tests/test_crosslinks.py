@@ -73,6 +73,20 @@ def test_parse_cb_href_rejects_unknown_query_and_bad_refs():
         crosslinks.parse_cb_href("cb:?tol=0.1")
 
 
+@pytest.mark.parametrize("name", ["Rates, Spreads", "A & B <b>x</b> [y](z) *s* `c`"])
+def test_a_project_that_cites_something_is_named_as_it_is_written(name):
+    """Under "Cited By", the README of a project called `Rates, Spreads` was `Rates and #44; Spreads`: its name from a store, made text twice."""
+    import html
+
+    citing = {"kind": "Pipeline", "version": "x", "id": "acme/spreads", "name": name, "location": {"kind": "store"}, "assets": [], "snapshots": []}
+    cited = {"kind": "Claim", "version": "x", "id": "acme/rates:claim/ten", "pipeline": "acme/rates", "name": "ten", "ref": {"kind": "claim", "name": "ten"}, "location": {"kind": "store"}, "cited_by": ["acme/spreads"]}
+    writer = SphinxWriter({"records": [citing, cited]})
+    (line,) = [one for one in writer.cited_by_section(cited, writer.page_path(cited)).splitlines() if one.startswith("- ")]
+    label = line[line.index("[") + 1 : line.index("](")]
+    assert html.unescape(label) == {"Rates, Spreads": "Rates, Spreads"}.get(name, "A and B \u2039b\u203ax\u2039/b\u203a [y](z) *s* \u2018c\u2018")
+    assert not set("<>[]*`") & set(label)  # and nothing in it is read as markup
+
+
 def test_untrusted_stored_inert_markdown_resolves_only_trusted_cb_links():
     raw = "See [FRED](cb:fred), [Bad](cb:evil_missing), and [Web](https://example.org)."
     # Without callback, cb: links degrade cleanly to plain text while web links stay
