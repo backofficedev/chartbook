@@ -1167,7 +1167,7 @@ The workflow is in {doc}`../guide/keeping-costly-outputs`.
 - **What is there is not written over.** A scores file of another version is left, and named. A folder gets its lost files back only beside files of the same version: move it away first, or build. A table's picture comes back only from a snapshot of the data that is on disk.
 - **A snapshot that was killed** before it ended: type it again. On the same computer `restore` and `run` pass over what it left. On another computer they wait for it, a day at most. Where it is the only one that may hold the output, both stop until its record comes, its store's owner clears it with `chartbook store gc`, or you type `chartbook run --remake`.
 - **A shallow clone** lacks the older commits, so their snapshots are not found by them. The run stops, and `git fetch --unshallow` gets the history.
-- **After a change of branch** the kept file on disk may be another branch's. `chartbook run` warns, and `chartbook snapshot` stops, where both branches have a snapshot of theirs. The model and its scores file are each named where they are the other's. Where only the scores are, nothing is refused.
+- **After a change of branch** the kept file on disk may be another branch's. `chartbook run` warns, and `chartbook snapshot` stops, where both branches have a snapshot of theirs. The model and its scores file are each named where they are the other's. Where only the scores are, nothing is refused, and the snapshot has the scores of this branch's version.
 
 (store-away)=
 #### When a store is away

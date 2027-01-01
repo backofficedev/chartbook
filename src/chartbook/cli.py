@@ -5675,6 +5675,7 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
             if not _open_a_store_of_yours(none, "No snapshot was made."):
                 raise
             stores = _stores_take_a_snapshot(project_dir, store_names)
+        mixed: list = []
         ran_by_chartbook, let_through = _held_against_its_build(project_dir, here, deep, store_names, complete, as_is)
         if not as_is:
             from chartbook import built
@@ -5682,15 +5683,15 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
             with_options = _options_typed(deep, store_names, complete) + here
             mixed = snapshots.refuse_another_branchs(project_dir, stores, f"chartbook snapshot {built.AS_IS}{with_options}")
             for one in mixed:
-                _say.warning(f"{one.name} is kept, and what is on disk is {one.said}.")
+                _say.warning(f"{one.name} is kept, and what is on disk is {one.said}. {snapshots.ITS_OWN_SCORES}")
             if mixed:
-                _say.to_type(*snapshots.put_back_said(mixed, project_dir), "chartbook snapshot" + with_options)
+                _say.to_type(*snapshots.put_back_said(mixed, project_dir))
         else:
             let_through += snapshots.another_branchs(project_dir, stores)
         # The stores the check asked, so that what it asked of each is not asked again
         report = snapshots.make(
             project_dir, store=stores, deep=deep, store_names=list(store_names) or None, complete=complete,
-            built_by_run=ran_by_chartbook, let_through=tuple(let_through),
+            built_by_run=ran_by_chartbook, let_through=tuple(let_through), own_scores=snapshots.own_scores_of(mixed),
         )
     except (snapshots.SnapshotError, StoreError, ValueError, OSError) as e:
         said = _explain_os_error(e, snapshot=True)
