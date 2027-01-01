@@ -339,7 +339,7 @@ def find(manifest: dict, base_dir: Path, *, only: Sequence[Path] = (), every: bo
         named = claims.check_tex_files(papers, base_dir, read=read_in)
     wanted = {*asked, *read_in}
 
-    # Each text with the citations it is set beside: those of its file, and for the paper those of all of it
+    # Each text with the citations it is set beside: those of its file, for the paper those of all of it, and for a title those of its page too
     beside: dict = {}
     read_for: dict = {}  # a page that two entries declare is read for the first
     for file, table, *_ in reading.pages:
@@ -354,14 +354,15 @@ def find(manifest: dict, base_dir: Path, *, only: Sequence[Path] = (), every: bo
         ref = one.resolved_ref or ""
         ref = ref if ":" in ref else f"{pipeline}:{ref}"
         paper += _cited(one.hit.file, one.hit.line, one.hit.written, ref, one.stored_value, one.stored_unit, one.hit.query, True)
-    texts = [(file, table, field, text, crosslinks.prose_alone(text), beside.get(file, []))
+    texts = [(file, table, field, text, crosslinks.prose_alone(text), (beside.setdefault(file, []),))
              for file, table, field, text, _ in reading.pages if file.suffix.lower() == ".toml" or table == read_for[file]]
-    titles = [
-        (file, table, "name", name, crosslinks.prose_alone(name), [*beside.get(file, []), *(one for page in dict.fromkeys(
-            page for page, of, *_ in reading.pages if of == table and page != file and page.suffix.lower() != ".toml") for one in beside.get(page, []))])
-        for file, table, name in _titles(manifest, folders)
-    ]
-    texts += titles
+    page_of: dict = {}
+    for page, table, *_ in reading.pages:
+        if page.suffix.lower() != ".toml":
+            page_of.setdefault(table, {})[page] = beside.setdefault(page, [])
+    for file, table, name in _titles(manifest, folders):
+        pools = (beside.setdefault(file, []), *(pool for page, pool in page_of.get(table, {}).items() if page != file))
+        texts.append((file, table, "name", name, crosslinks.prose_alone(name), pools))
     texts.sort(key=lambda one: one[0].suffix.lower() != ".toml")  # the manifests first
     # The build writes a table's display file, and `chartbook export tex` its own: no person types their numbers
     built = {
@@ -374,25 +375,27 @@ def find(manifest: dict, base_dir: Path, *, only: Sequence[Path] = (), every: bo
         if is_no_latex:
             unread.append(file)
         elif file not in built and not text.startswith("% Written by `chartbook export tex`"):
-            texts.append((file, "tex", "path", text, claims.tex_prose(text), paper))
+            texts.append((file, "tex", "path", text, claims.tex_prose(text), (paper,)))
 
     report = Report(unread=[one for one in dict.fromkeys(unread) if not wanted or one in wanted], own=next(iter(folders)) if len(folders) == 1 else "")
     counted: dict = {}
     near: dict = {}
     order: dict = {}  # of the files, as they are read
-    for file, table, field, text, prose, pool in texts:
+    for file, table, field, text, prose, pools in texts:
         if wanted and file not in wanted:
             continue
         if field != "name":  # a title is set beside citations that are counted with the text they are in
-            counted[id(pool)] = len(pool)
-        if id(pool) not in near:
-            near[id(pool)] = _Near(pool)
+            counted.update((id(pool), len(pool)) for pool in pools)
+        for pool in pools:
+            if id(pool) not in near:
+                near[id(pool)] = _Near(pool)
         order.setdefault(file, len(order))
         latex = table == "tex"
         tables = [found.span() for found in _TABLE[latex].finditer(prose)]
         for number in numbers_in(prose, latex=latex):
             in_table = any(first <= number.start < last for first, last in tables)
-            ranked = [(*rank, cited.file != file, at) for at in near[id(pool)].to(number) if (rank := _rank(number, in_table, cited := pool[at]))]
+            close = [pool[at] for pool in pools for at in near[id(pool)].to(number)]
+            ranked = [(*rank, cited.file != file, at) for at, cited in enumerate(close) if (rank := _rank(number, in_table, cited))]
             if not ranked and not every:
                 continue
             typed = text[number.start:number.end]
@@ -402,10 +405,10 @@ def find(manifest: dict, base_dir: Path, *, only: Sequence[Path] = (), every: bo
             on = line or text_line
             # Those written as it is say of which value it may be a copy; what is stored for them now, after a refresh, does not
             surest = min(ranked)[0] if ranked else _CLOSE
-            alike = sorted((other, abs((pool[at].line or on) - on), at) for how, _, _, other, at in ranked if how == surest != _CLOSE)
+            alike = sorted((other, abs((close[at].line or on) - on), at) for how, _, _, other, at in ranked if how == surest != _CLOSE)
             named: dict = {}
             for *_, at in alike or ranked and [min(ranked)]:
-                named.setdefault(pool[at].ref, pool[at])
+                named.setdefault(close[at].ref, close[at])
             # "Fell by 12.2%" is right for -12.2, and is no longer right for 12.2
             as_cited = _with_the_other_sign(typed) if surest == _OTHER_SIGN else typed
             beside_it = sorted(((one, _right_for(one, as_cited, latex)) for one in named.values()), key=lambda one: one[1])
