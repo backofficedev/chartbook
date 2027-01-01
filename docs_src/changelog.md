@@ -55,6 +55,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`chartbook claims unlinked` reads titles too:** a number in the `name` of a claim, a chart or a note, which its page has on top. An old one there was seen by nothing.
 - **The skill, AGENTS.md and the guide look for copies of an old number first.** They ran `chartbook claims unlinked` after the linked numbers were corrected, when it finds nothing: a title kept the old number, and every check said OK. Renew your copy of the skill with `chartbook install claude-skill`.
 - **No badge is green where the audit says a rule is not met.** It was on a catalog's own page of a snapshot that 0.9.1 made, and on every page where the rule is in the catalog.
 - **A badge says where only an AI approved:** `Reviewed: method, text (ai)`. It read `Reviewed: method, text`, as if a person had.

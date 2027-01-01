@@ -275,6 +275,22 @@ def _placed(file: Path, table: str, field: str, text: str, number: Typed) -> tup
     return None, text_line, None
 
 
+def _titles(manifest: dict, folders: dict) -> list:
+    """Each asset's ``name``, which a page has as its title: the manifest it is in, its table, and the words."""
+    from chartbook.manifest import get_pipeline_manifest
+    from chartbook.refs import KIND_TABLES
+
+    found = []
+    for pipeline, folder in folders.items():
+        own = get_pipeline_manifest(manifest, pipeline)
+        sources = own.get("_source_map") or {}
+        for section in KIND_TABLES.values():
+            for key, entry in (own.get(section) or {}).items():
+                if isinstance(entry, dict) and isinstance(entry.get("name"), str) and entry["name"] != key:
+                    found.append((Path(sources.get((section, key)) or Path(folder) / "chartbook.toml"), f"{section}.{key}", entry["name"]))
+    return found
+
+
 def _cited(file: Path, line: Optional[int], written: str, ref: str, value: Any, unit: Any, query: Optional[dict], latex: bool) -> list:
     """The citation, where it writes a number; none where it writes a date or words, or its value could not be read."""
     number = units.parse_prose_value(units.strip_tex_decorations(written)[0] if latex else written, latex=latex)
@@ -340,6 +356,12 @@ def find(manifest: dict, base_dir: Path, *, only: Sequence[Path] = (), every: bo
         paper += _cited(one.hit.file, one.hit.line, one.hit.written, ref, one.stored_value, one.stored_unit, one.hit.query, True)
     texts = [(file, table, field, text, crosslinks.prose_alone(text), beside.get(file, []))
              for file, table, field, text, _ in reading.pages if file.suffix.lower() == ".toml" or table == read_for[file]]
+    titles = [
+        (file, table, "name", name, crosslinks.prose_alone(name), [*beside.get(file, []), *(one for page in dict.fromkeys(
+            page for page, of, *_ in reading.pages if of == table and page != file and page.suffix.lower() != ".toml") for one in beside.get(page, []))])
+        for file, table, name in _titles(manifest, folders)
+    ]
+    texts += titles
     texts.sort(key=lambda one: one[0].suffix.lower() != ".toml")  # the manifests first
     # The build writes a table's display file, and `chartbook export tex` its own: no person types their numbers
     built = {
@@ -361,7 +383,8 @@ def find(manifest: dict, base_dir: Path, *, only: Sequence[Path] = (), every: bo
     for file, table, field, text, prose, pool in texts:
         if wanted and file not in wanted:
             continue
-        counted[id(pool)] = len(pool)
+        if field != "name":  # a title is set beside citations that are counted with the text they are in
+            counted[id(pool)] = len(pool)
         if id(pool) not in near:
             near[id(pool)] = _Near(pool)
         order.setdefault(file, len(order))
@@ -374,6 +397,8 @@ def find(manifest: dict, base_dir: Path, *, only: Sequence[Path] = (), every: bo
                 continue
             typed = text[number.start:number.end]
             line, text_line, position = _placed(file, table, field, text, number)
+            if field == "name" and line is None:
+                continue  # a note that gives no name has the one of its first heading, which is read there
             on = line or text_line
             # Those written as it is say of which value it may be a copy; what is stored for them now, after a refresh, does not
             surest = min(ranked)[0] if ranked else _CLOSE

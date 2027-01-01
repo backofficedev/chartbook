@@ -229,8 +229,8 @@ elif environment_manager == "pixi":
 if include_chartbook:
     print(f"  {typed} run")
     print(f"  {typed} docs open")
+    print("\nThe run builds the project and its site. Commit what it wrote, chartbook.lock too. Then see what is still missing:")
     print(f"  {typed} run --check")
-    print("\nThe run builds the project and its site. The last one says what chartbook.toml still needs.")
     print("To build the site alone, once more:")
     print(f"  {typed} docs build")
 elif environment_manager == "uv":

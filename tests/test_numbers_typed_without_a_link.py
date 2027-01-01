@@ -511,6 +511,32 @@ def test_an_old_number_in_a_title_is_found_before_the_linked_one_is_corrected_an
     assert listed() == []
 
 
+def test_an_old_number_in_the_title_of_a_page_is_found(tmp_path):
+    """The `name` of a claim, a note or a chart was not read, with `--all` either: the page said 15.0% on top of 13.0%, and the audit OK."""
+    manifest = tmp_path / "chartbook.toml"
+    manifest.write_text('''[project]
+id = "acme/n"
+
+[claims.oil]
+name = "Oil rose 15.0%"
+body = "It rose [15.0%](#rise)."
+data = { rise = { value = 13.0, unit = "pct" } }
+
+[notes.n]
+name = "A rise of 15.0% this year"
+path = "n.md"
+
+[notes.area_51]
+path = "m.md"
+''', encoding="utf-8")
+    (tmp_path / "n.md").write_text("# News\n\nOil rose [15.0%](cb:claim/oil#rise).\n", encoding="utf-8")
+    (tmp_path / "m.md").write_text("# News\n", encoding="utf-8")
+    ran = CliRunner().invoke(main, ["claims", "unlinked", "--json", "--project-dir", str(tmp_path)])
+    found = json.loads(ran.stdout)["result"]
+    assert [(one["line"], one["typed"], one["beside"]["matches"]) for one in found["unlinked"]] == [(5, "15.0%", False), (10, "15.0%", False)]
+    assert found["cited_count"] == 2
+
+
 @pytest.mark.parametrize("taught_in, begins, ends", [
     ("src/chartbook/skills/SKILL.md", "### When a number in the text is wrong", "### Reviews"),
     ("llms.txt", "### When a number in the text is wrong", "### Reviews"),
