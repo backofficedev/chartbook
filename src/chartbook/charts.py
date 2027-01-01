@@ -15,11 +15,13 @@ read from the chart's own file, as a snapshot keeps it.
 from __future__ import annotations
 
 import difflib
+import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional, Union
 
+from chartbook import _say
 from chartbook.claims import ClaimData, ClaimValue, ClaimVector, validate_part
 from chartbook.refs import AssetRef, parse_asset_ref
 from chartbook.resolve import FileLocation, caller_start_dirs, resolve
@@ -70,7 +72,11 @@ def _as_a_number(asked: str) -> str:
 
 
 def _near(asked: str, known: list) -> str:
-    """The points beside one that is not there: the last before it, and the first after."""
+    """The points beside one that is not there: the last before it, and the first after. Of names, the one that was likely meant, or those there are."""
+    if not all(re.match(r"-?[\d.]", one) for one in known):
+        alike = difflib.get_close_matches(asked.casefold(), [one.casefold() for one in known], n=1)
+        meant = next((one for one in known if alike and one.casefold() == alike[0]), None)
+        return (f"Did you mean {meant!r}? " if meant else "") + f"Its points: {_say.a_few(known, 10)}."
     if "-" in asked[1:]:  # dates, which are in order as they are written
         before = max((one for one in known if one < asked), default=None)
         after = min((one for one in known if one > asked), default=None)
@@ -102,6 +108,21 @@ def load_from_location(ref_text: str, location: FileLocation, now: Optional[dict
         ref=ref_text, name=ref_text.rsplit("/", 1)[-1], body="", data_format="chart", items=items,
         meta={"ref": ref_text, "path": str(path)}, content_hash=location.content_hash,
     )
+
+
+def not_as_drawn(ref: str, project_dir: Optional[Union[str, Path]]) -> Optional[str]:
+    """Why a point of a chart of this project is not what its data make now, and what draws the chart again; None where it is, and of another project's chart."""
+    from chartbook import textcharts
+    from chartbook.manifest import load_manifest
+    from chartbook.missing import _quoted
+
+    asset = parse_asset_ref(ref, kind="chart")
+    if not asset.is_local or project_dir is None:
+        return None
+    manifest = load_manifest(project_dir)
+    entry = (manifest.get("charts") or {}).get(asset.name)
+    why = textcharts.not_as_drawn(project_dir, {**manifest, "charts": {asset.name: entry}}).get(asset.name) if entry else None
+    return why and f"{why} `chartbook charts draw {_quoted(asset.name)}` draws it again."
 
 
 def load(ref: Union[str, AssetRef], *, project_dir: Optional[Union[str, Path]] = None) -> ChartData:

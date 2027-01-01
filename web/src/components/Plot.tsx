@@ -57,6 +57,18 @@ function moreRows(fig: Figure): number {
   return Math.max(0, Math.ceil(names.length / columns) - 2);
 }
 
+/** The height that the names under bars take where there is no room for them side by side, and they stand aslant; else 0. */
+function slantedNames(fig: Figure): number {
+  if (!hasPoints(fig) || fig.layout?.xaxis?.type !== "category") return 0;
+  const names = new Set(fig.data.flatMap((t) => (Array.isArray(t.x) ? t.x.map(String) : [])));
+  const room = Math.min(window.innerWidth - 130, 850) / Math.max(names.size, 1);
+  const long = Math.max(...[...names].map((n) => n.length), 0) * 6.6;
+  return long > room ? Math.round(long * 0.64) : 0; // the sine of 40 degrees
+}
+
+/** What the legend and the names under the axis take beyond a chart's usual height. */
+const taller = (fig: Figure): number => 19 * moreRows(fig) + slantedNames(fig);
+
 /** The ranges that a drawn chart's axes have now, but for those that Plotly fits to the data. */
 function viewOf(node: HTMLElement): Record<string, unknown> {
   const { xaxis, yaxis, yaxis2 } = (node as any)._fullLayout ?? {};
@@ -157,7 +169,9 @@ export function Plot({
       if (!live) return;
       const plain = themed(fig, compact);
       // Its legend stands over the units of its axes, by pixels: Plotly measures it in parts of the chart's height
-      if (hasPoints(fig)) plain.layout.legend = { ...plain.layout.legend, y: 1 + 25 / Math.max(node.clientHeight - 90 - 19 * moreRows(fig), 120) };
+      if (hasPoints(fig)) plain.layout.legend = { ...plain.layout.legend, y: 1 + 25 / Math.max(node.clientHeight - 90 - taller(fig), 120) };
+      // Down to the left: as Plotly slants them, the last one leaves a band free at the right of the chart
+      if (slantedNames(fig)) plain.layout.xaxis = { ...plain.layout.xaxis, tickangle: -40 };
       const t = marked ? withPoint(plain, marked, token("surface")) : plain;
       // A double click goes back to what was drawn at first; Plotly's own way fits the axes to the data, off their ticks.
       // showSendToCloud: Plotly's own button would upload the chart, with its data, to Plotly's servers
@@ -265,7 +279,7 @@ export function Plot({
           </div>
         </div>
       )}
-      <div className="relative bg-surface" style={{ height: fig && hasPoints(fig) ? `calc(clamp(240px, 62vw, ${height}px) + ${19 * moreRows(fig)}px)` : height }}>
+      <div className="relative bg-surface" style={{ height: fig && hasPoints(fig) ? `calc(clamp(240px, 62vw, ${height}px) + ${taller(fig)}px)` : height }}>
         {!fig && !err && <div className="absolute inset-0 animate-pulse rounded-lg bg-surface-2" />}
         {err && <div className="grid h-full place-items-center text-[13px] text-ink-3">{err}</div>}
         <div ref={el} className="h-full w-full" />

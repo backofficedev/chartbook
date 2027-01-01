@@ -14,7 +14,7 @@ import polars as pl
 import pytest
 from click.testing import CliRunner
 
-from chartbook import charts, formulas, hashing, textcharts
+from chartbook import charts, crosslinks, formulas, hashing, textcharts
 from chartbook.check import run_checks
 from chartbook.cli import main
 from chartbook.resolve import UnsupportedReferenceError
@@ -1059,3 +1059,36 @@ def test_a_review_of_how_a_chart_is_made_covers_what_it_draws_and_not_the_words_
         assert hashing.method_hash("chart", {**chart, **other}) != was, other
     for other in ({"name": "Curve"}, {"caption": "Daily."}, {"tags": ["rates"]}, {"description": "Two yields."}):
         assert hashing.method_hash("chart", {**chart, **other}) == was, other
+
+
+# --- what somebody new to it ran into, 2027-01-01 -----------------------------------------------
+
+
+def test_an_address_with_a_space_in_it_is_a_problem_and_not_plain_text(tmp_path):
+    """Markdown reads `[$9B](cb:chart/x#y/Mutual funds)` as text, so the check passed over a number that it seemed to hold."""
+    chart = OVER_NAMES.replace('docs = "Yields."', 'docs = "Funds had [9%](cb:chart/yields#dgs10/Mutual funds)."')
+    folder = _project(tmp_path, chart, HOLDERS, holder=["Mutual funds", "Banks", "Others"])
+    textcharts.draw(folder)
+    (said,) = _problems(folder)
+    assert "has a space in it" in said and "cb:chart/yields#dgs10/Mutual-funds" in said
+    (folder / "chartbook.toml").write_text((folder / "chartbook.toml").read_text(encoding="utf-8").replace("dgs10/Mutual funds", "dgs10/mutual-funds"), encoding="utf-8", newline="\n")
+    (said,) = _problems(folder)
+    assert "Did you mean 'Mutual-funds'?" in said and "Its points: Mutual-funds, Banks, Others." in said
+    for plain in ("`[9%](cb:chart/yields#dgs10/Mutual funds)`", "[9%](https://example.org/a b)", '[9%](cb:chart/yields "The yields")'):
+        assert not [one for one in crosslinks.extract_links(plain) if one.error], plain
+
+
+def test_a_point_that_is_read_says_when_the_chart_is_older_than_its_data(tmp_path, monkeypatch):
+    folder = _project(tmp_path)
+    textcharts.draw(folder)
+    monkeypatch.chdir(folder)
+    asked = ["charts", "get", "chart/yields#dgs10/2026-12-31"]
+    assert "Warning" not in CliRunner().invoke(main, asked).output
+    _project(tmp_path, dgs10=[4.1, 4.12, 5.0])
+    said = CliRunner().invoke(main, asked)
+    assert said.exit_code == 0 and "its data have changed since it was drawn" in said.output and "chartbook charts draw yields" in said.output
+
+
+def test_what_is_wrong_is_said_by_the_key_that_was_typed(tmp_path):
+    assert "data names 'dataframe/yeilds'" in _refused(_project(tmp_path, CHART.replace("dataframe/treasury_yields", "dataframe/yeilds")))
+    assert "`ys` is not read" in _refused(_project(tmp_path, CHART.replace("\ny = ", "\nys = ")))

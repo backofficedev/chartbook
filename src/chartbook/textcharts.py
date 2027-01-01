@@ -168,6 +168,9 @@ def read_spec(name: str, entry: Mapping[str, Any]) -> Spec:
     if not isinstance(data, str) or not data.strip():
         raise TextChartError(f"`y` says what to draw, and `data` of which dataframe is missing. Write both:\n{example}")
     if given is None:
+        other = next((key for key in entry if key != "y2" and key.casefold().startswith("y")), None)
+        if other is not None:
+            raise TextChartError(f"`{other}` is not read. What a chart draws is its `y`: y = [\"dgs10\", \"dgs2\"].")
         raise TextChartError("`data` names a dataframe, and `y`, what to draw of it, is missing" + (" (`y2` is what is read on the right beside it)" if "y2" in entry else "") + f". Write both:\n{example}")
     try:
         ref = parse_asset_ref(data, require_kind=True)

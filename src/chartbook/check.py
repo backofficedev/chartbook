@@ -21,7 +21,7 @@ import os
 import posixpath
 import re
 import warnings
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from dataclasses import field as _listed
 from datetime import date, datetime
 from pathlib import Path
@@ -3147,6 +3147,8 @@ def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
             at = field if added is None else "shown_by"
             before = len(problems)
             _validate_target(emb.ref, emb.raw_href, emb.line, is_embed=True)
+            if added is not None:
+                problems[before:] = [replace(one, field="shown_by", line=_line_of_text(source_file, table, "shown_by", 1, "shown_by")) for one in problems[before:]]
             limits = [key for key in shown.LIMITS if key in emb.query]
             if limits and len(problems) == before:
                 wrong = f"{limits[0]} is a limit of a chart, and this is a {emb.ref.kind}." if emb.ref.kind != "chart" else shown.problem(emb.ref_text, emb.query, pipeline_dirs[pipeline_id], get_pipeline_manifest(manifest, pipeline_id))

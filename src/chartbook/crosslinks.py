@@ -67,6 +67,8 @@ _INLINE_LINK_RE = re.compile(
     + _LINK_GAP + r"(?:<(?P<angle>[^>\n]+)>|(?P<bare>[^\s()\n]+(?:\([^\s()\n]*\)[^\s()\n]*)*))"
     r"(?:(?=\s)" + _LINK_GAP + r"(?:\"[^\"]*\"|'[^']*'|\([^()\n]*\)))?" + _LINK_GAP + r"\)"
 )
+#: One whose address has a space in it, which Markdown reads as text: no page links it, and no check would hold its number
+_SPACED_LINK_RE = re.compile(r"(?<!!)\[(?P<label>" + _LABEL + r")\]\([ \t]*(?P<href>cb:[^\s()<>\"']+(?:[ \t]+[^\s()<>\"']+)+)[ \t]*\)")
 _AUTOLINK_RE = re.compile(r"<(?P<href>cb:[^<>\s\n]+)>")
 _REF_DEF_RE = re.compile(
     r"^[ \t]{0,3}\[(?P<id>[^\]\n]+)\]:" + _LINK_GAP + r"(?:<(?P<angle>[^>\n]+)>|(?P<bare>[^\s\n]+))",
@@ -795,6 +797,15 @@ def extract_links(
                     label_end=m.end("label"),
                 )
             )
+
+    for m in _SPACED_LINK_RE.finditer(blanked):
+        written = re.sub(r"\s+", " ", m["href"])
+        links.append(ProseLink(
+            label=m["label"], raw_href=written, ref_text="", ref=None, query={}, line=line_number(markdown, m.start()), start=m.start(), end=m.end(),
+            href_start=m.start("href"), href_end=m.end("href"), is_local_shorthand=False, style="inline",
+            error=f"{written!r} has a space in it, so it is no link, and nothing checks its number. An address has - where a name has a space: {written.replace(' ', '-')}",
+            label_start=m.start("label"), label_end=m.end("label"),
+        ))
 
     # 2. Autolinks: <cb:...>, never the <cb:...> destination of an inline link found above, nor a
     # reference definition's, [id]: <cb:...>, which step 3 reads

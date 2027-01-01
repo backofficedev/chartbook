@@ -3881,8 +3881,9 @@ def validate_depends_on(
                         if stored_version:
                             continue  # e.g. a chart omitted by too_long in a historical snapshot
                         declared = ", ".join(sorted(declared_local.get(reference.kind, set()))) or "(none)"
+                        named_by = "data" if kind == "chart" and entry.get("data") == text else "depends_on"  # which textcharts.expand puts in it
                         raise ValueError(
-                            f"{where}: depends_on names {text!r}, which is not declared in "
+                            f"{where}: {named_by} names {text!r}, which is not declared in "
                             f"[{KIND_TABLES[reference.kind]}] (declared: {declared})."
                         )
                 else:

@@ -9,9 +9,11 @@ from pathlib import Path
 
 import polars as pl
 import pytest
+from click.testing import CliRunner
 
 from chartbook import hashing, shown, textcharts
 from chartbook.check import run_checks
+from chartbook.cli import main
 from chartbook.export_tex import export_tex
 from chartbook.manifest import load_manifest
 
@@ -431,3 +433,23 @@ def test_a_page_that_frames_a_chart_hands_it_the_ticks_and_lines_of_its_limits()
         "xaxis.range": ["2024-01-01", "2024-12-31"], "yaxis.range": [-4, 3], "yaxis.nticks": 8, "yaxis.zeroline": True, "shapes[0].y0": 3, "shapes[0].y1": 3, "shapes[0].visible": True,
         "yaxis2.range": [0, 7], "yaxis2.nticks": 8,
     }
+
+
+def test_another_look_is_tried_on_the_picture_of_a_claim_too(tmp_path, monkeypatch):
+    """`chartbook charts draw --style` left it in the old look, and a paper had two."""
+    folder = _project(tmp_path, tex="\\cbfigure{claim/upward}")
+    monkeypatch.chdir(folder)
+    draw = ["charts", "draw"]
+    assert "claim/upward" not in CliRunner().invoke(main, draw).output  # a paper has none of it yet
+    export_tex(folder, folder / "values.tex")
+    picture = folder / shown.DRAWN_IN / "upward/1.pdf"
+    was = picture.read_bytes()
+    assert "as claim/upward shows it" in CliRunner().invoke(main, [*draw, "--style", "bright"]).output and picture.read_bytes() != was
+    CliRunner().invoke(main, draw)
+    assert picture.read_bytes() == was
+
+
+def test_a_chart_that_is_not_there_is_said_of_shown_by(tmp_path):
+    folder = _project(tmp_path)
+    (folder / "chartbook.toml").write_text((folder / "chartbook.toml").read_text(encoding="utf-8").replace('asset = "chart/slope"', 'asset = "chart/slpe"'), encoding="utf-8", newline="\n")
+    assert any(one.startswith("shown_by: ") and "Did you mean 'slope'?" in one for one in _problems(folder))

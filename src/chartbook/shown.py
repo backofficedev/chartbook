@@ -22,14 +22,17 @@ from __future__ import annotations
 import calendar
 import math
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Any, Optional
+from typing import TYPE_CHECKING, Any, Optional
 from urllib.parse import quote
 
 from chartbook import jsonfile
+
+if TYPE_CHECKING:
+    from chartbook.chartstyle import Style
 
 #: The limits an embed of a chart may have, each with the axis of the figure that it is of
 LIMITS = {"x_range": "xaxis", "y_range": "yaxis", "y2_range": "yaxis2"}
@@ -159,7 +162,7 @@ def read_limit(key: str, said: str) -> tuple[str, str]:
     begins, dots, ends = said.partition("..")
     begins, ends = begins.strip(), ends.strip()
     if not dots or not (begins or ends):
-        like = f"{begins}.. for all since then" if key == "x_range" and begins else "2024-01..2026-12" if key == "x_range" else "-1..1"
+        like = f"{begins}.. for all since then" if key == "x_range" and re.fullmatch(r"\d{4}(-\d{2}){0,2}", begins) else "2024-01..2026-12" if key == "x_range" else "-1..1"
         raise ShownError(f"{key}={said} is not read. Write where the axis begins and ends, such as {key}={like}; one end may be left out.")
     return begins, ends
 
@@ -453,8 +456,8 @@ def problem_in_a_paper(name: str, manifest: Mapping[str, Any], base: Path) -> Op
     return problem(one.asset, one.query, base, manifest)
 
 
-def draw_for_a_paper(name: str, manifest: Mapping[str, Any], base: Path) -> Path:
-    """Draw the chart as the claim shows it, and give its PDF. :raises ShownError: Where it cannot be drawn."""
+def draw_for_a_paper(name: str, manifest: Mapping[str, Any], base: Path, style: Optional["Style"] = None) -> Path:
+    """Draw the chart as the claim shows it, in *style* or else the project's own, and give its PDF. :raises ShownError: Where it cannot be drawn."""
     from chartbook import chartstyle, textcharts
 
     wrong = problem_in_a_paper(name, manifest, base)
@@ -465,11 +468,22 @@ def draw_for_a_paper(name: str, manifest: Mapping[str, Any], base: Path) -> Path
     if figure is None:
         raise ShownError(f"{one.asset} is not here to draw: build it first, or see what `chartbook run --check` says of it.")
     # Another project's chart too has the look of this paper's others
-    figure = chartstyle.styled(limited(figure, one.limits), chartstyle.of_project(manifest, base))
+    figure = chartstyle.styled(limited(figure, one.limits), style or chartstyle.of_project(manifest, base))
     claim, number = named_in_a_paper(name) or ("", 1)
     path = base / DRAWN_IN / claim / f"{number}.pdf"
     textcharts._write(path, textcharts.pdf_of(figure))
     return path
+
+
+def draw_again_for_a_paper(names: Iterable[str], manifest: Mapping[str, Any], base: Path, style: Optional["Style"] = None) -> Iterator[tuple[str, Path]]:
+    """Draw again, each with its claim, the pictures that a paper has of the charts *names* as claims show them: a paper has one look. One that was never drawn is not."""
+    wanted = {f"chart/{name}" for name in names}
+    for claim, entry in (manifest.get("claims") or {}).items():
+        body = entry.get("body") if isinstance(entry, Mapping) else None
+        for number, one in enumerate(of_claim(body) if isinstance(body, str) else (), 1):
+            if one.asset in wanted and (base / DRAWN_IN / claim / f"{number}.pdf").is_file():
+                name = f"claim/{claim}" + (f"/{number}" if number > 1 else "")
+                yield name, draw_for_a_paper(name, manifest, base, style)
 
 
 def noted_in_a_paper(name: str, manifest: Mapping[str, Any], base: Path) -> str:

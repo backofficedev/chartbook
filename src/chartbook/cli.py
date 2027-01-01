@@ -10793,7 +10793,7 @@ def charts_draw(names, style, project_dir):
     Their colours and letters are those of `chart_style` under `[project]`. To try others, name them with --style: colours alone leave the letters as they are.
     A site's colours are its project's, or else those of the settings; in a catalog, every chart has the catalog's.
     """
-    from chartbook import chartstyle, textcharts
+    from chartbook import chartstyle, shown, textcharts
     from chartbook.manifest import load_manifest
 
     base = _project_named(project_dir)
@@ -10810,6 +10810,7 @@ def charts_draw(names, style, project_dir):
                 )
         look = chartstyle.read_style(style, Path.cwd(), over=chartstyle.of_project(manifest, base)) if style is not None else None
         drawn = textcharts.draw(base, list(dict.fromkeys(wanted)) or None, manifest=manifest, style=look)
+        as_claims_show = list(shown.draw_again_for_a_paper([one.name for one in drawn], manifest, base, look))
     except Exception as error:  # noqa: BLE001
         raise click.ClickException(_said(error)) from None
     if _answer:
@@ -10823,6 +10824,8 @@ def charts_draw(names, style, project_dir):
         click.echo("No chart in chartbook.toml is written as text, with `data` and `y`.")
     for one in drawn:
         click.echo(f"{'Drew' if one.written else 'Unchanged:'} chart/{one.name}: {_file_said(one.html)}, {_file_said(one.pdf)}")
+    for name, path in as_claims_show:
+        click.echo(f"Drew it for the paper as {name} shows it: {_file_said(path)}")
     if look and drawn and look != chartstyle.of_project(manifest, base):
         click.echo("This look is not the project's own. To keep it, write it as `chart_style` under [project]. To go back: chartbook charts draw")
 
@@ -10838,9 +10841,12 @@ def charts_get(ref, as_unit, project_dir):
     base = _project_named(project_dir, say=False)
     try:
         cv = charts_mod.get(ref, project_dir=base)
+        changed = charts_mod.not_as_drawn(ref, base)
         said = {**cv.to_dict(), **({"value": cv.as_unit(as_unit), "unit": as_unit} if as_unit is not None else {})}
     except Exception as error:  # noqa: BLE001
         raise click.ClickException(_said(error)) from None
+    if changed:
+        _say.warning(f"{ref.partition('#')[0]}: {changed}")
     if _answer:
         _answer.one_value("chart", ref, _pipeline_id_here(base), said, cv)
     else:
