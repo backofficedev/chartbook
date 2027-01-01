@@ -33,8 +33,8 @@ type NotebookData = { cells: Cell[]; widgets?: Record<string, unknown>[]; glue?:
 // ---- ANSI colour, as Jupyter writes tracebacks and coloured logs ----------------
 
 const ANSI_FG: Record<number, string> = {
-  30: "var(--ink)", 31: "var(--s2)", 32: "var(--good)", 33: "var(--warn)", 34: "var(--s1)", 35: "var(--s7)", 36: "var(--s3)", 37: "var(--ink-3)",
-  90: "var(--ink-3)", 91: "var(--s2)", 92: "var(--good)", 93: "var(--warn)", 94: "var(--s1)", 95: "var(--s7)", 96: "var(--s3)", 97: "var(--ink)",
+  30: "var(--ink)", 31: "var(--bad)", 32: "var(--good)", 33: "var(--warn)", 34: "var(--s1)", 35: "var(--s7)", 36: "var(--s3)", 37: "var(--ink-3)",
+  90: "var(--ink-3)", 91: "var(--bad)", 92: "var(--good)", 93: "var(--warn)", 94: "var(--s1)", 95: "var(--s7)", 96: "var(--s3)", 97: "var(--ink)",
 };
 
 export function Ansi({ text }: { text: string }) {
@@ -147,7 +147,7 @@ function Output({ o }: { o: Out }) {
       );
     case "error":
       return (
-        <pre className="max-h-96 overflow-auto rounded-lg border border-[color-mix(in_oklab,var(--s8)_30%,transparent)] bg-[color-mix(in_oklab,var(--s8)_6%,transparent)] px-4 py-3 font-mono text-[12px] leading-relaxed text-ink-2 scrollbar-thin">
+        <pre className="max-h-96 overflow-auto rounded-lg border border-[color-mix(in_oklab,var(--bad)_30%,transparent)] bg-[color-mix(in_oklab,var(--bad)_6%,transparent)] px-4 py-3 font-mono text-[12px] leading-relaxed text-ink-2 scrollbar-thin">
           <Ansi text={o.v} />
         </pre>
       );

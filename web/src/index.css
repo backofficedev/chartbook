@@ -60,9 +60,9 @@
     --warn-soft: rgb(224 164 58 / 0.12);
     --bad: #f2857c;
     --bad-soft: rgb(242 133 124 / 0.14);
-    --s1: #5b8fe0;
+    --s1: #5083e2;
     --s2: #dd7350;
-    --s3: #25a3b8;
+    --s3: #1eaea8;
     --s4: #c8922a;
     --s5: #9d78d4;
     --s6: #66b05a;
@@ -92,9 +92,9 @@
   --warn-soft: rgb(224 164 58 / 0.12);
   --bad: #f2857c;
   --bad-soft: rgb(242 133 124 / 0.14);
-  --s1: #5b8fe0;
+  --s1: #5083e2;
   --s2: #dd7350;
-  --s3: #25a3b8;
+  --s3: #1eaea8;
   --s4: #c8922a;
   --s5: #9d78d4;
   --s6: #66b05a;
@@ -287,38 +287,49 @@
 }
 
 /* ---- the colours of the charts (chart_style of [project] or [site]) --------
-   main.tsx sets --series-1 to -8, --series-dark-1 to -8 and data-series. */
+   main.tsx sets --series-1 to -8, --series-dark-1 to -8 and data-series. Only the charts read
+   --c1 to --c8: code, badges and the dots of the pipelines keep --s1 to --s8. */
+:root {
+  --c1: var(--s1);
+  --c2: var(--s2);
+  --c3: var(--s3);
+  --c4: var(--s4);
+  --c5: var(--s5);
+  --c6: var(--s6);
+  --c7: var(--s7);
+  --c8: var(--s8);
+}
 :root[data-series] {
-  --s1: var(--series-1);
-  --s2: var(--series-2);
-  --s3: var(--series-3);
-  --s4: var(--series-4);
-  --s5: var(--series-5);
-  --s6: var(--series-6);
-  --s7: var(--series-7);
-  --s8: var(--series-8);
+  --c1: var(--series-1);
+  --c2: var(--series-2);
+  --c3: var(--series-3);
+  --c4: var(--series-4);
+  --c5: var(--series-5);
+  --c6: var(--series-6);
+  --c7: var(--series-7);
+  --c8: var(--series-8);
 }
 @media (prefers-color-scheme: dark) {
   :root[data-series]:not([data-theme="light"]) {
-    --s1: var(--series-dark-1);
-    --s2: var(--series-dark-2);
-    --s3: var(--series-dark-3);
-    --s4: var(--series-dark-4);
-    --s5: var(--series-dark-5);
-    --s6: var(--series-dark-6);
-    --s7: var(--series-dark-7);
-    --s8: var(--series-dark-8);
+    --c1: var(--series-dark-1);
+    --c2: var(--series-dark-2);
+    --c3: var(--series-dark-3);
+    --c4: var(--series-dark-4);
+    --c5: var(--series-dark-5);
+    --c6: var(--series-dark-6);
+    --c7: var(--series-dark-7);
+    --c8: var(--series-dark-8);
   }
 }
 :root[data-series][data-theme="dark"] {
-  --s1: var(--series-dark-1);
-  --s2: var(--series-dark-2);
-  --s3: var(--series-dark-3);
-  --s4: var(--series-dark-4);
-  --s5: var(--series-dark-5);
-  --s6: var(--series-dark-6);
-  --s7: var(--series-dark-7);
-  --s8: var(--series-dark-8);
+  --c1: var(--series-dark-1);
+  --c2: var(--series-dark-2);
+  --c3: var(--series-dark-3);
+  --c4: var(--series-dark-4);
+  --c5: var(--series-dark-5);
+  --c6: var(--series-dark-6);
+  --c7: var(--series-dark-7);
+  --c8: var(--series-dark-8);
 }
 
 /* ---- the accent colour ([site] accent_color in the settings) -------------

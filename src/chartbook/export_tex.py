@@ -273,10 +273,13 @@ def _draw_its_charts(base: Path, manifest: Mapping[str, Any], warnings: list[str
     other data, and a paper would print them without a word. Where the
     data are not on this computer and the chart is, it is taken as it is.
     """
-    from chartbook import textcharts
+    from chartbook import chartstyle, textcharts
 
     left_out = set()
-    for name in textcharts.names_in(manifest):
+    names = textcharts.names_in(manifest)
+    if names:
+        chartstyle.of_project(manifest, base)  # a style that cannot be read is no reason to leave every chart out of the paper, and stops here
+    for name in names:
         try:
             textcharts.draw(base, [name], manifest=manifest)
         except (ValueError, OSError, ModuleNotFoundError) as error:

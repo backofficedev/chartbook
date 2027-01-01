@@ -10719,7 +10719,8 @@ def charts_draw(names, style, project_dir):
 
     `chartbook run` does it after the build, and `chartbook docs build` and `chartbook export tex` do it before they write.
 
-    Their colours and letters are those of `chart_style` under `[project]`. To try others, name them with --style.
+    Their colours and letters are those of `chart_style` under `[project]`. To try others, name them with --style: colours alone leave the letters as they are.
+    A site's colours are its project's, or else those of the settings; in a catalog, every chart has the catalog's.
     """
     from chartbook import chartstyle, textcharts
     from chartbook.manifest import load_manifest
@@ -10736,7 +10737,7 @@ def charts_draw(names, style, project_dir):
                     f"chart/{name} is drawn by a script: it has no `data` and `y` in chartbook.toml." if scripted
                     else f"chartbook.toml writes no chart {name!r}. " + (f"Those it does: {', '.join(known)}." if known else "It writes none as text, with `data` and `y`.")
                 )
-        look = chartstyle.read_style(style, Path.cwd()) if style is not None else None
+        look = chartstyle.read_style(style, Path.cwd(), over=chartstyle.of_project(manifest, base)) if style is not None else None
         drawn = textcharts.draw(base, list(dict.fromkeys(wanted)) or None, manifest=manifest, style=look)
     except Exception as error:  # noqa: BLE001
         raise click.ClickException(_said(error)) from None
@@ -10751,6 +10752,8 @@ def charts_draw(names, style, project_dir):
         click.echo("No chart here is written as text, with `data` and `y`.")
     for one in drawn:
         click.echo(f"{'Drew' if one.written else 'Unchanged:'} chart/{one.name}: {_file_said(one.html)}, {_file_said(one.pdf)}")
+    if look and drawn and look != chartstyle.of_project(manifest, base):
+        click.echo("This look is not the project's own. To keep it, write it as `chart_style` under [project]. To go back: chartbook charts draw")
 
 
 @charts_group.command("get", short_help="Print one point of a chart")

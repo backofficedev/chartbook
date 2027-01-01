@@ -1647,9 +1647,13 @@ def _site_table(settings: dict, origin: Path) -> dict:
                 raise ValueError(f"{origin}: [site] {key} must be true or false, with no quotes, e.g. {key} = false.")
             value = "true" if value else "false"
         if not isinstance(value, str):
-            raise ValueError(f'{origin}: [site] {key} must be a string, e.g. {key} = "{_SITE_EXAMPLES[key]}".')
+            file = ", or the path of a .toml file" if key == "chart_style" else ""
+            raise ValueError(f'{origin}: [site] {key} must be a string, e.g. {key} = "{_SITE_EXAMPLES[key]}"{file}.')
         if key == "chart_style" and value.strip().lower().endswith(".toml"):  # a path, from the folder of the file that names it
-            value = str(origin.parent / Path(value.strip()).expanduser())
+            try:
+                value = str(origin.parent / Path(value.strip()).expanduser())
+            except RuntimeError:
+                raise ValueError(f"{origin}: [site] chart_style: there is no file {value.strip()}: this computer has no such user.") from None
         found[key] = (value.strip(), f'{origin}: [site] {key} = "{value.strip()}"')
     return found
 

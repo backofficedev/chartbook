@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A whole figure in a paper with one macro:** `\cbfigure{yields}` prints the caption, the chart, its note and its sources. `\cbnotes{yields}` is the note and the sources alone. Both take a chart that a script drew too. ({ref}`paper-figure-macros`)
 - **The line of sources under a chart is written from its data:** each source once, in alphabetical order, then `sources_last` of `[project]`, such as `Authors' analysis`. `sources_line` on a chart replaces it. ({ref}`config-chart-sources`)
 - **Formulas, a second axis and bars in such a chart:** `y.slope = "dgs10 - dgs2"`, `y2.policy_rate = "effr"`, `type = "bar"`. ChartBook works out that the difference of two series in percent is in percentage points, and asks for the unit where it does not follow.
+- **One look for the charts, on the site and in a paper, and your own if you like:** `chart_style = { colors = ["#1f3a5f", "#b5542b"], font = "serif" }` under `[project]`. It also takes a name, or a `.toml` file that several projects share. In a `catalog.toml` or under `[site]` in your settings it gives every chart of a catalog the same colours. `chartbook charts draw --style bright` tries one. ({ref}`config-chart-style`)
 - **A claim shows a chart with limits of its own:** `shown_by = [{ asset = "chart/yields", x_range = ["2024-01", "2026-12"] }]`. Its page draws that part, and `\cbfigure{claim/NAME}` prints it in a paper. New limits reopen the review of the claim's text, and not that of the chart. ({ref}`claims-shown-by`)
 - The line of sources, and the chart's note, stand under a chart that is drawn in a claim, a note or a README too. A chart of another project that you pin is drawn there, and in a catalog as the pinned snapshot had it.
 - `chartbook docs build` draws such charts first, if their data or their entries changed.
@@ -38,6 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - In a name, a caption or a value that `chartbook export tex` writes, `<`, `>`, `|` and `"` are printed as they are. With LaTeX's default fonts `<` came out as `¡`. `≥`, `≤`, `−` and Greek letters no longer stop pdfLaTeX.
 - A link in a write-up to a chart of a pinned project, `cb:acme/rates:chart/yields`, is checked against its snapshot. It was called broken unless that project locked the chart.
+- **The charts and the dots of a site have new colours:** deep blue, burnt orange, teal and five more, which are told apart by people who do not see red or green well. `chart_style = "bright"` under `[site]` in your settings brings back the old ones.
 - The line under a chart begins with `Sources:`, and no longer with `Source(s):`.
 - On a chart's page, what you zoomed to stays when you choose a point or go between light and dark. A link to a point outside of it, or of a hidden line, shows that point.
 - The small picture of a chart with two vertical axes gives each its own scale, and bars that stand side by side do so there.

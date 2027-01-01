@@ -122,6 +122,8 @@ The ten-year yield ended the year at \cbcheck{4.18}{chart/yields\#dgs10/2026-12-
 The ten-year yield ended the year at [4.18%](cb:chart/yields#dgs10/2026-12-31).
 ```
 
+To give all the charts of the paper your own colours and letters, write {ref}`one line in chartbook.toml <config-chart-style>`.
+
 On the site, click a point for its address. The link in the paper opens the chart with that point marked. {ref}`All the keys <config-text-charts>`.
 
 **A formula, and a second axis.** To draw the difference of the two, with the policy rate on the right:

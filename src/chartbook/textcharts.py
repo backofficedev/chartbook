@@ -482,8 +482,16 @@ def make_figure(name: str, entry: Mapping[str, Any], frame, dataframe: Mapping[s
     heading = textwrap.wrap(title if isinstance(title, str) else name, 80) or [name]  # Plotly cuts off what is wider than the page
     kind = "category" if named else "date" if _dated(x) else "linear"
     places = sorted(set(x)) if kind == "date" else []
-    grid = {"automargin": True, "gridcolor": "#e6e6e6", "gridwidth": 1, "zeroline": bars, "zerolinecolor": "#b5b5b5", "linecolor": "#b5b5b5"}
+    grid = {"automargin": True, "gridcolor": _RULE, "gridwidth": 1, "zerolinecolor": "#6b7280", "linecolor": "#9aa1ab", "tickfont": {"color": _PALE}}
+    upright = {
+        # As many decimals on each of its numbers, and under the pointer as many as the value has
+        "tickformatstops": [
+            {"dtickrange": [None, 0.00099], "value": ",.6~f"}, *({"dtickrange": [0.001 * 10**i, 0.0051 * 10**i], "value": f",.{3 - i}f"} for i in range(3)), {"dtickrange": [0.99, None], "value": ",.0f"},
+        ],
+        "hoverformat": ",.10~r",
+    }
     sides = [[line for line in spec.lines if line.right is right] for right in (False, True)]
+    ends = even_axes([([one for trace in traces if trace.get("yaxis", "y") == side for one in trace["y"] if one is not None], bars and side == "y") for side, lines in zip(("y", "y2"), sides) if lines])
     left, right = (_axis_title(lines, unit_of, found, one_more=bool(sides[1])) if lines else None for lines in sides)
     return {
         "data": traces,
@@ -492,26 +500,103 @@ def make_figure(name: str, entry: Mapping[str, Any], frame, dataframe: Mapping[s
             "xaxis": {
                 **grid, "zeroline": False, "type": kind, "showgrid": False, **({"title": {"text": _words_of_x(x_name, column_of(x_name)[1])}} if kind == "linear" else {}),
                 # Each bar over the middle of its month or quarter, with the name of that under it: one dated the 31st stood nearer to the next
-                **({"ticklabelmode": "period"} if period else {}), **({"tickformat": "Q%q\n%Y"} if period.get("xperiod") == "M3" else {}),
+                **({"ticklabelmode": "period"} if period else {}),
+                **({"tickformatstops": [{"dtickrange": [None, "M11"], "value": "Q%q\n%Y"}, {"dtickrange": ["M12", None], "value": "%Y"}]} if period.get("xperiod") == "M3" else {}),
                 # Of a daily date the whole day, which the axis is too long to have; a lone one has no axis but itself
                 **({"hoverformat": "%b %-d, %Y" + (" %H:%M" if "T" in places[0] else "")} if places and not period else {}),
                 **({"tickmode": "array", "tickvals": places, "ticktext": [places[0].replace("T", " ")]} if len(places) == 1 else {}),
                 **({"tickmode": "array", "tickvals": x, "ticktext": [str(one) for one in x]} if kind == "linear" and _few_whole_numbers(x) else {}),
                 **({"categoryorder": "array", "categoryarray": x} if named else {}),
             },
-            "yaxis": {**grid, "title": {"text": left}},
+            "yaxis": {**grid, **upright, **vertical(ends[0])},
             # `tickmode`: of its own, or Plotly puts its ticks beside the left axis', at 358 and 199
-            **({"yaxis2": {**grid, "zeroline": False, "title": {"text": right}, "overlaying": "y", "side": "right", "showgrid": False, "tickmode": "auto"}} if right is not None else {}),
+            **({"yaxis2": {**grid, **upright, **vertical(ends[1]), "zeroline": False, "overlaying": "y", "side": "right", "showgrid": False, "tickmode": "auto"}} if right is not None else {}),
+            # What each axis is in, level over it, where it is read before the numbers are
+            "shapes": line_at_the_top(ends[0]),
+            "annotations": [
+                {"name": f"unit of {axis}", "text": text, "xref": "paper", "yref": "paper", "x": at, "xanchor": anchor, "y": 1, "yanchor": "bottom", "yshift": 7, "showarrow": False, "font": {"size": 12, "color": _PALE}}
+                for axis, text, at, anchor in (("yaxis", left, 0, "left"), ("yaxis2", right, 1, "right")) if text
+            ],
             # Of bars, the one under the pointer: a click on it is for its own address
             "hoverlabel": {"namelength": -1},
             "hovermode": "closest" if bars else "x unified", "showlegend": len(traces) > 1 or spec.lines[0].label is not None,
-            **({"barmode": "group", "bargap": 0.2} if bars else {}),
-            "legend": {"orientation": "h", "x": 0, "y": 1.02, "yanchor": "bottom"},
-            "margin": {"l": 60, "r": 60 if right is not None else 20, "t": (90 if len(traces) > 1 or spec.lines[0].label is not None else 60) + 22 * (len(heading) - 1), "b": 45},
-            "paper_bgcolor": "#ffffff", "plot_bgcolor": "#ffffff", "font": {"family": "system-ui, sans-serif", "color": "#333333"},
+            **({"barmode": "group", "bargap": _gap(len(x), named), "bargroupgap": 0.06} if bars else {}),
+            "legend": {"orientation": "h", "x": 0, "y": 1.07, "yanchor": "bottom"},
+            "margin": {"l": 50, "r": 50 if right is not None else 20, "t": (115 if len(traces) > 1 or spec.lines[0].label is not None else 85) + 22 * (len(heading) - 1), "b": 45},
+            "paper_bgcolor": "#ffffff", "plot_bgcolor": "#ffffff", "font": {"family": "Inter, system-ui, sans-serif", "color": _INK},
             "meta": {"chartbook": "text"},
         },
     }
+
+
+def even_axes(sides: list[tuple[list, bool]]) -> list[list]:
+    """Where each vertical axis begins and ends: on ticks, of 1, 2 or 5 and their tens, and with as many steps on the left as on the right, so that both have their numbers at the same lines.
+
+    :param sides: Of each axis the values that are seen on it, and whether they are bars, which stand on 0.
+    """
+    spans = []
+    for values, bars in sides:
+        values = values or [0, 1]
+        low, high = min([*values, 0] if bars else values), max([*values, 0] if bars else values)
+        if high - low <= 1e-9 * max(abs(low), abs(high)):  # one value: room around it
+            room = abs(high) * 0.05 or 1
+            low, high = low - (0 if bars and high >= 0 else room), high + (0 if bars and high < 0 else room)
+        spans.append((low, high))
+
+    def on_ticks(low: float, high: float, most: int) -> tuple[float, float, float]:
+        """The axis of the least step that needs no more than *most* of them: its step, and its ends as steps from 0."""
+        tens = math.floor(math.log10((high - low) / most))
+        for step in (of * 10.0 ** power for power in range(tens, tens + 3) for of in (1, 2, 5)):
+            first, last = math.floor(low / step + 1e-9), math.ceil(high / step - 1e-9)
+            if last - first <= most:
+                return step, first, last
+        raise AssertionError("a step of a hundred times the span is enough")  # pragma: no cover
+
+    if len(spans) == 1:
+        found = [on_ticks(*spans[0], MOST_STEPS)]
+    else:
+        def wasted(steps: int) -> float:
+            return sum(steps * on_ticks(low, high, steps)[0] / (high - low) for low, high in spans)
+
+        steps = min(range(FEWEST_STEPS, MOST_STEPS + 1), key=wasted)
+        found = [(step, first, first + steps) for step, first, _ in (on_ticks(low, high, steps) for low, high in spans)]
+    return [[float(f"{first * step:.12g}"), float(f"{last * step:.12g}")] for step, first, last in found]
+
+
+#: How many steps a vertical axis has from its foot to its top
+FEWEST_STEPS, MOST_STEPS = 4, 7
+
+
+def steps_of(ends: list) -> Optional[tuple[int, float]]:
+    """How many steps an axis of :func:`even_axes` has, and of what; None for one whose ends are on no ticks, which somebody chose."""
+    low, high = ends
+    for power in range(math.floor(math.log10(high - low)) - 1, math.floor(math.log10(high - low)) + 1):
+        for of in (1, 2, 5):
+            step = of * 10.0 ** power
+            count = (high - low) / step
+            if 1 <= round(count) <= MOST_STEPS and all(abs(end / step - round(end / step)) < 1e-6 for end in ends):
+                return round(count), step
+    return None
+
+
+def vertical(ends: list) -> dict:
+    """What an axis that begins and ends at *ends* says of itself to Plotly: its ticks, and a line at 0 where it goes past it."""
+    steps = steps_of(ends)
+    # One more than there are: Plotly takes the next step above an nth of the axis
+    return {"range": ends, "nticks": steps[0] + 1 if steps else 6, "zeroline": ends[0] < 0 < ends[1]}
+
+
+def line_at_the_top(ends: list) -> list[dict]:
+    """The grid's line at the top tick of the left axis, as a shape: Plotly leaves out the one at an axis' very end, and its number would stand beside nothing."""
+    if not steps_of(ends):
+        return []
+    # Twice as wide as the others: the half of it that is over the chart is cut off
+    return [{"name": "top", "type": "line", "xref": "paper", "x0": 0, "x1": 1, "yref": "y", "y0": ends[1], "y1": ends[1], "layer": "below", "line": {"color": _RULE, "width": 2}}]
+
+
+def unit_over(layout: Mapping[str, Any], axis: str) -> str:
+    """What the vertical axis is in, which stands level over it; "" for none."""
+    return next((str(one.get("text") or "") for one in layout.get("annotations") or [] if isinstance(one, Mapping) and one.get("name") == f"unit of {axis}"), "")
 
 
 def _period(x: list) -> Optional[str]:
@@ -718,22 +803,33 @@ def _names_of_periods(x: list, period: str, seen: Callable[[str], bool]) -> tupl
     step = next((step for step in {1: (1, 2, 3, 6, 12, 24, 60, 120), 3: (1, 2, 4, 8, 20, 40, 80), 12: (1, 2, 5, 10, 20, 50)}[months] if len(of) / step <= 9), 100)
     at = [one for one, number in of.items() if number % step == 0]
     words = {12: lambda one: one[:4], 3: lambda one: f"{one[:4]} Q{(int(one[5:7]) + 2) // 3}", 1: lambda one: f"{calendar.month_abbr[int(one[5:7])]} {one[:4]}"}[months]
-    return at, [words(one) for one in at]
+    return at, [one[:4] if step * months % 12 == 0 else words(one) for one in at]
 
 
 def pdf_of(figure: Mapping[str, Any]) -> bytes:
-    """The figure as a PDF for a paper: no title, which the paper's caption gives, text in its size and a serif face, and the same bytes for the same figure.
+    """The figure as a PDF for a paper: no title, which the paper's caption gives, the letters of its style, and the same bytes for the same figure.
 
     :raises ModuleNotFoundError: Where this ChartBook has no matplotlib, which the tool (``chartbook-cli``) brings.
     """
     # On a new computer matplotlib lists the computer's fonts once, and says so on the terminal, in a build that has nothing to do with them
-    logging.getLogger("matplotlib").setLevel(logging.ERROR)
+    log = logging.getLogger("matplotlib")
+    level = log.level
+    log.setLevel(logging.ERROR)
+    try:
+        return _pdf_of(figure)
+    finally:
+        log.setLevel(level)
+
+
+def _pdf_of(figure: Mapping[str, Any]) -> bytes:
+    """:func:`pdf_of`, which keeps matplotlib's own words off the terminal meanwhile."""
     try:
         import matplotlib
         from matplotlib.backends.backend_pdf import FigureCanvasPdf
-        from matplotlib.dates import AutoDateLocator, ConciseDateFormatter
+        from matplotlib.dates import YEARLY, AutoDateLocator, ConciseDateFormatter
         from matplotlib.figure import Figure
         from matplotlib.font_manager import fontManager
+        from matplotlib.transforms import Bbox, TransformedBbox
     except ModuleNotFoundError as error:
         raise ModuleNotFoundError(
             f"Drawing a chart needs matplotlib, which the chartbook command brings, and this environment has no {error.name}. "
@@ -741,7 +837,7 @@ def pdf_of(figure: Mapping[str, Any]) -> bytes:
         ) from None
 
     layout, traces, style = figure["layout"], figure["data"], chartstyle.letters_of(figure)
-    ink, pale, rule = "#2b2f36", "#5c636e", "#9aa1ab"
+    ink, pale, rule = _INK, _PALE, "#9aa1ab"
     look = {
         # Faces that matplotlib itself brings, or ChartBook, so that a chart is the same on every computer, and written whole into the PDF
         "font.family": [*(["Inter"] if style.font == "sans" else ["STIXGeneral"]), "DejaVu Sans"], "font.size": style.font_size, "pdf.fonttype": 42, "text.parse_math": False, "text.usetex": False,
@@ -752,12 +848,12 @@ def pdf_of(figure: Mapping[str, Any]) -> bytes:
     }
     if style.font == "sans" and not any(one.name == "Inter" and Path(one.fname) == _INTER for one in fontManager.ttflist):
         # The face of the React site, from ChartBook itself. One of that name on this computer may be another edition
-        fontManager.ttflist[:] = [one for one in fontManager.ttflist if one.name != "Inter"]
+        fontManager.ttflist[:] = [one for one in fontManager.ttflist if one.name != "Inter" or one.weight != 400 or one.style != "normal"]
         fontManager.addfont(str(_INTER))
     with matplotlib.rc_context():
         matplotlib.rcdefaults()  # a matplotlibrc of this computer's would draw another chart than a colleague's
         matplotlib.rcParams.update(look)
-        drawn = Figure(figsize=(6.5, 3.1), layout="constrained")
+        drawn, size, line = Figure(figsize=(6.5, 3.1), layout="constrained"), style.font_size, chartstyle.width_of(figure, style)
         FigureCanvasPdf(drawn)
         axes = drawn.add_subplot()
         axes.margins(x=0.01)
@@ -767,30 +863,39 @@ def pdf_of(figure: Mapping[str, Any]) -> bytes:
         kind, named, shown = layout["xaxis"]["type"], layout["xaxis"].get("categoryarray"), []
         bars = [trace for trace in traces if trace["type"] == "bar"]
         period = traces[0].get("xperiod")
-        along, width, below = _places(kind, named, period), 0.0, False
+        along, width = _places(kind, named, period), 0.0
         if bars:
             places = sorted({at for trace in bars for at in along(trace["x"])})
-            # A little white between the groups and between the bars of one; none where there are so many that it would flicker
-            width = (0.76 if len(places) <= 120 else 1.0) * min((b - a for a, b in zip(places, places[1:])), default=1) / len(bars)
-            below = any(one < 0 for trace in bars for one in trace["y"])  # they stand on a line at zero, and the chart's foot has none
-            if below:
-                axes.axhline(0, color=rule, linewidth=0.6)
+            width = (1 - layout["bargap"]) * min((b - a for a, b in zip(places, places[1:])), default=1) / len(bars)
         for number, trace in enumerate(traces):
             side, x = sides[trace.get("yaxis", "y")], along(trace["x"])
             if trace["type"] == "bar":
-                shown.append(side.bar([at + (number - (len(bars) - 1) / 2) * width for at in x], trace["y"], width * (0.95 if len(bars) > 1 else 1), color=trace["marker"]["color"], linewidth=0))
+                shown.append(side.bar([at + (number - (len(bars) - 1) / 2) * width for at in x], trace["y"], width * (1 - layout["bargroupgap"] if len(bars) > 1 else 1), color=trace["marker"]["color"], linewidth=0))
                 continue
             y = [float("nan") if one is None else one for one in trace["y"]]
             shown += side.plot(
-                x, y, color=trace["line"]["color"], linewidth=style.line_width, solid_capstyle="round", solid_joinstyle="round", marker="o" if len(y) == 1 else None, markersize=4,
+                x, y, color=trace["line"]["color"], linewidth=line, solid_capstyle="round", solid_joinstyle="round", marker="o" if len(y) == 1 else None, markersize=4,
             )
             lone = _lone(trace["y"]) if len(y) > 1 else []
             if lone:
                 side.plot([x[i] for i in lone], [y[i] for i in lone], color=trace["line"]["color"], linestyle="none", marker="o", markersize=2.6)
-        for side in sides.values():
-            for edge in ("top", "left", "right", *(("bottom",) if below else ())):
+        for axis, side in zip(("yaxis", "yaxis2"), sides.values()):
+            low, high = layout[axis]["range"]
+            side.set_ylim(low, high)
+            for drawn_line in side.get_lines():  # one that runs along the top or the foot is seen whole, and not half of it
+                drawn_line.set_clip_box(TransformedBbox(Bbox([[0, -0.02], [1, 1.02]]), side.transAxes))
+            steps = steps_of([low, high])
+            if steps:
+                count, step = steps
+                places_after = max(0, -math.floor(math.log10(step) + 1e-9))
+                side.set_yticks([low + step * i for i in range(count + 1)], [f"{float(f'{low + step * i:.12g}') + 0.0:,.{places_after}f}".replace("-", "\u2212") for i in range(count + 1)])
+            # Bars that hang below stand on a line at zero, and the chart's foot has none
+            over_zero = side is axes and low < 0 and (high > 0 or bool(bars))
+            if over_zero:
+                side.axhline(0, color="#6b7280", linewidth=0.8)
+            for edge in ("top", "left", "right", *(("bottom",) if bars and axes.get_ylim()[0] < 0 else ())):
                 side.spines[edge].set_visible(False)
-        axes.grid(axis="y", color="#dfe3e8", linewidth=0.5)
+        axes.grid(axis="y", color=_RULE, linewidth=0.5)
         axes.set_axisbelow(True)
         if period:
             ends = _places(kind, named)(layout["xaxis"].get("range") or []) or [-math.inf, math.inf]
@@ -799,6 +904,7 @@ def pdf_of(figure: Mapping[str, Any]) -> bytes:
             axes.tick_params(axis="x", length=0)
         elif kind == "date":
             locator = AutoDateLocator(minticks=3, maxticks=9)
+            locator.intervald[YEARLY] = [1, 2, 5, 10, 20, 50, 100, 200, 500]  # and not 4, which looks like elections
             axes.xaxis.set_major_locator(locator)
             axes.xaxis.set_major_formatter(ConciseDateFormatter(locator))
         elif kind == "category":
@@ -816,20 +922,24 @@ def pdf_of(figure: Mapping[str, Any]) -> bytes:
             if "tickvals" in layout["xaxis"]:
                 axes.set_xticks(layout["xaxis"]["tickvals"], layout["xaxis"]["ticktext"])
         for axis, side in zip(("yaxis", "yaxis2"), sides.values()):
-            # What each axis is in stands over it, level, where it is read before the numbers are
-            side.set_title(layout[axis]["title"]["text"] or "", loc="left" if axis == "yaxis" else "right")
-            if layout[axis].get("range"):
-                side.set_ylim(*layout[axis]["range"])
+            side.set_title(unit_over(layout, axis), loc="left" if axis == "yaxis" else "right")
         if layout["xaxis"].get("range"):  # a claim's own limits (chartbook.shown)
             axes.set_xlim(*_places(kind, named)(layout["xaxis"]["range"]))
         if layout.get("showlegend"):
             names = [trace["name"] for trace in traces]
-            widest = max(map(len, names))
-            drawn.legend(shown, names, loc="outside upper left", ncols=1 if widest > 48 else 2 if widest > 28 else 3, frameon=False, handlelength=1.6, columnspacing=1.6)
+            order, columns = _in_rows(names, size)
+            drawn.legend([shown[i] for i in order], [names[i] for i in order], loc="outside upper left", ncols=columns, frameon=False, handlelength=1.4, handletextpad=0.5, columnspacing=1.4, borderpad=0, borderaxespad=0.2)
         held = io.BytesIO()
-        # No time and no version in it: drawn again from the same data, it is the same file
         with warnings.catch_warnings(record=True) as told:
             warnings.simplefilter("always")
+            # The unit of each axis at the edge of the page, over its numbers and under the legend: one edge, and not three
+            drawn.draw_without_rendering()
+            drawn.set_layout_engine("none")
+            for axis, side in zip(("yaxis", "yaxis2"), sides.values()):
+                box, pad = side.get_position(), 3 / 72 / drawn.get_figwidth()
+                edge = pad if axis == "yaxis" else 1 - pad
+                side.set_title(unit_over(layout, axis), loc="left" if axis == "yaxis" else "right", x=(edge - box.x0) / box.width)
+            # No time and no version in it: drawn again from the same data, it is the same file
             drawn.savefig(held, format="pdf", metadata={"Creator": "ChartBook", "Producer": None, "CreationDate": None})
     lacking = sorted({chr(int(number)) for one in told for number in re.findall(r"^Glyph (\d+) ", str(one.message))})
     if lacking:
@@ -838,6 +948,21 @@ def pdf_of(figure: Mapping[str, Any]) -> bytes:
     return held.getvalue()
 
 
+def _gap(places: int, named: bool) -> float:
+    """What part of its place a group of bars leaves white: more where a few names would have slabs, and none where there are so many bars that it would flicker."""
+    return 0.44 if named and places <= 4 else 0.34 if named and places <= 12 else 0.0 if places > 120 else 0.24
+
+
+def _in_rows(names: list[str], size: float) -> tuple[list[int], int]:
+    """The legend of a PDF: in which order matplotlib is to have its entries, and in how many columns, so that they fill one row, or as few as they need, from left to right."""
+    room, wide = 6.4 * 72 / size, [1.9 + sum(1.0 if letter > "\u2e80" else 0.7 if letter.isupper() else 0.56 for letter in name) for name in names]  # in letters of this size: the sign and the gap after it, and the name
+    columns = next((n for n in range(len(names), 1, -1) if sum(max(wide[i::n]) + 1.4 for i in range(n)) <= room), 1)
+    # It fills one column after another, the first of them with one more where they are not even
+    return [i for first in range(columns) for i in range(first, len(names), columns)], columns
+
+
+#: The ink of a chart's words, the paler one of its numbers and units, and its grid's
+_INK, _PALE, _RULE = "#2b2f36", "#5c636e", "#dfe3e8"
 #: The letters of ``font = "sans"``: Inter, which the React site has, under the SIL Open Font License beside it
 _INTER = Path(__file__).parent / "fonts" / "Inter-Regular.ttf"
 
@@ -923,7 +1048,7 @@ def _says(figure: Optional[Mapping[str, Any]]) -> tuple:
 
     drawn = figure.get("data") or []
     return [(one.get("meta"), one.get("x"), one.get("y")) for one in drawn], (
-        [(one.get("name"), one.get("type"), one.get("yaxis")) for one in drawn], title(layout), *(title(layout.get(axis)) for axis in ("xaxis", "yaxis", "yaxis2")),
+        [(one.get("name"), one.get("type"), one.get("yaxis")) for one in drawn], title(layout), title(layout.get("xaxis")), *(unit_over(layout, axis) for axis in ("yaxis", "yaxis2")),
     )
 
 

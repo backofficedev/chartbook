@@ -3935,13 +3935,18 @@ def check_older_than_data(manifest: dict, base_dir: Union[str, Path]) -> list[Pr
 
 
 def check_text_charts(manifest: dict, base_dir: Union[str, Path]) -> list[Problem]:
-    """Whether each chart written as text (:mod:`chartbook.textcharts`) was drawn from its data and its entry as they are now."""
-    from chartbook import textcharts
+    """Whether each chart written as text (:mod:`chartbook.textcharts`) was drawn from its data and its entry as they are now, and whether their style can be read."""
+    from chartbook import chartstyle, textcharts
     from chartbook.run import in_its_folder
 
     problems = []
     for pipeline_id, pipeline_dir in get_pipeline_dirs(manifest).items():
-        for name, why in textcharts.not_as_drawn(pipeline_dir, get_pipeline_manifest(manifest, pipeline_id)).items():
+        declared = get_pipeline_manifest(manifest, pipeline_id)
+        try:
+            chartstyle.of_project(declared, pipeline_dir)
+        except chartstyle.ChartStyleError as error:
+            problems.append(Problem(_manifest_file(manifest, pipeline_id, Path(base_dir)), "project.chart_style", "", str(error).partition("chart_style: ")[2]))
+        for name, why in textcharts.not_as_drawn(pipeline_dir, declared).items():
             problems.append(Problem(
                 _manifest_file(manifest, pipeline_id, Path(base_dir)), f"charts.{name}", "",
                 why if why.startswith("it cannot be drawn") else f"{why}\nTo draw it again:\n  chartbook charts draw {name}{in_its_folder(pipeline_dir)}",

@@ -2,6 +2,8 @@
 
 import logging
 import math
+import random
+import re
 import shutil
 import subprocess
 import warnings
@@ -131,7 +133,7 @@ def test_lines_take_their_names_and_unit_from_the_dataframe(tmp_path):
     figure = _draw(_project(tmp_path))
     assert [t["name"] for t in figure["data"]] == ["10-year Treasury yield", "2-year Treasury yield"]
     assert [t["meta"] for t in figure["data"]] == [{"series": "dgs10", "unit": "pct"}, {"series": "two", "unit": "pct"}]
-    assert figure["layout"]["yaxis"]["title"]["text"] == "Percent"
+    assert textcharts.unit_over(figure["layout"], "yaxis") == "Percent"
 
 
 def test_a_label_takes_the_place_of_the_name(tmp_path):
@@ -679,7 +681,7 @@ def test_a_unit_that_does_not_follow_is_asked_for_and_one_that_is_wrong_refused(
     said = _refused(_project(tmp_path, _with('y.it = "100 * (dgs10 - two)"')))
     assert 'Say it: y.it = { formula = "100 * (dgs10 - two)", unit = "bps" }' in said
     figure = _draw(_project(tmp_path, _with('y.it = { formula = "100 * (dgs10 - two)", unit = "bps", label = "Slope" }')))
-    assert (figure["data"][0]["y"], figure["data"][0]["name"], figure["layout"]["yaxis"]["title"]["text"]) == ([60, 66], "Slope", "Basis points")
+    assert (figure["data"][0]["y"], figure["data"][0]["name"], textcharts.unit_over(figure["layout"], "yaxis")) == ([60, 66], "Slope", "Basis points")
     assert "is in pp, and the chart says bps" in _refused(_project(tmp_path, _with('y.it = { formula = "dgs10 - two", unit = "bps" }')))
     assert _draw(_project(tmp_path, _with('y.it = { formula = "dgs10 - two", unit = "pct" }')))["data"][0]["meta"]["unit"] == "pct"
 
@@ -687,7 +689,7 @@ def test_a_unit_that_does_not_follow_is_asked_for_and_one_that_is_wrong_refused(
 def test_a_difference_stands_beside_the_rates_it_is_of(tmp_path):
     figure = _draw(_project(tmp_path, _with('y.slope = "dgs10 - two"\ny.dgs10 = {}')))
     assert [t["meta"]["unit"] for t in figure["data"]] == ["pp", "pct"]
-    assert figure["layout"]["yaxis"]["title"]["text"] == "Percent"
+    assert textcharts.unit_over(figure["layout"], "yaxis") == "Percent"
 
 
 def test_a_formula_that_cannot_be_drawn_says_why(tmp_path):
@@ -703,7 +705,7 @@ def test_a_second_axis_has_a_unit_of_its_own_and_its_lines_say_that_they_are_rea
     folder = _project(tmp_path, _with('y = ["dgs10"]\ny2.slope = { formula = "100 * (dgs10 - two)", unit = "bps", label = "Slope" }'))
     figure = _draw(folder)
     assert [(t["name"], t.get("yaxis")) for t in figure["data"]] == [("10-year Treasury yield", None), ("Slope (right axis)", "y2")]
-    assert [figure["layout"][axis]["title"]["text"] for axis in ("yaxis", "yaxis2")] == ["Percent", "Basis points"]
+    assert [textcharts.unit_over(figure["layout"], axis) for axis in ("yaxis", "yaxis2")] == ["Percent", "Basis points"]
     assert figure["layout"]["yaxis2"]["tickmode"] == "auto"  # round numbers, not those beside the left axis' ticks
     assert charts.get("chart/yields#slope/2026-12-31", project_dir=folder).value == 66
     both = _refused(_project(tmp_path, _with('y = ["dgs10"]\ny2.a = { formula = "100 * dgs10", unit = "bps" }\ny2.two = {}')))
@@ -936,7 +938,7 @@ def test_the_commands_draw_and_give_a_point(tmp_path):
 
 def _of_names(names: list[str]) -> dict:
     bars = {"type": "bar", "name": "a", "x": names, "y": [1.0] * len(names), "marker": {"color": "#123456"}}
-    return {"data": [bars], "layout": {"title": {"text": "Holders"}, "xaxis": {"type": "category", "categoryarray": names}, "yaxis": {"title": {"text": "Percent"}}}}
+    return {"data": [bars], "layout": {"title": {"text": "Holders"}, "xaxis": {"type": "category", "categoryarray": names}, "yaxis": textcharts.vertical([0, 1]), "bargap": 0.24, "bargroupgap": 0.06}}
 
 
 @pytest.mark.parametrize("names", [
@@ -974,7 +976,57 @@ def test_the_page_says_the_whole_day_and_the_whole_name_and_a_long_title_in_rows
     assert layout["title"]["text"].count("<br>") >= 1 and layout["margin"]["t"] > 90 and layout["xaxis"]["automargin"] is True
 
 
-def test_matplotlibs_own_words_are_not_in_a_build():
+def test_matplotlibs_own_words_are_not_in_a_build(monkeypatch):
     """Its first drawing on a computer said "Matplotlib is building the font cache" over the lines of the build."""
-    textcharts.pdf_of(_of_names(["Banks"]))
-    assert not logging.getLogger("matplotlib.font_manager").isEnabledFor(logging.WARNING)
+    told = []
+    monkeypatch.setattr(textcharts, "_pdf_of", lambda figure: told.append(logging.getLogger("matplotlib.font_manager").isEnabledFor(logging.WARNING)) or b"")
+    textcharts.pdf_of({})
+    assert told == [False]
+
+
+# --- its axes --------------------------------------------------------------------------------
+
+
+def test_both_axes_have_their_numbers_at_the_same_lines_and_hold_all_their_values():
+    rows = random.Random(3)
+    for _ in range(400):
+        sides = []
+        for _ in range(rows.choice((1, 2))):
+            at, wide = rows.uniform(-50, 50), 10 ** rows.uniform(-4, 6)
+            sides.append(([at + wide * rows.random() for _ in range(rows.randint(1, 6))], rows.random() < 0.4))
+        found = textcharts.even_axes(sides)
+        steps = [textcharts.steps_of(ends) for ends in found]
+        assert all(steps), (sides, found)
+        assert len({count for count, _ in steps}) == 1 and steps[0][0] <= textcharts.MOST_STEPS
+        for (values, bars), (low, high) in zip(sides, found):
+            edge = 1e-6 * (high - low)
+            assert low - edge <= min(values) and max(values) <= high + edge and (not bars or low <= 0 <= high), (sides, found)
+
+
+@pytest.mark.parametrize("values, bars, ends", [
+    ([0.1, 6.8], False, [0, 7]), ([-0.9, 3.2], False, [-1, 4]), ([5.6, 23.9], True, [0, 25]), ([-4, -1], True, [-4, 0]), ([5.25], False, [4.9, 5.6]), ([0], True, [0, 1]), ([], False, [0, 1]),
+])
+def test_an_axis_begins_and_ends_on_a_tick(values, bars, ends):
+    (found,) = textcharts.even_axes([(values, bars)])
+    assert textcharts.steps_of(found) and found == pytest.approx(ends)
+
+
+def test_an_axis_past_zero_has_a_line_there_and_its_top_line_is_drawn():
+    assert textcharts.vertical([-1, 4]) == {"range": [-1, 4], "nticks": 6, "zeroline": True}
+    assert textcharts.vertical([0, 7]) == {"range": [0, 7], "nticks": 8, "zeroline": False}
+    (top,) = textcharts.line_at_the_top([0, 7])
+    assert (top["y0"], top["y1"], top["layer"]) == (7, 7, "below")
+    assert textcharts.steps_of([0, 6.53]) is None and textcharts.line_at_the_top([0, 6.53]) == []  # somebody's own limits
+
+
+def test_a_legend_fills_its_rows_from_left_to_right():
+    assert textcharts._in_rows(["1-year", "2-year", "5-year", "10-year", "30-year"], 8) == ([0, 1, 2, 3, 4], 5)
+    order, columns = textcharts._in_rows([f"A name that is long, {i}" for i in range(5)], 8)
+    assert columns == 3 and order == [0, 3, 1, 4, 2]
+    assert textcharts._in_rows(["A name of a hundred letters " * 4] * 2, 8)[1] == 1
+
+
+def test_bars_of_whole_years_say_the_year():
+    quarters = [f"{year}-{month:02d}-01" for year in range(2010, 2026) for month in (1, 4, 7, 10)]
+    _, names = textcharts._names_of_periods(quarters, "M3", lambda one: True)
+    assert names and all(re.fullmatch(r"\d{4}", one) for one in names)

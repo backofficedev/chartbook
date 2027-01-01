@@ -3,7 +3,7 @@ import { sectionOf, writeUps } from "../sections";
 import { Link, Outlet, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import { ArrowUpRight, BookOpen, Boxes, ChartLine, ClipboardCheck, Cpu, Database, FolderOpen, Layers, Menu, Moon, Network, Quote, Search, Sun, Table2, Workflow, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ago, charts, claims, dataframes, earlierCommit, fileAssets, hasPolicy, notes, tables, models, newestSnapshot, notebooks, pipelineColor, pipelineOf, pipelines, records, site, siteName } from "../data";
+import { ago, charts, claims, dataframes, earlierCommit, fileAssets, mustHave, notes, tables, models, newestSnapshot, notebooks, pipelineColor, pipelineOf, pipelines, records, site, siteName } from "../data";
 import { collectionSearchRecords } from "../noteCollections";
 import { advancedSearch, type Found } from "../search";
 import { withoutFormulas } from "../text";
@@ -111,7 +111,7 @@ function Sidebar({ onSearch }: { onSearch: () => void }) {
         <NavItem to="/lineage" icon={Network} label="Lineage" />
         <NavItem to="/search" icon={Search} label="Advanced search" />
         {site.diagnostics && (
-          <NavItem to="/diagnostics" icon={ClipboardCheck} label="Diagnostics" count={(hasPolicy && site.diagnostics.rows.filter((r) => r.missing.length).length) || undefined} />
+          <NavItem to="/diagnostics" icon={ClipboardCheck} label="Diagnostics" count={site.diagnostics.rows.filter((r) => mustHave(r).length).length || undefined} />
         )}
       </nav>
 

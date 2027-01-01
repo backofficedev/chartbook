@@ -1,6 +1,6 @@
 import { Download, Maximize2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { addressOf, findPoint, hasPoints, withAxes, withPoint, type AxisRanges } from "../chartPoint";
+import { addressOf, findPoint, hasPoints, ticksOf, withAxes, withPoint, type AxisRanges } from "../chartPoint";
 import { loadData, loadPlotly } from "../data";
 import { themeFigure, type PlotFigure as Figure } from "../plotTheme";
 import { token, useTheme } from "../theme";
@@ -42,7 +42,12 @@ function lastX(fig: Figure): Date | null {
 }
 
 /** Each vertical axis fitted to its data, the one on the right too, which a claim's own limits may have set. */
-const fitted = (fig: Figure) => ({ "yaxis.autorange": true, ...(fig.layout?.yaxis2 ? { "yaxis2.autorange": true } : {}) });
+function fitted(fig: Figure): Record<string, unknown> {
+  const { yaxis, yaxis2, meta } = fig.layout ?? {};
+  const whole = hasPoints(fig) ? (meta.whole ?? { yaxis: yaxis?.range, yaxis2: yaxis2?.range }) : {};
+  const back = (axis: string, ends: unknown) => (Array.isArray(ends) ? { [`${axis}.range`]: ends, [`${axis}.nticks`]: ticksOf(ends as [number, number]) } : { [`${axis}.autorange`]: true });
+  return { ...back("yaxis", whole.yaxis), ...(yaxis2 && back("yaxis2", whole.yaxis2)) };
+}
 
 /** The ranges that a drawn chart's axes have now, but for those that Plotly fits to the data. */
 function viewOf(node: HTMLElement): Record<string, unknown> {
@@ -65,7 +70,7 @@ function themed(fig: Figure, compact: boolean): Figure {
     line: token("line"),
     lineStrong: token("line-strong"),
     surface: token("surface"),
-    series: Array.from({ length: 8 }, (_, i) => token(`s${i + 1}`)),
+    series: Array.from({ length: 8 }, (_, i) => token(`c${i + 1}`)),
   });
 }
 
@@ -143,6 +148,8 @@ export function Plot({
     loadPlotly().then(async (Plotly) => {
       if (!live) return;
       const plain = themed(fig, compact);
+      // Its legend stands over the units of its axes, by pixels: Plotly measures it in parts of the chart's height
+      if (hasPoints(fig)) plain.layout.legend = { ...plain.layout.legend, y: 1 + 25 / Math.max(node.clientHeight - 90, 120) };
       const t = marked ? withPoint(plain, marked, token("surface")) : plain;
       // showSendToCloud: Plotly's own button would upload the chart, with its data, to Plotly's servers
       const config = { displaylogo: false, showSendToCloud: false, responsive: true, displayModeBar: window.matchMedia("(hover: none)").matches ? false : "hover", modeBarButtonsToRemove: ["lasso2d", "select2d", "autoScale2d"] };
@@ -240,7 +247,7 @@ export function Plot({
           </div>
         </div>
       )}
-      <div className="relative bg-surface" style={{ height }}>
+      <div className="relative bg-surface" style={{ height: hasPoints(fig) ? `clamp(240px, 62vw, ${height}px)` : height }}>
         {!fig && !err && <div className="absolute inset-0 animate-pulse rounded-lg bg-surface-2" />}
         {err && <div className="grid h-full place-items-center text-[13px] text-ink-3">{err}</div>}
         <div ref={el} className="h-full w-full" />

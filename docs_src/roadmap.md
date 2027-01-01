@@ -207,7 +207,7 @@ A chart can be a few lines of `chartbook.toml` ({ref}`config-text-charts`). What
 
 - Points of the Plotly charts that scripts draw, more than one dataframe in a chart, and the formatting rules of a journal or an office.
 
-Filters, joins and styling stay out: they are for the build, or for a chart drawn by a script.
+Filters and joins stay out: they are for the build. So is the style of a single chart: a project has one for all of them ({ref}`config-chart-style`).
 
 ## Checks to add
 

@@ -220,14 +220,14 @@ def _bars(x: list, y: list, *more) -> dict:
 def test_no_bar_from_outside_the_limits_is_seen_and_none_is_cut_off():
     years = _bars(["2020-01-01", "2021-01-01", "2022-01-01", "2023-01-01"], [1, 2, 3, 500])
     found = shown.ranges(years, {"x_range": "2020..2022"})
-    assert found["xaxis"][1] < "2022-08-01" and found["yaxis"] == [0, 3.15]
+    assert found["xaxis"][1] < "2022-08-01" and found["yaxis"] == [0, 3]
     ends = _bars(["2024-01-31", "2024-02-29", "2024-03-31", "2024-04-30"], [1, 99, 3, 4])
     found = shown.ranges(ends, {"x_range": "2024-03..2024-04"})
-    assert found["xaxis"][0] > "2024-03-10" and found["yaxis"] == [0, 4.2]
+    assert found["xaxis"][0] > "2024-03-10" and found["yaxis"] == [0, 4]
     # Beside a line that goes on, a part of the next bar is seen, and so the axis is as high as it is
     line = {"type": "scatter", "x": ["2022-01-01", "2022-12-31"], "y": [1, 2], "yaxis": "y"}
     found = shown.ranges(_bars(["2021-01-01", "2022-01-01", "2023-01-01"], [1, 2, 500], line), {"x_range": "2022..2022"})
-    assert found["xaxis"][1] == "2022-12-31T00:00:00" and found["yaxis"][1] > 500
+    assert found["xaxis"][1] == "2022-12-31T00:00:00" and found["yaxis"][1] >= 500
 
 
 def test_the_last_day_is_meant_whole_where_points_have_times():
@@ -235,7 +235,7 @@ def test_the_last_day_is_meant_whole_where_points_have_times():
     figure = {"data": [hours], "layout": {"meta": {"chartbook": "text"}, "xaxis": {"type": "date"}, "yaxis": {}}}
     for said in ("2024-12-31..2024-12-31", "2024-12-30..2024-12", "2024..2024"):
         found = shown.ranges(figure, {"x_range": said})
-        assert found["xaxis"][1].startswith("2024-12-31T23:59:59") and found["yaxis"][1] > 9
+        assert found["xaxis"][1].startswith("2024-12-31T23:59:59") and found["yaxis"][1] >= 9
     with pytest.raises(shown.ShownError, match="names a time zone"):
         shown.ranges(figure, {"x_range": "2024-12-30T00:00:00Z..2024-12-31T00:00:00Z"})
 
@@ -246,7 +246,7 @@ def test_a_vertical_axis_has_something_on_it_and_bars_their_foot():
         shown.ranges(lines, {"y_range": "200..300"})
     with pytest.raises(shown.ShownError, match=re.escape("no point in y_range=..0.5")):
         shown.ranges(lines, {"y_range": "..0.5"})
-    assert shown.ranges(lines, {"x_range": "2024..2024", "y_range": "0.."})["yaxis"] == [0, pytest.approx(3.1)]  # what is seen, and not the 100
+    assert shown.ranges(lines, {"x_range": "2024..2024", "y_range": "0.."})["yaxis"] == [0, 3]  # what is seen, and not the 100
     with pytest.raises(shown.ShownError, match="leaves out 0, where a bar begins"):
         shown.ranges(_bars(["2024-01-01", "2024-02-01"], [4, 7]), {"y_range": "3.9..7"})
 

@@ -84,6 +84,7 @@ for one shell or one CI job.
 writer = "react"        # "react" (default), "sphinx" (uv tool install "chartbook-cli[sphinx]") or "mkdocs" (uv tool install "chartbook-cli[mkdocs]")
 theme = "navy"          # react: "mono" (default), "navy", "slate", "warm"; sphinx: "classic" (its default), "report"
 accent_color = "#1f6feb" # the React site's accent, a CSS hex colour; "" for the look's own
+chart_style = "bright"  # the colours of the charts, where a project or catalog names none itself (SKILL.md, Charts)
 ```
 
 A theme of another writer stops the build and names the writer's themes. A Sphinx or MkDocs catalog has one

@@ -72,6 +72,7 @@ Every field is optional. Types and defaults:
 | `reviews` | list of paths or globs: the review files to read ({doc}`../guide/audit-a-result`) | `["./reviews/*.toml"]` when that folder exists |
 | `code` | a path, a folder or a glob, or a list of them: code that every asset of this project is made by, added to what each names of its own ({ref}`config-code`) | `[]` |
 | `sources_last` | string: what ends the line of sources under every chart, such as `"Authors' analysis"` ({ref}`config-chart-sources`) | `""` |
+| `chart_style` | a name, a row of colours, a table or a `.toml` file: the colours and letters of the charts that ChartBook draws, in this project's paper and on its site ({ref}`config-chart-style`). In a `catalog.toml`: on every page of that catalog | `"outlook"` |
 | `tex_files` | list of paths or globs: LaTeX files whose `\cbcheck` citations `chartbook run --check` checks, in this order, with the files they read in. A `.tex` file that git tracks, is not reached from here and has a citation that no file read has too fails the check ({doc}`../guide/numbers-in-a-paper`) | `[]` |
 
 Each field has the one type the table gives, and a value of another type is refused by `chartbook run --check` and `chartbook docs build` (a `catalog build` leaves that version's site out, with a warning): the error names the file, the table and the key, says what the value is, and shows the form to write. Nothing is guessed. `chartbook run` builds such a pipeline and then fails, saying its checks were not run and why (an upstream that `--upstream` builds on the way gets a `warning:` line instead); a read does not check it; and a snapshot of such a manifest is made with its bytes and documents but records no index, and says so (`index not recorded: …`); what this page says "does not load" below is refused in the same places. A list is written in brackets even with one item: `contributors = "Alice Smith"` is refused, not read as a list of one (it would otherwise be read letter by letter); write `contributors = ["Alice Smith"]`. The same holds in every table below: `path`, every `*_path` and `docs` are strings, and `tags`, `sources`, `providers` and `provider_links` are lists of strings.
@@ -428,9 +429,43 @@ y = ["y2025", "y2026"]
 
 In the address of a bar over a name, one dash stands for whatever is not a plain letter, a digit, a dot, `_` or `-`: `cb:chart/holders#y2026/Non-bank-dealers`. A name with no plain letter or digit in it, as one in Chinese, has no address, and the PDF has no letters for it: `chartbook run` names those.
 
-**Filters, lags, joins and styles** are not for here. Make the column in your build, or draw the chart with a script.
+**Filters, lags and joins** are not for here: make the column in your build. Colours and letters are the same for all the charts of a project ({ref}`config-chart-style`). For one that looks like no other, use a script.
 
 **When the data change,** `chartbook run` draws the chart again. Until then `chartbook run --check` and `chartbook audit` fail on it, and a number that cites it is held to the data as they are now. A build script that reads a point with `chartbook.charts.get` reads the chart of the last run: type `chartbook charts draw` before it in the script.
+
+(config-chart-style)=
+### Colours and letters
+
+The charts that ChartBook draws have one look, on the site and in a paper. To have your own, for all the charts of a project:
+
+```toml
+[project]
+chart_style = { colors = ["#1f3a5f", "#b5542b"], font = "serif" }
+```
+
+| Key | Meaning | Left out |
+|---|---|---|
+| `colors` | The colours of the lines and bars, in order, 8 at most. Where a chart has more lines than you name, it goes on with ChartBook's own | ChartBook's own |
+| `dark_colors` | The same for a site in the dark | Worked out from `colors` |
+| `font` | The letters in a paper: `"serif"`, or `"sans"`, which is Inter, as on the site | `"DEFAULTFONT"` |
+| `font_size` | Their size in a paper, in points | `DEFAULTSIZE` |
+| `line_width` | The width of a line in a paper, in points | `DEFAULTWIDTH` |
+
+There are shorter ways to say it:
+
+- **A name:** `chart_style = "outlook"` is the look they have if you say nothing. `"bright"` has stronger colours.
+- **Colours alone:** `chart_style = "#1f3a5f,#b5542b"`.
+- **A file for several projects:** `chart_style = "../house.toml"`, with the same keys in it.
+
+To try a look without keeping it, name it in the command. The next `chartbook run` goes back to the project's own:
+
+```bash
+chartbook charts draw --style bright
+```
+
+**In a catalog,** every chart that ChartBook drew has the same colours, whatever each project chose for its paper. Choose them with `chart_style` under `[project]` in your `catalog.toml`. For every site you build, put it under `[site]` in {ref}`your settings <config-site>`. A Plotly chart that a script drew with Plotly's own colours takes them too. One whose script chose its colours keeps them. A site built with Sphinx or MkDocs shows each chart as its project drew it.
+
+The two named looks are told apart by people who do not see red or green well. With colours of your own, print the chart in grey once and see.
 
 (config-chart-sources)=
 ### The line of sources
@@ -1170,6 +1205,7 @@ own: one look, chosen once, keeps all of them alike.
 writer = "react"          # "react" (the default), "sphinx", or "mkdocs"
 theme = "navy"            # the writer's own: see below
 accent_color = "#1f6feb"  # the React site's accent; "" (the default) for the look's own
+chart_style = "bright"    # the colours of the charts: a name, colours or a .toml file
 ```
 
 | Key | What it says | Default |
@@ -1178,9 +1214,10 @@ accent_color = "#1f6feb"  # the React site's accent; "" (the default) for the lo
 | `theme` | React: `"mono"`, `"navy"`, `"slate"`, `"warm"`. Sphinx: `"classic"`, `"report"`. MkDocs: `"material"` | `"mono"` / `"classic"` / `"material"` |
 | `accent_color` | CSS hex colour (`#rgb` or `#rrggbb`) for React links, tags, and highlights | `""` |
 | `catalog_url` | The address of a catalog's site on the web ({ref}`how to put it there <catalog-on-the-web>`). A pipeline's React site links to it, and opens a dependency's assets there | `""` |
+| `chart_style` | The colours of the charts on every React site you build, where the project or the catalog names none itself ({ref}`config-chart-style`). The path of a file is read from the folder of these settings | `"outlook"` |
 | `show_reviews` | `true` or `false`: whether the sites you build show the reviews recorded with `chartbook review add` | `true` |
 
-Keys are resolved in order: `CHARTBOOK_SITE_WRITER` / `CHARTBOOK_SITE_THEME` / `CHARTBOOK_SITE_ACCENT_COLOR` / `CHARTBOOK_SITE_CATALOG_URL` / `CHARTBOOK_SITE_SHOW_REVIEWS` env vars → `~/.chartbook/settings.toml` → system settings (`/etc/chartbook/settings.toml` or `%ProgramData%\chartbook\settings.toml` or `CHARTBOOK_SYSTEM_SETTINGS`) → defaults. Putting `[site]` or `writer`/`theme`/`accent_color` inside `chartbook.toml` or `catalog.toml` is refused; `logo` and `favicon` stay in `[project]`.
+Keys are resolved in order: `CHARTBOOK_SITE_WRITER` / `CHARTBOOK_SITE_THEME` / `CHARTBOOK_SITE_ACCENT_COLOR` / `CHARTBOOK_SITE_CATALOG_URL` / `CHARTBOOK_SITE_SHOW_REVIEWS` / `CHARTBOOK_SITE_CHART_STYLE` env vars → `~/.chartbook/settings.toml` → system settings (`/etc/chartbook/settings.toml` or `%ProgramData%\chartbook\settings.toml` or `CHARTBOOK_SYSTEM_SETTINGS`) → defaults. Putting `[site]` or `writer`/`theme`/`accent_color` inside `chartbook.toml` or `catalog.toml` is refused; `logo` and `favicon` stay in `[project]`.
 
 **Showing reviews.** A pipeline's site and a catalog show the reviews of each asset, with the reviewer's name, verdict and notes. To leave them out, say so in one of three places:
 

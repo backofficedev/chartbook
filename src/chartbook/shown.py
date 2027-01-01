@@ -212,7 +212,7 @@ def ranges(figure: Mapping[str, Any], limits: Mapping[str, str]) -> dict[str, li
 
     :raises ShownError: Where a limit is not one of this figure, or nothing is left to see.
     """
-    from chartbook.textcharts import middle_of
+    from chartbook.textcharts import even_axes, middle_of
 
     layout, traces = figure.get("layout") or {}, figure.get("data") or []
     if (layout.get("meta") or {}).get("chartbook") != "text":
@@ -245,6 +245,7 @@ def ranges(figure: Mapping[str, Any], limits: Mapping[str, str]) -> dict[str, li
             [value for at, value in zip(where, trace.get("y") or []) if (start < at + half * 0.8 and at - half * 0.8 < stop if _is_bar(trace) else start <= at <= stop)]
             for where, trace in zip(drawn, traces)
         ]
+    fitted = {}
     for key, axis, side in (("y_range", "yaxis", "y"), ("y2_range", "yaxis2", "y2")):
         mine = [number for number, trace in enumerate(traces) if trace.get("yaxis", "y") == side]
         values = [value for number in mine for value in seen[number] if value is not None]
@@ -254,7 +255,9 @@ def ranges(figure: Mapping[str, Any], limits: Mapping[str, str]) -> dict[str, li
                 raise ShownError("the chart has no axis on the right, so y2_range does not fit it.")
             found[axis] = _vertical(key, limits[key], values, bars)
         elif "x_range" in limits and values:
-            found[axis] = _fitted(values, bars)
+            fitted[axis] = (values, bars)
+    # Those that are not said have their numbers at the same lines, as in the whole chart
+    found.update(zip(fitted, even_axes(list(fitted.values())) if fitted else []))
     return found
 
 
@@ -271,7 +274,9 @@ def _vertical(key: str, said: str, values: list, bars: bool) -> list:
         raise ShownError(f"the chart has no point in {key}={said}. Those it shows go from {min(values)} to {max(values)}.")
     if bars and (begins is not None and begins > 0 or ends is not None and ends < 0):
         raise ShownError(f"{key}={said} leaves out 0, where a bar begins, and a bar that is cut off says a wrong number. Take 0 in, or draw lines.")
-    fitted = _fitted(values, bars) if values else [0.0, 1.0]
+    from chartbook.textcharts import even_axes
+
+    fitted = even_axes([(values, bars)])[0] if values else [0.0, 1.0]
     return [fitted[0] if begins is None else begins, fitted[1] if ends is None else ends]
 
 
@@ -298,18 +303,15 @@ def _around_the_bars(places: list, drawn: list, traces: list, low, high, half) -
     return min([start, *lines]), max([stop, *lines])
 
 
-def _fitted(values: list, bars: bool) -> list:
-    """An axis around the values that are seen, with a little room; from zero for bars."""
-    bottom, top = min([*values, 0] if bars else values), max([*values, 0] if bars else values)
-    room = (top - bottom) * 0.05 or abs(top) * 0.05 or 1
-    return [0 if bars and bottom == 0 < top else bottom - room, 0 if bars and top == 0 > bottom else top + room]
-
-
 def limited(figure: Mapping[str, Any], limits: Mapping[str, str]) -> dict:
     """The figure with its axes as *limits* say. The points are all in it still."""
+    from chartbook import textcharts
+
     layout = dict(figure["layout"])
     for axis, ends in ranges(figure, limits).items():
-        layout[axis] = {**layout[axis], "range": ends}
+        layout[axis] = {**layout[axis], "range": ends, **(textcharts.vertical(ends) if axis != "xaxis" else {}), **({"zeroline": False} if axis == "yaxis2" else {})}
+        if axis == "yaxis":
+            layout["shapes"] = textcharts.line_at_the_top(ends)
     return {**figure, "layout": layout}
 
 

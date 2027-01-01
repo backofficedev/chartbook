@@ -43,12 +43,36 @@ export function withPoint(drawn: PlotFigure, point: ChartPoint, surface: string)
   return { ...drawn, data: [...drawn.data, dot] };
 }
 
+/** How many steps of 1, 2 or 5 an axis from *low* to *high* has (`steps_of` in chartbook.textcharts); null where its ends are on no ticks. */
+function stepsOf([low, high]: [number, number]): number | null {
+  const tens = Math.floor(Math.log10(high - low));
+  for (const power of [tens - 1, tens]) {
+    for (const unit of [1, 2, 5]) {
+      const step = unit * 10 ** power;
+      const count = Math.round((high - low) / step);
+      if (count >= 1 && count <= 7 && [low, high].every((end) => Math.abs(end / step - Math.round(end / step)) < 1e-6)) return count;
+    }
+  }
+  return null;
+}
+
+/** How many ticks Plotly is asked for on such an axis, to have them where a paper has them: one more than its steps. */
+export const ticksOf = (ends: [number, number]): number => (stepsOf(ends) ?? 5) + 1;
+
 export type AxisRanges = Partial<Record<"xaxis" | "yaxis" | "yaxis2", [string | number, string | number]>>;
 
 /** The figure with its axes where a claim that shows it has them (chartbook.shown); its points are all in it still. */
 export function withAxes(fig: PlotFigure, axes: AxisRanges | undefined): PlotFigure {
   if (!axes) return fig;
   const layout = { ...fig.layout };
-  for (const axis of ["xaxis", "yaxis", "yaxis2"] as const) if (axes[axis]) layout[axis] = { ...layout[axis], range: axes[axis] };
+  // Where they are in the whole chart, which its "All" goes back to
+  layout.meta = { ...layout.meta, whole: { yaxis: layout.yaxis?.range, yaxis2: layout.yaxis2?.range } };
+  for (const axis of ["xaxis", "yaxis", "yaxis2"] as const) {
+    const ends = axes[axis];
+    if (ends) layout[axis] = { ...layout[axis], range: ends, ...(axis !== "xaxis" && { nticks: ticksOf(ends as [number, number]) }), ...(axis === "yaxis" && { zeroline: Number(ends[0]) < 0 && Number(ends[1]) > 0 }) };
+  }
+  const ends = axes.yaxis as [number, number] | undefined;
+  // The grid's line at the top tick, which Plotly leaves out, is a shape
+  if (ends) layout.shapes = stepsOf(ends) === null ? [] : layout.shapes?.map((s: any) => ({ ...s, y0: ends[1], y1: ends[1] }));
   return { ...fig, layout };
 }

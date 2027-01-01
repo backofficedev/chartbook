@@ -159,7 +159,7 @@ def test_a_snapshots_tab_names_what_changed_and_leads_to_it(catalog, page):
 
 def test_the_source_line_of_a_chart_names_what_comes_in_through_a_model(catalog, page):
     _open(page, catalog[0], "/p/acme--model/chart/path")
-    assert "Sources: Federal Reserve Board, H.15; Bureau of Labor Statistics" in page.locator("main").inner_text()
+    assert "Sources: Bureau of Labor Statistics, Federal Reserve Board, H.15" in page.locator("main").inner_text()
 
 
 @pytest.mark.parametrize(("typed", "name"), [("DGS10", "Yields, Daily"), ("Lindqvist", "The yield now"), ("3_months", "The forecast")])

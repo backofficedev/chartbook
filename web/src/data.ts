@@ -320,7 +320,10 @@ export function pipelineColor(id?: string) {
 }
 
 /** Whether the catalog's own catalog.toml requires any field: with no policy, what Diagnostics lists is a suggestion and no fault. */
-export const hasPolicy = Object.values(site.catalog?.policy?.required ?? {}).some((fields) => Array.isArray(fields) && fields.length > 0);
+export const hasPolicy = Object.entries(site.catalog?.policy?.required ?? {}).some(([kind, fields]) => Array.isArray(fields) && fields.some((field) => !(kind === "charts" && field === "depends_on")));
+
+/** What a row of Diagnostics lacks and must have: with no policy, a chart's `depends_on`, the data it is drawn from, and nothing else. */
+export const mustHave = (row: DiagnosticRow): string[] => (hasPolicy ? row.missing : row.missing.filter((field) => row.type === "chart" && field === "depends_on"));
 
 export const pipelineOf = (r: Rec) => byId.get(r.pipeline ?? "") ?? (r.kind === "Pipeline" ? r : undefined);
 export const shortName = (id: string) => id.split(":").pop()!.split("/").pop()!;
