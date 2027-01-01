@@ -382,8 +382,10 @@ y = ["dgs10", "dgs2"]
 | Key | Required | Meaning |
 |---|---|---|
 | `data` | yes | The dataframe, of this project or of one in `[dependencies]`: `"acme/rates:dataframe/treasury_yields"`. It is the chart's `depends_on` too, so you do not write that |
-| `y` | yes | The columns to draw, one line each, 8 at most |
-| `x` | no | The column along the bottom: dates or numbers. Left out, it is the dataframe's `date_col` |
+| `y` | yes | The columns to draw, one line each |
+| `y2` | no | The same, read on a second axis, on the right. `y` and `y2` have 8 lines at most together |
+| `type` | no | `"bar"` draws `y` as bars. `y2` is always lines |
+| `x` | no | The column along the bottom: dates or numbers, and for bars names too. Left out, it is the dataframe's `date_col` |
 | `name` | no | The title on the site, and the caption of the figure in a paper |
 | `caption` | no | A note under the chart. It is printed as `Note: …` |
 | `sources_line` | no | The whole line of sources, in place of the one that ChartBook writes |
@@ -399,9 +401,32 @@ y.two = { column = "dgs2", label = "2-year" }   # `two` is its name in an addres
 
 **A point has an address:** the chart, the line and the date. `cb:chart/yields#dgs10/2026-12-31` is checked wherever a claim's value is ({doc}`claims-and-tables`). Click a point on the site to see its address, with a button that copies it. Along an axis of numbers it is `#rate/2.5`.
 
-**What is refused,** with what to do: lines in two units, a line with no unit beside one that has one, two rows for one date, a column that is not numbers, and a column that is not there. A missing value is a gap in its line, and a value with a gap on both sides is a dot. A monthly series in a daily table is drawn from point to point.
+**What is refused,** with what to do: lines in two units on one axis, a line with no unit beside one that has one, two rows for one date, a column that is not numbers, and a column that is not there. A missing value is a gap in its line, and a value with a gap on both sides is a dot. A monthly series in a daily table is drawn from point to point.
 
-**Not there yet:** formulas (`dgs10 - dgs2`), a second axis, bars, and filters. Make the column in your build, or draw the chart with a script.
+**A formula** has series of the dataframe, numbers, `+ - * /` and brackets. Its key is the line's name in an address:
+
+```toml
+y.dgs10 = { label = "10-year" }
+y.slope = { formula = "dgs10 - dgs2", label = "10-year less 2-year" }
+y2.policy_rate = "effr"                 # on the right; the legend says so
+```
+
+`y.slope = "dgs10 - dgs2"` is the short form, and the line is then called `slope`. ChartBook knows that the difference of two series in `pct` is in `pp`, and draws both on one axis. Where a formula multiplies or divides, it asks for the unit: `{ formula = "100 * (dgs10 - dgs2)", unit = "bps" }`. A date on which one of the series has no value has none for the formula.
+
+**Bars** stand over dates, or over names in the order of the rows:
+
+```toml
+[charts.holders]
+name = "Who holds Treasuries"
+data = "dataframe/holders"
+type = "bar"
+x = "holder"
+y = ["y2025", "y2026"]
+```
+
+In the address of a bar over a name, a dash stands for each space or sign: `cb:chart/holders#y2026/Non-bank-dealers`.
+
+**Filters, lags, joins and styles** are not for here. Make the column in your build, or draw the chart with a script.
 
 **When the data change,** `chartbook run` draws the chart again. Until then `chartbook run --check` and `chartbook audit` fail on it, and a number that cites it is held to the data as they are now. A build script that reads a point with `chartbook.charts.get` reads the chart of the last run: type `chartbook charts draw` before it in the script.
 
@@ -537,7 +562,7 @@ A parquet or Arrow IPC file keeps its own schema and takes none. Polars' `commen
 
 An Excel (`.xlsx`), Stata (`.dta`) or pickle file is not one of these formats. Have the build write the table as parquet or CSV too and declare that, or declare the file as it is under {ref}`[files] <files>`, where ChartBook keeps it and does not read it.
 
-`keep = true` marks a dataframe that cost something to make, the output of a paid API run over a corpus, say: every version of it is kept in the store, `chartbook restore` puts it back on disk (the newest version that passes `chartbook.lock`, else the newest), and a build that would make it again stops first ({doc}`../guide/keeping-costly-outputs`). It is the one value the key takes.
+`keep = true` marks a dataframe that cost something to make, the output of a paid API run over a corpus, say: every version of it is kept in the store, `chartbook restore` puts it back on disk (the newest version that passes `chartbook.lock`, else the newest), and a build that would make it again stops first ({doc}`../guide/keeping-costly-outputs`; {ref}`case by case <config-keep>`). It is the one value the key takes.
 
 `date_col` must be the column's name exactly as it is in the data, capitals included. The build warns when the data has no such column, and `chartbook run --check` fails. A column of text is read as dates for the page's date range where the year comes first (`2020-01-31`), or comes last in four digits and the column shows which number is the month (`01/31/2020`). Otherwise no range is shown, nor for a number such as `20200131`. Store dates as dates where you can.
 
@@ -659,6 +684,7 @@ tags = ["Rates"]
 |---|---|
 | `body` or `body_path` | The statement, in Markdown with `$…$` math; `#key` links name the claim's own values and `cb:` links any asset. Required; one of the two |
 | `name`, `description`, `tags`, `depends_on`, `verified_by`, `publish`, `docs`/`docs_path` | As for every asset ({ref}`config-universal`). `depends_on` is what the claim was made from: dataframes, charts, tables, models, notebooks, files, other claims, here or in a dependency |
+| `shown_by` | The charts and tables to show under the statement, each with limits of its own if you like: `[{ asset = "chart/yields", x_range = ["2024-01", "2026-12"] }]` ({ref}`claims-shown-by`) |
 | `data_path` | A TOML file of the claim's values, which `claims.write` or `chartbook claims write` writes. Or a `.json` file of the same |
 | `data` | A `[claims.<name>.data]` table, for a few fixed values written in place |
 
@@ -1217,6 +1243,21 @@ What your own project uses is counted on each branch and tag of your clone; a br
 - **Moving snapshots.** `chartbook store move PIPELINE --to NAME` takes snapshots only out of a store that is yours or has no owner. A store that is somebody else's, or that you only read, stays as it is, and the move says so: `Left in lab, which you only read: 2 snapshots of acme/rates.` Your projects go on reading them there. With `--keep` nothing is taken out: your snapshots are copied, or somebody else's where no other store of yours has the pipeline. When it takes snapshots out, it names the other people's projects that read them, with `--dry-run` too: they need the new store in their catalog.
 - **Someone has moved on.** `chartbook store forget sam@example.edu` takes their notes out of your stores. The next gc can then move what only they used.
 - **A store you may only read.** ChartBook cannot leave a note there, so its owner cannot see what you use, and `chartbook store gc` there could clear a snapshot you are pinned to. `chartbook run` says so once for each snapshot, with its name and commit. Send the owner the `git tag` line it prints: a clean-up keeps what a tag names, in the owner's clone.
+
+(config-keep)=
+#### `keep = true` and `chartbook restore`, case by case
+
+The workflow is in {doc}`../guide/keeping-costly-outputs`.
+
+- **Which versions are held.** All of them, also of an asset that was renamed or taken out of `chartbook.toml`. Taking out `keep = true` and making a snapshot lets them go at the next `chartbook store gc`. A branch whose `chartbook.toml` still has the mark holds the versions its own snapshots made, as long as it is there, in your clone or on a remote, also after a rebase or a merge. So merge the mark before you delete the one branch that has it. `chartbook store gc --verbose` names the branch that holds a version. Branches are read in your clone: someone who clears a shared store with no clone of your repository goes by the newest snapshot alone.
+- **What stops a run.** A kept output that is not on disk while a snapshot has it. A folder or a glob that has fewer files than the last build here left, or than the version in the store, and none of another name: a folder that was written again under other names is a new version. After you rename the output, the store has it under its old name until your next snapshot, and both commands find it, by its path or by the bytes that `chartbook.lock` has for it.
+- **Which version comes back.** The newest that passes `chartbook.lock`: the locked rows, or those with newer dates after them, in the format the manifest gives now, put at the `path` it gives now. Where that file is missing or damaged in the store, an older one that passes, and the command says so. Where none passes, the newest, and it says so.
+- **An output that is not locked,** such as a model, comes back in the version made on your branch, with its scores file. After a rebase that holds in a clone that has the commit the snapshot was made at. A clone made after the rebase has not, so make a snapshot again after a rebase that others will clone.
+- **With several stores,** an output that is not locked stays out while the store your catalog sends the pipeline to is away, since it may have a newer version. Where the catalog sends it to none, the newest at hand comes back, and the command says that a store that is away may have a newer one.
+- **What is there is not written over.** A scores file of another version is left, and named. A folder gets its lost files back only beside files of the same version: move it away first, or build. A table's picture comes back only from a snapshot of the data that is on disk.
+- **A snapshot that was killed** before it ended: type it again. On the same computer `restore` and `run` pass over what it left. On another computer they wait for it, a day at most. Where it is the only one that may hold the output, both stop until its record comes, its store's owner clears it with `chartbook store gc`, or you type `chartbook run --remake`.
+- **A shallow clone** lacks the older commits, so their snapshots are not found by them. The run stops, and `git fetch --unshallow` gets the history.
+- **After a change of branch** the kept file on disk may be another branch's. `chartbook run` warns, and `chartbook snapshot` stops, where both branches have a snapshot of theirs. The model and its scores file are each named where they are the other's. Where only the scores are, nothing is refused.
 
 (store-away)=
 #### When a store is away

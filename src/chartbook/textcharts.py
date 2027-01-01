@@ -677,7 +677,7 @@ def pdf_of(figure: Mapping[str, Any]) -> bytes:
             sides["y2"] = axes.twinx()
         kind, named, shown = layout["xaxis"]["type"], layout["xaxis"].get("categoryarray"), []
         bars = [trace for trace in traces if trace["type"] == "bar"]
-        along = _places(kind, named)
+        along, width = _places(kind, named), 0.0
         if bars:
             places = sorted({at for trace in bars for at in along(trace["x"])})
             width = 0.8 * min((b - a for a, b in zip(places, places[1:])), default=1) / len(bars)

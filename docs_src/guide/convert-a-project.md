@@ -294,8 +294,8 @@ A coding agent can write `chartbook.toml` for a project with fifty outputs. In t
 
 ```console
 $ chartbook install agents
-Installed the skill in ~/.claude/skills/chartbook (ChartBook 0.9.1)
-Wrote AGENTS.md: a ChartBook section, for the agents that read that file (ChartBook 0.9.1).
+Installed the skill in ~/.claude/skills/chartbook (ChartBook 0.9.2)
+Wrote AGENTS.md: a ChartBook section, for the agents that read that file (ChartBook 0.9.2).
 ```
 
 Then ask:

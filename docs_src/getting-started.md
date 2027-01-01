@@ -208,6 +208,19 @@ Leave the second line out if the data should not have changed, and find out why 
 
 `chartbook run --check` lists what `chartbook.toml` could still say. Errors have to be fixed. What it calls recommended is for your readers, and can wait.
 
+## Let ChartBook draw a chart
+
+A chart of lines or bars needs no script. Add this to `chartbook.toml`, and `chartbook run` again:
+
+```toml
+[charts.both_walks]
+name = "Two Random Walks, drawn by ChartBook"
+data = "dataframe/walks"
+y = ["walk_a", "walk_b"]
+```
+
+On the site (`chartbook docs build`, then `chartbook docs open`), the chart can be zoomed, and a click on a point gives its address. Type that in a note, and ChartBook checks the number: `[100.3](cb:chart/both_walks#walk_a/2024-01-01)`. For a LaTeX paper, `\cbfigure{both_walks}` prints it with its caption and sources. {ref}`Formulas, a second axis and bars <config-text-charts>` take a line each.
+
 ## The everyday commands
 
 Three commands for every day, and three for now and then:

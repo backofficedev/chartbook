@@ -17,6 +17,49 @@ uv tool install chartbook-cli
 
 That is the `chartbook` command, installed once for every project (without uv: `pipx install chartbook-cli`). A project whose scripts load data by name also adds the small `chartbook` package to its own environment (`uv add chartbook`, or `pip install chartbook`), which leaves the versions of polars, pandas and the rest to the project.
 
+## One file beside the code you have
+
+`chartbook.toml` says how the project is built and what it makes:
+
+```toml
+[project]
+name = "My Pipeline"
+
+[scripts]
+build = "python src/build_chart.py"
+
+[dataframes.walks]
+name = "Random Walks"
+path = "./_data/walks.parquet"
+docs = "365 daily observations of two cumulative-sum series."
+
+[charts.random_walks]
+name = "Two Random Walks"
+depends_on = ["dataframe/walks"]
+path = "./_output/random_walks.png"
+```
+
+Build it, commit, keep a copy, and look at it:
+
+```bash
+chartbook run
+git add -A
+git commit -m "First pipeline"
+chartbook snapshot
+chartbook catalog open
+```
+
+Any other project, or a coding agent, now loads that dataset by name, pinned to those exact bytes:
+
+```python
+from chartbook import data
+
+# a polars DataFrame; add .to_pandas() for pandas
+walks = data.load("my_pipeline:walks").collect()
+```
+
+The [5-Minute Quickstart](https://backofficedev.github.io/chartbook/getting-started.html) is this example with its script.
+
 ## What it lets you do
 
 - **Depend:** read another project's dataset by name with `data.load("us_treasury_curve:repo_public")`, pinned by content hash. Nothing moves until you run `chartbook lock inputs --update`.
@@ -40,85 +83,6 @@ Three commands for every day, and three for now and then:
 | `chartbook init` | Once: starts a project from the template, in a new folder |
 | `chartbook lock inputs --update` | Moves this project to newer data of the projects it reads |
 | `chartbook install agents` | Once per project: teaches your coding agent ChartBook |
-
-## A pipeline in three files
-
-A pipeline is just a git folder with a `chartbook.toml` manifest, your code, and a `README.md`. The [5-Minute Quickstart](https://backofficedev.github.io/chartbook/getting-started.html) walks through this example.
-
-`chartbook.toml`:
-
-```toml
-[project]
-name = "My Pipeline"
-description = "A demo pipeline: two random walks and a chart of them"
-
-[scripts]
-build = "python src/build_chart.py"
-
-[dataframes.walks]
-name = "Random Walks"
-description = "Two simulated random walk series"
-sources = ["Simulated"]
-path = "./_data/walks.parquet"
-date_col = "date"
-docs = "365 daily observations of two cumulative-sum series."
-
-[charts.random_walks]
-name = "Two Random Walks"
-description = "Cumulative sums of daily standard-normal draws"
-depends_on = ["dataframe/walks"]
-path = "./_output/random_walks.png"
-docs = "Both series are pure noise. Any pattern you see is your brain's doing."
-```
-
-`src/build_chart.py`, which uses pandas and matplotlib (in an environment you have activated: `uv pip install chartbook pandas pyarrow matplotlib`):
-
-```python
-from pathlib import Path
-
-import matplotlib.pyplot as plt
-import numpy as np
-import pandas as pd
-
-from chartbook import data
-
-rng = np.random.default_rng(seed=42)
-df = pd.DataFrame({
-    "date": pd.date_range("2024-01-01", periods=365, freq="D"),
-    "walk_a": rng.standard_normal(365).cumsum() + 100,
-    "walk_b": rng.standard_normal(365).cumsum() + 100,
-})
-df.to_parquet(data.path("walks"))  # chartbook.toml says where "walks" goes
-
-Path("_output").mkdir(parents=True, exist_ok=True)
-fig, ax = plt.subplots(figsize=(8, 4.5))
-ax.plot(df["date"], df["walk_a"], label="walk_a")
-ax.plot(df["date"], df["walk_b"], label="walk_b")
-ax.set_title("Two Random Walks")
-ax.legend()
-fig.tight_layout()
-fig.savefig("_output/random_walks.png", dpi=150)
-plt.close(fig)
-```
-
-Add a `README.md`, and a `.gitignore` that lists `.venv/`, `docs/`, `_data/` and `_output/`. If the folder is not in git yet, type `git init` first. Then run it, commit, snapshot, and browse:
-
-```bash
-chartbook run
-git add -A
-git commit -m "First pipeline"
-chartbook snapshot
-chartbook catalog open
-```
-
-Any other project, or a coding agent, now loads that dataset by name, pinned to those exact bytes:
-
-```python
-from chartbook import data
-
-# a polars DataFrame; add .to_pandas() for pandas
-walks = data.load("my_pipeline:walks").collect()
-```
 
 ## One catalog for your team and your agents
 
@@ -160,9 +124,7 @@ uv run doit
 
 `uv run doit build_package` skips the test matrix, and `uv run doit test` runs the suite on one Python.
 
-### Building from source needs Node for one part
-
-A site is drawn, unless your settings name another writer, by a React app that comes compiled in the wheel on PyPI, so installing from PyPI needs nothing more. Building ChartBook from source (`pip install git+https://github.com/backofficedev/chartbook`, `pip install .`, `uv build`) compiles that app with [Node](https://nodejs.org/) 24 or later. Without Node the build still succeeds, with a warning, and leaves the React app out: everything else works, and building a site says what is missing. In a development checkout (`uv sync`), build it once yourself: `cd web && npm ci && npm run build` ([web/README.md](web/README.md)).
+Building from source also needs [Node](https://nodejs.org/) 24 or later, for the app that draws the sites. In a development checkout, build it once: `cd web && npm ci && npm run build` ([web/README.md](web/README.md)). An install from PyPI needs none of this.
 
 ## License
 

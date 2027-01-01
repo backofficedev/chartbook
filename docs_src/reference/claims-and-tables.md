@@ -27,11 +27,34 @@ range = { min = 0, max = 25 }
 
 `bounds = "probability"`, `"correlation"`, or `"nonnegative"` are shorthands. Missing values are skipped; `NaN` and infinities fail `chartbook run --check`. The older `units = "Percent"` still loads as `pct`.
 
+(claims-shown-by)=
+## A claim that shows a chart
+
+`shown_by` puts a chart under the sentence, with limits chosen for what it says:
+
+```toml
+[claims.slope]
+body = "The curve steepened through 2026."
+shown_by = [{ asset = "chart/yields", x_range = ["2024-01", "2026-12"] }]
+```
+
+| Key | Meaning |
+|---|---|
+| `asset` | The chart, of this project or of another: `"chart/yields"`, `"acme/rates:chart/yields"`. A table is shown whole |
+| `x_range` | Where the axis begins and ends. `["2024-01", "2026-12"]` takes both months whole, `["2024"]` is all since then, and `["", "2026-12"]` all until then |
+| `y_range`, `y2_range` | The same of the axis on the left, and of the one on the right: `[-1, 1]`. Left out, they fit what is seen |
+| `caption` | The words under the chart, in place of its name |
+
+`shown_by = ["chart/yields"]` shows it whole. The claim's page says the limits, and links to the whole chart. Limits need {ref}`a chart written as text <config-text-charts>`.
+
+- **The chart is part of what the claim says.** New limits reopen the review of its text, and not the review of how the chart is made.
+- **It is short for a picture at the end of the text:** `![](cb:chart/yields?x_range=2024-01..2026-12)`. Type that yourself to have the chart in another place, in a claim whose text is a file (`body_path`), or in a note or a README.
+
 ## `cb:` links and query parameters
 
 - Inside a claim's own `body`, `#key` names one of its values.
 - Everywhere else (notes, site pages, write-ups, notebook Markdown), use `cb:` with the asset kind: `cb:dataframe/yields`, `cb:claim/peak_10y#peak`, `cb:table/fit#ols/beta`.
-- A point of {ref}`a chart written as text <config-text-charts>` is cited by its line and its date: `[4.18%](cb:chart/yields#dgs10/2026-12-31)`. A date with no point fails, and the message names the nearest ones. In the address of a time, the colons are dashes: `2026-12-31T09-30-00`. A chart that a script drew has no points to cite: put the number in a claim.
+- A point of {ref}`a chart written as text <config-text-charts>` is cited by its line and its date, or the name that a bar stands over: `[4.18%](cb:chart/yields#dgs10/2026-12-31)`. A date with no point fails, and the message names the nearest ones. In the address of a time, the colons are dashes: `2026-12-31T09-30-00`. A chart that a script drew has no points to cite: put the number in a claim.
 - A number linked with `cb:` in an asset's `description` is checked too. The asset's page shows a description as it is typed, so a text with links goes in `docs`.
 - Another pipeline's value takes the pipeline's name first, in a claim's body too: `[4.26%](cb:rates:claim/curve_at_end#ten_year)`, or with its scope, `cb:acme/rates:claim/curve_at_end#ten_year`. The pipeline is one of `[dependencies]`, named by its key there or by its own ID: after `chartbook add acme/rates --as rates`, `cb:rates:claim/...` and `cb:acme/rates:claim/...` are the same.
 - An HTML anchor is read as the Markdown link of the same address and text: `<a href="#ten_year">4.26%</a>` in a claim's own `body`, `<a href="cb:claim/peak_10y#peak">4.98%</a>` elsewhere. One in code or in a comment is no link.
@@ -284,6 +307,7 @@ FAIL paper.tex:2: \cbchek{7.5\%}{claim/inflation_now\#peak}: \cbchek is no macro
 
 The note is the chart's `caption`, and the sources are {ref}`the same line as on the site <config-chart-sources>`. All three take a chart that a script drew too, where it has a picture that LaTeX can read.
 
+- **As a claim shows it:** each of the three takes `claim/NAME` too, and prints the chart with {ref}`the limits of that claim <claims-shown-by>`: `\cbfigure{claim/slope}`, with the label `fig:claim/slope`. Of a claim that shows several charts, `claim/slope/2` is the second.
 - **A figure across two columns** is one of your own, `\begin{figure*}`, with `\cbchart` and `\cbnotes` in it. `\cbfigure` is a whole figure and goes in no other.
 - **After a change of a name, a caption or a source,** export again. Until then `chartbook run --check` says that the paper's file has the old words.
 - **A chart that cannot be drawn** of its data is left out of the file, and LaTeX stops where the paper has it.
@@ -330,7 +354,7 @@ A claim takes both, so `chartbook review add claim/x` with no `--scope` stops an
 - **Reviews recorded before 0.9.2** had other scopes, and are read as they were. `definition` counts as a method review, and ends by its old rule: when the definition it names changes, the sentence of a claim included. `value` of a claim, a note or a file counts as a text review, and ends when its data or its definition changes. `value` of a table, a dataframe, a chart or a model was of the data itself: it is shown as `numbers reviewed` (or `file reviewed`), ends when the data changes (of a model, its scores too), and no new one can be made, since the method covers the numbers. A `definition` review of a note or a file is history: it is shown, and never asked for again.
 - **Which fields a review has:** any you like, and each is shown. ChartBook reads `verdict` (what a policy matches and what gives the line its mark), `reviewer`, `role` and `reviewed_at`. A name that is nearly one of these, `verdit`, is said by `chartbook run --check` and by `chartbook review add`, and so is `status = "approved"` in a review written by hand with no `verdict`.
 - **Which review is a person's last word:** the one with the latest `reviewed_at`, whatever its time zone. One written by hand may leave its moment open, with no `reviewed_at`, a day alone, or a time with no zone. It is then after the reviews above it in its file and before those below, as far as their times allow. So a rejection added below an approval takes it back. Where that does not settle it, as between two files, the approval counts as the earlier: give both a time with a zone, `2026-12-01T10:00:00Z`. A `reviewed_at` that is no date (`yesterday`) is refused, by `chartbook review add` and by every command that reads the file; `chartbook review add` writes the time it is where you give none.
-- **Policies (`[[policy.reviews]]` and `[policy.units]`):** a review rule counts approvals. A rejection, a review with no verdict, or a verdict in a word of your own meets a rule only where the rule's `match` names that verdict. So does an approval that comes with changes or conditions (`accepted with changes`, `approved with minor revisions`, `passed with conditions`, `ok but ...`, `approved pending ...`): it is no approval.
+- **Policies (`[[policy.reviews]]` and `[policy.units]`):** a review rule counts approvals. A rejection, a review with no verdict, or a verdict in a word of your own meets a rule only where the rule's `match` names that verdict. A rule with no `reviewer_type` in its `match` is met by an AI's approval too: write `match = { reviewer_type = "human" }` where you mean a person. An approval with changes or conditions (`accepted with changes`, `ok but ...`, `approved pending ...`) is no approval.
 - **A review of an asset that is not there** counts for nothing: a typo in `asset`, an asset renamed or removed since, in this project or in a dependency (one that `chartbook.lock` does not pin). `chartbook audit` and `chartbook run --check` fail and name the file, and `chartbook review ls` lists it.
 - **Which verdicts are approvals:** an approval is a verdict that begins with a word of approval (`approved`, `accepted`, `passed`, `verified`, `confirmed`, `checked`, `replicated`, `reproduced`, `cleared`, `signed off`, `ok`, `lgtm`) and says nothing that negates or qualifies it. `Approved: all good` and `approved (second pass)` are approvals: what follows a colon, a dash or a comma, or stands in brackets, is a comment, and is read by the same rule. `approved in principle`, `approved pending the fix`, `Approved: but fix the unit`, `checked and wrong` and `approved - not the footnote` are none. In doubt, a verdict is no approval. `chartbook audit` and `chartbook review ls` name each verdict that begins as an approval and is not counted as one, once, with the words that take it back (`--json`: `verdicts_not_counted`). A plain `--verdict approved` counts.
 

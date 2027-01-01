@@ -112,8 +112,8 @@ Claude Code finds its instructions in the project already. For Cursor, Codex and
 
 ```console
 $ chartbook install agents
-Installed the skill in ~/.claude/skills/chartbook (ChartBook 0.9.1)
-Wrote AGENTS.md: a ChartBook section, for the agents that read that file (ChartBook 0.9.1).
+Installed the skill in ~/.claude/skills/chartbook (ChartBook 0.9.2)
+Wrote AGENTS.md: a ChartBook section, for the agents that read that file (ChartBook 0.9.2).
 ```
 
 Commit it with what the first build made:

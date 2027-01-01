@@ -123,6 +123,30 @@ The ten-year yield ended the year at [4.18%](cb:chart/yields#dgs10/2026-12-31).
 
 On the site, click a point for its address. The link in the paper opens the chart with that point marked. {ref}`All the keys <config-text-charts>`.
 
+**A formula, and a second axis.** To draw the difference of the two, with the policy rate on the right:
+
+```toml
+[charts.slope]
+name = "The yield curve and the policy rate"
+data = "dataframe/treasury_yields"
+y.slope = { formula = "dgs10 - dgs2", label = "10-year less 2-year" }
+y2.policy_rate = "effr"
+```
+
+**The part that a sentence is about.** A claim can show the chart with dates of its own, and the paper prints it so:
+
+```toml
+[claims.steeper]
+body = "The curve [steepened](cb:chart/slope) through 2026."
+shown_by = [{ asset = "chart/slope", x_range = ["2024-01", "2026-12"] }]
+```
+
+```latex
+\cbfigure{claim/steeper}
+```
+
+Whoever reviewed the sentence is asked again when you change the dates, and whoever reviewed the chart is not. {ref}`More about it <claims-shown-by>`.
+
 (paper-other-projects)=
 ## Cite another project's numbers
 

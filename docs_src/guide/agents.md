@@ -86,4 +86,6 @@ If a source can only be pulled elsewhere, such as at a Bloomberg Terminal, your 
 
 The same goes for `chartbook lock outputs`. It accepts changed data, so look at what changed first.
 
+After new data, ask your agent to bring the text up to date. It types the new numbers, reads each sentence around them, and tells you which words no longer fit. You can ask it for a first review too. It signs with its own name and is marked `ai`, and the reviews that a rule asks of a person stay yours ({ref}`a first read by an agent <agent-first-read>`).
+
 An agent that sees `Upgrade: ` and a command gives you that line, and does not run it unasked: it changes the ChartBook of every project on your computer, or the version that this project pins ({ref}`more <update-notice>`).

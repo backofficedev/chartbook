@@ -440,9 +440,23 @@ data = "dataframe/treasury_yields"
 y = ["dgs10", "dgs2"]
 ```
 
-`x` is the dataframe's `date_col` unless written. `y` is at most 8 columns of one
-unit, or a row each: `y.two = { column = "dgs2", label = "2-year" }`.
-`sources_line = "..."` replaces the line of sources.
+- `x` is the dataframe's `date_col` unless written. It holds dates or numbers; bars stand over names too.
+- `y` is a list of columns of one unit, or a row each: `y.two = { column = "dgs2", label = "2-year" }`.
+  A row may be a formula: `y.slope = "dgs10 - dgs2"`, or `{ formula = "100 * (dgs10 - dgs2)", unit = "bps" }`.
+- `y2` takes the same, and is read on a second axis, on the right. `y` and `y2` have at most 8 lines together.
+- `type = "bar"` draws `y` as bars. `y2` is always lines.
+- `sources_line = "..."` replaces the line of sources.
+
+**A claim that shows a chart, with limits of its own:**
+
+```toml
+[claims.slope]
+body = "The curve steepened through 2026."
+shown_by = [{ asset = "chart/yields", x_range = ["2024-01", "2026-12"] }]
+```
+
+`shown_by` adds the chart to the end of the claim's text. It takes `y_range = [-1, 1]`, `y2_range` and
+`caption` too, and a plain name for a chart or a table that is shown whole: `shown_by = ["chart/yields"]`.
 
 ### Notebooks
 

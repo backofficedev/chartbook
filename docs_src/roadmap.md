@@ -203,10 +203,8 @@ decided or found out first. They are roughly in order of how soon they could sta
 
 ## Charts written as text: what comes next
 
-A chart can be a few lines of `chartbook.toml` ({ref}`config-text-charts`). What it cannot do yet, in this order:
+A chart can be a few lines of `chartbook.toml` ({ref}`config-text-charts`). What it cannot do yet:
 
-- Formulas (`y.slope = "dgs10 - dgs2"`), a second axis, and bars.
-- A claim that shows a chart with limits of its own, so that the reader sees the part the sentence is about.
 - Points of the Plotly charts that scripts draw, more than one dataframe in a chart, and the formatting rules of a journal or an office.
 
 Filters, joins and styling stay out: they are for the build, or for a chart drawn by a script.
@@ -343,7 +341,6 @@ Found by reviews and by the first runs on Windows, and left for a later version:
 - A snapshot holds no list of what the paper cites, so the owner of an upstream claim cannot see
   that a paper cites it.
 - `chartbook lineage` prints a gap and exits 0; `chartbook audit` exits 1 for one.
-- A review of a value goes out of date when its number is typed again with another rounding.
 - Search: a link's address is searched in two forms by the site and by the command; an excerpt
   can show a raw `<a href>`; the command's excerpt keeps Markdown marks that the site removes.
 - An upstream table that nobody reviewed is passed over by the whole audit, where an upstream

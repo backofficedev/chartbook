@@ -71,7 +71,6 @@ chartbook
 ../apidocs/chartbook/chartbook.tomlfile
 ../apidocs/chartbook/chartbook.run
 ../apidocs/chartbook/chartbook.built
-../apidocs/chartbook/chartbook.older
 ../apidocs/chartbook/chartbook.build_docs
 ../apidocs/chartbook/chartbook.check
 ../apidocs/chartbook/chartbook.diagnostics

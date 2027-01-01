@@ -270,7 +270,7 @@ That is PyPI, with the token from `UV_PUBLISH_TOKEN` or `--token`.
 
 ### The docs and the demo catalog
 
-GitHub Pages serves the `docs/` folder of the `gh-pages` branch, and a release replaces it with a fresh `uv run doit sphinx`. Beside the docs is the demo catalog, in `docs/demo-catalog/`: the catalog that {doc}`the tutorial <tutorials/explore-a-catalog>` makes. The numbers of the tutorial's example PDF link into it, so one script makes both. It does what the tutorial says, and publishes nothing:
+GitHub Pages serves the docs from the `docs/` folder of this repository's `gh-pages` branch. It serves the demo catalog, the one that {doc}`the tutorial <tutorials/explore-a-catalog>` makes, from a repository of its own, [backofficedev/demo-catalog](https://github.com/backofficedev/demo-catalog). The numbers of the tutorial's example PDF link into it, so one script makes both. It does what the tutorial says, and publishes nothing:
 
 ```bash
 cd web
@@ -280,7 +280,7 @@ cd ..
 uv run python docs_src/_demo/make_demo_catalog.py
 ```
 
-It clones the four public repositories into a temporary folder, and takes some five minutes. It needs `xelatex`. It writes two things:
+It clones the four public repositories into a temporary folder, and takes some five minutes. It needs `xelatex`. Where the four are ready for the release on your computer and not pushed yet, add `--projects-in FOLDER`, the folder that holds them: it clones what is committed there. It writes two things:
 
 - `docs_src/_static/examples/us-rates-outlook.pdf`, which is committed to `main` and reaches the site with the docs;
 - `_build/demo-catalog/`, some 130 MB, which is not committed to `main`.
@@ -290,11 +290,21 @@ It stops, and writes neither, where one of them holds a folder of your computer,
 At a release:
 
 1. Run the script before the tag, at the version to be released: the foot of each page of the catalog says which ChartBook made it. Commit the PDF.
-2. Build the docs.
-3. In a checkout of `gh-pages`, replace what is in `docs/` with the new docs, then copy `_build/demo-catalog` to `docs/demo-catalog`. Replacing the docs takes the old catalog away, so do not leave the copy out.
-4. When GitHub Pages has built, click a few numbers of the PDF on the site.
+2. Put the catalog in its repository, as one commit in place of the earlier one, so that the repository does not grow by some 40 MB each time:
 
-Where neither the tutorial's repositories nor the look of a catalog has changed, keep the PDF and the `docs/demo-catalog/` that are there: a new copy adds some 40 MB to the repository.
+   ```bash
+   cd _build/demo-catalog
+   git init -b main
+   git add -A
+   git commit -m "The demo catalog, made with ChartBook 0.9.2"
+   git push --force https://github.com/backofficedev/demo-catalog.git main
+   ```
+
+   The script has written its `README.md`, and the `.nojekyll` that GitHub Pages needs. In the settings of the repository, Pages serves the branch `main` from `/`, which is set once.
+3. Replace what is in `docs/` on `gh-pages` with a fresh `uv run doit sphinx`.
+4. When GitHub Pages has built both, click a few numbers of the PDF on the site. Push the four projects, if they were not, so that the catalog's links to their commits work.
+
+Where neither the tutorial's repositories nor the look of a catalog has changed, keep the PDF and the catalog that are there.
 
 ## Questions?
 

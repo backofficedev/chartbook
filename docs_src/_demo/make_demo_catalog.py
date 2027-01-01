@@ -4,9 +4,13 @@ Run from the repository root: ``uv run python docs_src/_demo/make_demo_catalog.p
 tutorial says (docs_src/tutorials/explore-a-catalog.md), with the ChartBook of this checkout: it clones
 the four public projects, builds and snapshots them, and builds the catalog. It writes
 
-- ``_build/demo-catalog/``, the catalog's site, which a release copies to
-  https://backofficedev.github.io/chartbook/demo-catalog/ (docs_src/contributing.md, "Building a release");
+- ``_build/demo-catalog/``, the catalog's site, which a release puts at
+  https://backofficedev.github.io/demo-catalog/ (docs_src/contributing.md, "Building a release");
 - ``docs_src/_static/examples/us-rates-outlook.pdf``, the paper, with a link into that catalog on each number.
+
+``--projects-in FOLDER`` clones them from a folder that holds the four, as they are committed there, for a release
+whose projects are not pushed yet. Each clone's ``origin`` is its GitHub address all the same, which gives a
+pipeline its ID and the catalog its links.
 
 It publishes nothing. Before it writes either, it looks through both for what must not be public: this
 computer's folders and name, and email addresses. It stops where it finds one, or where a link of the
@@ -30,11 +34,19 @@ from urllib.parse import unquote
 
 from chartbook.writers import react
 
-ADDRESS = "https://backofficedev.github.io/chartbook/demo-catalog"
+ADDRESS = "https://backofficedev.github.io/demo-catalog"
 #: In the order the tutorial builds them, each after what it reads
 PROJECTS = ("us-treasury-curve", "treasury-rate-forecasts", "us-rates-outlook", "us-macro-indicators")
 #: The paper's title, as LaTeX, for the PDF's own record of it
 TITLE = r"U.S. Treasury Yields \& Rate Forecast"
+#: What the repository that serves the catalog says of itself
+README = f"""# ChartBook demo catalog
+
+The catalog that [ChartBook's tutorial](https://backofficedev.github.io/chartbook/tutorials/explore-a-catalog.html) makes: {ADDRESS}/
+
+Every file here is generated. To change one, see "The docs and the demo catalog" in
+[ChartBook's contributing page](https://backofficedev.github.io/chartbook/contributing.html).
+"""
 SITE = Path("_build/demo-catalog")
 PDF = Path("docs_src/_static/examples/us-rates-outlook.pdf")
 #: Files of the shell and of Plotly, minified: no words of ours, and much that looks like an address
@@ -43,7 +55,14 @@ _EMAIL = re.compile(rb"[A-Za-z0-9][A-Za-z0-9._%+-]*@[A-Za-z0-9-]+(?:\.[A-Za-z0-9
 _LINK = re.compile(rb"/URI\s*\((.*?)(?<!\\)\)", re.S)
 
 
-def build(root: Path) -> tuple[Path, Path]:
+def clone(name: str, projects_in: Path | None, root: Path, typed) -> None:
+    """The project *name* in *root*, from GitHub or from *projects_in*, with its GitHub address as ``origin``."""
+    address = f"https://github.com/backofficedev/{name}.git"
+    typed("git", "clone", "--quiet", str(projects_in.resolve() / name) if projects_in else address, name)
+    typed("git", "remote", "set-url", "origin", address, cwd=root / name)
+
+
+def build(root: Path, projects_in: Path | None = None) -> tuple[Path, Path]:
     """The tutorial's catalog and paper, made in *root*: the site's folder and the PDF."""
     home, temporary = root / "home", root / "tmp"
     home.mkdir()
@@ -62,7 +81,7 @@ def build(root: Path) -> tuple[Path, Path]:
 
     typed(chartbook, "catalog", "init", "--title", "ChartBook Demo Catalog")
     for name in PROJECTS:
-        typed("git", "clone", "--quiet", f"https://github.com/backofficedev/{name}.git")
+        clone(name, projects_in, root, typed)
         for command in (("trust", "."), ("run",), ("snapshot",)):
             typed(chartbook, *command, cwd=root / name)
     typed(chartbook, "catalog", "build")
@@ -128,6 +147,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--site", type=Path, default=SITE, help=f"Where the catalog's site goes (default: {SITE.as_posix()})")
     parser.add_argument("--pdf", type=Path, default=PDF, help=f"Where the PDF goes (default: {PDF.as_posix()})")
+    parser.add_argument("--projects-in", type=Path, metavar="FOLDER", help="Clone the four projects from this folder, not from GitHub")
     arguments = parser.parse_args()
     if not react.is_installed():
         sys.exit("The app that draws a site is not built. In web/: npm ci, then npm run build.")
@@ -135,12 +155,14 @@ def main() -> None:
         sys.exit("The PDF needs xelatex, and there is none on PATH.")
     with tempfile.TemporaryDirectory(prefix="cbdemo-") as scratch:
         root = Path(scratch)
-        site, pdf = build(root)
+        site, pdf = build(root, arguments.projects_in)
         problems = check(site, pdf, not_public(root))
         if problems:
             sys.exit("\n".join(["Nothing was written. To put right first:", *problems]))
         shutil.rmtree(arguments.site, ignore_errors=True)
         shutil.copytree(site, arguments.site)
+        (arguments.site / ".nojekyll").touch()  # GitHub Pages then serves every file as it is
+        (arguments.site / "README.md").write_text(README, encoding="utf-8", newline="\n")
         arguments.pdf.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(pdf, arguments.pdf)
     size = sum(file.stat().st_size for file in arguments.site.rglob("*") if file.is_file())
