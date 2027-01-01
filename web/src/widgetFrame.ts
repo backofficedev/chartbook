@@ -73,7 +73,7 @@ export function newNonce(): string {
 export function themeCss(colors: Colors = {}, scheme?: string): string {
   const ink = safeColor(colors.ink, "#141413");
   const ink2 = safeColor(colors.ink2, "#52514e");
-  const ink3 = safeColor(colors.ink3, "#868580");
+  const ink3 = safeColor(colors.ink3, "#6a6a6a");
   const surface = safeColor(colors.surface, "#ffffff");
   const surface2 = safeColor(colors.surface2, "#f2f2ef");
   const line = safeColor(colors.line, "#d3d2cc");

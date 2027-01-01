@@ -57,6 +57,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **The skill, AGENTS.md and the guide look for copies of an old number first.** They ran `chartbook claims unlinked` after the linked numbers were corrected, when it finds nothing: a title kept the old number, and every check said OK. Renew your copy of the skill with `chartbook install claude-skill`.
 - **No badge is green where the audit says a rule is not met.** It was on a catalog's own page of a snapshot that 0.9.1 made, and on every page where the rule is in the catalog.
+- **A badge says where only an AI approved:** `Reviewed: method, text (ai)`. It read `Reviewed: method, text`, as if a person had.
+- **A count under a project's title shows what it counts.** A click on `1 not approved` went to the first ten claims, and the one it meant was on a later page of the list. Now the lists have only those, with `Show all` beside them.
+- **A table or a claim that a note shows cut says so:** `20 of 100 rows`, with a link to all of them.
+- **A link to a heading of the same text works in a catalog:** `[the costs](#costs)` was plain text there.
+- Under "Cited By" on a Sphinx or MkDocs catalog, a project called `Rates, Spreads` has its name. It was `Rates and #44; Spreads`.
+- The small grey text of a site is darker in every theme, and easier to read.
+- With the keyboard, the first press of Tab on a page offers `Skip to content`, past the menu.
 - **A site shows the later of two reviews of one day.** Where a person approved a table and rejected it the same day, with only the day written, the audit said `rejected` and the site `Reviewed: method`.
 - **A site made with Sphinx builds again in a new installation.** A new version of a library that it uses (linkify-it-py 3.0.0, of 2026-12-30) stopped every build with `chartbook-cli[sphinx]`. With 0.9.1: `uv tool install "chartbook-cli[sphinx]" --with "linkify-it-py<3"`.
 - **A review of a note or a file holds on every system.** Git ends the lines of a text its own way on Windows, and a review was of the bytes. So a rejection given there was lost on a Mac, and the approval before it counted again. Reviews you have count as they are.

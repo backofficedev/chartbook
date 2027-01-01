@@ -997,7 +997,7 @@ export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
             </span>
           )}
         </div>
-        <span className="ml-auto text-[10.5px] text-ink-3/80 print:hidden">
+        <span className="ml-auto text-[10.5px] text-ink-3 print:hidden">
           {inPipelineView
             ? "Hover to preview · Click to open · Inspect assets to drill down"
             : focus

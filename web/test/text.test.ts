@@ -1,11 +1,17 @@
 // Run with `npm test`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { dayOf, localDate, paramText, safeDecode, withoutMarkers, yearOf, counted, withoutTitle, shortDtype, kindsWords, publicationOf, crossHref, dotted, mathParts, upstreamWords, withoutFormulas, headingNamed, headingSlug, claimsAndTablesLead, kindUnderName, openedAtHome } from "../src/text.ts";
+import { dayOf, localDate, paramText, safeDecode, withoutMarkers, yearOf, counted, cutWords, withoutTitle, shortDtype, kindsWords, publicationOf, crossHref, dotted, mathParts, upstreamWords, withoutFormulas, headingNamed, headingSlug, claimsAndTablesLead, kindUnderName, openedAtHome } from "../src/text.ts";
 
 test("a bad escape is kept as written", () => {
   assert.equal(safeDecode("%E0%A4"), "%E0%A4");
   assert.equal(safeDecode("a%20b"), "a b");
+});
+
+test("a list that is cut says how many there are of how many, and a whole one nothing", () => {
+  assert.equal(cutWords(20, 100, "row"), "20 of 100 rows");
+  assert.equal(cutWords(20, 1234, "value"), "20 of 1,234 values");
+  assert.equal(cutWords(20, 20, "row"), undefined);
 });
 
 test("a bare date is that day where the reader is", () => {

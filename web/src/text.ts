@@ -72,6 +72,9 @@ export function withoutMarkers(s: string): string {
 /** A number and what it counts: "1 pipeline", "2,310 pipelines". */
 export const counted = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 
+/** What is said under a list cut to its first *shown* of *all*: "20 of 100 rows"; nothing where all of it is there. */
+export const cutWords = (shown: number, all: number, one: string): string | undefined => (all > shown ? `${shown} of ${counted(all, one)}` : undefined);
+
 /** Several facts on one line, "5 charts · 3 tables": where it wraps, the dot ends a line and never begins one. */
 export const dotted = (parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join("\u00a0· ");
 

@@ -88,14 +88,14 @@ export function ReviewBadge({ r, row = false, toReviews }: { r: Rec; row?: boole
 /**
  * One quiet line under a page's title: of the claims and tables the page gathers, how many are reviewed, how many
  * have a review out of date, how many are not approved and how many nobody reviewed, by the writer's word of each
- * (a record's `review`). Each count goes to the list (*to*, with the state). Nothing where none of them says how its
+ * (a record's `review`). Each count goes to the list (*to*, with the state and what the count says). Nothing where none of them says how its
  * reviews stand: their pipelines record no review, or the site shows none.
  *
  * @param standings One for each thing counted: its record's `review`, or undefined where it has none.
  * @param lead What is counted, before the counts: written by how many there are, those with no state among them.
  * @param unsaid What is said of those with no state.
  */
-export function StandingLine({ standings, lead, unsaid: without = "of a pipeline that records no reviews", to }: { standings: (ReviewStanding | undefined)[]; lead: (counted: number) => string; unsaid?: string; to: (state: string) => void }) {
+export function StandingLine({ standings, lead, unsaid: without = "of a pipeline that records no reviews", to }: { standings: (ReviewStanding | undefined)[]; lead: (counted: number) => string; unsaid?: string; to: (state: string, said: string) => void }) {
   const counts = standingCounts(standings);
   if (!counts.length) return null;
   const unsaid = standings.filter((s) => s === undefined).length;
@@ -105,7 +105,7 @@ export function StandingLine({ standings, lead, unsaid: without = "of a pipeline
       {counts.map((c, i) => (
         <span key={c.said}>
           {i > 0 && <span aria-hidden>{" · "}</span>}
-          <button type="button" data-print="" data-standing={c.state} onClick={() => to(c.state)} className="rounded-sm text-ink-2 underline decoration-line-strong underline-offset-2 hover:text-ink">
+          <button type="button" data-print="" data-standing={c.state} onClick={() => to(c.state, c.said)} className="rounded-sm text-ink-2 underline decoration-line-strong underline-offset-2 hover:text-ink">
             {standings.length > 1 && `${c.count} `}{c.said}
           </button>
         </span>
@@ -232,7 +232,7 @@ export function ReviewTimeline({ reviews }: { reviews?: ReviewRecord[] }) {
             >
               Earlier: {counted(earlier.length, "review")} that a later one by the same reviewer replaced
             </summary>
-            <div className="border-t border-line opacity-80">
+            <div className="border-t border-line">
               <ReviewRows reviews={earlier} />
             </div>
           </details>

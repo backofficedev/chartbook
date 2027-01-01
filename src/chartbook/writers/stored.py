@@ -14,7 +14,8 @@ text), MyST's directives and roles (shown as the text or the code they
 are), math (shown as its source, but on the React site: :func:`_math_said`),
 the name its owner gave a footnote (each is written again under its number),
 pictures (their alternative text), and a link that is not a plain web
-address (its text).
+address (its text). A link to a heading of the write-up itself, ``#costs``,
+is kept, and leads there and nowhere else (:func:`_join_headings`).
 
 The result is ordinary Markdown, the same for both site tools, and real
 text of the page: it is searched, and its headings are in the page's
@@ -36,6 +37,7 @@ import html
 import re
 import string
 from contextvars import ContextVar
+from urllib.parse import quote, unquote
 
 #: The most blocks of a write-up a page carries; the rest is said to be in the snapshot's own site
 BLOCKS_SHOWN = 2_000
@@ -138,12 +140,53 @@ def inert_markdown(text: object, *, resolve_cb=None, resolve_cb_embed=None, as_w
             reader.block.ruler.before("fence", "math_block", _read_math_block, {"alt": ["paragraph", "blockquote", "list"]})
             reader.block.ruler.before("fence", "amsmath", _read_amsmath, {"alt": ["paragraph", "blockquote", "list"]})
         tokens = reader.parse(text)
-        lines, _ = _blocks(tokens, 0, len(tokens), [BLOCKS_SHOWN], 0, resolve_cb=resolve_cb, embed=resolve_cb_embed)
+        places = _join_headings(tokens)
+
+        def resolve(href: str):
+            # a claim's own `#key` first, as on its project's site
+            return (resolve_cb(href) if resolve_cb is not None else None) or places.get(href)
+
+        lines, _ = _blocks(tokens, 0, len(tokens), [BLOCKS_SHOWN], 0, resolve_cb=resolve, embed=resolve_cb_embed)
     except Exception:  # noqa: BLE001 - someone else's text: shown as text rather than not at all
         return "\n".join(fenced(text)) + "\n"
     finally:
         _AS_WRITTEN.reset(token)
     return "\n".join(lines).strip("\n") + "\n"
+
+
+#: What the ID of a place in a write-up begins with, on a page of Sphinx or MkDocs: no ID of the page's own does
+_PLACE = "in-text-"
+
+
+def _join_headings(tokens) -> dict:
+    """The links of a write-up to its own headings: for each ``#name`` as written that names one, where it goes on the page.
+
+    By the anchor GitHub gives a heading, as the React shell finds one
+    (``headingNamed`` in ``web/src/text.ts``): that shell is given
+    ``#name``. Each site tool makes other IDs, so there the heading is given
+    one of this module's own, written before it (:data:`_PLACE`). Either way
+    only a heading at the margin, which is written as one, and a name made
+    here of its words, percent-encoded.
+    """
+    met: dict = {}
+    headings: dict = {}
+    for token, words in zip(tokens, tokens[1:]):
+        if token.type == "heading_open" and token.level == 0:
+            said = "".join(" " if c.type == "softbreak" else c.content for c in words.children or [] if c.type != "image")
+            slug = re.sub(r"[^\w\- ]", "", said.strip().lower()).replace(" ", "-")
+            before = met.get(slug, 0)
+            met[slug] = before + 1
+            headings.setdefault(f"{slug}-{before}" if before else slug, token)
+    places: dict = {}
+    for token in tokens:
+        for child in token.children or []:
+            href = child.attrGet("href") if child.type == "link_open" else None
+            name = unquote(href[1:]).lower() if isinstance(href, str) and href.startswith("#") else ""
+            if name and name in headings:
+                place = quote(name, safe="")
+                places[href] = f"#{place}" if _AS_WRITTEN.get() else f"#{_PLACE}{place}"
+                headings[name].meta["place"] = f"{_PLACE}{name}"
+    return places
 
 
 #: The longest formula kept as one; a longer one is its source
@@ -337,6 +380,8 @@ def _blocks(tokens, start: int, end: int, left: list, depth: int, *, resolve_cb=
             if said:
                 # A heading is a heading only at the margin: in a list or a quotation it is said in bold
                 block = [f"{'#' * level} {said}"] if depth == 0 else [f"<strong>{said}</strong>"]
+                if "place" in token.meta and not _AS_WRITTEN.get():
+                    block = [f'<div id="{html.escape(token.meta["place"], quote=True)}"></div>', "", *block]
             i = _close(tokens, i, end)
         elif kind == "paragraph_open":
             said = _inline(tokens[i + 1], resolve_cb=resolve_cb, embed=embed) if i + 1 < end else ""
@@ -473,7 +518,7 @@ def _table(tokens, start: int, end: int, *, resolve_cb=None, embed=None) -> list
 
 
 def _inline(token, in_table: bool = False, *, resolve_cb=None, embed=None) -> str:
-    """The text of an inline token: its words inert, its emphasis and code kept, a link only to a plain web address or resolved ``cb:`` target."""
+    """The text of an inline token: its words inert, its emphasis and code kept, a link only to a plain web address, a resolved ``cb:`` target or a heading of the same text."""
     from chartbook.identity import web_link
     from chartbook.writers.sphinx import _literal
 
@@ -506,7 +551,10 @@ def _inline(token, in_table: bool = False, *, resolve_cb=None, embed=None) -> st
                 target = resolve_cb(raw_href)
             if target is None:
                 target = web_link(raw_href)
-            if isinstance(target, str) and target.startswith("cb:"):
+            if isinstance(target, str) and target.startswith("#") and _AS_WRITTEN.get():
+                links.append(f"]({target})")
+                said.append("[")
+            elif isinstance(target, str) and target.startswith("cb:"):
                 # a cb: href the shell resolves: a Markdown link, of a canonical href only
                 if CANONICAL_CB.match(target):
                     links.append(f"]({target})")

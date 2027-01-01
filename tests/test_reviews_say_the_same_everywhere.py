@@ -912,8 +912,8 @@ def test_the_badge_of_a_page_is_the_mark_of_the_audit(paper, tmp_path):
         of = _page(paper, tmp_path, ref)["review"]
         return _row(_run(paper, "audit").output, ref).split()[0], of["state"], of["words"]
 
-    assert both("table/fit") == ("✓", "reviewed", "Reviewed: method")
-    assert both("claim/headline") == ("✓", "reviewed", "Reviewed: method, text")
+    assert both("table/fit") == ("✓", "reviewed", "Reviewed: method (ai)")
+    assert both("claim/headline") == ("✓", "reviewed", "Reviewed: method (ai), text (ai)")
     # Its method changes, and there is no review of this one
     _made_otherwise(paper)
     assert both("table/fit") == ("!", "out_of_date", "Out of date: method")
@@ -930,7 +930,7 @@ def test_the_badge_of_a_page_is_the_mark_of_the_audit(paper, tmp_path):
     assert both("table/fit") == ("!", "not_approved", "Not approved: method")
     # And approves it after all: their later word takes the place of the earlier
     assert _run(paper, "review", "add", "table/fit", "--verdict", "approved", "--set", "reviewer=bob", "--set", "reviewed_at=2099-01-01T00:00:00Z").exit_code == 0
-    assert both("table/fit") == ("✓", "reviewed", "Reviewed: method")
+    assert both("table/fit") == ("✓", "reviewed", "Reviewed: method (ai)")
 
 
 #: A policy in the project's own chartbook.toml: a person reads the words
@@ -938,15 +938,15 @@ A_PERSON_READS = '\n[[policy.reviews]]\nkinds = ["claim"]\nscope = "text"\nlabel
 _PERSON, _AGENT = {"reviewer": "Ada Quill", "reviewer_type": "human"}, {"reviewer": "ada  quill", "reviewer_type": "ai"}
 #: What was said of a claim's text, in order, with `changes` where its words changed; then how its badge stands, and the words of it
 SAID_OF_A_TEXT = {
-    "a person approved": ([(_PERSON, "approved")], "reviewed", "Reviewed: method, text"),
-    "an agent alone approved": ([(_AGENT, "approved")], "to_review", "Reviewed: method; to review: text"),
-    "nobody reviewed": ([], "to_review", "Reviewed: method; to review: text"),
+    "a person approved": ([(_PERSON, "approved")], "reviewed", "Reviewed: method (ai), text"),
+    "an agent alone approved": ([(_AGENT, "approved")], "to_review", "Reviewed: method (ai); to review: text"),
+    "nobody reviewed": ([], "to_review", "Reviewed: method (ai); to review: text"),
     "an agent in the name of who rejected": ([(_PERSON, "rejected"), (_AGENT, "approved")], "not_approved", "Not approved: text"),
     "a person in the name of an agent that rejected": ([(_AGENT, "rejected"), (_PERSON, "approved")], "not_approved", "Not approved: text"),
-    "the person changed their mind": ([(_PERSON, "rejected"), (_AGENT, "approved"), (_PERSON, "approved")], "reviewed", "Reviewed: method, text"),
+    "the person changed their mind": ([(_PERSON, "rejected"), (_AGENT, "approved"), (_PERSON, "approved")], "reviewed", "Reviewed: method (ai), text"),
     "an agent after the words changed": ([(_PERSON, "approved"), "changes", (_AGENT, "approved")], "out_of_date", "Out of date: text"),
-    "a person after the words changed": ([(_PERSON, "approved"), "changes", (_PERSON, "approved")], "reviewed", "Reviewed: method, text"),
-    "another person after the words changed": ([(_PERSON, "approved"), "changes", ({**_PERSON, "reviewer": "Ben"}, "approved")], "reviewed", "Reviewed: method, text"),
+    "a person after the words changed": ([(_PERSON, "approved"), "changes", (_PERSON, "approved")], "reviewed", "Reviewed: method (ai), text"),
+    "another person after the words changed": ([(_PERSON, "approved"), "changes", ({**_PERSON, "reviewer": "Ben"}, "approved")], "reviewed", "Reviewed: method (ai), text"),
 }
 
 
@@ -982,6 +982,31 @@ def test_a_badge_is_green_only_where_the_audit_and_the_list_ask_for_nothing(pape
     for shown in (badge["title"], audited.output):
         for (name, kind), verdict in who.items():
             assert shown.count(f"{name} (ai, {verdict})" if kind == "ai" else f"{name} ({verdict})") == 1, shown
+
+
+#: Who approved each kind of a claim (None: its review has no `reviewer_type`), and what its badge says
+WHO_APPROVED = {
+    "an agent both": (["ai"], ["ai"], "Reviewed: method (ai), text (ai)"),
+    "a person the method, an agent the text": ([None], ["ai"], "Reviewed: method, text (ai)"),
+    "a person and an agent": (["human"], ["ai", "Human"], "Reviewed: method, text"),
+    "an agent and somebody with no type": (["human"], ["ai", None], "Reviewed: method, text"),
+    "several that are no person": (["ai", "AI"], ["ai", "a script"], "Reviewed: method (ai), text (ai, a script)"),
+    "a type with no character that shows": ([None], ["\u200b"], "Reviewed: method, text (no person)"),
+}
+
+
+@pytest.mark.parametrize("case", WHO_APPROVED)
+def test_a_badge_says_where_no_person_approved(paper, tmp_path, case):
+    """The green badge of a claim that only an agent had approved was that of one that a person had read."""
+    method, text, words = WHO_APPROVED[case]
+    given = []
+    for scope, types in (("method", method), ("text", text)):
+        (like,) = [one for one in _reviews_of(paper, "headline") if one["scope"] == scope]
+        given += [{**{k: v for k, v in like.items() if k != "reviewer_type"}, "reviewer": f"r{at}", **({"reviewer_type": said} if said else {})} for at, said in enumerate(types)]
+    _write(paper / "reviews" / "headline.toml", tomli_w.dumps({"review": given}))
+    use_site(writer="react")
+    badge = _page(paper, tmp_path, "claim/headline")["review"]
+    assert (badge["state"], badge["words"], badge["lacks"]) == ("reviewed", words, [])
 
 
 def _in_its_docs(folder: Path, ref: str) -> str:
