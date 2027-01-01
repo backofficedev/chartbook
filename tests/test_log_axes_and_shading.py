@@ -169,3 +169,10 @@ def test_the_same_places_for_plotly_and_for_the_pdf():
 def test_the_small_picture_of_a_log_axis_is_one_too(tmp_path):
     (line,) = thumbnail(_figure(tmp_path, LOG, gdp=[1.0, 10.0, 100.0, 1000.0, 1e4, 1e5])) or []
     assert [round(y, 2) for _, y in line["pts"]] == [0, 0.2, 0.4, 0.6, 0.8, 1]
+
+
+def test_under_the_pointer_a_month_is_a_month_and_a_computed_number_has_few_decimals(tmp_path):
+    figure = _figure(tmp_path, 'y.a = { formula = "gdp / 3", unit = "ratio" }\n')
+    assert (figure["layout"]["xaxis"]["hoverformat"], figure["data"][0]["yhoverformat"]) == ("%b %Y", ",.2~f")
+    plain = _figure(tmp_path, 'y = ["gdp"]\n', date=[date(2020, 1, day) for day in range(1, 7)])
+    assert plain["layout"]["xaxis"]["hoverformat"] == "%b %-d, %Y" and "yhoverformat" not in plain["data"][0]

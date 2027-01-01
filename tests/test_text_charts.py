@@ -274,7 +274,7 @@ def test_the_pdf_has_its_fonts_in_it_and_no_time(tmp_path):
 
 @pytest.mark.parametrize(
     ("unit", "words"),
-    [("pct", "Percent"), ("bps", "Basis points"), ("USD:B", "Billions of USD"), ("USD", "USD"), ("pct/yr", "Percent per year"), ("index", "index"), (None, ""), ("count", "")],
+    [("pct", "Percent"), ("bps", "Basis points"), ("USD:B", "Billions of USD"), ("USD", "USD"), ("pct/yr", "Percent per year"), ("index", "Index"), (None, ""), ("count", "")],
 )
 def test_a_unit_is_written_in_words_on_the_axis(unit, words):
     assert textcharts.unit_words(unit) == words

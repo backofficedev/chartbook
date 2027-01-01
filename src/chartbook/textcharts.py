@@ -373,7 +373,7 @@ def unit_words(unit: Optional[str]) -> str:
     except units.UnitError:
         return unit
     if spec.custom:
-        return unit
+        return "Index" if unit == "index" else unit
     base = spec.canonical.split("/", 1)[0]
     if spec.currency:
         scale = _SCALE_WORDS.get(base.partition(":")[2])
@@ -452,6 +452,14 @@ def _line_through(x: list, y: list, days: Optional[list[date]]) -> tuple[list, l
             kept.append(a + 1)  # one empty place is enough to break it
         kept.append(b)
     return [x[i] for i in kept], [y[i] for i in kept]
+
+
+def _few_decimals(line: Line, y: list) -> dict:
+    """What a number of a formula has under the pointer: 2.867 and not 2.866949324, which nobody measured. A column's has all that it was given."""
+    largest = max((abs(one) for one in y if one is not None), default=0)
+    if not line.formula or not largest:
+        return {}
+    return {"yhoverformat": f",.{min(max(0, 4 - math.floor(math.log10(largest))), 12)}~f"}
 
 
 def _lone(y: list) -> list[int]:
@@ -538,7 +546,7 @@ def make_figure(name: str, entry: Mapping[str, Any], frame, dataframe: Mapping[s
         label = (line.label or (declared if isinstance(declared, str) else None) or line.column) + (ON_THE_RIGHT if line.right else "")
         meta = {"series": line.key, **({"unit": unit_of[line.key]} if unit_of[line.key] else {})}
         if as_bars:
-            traces.append({"type": "bar", "name": label, "x": kept_x, "y": kept_y, "marker": {"color": chartstyle.DEFAULT.colors[number]}, "hovertemplate": "%{x}: %{y}", "meta": meta})
+            traces.append({"type": "bar", "name": label, "x": kept_x, "y": kept_y, "marker": {"color": chartstyle.DEFAULT.colors[number]}, "hovertemplate": "%{x}: %{y}", "meta": meta, **_few_decimals(line, kept_y)})
             continue
         lone = _lone(kept_y) if len(kept_y) > 1 else []
         traces.append({
@@ -546,7 +554,7 @@ def make_figure(name: str, entry: Mapping[str, Any], frame, dataframe: Mapping[s
             "line": {"color": chartstyle.DEFAULT.colors[number], "width": 2},
             **({"marker": {"size": [6 if i in lone else 0 for i in range(len(kept_y))]}} if lone else {}),
             **({"cliponaxis": False} if lone or len(kept_y) == 1 else {}),  # a dot at the top of an axis is seen whole
-            "meta": meta, **({"hovertemplate": "%{x}: %{y}"} if bars else {}), **({"yaxis": "y2"} if line.right else {}),
+            "meta": meta, **_few_decimals(line, kept_y), **({"hovertemplate": "%{x}: %{y}"} if bars else {}), **({"yaxis": "y2"} if line.right else {}),
         })
     # Of the bars, and not of the table's rows: one a month may be made of daily ones
     stand = [at for at in x if at in {one for trace in traces if trace["type"] == "bar" for one in trace["x"]}] if bars else []
@@ -557,6 +565,7 @@ def make_figure(name: str, entry: Mapping[str, Any], frame, dataframe: Mapping[s
     heading = textwrap.wrap(title if isinstance(title, str) else name, 80) or [name]  # Plotly cuts off what is wider than the page
     kind = "category" if named else "date" if _dated(x) else "linear"
     places = sorted(set(x)) if kind == "date" else []
+    every = None if days is None or bars or kind != "date" else frequency(sorted(set(days)))
     grid = {"automargin": True, "gridcolor": _RULE, "gridwidth": 1, "zerolinecolor": "#6b7280", "linecolor": "#9aa1ab", "tickfont": {"color": _PALE}}
     upright = {
         # As many decimals on each of its numbers, and under the pointer as many as the value has
@@ -581,7 +590,7 @@ def make_figure(name: str, entry: Mapping[str, Any], frame, dataframe: Mapping[s
                 **({"ticklabelmode": "period"} if period else {}),
                 **({"tickformatstops": [{"dtickrange": [None, "M11"], "value": "Q%q\n%Y"}, {"dtickrange": ["M12", None], "value": "%Y"}]} if period.get("xperiod") == "M3" else {}),
                 # Of a daily date the whole day, which the axis is too long to have; a lone one has no axis but itself
-                **({"hoverformat": "%b %-d, %Y" + (" %H:%M" if "T" in places[0] else "")} if places and not period else {"hoverformat": {"M1": "%b %Y", "M3": "Q%q %Y", "M12": "%Y"}[period["xperiod"]]} if period else {}),
+                **({"hoverformat": {"month": "%b %Y", "quarter": "Q%q %Y", "year": "%Y"}.get(str(every), "%b %-d, %Y") + (" %H:%M" if "T" in places[0] else "")} if places and not period else {"hoverformat": {"M1": "%b %Y", "M3": "Q%q %Y", "M12": "%Y"}[period["xperiod"]]} if period else {}),
                 **({"tickmode": "array", "tickvals": places, "ticktext": [places[0].replace("T", " ")]} if len(places) == 1 else {}),
                 **({"tickmode": "array", "tickvals": x, "ticktext": [str(one) for one in x]} if kind == "linear" and _few_whole_numbers(x) else {}),
                 **({"categoryorder": "array", "categoryarray": x} if named else {}),
