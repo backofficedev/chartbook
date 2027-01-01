@@ -7937,10 +7937,15 @@ def _sync_dependency(
             )
 
     # A record made just now, and none that was kept, has the hash of the code its asset names
+    made = {asset_id.partition(":")[2]: record for asset_id, record in records.items() if record is not had.get(asset_id)}
     with contextlib.suppress(OSError):
-        code.give_the_hashes(raw, code.in_folder(raw, directory), {
-            asset_id.partition(":")[2]: record for asset_id, record in records.items() if record is not had.get(asset_id)
-        }, directory)
+        code.give_the_hashes(raw, code.in_folder(raw, directory), made, directory)
+    # And a model's its scores, as a pin of a snapshot has them: a review of its numbers is of them too
+    for local, record in made.items():
+        entry = raw["models"].get(local.partition("/")[2]) if local.startswith("model/") and record.get("content_hash") and isinstance(raw.get("models"), dict) else None
+        scores = snapshot._scores(Path(directory), entry)
+        if scores is not None and (within is None or hashing.escapes(Path(directory) / entry["metrics_path"], within) is None):
+            record["metrics"] = scores
 
     # What the lockfile has that the other pipeline no longer declares
     for asset_id in sorted(set(had) - set(records)):
