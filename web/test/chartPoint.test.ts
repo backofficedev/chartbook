@@ -83,3 +83,17 @@ test("the unit over an axis has room where no legend makes it", () => {
   const room = (showlegend: boolean) => themeFigure({ ...fig(), layout: { ...fig().layout, ...unit, showlegend } }, false, palette).layout.margin.t;
   assert.deepEqual([room(false), room(true)], [28, 8]);
 });
+
+test("a log axis is shown with its own ticks, and goes back to those it had; what is shaded stays", () => {
+  const top = { name: "top", type: "line", y0: 1000, y1: 1000, visible: true };
+  const band = { name: "Recession", type: "rect", yref: "paper", x0: "2020-02-01", x1: "2020-05-01", y0: 0, y1: 1 };
+  const log = { data: [], layout: { meta: { chartbook: "text" }, yaxis: { type: "log", range: [0, 3], tickvals: [1, 10, 100, 1000] }, shapes: [top, band] } } as any;
+  const part = withAxes(log, { yaxis: [5, 200], yticks: [5, 10, 20, 50, 100, 200] }).layout;
+  assert.deepEqual(part.yaxis.range, [Math.log10(5), Math.log10(200)]);
+  assert.deepEqual(part.yaxis.tickvals, [5, 10, 20, 50, 100, 200]);
+  assert.deepEqual([part.shapes[0].y0, part.shapes[0].visible], [200, true]);
+  assert.deepEqual(part.shapes[1], band);
+  assert.deepEqual(part.meta.whole.yticks, [1, 10, 100, 1000]);
+  assert.equal(withAxes(log, { yaxis: [3, 300], yticks: [5, 10] }).layout.shapes[0].visible, false);
+  assert.deepEqual(upright("yaxis", [0, 3], [1, 10, 100, 1000]), { "yaxis.range": [0, 3], "yaxis.tickvals": [1, 10, 100, 1000], "shapes[0].y0": 1000, "shapes[0].y1": 1000, "shapes[0].visible": true });
+});

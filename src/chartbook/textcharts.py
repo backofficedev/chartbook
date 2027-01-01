@@ -41,7 +41,7 @@ from pathlib import Path
 from typing import Any, Optional, Union
 
 from chartbook import chartstyle, formulas, units
-from chartbook.spans import Series
+from chartbook.spans import REACH, Series, first_day, frequency, period_of
 
 #: Where the charts are drawn, in the pipeline's folder
 DRAWN_IN = "./_output/charts"
@@ -55,6 +55,8 @@ _LINE_KEYS = ("label", "column", "formula", "unit")
 SPEC_KEYS = ("data", "x", "y", "y2", "type")
 #: How ``y`` is drawn. What ``y2`` names is drawn as lines
 TYPES = ("line", "bar")
+#: What the numbers of a vertical axis are apart by
+SCALES = ("linear", "log")
 #: What a legend says after the name of a line that is read on the right
 ON_THE_RIGHT = " (right axis)"
 
@@ -91,6 +93,8 @@ class Spec:
     lines: tuple[Line, ...]
     x: Optional[str] = None
     type: str = "line"
+    log: bool = False
+    shade: Optional[str] = None
 
 
 @dataclass
@@ -114,6 +118,7 @@ _ITS_LIMITS = "A chart is drawn whole, and a claim or a note shows a part of it:
 _A_LABEL = 'A label belongs to a line: y.dgs10 = { label = "10-year" }.'
 _ITS_AXIS = 'An axis says the unit of its series, which the dataframe declares: series.dgs10 = { name = "10-year", unit = "pct" }.'
 _A_LOOK = "Charts written as text have one look. For another, draw the chart with a script."
+_A_SHADE = 'What is shaded is a column that is 1 there and 0 elsewhere: shade = "usrec".'
 _ROWS = "A chart is drawn of every row. Make a dataframe of the rows you want in the build, and name that one."
 _NOT_READ = {
     "kind": 'How a chart is drawn is its `type`: write type = "bar", or nothing for lines.',
@@ -122,6 +127,9 @@ _NOT_READ = {
     "sources": "The line of sources is made from the `sources` of its dataframes. To write the whole line yourself, use `sources_line`.",
     "x_range": _ITS_LIMITS, "y_range": _ITS_LIMITS, "y2_range": _ITS_LIMITS,
     "y3": "A chart has two vertical axes, `y` and `y2`. Make two charts.",
+    "y2_scale": 'The axis on the left can be a log one, y_scale = "log", in a chart without `y2`.',
+    "log": 'For a log axis, write y_scale = "log". For the log of a series, y.short_key = "gdp.log()".', "scale": 'For a log axis, write y_scale = "log".',
+    "recessions": _A_SHADE, "shading": _A_SHADE, "shaded": _A_SHADE,
     "label": _A_LABEL, "labels": _A_LABEL, "formula": 'A formula belongs to a line: y.slope = "dgs10 - dgs2".',
     "unit": _ITS_AXIS, "xlabel": _ITS_AXIS, "ylabel": _ITS_AXIS, "x_label": _ITS_AXIS, "y_label": _ITS_AXIS, "y2_label": _ITS_AXIS,
     "color": _A_LOOK, "colors": _A_LOOK, "style": _A_LOOK, "width": _A_LOOK, "height": _A_LOOK,
@@ -198,12 +206,21 @@ def read_spec(name: str, entry: Mapping[str, Any]) -> Spec:
     x = entry.get("x")
     if x is not None and (not isinstance(x, str) or not x.strip()):
         raise TextChartError('`x` is the name of one column, such as x = "date".')
+    scale, shade = entry.get("y_scale", "linear"), entry.get("shade")
+    if scale not in SCALES:
+        raise TextChartError(f'`y_scale` is "log", or "linear", which it is without it. {scale!r} is neither.')
+    if scale == "log" and drawn_as == "bar":
+        raise TextChartError('y_scale = "log" is for lines: a bar stands on 0, which a log axis never reaches.')
+    if scale == "log" and "y2" in entry:
+        raise TextChartError('A chart with a log axis has no `y2`: the numbers of the two would not stand at the same lines. Make two charts, or draw the log of the series: y.short_key = "gdp.log()".')
+    if shade is not None and (not isinstance(shade, str) or not shade.strip()):
+        raise TextChartError('`shade` is the name of one column, which is 1 where the chart is shaded and 0 elsewhere, such as shade = "usrec".')
     for key, why in _NOT_READ.items():
         if key in entry:
             raise TextChartError(f"`{key}` is not read. {why}")
     for key in ("caption", "sources_line"):
         check_text(key, entry.get(key))
-    return Spec(data=data, lines=tuple(lines), x=x, type=drawn_as)
+    return Spec(data=data, lines=tuple(lines), x=x, type=drawn_as, log=scale == "log", shade=shade)
 
 
 def check_text(key: str, value: object) -> None:
@@ -386,19 +403,29 @@ def _numbers(column) -> list:
     return [None if one is None or (isinstance(one, float) and math.isnan(one)) else one for one in column.to_list()]
 
 
-def _without_lone_points(x: list, y: list) -> tuple[list, list]:
-    """A line's points, without the empty ends. A gap stays a gap.
+def _line_through(x: list, y: list, days: Optional[list[date]]) -> tuple[list, list]:
+    """A line's points, without the empty ends. A gap stays a gap, and a holiday is none.
 
-    Where no two rows side by side have a value, it is a series of a lower
-    frequency than the frame's, a monthly one among daily ones: its points
-    are joined, as no line could be seen otherwise.
+    A row that is empty says the same as a row that is not there. So a daily
+    line goes on over a few empty days, as it does over a weekend, and a
+    monthly one among daily rows from month to month; where a month has no
+    value, or more than a week of days, the line is broken.
     """
     held = [i for i, one in enumerate(y) if one is not None]
     if not held:
         return [], []
-    if len(held) > 1 and all(b - a > 1 for a, b in zip(held, held[1:])):
-        return [x[i] for i in held], [y[i] for i in held]
-    return x[held[0]:held[-1] + 1], y[held[0]:held[-1] + 1]
+    every = None if days is None else frequency([days[i] for i in held])
+    if days is None or every is None:
+        if len(held) > 1 and all(b - a > 1 for a, b in zip(held, held[1:])):  # of some other step than the table's: no line could be seen of it otherwise
+            return [x[i] for i in held], [y[i] for i in held]
+        return x[held[0]:held[-1] + 1], y[held[0]:held[-1] + 1]
+    kept = held[:1]
+    for a, b in zip(held, held[1:]):
+        whole = (days[b] - days[a]).days <= REACH if every == "day" else period_of(days[b], every) - period_of(days[a], every) <= 1
+        if b - a > 1 and not whole:
+            kept.append(a + 1)  # one empty place is enough to break it
+        kept.append(b)
+    return [x[i] for i in kept], [y[i] for i in kept]
 
 
 def _lone(y: list) -> list[int]:
@@ -437,7 +464,10 @@ def make_figure(name: str, entry: Mapping[str, Any], frame, dataframe: Mapping[s
     for said, column in ((x_name, x_name), *((said, column) for said, (column, _) in found.items())):
         if column not in schema:
             raise TextChartError(_no_such_column(spec, said, column, list(schema), series, wanted))
-    rows = frame.select(list(dict.fromkeys([x_name, *(column for column, _ in found.values())]))).collect().drop_nulls(x_name)
+    shade = None if spec.shade is None else column_of(spec.shade)
+    if shade is not None and shade[0] not in schema:
+        raise TextChartError("`shade`: " + _no_such_column(spec, str(spec.shade), shade[0], list(schema), series, wanted))
+    rows = frame.select(list(dict.fromkeys([x_name, *(column for column, _ in found.values()), *([shade[0]] if shade else [])]))).collect().drop_nulls(x_name)
     if rows.is_empty():
         raise TextChartError(f"{spec.data} has no rows to draw.")
     bars = spec.type == "bar"
@@ -456,7 +486,6 @@ def make_figure(name: str, entry: Mapping[str, Any], frame, dataframe: Mapping[s
         numbers_of[said] = _numbers(rows[column])
     stored = {said: _canonical(table.get("unit")) for said, (_, table) in found.items()}
     days = _days(x)
-    period = {"xperiod": months, "xperiodalignment": "middle"} if bars and (months := _period(x)) else {}
     traces, unit_of = [], {}
     for number, line in enumerate(spec.lines):
         y = _computed(line, numbers_of, days, stored) if line.formula else numbers_of[line.column]
@@ -466,9 +495,12 @@ def make_figure(name: str, entry: Mapping[str, Any], frame, dataframe: Mapping[s
             why = "divides by zero" if line.formula else "is infinite"
             raise TextChartError(f"{what} {why} where {x_name} is {endless}, which cannot be drawn." + (" Leave that row empty in the script that writes the dataframe." if line.formula else ""))
         as_bars = bars and not line.right
-        kept_x, kept_y = [list(one) for one in zip(*((at, one) for at, one in zip(x, y) if one is not None))] or [[], []] if as_bars else _without_lone_points(x, y)
+        if spec.log and (below := sum(one is not None and one <= 0 for one in y)):
+            warnings.warn(f"{line.key!r} has no place on a log axis where it is zero or below: {below} gap{'s' if below > 1 else ''} in the line.", stacklevel=2)
+            y = [None if one is None or one <= 0 else one for one in y]
+        kept_x, kept_y = [list(one) for one in zip(*((at, one) for at, one in zip(x, y) if one is not None))] or [[], []] if as_bars else _line_through(x, y, days)
         if not kept_y:
-            raise TextChartError(f"{what} has no value to draw." + (" No row has all of its series." if line.formula and len(wanted[line.key]) > 1 else ""))
+            raise TextChartError(f"{what} has no value to draw." + (" A log axis has no place for a value that is zero or below." if spec.log else "") + (" No row has all of its series." if line.formula and len(wanted[line.key]) > 1 else ""))
         unit_of[line.key] = _unit_of(line, stored)[0]
         declared = None if line.formula else found[line.column][1].get("name")
         if line.formula:
@@ -476,7 +508,7 @@ def make_figure(name: str, entry: Mapping[str, Any], frame, dataframe: Mapping[s
         label = (line.label or (declared if isinstance(declared, str) else None) or line.column) + (ON_THE_RIGHT if line.right else "")
         meta = {"series": line.key, **({"unit": unit_of[line.key]} if unit_of[line.key] else {})}
         if as_bars:
-            traces.append({"type": "bar", "name": label, "x": kept_x, "y": kept_y, "marker": {"color": chartstyle.DEFAULT.colors[number]}, "hovertemplate": "%{x}: %{y}", "meta": meta, **period})
+            traces.append({"type": "bar", "name": label, "x": kept_x, "y": kept_y, "marker": {"color": chartstyle.DEFAULT.colors[number]}, "hovertemplate": "%{x}: %{y}", "meta": meta})
             continue
         lone = _lone(kept_y) if len(kept_y) > 1 else []
         traces.append({
@@ -484,8 +516,13 @@ def make_figure(name: str, entry: Mapping[str, Any], frame, dataframe: Mapping[s
             "line": {"color": chartstyle.DEFAULT.colors[number], "width": 2},
             **({"marker": {"size": [6 if i in lone else 0 for i in range(len(kept_y))]}} if lone else {}),
             **({"cliponaxis": False} if lone or len(kept_y) == 1 else {}),  # a dot at the top of an axis is seen whole
-            "meta": meta, **period, **({"hovertemplate": "%{x}: %{y}"} if bars else {}), **({"yaxis": "y2"} if line.right else {}),
+            "meta": meta, **({"hovertemplate": "%{x}: %{y}"} if bars else {}), **({"yaxis": "y2"} if line.right else {}),
         })
+    # Of the bars, and not of the table's rows: one a month may be made of daily ones
+    stand = [at for at in x if at in {one for trace in traces if trace["type"] == "bar" for one in trace["x"]}] if bars else []
+    period = {"xperiod": months, "xperiodalignment": "middle"} if bars and (months := _period(stand)) else {}
+    for trace in traces:
+        trace.update(period)
     title = entry.get("name")
     heading = textwrap.wrap(title if isinstance(title, str) else name, 80) or [name]  # Plotly cuts off what is wider than the page
     kind = "category" if named else "date" if _dated(x) else "linear"
@@ -499,7 +536,10 @@ def make_figure(name: str, entry: Mapping[str, Any], frame, dataframe: Mapping[s
         "hoverformat": ",.10~r",
     }
     sides = [[line for line in spec.lines if line.right is right] for right in (False, True)]
-    ends = even_axes([([one for trace in traces if trace.get("yaxis", "y") == side for one in trace["y"] if one is not None], bars and side == "y") for side, lines in zip(("y", "y2"), sides) if lines])
+    seen = [([one for trace in traces if trace.get("yaxis", "y") == side for one in trace["y"] if one is not None], bars and side == "y") for side, lines in zip(("y", "y2"), sides) if lines]
+    ends = [log_ends(seen[0][0])] if spec.log else even_axes(seen)
+    shaded = [] if shade is None else _shaded(spec, shade, rows[shade[0]], x, days, named, [] if bars else [at for trace in traces for at in (trace["x"][0], trace["x"][-1])])
+    legend = len(traces) > 1 or spec.lines[0].label is not None or bool(shaded)
     left, right = (_axis_title(lines, unit_of, found, one_more=bool(sides[1])) if lines else None for lines in sides)
     return {
         "data": traces,
@@ -516,25 +556,70 @@ def make_figure(name: str, entry: Mapping[str, Any], frame, dataframe: Mapping[s
                 **({"tickmode": "array", "tickvals": x, "ticktext": [str(one) for one in x]} if kind == "linear" and _few_whole_numbers(x) else {}),
                 **({"categoryorder": "array", "categoryarray": x} if named else {}),
             },
-            "yaxis": {**grid, **upright, **vertical(ends[0])},
+            "yaxis": {**grid, **(_LOG_AXIS if spec.log else upright), **vertical(ends[0], log=spec.log)},
             # `tickmode`: of its own, or Plotly puts its ticks beside the left axis', at 358 and 199
             **({"yaxis2": {**grid, **upright, **vertical(ends[1]), "zeroline": False, "overlaying": "y", "side": "right", "showgrid": False, "tickmode": "auto"}} if right is not None else {}),
             # What each axis is in, level over it, where it is read before the numbers are
-            "shapes": line_at_the_top(ends[0]),
+            "shapes": [*line_at_the_top(ends[0], log=spec.log), *shaded],
             "annotations": [
                 {"name": f"unit of {axis}", "text": text, "xref": "paper", "yref": "paper", "x": at, "xanchor": anchor, "y": 1, "yanchor": "bottom", "yshift": 7, "showarrow": False, "font": {"size": 12, "color": _PALE}}
                 for axis, text, at, anchor in (("yaxis", left, 0, "left"), ("yaxis2", right, 1, "right")) if text
             ],
             # Of bars, the one under the pointer: a click on it is for its own address
             "hoverlabel": {"namelength": -1},
-            "hovermode": "closest" if bars else "x unified", "showlegend": len(traces) > 1 or spec.lines[0].label is not None,
-            **({"barmode": "group", "bargap": _gap(len(x), named), "bargroupgap": 0.06} if bars else {}),
+            "hovermode": "closest" if bars else "x unified", "showlegend": legend,
+            **({"barmode": "group", "bargap": _gap(len(x if named else stand), named), "bargroupgap": 0.06} if bars else {}),
             "legend": {"orientation": "h", "x": 0, "y": 1.07, "yanchor": "bottom"},
-            "margin": {"l": 50, "r": 50 if right is not None else 20, "t": (115 if len(traces) > 1 or spec.lines[0].label is not None else 85) + 22 * (len(heading) - 1), "b": 45},
+            "margin": {"l": 50, "r": 50 if right is not None else 20, "t": (115 if legend else 85) + 22 * (len(heading) - 1), "b": 45},
             "paper_bgcolor": "#ffffff", "plot_bgcolor": "#ffffff", "font": {"family": "Inter, system-ui, sans-serif", "color": _INK},
             "meta": {"chartbook": "text"},
         },
     }
+
+
+def _shaded(spec: Spec, shade: tuple[str, Mapping[str, Any]], column, x: list, days: Optional[list[date]], named: bool, ends: list) -> list[dict]:
+    """The times at which a column is 1, as Plotly's shapes, of which the first is named in the legend.
+
+    A month is shaded from its first day to its last, on whichever day it is
+    dated. With *ends*, those of the lines, nothing is shaded past them.
+    """
+    name, table = shade
+    if named:
+        raise TextChartError(f"`shade` is for a chart over dates or numbers, and {spec.data} has names along the axis.")
+    values = column.to_list() if str(column.dtype) == "Boolean" else _numbers(column) if column.dtype.is_numeric() else None
+    other = None if values is None else next((one for one in values if one not in (None, 0, 1)), None)
+    if values is None or other is not None:
+        raise TextChartError(f"`shade`: {name!r} of {spec.data} is {column.dtype if values is None else f'{other} in one row'}, and a column to shade by is 1 where the chart is shaded and 0 elsewhere.")
+    told = [(at, None if days is None else days[i], bool(one)) for i, (at, one) in enumerate(zip(x, values)) if one is not None]
+    every = None if days is None or not isinstance(x[0], str) else frequency([day for _, day, _ in told if day is not None])
+
+    def begins(i: int) -> Any:
+        at, day, _ = told[i]
+        if every in (None, "day") or day is None:
+            return at
+        return first_day(period_of(day, every), every).isoformat()
+
+    def after(i: int) -> Any:
+        at, day, _ = told[i]
+        if every in (None, "day") or day is None:
+            return told[i + 1][0] if i + 1 < len(told) else at
+        return first_day(period_of(day, every) + 1, every).isoformat()
+
+    spans: list[list] = []
+    for i, (_, _, on) in enumerate(told):
+        if on and i and told[i - 1][2]:
+            spans[-1][1] = after(i)
+        elif on:
+            spans.append([begins(i), after(i)])
+    if ends:
+        low, high = min(ends), max(ends)
+        spans = [[max(a, low), min(b, high)] for a, b in spans if a < high and b > low]
+    said = table.get("name")
+    label = said if isinstance(said, str) and said.strip() else name
+    return [
+        {"name": label, "type": "rect", "xref": "x", "x0": a, "x1": b, "yref": "paper", "y0": 0, "y1": 1, "layer": "below", "line": {"width": 0}, "fillcolor": SHADE, "showlegend": not number, "legendgroup": "shade"}
+        for number, (a, b) in enumerate(spans) if a < b
+    ]
 
 
 def even_axes(sides: list[tuple[list, bool]]) -> list[list]:
@@ -577,6 +662,10 @@ def even_axes(sides: list[tuple[list, bool]]) -> list[list]:
     return [[float(f"{first * step:.12g}"), float(f"{last * step:.12g}")] for step, first, last in found]
 
 
+#: What a log axis has in place of even decimals: its ticks are 0.5, 1, 2
+_LOG_AXIS = {"type": "log", "tickmode": "array", "tickformat": ",.12~r", "hoverformat": ",.10~r"}
+#: What a part of a chart is shaded with: under the grid, and under the lines
+SHADE = "#e9ecf0"
 #: How many steps a vertical axis has from its foot to its top
 FEWEST_STEPS, MOST_STEPS = 4, 7
 
@@ -593,17 +682,61 @@ def steps_of(ends: list) -> Optional[tuple[int, float]]:
     return None
 
 
-def vertical(ends: list) -> dict:
+def _log_ticks(low: float, high: float) -> list[float]:
+    """The ticks of a log axis that reaches from *low* or a little under it to *high* or a little over: 1, 2, 5, 10; or of an index that went from 80 to 120, even steps, and of a long way, powers of ten."""
+    if high / low <= 4:
+        (begins, ends), = even_axes([([low, high], False)])
+        steps = steps_of([begins, ends])
+        if begins > 0 and steps is not None:
+            return [float(f"{begins + i * steps[1]:.12g}") for i in range(steps[0] + 1)]
+    first, last = math.floor(math.log10(low) + 1e-9), math.ceil(math.log10(high) - 1e-9)
+    every = [float(f"{of}e{power}") for power in range(first, last + 1) for of in (1, 2, 5)]
+    under, over = max(one for one in every if one <= low * (1 + 1e-9)), min(one for one in every if one >= high * (1 - 1e-9))
+    within = [one for one in every if under <= one <= over]
+    if len(within) <= MOST_STEPS + 1:
+        return within
+    apart = math.ceil((last - first) / MOST_STEPS)
+    return [float(f"1e{power}") for power in range(first, first + apart * math.ceil((last - first) / apart) + 1, apart)]
+
+
+def log_ends(values: list) -> list[float]:
+    """Where a log axis of these values, all above zero, begins and ends: on ticks."""
+    low, high = min(values), max(values)
+    if high - low <= 1e-9 * high:  # one value: room around it
+        low, high = low / 1.1, high * 1.1
+    ticks = _log_ticks(low, high)
+    return [ticks[0], ticks[-1]]
+
+
+def log_ticks(ends: list) -> list[float]:
+    """The ticks of a log axis that begins and ends at *ends*, which somebody may have chosen."""
+    return [one for one in _log_ticks(*ends) if ends[0] * (1 - 1e-9) <= one <= ends[1] * (1 + 1e-9)]
+
+
+def is_log(layout: Mapping[str, Any]) -> bool:
+    """Whether the left axis of a figure is a log one."""
+    return (layout.get("yaxis") or {}).get("type") == "log"
+
+
+def ends_of(axis: Mapping[str, Any]) -> list[float]:
+    """Where a vertical axis begins and ends, in its own numbers: Plotly has the powers of ten of a log one."""
+    return [float(f"{10 ** one:.12g}") for one in axis["range"]] if axis.get("type") == "log" else axis["range"]
+
+
+def vertical(ends: list, *, log: bool = False) -> dict:
     """What an axis that begins and ends at *ends* says of itself to Plotly: its ticks, and a line at 0 where it goes past it."""
+    if log:
+        return {"range": [math.log10(one) for one in ends], "tickvals": log_ticks(ends), "zeroline": False}
     steps = steps_of(ends)
     # One more than there are: Plotly takes the next step above an nth of the axis
     return {"range": ends, "nticks": steps[0] + 1 if steps else 6, "zeroline": ends[0] < 0 < ends[1]}
 
 
-def line_at_the_top(ends: list) -> list[dict]:
+def line_at_the_top(ends: list, *, log: bool = False) -> list[dict]:
     """The grid's line at the top tick of the left axis, as a shape: Plotly leaves out the one at an axis' very end, and its number would stand beside nothing. Not seen where no number stands there."""
+    there = math.isclose((log_ticks(ends) or [0])[-1], ends[1]) if log else steps_of(ends) is not None
     # Twice as wide as the others: the half of it that is over the chart is cut off
-    return [{"name": "top", "type": "line", "xref": "paper", "x0": 0, "x1": 1, "yref": "y", "y0": ends[1], "y1": ends[1], "visible": steps_of(ends) is not None, "layer": "below", "line": {"color": _RULE if ends[1] else "#6b7280", "width": 2}}]
+    return [{"name": "top", "type": "line", "xref": "paper", "x0": 0, "x1": 1, "yref": "y", "y0": ends[1], "y1": ends[1], "visible": there, "layer": "below", "line": {"color": _RULE if ends[1] else "#6b7280", "width": 2}}]
 
 
 def unit_over(layout: Mapping[str, Any], axis: str) -> str:
@@ -908,19 +1041,26 @@ def _pdf_of(figure: Mapping[str, Any]) -> bytes:
             if lone:
                 side.plot([x[i] for i in lone], [y[i] for i in lone], color=trace["line"]["color"], linestyle="none", marker="o", markersize=2.6)
         for axis, side in zip(("yaxis", "yaxis2"), sides.values()):
-            low, high = layout[axis]["range"]
+            low, high = ends_of(layout[axis])
+            log = layout[axis].get("type") == "log"
+            if log:
+                side.set_yscale("log")
+                side.minorticks_off()
             side.set_ylim(low, high)
             for drawn_line in side.get_lines():  # one that runs along the top or the foot is seen whole, and not half of it
                 drawn_line.set_clip_box(TransformedBbox(Bbox([[0, -0.02], [1, 1.02]]), side.transAxes))
-            steps = steps_of([low, high])
-            if steps:
+            steps = None if log else steps_of([low, high])
+            if log:
+                ticks = log_ticks([low, high])
+                step = min(ticks, default=1)
+            elif steps:
                 count, step = steps
                 ticks = [low + step * i for i in range(count + 1)]
             else:  # ends that somebody chose, which are on no ticks
                 ticks = [one for one in MaxNLocator(nbins=6, steps=[1, 2, 5, 10]).tick_values(low, high) if low <= one <= high]
                 step = ticks[1] - ticks[0] if len(ticks) > 1 else high - low
             places_after = max(0, -math.floor(math.log10(step) + 1e-9))
-            side.set_yticks(ticks, [f"{float(f'{one:.12g}') + 0.0:,.{places_after}f}".replace("-", "\u2212") for one in ticks])
+            side.set_yticks(ticks, [f"{one:,.12g}" if log else f"{float(f'{one:.12g}') + 0.0:,.{places_after}f}".replace("-", "\u2212") for one in ticks])
             # Bars that hang below stand on a line at zero, and the chart's foot has none
             over_zero = side is axes and low < 0 and (high > 0 or bool(bars))
             if over_zero:
@@ -962,8 +1102,16 @@ def _pdf_of(figure: Mapping[str, Any]) -> bytes:
             side.set_title(unit_over(layout, axis), loc="left" if axis == "yaxis" else "right")
         if layout["xaxis"].get("range"):  # a claim's own limits (chartbook.shown)
             axes.set_xlim(*_places(kind, named)(layout["xaxis"]["range"]))
+        within = axes.get_xlim()
+        patches = [one for one in layout.get("shapes") or [] if one.get("type") == "rect"]
+        for one in patches:
+            band = axes.axvspan(*_places(kind, named)([one["x0"], one["x1"]]), color=one["fillcolor"], linewidth=0, zorder=0)
+            if one.get("showlegend"):
+                shown.append(band)
+        if patches:
+            axes.set_xlim(*within)
         if layout.get("showlegend"):
-            names = [trace["name"] for trace in traces]
+            names = [*(trace["name"] for trace in traces), *(one["name"] for one in patches if one.get("showlegend"))]
             order, columns = _in_rows(names, size)
             drawn.legend([shown[i] for i in order], [names[i] for i in order], loc="outside upper left", ncols=columns, frameon=False, handlelength=1.4, handletextpad=0.5, columnspacing=1.4, borderpad=0, borderaxespad=0.2)
         held = io.BytesIO()
@@ -1009,7 +1157,7 @@ _AXES_ASKED = """<script>(function () {
   var asked = /^#axes=(.+)$/.exec(window.location.hash), axes, to = {}, tries = 0;
   if (!asked) { return; }
   try { axes = JSON.parse(decodeURIComponent(asked[1])); } catch (error) { return; }
-  Object.keys(axes || {}).forEach(function (key) { if (/^(xaxis|yaxis2?)[.](range|nticks|zeroline)$|^shapes[[]0][.](y0|y1|visible)$/.test(key)) { to[key] = axes[key]; } });
+  Object.keys(axes || {}).forEach(function (key) { if (/^(xaxis|yaxis2?)[.](range|nticks|tickvals|zeroline)$|^shapes[[]0][.](y0|y1|visible)$/.test(key)) { to[key] = axes[key]; } });
   var waiting = setInterval(function () {
     var chart = document.getElementById('ELEMENT');
     if (window.Plotly && chart && chart._fullLayout) { clearInterval(waiting); window.Plotly.relayout(chart, to); }
@@ -1086,6 +1234,7 @@ def _says(figure: Optional[Mapping[str, Any]]) -> tuple:
     drawn = figure.get("data") or []
     return [(one.get("meta"), one.get("x"), one.get("y")) for one in drawn], (
         [(one.get("name"), one.get("type"), one.get("yaxis")) for one in drawn], title(layout), title(layout.get("xaxis")), *(unit_over(layout, axis) for axis in ("yaxis", "yaxis2")),
+        is_log(layout), [(one.get("name"), one.get("x0"), one.get("x1")) for one in layout.get("shapes") or [] if one.get("type") == "rect"],
     )
 
 

@@ -276,6 +276,7 @@ export function themeFigure(fig: PlotFigure, compact: boolean, palette: PlotPale
   // The unit of an axis stands over it, where a legend would else make the room
   if (text && !layout.showlegend && fig.layout?.annotations?.length) layout.margin.t = 28;
   layout.shapes = (fig.layout?.shapes ?? []).map((s: any) =>
+    text && s.type === "rect" ? { ...s, fillcolor: ink3, opacity: 0.14 } : // what is shaded, on a light page and a dark one
     text ? { ...s, line: { ...s.line, color: s.y1 === 0 ? ink3 : line } } :
     s.type === "rect" && !s.fillcolor && !oneColor(s.line?.color)
       ? { ...s, fillcolor: ink3, opacity: 0.09, line: { width: 0 } } // recession shading and the like

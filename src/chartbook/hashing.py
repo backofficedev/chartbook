@@ -1502,7 +1502,7 @@ METHOD_FIELDS = frozenset({
     # How it is made and checked, in words, in tests and in code
     "docs", "docs_path", "code", "verified_by",
     # What a chart written as text draws, and how
-    "x", "y", "y2", "type", "sources_line",
+    "x", "y", "y2", "y_scale", "shade", "type", "sources_line",
 })
 #: These only describe it: what it is called and filed under, who answers for it, and who may use it
 ONLY_DESCRIBES = frozenset({

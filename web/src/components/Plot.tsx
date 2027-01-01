@@ -44,8 +44,8 @@ function lastX(fig: Figure): Date | null {
 /** Each vertical axis fitted to its data, the one on the right too, which a claim's own limits may have set. */
 function fitted(fig: Figure): Record<string, unknown> {
   const { yaxis, yaxis2, meta } = fig.layout ?? {};
-  const whole = hasPoints(fig) ? (meta.whole ?? { yaxis: yaxis?.range, yaxis2: yaxis2?.range }) : {};
-  const back = (axis: "yaxis" | "yaxis2", ends: unknown) => (Array.isArray(ends) ? upright(axis, ends as [number, number]) : { [`${axis}.autorange`]: true });
+  const whole = hasPoints(fig) ? (meta.whole ?? { yaxis: yaxis?.range, yaxis2: yaxis2?.range, yticks: yaxis?.tickvals }) : {};
+  const back = (axis: "yaxis" | "yaxis2", ends: unknown) => (Array.isArray(ends) ? upright(axis, ends as [number, number], axis === "yaxis" ? whole.yticks : undefined) : { [`${axis}.autorange`]: true });
   return { ...back("yaxis", whole.yaxis), ...(yaxis2 && back("yaxis2", whole.yaxis2)) };
 }
 
@@ -105,7 +105,7 @@ function scalable(node: HTMLElement) {
 /** Of the points under the pointer, one for each line where the hover is unified, the one that was clicked: the nearest up or down. */
 function clicked(event: any, node: HTMLElement): { curveNumber: number; pointIndex: number } | undefined {
   const at = (event.event?.clientY ?? 0) - node.getBoundingClientRect().top;
-  const away = (p: any) => Math.abs((p.yaxis?._offset ?? 0) + (p.yaxis?.l2p?.(p.y) ?? 0) - at);
+  const away = (p: any) => Math.abs((p.yaxis?._offset ?? 0) + (p.yaxis?.d2p?.(p.y) ?? 0) - at);
   return [...(event.points ?? [])].sort((a, b) => away(a) - away(b))[0];
 }
 
@@ -208,7 +208,7 @@ export function Plot({
       (node as any).removeAllListeners?.("plotly_doubleclick");
       if (hasPoints(fig) && Array.isArray(fig.layout.yaxis?.range)) (node as any).on?.("plotly_doubleclick", () => setTimeout(() => {
         if (!live) return;
-        Plotly.relayout(node, upright("yaxis", fig.layout.yaxis.range));
+        Plotly.relayout(node, upright("yaxis", fig.layout.yaxis.range, fig.layout.yaxis.tickvals));
         setRange(axes?.xaxis ? "" : "All");
       }));
       // Zoomed by hand, no button says what is seen

@@ -8,7 +8,7 @@ import re
 import shutil
 import subprocess
 import warnings
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import polars as pl
@@ -143,11 +143,31 @@ def test_a_label_takes_the_place_of_the_name(tmp_path):
     assert [(t["name"], t["meta"]["series"]) for t in figure["data"]] == [("10-year", "dgs10"), ("2-year Treasury yield", "short")]
 
 
+def _second_line(tmp_path, days: list, values: list) -> dict:
+    """The second line of the chart, of these values on these days."""
+    return _draw(_project(tmp_path, date=days, dgs10=[1.0] * len(days), dgs2=values))["data"][1]
+
+
 def test_a_gap_stays_a_gap(tmp_path):
-    frame = {"date": [date(2026, 1, day) for day in range(1, 7)], "dgs10": [1.0] * 6, "dgs2": [None, 1.0, 2.0, None, 3.0, None]}
-    line = _draw(_project(tmp_path, **frame))["data"][1]
+    days = [date(2026, 1, 1) + timedelta(days=at) for at in range(14)]
+    line = _second_line(tmp_path, days, [None, 1.0, 2.0, *[None] * 7, 3.0, None, None, None])
     assert (line["x"][0], line["y"]) == ("2026-01-02", [1.0, 2.0, None, 3.0])
     assert line["marker"]["size"] == [0, 0, 0, 6]  # no line passes through it: a dot, or nobody sees it
+
+
+def test_a_daily_line_goes_on_over_a_holiday_whether_its_row_is_empty_or_not_there(tmp_path):
+    days = [date(2026, 1, day) for day in (14, 15, 16, 19, 20, 21)]  # the 19th is a holiday, which FRED's tables have as an empty row
+    line = _second_line(tmp_path, days, [1.0, 2.0, 3.0, None, 4.0, 5.0])
+    assert (line["y"], line["mode"]) == ([1.0, 2.0, 3.0, 4.0, 5.0], "lines")
+
+
+def test_a_monthly_line_is_broken_where_a_month_is_missing(tmp_path):
+    months = [date(2026, month, 1) for month in range(1, 9)]
+    assert _second_line(tmp_path, months, [1.0, 2.0, 3.0, None, 5.0, 6.0, 7.0, 8.0])["y"] == [1.0, 2.0, 3.0, None, 5.0, 6.0, 7.0, 8.0]
+    # In a table of days too, and it goes from month to month over the empty days between
+    days = [date(2026, 1, 1) + timedelta(days=at) for at in range(240)]
+    values = [float(day.month) if day.day == 1 and day.month != 4 else None for day in days]
+    assert _second_line(tmp_path, days, values)["y"] == [1.0, 2.0, 3.0, None, 5.0, 6.0, 7.0, 8.0]
 
 
 def test_a_monthly_series_in_a_daily_frame_is_a_line_and_not_nothing(tmp_path):

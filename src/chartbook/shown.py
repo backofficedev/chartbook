@@ -211,7 +211,7 @@ def ranges(figure: Mapping[str, Any], limits: Mapping[str, str]) -> dict[str, li
     """Where each axis of a figure begins and ends under *limits*: ``{"xaxis": ["2024-01-01", "2026-12-31"], "yaxis": [-1, 1]}``.
 
     Where the dates are limited and a vertical axis is not, it is fitted to
-    what is left to see.
+    what is left to see. Of a log axis, its ticks come with it, as ``yticks``.
 
     :raises ShownError: Where a limit is not one of this figure, or nothing is left to see; and of a file that says it is a chart
         of ChartBook's and is not made as one, which whoever writes to a store may put there.
@@ -225,7 +225,7 @@ def ranges(figure: Mapping[str, Any], limits: Mapping[str, str]) -> dict[str, li
 
 
 def _ranges(figure: Mapping[str, Any], limits: Mapping[str, str]) -> dict[str, list]:
-    from chartbook.textcharts import even_axes, middle_of
+    from chartbook.textcharts import even_axes, is_log, log_ends, log_ticks, middle_of
 
     layout, traces = figure.get("layout") or {}, figure.get("data") or []
     if (layout.get("meta") or {}).get("chartbook") != "text":
@@ -266,11 +266,15 @@ def _ranges(figure: Mapping[str, Any], limits: Mapping[str, str]) -> dict[str, l
         if key in limits:
             if axis not in layout:
                 raise ShownError("the chart has no axis on the right, so y2_range does not fit it.")
-            found[axis] = _vertical(key, limits[key], values, bars)
+            found[axis] = _vertical(key, limits[key], values, bars, log=is_log(layout))
         elif "x_range" in limits and values:
             fitted[axis] = (values, bars)
     # Those that are not said have their numbers at the same lines, as in the whole chart
-    found.update(zip(fitted, even_axes(list(fitted.values())) if fitted else []))
+    if is_log(layout):
+        found.update({axis: log_ends(values) for axis, (values, _) in fitted.items()})
+        found.update({"yticks": log_ticks(found["yaxis"])} if "yaxis" in found else {})
+    else:
+        found.update(zip(fitted, even_axes(list(fitted.values())) if fitted else []))
     return found
 
 
@@ -278,7 +282,7 @@ def _is_bar(trace: Mapping[str, Any]) -> bool:
     return trace.get("type") == "bar"
 
 
-def _vertical(key: str, said: str, values: list, bars: bool) -> list:
+def _vertical(key: str, said: str, values: list, bars: bool, *, log: bool = False) -> list:
     """A vertical axis as its limits say, an open end fitted to what is seen. :raises ShownError: Where it shows nothing, or cuts a bar off at its foot."""
     begins, ends = (_number(one) if one else None for one in read_limit(key, said))
     if begins is not None and ends is not None and begins >= ends:
@@ -287,9 +291,11 @@ def _vertical(key: str, said: str, values: list, bars: bool) -> list:
         raise ShownError(f"the chart has no point in {key}={said}. Those it shows go from {min(values)} to {max(values)}.")
     if bars and (begins is not None and begins > 0 or ends is not None and ends < 0):
         raise ShownError(f"{key}={said} leaves out 0, where a bar begins, and a bar that is cut off says a wrong number. Take 0 in, or draw lines.")
-    from chartbook.textcharts import even_axes
+    if log and any(one is not None and one <= 0 for one in (begins, ends)):
+        raise ShownError(f"{key}={said} goes to zero or below, which a log axis never reaches. Begin it above zero.")
+    from chartbook.textcharts import even_axes, log_ends
 
-    fitted = even_axes([(values, bars)])[0] if values else [0.0, 1.0]
+    fitted = [0.0, 1.0] if not values else log_ends(values) if log else even_axes([(values, bars)])[0]
     low, high = fitted[0] if begins is None else begins, fitted[1] if ends is None else ends
     if low >= high:  # the limit is the highest or the lowest value there is
         raise ShownError(f"{key}={said} leaves the axis no height: the values it shows go from {min(values)} to {max(values)}. Say both ends.")
@@ -324,10 +330,12 @@ def limited(figure: Mapping[str, Any], limits: Mapping[str, str]) -> dict:
     from chartbook import textcharts
 
     layout = dict(figure["layout"])
-    for axis, ends in ranges(figure, limits).items():
-        layout[axis] = {**layout[axis], "range": ends, **(textcharts.vertical(ends) if axis != "xaxis" else {}), **({"zeroline": False} if axis == "yaxis2" else {})}
+    axes = ranges(figure, limits)
+    log = axes.pop("yticks", None) is not None
+    for axis, ends in axes.items():
+        layout[axis] = {**layout[axis], "range": ends, **(textcharts.vertical(ends, log=log) if axis != "xaxis" else {}), **({"zeroline": False} if axis == "yaxis2" else {})}
         if axis == "yaxis":
-            layout["shapes"] = textcharts.line_at_the_top(ends)
+            layout["shapes"] = [*textcharts.line_at_the_top(ends, log=log), *(one for one in layout.get("shapes") or [] if one.get("name") != "top" or one.get("type") == "rect")]
     return {**figure, "layout": layout}
 
 
@@ -355,11 +363,14 @@ def in_address(axes: Mapping[str, list]) -> str:
     from chartbook import textcharts
 
     asked: dict[str, Any] = {}
+    log = "yticks" in axes
     for axis, ends in axes.items():
-        about = {"range": ends} if axis == "xaxis" else textcharts.vertical(ends)
+        if axis == "yticks":
+            continue
+        about = {"range": ends} if axis == "xaxis" else textcharts.vertical(ends, log=log)
         asked.update({f"{axis}.{key}": value for key, value in about.items() if (axis, key) != ("yaxis2", "zeroline")})
         if axis == "yaxis":
-            (top,) = textcharts.line_at_the_top(ends)
+            (top,) = textcharts.line_at_the_top(ends, log=log)
             asked.update({f"shapes[0].{key}": top[key] for key in ("y0", "y1", "visible")})
     return f"#axes={quote(jsonfile.dumps(asked), safe='')}"
 

@@ -1983,7 +1983,7 @@ _ASSET_KEYS = (
     "dataframe", "key_col", "key_cols", "units", "bounds", "frequency", "observation_period", "release_lag", "release_timing",
     "seasonal_adjustment", "mnemonic", "publications", "pull_method", "license", "license_expiration", "restrictions",
     "access_types", "contact_required", "pre_approved", "collection", "lead", "order", "aliases", "trained_on", "derived_from",
-    "start_date", "end_date", "order_by", "tier", "values", "unit", "code", "x", "y", "y2", "type", "caption", "sources_line", "shown_by",
+    "start_date", "end_date", "order_by", "tier", "values", "unit", "code", "x", "y", "y2", "y_scale", "shade", "type", "caption", "sources_line", "shown_by",
 )
 
 
