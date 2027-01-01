@@ -1010,7 +1010,11 @@ def _file_said(path) -> str:
     from chartbook.check import display_path
     from chartbook.missing import _quoted
 
-    return str(_quoted(display_path(Path(path), relative_to=Path.cwd())))
+    try:
+        here = Path.cwd()
+    except OSError:  # the folder went while a person was asked: the file by its whole path
+        here = None
+    return str(_quoted(display_path(Path(path), relative_to=here)))
 
 
 def _wrote_or_unchanged(path, before) -> str:

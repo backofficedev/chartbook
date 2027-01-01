@@ -730,6 +730,10 @@ def _file_of(record: Mapping[str, Any]) -> Optional[str]:
 NO_SCORES_RECORDED = "it was recorded before ChartBook 0.9.0, which keeps a model's scores with a review of it, and it has none"
 
 
+#: And of a model of a dependency, whose pin in ``chartbook.lock`` had none before 0.9.2 where it is of a commit: the scores there are now were seen by nobody
+NO_SCORES_IN_THE_PIN = "its pin had no scores when it was reviewed"
+
+
 def judged(
     review: Mapping[str, Any], target: Optional[Mapping[str, Any]], definition: Optional[Mapping[str, Any]] = None, code: Optional[Mapping[str, str]] = None,
 ) -> dict[str, Any]:
@@ -746,7 +750,8 @@ def judged(
     0.9.2 that says ``value`` holds, besides, while the model's scores are
     the ones it was given for (``scores_hash``), and ``why`` says which
     changed. One with no record of them, of a model that has scores, is
-    from before 0.9.0: it is out of date.
+    from before 0.9.0: it is out of date. So is one of a dependency's model
+    whose pin had no scores then: it says nothing of those there are.
 
     Its ``status`` is ``fresh``, ``stale``, ``unbuilt`` (there is nothing to
     compare with) or ``unmatched`` (there is no such asset).
@@ -783,9 +788,17 @@ def judged(
     few = "; ".join(changed[:3]) + (f"; and {len(changed) - 3} more" if len(changed) > 3 else "")
     if not now:
         why = "its scores are not there now"
+    elif scored == scores_hash(None) and _is_of_a_pin(review):
+        why = NO_SCORES_IN_THE_PIN if target.get("content_hash") == of_hash else f"the model changed since, and {NO_SCORES_IN_THE_PIN}"
     else:
         why = ("its scores changed since" if target.get("content_hash") == of_hash else "the model changed since, and its scores") + (f": {few}" if few else "")
     return says("stale", why)
+
+
+def _is_of_a_pin(review: Mapping[str, Any]) -> bool:
+    """Whether the pipeline that recorded *review* has its asset from a dependency, by ``chartbook.lock``."""
+    asset, by = review.get("asset"), review.get("pipeline")
+    return isinstance(asset, str) and isinstance(by, str) and bool(by) and not asset.startswith(f"{by}:")
 
 
 def definitions_named(
@@ -1144,7 +1157,8 @@ class _ReviewReader:
             else:
                 target_record = self._record_of(asset_id, scope, target_hash)
                 found_now = judged(
-                    {"scope": scope, "target_hash": target_hash, "spec_hash": definition_hash, "scores_hash": scored, "scores": scores, **kept}, target_record,
+                    {"asset": asset_id, "pipeline": self.pipeline_id, "scope": scope, "target_hash": target_hash, "spec_hash": definition_hash, "scores_hash": scored, "scores": scores, **kept},
+                    target_record,
                     self._definition_of(asset_id) if self._definition_of is not None and reviewed.DEFINITION in kept else None,
                     self._code_of.get(asset_id),
                 )

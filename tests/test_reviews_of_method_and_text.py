@@ -15,6 +15,7 @@ import re
 import shlex
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import click
@@ -583,6 +584,30 @@ def test_the_walk_says_how_to_begin_and_leaves_out_what_its_author_has_to_type(o
     _run(outlook, "review", "add", CLAIM, *SAM)
     _data(outlook, 142000)
     assert _walk(outlook, "") == f"Left until its number is typed again: 1 text. To see where:\n  chartbook run --check --project-dir {_quoted(outlook)}\n"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows keeps the folder that a command stands in")
+def test_a_folder_that_goes_while_the_walk_asks_ends_it_with_what_was_recorded(outlook, at_a_terminal, monkeypatch):
+    _bank(outlook)
+    monkeypatch.chdir(outlook)
+    typed = []
+
+    def read(prompt):
+        typed.append(prompt)
+        if len(typed) == 2:
+            shutil.rmtree(outlook)
+        return "a"
+
+    monkeypatch.setattr(cli, "_read_answer", read)
+    ran = CliRunner().invoke(main, ["review", "add"])
+    assert isinstance(ran.exception, SystemExit) and ran.exit_code == 1, repr(ran.exception)
+    assert "1 approved.\n" in ran.output and "\nCommit " in ran.output and "chartbook.toml is gone." in ran.output
+
+
+def test_a_number_cited_in_a_write_up_is_shown_by_its_key(outlook, at_a_terminal):
+    _replace(outlook / "chartbook.toml", 'docs = "Monthly payrolls."', 'docs = "Monthly payrolls, at [175,000](cb:claim/payrolls#jobs)."')
+    _write(outlook / "chartbook.toml", (outlook / "chartbook.toml").read_text(encoding="utf-8") + '\n[[policy.reviews]]\nkinds = ["dataframe"]\nscope = "method"\n')
+    assert "  Write-up: Monthly payrolls, at [jobs].\n" in _walk(outlook, "s\n")
 
 
 def test_a_number_that_moves_while_its_text_is_shown_is_said_in_a_line_and_the_walk_goes_on(outlook, at_a_terminal, monkeypatch):

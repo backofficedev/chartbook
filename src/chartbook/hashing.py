@@ -1452,10 +1452,12 @@ def _as_it_is_read(kind: str, entry: dict, base: Optional[Path]) -> dict:
     """*entry* with what :func:`chartbook.manifest.load_manifest` fills in of it, so that an entry as it is typed, which a pin and a snapshot hash, and one as it is read, which an index hashes, are one definition.
 
     A series' ``column`` is its key, a notebook's ``name`` its first
-    heading, and a ``collection`` has no blanks around it.
+    heading, and the ``collection`` of a note or a notebook has no blanks
+    around it. Of any other kind a ``collection`` stays as it is typed, and
+    a review from before 0.9.2 is of it so.
     """
     filled = dict(entry)
-    if isinstance(entry.get("collection"), str):
+    if kind in ("note", "notebook") and isinstance(entry.get("collection"), str):
         filled["collection"] = entry["collection"].strip()
     if kind == "dataframe" and isinstance(entry.get("series"), dict):
         filled["series"] = {name: {"column": name, **one} if isinstance(one, dict) else one for name, one in entry["series"].items()}

@@ -316,12 +316,14 @@ _CALLED = {"docs": "Write-up", "key_cols": "Key", "key_col": "Key", "date_col": 
 
 
 def _short(value: Any, longest: int = 300) -> str:
-    """A part of a definition in one line."""
+    """A part of a definition in one line, each number that it leaves out as its key (:func:`chartbook.reviewed.with_keys`)."""
+    from chartbook.reviewed import with_keys
+
     if isinstance(value, Mapping):
         value = ", ".join(f"{key}: {_short(one, 80)}" for key, one in value.items())
     elif isinstance(value, (list, tuple)):
         value = ", ".join(_short(one, 80) for one in value)
-    said = " ".join(str(value).split())
+    said = " ".join(with_keys(str(value)).split())
     return said if len(said) <= longest else f"{said[:longest].rstrip()}…"
 
 

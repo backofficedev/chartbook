@@ -5,8 +5,9 @@ Run with the code of that release, once it is out, and with nothing of this vers
     git archive v0.9.1 src | tar -x -C /tmp/v0.9.1
     PYTHONPATH=/tmp/v0.9.1/src python tests/written_by_a_release.py tests/fixtures/written_by_0.9.1.zip
 
-It types commands and imports nothing of ChartBook, so that the next release needs no more than another zip. In the zip are three folders: `rates`, a
-project with an asset of every kind, each reviewed in every way that the release had; `store`, with its snapshot; and `report`, which pins it.
+It types commands and imports nothing of ChartBook, so that the next release needs no more than another zip. In the zip are four folders: `rates`, a
+project with an asset of every kind, each reviewed in every way that the release had; `store`, with its snapshot; `report`, which pins it; and
+`reader`, which pins the commit of `rates` in its git repository (at MADE, an address for the test to replace) and reviews its model.
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ date_col = "day"
 docs = "Rates by day."
 description = "The rates."
 tags = ["EIA rates", "macro"]
+collection = " Market "
 sources = ["A bank"]
 [dataframes.rates.series.rate]
 name = "The rate"
@@ -38,6 +40,7 @@ name = "Curve"
 path = "_output/curve.html"
 docs_path = "notes/curve.md"
 tags = ["daily"]
+collection = " Market "
 depends_on = ["dataframe/rates"]
 [tables.fit]
 name = "Fit"
@@ -48,9 +51,11 @@ units = { rmse = "bps" }
 name = "AR"
 path = "_output/ar.json"
 metrics_path = "_output/scores.json"
+collection = " Market "
 depends_on = ["dataframe/rates"]
 [notebooks.look]
 path = "_output/look.ipynb"
+collection = " Looks "
 [claims.level]
 name = "Level"
 tags = ["macro"]
@@ -59,8 +64,10 @@ data_path = "claims/level.toml"
 depends_on = ["dataframe/rates", "table/fit"]
 [notes.method]
 path = "notes/method.md"
+collection = " Notes "
 [files.filing]
 path = "_data/filing.txt"
+collection = " Market "
 """
 RATES = {
     "chartbook.toml": RATES_TOML, "README.md": "# Rates\n", ".gitignore": ".chartbook/\n",
@@ -87,8 +94,24 @@ depends_on = ["acme/rates:claim/level", "acme/rates:dataframe/rates", "acme/rate
 """,
     "README.md": "# Report\n", ".gitignore": ".chartbook/\n",
 }
+#: Where the files of a zip say that `rates` is
+MADE = "file:///made/rates"
+READER = {
+    "chartbook.toml": """\
+[project]
+id = "acme/reader"
+name = "Reader"
+[dependencies]
+"acme/rates" = { git = "MADE" }
+[claims.fit]
+name = "Fit"
+body = "It fits."
+depends_on = ["acme/rates:model/ar"]
+""",
+    "README.md": "# Reader\n", ".gitignore": ".chartbook/\n",
+}
 ASSETS = ("dataframe/rates", "chart/curve", "table/fit", "model/ar", "notebook/look", "claim/level", "note/method", "file/filing")
-LEFT_OUT = ("/.git/hooks/", "/.git/logs/", "/.chartbook/", "/_chartbook/roots/", "/_chartbook/origins/")
+LEFT_OUT = ("/.git/hooks/", "/.git/logs/", "/.chartbook/", "/_chartbook/roots/", "/_chartbook/origins/", "reader/.git/")
 
 
 def make(root: Path) -> None:
@@ -109,7 +132,8 @@ def make(root: Path) -> None:
     def chartbook(folder: str, *args: str, **how) -> bool:
         return typed(folder, sys.executable, "-m", "chartbook.cli", *args, **how)
 
-    for folder, files in (("rates", RATES), ("report", REPORT)):
+    reader = {name: text.replace("MADE", (root / "rates").as_uri()) for name, text in READER.items()}
+    for folder, files in (("rates", RATES), ("report", REPORT), ("reader", reader)):
         for name, text in files.items():
             (root / folder / name).parent.mkdir(parents=True, exist_ok=True)
             (root / folder / name).write_bytes(text.encode("utf-8"))
@@ -128,6 +152,11 @@ def make(root: Path) -> None:
     chartbook("report", "lock", "inputs")
     typed("report", "git", "add", "-A")
     typed("report", "git", "commit", "-qm", "Pinned")
+    chartbook("reader", "lock", "inputs")
+    tried = [chartbook("reader", "review", "add", "acme/rates:model/ar", "--scope", scope, "--set", "reviewer=Ann", "--set", "verdict=approved", may_fail=True)
+             for scope in ("value", "definition", "method")]
+    if not any(tried):
+        raise SystemExit("No review of a dependency's model was recorded")
 
 
 def main() -> None:
@@ -137,8 +166,11 @@ def main() -> None:
         for file in sorted(root.rglob("*")):
             name = file.relative_to(root).as_posix()
             # Without what names the person who ran this and their computer
-            if file.is_file() and name.startswith(("rates/", "store/", "report/")) and not any(one in name for one in LEFT_OUT):
-                to.write(file, name)
+            if file.is_file() and name.startswith(("rates/", "store/", "report/", "reader/")) and not any(one in name for one in LEFT_OUT):
+                if name.startswith("reader/"):
+                    to.writestr(name, file.read_bytes().replace((root / "rates").as_uri().encode(), MADE.encode()))
+                else:
+                    to.write(file, name)
 
 
 if __name__ == "__main__":

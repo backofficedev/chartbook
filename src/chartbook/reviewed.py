@@ -480,4 +480,9 @@ def _as_read(text: str) -> list[str]:
 
 def _words(text: str) -> list[str]:
     """:func:`_as_read`, with each checked number (a link, whose own text a review of a definition leaves out) as the key it comes from."""
-    return _as_read(re.sub(r"\[\]\(([^)\s]+)\)", lambda m: f"[{m[1].rpartition('#')[2] or m[1]}]", text))
+    return _as_read(with_keys(text))
+
+
+def with_keys(text: str) -> str:
+    """*text*, of a definition as a review covers it, with each number that it leaves out as the key it comes from: ``at [](cb:claim/level#rate)`` is ``at [rate]``."""
+    return re.sub(r"\[\]\(([^)\s]+)\)", lambda m: f"[{m[1].rpartition('#')[2] or m[1]}]", text)

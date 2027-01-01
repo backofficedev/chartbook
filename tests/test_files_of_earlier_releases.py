@@ -27,7 +27,7 @@ from chartbook.refs import KIND_TABLES, KINDS
 from chartbook.store import default_store
 from tests import old_reviews
 from tests.fixtures import use_site
-from tests.written_by_a_release import ASSETS
+from tests.written_by_a_release import ASSETS, MADE
 
 WRITTEN = sorted((Path(__file__).parent / "fixtures").glob("written_by_*.zip"))
 #: What the reader of a project types
@@ -180,25 +180,27 @@ def test_their_snapshot_and_one_of_this_version_give_the_same_hashes_at_one_comm
     assert {**{key: taken.assets[_id(asset)][key] for key in hashes if key in taken.assets[_id(asset)]}, **made} == hashes
 
 
-@pytest.mark.parametrize("mode", ["", ', mode = "results"'], ids=["git", "results"])
-def test_the_line_to_type_for_a_pin_of_git_works(written, monkeypatch, mode):
-    """No snapshot is asked for it, and their pin does not say the method: it says to pin it again, which is enough."""
-    folder = _reviewed_by_itself(written, monkeypatch)
-    manifest, lockfile = folder / "chartbook.toml", folder / "chartbook.lock"
-    manifest.write_bytes(manifest.read_bytes().replace(b'"acme/rates" = {}', f'"acme/rates" = {{ git = "{(written / "rates").as_uri()}", rev = "main"{mode} }}'.encode()))
-    lockfile.unlink()
-    _typed(folder, "lock inputs")
-    added = [(asset, scope) for asset in ("claim/level", "table/fit") for scope in reviews.scopes_of(asset.partition("/")[0])]
-    lockfile.write_bytes(b"".join(line for line in lockfile.read_bytes().splitlines(keepends=True) if not re.match(rb' *"(method|text)_hash"', line)))  # as 0.9.1 wrote it
-    args = "review add acme/rates:claim/level --scope method --verdict approved --set reviewer=sam --set reviewer_type=ai"
+def _reader(written: Path, monkeypatch) -> Path:
+    """`reader`, whose lockfile pins a commit of `rates`, with the address that `rates` has here."""
+    folder = written / "reader"
+    for name in ("chartbook.toml", "chartbook.lock"):
+        (folder / name).write_bytes((folder / name).read_bytes().replace(MADE.encode(), (written / "rates").as_uri().encode()))
+    monkeypatch.chdir(folder)
+    return folder
+
+
+def test_the_line_to_type_for_their_pin_of_a_commit_works(written, monkeypatch):
+    """No snapshot has what it does not say: the command says to pin it again, and that is enough."""
+    folder = _reader(written, monkeypatch)
+    args = "review add acme/rates:claim/level --scope text --verdict approved --set reviewer=sam --set reviewer_type=ai"
     ended = CliRunner().invoke(main, args.split())
     assert ended.exit_code == 1 and "Pin it again" in ended.output, ended.output
-    line = ended.output.rstrip().splitlines()[-1].strip()
-    assert line.startswith("chartbook "), ended.output
-    _typed(folder, line.removeprefix("chartbook "))
+    _typed(folder, next(line.strip().removeprefix("chartbook ") for line in ended.output.splitlines() if line.startswith("  chartbook ")))
+    added = [(asset, scope) for asset in ASSETS for scope in reviews.scopes_of(asset.partition("/")[0])]
     for asset, scope in added:
         _typed(folder, f"review add acme/rates:{asset} --scope {scope} --verdict approved --set reviewer=sam --set reviewer_type=ai")
-    assert "current" in _states(folder).values()
+    held = _states(folder)
+    assert [one for one in held.values() if one not in ("current", None)] == [] and len(held) >= len(added), held
 
 
 def test_where_their_snapshot_does_not_hold_enough_a_new_one_is_made_once(written, monkeypatch):
@@ -210,6 +212,16 @@ def test_where_their_snapshot_does_not_hold_enough_a_new_one_is_made_once(writte
     records = lock.read_lock(written / "report").assets
     for asset, keys in {"rates": ("method_hash",), "model/ar": ("method_hash",), "claim/level": ("method_hash", "text_hash")}.items():
         assert set(keys) <= set(records[f"acme/rates:{asset}"]), asset
+
+
+def test_a_review_of_a_model_whose_pin_had_no_scores_does_not_say_that_they_changed(written, monkeypatch):
+    """A pin of a commit had the hash of the model alone. This version's has its scores too, which that reviewer never saw."""
+    folder = _reader(written, monkeypatch)
+    assert "numbers reviewed by Ann" in _typed(folder, "audit claim/fit")
+    _typed(folder, "lock inputs --update")
+    said = " ".join(_typed(folder, "audit claim/fit").split())
+    assert "its pin had no scores when it was reviewed" in said and "changed since" not in said and "is new" not in said, said
+    assert "numbers reviewed by Ann" not in said, said
 
 
 # The rules for reviews that were written for them ---------------------------------------------------------------------------------
