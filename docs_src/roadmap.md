@@ -219,6 +219,22 @@ checks that are made already.
   says today; most are old mistakes that must not come back, and no rule tells them from the others.
 - An HTML output of a notebook that links a number to a claim is not read by `chartbook run --check`.
 - A number linked in the title of a page leads astray in the list of pages of a Sphinx site.
+- Faults that a check of ChartBook's has found and holds as they are, so that the check can run. Each is named in its test, which fails
+  once the fault is mended and says which line to take out:
+  - An adopted review of a dataframe with a `[dataframes.x.series.NAME]` is out of date, with nothing changed, in a project that reads the
+    dataframe by `git` or `path`: the pin hashes the entry as it is typed, and the project's index as it is read
+    (`NOT_YET_THE_SAME`, `tests/test_every_kind_of_asset_is_alike.py`).
+  - `chartbook review add` ends in a traceback where `chartbook.toml`, `chartbook.lock` or the review file is gone or half written when a
+    review is approved (`STILL_A_TRACEBACK`, `tests/test_every_question_takes_any_answer.py`).
+  - Why a review of a method is out of date quotes a write-up with its marks: `**model** of [the slope](…)`
+    (`STILL_HAS_ITS_MARKS`, `tests/test_every_command_it_names_works.py`).
+  - Of old reviews: a catalog and `get-docs` say that a claim's review of ChartBook 0.8 is out of date where the project says it holds, and
+    a pin from git has no scores of a model (`WRONG_ELSEWHERE`, `tests/test_reviews_say_the_same_everywhere.py`).
+  - `chartbook index diff` of two catalogs says `asset_names` (`SHOWN_BY_THE_PROGRAMS_NAME`, `tests/test_every_kind_of_asset_is_alike.py`).
+- A sentence that says what another command will do ("the next snapshot asks for it") is held by nothing. A line to type is typed; a promise
+  is not.
+- What vim leaves beside a file that is open (`.fit.py.swp`) counts as code where a folder is named as `code` and `.gitignore` does not
+  name such files, and the review of the method is out of date until the editor is closed.
 
 ## Smaller things, noted so they are not lost
 
