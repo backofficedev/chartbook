@@ -39,7 +39,7 @@ To go through them one at a time:
   chartbook review add
 ```
 
-On the list is each review that a rule asks for and nobody has given, and each that is out of date ({ref}`the rules <review-policies>`). With no rule, `chartbook review ls` prints the line that records a first review, and what nobody reviewed is on no list.
+On the list is each review that a rule asks for and nobody has given, and each that is out of date ({ref}`how to write rules <review-policies>`). With no rule, what nobody reviewed is on no list.
 
 An outlook that several people answer for asks for more. This one has a table, two claims and the document that cites them. Its policy asks for the method of each table and claim too, and for a sign-off: a review of the document's text, by the person who signs it.
 
@@ -90,18 +90,28 @@ Left for a role: 1 as signoff. If that is you:
   chartbook review add --set role=signoff
 ```
 
-Each answer is recorded when it is given, so stop where you like. Enter alone records nothing. A review that a rule asks of a role is not among them until you say that the role is yours, so nobody signs the document by typing `a` once more.
+Each answer is recorded when it is given, so stop where you like. A review that a rule asks of a role is left out until you say that the role is yours, so nobody signs the document by typing `a` once more.
 
 The review goes into `reviews/payrolls.toml`. Commit it: the history of that file is who approved what, and when. Of the two kinds only one fits a table or a note, so there `--scope` may be left out.
 
 - **Who.** The reviewer is the name git has for you, and what you type at a terminal is marked `reviewer_type = "human"`.
-- **An agent or a script** names itself: `--set reviewer=NAME`. Away from a terminal a review is marked `reviewer_type = "ai"`, which the audit shows as `(ai)`. One in the name git has for you is refused there, and so is one marked as a person's. ChartBook cannot tell a person from a program that types at a terminal; [signed commits](https://docs.github.com/en/authentication/managing-commit-signature-verification) can.
 - **In what role.** `--set role=signoff`, `role=factcheck`, `role=legal`: a word of your own, which a rule can ask for. Any other field is yours to add.
-- **What they found.** `--verdict approved`, `rejected`, or a word of your own.
+- **What they found.** `--verdict approved`, `rejected`, or a word of your own. An approval with a condition (`approved pending the fix`) is no approval ({ref}`which verdicts are <review-policies>`).
 
-An approval is a verdict that begins with a word of approval (`approved`, `accepted`, `passed`, `verified`, `confirmed`, `checked`, `replicated`, `reproduced`, `cleared`, `signed off`, `ok`, `lgtm`) and says nothing that negates or qualifies it. `Approved: all good` and `approved (second pass)` are approvals: what follows a colon, a dash or a comma, or stands in brackets, is a comment, and is read by the same rule. `approved in principle`, `approved pending the fix`, `Approved: but fix the unit`, `checked and wrong` and `approved - not the footnote` are none. In doubt, a verdict is no approval. `chartbook audit` and `chartbook review ls` name each verdict that begins as an approval and is not counted as one, once, with the words that take it back (`--json`: `verdicts_not_counted`).
+A reviewer has one review of each kind for an asset, and a later one takes the place of the earlier. In another `role` they speak of something else, and both stand.
 
-A reviewer has one review of each kind for an asset: a later one takes the place of the earlier. In another `role` they speak of something else (approved as `editor`, rejected as `legal`), and both stand. The audit and the page show each verdict, `maya (rejected)` as well as `maya (approved)`.
+### A first read by an agent
+
+An AI agent can read every sentence before a person does. It names itself:
+
+```console
+$ chartbook review add claim/unemployment --scope text --verdict approved --set reviewer=claude
+Added a review of the text of acme/outlook:claim/unemployment: reviews/unemployment.toml
+```
+
+Away from a terminal a review is marked `reviewer_type = "ai"`, and the audit shows it as `claude (ai, approved)`. One in the name git has for you is refused there, and so is one marked as a person's. The rule of step 1 asks for a human, so the claim stays on your list: `approved by claude, not by a person`. **A rule with no `match` is met by an agent's approval too.** Where you mean a person, write `match = { reviewer_type = "human" }`.
+
+ChartBook cannot tell a person from a program that types at a terminal. [Signed commits](https://docs.github.com/en/authentication/managing-commit-signature-verification) can.
 
 ## 3. When the data is revised
 
@@ -232,19 +242,17 @@ Each line starts with a mark:
 | `·` | Its checks pass, and nobody has reviewed it. |
 | `✗` | A check failed, or a policy asks more of it. Its line says what in a few words, and the rest is under it or in a list below all the lines: a number in the text, a license, a pin, something it is made from. |
 
-It counts every `\cbcheck` in the paper: those of this project's claims and tables, and those of other pipelines' that the paper cites. Below the lines it says what there is to do, each thing once. Every value written in the paper, a note or a page that is not the stored one is in one list, by its file and line, with what to write. A cause that explains many lines is said once, above them all: with no `chartbook.lock`, the audit says so first, with the line that pins. The findings of a policy are listed last, a line for each rule for reviews. A finding about another pipeline's asset ends with the line that reviews it here.
+Below the lines it says what there is to do, each thing once: every number in the paper, a note or a page that is not the stored one, by its file and line, and last each rule that is not met.
 
-The audit exits 1 where it prints `FAILED`: a check that fails, a pin that does not hold, a review file that cannot be read, a review of an asset that is not there (a typo, or one renamed since, here or in a dependency), or a finding of a policy. That is what CI needs, with no option. A review that is out of date, or an asset nobody reviewed, fails the audit only where a `[[policy.reviews]]` rule asks for that review. `chartbook run --check` says the same in its own form, a line for each problem.
+The audit exits 1 where it prints `FAILED`, so CI needs no option. A review that is out of date, or an asset nobody reviewed, fails it only where a `[[policy.reviews]]` rule asks for that review.
 
-A build is often what comes before a review is asked for again, so `chartbook run` says so when it ends. After `Built`, one line counts what the audit would find, and the next is the command to type:
+A build is often what puts a review out of date, so `chartbook run` says so when it ends. It still exits 0: a run builds, and the audit judges.
 
 ```text
 Built backofficedev/us_rates_outlook.
 2 reviews are out of date, and 1 review rule is not met. To see what is to review:
   chartbook review ls
 ```
-
-The run still exits 0: a run builds, and the audit judges. The counts are the audit's own (the list is of reviews to give, so it may be shorter), and `chartbook run --json` has them for each pipeline it built, as `reviews_out_of_date_count` and `review_rules_not_met_count`. A project that records no review and whose policy asks for none is told nothing, and so is one where every review holds. Where a review file cannot be read, after a merge left its marks in one say, the line names it, `The reviews could not be read: reviews/slope.toml: ...`, and sends you to `chartbook audit`.
 
 Name one asset, and the audit is of it alone, with what it rests on drawn below: each asset upstream, the commit a dependency is pinned at, and how its reviews stand.
 
@@ -258,9 +266,9 @@ claim/forecast_band rests on:
   └── backofficedev/treasury_rate_forecasts:table/forecast_eval at 67388ce       · not reviewed here
 ```
 
-A dependency's asset is `not reviewed here` where this project has no review of it: its owner may have one, which counts where the policy adopts it ({doc}`../reference/configuration`).
+A dependency's asset is `not reviewed here` where this project has no review of it. Its owner may have one, which counts where your policy adopts it (`[policy.dependencies]`, {ref}`the rules <review-policies>`).
 
-Numbers that agree with the text may still be old. Move the pins with `chartbook lock inputs --update` and do not build, and the claims have the numbers of the data before. The audit fails then, marks each such claim and table `made before the pins moved`, and prints `chartbook run`, which makes them again. It knows this from your last build on this computer, so a fresh clone, or a CI job that does not build, cannot tell.
+Numbers that agree with the text may still be old. Where the pins moved and nothing was built since, the audit fails, marks each such claim and table `made before the pins moved`, and prints `chartbook run`. It knows this from your last build on this computer: a fresh clone, or a CI job that does not build, cannot tell.
 
 If the project locks its outputs, it ends with whether the data on disk is the data in `chartbook.lock`:
 
@@ -270,9 +278,9 @@ If the project locks its outputs, it ends with whether the data on disk is the d
 
 ## 6. What readers see
 
-The asset's page on your site and in a catalog shows its reviews, with the names and notes in them. A badge under the page's title says how they stand and of which kind, by the rule that gives a line of `chartbook audit` its mark: `Reviewed: method, text` where the audit prints `✓`, `Out of date: text` or `Not approved: text` where it prints `!`, and `Not reviewed` where it prints `·`. The badge is green only where every kind of review the asset takes is there. A claim with `Reviewed: method` is grey, since nobody has read its sentence, and a table with the same words is green. The lists of claims and tables have the same badge on each row. The page folds a reviewer's earlier reviews away under "Earlier".
+An asset's page, on your site and in a catalog, shows its reviews, with the names and notes in them. A badge under its title says how they stand: `Reviewed: method, text`, `Out of date: text`, `Not approved: text` or `Not reviewed`. It is green only where every kind of review the asset takes is there: a claim with `Reviewed: method` is grey, since nobody has read its sentence. A note says under its title how many of the numbers it cites are reviewed ({doc}`../reference/sites`).
 
-A note's page, the document with the numbers, has one line under its title: of the numbers it cites from claims and tables, how many are reviewed and of which kind (`3 reviewed: method, text · 2 reviewed: method`), how many have a review out of date, how many are not approved and how many nobody reviewed, each a link to the list under the text ("Where its numbers come from"). A pipeline's page has the same line for its claims and tables. A pipeline with no review of anything has no badge and no such line at all, so a project that never set out to be reviewed is not told `Not reviewed` on every page. A catalog's Diagnostics page counts the claims, tables and models whose method was approved and the claims whose text was, lists the others, and names the pipelines it leaves out because they record no review. To leave the reviews and the badge out, write `show_reviews = false` under `[project]` in `chartbook.toml`, or see {ref}`config-site` to do it for a catalog or for every site you build.
+A project with no review of anything shows no badge. To leave reviews out of the sites, write `show_reviews = false` under `[project]` ({ref}`config-site`).
 
 ```{image} ../_static/screenshots/guide-reviewed-claim-light.png
 :alt: The page of a claim: under its title the badge Reviewed: method, text, and below it the sentence, the stored value and the two reviews
@@ -286,9 +294,9 @@ A note's page, the document with the numbers, has one line under its title: of t
 :align: center
 ```
 
-## 7. Check what a change would touch (`--impact`)
+## 7. Before a change: what rests on this?
 
-Before editing an upstream table or dataset, ask what downstream claims and tables depend on it:
+Before you edit a table or a dataset, ask what depends on it:
 
 ```console
 $ chartbook audit --impact table/rmse_by_horizon
@@ -305,7 +313,7 @@ In the catalog, nothing of the 3 other pipelines depends on it, by the newest sn
 What a pipeline changed since its snapshot is not known here, nor what its paper cites.
 ```
 
-The first part is this project, read from its folder as it is now. The second is every other pipeline in your catalog, by the same lines that the catalog's Lineage page draws. So the owner of a dataset or a claim sees who rests on it, from the project where it is made:
+The first part is this project, read from its folder as it is now. The second is every other pipeline in your catalog, so the owner of a dataset sees who rests on it, from the project where it is made:
 
 ```console
 $ cd ../us-treasury-curve
@@ -323,32 +331,13 @@ In the catalog, 7 assets of 1 other pipeline depend on it, by the newest snapsho
 What a pipeline changed since its snapshot is not known here, nor what its paper cites.
 ```
 
-That second part is as old as each pipeline's newest snapshot, and says which one. A project that has changed since and made no snapshot is known as it was. A paper is in no snapshot, so the citations in another pipeline's paper are listed only by `chartbook audit --impact` in that pipeline's own project. Where there is no catalog, or it cannot be read, the answer is of this project alone and its last line says so. A pipeline whose newest snapshot has no index that can be read is named as not looked at, with the store it is in. With `--json`, each asset of another pipeline has the `snapshot` it is known from.
+That second part is as old as each pipeline's newest snapshot, and says which one. A paper is in no snapshot, so what another pipeline's paper cites is known only in that pipeline's own project. Outside any project, name the asset with its pipeline, `chartbook audit --impact backofficedev/us_treasury_curve:claim/curve_at_end`, and the catalog answers alone.
 
-A repository renamed on GitHub gives its pipeline another ID. What still reads it by the old one is listed too, and a line says so.
+On the site, an asset's page has the same in two lists: **Used by**, what names it in `depends_on`, and **Cited by**, the notes, write-ups and tables whose text links to it.
 
-The project's own assets are named as the audit names them, by `KIND/NAME`; another pipeline's have its ID in front.
+## 8. Which versions was it built on?
 
-The owner of an upstream need not be in its project, or have it on this computer. Outside any project, name the asset with its pipeline, and the catalog answers alone:
-
-```console
-$ cd ~
-$ chartbook audit --impact backofficedev/us_treasury_curve:claim/curve_at_end
-No project was looked at: there is no chartbook.toml in this folder.
-In the catalog, 7 assets of 1 pipeline depend on backofficedev/us_treasury_curve:claim/curve_at_end, by the newest snapshot of each:
-  backofficedev/us_rates_outlook at 8a4c751, made 2026-12-29 04:25 UTC
-    backofficedev/us_rates_outlook:claim/curve_slope
-    ...
-What a pipeline changed since its snapshot is not known here, nor what its paper cites.
-```
-
-There the asset's own pipeline is read from its newest snapshot like the rest, and no paper is read at all. An asset that no snapshot has is refused, never told as safe to change.
-
-On the site, the page of a claim, table, model, chart or dataframe has the same in two lists: **Used by**, what names it in `depends_on`, and **Cited by**, the notes, write-ups and tables whose text links to it.
-
-## 8. Trace upstream pins with `chartbook lineage`
-
-To inspect the exact upstream commits and snapshot hashes a pipeline depends on:
+`chartbook lineage` shows the exact commit or snapshot of every pipeline upstream:
 
 ```console
 $ chartbook lineage
@@ -358,9 +347,9 @@ backofficedev/us_rates_outlook (this folder)
 No gaps.
 ```
 
-This paper takes only claims and tables, from git (`mode = "results"`), so no snapshot is counted. A pipeline that reads another's data shows each snapshot upstream, and theirs in turn. `chartbook lineage --check` exits 1 where there is a gap.
+This paper takes only claims and tables, from git (`mode = "results"`). A pipeline that reads another's data shows each snapshot upstream, and theirs in turn. `chartbook lineage --check` exits 1 where there is a gap.
 
-One pipeline may be read at two versions, once by you and once by a pipeline between, which was built earlier. Each number is still what its own pin says, so nothing fails, and lineage says it:
+One pipeline may be read at two versions, once by you and once by a pipeline between that was built earlier. Nothing fails, and lineage says it:
 
 ```console
 $ chartbook lineage
@@ -374,13 +363,7 @@ acme/spreads first needs a new snapshot, built on e540755 or later. Then, here:
   chartbook lock inputs --update acme/spreads
 ```
 
-`chartbook audit` says the same where a claim or a table is made from both, and names it. Two versions with the same data are not mentioned.
-
-Lineage is of the whole pipeline; for what one claim or table rests on, type `chartbook audit claim/NAME`.
-
-`chartbook lineage` looks upstream only, at whole pipelines. What rests on an asset, downstream, is `chartbook audit --impact`, above.
-
-For review policies (`[[policy.reviews]]`), adopting dependency reviews (`[policy.dependencies]`), `verified_by` automated checks, and custom auditor plugins, see {doc}`../reference/claims-and-tables`.
+Lineage looks upstream, at whole pipelines. For what one claim rests on, type `chartbook audit claim/NAME`; for what rests on an asset, `chartbook audit --impact`.
 
 ```{image} ../_static/screenshots/tutorial-lineage-light.png
 :alt: Interactive lineage graph tracing pipelines, datasets, charts, tables, and models across repositories
