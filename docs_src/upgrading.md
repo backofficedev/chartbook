@@ -26,7 +26,27 @@ uv add "chartbook>=0.9.2"
 chartbook install agents
 ```
 
-A project that installs with pip: `pip install --upgrade chartbook`. The second line is for a project that has ChartBook's files for agents already. Commit what the two changed. Snapshots, stores, pins and reviews stay as they are.
+A project that installs with pip: `pip install --upgrade chartbook`. The second line is for a project that has ChartBook's files for agents already. Commit what the two changed. Snapshots, stores and pins stay as they are.
+
+### If you have reviews
+
+A review is now of one of two things ({doc}`guide/audit-a-result`): of the **method**, how an asset is made, or of the **text**, what is written. The reviews you have are read as they were given, so there is nothing to record again:
+
+| Recorded before 0.9.2 | Is read as |
+|---|---|
+| `definition` | `method` |
+| `value` of a claim, a note or a file | `text` |
+| `value` of a dataframe, a table, a chart or a model | `numbers reviewed`: it is shown, and ends at the next refresh, as it did |
+
+What you may have to change:
+
+- **A rule that asks for a review of the numbers.** A `[[policy.reviews]]` rule with `scope = "value"` over dataframes, tables, charts or models is refused, since such a review can no longer be made. Write `scope = "method"`. Over claims, notes and files it is read as `text`.
+- **A script that records reviews.** With nobody at a terminal, `chartbook review add` is refused unless the line names the reviewer: `--set reviewer=NAME`, and `--set reviewer_type=ai` for an agent. A review of a claim has to say `--scope method` or `--scope text`.
+- **What reads `--json`.** `chartbook audit` and `chartbook review ls` have new names for some keys: {doc}`changelog`.
+
+`chartbook review add` writes `requires_chartbook = ">=0.9.2"` into `chartbook.toml`, since an older ChartBook cannot read the two words. Upgrade together with those you share reviews with.
+
+To have the review of a method end when its code changes, name the code: {ref}`config-code`. Naming it ends the method reviews the asset has, once.
 
 ## Upgrading to 0.9.0
 
@@ -172,7 +192,9 @@ uv tool install cruft
 
 Without uv: `pipx install cruft`.
 
-### If you have reviews
+### If you have reviews from before 0.9.0
+
+*0.9.2 changed the names of the scopes: see [To the newest 0.9](#to-the-newest-09).*
 
 A `--scope definition` review now stands when the data is refreshed: the text of a number that the check holds to the data, `4.26%` in `[4.26%](#ten_year)`, is no longer part of a definition's hash ({doc}`guide/audit-a-result`). So the hash is new for every claim whose body cites a number, and for a table, a chart or another asset whose write-up cites one.
 
@@ -180,7 +202,7 @@ The reviews you have go on counting, with one exception. A review recorded befor
 
 It is the same for a review of your own asset, for one you keep of a dependency's claim and for one you adopt from its owner (`[policy.dependencies] reviews = "adopt"`), and a catalog says the same of each.
 
-The exception is a review of the numbers of a model that has scores. That one has to be recorded again: see below.
+The exception is a review of the numbers of a model that has scores. That one no longer counts: see below.
 
 ChartBook 0.9.0 and 0.9.1 called every older review of an asset that cites a number out of date, and printed lines to record them again under this one:
 
@@ -196,21 +218,13 @@ If you see it, type none of the lines under it. Take a newer version, which coun
 
 - **Tags keep the capitals you write.** 0.8.0 changed `GDP` to `Gdp` and `repo` to `Repo`. If you wrote one tag in two ways, `chartbook run --check` names them. Write them one way, and commit. Build your catalog again: it then shows the tags of older snapshots as you wrote them too.
 - **Two units of your own that differ only in capitals no longer match.** `MW` and `mW` were taken for one unit. If a check now stops on such a pair and they are one unit, write both the same way.
-- **A review of a model is of its scores too, and those you have are out of date.** A review recorded with 0.8.0 names the model's file and says nothing of its scores (`metrics_path`), so nothing says which scores it approved. Of a model that has scores it no longer counts: a `[[policy.reviews]]` rule that asks for it fails, and `chartbook audit`, `chartbook review ls` and `chartbook run --check` say why, once for all such reviews, and print the line that records each again, with its verdict and its other fields:
-
-  ```text
-  1 review was recorded before 0.9.0, which keeps a model's scores with a review of it, and it has none.
-  The model's file has not changed. If its scores are the ones reviewed, to record it again:
-    chartbook review add model/forecaster --verdict approved --set reviewer=maya
-  ```
-
-  Look at the scores first: the review you record is of the ones there now. A review that gave no verdict has a line without one, and a sentence under it says to add `--verdict`. In `--json`, such a review has `"hashed_before": "0.9.0"`, and its `why` is the reason and the line in one sentence. The line is printed while the model's file is the one that was reviewed; a model with no scores keeps its reviews. From then on, a model scored again has a review out of date, and the audit says which score changed: `rmse was 0.214 and is 0.198`.
+- **A review of a model is of its scores too, and those you have are out of date.** A review recorded with 0.8.0 names the model's file and says nothing of its scores (`metrics_path`), so nothing says which scores it approved. Of a model that has scores it no longer counts, and `chartbook audit` says why. Record one of how the model is made, `chartbook review add model/forecaster --scope method --verdict approved`, which a model scored again leaves standing.
 - **A site made from `chartbook publish` shows its reviews,** with the reviewer's name and notes, as other sites do. To leave them out, write `show_reviews = false` under `[project]`.
 
 ### If you audit in CI, or record reviews
 
 - **`chartbook audit` exits 1 where it prints `FAILED`.** Take `--check` off the line: it is refused, with these words. A job that ran `chartbook audit` with no option and went on after a failure now stops there.
-- **`chartbook review add` needs a verdict:** `chartbook review add claim/peak --verdict approved`. The reviewer is the name git has for you, unless `--set reviewer=NAME` names another. A script that added reviews with `--set verdict=approved` works as before.
+- **`chartbook review add ASSET` needs a verdict:** `chartbook review add claim/peak --scope text --verdict approved`. The reviewer is the name git has for you, unless `--set reviewer=NAME` names another. A script that added reviews with `--set verdict=approved` works as before.
 - **A `[[policy.reviews]]` rule counts approvals.** A review with no verdict, a rejection, or a verdict in a word of your own met a rule that named no verdict. If your reviews say `validated`, or nothing, either give them a verdict or name yours in the rule: `match = { verdict = "validated" }`. The finding names each review that was not counted.
 - **Which verdicts are approvals is read from the whole verdict.** `approved in principle`, `checked and wrong` and `verified incorrect` were counted as approvals, and `Approved: all good` was not. An approval is a verdict that begins with a word of approval (`approved`, `accepted`, `passed`, `verified`, `confirmed`, `checked`, `replicated`, `reproduced`, `cleared`, `signed off`, `ok`, `lgtm`) and says nothing that negates or qualifies it. `Approved: all good` and `approved (second pass)` are approvals: what follows a colon, a dash or a comma, or stands in brackets, is a comment, and is read by the same rule. `approved in principle`, `approved pending the fix`, `Approved: but fix the unit`, `checked and wrong` and `approved - not the footnote` are none. In doubt, a verdict is no approval. If a rule of yours was met by a qualified approval, it is not met now: `chartbook audit` and `chartbook review ls` name each such verdict once, with the words that take it back. Record a plain `--verdict approved` once the reviewer does approve, or name the verdict in the rule: `match = { verdict = "approved in principle" }`.
 - **A review's date has to be a date.** A review file with `reviewed_at = "yesterday"` is refused, and no review is counted until it is mended: write the day, `2026-12-01`, or a time with its zone, `2026-12-01T10:00:00Z`, or take the line out.

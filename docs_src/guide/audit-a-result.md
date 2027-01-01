@@ -35,7 +35,7 @@ To go through them one at a time:
   chartbook review add
 ```
 
-On the list is each review that is out of date, and each that a rule of the policy asks for and nobody has given ([the rules](../reference/claims-and-tables.md#review-policies)). With no rule, nothing that was never reviewed is on it. A review of a note or a file is the sign-off of a document.
+On the list is each review that is out of date, and each that a rule of the policy asks for and nobody has given ({ref}`the rules <review-policies>`). With no rule, nothing that was never reviewed is on it. A review of a note or a file is the sign-off of a document.
 
 ## 2. Record a review
 
@@ -81,7 +81,7 @@ $ chartbook audit
 Audit of acme/outlook: FAILED (2 claims, 1 table)
   ✗ claim/payrolls       2 values written are not the stored ones; method reviewed by lee (approved), no code named; text reviewed by sam (approved)
   ✓ claim/unemployment   numbers match; method reviewed by lee (approved), no code named; text reviewed by sam (approved)
-  ✓ table/payrolls       numbers match; method reviewed by lee (approved)
+  ✓ table/payrolls       numbers match; method reviewed by lee (approved), no code named
 2 values written in the text are not the stored ones:
   ✗ chartbook.toml:21: [claims.payrolls] body: [175,000](#jobs): the text says '175,000', the data says '142,000'.
   ✗ notes/outlook.md:3: [175,000](cb:claim/payrolls#jobs): the text says '175,000', the data says '142,000'.
@@ -122,7 +122,7 @@ Audit of acme/outlook: OK, 1 review out of date (1 table)
       To see the change: git diff 8a22f72 -- src/payrolls.py
 ```
 
-Any change counts, a comment too. Name the files that decide the numbers and leave out the ones that do not. Where no code is named, the line of a method review says `no code named`, and nothing else asks for it. Starting to name code ends the method reviews an asset has, once: nobody had said that they read it. The same key under `[project]` is for every asset with none of its own ({doc}`../reference/configuration`).
+Any change counts, a comment too. Name the files that decide the numbers and leave out the ones that do not. Where no code is named, the line of a method review says `no code named`, and nothing else asks for it. Starting to name code ends the method reviews an asset has, once: nobody had said that they read it. The same key under `[project]` is added for every asset ({ref}`config-code`).
 
 ## What a review does not see
 

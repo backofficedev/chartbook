@@ -622,6 +622,7 @@ def test_the_guide_shows_lines_the_audit_prints(paper):
         lambda: _run(paper, "review", "add", "claim/headline", "--scope", "method", "--verdict", "approved", "--set", "reviewer=ana"),
         lambda: _replace(paper / "paper/main.tex", "14.0", "99.9"),  # a wrong number in the paper: FAILED, and the claim's line says how many
         lambda: _replace(paper / "paper/main.tex", "99.9", "14.0") or _run(paper, "review", "add", "claim/headline", "--scope", "text", "--verdict", "approved", "--set", "reviewer=lee"),
+        lambda: _replace(paper / "claims/headline.toml", "14.0", "88.8"),  # new data: the claim and the paper both type the old number
     ]
     for step in steps:
         step()

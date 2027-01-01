@@ -11485,6 +11485,7 @@ def review_add(asset_ref, scope, file_path, set_strings, set_toml, verdict, proj
     name = None if named else config.get_person_name(base)
     # What a line to type has too where nobody says who reviews: every refusal below prints a line that is accepted
     who = [] if named or (name and a_person) else ["--set", "reviewer=NAME", *([] if a_person or "reviewer_type" in extra else ["--set", "reviewer_type=ai"])]
+    todo = None
     if asset_ref is None:
         if verdict is not None or "verdict" in extra:
             raise click.UsageError("A verdict is of one asset. Name it, or leave out the verdict to be asked for each: `chartbook review add`.")
@@ -11511,7 +11512,7 @@ def review_add(asset_ref, scope, file_path, set_strings, set_toml, verdict, proj
         extra.setdefault("reviewer_type", "human")  # in git's name, and typed by hand
     first = [key for key in ("reviewer", "reviewer_type", "role", "verdict") if key in extra]
     extra = {**{key: extra[key] for key in first}, **{key: value for key, value in extra.items() if key not in first}}
-    if asset_ref is None:
+    if todo is not None:
         _review_one_by_one(base, *todo, extra, file_path)
         return
 
