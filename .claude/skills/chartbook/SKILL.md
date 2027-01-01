@@ -25,7 +25,7 @@ ChartBook is package management for data science projects. A pipeline declares w
 
 ## Start with these
 
-Seven commands cover most of what people do. The middle five are typed in a pipeline's folder, and `chartbook run` runs the script that `chartbook.toml` names as `build` under `[scripts]`. Reach for these first, and for the long list below only when one of these does not do it. Two of them are a person's: `chartbook init` asks its questions at a terminal, and `chartbook catalog open` opens a browser. As an agent, read the catalog with `chartbook ls --json` and `chartbook get-docs ID`, and build its site with `chartbook catalog build`:
+Seven commands cover most of what people do. The middle five are typed in a pipeline's folder, and `chartbook run` runs the script that `chartbook.toml` names as `build` under `[scripts]`. Reach for these first. Two of them are a person's: `chartbook init` asks its questions at a terminal, and `chartbook catalog open` opens a browser. As an agent, read the catalog with `chartbook ls --json` and `chartbook get-docs ID`, and build its site with `chartbook catalog build`:
 
 | You type | It does |
 |---|---|
@@ -37,151 +37,205 @@ Seven commands cover most of what people do. The middle five are typed in a pipe
 | `chartbook catalog open` | Opens the catalog in your browser: every snapshot in your stores |
 | `chartbook install agents` | Once per project: teaches your coding agent ChartBook |
 
-## Key CLI Commands
+## Daily work
+
+Type a project's commands in its folder, or in any folder inside it. `--project-dir FOLDER` names another.
+
+Every command takes `--json`, after the command: standard output is then one JSON document, `{ok, result, warnings}`, or `{ok, error: {code, message, hint}, warnings}`. `ok` is true exactly where the exit code is 0, and nothing is asked. `chartbook COMMAND --help` has every option.
+
+### Ask the person first
+
+Each of these puts something where others read it, accepts changed data, runs code nobody looked at, or changes their computer:
+
+- `chartbook snapshot`, and `--as-is` on any command;
+- `chartbook lock outputs --update`, which accepts data that changed;
+- `chartbook trust`, `chartbook run --remake`, `chartbook store gc`, and `-f` or `--force` on any command;
+- the line after `Upgrade: `, or an install of `chartbook-cli`;
+- a review (below), a `git push`, a login that failed once.
+
+When a command stops, its message says what is wrong and what to type next. Show it to the person, and do not answer for them.
+
+### Build, and add an output
+
+1. Declare the output in `chartbook.toml` first: `[dataframes.NAME]` with `path` and `docs`, or `[charts.NAME]`, `[tables.NAME]`, `[claims.NAME]`, `[notes.NAME]`, `[notebooks.NAME]`, `[models.NAME]`, `[files.NAME]`. Name what it is made from: `depends_on = ["dataframe/yields"]`. A chart is an `.html`, `.png`, `.jpg`, `.svg` or `.pdf`. `_data/` and `_output/` stay out of git.
+2. Have the build write that path. In Python: `data.path("NAME")` for a dataframe, `assets.path("chart/NAME")` for any other.
+3. `chartbook run`, not the script by itself. It pins what has no pin, runs `[scripts] build`, and fails where a declared output was not written, a dataframe cannot be read, or a linked number in the text is not the stored one.
+4. `chartbook run --check`. It builds nothing, and lists every problem: missing metadata, broken paths and links, wrong numbers, licenses about to end.
+5. Commit, `chartbook.lock` too. Then tell the person that `chartbook snapshot` puts the build where other projects and the catalog find it. A run does not.
+
+- **`chart/x is older than its data`**: the data changed and the chart was not drawn again. Delete the chart's file and `chartbook run`, or add its script to the build. Is it right as it is? Take data that it does not use out of its `depends_on`. `--as-is` is no fix.
+- **`these differ from what it was built from`**, from `chartbook snapshot`: build again with `chartbook run`, commit what changed, then `chartbook snapshot`.
+- **A `keep = true` output is missing**: `chartbook restore` puts it back. Do not make it again: it cost money or days.
+
+### When a number in the text is wrong
+
+ChartBook finds wrong numbers and rewrites none, since the sentence around a number may be wrong too.
+
+1. `chartbook run`, if the data, the script or the pins moved. It stores the new values, and then stops with exit 1 at each number in the text that is not the stored one. That is expected.
+2. `chartbook run --check --json`. Each of `result.problems` with a `fault` has `file`, `line`, `position`, `cited` (the text as it is) and `expected` (the stored value, written the same way: `61 bps`, `4.37\%`, `March 31, 2026`).
+3. Put `expected` in place of `cited`, from the right on a line. Where `expected` is null, no number would be right: `message` says why. With `missing_unit`, read in the script whether the value is a share or a percent, and store the unit with it.
+4. **Read every sentence you changed.** "A strong month" may no longer be one, and a slope that changed sign needs other words. Change the words, and tell the person which.
+5. `chartbook claims unlinked` lists the numbers typed with no link beside a cited value: a title or a caption that no check reads. Read those that `differ`.
+6. `chartbook run`, then `chartbook run --check`. No number is left. What may be left is the person's: a review that a rule asks for, and `chartbook.lock`, which still has the data of before.
+7. Commit the text and the data, and tell the person what is theirs, in this order: read what `chartbook review ls` lists (`chartbook review add`, at a terminal), accept the changed data (`chartbook lock outputs --update`), commit `reviews/` and `chartbook.lock`, and then `chartbook snapshot`.
+
+Typing a number again is not a review. Record none for it.
+
+Never change the stored value, a bound or a test to make the text pass.
+
+How a number is linked, so that it is checked:
+
+- `[4.26%](#key)` in a claim's own `body`; `[4.26%](cb:claim/NAME#KEY)` in a note, a notebook or a write-up; `[4.26%](cb:PIPELINE:claim/NAME#KEY)` for a dependency's. `<a href="cb:claim/NAME#KEY">4.26%</a>` is the same.
+- `\cbcheck{4.26\%}{claim/NAME\#KEY}` in LaTeX. Every `.tex` file that uses it is in `tex_files` under `[project]`, or is read in by one that is.
+- A table's cell is `table/NAME#ROW/COLUMN`.
+- A link with no `cb:`, no `#`, or no key after the claim's name fails, with the form to write.
+- A unit typed after the number is held to the stored one: `[341.2](#hy) percent` fails for a stored 341.2 bps. Ask for the unit instead: `[3.41](#hy?as=pct) percent`.
+- A round figure takes a tolerance: `[2,300](#jobs?tol=50)` for 2344.
+- For a new claim, write `[0.0%](#key)` and `[January 1, 2000](#as_of)`. After a run, the check says what to write.
+
+### Reviews
+
+A review says that somebody looked at an asset and what they found. There are two kinds:
+
+| `--scope` | What you checked | It ends when |
+|---|---|---|
+| `method` | How it is made: the code, `depends_on`, units, bounds, tests, the write-up. So it covers the numbers | One of those changes (code only where `code = [...]` names it). Never at a data refresh |
+| `text` | What is written in a claim, a note or a file, the typed numbers included | A word or a typed number changes, or a typed number is not the stored one |
+
+A dataframe, table, chart, model or notebook has a method. A note or a file is text. A claim takes both, each a review of its own.
+
+`chartbook review ls` lists what is left to review: wrong numbers first, then what changed since it was approved, what a rule (`[[policy.reviews]]`) asks for, and what was rejected, with the reason. `chartbook audit` says who reviewed what.
+
+**Record one only when the person asks you to review.** First do the work: read the script for a method, and the sentence beside its values for a text. Then name yourself:
 
 ```bash
-# A command of a project may be typed in any folder inside it: it finds the project above, and says which. --project-dir FOLDER is that folder and no other
-chartbook init              # Scaffold new project from the cookiecutter template (--name NAME asks nothing). The author is git's user.name and user.email; with none, it is left out
-chartbook init --git        # ...and git init + initial commit
-chartbook init --github     # ...and create a private GitHub repo with gh, then push (--public to override)
-chartbook docs build     # Render the HTML documentation website. Warns once of broken `cb:` links and still builds; `run --check` lists each
-chartbook docs build --watch  # ...again on every file change (Ctrl-C to stop). It replaces what it wrote before and keeps other files in docs/; where it asks before it replaces a site, ask the person before you add -f
-chartbook docs open         # Open project docs in default browser
-# every build also writes docs/index.json: one record per pipeline, dataframe, column,
-# chart, notebook and note, each with an ID (scope/pipeline:kind/name) and a content hash,
-# and docs/llms.txt: one line per pipeline, dataframe, chart, model and files asset with its ID and a
-# link to its page (a catalog's also links every version's own llms.txt). To find your way
-# around a built site or catalog, read its llms.txt first
-chartbook run --check       # CI gate, runs NOTHING: missing metadata, broken paths, dependencies that cannot be found, expiring licenses (--within DAYS, --policy CATALOG). An output that is not built is listed (`not built yet`) and is no problem.
-# A number that the pages or the paper cite and that is not the stored one is listed as `file:line: ...`, in the same words by
-# `run`, `run --check`, `claims check-tex` and `audit`. To bring a paper up to date after its data moved: `chartbook run --check --json`;
-# each of result.problems with a `fault` has `file`, `line`, `position`, `cited` (the text as written) and `expected` (the stored value
-# written the same way: `61 bps`, `4.37\%`, `March 31, 2026`). Put `expected` for `cited` at each place (from the right on a line),
-# READ every sentence you changed (a slope that changed sign needs new words; ChartBook rewrites none), and run the check again.
-# `expected` is null where no number would be right: `fault` and the message say why.
-# `missing_unit`: the value has no unit. Read in the script that makes it whether it is a share or a percent, and store that with it, never by the text
-# A unit typed right after the number is held to the stored one: `[341.2](#hy) percent`, `\cbcheck{341.2}{...}\%` and `\cbval{...}{hy}\%` fail for a
-# stored 341.2 bps. Change the words, or ask for the unit: `[3.41](#hy?as=pct) percent`
-# After `chartbook lock inputs --update` type `chartbook run`: until then `run --check` and `audit` fail, since the numbers are of the pins before
-# `chart/x is older than its data`: a build changed the rows of a dataframe in its depends_on and did not write the chart again. `run --check`,
-# `audit` and `snapshot` fail until it is written: delete the file and `chartbook run`, or add its script to the build. `--as-is` is no fix
-# Right as it is? Take data it does not use out of its depends_on. `keep = true` (left while the data changes) is the person's to decide: ask
-# No check reads a number typed without a link (in a title, a caption): `chartbook claims unlinked`, before you correct the linked ones and again
-# after, lists those beside a cited value. One that `differs from` it is an old copy or another quantity: read its sentence, then correct and link it, or leave it
-# A number is checked only where its link names a value: `[4.26%](#key)` in a claim's own body, `[4.26%](cb:claim/NAME#KEY)` in a note or
-# notebook, `[4.26%](cb:PIPELINE:claim/NAME#KEY)` for a dependency's (in a claim's body too). A link that reads as one and is none fails,
-# with the form to write: `[9.9%](year_ago)` (no #), `[9.9%](claim/growth#latest)` (no cb:), `[8.8%](#latest)` in a note,
-# `[9.9%](cb:claim/growth)` (a whole claim, no #KEY). `<a href="cb:claim/NAME#KEY">4.26%</a>` is checked as the Markdown link is.
-# A new claim: write its sentence with placeholders, `[0.0%](#key)` and `[January 1, 2000](#as_of)`; after the first `chartbook run`,
-# `chartbook run --check` says the value to write for each. A round figure takes a tolerance: `[2,300](#jobs?tol=50)` for 2344.
-# A page that cannot be read (a notebook cut short, a note that is no UTF-8 text) fails `run --check` and `audit`, and so does one that still has git's conflict marks from a merge.
-chartbook trust             # Say this folder's pipeline is yours to build (at a terminal, the first `run` or `docs build` asks instead: y trusts, Enter stops; `docs build` also offers r, which renders without its code). Until then `docs` renders it as a store build (no query run, nothing read from outside the folder, a warning) and `run` REFUSES to run its script. A project `chartbook init` made is trusted already; CI trusts its checkout; CHARTBOOK_TRUST=all trusts every folder. A git worktree of a trusted folder is trusted with it, at the same level (a clone or a copy of the folder is not)
-chartbook trust --render    # ...to render only: queries run and files it names are read, no build script
-chartbook path dataframe/<name>  # Print the path chartbook.toml declares for a dataframe (the kind is always named)
-chartbook path chart/<name> # ...for a chart (also notebook/<name>, note/<name>, model/<name>, file/<name>)
-chartbook path file/<name> --files  # the asset's files, one per line, sorted: a folder's files, a glob's matches
-chartbook path model/<name>@<version>  # a version of a model, in the store: by the start of its hash (@7f3a9c2e41b0) or by a label (@champion)
-chartbook path <dep>:model/<name>@champion  # another pipeline's labelled version: the label as pinned in chartbook.lock; `chartbook lock inputs --update` moves it
-chartbook path <pipeline>:dataframe/<name>  # another pipeline's asset: the pinned copy (needs [dependencies] + chartbook lock inputs)
-chartbook publish           # Stage the files that may be shared into _output/to_be_published (or --publish-dir DIR); sends nothing. Stops where a declared file is not built, or a published page links to a `publish = false` asset (--allow-unpublished-links stages the words without the link)
-chartbook create-data-glimpses  # Create data summary report
-chartbook run --snapshot    # The build and `chartbook snapshot` in one command, for a script that MUST end with a snapshot: refuses BEFORE building if anything in its folder is uncommitted, exits 1 where no snapshot can be made, and records that the build ran in the same command. `--complete` keeps its snapshot complete
-chartbook snapshot          # ASK the person before running it: it puts the build where others read it. In a pipeline OTHERS depend on, when a build is ready: copies its built assets to the store, labelled with the commit, which is what other pipelines read. `chartbook run` does NOT do this. Builds nothing: holds what is committed and what is on disk against the note the last `chartbook run` left (`these differ from what it was built from: …` means build again with `chartbook run`; `--as-is` takes the files as they are, and is for files a run did not build: ask the person before typing it; the snapshot then says why it would have been refused, in `ls versions` and on the site). Warns, and makes the snapshot all the same, where numbers cited in the pages or the paper are not the stored ones: `chartbook run --check` lists each; fix them, commit, and snapshot again. Refuses with anything uncommitted (chartbook.lock too), and unless its pins account for every dependency (run `chartbook lock inputs` first). The store keeps it complete (every file of it in its own folder) or, where little changed since an earlier one, as an increment (only the files that differ), and it says so: `2 of 5 files new, 409.6 KB (the rest is in the one made …)`. To whatever reads or pins it, it is a snapshot either way. `chartbook snapshot --complete` makes a complete one and prints its folder: use it only when a folder that stands by itself is asked for In a store others use too, it says when the commit is not pushed: they cannot check out its code until it is.
-# A source this computer cannot pull (a Bloomberg Terminal, a licensed login, a key it lacks): never make up data, and never try a login again (a few failed
-# ones can lock the person's account). Read the README and the build script BEFORE you run anything. Files of an earlier pull on disk: skip the pull the way
-# the script offers (a variable such as SKIP_BLOOMBERG=1), then `chartbook run`: all the rest is built from them, and the snapshot needs no `--as-is`. No way
-# offered: propose one (the pull runs only when asked to). Files not here: try `chartbook restore dataframe/NAME`; without them, lock and snapshot nothing.
-# If the pull step's own code changed since the files were pulled, no command notices: say so, and ask before a snapshot.
-# `--as-is` is for a build that cannot run here at all, where EVERY declared output is on disk (one that is not is left out of the snapshot) and THIS commit's
-# code made it: ask the person, then `chartbook lock outputs --as-is`, commit chartbook.lock, `chartbook snapshot --as-is`.
-# Each time, tell the person how old the pulled files are, and what is still to be pulled and where
-chartbook restore           # The mirror of snapshot: puts this pipeline's assets back on disk from its snapshots. With no names, every asset marked `keep = true` that is missing; `chartbook restore dataframe/embeddings model/forecaster` puts those back, kept or not. Takes the newest version that passes `chartbook.lock` (newer rows pass), else the newest. Never writes over a file: after a switch of branches a kept file on disk is still the other branch's, `run` warns and `snapshot` refuses, so delete the files it names (a model's scores too), then restore. After a `git rebase` the branch's own version still comes back, and `store gc` keeps it; snapshot the branch again before someone clones it fresh. In a shallow clone (CI's `fetch-depth: 1`) type `git fetch --unshallow` first. Exits 0 on a first build with nothing to restore. Exits 1 where the store cannot say whether it has the asset: the folder that `CHARTBOOK_STORE`, the settings or the catalog names is not there (only for a new store, type the `mkdir` line it prints), is there and empty after this project's snapshots went there (a drive not mounted), or a snapshot with no record may hold it
-chartbook lineage           # Every snapshot upstream of this pipeline, walked through the pins and checked by hash; --check for CI, --rehash to re-hash the bytes. One pipeline read at two versions with different data is said, with what brings them together, and fails nothing (`versions_apart` in --json; `chartbook audit` says it of each claim made from both). `chartbook snapshot --deep` refuses on an upstream gap
-chartbook add acme/rates    # Declare a dependency by its ID ("acme/rates" = {} under [dependencies]) and pin its newest snapshot from the store: no folder of it, no clone; --as NAME, --commit C; a bare name (rates) writes the one stored ID ending in it, else nothing
-chartbook lock               # Manage chartbook.lock (chartbook/lock/v4): separate `inputs` (upstream deps) and `outputs` (this pipeline's own dataframe hashes, verifiable with no store)
-chartbook lock --check       # Write nothing. Exit 1 unless every input lock is met and every built output matches; an output not built or not locked yet is said, and is no failure (optional: --strict-dates, --strict-bytes)
-chartbook lock inputs        # Freeze what [dependencies] have: each one's newest snapshot (never its folder); hashes and commit into chartbook.lock `inputs` (commit it); clones git dependencies
-chartbook lock inputs --check       # Write nothing. Exit 1 unless chartbook.lock `inputs` is complete and every pin is met: its file is in the store, or (the store does not have the pinned snapshot: no shared store) a build of YOUR OWN of the pinned commit meets every pin of that dependency, a dataframe by the same rows up to the pin's last date ("read from your own build of 0db8051, made 2026-11-17 09:22 UTC"). When it says a pin is not in the store, it says how to build that dependency yourself: `git checkout <commit>` in its folder, then `chartbook run --snapshot`. For CI and a read-only shared store (`run --frozen` builds from the lockfile and leaves the store's note that keeps these pins from gc elsewhere)
-chartbook index diff BEFORE AFTER  # What changed between two builds from their index.json (or site folders): data, pins, versions, labels, staleness. --exit-code
-chartbook lock inputs --update [dep...]   # Move `inputs` locks forward to each dependency's newest snapshot (`lock inputs` alone asks at a terminal before it moves an existing lock, and elsewhere leaves it). Says of each dataframe "24 new rows, through 2026-11-11; earlier rows unchanged" or "earlier rows changed: the rows of … differ", and of a column "the unit of 'hy' was pct and is bps"; `chartbook snapshot` says the same beside the snapshot before it
-chartbook lock outputs       # Record this pipeline's own declared file-backed dataframe hashes (`outputs` in chartbook.lock, matched by local (kind, name) for fork/ZIP safety, zero store access). Prompts if an existing output lock changed; --update (-y) accepts without prompting; --as-is locks files not built by `chartbook run`
-chartbook lock outputs --update   # ASK the person first: it accepts changed data. Updates changed output hashes without prompting (also reports sample-extension drift via local `depends_on`)
-chartbook lock outputs --clear    # Remove the `outputs` half of chartbook.lock (or the entries named) without touching `inputs`
-chartbook lock outputs --check    # Verify outputs on disk against `chartbook.lock`; here a locked output that is not built exits 1 too (optional: --strict-dates, --strict-bytes)
-# A git merge conflict in chartbook.lock: never edit it by hand. Take one side (git checkout --ours chartbook.lock, or --theirs), then chartbook lock inputs, chartbook run, chartbook lock outputs --update, git add chartbook.lock. Before that `git add`, `lock inputs` (and `run`) also takes the pins that only the other side moved, and says so; of a dependency that both moved it keeps this side's, names the other's commit and prints the lines that take that one: ask the person which. Until `lock inputs` has taken them, `lock --check` and `run --check` fail and name each (`other_side`). Where git merged it with no conflict and both sides had updated a dependency: chartbook run, chartbook lock outputs --update
-chartbook run --no-output-lock    # Run build without auto-locking unlocked outputs (still verifies already-locked outputs, warning without failing)
-chartbook run               # Build. Pin what has no pin, run this pipeline's [scripts] build, FAIL (exit 1) if the build did not write something chartbook.toml declares with a path, or the file of a DuckDB source in [sources], or left a dataframe that cannot be read as a table (cut short, HTML saved as parquet, a CSV that is not UTF-8). Makes NO snapshot, committed or not: its last lines say `Built <id>.` and `Commit, then put it in your catalog, where other projects can read it too:` with `chartbook snapshot` on the next line (`To put it in your catalog, ...` where nothing is left to commit; in a folder that is not in git: put it in git, commit, `chartbook run` once more, then snapshot) (nothing under --frozen). Where the build's code reads a pipeline that [dependencies] does not declare and the store has it, a run AT A TERMINAL asks `Add it to [dependencies] and build again? [Y/n]` (what `chartbook add` does); elsewhere the read's error stands, and you run `chartbook add <id>`. Where pipelines it reads are NOT IN THE STORE (a new machine, no shared store) it builds nothing and prints `Error: <id> cannot be built yet: N pipelines it reads are not in the store at <path>.`, then a numbered list in the order to build, each with the commands to paste, one per line and none entering a folder (`git clone …`, `git -C <folder> checkout <commit>`, `chartbook run --snapshot --project-dir <folder>`; a clone already beside the project is used where it is; one in this project's own repository is built in a `git worktree`), then `chartbook run --project-dir <here>`: type them one at a time, in order, or point CHARTBOOK_STORE at a shared store that has them. Never moves a pin. NEVER builds in a folder it depends on
-chartbook run --frozen      # Pin nothing, fetch nothing, write nothing but the store's note for gc; build only if every pin is in the store and every output is locked, and exit 1 if one then differs (CI). Not with --snapshot
-chartbook run <script>      # ...or another named script, e.g. `chartbook run test` (pins nothing)
-chartbook run --force       # Also rebuild git dependencies (each is built once, in a clean copy); refreshes data they pull from outside
-chartbook run --remake      # Build even though a `keep = true` asset is missing while the store has a version of it, or the store is not there. Without it, `run` STOPS before the build script and says `chartbook restore` or `--remake`. It stops too where a kept folder has lost some of its files, and names them: `chartbook restore` puts them back beside the others. To remake one on purpose: delete the file, then --remake
-chartbook store ls [ID]     # Every snapshot in the store, each complete (its folder, under snapshots/, holds every file of its version, and can be read or copied as it is) or an increment (its folder, under increments/, holds the files that the complete one it builds on does not have), with what its folder holds. Remove snapshots with `store gc`, never by hand.
-chartbook store info        # The catalog's stores: where each is, whose it is, how many snapshots it holds; with no catalog, or under CHARTBOOK_STORE, the one store in use and what set it (CHARTBOOK_STORE, your settings, the organization's, or the default); check it on each machine that shares a store (a synced folder, a shared disk)
-chartbook store verify      # Re-hash everything in the store (~/.chartbook/store, `[store] url` in settings, or CHARTBOOK_STORE; a folder, never a bucket); exit 1 if an object changed
-chartbook store gc          # Clear old snapshots out of the stores you own, into each store's trash for 30 days: looks at every store in the catalog, shows one screen, asks once (--dry-run, --yes, --verbose: who uses each). Kept: used by a project, newest of its pipeline, made in the last 7 days (--keep-days) or dated after today (a clock is wrong), named by a git branch, tag or model label (not with --aggressive), a version of a `keep = true` asset, needed by one that stays (--keep-lineage: everything upstream too). It goes by the notes that run, lock inputs and reads leave in a store (person's git email, project, last used), in every store; a store that cannot be reached stops it. --undo puts the last gc back, and exits 1 naming a pipeline that lacks files because they were moved to another store since
-chartbook store own NAME    # Make a store yours (its owner is whoever made it): only the owner's gc, and only the owner's `store move`, take anything out
-chartbook store forget EMAIL [PROJECT]  # Take a person's notes out of the stores you own, when they have moved on; the next gc can then move what only they used
-chartbook store migrate     # Move a store of ChartBook 0.5 to this version's layout (snapshots/ and increments/), once, on one machine, after every machine that uses it has this ChartBook; --dry-run first: it says what is missing and how much is copied (a store made by 0.2 takes two runs)
-chartbook store export ID --to DIR  # Write one pipeline's snapshots into DIR, laid out as a store, to send someone: complete ones under DIR/snapshots/<pipeline>/, one kept as an increment under DIR/increments/<pipeline>/; its last line says which folder to send (--latest: the newest alone, complete; --snapshot COMMIT[@MADE_AT])
-chartbook store import DIR  # Copy the snapshots DIR holds (an export, or a pipeline's folder copied by hand) into this store, every file checked; nothing is copied twice or written over
-chartbook config            # Configure default catalog path (interactive)
-chartbook install agents                  # In a pipeline's folder: install THIS skill user-level AND write a ChartBook section into the project's AGENTS.md (between `<!-- chartbook:start … -->` and `<!-- chartbook:end -->`; run again after an upgrade to replace it; notes of the project's own go outside those lines, and a section somebody wrote in is replaced only at a yes or with -f, which you do not add on your own). Outside a project: the skill only
-chartbook install claude-skill            # Install THIS skill user-level (~/.claude/skills/chartbook, or $CLAUDE_CONFIG_DIR); the front matter above names the ChartBook it is for
-chartbook install claude-skill --project  # ...into ./.claude/skills/chartbook, to commit with a repo. A copy for an older ChartBook is replaced and said; any command at a terminal, and `chartbook run --check`, say when a copy is stale
-chartbook catalog init      # Make ~/.chartbook/catalog.toml ahead of time; the first command that needs the catalog (ls once there is a snapshot, get-docs, catalog build, a snapshot) makes it over the machine's store, asking at a terminal; `store add` makes it without asking
-chartbook catalog migrate   # Upgrade an old folder catalog, keeping a backup
-chartbook store add team /path/to/shared/store --pipelines acme/rates
-chartbook store remove team # Remove the definition; keep the files. With `store add` after it, starts a store again where its folder is empty (an empty folder counts as a drive that is not mounted)
-chartbook store move acme/rates --to team --dry-run
-chartbook ls stores
-chartbook ls versions
-chartbook link acme/rates ../rates # Local working-copy override; delete chartbook.links.toml to restore pins
-chartbook catalog disable <id>   # Disable a pipeline (skip during builds)
-chartbook catalog enable <id>    # Re-enable a disabled pipeline
-chartbook catalog build       # Render the global catalog's site
-chartbook catalog open           # Open the global catalog's site in the browser. AT A TERMINAL it first asks `The catalog's site is behind your stores: N snapshots are not in it yet. Build it before opening? [Y/n]` when the stores have moved on since the last build (or `has not been built yet`); Enter builds then opens. Off a terminal it opens the site as it is and says how far behind on stderr; run `chartbook catalog build` first in a script
-chartbook ls                # List all pipelines, and every asset of each
-chartbook ls pipelines      # List pipelines only
-chartbook ls dataframes     # One kind, of every pipeline, as its newest snapshot has it. In a project its own come first, as chartbook.toml declares them now, by KIND/NAME and marked `this folder`
-chartbook ls charts         # The same for each kind: chartbook ls notebooks, chartbook ls notes, chartbook ls models, chartbook ls files
-chartbook ls claims         # Every pipeline's claims, to cite; this project's own first
-# Every command takes --json, after the command: standard output is then one JSON document, {ok, result, warnings}, or {ok, error: {code, message, hint}, warnings} where it failed; what a command says on the way is on standard error; `ok` is true exactly where the exit code is 0, and nothing is asked
-chartbook ls --json         # Every pipeline and asset: result.dataframes, result.charts, ... a list for each kind, each with id, kind, pipeline, name, description, commit, made_at; `ls dataframes --json` has the columns too
-chartbook search <query>    # Search names, claims, columns, sources, series codes, maintainers and write-ups (--type, --pipeline, --tag)
-chartbook claims show <ref>                  # Show a claim's prose body, values, depends_on, and hashes
-chartbook claims get <ref>#<part> [--as U]   # Print a single #part value with optional dimensional unit conversion
-chartbook claims write <name> --set k=v      # Atomically write a claim's TOML data_path (--from-json PATH)
-chartbook claims check-tex [PATHS...]        # Verify \cbcheck{val}{ref} LaTeX citations (--appendix PATH). LaTeX source only: a Word file or
-                                             # PDF is refused; a file with no \cbcheck answers "nothing was checked" (exit 1 when you named it,
-                                             # 0 for tex_files); \cbchek and other near-miss macros fail
-chartbook claims unlinked [PATHS...]         # List the numbers typed WITHOUT a link beside a cited value (a title that kept the old number after a refresh): each
-                                             # `matches` or `differs from` the value stored now. A report, exit 0; --all lists every number with no link
-# A git-tracked .tex file that uses \cbcheck or \cbval must be in [project] tex_files or be read in by one of them (\input): else
-# `chartbook run --check`, `run` and `audit` fail with the tex_files line to write, since its numbers are not checked. Sections that a
-# build puts together into a file the paper reads in are checked in that file, and need not be listed
-chartbook claims audit [REF]                 # `chartbook audit` over claims alone (--impact REF, --run-verifiers, --auditor NAME, --policy PATH)
-chartbook ls tables         # Every pipeline's tables; this project's own first (`no data`: a file to show, with no value to cite)
-chartbook tables show <ref>                  # Show a table's tier, files, hashes, and values or rows
-chartbook tables get <ref>#<part> [--as U]   # Print one cell (#row/column) or value (#group/value) of a table
-chartbook tables write <name> --set k=v      # Atomically write a table's .toml or keyed .csv data (--from-json PATH)
-chartbook audit [KIND/NAME]                  # Audit any asset (table/x, claim/y, ...) or every claim and table; exits 1 where it prints FAILED
-                                             # `chartbook run` exits 0 beside reviews out of date or a review rule not met, and says so in one line after `Built` (`2 reviews are out of date, and 1 review rule is not met. To see what is to review:`, then `chartbook review ls`); `run --json` has reviews_out_of_date_count and review_rules_not_met_count in each of `ran`
-chartbook audit --impact REF                 # What rests on REF: this project's assets and its paper's citations, then the assets of the catalog's other pipelines, by the newest snapshot of each (no newer, and no paper of theirs). Type it in the project that makes REF before changing it; outside any project, `--impact PIPELINE:KIND/NAME` answers from the catalog alone
-chartbook export tex <out.tex>               # Write \cbval{claim/x}{part}, \cbtable{name}, \cbchart{name} macros for a paper (--relative-to DIR; --catalog-url URL --underline-links: each number links to the catalog, and is seen to; the paper needs \usepackage{hyperref}). URL begins with http:// or https://; for a folder, the refusal prints the lines that serve the site locally
-chartbook review ls                          # What is left to review: typed numbers that are not the stored ones (first), what changed since it was approved, what a [[policy.reviews]] rule asks for, and what was rejected, with the reason. Who reviewed what is in `chartbook audit`
-chartbook review add <asset> --scope method|text --verdict approved --set reviewer=NAME --set reviewer_type=ai  # Append a [[review]] entry under your own name (--set k=v, --set-toml k=lit, --file PATH; the date is now unless --set reviewed_at=2026-12-01)
-                                             # method: how it is made (depends_on, units, bounds, tests, write-up, and the files `code = [...]` names). It holds through a data refresh, since the method makes the numbers
-                                             # text: what is written, in a claim, a note or a file. It ends when a word or a typed number changes, and does not count while a typed number is not the stored one (an approval is refused then). A claim takes both: say which
-                                             # Never record a review in a person's name: not with reviewer_type=human, not by writing in reviews/*.toml, and do not run `chartbook review add` with no asset, which a person answers. Away from a terminal a review with no reviewer named is refused, and so is one in the name git has; it is marked reviewer_type=ai unless you say another word
-                                             # An approval begins with an approving word and has nothing that negates or qualifies it: `Approved: all good` is one, `approved in principle` and `checked and wrong` are none
-                                             # one out of date says what was what (`it said “175,000” and says “142,000”`, `src/payrolls.py changed since`), here and on the sites. Reviews from before 0.9.2 (`definition`, `value`) are still read: record none again for the upgrade
-chartbook get-docs <pipeline>                # A pipeline's README
-chartbook get-docs <pipeline>:<dataframe>    # A dataframe's page: sources, license, rows, dates, write-up, columns and types
-chartbook get-docs <pipeline>:chart/<name>   # Any other asset's page: name, ID, snapshot, write-up (a claim's values; a notebook's file), by the id `chartbook ls` prints
-chartbook get-docs --pipeline <id> --model <name>  # ...or with keywords (--dataframe, --chart, --model, --file, --note)
-chartbook data get-path --pipeline <id> --dataframe <id>   # Get parquet path
-chartbook data get-docs --pipeline <id> --dataframe <id>   # Print the dataframe's page
-chartbook data get-docs-path --pipeline <id> --dataframe <id>  # Get docs path
+chartbook review add claim/NAME --scope text --verdict approved --set reviewer=YOUR-NAME --set reviewer_type=ai
+chartbook review add table/NAME --scope method --verdict rejected --set reviewer=YOUR-NAME --set reviewer_type=ai --set note="wrong unit"
+```
+
+- **Never sign as a person**: not with the name git has, not with `reviewer_type=human`, not by writing in `reviews/*.toml`.
+- Do not type `chartbook review add` with no asset. It asks a person, one at a time.
+- A rule for `human`, or for a role (`signoff`, `lead`), is the person's to meet. They type `chartbook review add` at a terminal, and it takes them through the list.
+- A rejected text is changed first and then read again. Change it only where you are asked to.
+- Record no review of a text you wrote or changed yourself: say that it is for the person to read.
+- A claim you read has a method too. Say which of the two nobody has reviewed.
+- Where a script and its write-up disagree (the unit, the series, seasonal adjustment), reject the method, or tell the person, and change neither.
+- An asset with no `code` keeps its method review when its script changes. Propose `code = ["src/NAME.py"]` to the person. It is optional.
+- An approval is a plain `approved`. `approved in principle` counts as none.
+- Reviews from before 0.9.2 (`definition`, `value`) are still read. Record none again for the upgrade.
+
+### Another pipeline's data
+
+```bash
+chartbook ls --json               # every pipeline and asset in the catalog
+chartbook search "10-year yield"  # by name, claim, column, source, write-up
+chartbook get-docs acme/rates:yields
+chartbook add acme/rates          # declares it in [dependencies] and pins its newest snapshot
+```
+
+Then `data.load("acme/rates:yields")`, which gives the pinned copy. Never read a file in the other project's folder. A pin moves only on `chartbook lock inputs --update`, which says what changed; type `chartbook run` after it. Before you change something that others read: `chartbook audit --impact table/NAME`.
+
+Where a pipeline it reads is not in the store, `chartbook run` builds nothing and prints a numbered list of commands. Type them one at a time, in order, or ask whether someone shares a store that has it.
+
+### A source this computer cannot pull
+
+A Bloomberg Terminal, a licensed login, a key it lacks. Never make up data, and never try a login again: a few failed ones can lock the person's account. Read the README and the build script before you run anything.
+
+- **Files of an earlier pull are on disk:** skip the pull the way the script offers (a variable such as `SKIP_BLOOMBERG=1`), then `chartbook run`. The rest is built from them, and the snapshot needs no `--as-is`. Where the script offers no way, propose one: the pull runs only when asked to.
+- **They are not:** try `chartbook restore dataframe/NAME`. Without them, lock and snapshot nothing.
+- **The pull step's own code changed since:** no command notices. Say so, and ask before a snapshot.
+- **The build cannot run here at all:** only where every declared output is on disk and this commit's code made it, ask the person, then `chartbook lock outputs --as-is`, commit `chartbook.lock`, `chartbook snapshot --as-is`.
+
+Each time, tell the person how old the pulled files are, and what is still to be pulled and where.
+
+### A merge conflict in `chartbook.lock`
+
+Never edit it by hand. Take one side, and let ChartBook write the rest:
+
+```bash
+git checkout --ours chartbook.lock     # or --theirs
+chartbook lock inputs                  # adds the pins that only the other side moved
+chartbook run
+chartbook lock outputs --update
+git add chartbook.lock
+```
+
+Of a dependency that both sides moved it keeps this side's, and prints the lines that take the other: ask the person which. If `lock outputs` says that data changed, ask before you accept it. Where git merged the file with no conflict and both sides had updated something, type `chartbook run` and `chartbook lock outputs --update` too.
+
+## Every command
+
+```bash
+# Build and check
+chartbook run                 # Pin, run [scripts] build, check the outputs. At its end it says in one line whether reviews are out of date, and still exits 0
+chartbook run NAME            # Another script of [scripts], such as `chartbook run test`; pins nothing
+chartbook run --check         # Builds nothing. Exit 1 on a problem (--within DAYS: licenses; --policy CATALOG)
+chartbook run --frozen        # For CI: pins and fetches nothing, and fails where something is not locked or differs
+chartbook run --snapshot      # The build and the snapshot in one, for a script. Everything has to be committed
+chartbook run --upstream      # First builds and snapshots a pipeline it reads that has no snapshot
+chartbook run --remake        # Makes a missing `keep = true` output again
+chartbook run --no-output-lock   # Locks no new outputs (--force: rebuilds git dependencies too)
+chartbook trust               # Says that this folder's build may run as the person's (--render, --repository, --list, --forget). A git worktree of a trusted folder is trusted with it
+
+# Lock: chartbook.lock has `inputs` (other pipelines' data) and `outputs` (hashes of this one's dataframes)
+chartbook lock --check        # Writes nothing. Exit 1 unless the locks are met (--strict-dates, --strict-bytes)
+chartbook lock inputs         # Pins what has no pin (--check, --update [DEPENDENCY...])
+chartbook lock outputs        # Records the hashes, asking where one changed (--check, --update, --clear, --as-is)
+chartbook add ID              # Declares a dependency and pins it (--as NAME, --commit C)
+chartbook link ID FOLDER      # Reads that folder in place of the pin, while you develop both. Delete chartbook.links.toml to end it
+
+# Keep and share
+chartbook snapshot            # Copies the committed build into the store (--complete, --as-is, --deep, --store NAME)
+chartbook restore [KIND/NAME...]   # Puts outputs back on disk from this pipeline's snapshots; never over a file
+chartbook publish             # Copies the files that may be shared into _output/to_be_published (--publish-dir DIR). Sends nothing
+chartbook lineage             # Every snapshot upstream, by commit and hash (--check exits 1 on a gap, --rehash)
+
+# Look
+chartbook ls                  # Every pipeline and its assets. One kind: chartbook ls dataframes, chartbook ls charts, chartbook ls tables, chartbook ls claims,
+                              # chartbook ls notes, chartbook ls notebooks, chartbook ls models, chartbook ls files. Also: chartbook ls pipelines, chartbook ls versions, chartbook ls stores
+chartbook search WORDS        # --type, --pipeline, --tag
+chartbook get-docs ID         # A snapshotted asset's page (`acme/rates:yields`, `acme/rates:chart/curve`), or a pipeline's README (`acme/rates`)
+chartbook path KIND/NAME      # Where an asset is on disk; `PIPELINE:KIND/NAME` is the pinned copy, `model/NAME@champion` a version; --files lists a folder's
+chartbook data get-path --pipeline ID --dataframe NAME   # The same by option, as chartbook data get-docs and chartbook data get-docs-path
+chartbook create-data-glimpses     # A summary of each dataframe
+
+# Claims, tables, papers, reviews
+chartbook claims show REF     # A claim's sentence and values. One value: chartbook claims get REF#KEY [--as UNIT]
+chartbook claims write NAME --set KEY=VALUE     # Writes the claim's data file (--from-json PATH)
+chartbook claims check-tex [PATHS...]           # Checks each \cbcheck of a LaTeX paper (--appendix PATH: a list for a reviewer)
+chartbook claims unlinked [PATHS...]            # Numbers typed with no link, beside a cited value (--all)
+chartbook claims audit [REF]                    # `chartbook audit` of claims alone
+chartbook tables show REF     # A table's values. One cell: chartbook tables get REF#ROW/COLUMN; write its data: chartbook tables write NAME --set KEY=VALUE
+chartbook export tex OUT.tex  # Macros for a paper: \cbval, \cbtable, \cbchart (--catalog-url URL --underline-links: each number links to the catalog)
+chartbook review ls           # What is left to review
+chartbook review add ASSET --scope method|text --verdict WORD --set KEY=VALUE   # Records one (--set-toml, --file PATH)
+chartbook audit [KIND/NAME]   # Every check, review and rule, and what each result rests on. Exit 1 where it prints FAILED (--run-verifiers, --auditor NAME, --policy PATH)
+chartbook audit --impact REF  # What rests on REF, here and in the catalog's other pipelines
+
+# Sites
+chartbook docs build          # This project's site, in docs/ (--watch). Also writes docs/llms.txt and docs/index.json, which a program can read
+chartbook docs open           # A person's: opens a browser
+chartbook catalog build       # The catalog's site, over every store; chartbook catalog open opens it
+chartbook catalog init        # Makes ~/.chartbook/catalog.toml ahead of time; chartbook catalog migrate upgrades an old folder catalog
+chartbook catalog disable ID  # Leaves a pipeline out of the builds; chartbook catalog enable ID takes it in again
+chartbook index diff BEFORE AFTER   # What changed between two builds of a site (--exit-code)
+
+# Stores
+chartbook store add NAME FOLDER     # Reads, and may write, another store (--read-only, --pipelines ID); chartbook store remove NAME takes it off the list and deletes nothing
+chartbook store info          # Where each store is and whose it is
+chartbook store ls [ID]       # Every snapshot, each complete (every file in its own folder) or an increment (the files that differ from a complete one). To a reader it is a snapshot either way
+chartbook store verify        # Hashes every file again
+chartbook store gc            # Clears old snapshots from the stores you own, to a trash for 30 days. Keeps what a project uses, the newest of each pipeline, the last 7 days, tags, branches and `keep = true` (--dry-run, --verbose, --undo)
+chartbook store own NAME      # Makes a store yours to clear; chartbook store forget EMAIL drops the notes of someone who left
+chartbook store move ID --to NAME   # To another store (--dry-run, --keep)
+chartbook store export ID --to DIR  # To send someone; they type chartbook store import DIR
+chartbook store migrate       # Once, for a store that ChartBook 0.5 made (--dry-run first)
+
+# Set up
+chartbook init --name NAME    # A new project from the template, with no questions (--git, --github)
+chartbook install agents      # This skill for the user, and a ChartBook section in the project's AGENTS.md. Again after an upgrade
+chartbook install claude-skill      # The skill alone (--project: into ./.claude/skills)
+chartbook upgrade             # Shows a chartbook.toml of an older ChartBook in today's grammar (--write)
+chartbook config              # The default catalog path
 ```
 
 For detailed catalog management commands, browsing, and data access workflows, see **catalog_system.md**.
@@ -432,7 +486,7 @@ name = "My Pipeline"
 description = "Description"
 maintainer = "Your Name"
 # id = "myorg/my_pipeline"       # Optional: scoped ID (default derived from git remote + dirname)
-requires_chartbook = ">=0.8.0"   # Optional: an older ChartBook stops and says how to upgrade (`chartbook init` writes it; `chartbook lock inputs` raises it with the lockfile)
+requires_chartbook = ">=0.9.0"   # Optional: an older ChartBook stops and says how to upgrade (`chartbook init` writes it; `chartbook lock inputs` raises it with the lockfile)
 # site_dir = "./docs_src/site/"  # Optional: default when the directory exists
 ```
 
