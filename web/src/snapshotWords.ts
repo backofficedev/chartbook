@@ -218,3 +218,9 @@ export function reviewCoverage<T extends { kind: string; review?: ReviewStanding
 export function standingCounts(states: (string | undefined)[]): { state: string; said: string; count: number }[] {
   return STANDING_COUNTED.map(([state, said]) => ({ state, said, count: states.filter((s) => s === state).length })).filter((c) => c.count);
 }
+
+/** Why a review is out of date, as a sentence. A file's path keeps its own first letter: `src/fit.py changed since.` */
+export function sentence(said = ""): string {
+  const path = /^[^\s:]*[./]/.test(said);
+  return `${path ? said.charAt(0) : said.charAt(0).toUpperCase()}${said.slice(1)}${/[.!?]$/.test(said) ? "" : "."}`;
+}

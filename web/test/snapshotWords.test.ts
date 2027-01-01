@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { activityWords, changeWords, changeWordsGrown, grownWords, latestVerdict, pinWords, reviewCoverage, reviewedCommit, reviewStatusLabel, reviewTitle, reviewWords, severalStores, standingCounts, takenBackBy, verdictTone, verdictWords } from "../src/snapshotWords.ts";
+import { activityWords, changeWords, changeWordsGrown, grownWords, latestVerdict, pinWords, reviewCoverage, reviewedCommit, reviewStatusLabel, reviewTitle, reviewWords, sentence, severalStores, standingCounts, takenBackBy, verdictTone, verdictWords } from "../src/snapshotWords.ts";
 
 test("a snapshot says what changed in it", () => {
   assert.equal(changeWords({ changes: 0 }, false), "Nothing changed.");
@@ -160,4 +160,10 @@ test("a snapshot's store is named only where a project is in more than one", () 
   assert.equal(severalStores([{ store: "lab" }, { store: "lab" }]), false);
   assert.equal(severalStores([{ store: "lab" }, {}]), false);
   assert.equal(severalStores(undefined), false);
+});
+
+test("why a review is out of date is a sentence, and a file's path keeps its first letter", () => {
+  assert.equal(sentence("it said “175,000” and says “142,000”"), "It said “175,000” and says “142,000”.");
+  assert.equal(sentence("src/payrolls.py changed since"), "src/payrolls.py changed since.");
+  assert.equal(sentence("fit.py and 2 others changed since."), "fit.py and 2 others changed since.");
 });

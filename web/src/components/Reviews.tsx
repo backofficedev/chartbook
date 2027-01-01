@@ -3,7 +3,7 @@ import { dotted } from "../text";
 import { byId, fmtDate, fmtDateTime, site, type Rec, type ReviewRecord } from "../data";
 import { Check, CircleAlert, CircleX, MessageSquare } from "lucide-react";
 import type { ReactNode } from "react";
-import { latestVerdict, reviewedCommit, reviewStatusLabel, reviewTitle, reviewWords, standingCounts, verdictTone, verdictWords } from "../snapshotWords";
+import { latestVerdict, reviewedCommit, reviewStatusLabel, reviewTitle, reviewWords, sentence, standingCounts, verdictTone, verdictWords } from "../snapshotWords";
 import { counted } from "../text";
 import { Badge, Card, RecLink, SectionTitle, type Tone } from "./ui";
 
@@ -124,10 +124,6 @@ function fmtReviewField(v: unknown): string {
   } catch {
     return String(v);
   }
-}
-
-function sentence(said = ""): string {
-  return `${said.charAt(0).toUpperCase()}${said.slice(1)}${/[.!?]$/.test(said) ? "" : "."}`;
 }
 
 /** The fields a review's line says in its own words; any other is listed under them by its name. */
