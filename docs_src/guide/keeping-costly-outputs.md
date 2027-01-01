@@ -15,7 +15,7 @@ keep = true
 
 Two things follow.
 
-**Every version stays in your store.** `chartbook store gc` never clears one, also after you rename the asset or take it out of `chartbook.toml`. To let old versions go, take out `keep = true`, commit, and make a snapshot.
+**Every version stays in your store.** `chartbook store gc` never clears one, also after you rename the asset or take it out of `chartbook.toml`. To let old versions go, take `keep` out of its entry, commit, and make a snapshot.
 
 **A run stops where the output is missing.** Say that someone cleaned `_data/`, or cloned the project fresh. Nothing is made again until you choose:
 
