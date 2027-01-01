@@ -159,11 +159,6 @@ def _another_number(file: Path) -> None:
     file.write_bytes(re.sub(rb"(?<=\d\.)\d", b"7", file.read_bytes()))
 
 
-#: TODO: `chartbook review add` ends in a traceback where one of these was so when a review was approved. Take each out with its fix: the test says which
-STILL_A_TRACEBACK = {
-    ("chartbook.toml", "_gone"), ("chartbook.toml", "_half_written"), ("chartbook.lock", "_gone"), ("chartbook.lock", "_half_written"),
-    ("reviews/slope.toml", "_half_written"),
-}
 #: Those that read the project again once they are answered
 READ_AGAIN = [("not trusted", "run --frozen"), ("another dependency", "lock inputs"), ("reviews asked for", "review add --set reviewer=Zoe")]
 
@@ -190,6 +185,8 @@ def test_what_happens_to_the_project_meanwhile_ends_well(at_a_terminal, state, a
                 assert not meanwhile, f"`chartbook {args}` asks nothing now:\n{ended.said}"
                 if ended.crash:
                     crashed[name, happens.__name__] = ended.crash
-    known = STILL_A_TRACEBACK if review else set()
-    assert crashed.keys() <= known, "\n".join(f"{name} {what}: {crash}" for (name, what), crash in crashed.items() if (name, what) not in known)
-    assert crashed.keys() == known, f"these end well now, take them out of STILL_A_TRACEBACK: {sorted(known - crashed.keys())}"
+                if review and name == "chartbook.toml" and happens is not _another_number:
+                    said = ended.said[ended.said.rindex("Error: "):]
+                    assert ended.code and "is not recorded: chartbook.toml is " in said, said
+                    assert not [one for one in computer.study.glob("reviews/*.toml") if "Zoe" in one.read_text(encoding="utf-8")]
+    assert not crashed, "\n".join(f"{name} {what}: {crash}" for (name, what), crash in crashed.items())

@@ -1307,16 +1307,20 @@ def load_reviews(
     entries: list[ReviewEntry] = []
     for review_file in discover_review_files(manifest, base, source=str(base / "chartbook.toml")):
         rel_posix = review_file.relative_to(base).as_posix()
-        try:
-            parsed = tomlfile.read(review_file)
-        except Exception as err:  # noqa: BLE001
-            raise ValueError(f"{review_file}: could not parse review TOML: {err}") from err
+        parsed = _read_review_file(review_file)
         entries.extend(reader.entries(parsed, str(review_file), rel_posix, f"./{rel_posix}"))
         if not stored_version_build():  # its owner was told; who builds a site of the snapshot can change nothing
             for idx, item in enumerate(parsed.get("review") or ()):
                 for said in misspelled(item):
                     warnings.warn(f"{rel_posix}: review[{idx}]: {said}", UserWarning, stacklevel=2)
     return entries
+
+
+def _read_review_file(review_file: Path) -> dict[str, Any]:
+    try:
+        return tomlfile.read(review_file)
+    except Exception as err:  # noqa: BLE001
+        raise ValueError(f"{review_file}: could not parse review TOML: {err}") from err
 
 
 def _code_by_id(manifest: Mapping[str, Any], pipeline_id: str, files: Optional[Mapping[str, str]]) -> dict[str, dict[str, str]]:
@@ -1849,7 +1853,7 @@ def add_review(
         # The same review again (all but its time), where it is its reviewer's newest of this asset: not written
         # twice, which would count one person's word twice
         if target_file.is_file():
-            entries = reader.entries(raw := tomlfile.read(target_file), str(target_file), rel_posix, f"./{rel_posix}")
+            entries = reader.entries(raw := _read_review_file(target_file), str(target_file), rel_posix, f"./{rel_posix}")
             if _already_recorded(raw, entries, head_said, normalized_fields):
                 found = _entry_written(entries, head_said, normalized_fields, ignore_time=True)
                 if found is not None:
