@@ -334,14 +334,9 @@ def _cut(said: str) -> bool:
     return any(f"“{number}”" in said for number in ("0.42", "0.3")) and " pct”" not in said  # Maya read 0.42 before its unit was typed
 
 
-#: TODO: what is quoted of a model's or a chart's write-up still has its marks, in the reason that a review of its method is out of date. Take this
-#: out with the fix: the test says so
-STILL_HAS_ITS_MARKS = "its write-up said “model” and says “**model** of [the slope](cb:claim/slope)”"
-
-
 @pytest.mark.parametrize("state", STATES)
 def test_what_a_message_says_to_type_is_right(computer, state):
-    wrong, tried, followed, marked = {}, set(), set(), 0
+    wrong, tried, followed = {}, set(), set()
     STATES[state](computer)
     made = computer.difference()
 
@@ -357,8 +352,7 @@ def test_what_a_message_says_to_type_is_right(computer, state):
         line = _in_another_folder(line)
         again()
         ended = computer.run(line)
-        marked += ended.said.count(STILL_HAS_ITS_MARKS)
-        odd = [said_line for said_line in ended.said.splitlines() if ODD.search(said_line.replace(STILL_HAS_ITS_MARKS, "another write-up"))]
+        odd = [said_line for said_line in ended.said.splitlines() if ODD.search(said_line)]
         odd += [] if any(one in line.args for one in GIVES_IT_AS_STORED) else [said_line for said_line in ended.said.splitlines() if NOISE.search(said_line) or _cut(said_line)]
         if odd:
             wrong.setdefault((odd[0].strip()[:300], "is no sentence a person wrote"), (line, ended.said))
@@ -384,4 +378,3 @@ def test_what_a_message_says_to_type_is_right(computer, state):
     assert not wrong, "\n\n".join(
         f"`{typed}` {problem}. It is named by `chartbook {line.args}`, which says:\n{said.strip()[-1200:]}" for (typed, problem), (line, said) in wrong.items()
     )
-    assert marked or state != "reviews out of date", "a write-up is quoted without its marks now: take STILL_HAS_ITS_MARKS out"
