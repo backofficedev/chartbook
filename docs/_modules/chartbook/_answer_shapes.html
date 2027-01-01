@@ -28,7 +28,7 @@
     <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
-    <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
+    <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=a67e0a27" />
 
 
   <link rel="icon" href="../../_static/logo.png" />
@@ -399,7 +399,7 @@
     <span class="s2">"auditor"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"text"</span><span class="p">,</span> <span class="s2">"The name of an auditor of your own"</span><span class="p">),</span>
     <span class="s2">"auditors"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"list"</span><span class="p">,</span> <span class="s2">"What the pipeline's own auditors found"</span><span class="p">),</span>
     <span class="s2">"before"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"any"</span><span class="p">,</span> <span class="s2">"The value in the first index"</span><span class="p">),</span>
-    <span class="s2">"beside"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"object"</span><span class="p">,</span> <span class="s2">"The citation the number sits beside: one that writes the same number, or one whose unit it has and whose stored value it is within 5</span><span class="si">% o</span><span class="s2">f; null, with `--all`, for a number beside none"</span><span class="p">),</span>
+    <span class="s2">"beside"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"object"</span><span class="p">,</span> <span class="s2">"The citation the number sits beside: one that writes the same number, or writes it with the other sign, or one whose unit it has and whose stored value it is within 5</span><span class="si">% o</span><span class="s2">f; null, with `--all`, for a number beside none"</span><span class="p">),</span>
     <span class="s2">"body"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"text"</span><span class="p">,</span> <span class="s2">"What the claim says, as the manifest has it"</span><span class="p">),</span>
     <span class="s2">"bounds"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"any"</span><span class="p">,</span> <span class="s2">"The lowest and the highest that the value could be"</span><span class="p">),</span>
     <span class="s2">"builds_on"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"text"</span><span class="p">,</span> <span class="s2">"The complete snapshot, by its folder's name, that keeps the rest of an increment's files"</span><span class="p">),</span>
@@ -437,15 +437,15 @@
     <span class="s2">"converted_count"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"count"</span><span class="p">,</span> <span class="s2">"How many notes of an earlier version were rewritten"</span><span class="p">),</span>
     <span class="s2">"copied"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"flag"</span><span class="p">,</span> <span class="s2">"Whether anything was copied"</span><span class="p">),</span>
     <span class="s2">"current"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"flag"</span><span class="p">,</span> <span class="s2">"Whether the review is of what is there now"</span><span class="p">),</span>
-    <span class="s2">"current_definition"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"list"</span><span class="p">,</span> <span class="s2">"Reviews of the definition that are current"</span><span class="p">),</span>
-    <span class="s2">"current_value"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"list"</span><span class="p">,</span> <span class="s2">"Reviews of the value that are current"</span><span class="p">),</span>
+    <span class="s2">"current_method"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"list"</span><span class="p">,</span> <span class="s2">"Reviews of how it is made that are current"</span><span class="p">),</span>
+    <span class="s2">"current_numbers"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"list"</span><span class="p">,</span> <span class="s2">"Reviews of its data, from before 0.9.2, that are current"</span><span class="p">),</span>
+    <span class="s2">"current_text"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"list"</span><span class="p">,</span> <span class="s2">"Reviews of its text that are current"</span><span class="p">),</span>
     <span class="s2">"data"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"any"</span><span class="p">,</span> <span class="s2">"What else the auditor gave"</span><span class="p">),</span>
     <span class="s2">"data_format"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"text"</span><span class="p">,</span> <span class="s2">"The format of the file with the values"</span><span class="p">),</span>
     <span class="s2">"dataframes"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"list"</span><span class="p">,</span> <span class="s2">"The dataframes"</span><span class="p">),</span>
     <span class="s2">"date_col_drift"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"list"</span><span class="p">,</span> <span class="s2">"Dataframes whose `date_col` is not the lockfile's"</span><span class="p">),</span>
     <span class="s2">"dead_links"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"list"</span><span class="p">,</span> <span class="s2">"Links in the staged pages that lead nowhere"</span><span class="p">),</span>
     <span class="s2">"declared_path"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"text"</span><span class="p">,</span> <span class="s2">"Where the manifest says its file is"</span><span class="p">),</span>
-    <span class="s2">"definition_review"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"text"</span><span class="p">,</span> <span class="s2">"How the reviews of its definition stand: `current`, `out of date` or `none`"</span><span class="p">),</span>
     <span class="s2">"deleted"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"flag"</span><span class="p">,</span> <span class="s2">"Whether the lockfile was deleted, as nothing is left to lock"</span><span class="p">),</span>
     <span class="s2">"dependencies"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"list"</span><span class="p">,</span> <span class="s2">"Each pipeline this one depends on, by its key in `[dependencies]`"</span><span class="p">),</span>
     <span class="s2">"dependency"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"text"</span><span class="p">,</span> <span class="s2">"The key in `[dependencies]`"</span><span class="p">),</span>
@@ -494,7 +494,6 @@
     <span class="s2">"gc"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"object"</span><span class="p">,</span> <span class="s2">"The answer of `chartbook store gc`, where `--gc` ran it"</span><span class="p">),</span>
     <span class="s2">"git"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"flag"</span><span class="p">,</span> <span class="s2">"Whether it is a git repository with one commit"</span><span class="p">),</span>
     <span class="s2">"going"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"list"</span><span class="p">,</span> <span class="s2">"The snapshots that go to the trash, or would"</span><span class="p">),</span>
-    <span class="s2">"hashed_before"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"text"</span><span class="p">,</span> <span class="s2">"`0.9.0` where the review is out of date only because it was recorded before that version: its definition is the one reviewed, or it is of a model's file and has no record of its scores; else null"</span><span class="p">),</span>
     <span class="s2">"help"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"text"</span><span class="p">,</span> <span class="s2">"The help, as a person reads it"</span><span class="p">),</span>
     <span class="s2">"hint"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"text"</span><span class="p">,</span> <span class="s2">"What to do about it, a command to type on a line of its own; null where the message says it"</span><span class="p">),</span>
     <span class="s2">"holds"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"list"</span><span class="p">,</span> <span class="s2">"The pipelines with a snapshot in the store"</span><span class="p">),</span>
@@ -518,6 +517,7 @@
     <span class="s2">"last_used"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"day"</span><span class="p">,</span> <span class="s2">"The day the project was last run"</span><span class="p">),</span>
     <span class="s2">"lead_id"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"text"</span><span class="p">,</span> <span class="s2">"The ID of the note a match in a collection is shown under"</span><span class="p">),</span>
     <span class="s2">"left_alone"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"list"</span><span class="p">,</span> <span class="s2">"Pipelines of which nothing goes, as a file is missing, or a snapshot has no record yet"</span><span class="p">),</span>
+    <span class="s2">"left_in"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"list"</span><span class="p">,</span> <span class="s2">"The stores that hold the pipeline too and were left as they are, being somebody else's or ones you only read"</span><span class="p">),</span>
     <span class="s2">"left_over"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"list"</span><span class="p">,</span> <span class="s2">"Files in a store that no snapshot names"</span><span class="p">),</span>
     <span class="s2">"let_through"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"texts"</span><span class="p">,</span> <span class="s2">"Why the snapshot would have been refused, had it not been made with `--as-is`, in the words of the refusal; empty where nothing was let through, and of a snapshot made before 0.9.0, whose record does not say"</span><span class="p">),</span>
     <span class="s2">"level"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"text"</span><span class="p">,</span> <span class="s2">"`run`, `render`, or null for not trusted"</span><span class="p">),</span>
@@ -534,8 +534,9 @@
     <span class="s2">"manifest_date_col"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"text"</span><span class="p">,</span> <span class="s2">"The `date_col` in the manifest"</span><span class="p">),</span>
     <span class="s2">"manifests"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"list"</span><span class="p">,</span> <span class="s2">"The files that the upgrade is of"</span><span class="p">),</span>
     <span class="s2">"match_count"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"count"</span><span class="p">,</span> <span class="s2">"How many matches there are, those not listed included"</span><span class="p">),</span>
-    <span class="s2">"matches"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"flag"</span><span class="p">,</span> <span class="s2">"Whether the number is right for the value stored now, as a link would be checked"</span><span class="p">),</span>
+    <span class="s2">"matches"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"flag"</span><span class="p">,</span> <span class="s2">"Whether the number is right for the value stored now, as a link would be checked; for one written with the other sign, whether it would be with that sign"</span><span class="p">),</span>
     <span class="s2">"message"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"text"</span><span class="p">,</span> <span class="s2">"What a person is told"</span><span class="p">),</span>
+    <span class="s2">"method_review"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"text"</span><span class="p">,</span> <span class="s2">"How the reviews of how it is made stand: `current`, `out of date` or `none`; null where it takes none"</span><span class="p">),</span>
     <span class="s2">"missing"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"text"</span><span class="p">,</span> <span class="s2">"The first of the files that are missing"</span><span class="p">),</span>
     <span class="s2">"missing_count"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"count"</span><span class="p">,</span> <span class="s2">"How many files are missing"</span><span class="p">),</span>
     <span class="s2">"models"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"list"</span><span class="p">,</span> <span class="s2">"The models"</span><span class="p">),</span>
@@ -560,6 +561,7 @@
     <span class="s2">"notes"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"list"</span><span class="p">,</span> <span class="s2">"The notes"</span><span class="p">),</span>
     <span class="s2">"number"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"count"</span><span class="p">,</span> <span class="s2">"The number of the `</span><span class="se">\\</span><span class="s2">cbcheck`, counted from 1; null for another command"</span><span class="p">),</span>
     <span class="s2">"numbers"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"list"</span><span class="p">,</span> <span class="s2">"Each number cited in the pages or the paper that is not the stored one, as `chartbook run --check` gives it"</span><span class="p">),</span>
+    <span class="s2">"numbers_review"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"text"</span><span class="p">,</span> <span class="s2">"How the reviews of its data, from before 0.9.2, stand: `current`, `out of date` or `none`; null where there are none"</span><span class="p">),</span>
     <span class="s2">"object_count"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"count"</span><span class="p">,</span> <span class="s2">"How many objects the store holds, each a file or a folder by its hash"</span><span class="p">),</span>
     <span class="s2">"old"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"text"</span><span class="p">,</span> <span class="s2">"The content hash it was pinned to before"</span><span class="p">),</span>
     <span class="s2">"old_catalog"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"flag"</span><span class="p">,</span> <span class="s2">"Whether it is a catalog of an earlier form, which `chartbook catalog migrate` reads"</span><span class="p">),</span>
@@ -580,6 +582,7 @@
     <span class="s2">"p_value"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"any"</span><span class="p">,</span> <span class="s2">"The p-value"</span><span class="p">),</span>
     <span class="s2">"page"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"text"</span><span class="p">,</span> <span class="s2">"The page the link is on"</span><span class="p">),</span>
     <span class="s2">"passed"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"flag"</span><span class="p">,</span> <span class="s2">"Whether nothing was found wrong"</span><span class="p">),</span>
+    <span class="s2">"passed_over"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"texts"</span><span class="p">,</span> <span class="s2">"The read-only stores that the catalog lists before the one the snapshot is in, by their names; empty where `--store` or the catalog's `pipelines` says where it goes"</span><span class="p">),</span>
     <span class="s2">"path"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"path"</span><span class="p">,</span> <span class="s2">"The file or the folder"</span><span class="p">),</span>
     <span class="s2">"paths"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"paths"</span><span class="p">,</span> <span class="s2">"The files"</span><span class="p">),</span>
     <span class="s2">"pending"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"list"</span><span class="p">,</span> <span class="s2">"What `chartbook lock outputs` would change, where `--check` or a missing file kept it from writing"</span><span class="p">),</span>
@@ -612,7 +615,7 @@
     <span class="s2">"repositories"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"list"</span><span class="p">,</span> <span class="s2">"The repositories of which every clone is trusted"</span><span class="p">),</span>
     <span class="s2">"repository"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"text"</span><span class="p">,</span> <span class="s2">"The git repository's address"</span><span class="p">),</span>
     <span class="s2">"required"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"flag"</span><span class="p">,</span> <span class="s2">"Whether the manifest asks for the outputs to be locked"</span><span class="p">),</span>
-    <span class="s2">"requires_chartbook"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"text"</span><span class="p">,</span> <span class="s2">"What `requires_chartbook` was raised to; null where it is as it was"</span><span class="p">),</span>
+    <span class="s2">"requires_chartbook"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"text"</span><span class="p">,</span> <span class="s2">"What `requires_chartbook` was written as or raised to; null where it is as it was"</span><span class="p">),</span>
     <span class="s2">"rerouted"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"flag"</span><span class="p">,</span> <span class="s2">"Whether the catalog sends the pipeline's next snapshots there now, and did not before"</span><span class="p">),</span>
     <span class="s2">"resting_ids"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"ids"</span><span class="p">,</span> <span class="s2">"The other outputs that are made from it"</span><span class="p">),</span>
     <span class="s2">"restored"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"list"</span><span class="p">,</span> <span class="s2">"What was put back"</span><span class="p">),</span>
@@ -620,6 +623,7 @@
     <span class="s2">"review"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"text"</span><span class="p">,</span> <span class="s2">"The review's ID"</span><span class="p">),</span>
     <span class="s2">"review_count"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"count"</span><span class="p">,</span> <span class="s2">"How many current reviews say it"</span><span class="p">),</span>
     <span class="s2">"review_rules_not_met_count"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"count"</span><span class="p">,</span> <span class="s2">"How many review rules of the policy are not met, as `chartbook audit` says; null where the pipeline records no review and its policy asks for none, and where `reviews_problem` says why it is not known"</span><span class="p">),</span>
+    <span class="s2">"reviewed_and_gone_count"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"count"</span><span class="p">,</span> <span class="s2">"How many assets that are not there have reviews, which fails `chartbook audit`; null where the pipeline records no review and its policy asks for none, and where `reviews_problem` says why it is not known"</span><span class="p">),</span>
     <span class="s2">"reviews_not_staged"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"ids"</span><span class="p">,</span> <span class="s2">"What has reviews that are not in the folder"</span><span class="p">),</span>
     <span class="s2">"reviews_out_of_date"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"list"</span><span class="p">,</span> <span class="s2">"Assets no audited claim or table rests on that have a review out of date and none current"</span><span class="p">),</span>
     <span class="s2">"reviews_out_of_date_count"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"count"</span><span class="p">,</span> <span class="s2">"How many reviews are out of date, as `chartbook audit` counts them; null where the pipeline records no review and its policy asks for none, and where `reviews_problem` says why it is not known"</span><span class="p">),</span>
@@ -633,7 +637,7 @@
     <span class="s2">"run_count"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"count"</span><span class="p">,</span> <span class="s2">"How many gcs are in the trash"</span><span class="p">),</span>
     <span class="s2">"said"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"texts"</span><span class="p">,</span> <span class="s2">"What changed, as a person is told it"</span><span class="p">),</span>
     <span class="s2">"same"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"flag"</span><span class="p">,</span> <span class="s2">"Whether the two are the same"</span><span class="p">),</span>
-    <span class="s2">"scope"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"text"</span><span class="p">,</span> <span class="s2">"What was reviewed: `definition`, `value` or `pipeline`"</span><span class="p">),</span>
+    <span class="s2">"scope"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"text"</span><span class="p">,</span> <span class="s2">"What was reviewed: `method`, `text`, or `pipeline` for a whole dependency; `definition` or `value` of a review from before 0.9.2"</span><span class="p">),</span>
     <span class="s2">"scores"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"any"</span><span class="p">,</span> <span class="s2">"A model's scores when it was reviewed, by name; null where the review does not list them"</span><span class="p">),</span>
     <span class="s2">"scores_hash"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"text"</span><span class="p">,</span> <span class="s2">"The hash of a model's scores when it was reviewed; null for a review that has no record of them"</span><span class="p">),</span>
     <span class="s2">"script"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"text"</span><span class="p">,</span> <span class="s2">"The name of the script, as `build`"</span><span class="p">),</span>
@@ -658,10 +662,12 @@
     <span class="s2">"source_unit"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"text"</span><span class="p">,</span> <span class="s2">"The unit in the file with the values"</span><span class="p">),</span>
     <span class="s2">"source_value"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"any"</span><span class="p">,</span> <span class="s2">"The value in the file with the values, in `source_unit`"</span><span class="p">),</span>
     <span class="s2">"spec_hash"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"text"</span><span class="p">,</span> <span class="s2">"The hash of the asset's definition"</span><span class="p">),</span>
-    <span class="s2">"stale_definition"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"list"</span><span class="p">,</span> <span class="s2">"Reviews of a definition that has changed since"</span><span class="p">),</span>
+    <span class="s2">"stale_method"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"list"</span><span class="p">,</span> <span class="s2">"Reviews of a method that has changed since"</span><span class="p">),</span>
+    <span class="s2">"stale_numbers"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"list"</span><span class="p">,</span> <span class="s2">"Reviews of data, from before 0.9.2, that has changed since"</span><span class="p">),</span>
     <span class="s2">"stale_pipeline"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"list"</span><span class="p">,</span> <span class="s2">"Reviews of the pipeline at a commit that is no longer the one that is read"</span><span class="p">),</span>
-    <span class="s2">"stale_value"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"list"</span><span class="p">,</span> <span class="s2">"Reviews of a value that has changed since"</span><span class="p">),</span>
+    <span class="s2">"stale_text"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"list"</span><span class="p">,</span> <span class="s2">"Reviews of a text that has changed since"</span><span class="p">),</span>
     <span class="s2">"stands_in"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"flag"</span><span class="p">,</span> <span class="s2">"Whether it stands for a snapshot that is not in a store"</span><span class="p">),</span>
+    <span class="s2">"state"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"text"</span><span class="p">,</span> <span class="s2">"How the review that is asked for stands: `none`, `out of date`, or `not approved`"</span><span class="p">),</span>
     <span class="s2">"status"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"text"</span><span class="p">,</span> <span class="s2">"How it stands, in one word"</span><span class="p">),</span>
     <span class="s2">"stderr"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"text"</span><span class="p">,</span> <span class="s2">"What a verifier printed on standard error"</span><span class="p">),</span>
     <span class="s2">"stdout"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"text"</span><span class="p">,</span> <span class="s2">"What a verifier printed on standard output"</span><span class="p">),</span>
@@ -675,16 +681,20 @@
     <span class="s2">"tables"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"list"</span><span class="p">,</span> <span class="s2">"The tables"</span><span class="p">),</span>
     <span class="s2">"tags"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"texts"</span><span class="p">,</span> <span class="s2">"The tags"</span><span class="p">),</span>
     <span class="s2">"taken_back_by"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"text"</span><span class="p">,</span> <span class="s2">"The words of the verdict that take its approval back; `?` for a question mark"</span><span class="p">),</span>
+    <span class="s2">"takes_new_snapshots"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"flag"</span><span class="p">,</span> <span class="s2">"Whether the snapshot of a project that no store names under `routed` may go into it. Where it is true of several stores, `chartbook snapshot` asks at a terminal which one, and elsewhere takes the first of them. False of a store that is read-only, that is away, or that you cannot write to; and of every store where the first that is not read-only is such a one, since nothing goes to another by itself"</span><span class="p">),</span>
     <span class="s2">"target"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"text"</span><span class="p">,</span> <span class="s2">"What it points at"</span><span class="p">),</span>
-    <span class="s2">"target_hash"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"text"</span><span class="p">,</span> <span class="s2">"The hash of what was reviewed"</span><span class="p">),</span>
+    <span class="s2">"target_hash"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"text"</span><span class="p">,</span> <span class="s2">"The hash of what was reviewed, as the review's file has it"</span><span class="p">),</span>
     <span class="s2">"template_commit"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"text"</span><span class="p">,</span> <span class="s2">"The commit of the project template; null where it is not known"</span><span class="p">),</span>
     <span class="s2">"tex_check_count"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"count"</span><span class="p">,</span> <span class="s2">"How many times LaTeX files cite it"</span><span class="p">),</span>
     <span class="s2">"tex_errors"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"texts"</span><span class="p">,</span> <span class="s2">"The citations that are wrong"</span><span class="p">),</span>
     <span class="s2">"tex_files"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"paths"</span><span class="p">,</span> <span class="s2">"The LaTeX files that were read, those the paper reads in among them"</span><span class="p">),</span>
     <span class="s2">"text"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"text"</span><span class="p">,</span> <span class="s2">"The documentation, in Markdown"</span><span class="p">),</span>
+    <span class="s2">"text_review"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"text"</span><span class="p">,</span> <span class="s2">"How the reviews of its text stand: `current`, `out of date` or `none`; null where it takes none"</span><span class="p">),</span>
     <span class="s2">"tier"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"any"</span><span class="p">,</span> <span class="s2">"What the table is made of: 1 for a file to show, 2 for values, 3 for both"</span><span class="p">),</span>
     <span class="s2">"to_build"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"list"</span><span class="p">,</span> <span class="s2">"Pipelines that have to be built and snapshotted before they can be pinned"</span><span class="p">),</span>
     <span class="s2">"to_snapshot"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"flag"</span><span class="p">,</span> <span class="s2">"Whether it was built and has no snapshot of it yet: `chartbook snapshot` in its folder makes one"</span><span class="p">),</span>
+    <span class="s2">"to_type"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"text"</span><span class="p">,</span> <span class="s2">"The command that records the review, with a place for the reviewer's name; null where a reviewer did not approve it, which is changed first"</span><span class="p">),</span>
+    <span class="s2">"todo"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"list"</span><span class="p">,</span> <span class="s2">"The reviews left to give, in the order to give them"</span><span class="p">),</span>
     <span class="s2">"tool"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"text"</span><span class="p">,</span> <span class="s2">"The verifier's name"</span><span class="p">),</span>
     <span class="s2">"trash"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"object"</span><span class="p">,</span> <span class="s2">"What `chartbook store gc` moved, and can put back"</span><span class="p">),</span>
     <span class="s2">"trusted"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"flag"</span><span class="p">,</span> <span class="s2">"Whether the new folder is trusted to run"</span><span class="p">),</span>
@@ -704,8 +714,6 @@
     <span class="s2">"used_by"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"list"</span><span class="p">,</span> <span class="s2">"Other people's projects that read the pipeline from where it was"</span><span class="p">),</span>
     <span class="s2">"value"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"any"</span><span class="p">,</span> <span class="s2">"The value, in `unit`"</span><span class="p">),</span>
     <span class="s2">"value_count"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"count"</span><span class="p">,</span> <span class="s2">"How many values the file has"</span><span class="p">),</span>
-    <span class="s2">"value_refreshed_since_review"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"flag"</span><span class="p">,</span> <span class="s2">"Whether its definition is reviewed and its value has changed since"</span><span class="p">),</span>
-    <span class="s2">"value_review"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"text"</span><span class="p">,</span> <span class="s2">"How the reviews of its numbers stand: `current`, `out of date` or `none`"</span><span class="p">),</span>
     <span class="s2">"values"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"any"</span><span class="p">,</span> <span class="s2">"The values, by their keys"</span><span class="p">),</span>
     <span class="s2">"verdict"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"text"</span><span class="p">,</span> <span class="s2">"A review's verdict, as its reviewer wrote it"</span><span class="p">),</span>
     <span class="s2">"verdicts_not_counted"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"list"</span><span class="p">,</span> <span class="s2">"Verdicts of current reviews that begin with a word of approval and are not counted as one, each once"</span><span class="p">),</span>
@@ -738,6 +746,7 @@
     <span class="s2">"dead_link"</span><span class="p">:</span> <span class="s2">"page target"</span><span class="p">,</span>
     <span class="c1"># Stores and snapshots</span>
     <span class="s2">"store"</span><span class="p">:</span> <span class="s2">"store url read_only reachable"</span><span class="p">,</span>
+    <span class="s2">"catalog_store"</span><span class="p">:</span> <span class="s2">"+store takes_new_snapshots routed"</span><span class="p">,</span>
     <span class="s2">"listed_store"</span><span class="p">:</span> <span class="s2">"store url reachable message?"</span><span class="p">,</span>
     <span class="s2">"store_info"</span><span class="p">:</span> <span class="s2">"+store message? owner? yours holds[held]? routed newest? unreadable_count? clearable</span><span class="si">{snapshots_size}</span><span class="s2">? trash</span><span class="si">{trash}</span><span class="s2">?"</span><span class="p">,</span>
     <span class="s2">"held"</span><span class="p">:</span> <span class="s2">"pipeline snapshot_count"</span><span class="p">,</span>
@@ -754,6 +763,7 @@
     <span class="s2">"gc_store"</span><span class="p">:</span> <span class="s2">"store url? yours message"</span><span class="p">,</span>
     <span class="s2">"gc_snapshot"</span><span class="p">:</span> <span class="s2">"+snapshot size_bytes message"</span><span class="p">,</span>
     <span class="s2">"left_alone"</span><span class="p">:</span> <span class="s2">"store pipeline path missing missing_count"</span><span class="p">,</span>
+    <span class="s2">"left_in"</span><span class="p">:</span> <span class="s2">"store snapshot_count"</span><span class="p">,</span>
     <span class="s2">"left_over"</span><span class="p">:</span> <span class="s2">"store size_bytes"</span><span class="p">,</span>
     <span class="s2">"after_all"</span><span class="p">:</span> <span class="s2">"+snapshot message"</span><span class="p">,</span>
     <span class="s2">"old_note"</span><span class="p">:</span> <span class="s2">"lockfile host? status"</span><span class="p">,</span>
@@ -774,7 +784,7 @@
     <span class="s2">"output_check"</span><span class="p">:</span> <span class="s2">"+output_name status detail? drift_source?"</span><span class="p">,</span>
     <span class="s2">"date_col_drift"</span><span class="p">:</span> <span class="s2">"+output_name lock_date_col? manifest_date_col?"</span><span class="p">,</span>
     <span class="s2">"made_snapshot"</span><span class="p">:</span> <span class="p">(</span>
-        <span class="s2">"pipeline commit made_at made store_names let_through path complete? file_count? size_bytes? added_bytes? asset_ids not_built[unbuilt_asset]"</span>
+        <span class="s2">"pipeline commit made_at made store_names passed_over let_through path complete? file_count? size_bytes? added_bytes? asset_ids not_built[unbuilt_asset]"</span>
         <span class="s2">" new_versions[new_version] rows_not_hashed[about_asset] documents_skipped[document] index_skipped?"</span>
         <span class="s2">" newest_snapshot</span><span class="si">{snapshot}</span><span class="s2"> replaced_snapshot</span><span class="si">{snapshot}</span><span class="s2">? compared_to</span><span class="si">{snapshot}</span><span class="s2">? rows_changed[about_asset]"</span>
     <span class="p">),</span>
@@ -783,7 +793,7 @@
     <span class="s2">"about_asset"</span><span class="p">:</span> <span class="s2">"id message"</span><span class="p">,</span>
     <span class="s2">"document"</span><span class="p">:</span> <span class="s2">"name message"</span><span class="p">,</span>
     <span class="s2">"older_output"</span><span class="p">:</span> <span class="s2">"id declared_path changed_ids resting_ids"</span><span class="p">,</span>
-    <span class="s2">"step"</span><span class="p">:</span> <span class="s2">"pipeline path origin to_snapshot outputs_check</span><span class="si">{outputs_check}</span><span class="s2">? older_outputs[older_output] reviews_out_of_date_count? review_rules_not_met_count? reviews_problem?"</span><span class="p">,</span>
+    <span class="s2">"step"</span><span class="p">:</span> <span class="s2">"pipeline path origin to_snapshot outputs_check</span><span class="si">{outputs_check}</span><span class="s2">? older_outputs[older_output] reviews_out_of_date_count? review_rules_not_met_count? reviewed_and_gone_count? reviews_problem?"</span><span class="p">,</span>
     <span class="s2">"skipped_step"</span><span class="p">:</span> <span class="s2">"pipeline path? message"</span><span class="p">,</span>
     <span class="s2">"manifest_problem"</span><span class="p">:</span> <span class="s2">"file line? position? section? field? message fault? ref? cited? expected? stored_value? stored_unit?"</span><span class="p">,</span>
     <span class="s2">"restored_asset"</span><span class="p">:</span> <span class="s2">"id path commit made_at size_bytes message?"</span><span class="p">,</span>
@@ -804,12 +814,13 @@
         <span class="s2">" cone[upstream_asset] open_holes shared_sources[shared_source] unprovenanced_ids verifiers[verifier] licenses[license] unresolved"</span>
     <span class="p">),</span>
     <span class="s2">"reviews"</span><span class="p">:</span> <span class="p">(</span>
-        <span class="s2">"id kind spec_hash? content_hash? current_definition[review] current_value[review] stale_definition[review] stale_value[review]"</span>
-        <span class="s2">" unbuilt[review] stale_pipeline[review] open_hole value_refreshed_since_review unprovenanced"</span>
+        <span class="s2">"id kind spec_hash? content_hash? current_method[review] current_text[review] current_numbers[review] stale_method[review]"</span>
+        <span class="s2">" stale_text[review] stale_numbers[review] unbuilt[review] stale_pipeline[review] open_hole unprovenanced"</span>
     <span class="p">),</span>
-    <span class="s2">"review"</span><span class="p">:</span> <span class="s2">"review? id? scope? target_hash? current source? adopted why? hashed_before? scores_hash? scores? fields"</span><span class="p">,</span>
+    <span class="s2">"review"</span><span class="p">:</span> <span class="s2">"review? id? scope? target_hash? current source? adopted why? scores_hash? scores? fields"</span><span class="p">,</span>
     <span class="s2">"upstream_asset"</span><span class="p">:</span> <span class="s2">"+reviews commit?"</span><span class="p">,</span>
-    <span class="s2">"review_state"</span><span class="p">:</span> <span class="s2">"+reviews value_review definition_review"</span><span class="p">,</span>
+    <span class="s2">"review_state"</span><span class="p">:</span> <span class="s2">"+reviews method_review? text_review? numbers_review?"</span><span class="p">,</span>
+    <span class="s2">"to_review"</span><span class="p">:</span> <span class="s2">"id scope state why? rule? to_type?"</span><span class="p">,</span>
     <span class="s2">"verdict_not_counted"</span><span class="p">:</span> <span class="s2">"verdict taken_back_by review_count"</span><span class="p">,</span>
     <span class="s2">"shared_source"</span><span class="p">:</span> <span class="s2">"id shared_by"</span><span class="p">,</span>
     <span class="s2">"verifier"</span><span class="p">:</span> <span class="s2">"tool target? status message? exit_code? stdout? stderr? note?"</span><span class="p">,</span>
@@ -884,15 +895,15 @@
     <span class="s2">"ls"</span><span class="p">:</span> <span class="s2">"catalog? "</span> <span class="o">+</span> <span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">one</span><span class="si">}</span><span class="s2">[listed_asset]"</span> <span class="k">for</span> <span class="n">one</span> <span class="ow">in</span> <span class="n">_LISTS</span><span class="p">),</span>
     <span class="o">**</span><span class="n">_ls_of</span><span class="p">(</span><span class="s2">"charts"</span><span class="p">,</span> <span class="s2">"claims"</span><span class="p">,</span> <span class="s2">"dataframes"</span><span class="p">,</span> <span class="s2">"files"</span><span class="p">,</span> <span class="s2">"models"</span><span class="p">,</span> <span class="s2">"notebooks"</span><span class="p">,</span> <span class="s2">"notes"</span><span class="p">),</span>
     <span class="s2">"ls pipelines"</span><span class="p">:</span> <span class="s2">"catalog? pipelines[listed_asset]"</span><span class="p">,</span>
-    <span class="s2">"ls stores"</span><span class="p">:</span> <span class="s2">"catalog? stores[store]"</span><span class="p">,</span>
+    <span class="s2">"ls stores"</span><span class="p">:</span> <span class="s2">"catalog? stores[catalog_store]"</span><span class="p">,</span>
     <span class="o">**</span><span class="n">_ls_of</span><span class="p">(</span><span class="s2">"tables"</span><span class="p">),</span>
     <span class="s2">"ls versions"</span><span class="p">:</span> <span class="s2">"catalog? snapshots[listed_snapshot]"</span><span class="p">,</span>
     <span class="s2">"path"</span><span class="p">:</span> <span class="s2">"path? paths?"</span><span class="p">,</span>
     <span class="s2">"publish"</span><span class="p">:</span> <span class="s2">"pipeline path file_count asset_ids not_staged reviews_not_staged dead_links[dead_link]"</span><span class="p">,</span>
     <span class="s2">"push"</span><span class="p">:</span> <span class="kc">None</span><span class="p">,</span>  <span class="c1"># it was removed, and says so: always an error</span>
     <span class="s2">"restore"</span><span class="p">:</span> <span class="s2">"restored[restored_asset] not_restored[about_asset] arriving"</span><span class="p">,</span>
-    <span class="s2">"review add"</span><span class="p">:</span> <span class="s2">"id review scope target_hash scores_hash? path changed"</span><span class="p">,</span>
-    <span class="s2">"review ls"</span><span class="p">:</span> <span class="s2">"pipeline assets[review_state] problems[message] verdicts_not_counted[verdict_not_counted]"</span><span class="p">,</span>
+    <span class="s2">"review add"</span><span class="p">:</span> <span class="s2">"id review scope target_hash path changed requires_chartbook?"</span><span class="p">,</span>
+    <span class="s2">"review ls"</span><span class="p">:</span> <span class="s2">"pipeline todo[to_review] assets[review_state] problems[message] verdicts_not_counted[verdict_not_counted]"</span><span class="p">,</span>
     <span class="s2">"run"</span><span class="p">:</span> <span class="s2">"script ran[step] skipped[skipped_step] inputs[pipeline_pins] outputs[output] snapshots[made_snapshot]"</span><span class="p">,</span>
     <span class="s2">"run --check"</span><span class="p">:</span> <span class="s2">"path passed problems[manifest_problem] not_built[manifest_problem]"</span><span class="p">,</span>
     <span class="s2">"search"</span><span class="p">:</span> <span class="s2">"query match_count results[match] by_kind by_pipeline"</span><span class="p">,</span>
@@ -909,7 +920,7 @@
     <span class="s2">"store info"</span><span class="p">:</span> <span class="s2">"catalog? cache set_by stores[store_info]"</span><span class="p">,</span>
     <span class="s2">"store ls"</span><span class="p">:</span> <span class="s2">"pipeline? stores[listed_store] snapshots[stored_snapshot] not_listed[unread_record]"</span><span class="p">,</span>
     <span class="s2">"store migrate"</span><span class="p">:</span> <span class="s2">"store? url? needed moved pipeline_count? snapshot_count? missing_count old_folder?"</span><span class="p">,</span>
-    <span class="s2">"store move"</span><span class="p">:</span> <span class="s2">"pipeline store dry_run moved copied snapshot_count size_bytes rerouted used_by[person_project]"</span><span class="p">,</span>
+    <span class="s2">"store move"</span><span class="p">:</span> <span class="s2">"pipeline store dry_run moved copied snapshot_count size_bytes rerouted used_by[person_project] left_in[left_in]"</span><span class="p">,</span>
     <span class="s2">"store own"</span><span class="p">:</span> <span class="s2">"store url owner? changed converted_count old_notes[old_note]"</span><span class="p">,</span>
     <span class="s2">"store remove"</span><span class="p">:</span> <span class="s2">"store catalog store_names"</span><span class="p">,</span>
     <span class="s2">"store verify"</span><span class="p">:</span> <span class="s2">"passed stores[verified_store]"</span><span class="p">,</span>
@@ -927,10 +938,11 @@
 <span class="n">CODES</span> <span class="o">=</span> <span class="p">{</span>
     <span class="s2">"usage"</span><span class="p">:</span> <span class="s2">"The line was typed wrong: an option, an argument or a command that is not there. The exit code is 2"</span><span class="p">,</span>
     <span class="s2">"question"</span><span class="p">:</span> <span class="s2">"The command asks something, and `hint` names the option that answers"</span><span class="p">,</span>
+    <span class="s2">"not_at_a_terminal"</span><span class="p">:</span> <span class="s2">"The command asks a person, one answer at a time, and nobody is at a terminal. The error has `todo` too: the reviews left to give"</span><span class="p">,</span>
     <span class="s2">"not_trusted"</span><span class="p">:</span> <span class="s2">"The pipeline's folder is not trusted to run: `chartbook trust`"</span><span class="p">,</span>
     <span class="s2">"not_found"</span><span class="p">:</span> <span class="s2">"Nothing has that name: an asset, a pipeline, a version or a project"</span><span class="p">,</span>
     <span class="s2">"store_unavailable"</span><span class="p">:</span> <span class="s2">"A store is not there, or cannot be reached"</span><span class="p">,</span>
-    <span class="s2">"not_in_store"</span><span class="p">:</span> <span class="s2">"What it depends on is in no store of yours. The error has `to_build` too: what to build and snapshot first, in that order"</span><span class="p">,</span>
+    <span class="s2">"not_in_store"</span><span class="p">:</span> <span class="s2">"What it depends on is in no store of yours. The error has `to_build` too: what to build and snapshot first, in that order. It is empty for a git dependency, which `chartbook run` builds itself"</span><span class="p">,</span>
     <span class="s2">"script_failed"</span><span class="p">:</span> <span class="s2">"The project's own script failed. The exit code is the script's"</span><span class="p">,</span>
     <span class="s2">"check_failed"</span><span class="p">:</span> <span class="s2">"The build ran, and a number in the text is not the one it made, or what it made is not as `chartbook.toml` says. The error has `problems` too, each as `chartbook run --check` gives it"</span><span class="p">,</span>
     <span class="s2">"no_tool"</span><span class="p">:</span> <span class="s2">"There is no ChartBook tool on this computer to run the command with"</span><span class="p">,</span>
@@ -948,14 +960,14 @@
     <span class="s2">"output_check"</span><span class="p">:</span> <span class="s2">"exact match appended mismatch unbuilt unverifiable"</span><span class="p">,</span>
     <span class="s2">"pin"</span><span class="p">:</span> <span class="p">(</span>
         <span class="s2">"pinned kept moved stale dropped not_built restored removed held renamed other_side both_sides redrawn unlocked stood_in differs lost unsynced display_away outside passed_over"</span>
-        <span class="s2">" unchecked id_changed let_go relocated glob_name lfs no_snapshot store_away unreachable fetched unfetched behind at_snapshot"</span>
+        <span class="s2">" unchecked id_changed let_go relocated glob_name lfs no_snapshot store_away still_used unreachable fetched unfetched behind at_snapshot"</span>
     <span class="p">),</span>
     <span class="s2">"store_problem"</span><span class="p">:</span> <span class="s2">"wrong_file no_record unreadable_record"</span><span class="p">,</span>
     <span class="s2">"verifier"</span><span class="p">:</span> <span class="s2">"passed failed skipped static_ok static_error"</span><span class="p">,</span>
 <span class="p">}</span>
 
 <span class="c1">#: What an error has beside its message and hint, by its code</span>
-<span class="n">ERRORS</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"not_in_store"</span><span class="p">:</span> <span class="s2">"to_build[to_build]"</span><span class="p">,</span> <span class="s2">"check_failed"</span><span class="p">:</span> <span class="s2">"problems[manifest_problem]"</span><span class="p">}</span>
+<span class="n">ERRORS</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"not_in_store"</span><span class="p">:</span> <span class="s2">"to_build[to_build]"</span><span class="p">,</span> <span class="s2">"not_at_a_terminal"</span><span class="p">:</span> <span class="s2">"todo[to_review]"</span><span class="p">,</span> <span class="s2">"check_failed"</span><span class="p">:</span> <span class="s2">"problems[manifest_problem]"</span><span class="p">}</span>
 
 <span class="c1">#: The commands that can answer and still fail (``ok`` is false, with a ``result`` and no ``error``), each with the key that says what they found</span>
 <span class="n">FINDS</span> <span class="o">=</span> <span class="p">{</span>
@@ -1218,19 +1230,25 @@
   <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Tutorial: Three Projects, One Catalog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Everyday Work</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/convert-a-project.html">Bring a Project You Already Have</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start a New Project From the Template</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Co-authors</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Papers and Audits</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/a-whole-paper.html">Check a Whole Paper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
@@ -1245,9 +1263,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading.html">Upgrading</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
@@ -1388,19 +1404,25 @@
   <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Tutorial: Three Projects, One Catalog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Everyday Work</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/convert-a-project.html">Bring a Project You Already Have</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start a New Project From the Template</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Co-authors</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Papers and Audits</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/a-whole-paper.html">Check a Whole Paper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
@@ -1415,9 +1437,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading.html">Upgrading</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
@@ -1445,11 +1465,11 @@
 
 
 
-  <script src="../../_static/documentation_options.js?v=997b7ba1"></script>
+  <script src="../../_static/documentation_options.js?v=0b04a54a"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
-  <script src="../../_static/copybutton.js?v=f281be69"></script>
+  <script src="../../_static/copybutton.js?v=790d379a"></script>
   <script src="../../_static/design-tabs.js?v=f930bc37"></script>
     </body>
 </html>

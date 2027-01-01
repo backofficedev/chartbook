@@ -29,7 +29,7 @@
     <link rel="stylesheet" type="text/css" href="../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../_static/sphinx-design.min.css?v=95c83b7e" />
-    <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=1f5d58e1" />
+    <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=a67e0a27" />
 
 
   <link rel="icon" href="../_static/logo.png" />
@@ -345,270 +345,296 @@
   <section class="tex2jax_ignore mathjax_ignore" id="keep-the-numbers-in-your-paper-true">
 <h1>Keep the Numbers in Your Paper True<a class="headerlink" href="#keep-the-numbers-in-your-paper-true" title="Link to this heading">¶</a></h1>
 <blockquote>
-<div><p>“My paper says the 10-year yield peaked at 4.98%. The data is refreshed, the peak is now 5.02%, and nothing tells me the sentence is wrong.”</p>
+<div><p>“My paper says oil rose 15%. The data is refreshed, it is now 13%, and nothing tells me the sentence is wrong.”</p>
 </div></blockquote>
-<p>When a paper’s numbers are typed by hand, a data refresh silently turns prose stale. In ChartBook, a number is a <strong>claim</strong> or a <strong>table cell</strong> committed in git by your build. <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code> and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span> <span class="pre">--check</span></code> check every linked number in Markdown and LaTeX to the precision you wrote—and a paper can cite another pipeline’s numbers without ever touching its raw data.</p>
-<section id="declare-a-claim-and-write-its-values">
-<h2>1. Declare a claim and write its values<a class="headerlink" href="#declare-a-claim-and-write-its-values" title="Link to this heading">¶</a></h2>
-<p>In <code class="docutils literal notranslate"><span class="pre">us-rates-outlook/chartbook.toml</span></code>, a claim pairs a human-readable sentence with a small TOML data file committed in git:</p>
-<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[claims.forecast_band]</span>
-<span class="n">name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"A band around the twenty-day forecast"</span>
-<span class="n">body</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"From [4.26%](#ten_year) on [December 31, 2025](#as_of), the AR(1) forecast puts the 10-year yield twenty trading days later at [4.26%](#forecast). Two root mean squared errors either side, [48 bps](#half_width), give [3.78%](#low) to [4.74%](#high)."</span>
-<span class="n">depends_on</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"us_treasury_curve:claim/curve_at_end"</span><span class="p">,</span><span class="w"> </span><span class="s2">"treasury_rate_forecasts:table/forecast_eval"</span><span class="p">]</span>
-<span class="n">data_path</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"./claims/forecast_band.toml"</span>
+<p>Tie each number to the data once. After that, every build checks it, in your notes, your notebooks and your LaTeX paper, to the decimals you wrote. When the data moves, you get a list of the sentences to change, each with its line and the number to write.</p>
+<p>Start with one number. It takes a few minutes, and the rest of a paper works the same way.</p>
+<section id="tie-one-number-to-the-data">
+<h2>1. Tie one number to the data<a class="headerlink" href="#tie-one-number-to-the-data" title="Link to this heading">¶</a></h2>
+<p>Try it first in a small folder of its own. In a project of yours, the same lines go into its <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code> (<a class="reference internal" href="convert-a-project.html"><span class="doc">Bring a Project You Already Have</span></a>). You need git, <a class="reference external" href="https://docs.astral.sh/uv/">uv</a> and the <code class="docutils literal notranslate"><span class="pre">chartbook</span></code> command:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>tool<span class="w"> </span>install<span class="w"> </span>chartbook-cli
 </pre></div>
 </div>
-<p><code class="docutils literal notranslate"><span class="pre">depends_on</span></code> names what the numbers rest on. The two here are another pipeline’s, so that pipeline goes under <code class="docutils literal notranslate"><span class="pre">[dependencies]</span></code> first, as in step 3; for your own, write <code class="docutils literal notranslate"><span class="pre">depends_on</span> <span class="pre">=</span> <span class="pre">[&quot;dataframe/yields&quot;]</span></code>, or leave the line out.</p>
-<p>Write each number in <code class="docutils literal notranslate"><span class="pre">body</span></code> as <code class="docutils literal notranslate"><span class="pre">[displayed</span> <span class="pre">value](#key)</span></code> so ChartBook can check it against that key in <code class="docutils literal notranslate"><span class="pre">data_path</span></code>. Your build script writes the values with <code class="docutils literal notranslate"><span class="pre">claims.write</span></code>:</p>
+<p>Make the folder. The last line installs <code class="docutils literal notranslate"><span class="pre">chartbook</span></code>, a small package that lets your script write the number:</p>
+<div class="sd-tab-set docutils">
+<input checked="checked" id="sd-tab-item-0" name="sd-tab-set-0" type="radio">
+<label class="sd-tab-label" data-sync-group="shell" data-sync-id="bash" for="sd-tab-item-0">
+macOS / Linux</label><div class="sd-tab-content docutils">
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>mkdir<span class="w"> </span>oil-note
+<span class="nb">cd</span><span class="w"> </span>oil-note
+git<span class="w"> </span>init
+uv<span class="w"> </span>venv<span class="w"> </span>--python<span class="w"> </span><span class="m">3</span>.13
+<span class="nb">source</span><span class="w"> </span>.venv/bin/activate
+uv<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>chartbook
+</pre></div>
+</div>
+</div>
+<input id="sd-tab-item-1" name="sd-tab-set-0" type="radio">
+<label class="sd-tab-label" data-sync-group="shell" data-sync-id="powershell" for="sd-tab-item-1">
+Windows PowerShell</label><div class="sd-tab-content docutils">
+<div class="highlight-powershell notranslate"><div class="highlight"><pre><span></span><span class="n">mkdir</span> <span class="n">oil-note</span>
+<span class="nb">cd </span><span class="n">oil-note</span>
+<span class="n">git</span> <span class="n">init</span>
+<span class="n">uv</span> <span class="n">venv</span> <span class="p">-</span><span class="n">-python</span> <span class="n">3</span><span class="p">.</span><span class="n">13</span>
+<span class="p">.</span><span class="n">venv</span><span class="p">\</span><span class="n">Scripts</span><span class="p">\</span><span class="n">Activate</span><span class="p">.</span><span class="n">ps1</span>
+<span class="n">uv</span> <span class="n">pip</span> <span class="n">install</span> <span class="n">chartbook</span>
+</pre></div>
+</div>
+</div>
+</div>
+<p><strong>Your build writes the number.</strong> <code class="docutils literal notranslate"><span class="pre">claims.write</span></code> puts it in a small text file, with its unit:</p>
+<div class="literal-block-wrapper docutils container" id="id1">
+<div class="code-block-caption"><span class="caption-text"><code class="docutils literal notranslate"><span class="pre">build.py</span></code></span><a class="headerlink" href="#id1" title="Link to this code">¶</a></div>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">date</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">claims</span>
 
-<span class="n">claims</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="s2">"forecast_band"</span><span class="p">,</span> <span class="p">{</span>
-    <span class="s2">"ten_year"</span><span class="p">:</span> <span class="n">claims</span><span class="o">.</span><span class="n">val</span><span class="p">(</span><span class="mf">4.2568</span><span class="p">,</span> <span class="n">unit</span><span class="o">=</span><span class="s2">"pct"</span><span class="p">),</span>
-    <span class="s2">"as_of"</span><span class="p">:</span> <span class="n">date</span><span class="p">(</span><span class="mi">2025</span><span class="p">,</span> <span class="mi">12</span><span class="p">,</span> <span class="mi">31</span><span class="p">),</span>
-    <span class="s2">"forecast"</span><span class="p">:</span> <span class="n">claims</span><span class="o">.</span><span class="n">val</span><span class="p">(</span><span class="mf">4.26</span><span class="p">,</span> <span class="n">unit</span><span class="o">=</span><span class="s2">"pct"</span><span class="p">),</span>
-    <span class="s2">"half_width"</span><span class="p">:</span> <span class="n">claims</span><span class="o">.</span><span class="n">val</span><span class="p">(</span><span class="mf">47.6</span><span class="p">,</span> <span class="n">unit</span><span class="o">=</span><span class="s2">"bps"</span><span class="p">),</span>
-    <span class="s2">"low"</span><span class="p">:</span> <span class="n">claims</span><span class="o">.</span><span class="n">val</span><span class="p">(</span><span class="mf">3.78</span><span class="p">,</span> <span class="n">unit</span><span class="o">=</span><span class="s2">"pct"</span><span class="p">),</span>
-    <span class="s2">"high"</span><span class="p">:</span> <span class="n">claims</span><span class="o">.</span><span class="n">val</span><span class="p">(</span><span class="mf">4.74</span><span class="p">,</span> <span class="n">unit</span><span class="o">=</span><span class="s2">"pct"</span><span class="p">),</span>
+<span class="n">first</span><span class="p">,</span> <span class="n">last</span> <span class="o">=</span> <span class="mf">70.0</span><span class="p">,</span> <span class="mf">80.5</span>  <span class="c1"># your own calculation goes here</span>
+
+<span class="n">claims</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="s2">"price_rise"</span><span class="p">,</span> <span class="p">{</span>
+    <span class="s2">"rise"</span><span class="p">:</span> <span class="n">claims</span><span class="o">.</span><span class="n">val</span><span class="p">((</span><span class="n">last</span> <span class="o">/</span> <span class="n">first</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">*</span> <span class="mi">100</span><span class="p">,</span> <span class="n">unit</span><span class="o">=</span><span class="s2">"pct"</span><span class="p">),</span>
+    <span class="s2">"as_of"</span><span class="p">:</span> <span class="n">date</span><span class="p">(</span><span class="mi">2024</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">29</span><span class="p">),</span>
 <span class="p">})</span>
 </pre></div>
 </div>
-<p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span> <span class="pre">--check</span></code> checks <code class="docutils literal notranslate"><span class="pre">[4.26%](#ten_year)</span></code> against the stored <code class="docutils literal notranslate"><span class="pre">4.2568</span> <span class="pre">pct</span></code> to the two decimals written in the prose. If a data refresh moves the value, the run fails:</p>
+</div>
+<p><strong><code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code> holds the sentence.</strong> Sentence and numbers together are a <strong>claim</strong>. You have not seen the numbers yet, so write placeholders, in the form that each will have:</p>
+<div class="literal-block-wrapper docutils container" id="id2">
+<div class="code-block-caption"><span class="caption-text"><code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code></span><a class="headerlink" href="#id2" title="Link to this code">¶</a></div>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[project]</span>
+<span class="n">name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"Oil Note"</span>
+
+<span class="k">[scripts]</span>
+<span class="n">build</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"python build.py"</span>
+
+<span class="k">[claims.price_rise]</span>
+<span class="n">name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"How far oil rose"</span>
+<span class="n">body</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"Oil rose [0.0%](#rise) by [January 1, 2000](#as_of)."</span>
+<span class="n">data_path</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"claims/price_rise.toml"</span>
+</pre></div>
+</div>
+</div>
+<p>In the brackets is what a reader sees. After it, <code class="docutils literal notranslate"><span class="pre">#rise</span></code> names the value that it is checked against.</p>
+<p>Now build. The first time, ChartBook asks whether you trust the folder: type <code class="docutils literal notranslate"><span class="pre">y</span></code>.</p>
 <div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>chartbook<span class="w"> </span>run
-<span class="go">backofficedev/us_rates_outlook: build</span>
-<span class="go">Error: backofficedev/us_rates_outlook: post-build check failed:</span>
-<span class="go">  chartbook.toml:39: [claims.forecast_band] body: [4.26%](#ten_year): Value mismatch: prose wrote</span>
-<span class="go">  '4.26%', expected 4.31 pct (exact 4.312 pct). Nothing after it was run.</span>
+<span class="go">oil_note: build</span>
+<span class="go">Error: oil_note: post-build check failed:</span>
+<span class="go">  chartbook.toml:9: [claims.price_rise] body: [0.0%](#rise): the text says '0.0%', the data says '15.0%'.</span>
+<span class="go">  chartbook.toml:9: [claims.price_rise] body: [January 1, 2000](#as_of): the text says 'January 1, 2000', the data says 'February 29, 2024'.</span>
 </pre></div>
 </div>
-<p>After a refresh that moves many numbers, the run shows the first five that are wrong and how many more there are, and its last line is the command that lists them all, each with its file and line: <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span> <span class="pre">--check</span></code>.</p>
-<p>Only the number and its unit go inside the brackets, <code class="docutils literal notranslate"><span class="pre">[4.31%](#ten_year)</span></code>: the words around it, as in “4.31% a year”, stay outside.</p>
-<p>A figure you round on purpose, <code class="docutils literal notranslate"><span class="pre">2,300</span></code> for a stored <code class="docutils literal notranslate"><span class="pre">2344</span></code>, says how round it is: <code class="docutils literal notranslate"><span class="pre">[2,300](#payrolls?tol=50)</span></code>. The message of the mismatch names the tolerance to write.</p>
-<section id="before-the-first-build-placeholders">
-<h3>Before the first build: placeholders<a class="headerlink" href="#before-the-first-build-placeholders" title="Link to this heading">¶</a></h3>
-<p>A sentence is written before its numbers exist, and a number that is not the stored one fails. So write the sentence with placeholders, in the form each number will have: <code class="docutils literal notranslate"><span class="pre">[0.0%](#ten_year)</span></code>, <code class="docutils literal notranslate"><span class="pre">[January</span> <span class="pre">1,</span> <span class="pre">2000](#as_of)</span></code>, <code class="docutils literal notranslate"><span class="pre">[0</span> <span class="pre">bps](#half_width)</span></code>. Until the build has written the claim’s data file, <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span> <span class="pre">--check</span></code> says once that it is not there. The first <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code> builds, and then stops on the placeholders; <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span> <span class="pre">--check</span></code> lists each with the value to write, to the decimals of the placeholder:</p>
-<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>chartbook<span class="w"> </span>run<span class="w"> </span>--check
-<span class="go">chartbook.toml:10: [claims.growth] body: [0.0%](#latest): Value mismatch: prose wrote '0.0%', expected 2.5 pct (exact 2.4567 pct).</span>
-<span class="go">chartbook.toml:10: [claims.growth] body: [January 1, 2000](#as_of): Date mismatch: prose wrote 'January 1, 2000', stored value is '2026-03-31'.</span>
+<p>This is the check at work. It names the file, the line, and what to write there. It never rewrites your sentence, since only you can tell whether the words still fit. Put the two values in:</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="n">body</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"Oil rose [15.0%](#rise) by [February 29, 2024](#as_of)."</span>
 </pre></div>
 </div>
-<p>Write them in, as after a refresh below, and run again.</p>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>chartbook<span class="w"> </span>run
+<span class="go">oil_note: build</span>
+<span class="go">Built oil_note.</span>
+<span class="go">Commit, then put it in your catalog, where other projects can read it too:</span>
+<span class="go">  chartbook snapshot</span>
+</pre></div>
+</div>
+<p>Your first number is tied to the data. Before you commit, give the project a front page, and say what git leaves out:</p>
+<div class="literal-block-wrapper docutils container" id="id3">
+<div class="code-block-caption"><span class="caption-text"><code class="docutils literal notranslate"><span class="pre">README.md</span></code></span><a class="headerlink" href="#id3" title="Link to this code">¶</a></div>
+<div class="highlight-markdown notranslate"><div class="highlight"><pre><span></span><span class="gh"># Oil Note</span>
+
+How far the price of oil rose, in a note and a paper.
+</pre></div>
+</div>
+</div>
+<div class="literal-block-wrapper docutils container" id="id4">
+<div class="code-block-caption"><span class="caption-text"><code class="docutils literal notranslate"><span class="pre">.gitignore</span></code></span><a class="headerlink" href="#id4" title="Link to this code">¶</a></div>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>.venv/
+</pre></div>
+</div>
+</div>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>git<span class="w"> </span>add<span class="w"> </span>.
+git<span class="w"> </span>commit<span class="w"> </span>-m<span class="w"> </span><span class="s2">"The first checked number"</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">claims/price_rise.toml</span></code> goes into git with the rest. So each change of a number shows in <code class="docutils literal notranslate"><span class="pre">git</span> <span class="pre">diff</span></code>, and a co-author has the numbers without the data.</p>
 </section>
-<section id="a-link-that-only-looks-like-one-fails">
-<h3>A link that only looks like one fails<a class="headerlink" href="#a-link-that-only-looks-like-one-fails" title="Link to this heading">¶</a></h3>
-<p>A number is checked only where its link names a value. A link that reads as a reference and is none was passed over in silence, and so was a number linked to a whole claim. Both now fail, with the form to write:</p>
-<table class="docutils align-default">
-<thead>
-<tr class="row-odd"><th class="head"><p>Where</p></th>
-<th class="head"><p>Written</p></th>
-<th class="head"><p>To write</p></th>
-</tr>
-</thead>
-<tbody>
-<tr class="row-even"><td><p>a claim’s body</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">[4.31%](ten_year)</span></code>: the key, with no <code class="docutils literal notranslate"><span class="pre">#</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">[4.31%](#ten_year)</span></code></p></td>
-</tr>
-<tr class="row-odd"><td><p>a claim’s body or write-up</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">{ten_year}</span></code> or <code class="docutils literal notranslate"><span class="pre">{ten_year:.2f}</span></code>: the key in braces, which a reader sees as they are</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">[4.31%](#ten_year)</span></code></p></td>
-</tr>
-<tr class="row-even"><td><p>a claim’s body, a note, a notebook</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">[4.31%](claim/forecast_band#ten_year)</span></code>: no <code class="docutils literal notranslate"><span class="pre">cb:</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">[4.31%](cb:claim/forecast_band#ten_year)</span></code></p></td>
-</tr>
-<tr class="row-odd"><td><p>a note, a notebook</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">[4.31%](#ten_year)</span></code>: a key, where only a claim’s own body has keys</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">[4.31%](cb:claim/forecast_band#ten_year)</span></code></p></td>
-</tr>
-<tr class="row-even"><td><p>anywhere</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">[4.31%](cb:claim/forecast_band)</span></code>: the claim, and none of its values</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">[4.31%](cb:claim/forecast_band#ten_year)</span></code></p></td>
-</tr>
-<tr class="row-odd"><td><p>a <code class="docutils literal notranslate"><span class="pre">.tex</span></code> file that git tracks</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">\cbcheck{4.31\%}{claim/forecast_band\#ten_year}</span></code>, in a file that is not in <code class="docutils literal notranslate"><span class="pre">tex_files</span></code> and that no file there reads in</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">tex_files</span> <span class="pre">=</span> <span class="pre">[&quot;paper/outlook.tex&quot;]</span></code> under <code class="docutils literal notranslate"><span class="pre">[project]</span></code> in <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code> (step 4 below)</p></td>
-</tr>
-</tbody>
-</table>
-<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>chartbook<span class="w"> </span>run<span class="w"> </span>--check
-<span class="gp">notes/outlook.md:5: [9.9%](claim/growth#</span>latest<span class="o">)</span>:<span class="w"> </span>this<span class="w"> </span>reads<span class="w"> </span>as<span class="w"> </span>a<span class="w"> </span>reference,<span class="w"> </span>and<span class="w"> </span>without<span class="w"> </span>cb:<span class="w"> </span>it<span class="w"> </span>is<span class="w"> </span>no<span class="w"> </span>link<span class="w"> </span>to<span class="w"> </span>one:<span class="w"> </span>nothing<span class="w"> </span>is<span class="w"> </span>checked.<span class="w"> </span>Write<span class="w"> </span><span class="o">[</span><span class="m">9</span>.9%<span class="o">](</span>cb:claim/growth#latest<span class="o">)</span>.
+<section id="cite-it-in-a-note">
+<h2>2. Cite it in a note<a class="headerlink" href="#cite-it-in-a-note" title="Link to this heading">¶</a></h2>
+<p>The same number, in a page of text:</p>
+<div class="literal-block-wrapper docutils container" id="id5">
+<div class="code-block-caption"><span class="caption-text"><code class="docutils literal notranslate"><span class="pre">notes/summary.md</span></code></span><a class="headerlink" href="#id5" title="Link to this code">¶</a></div>
+<div class="highlight-markdown notranslate"><div class="highlight"><pre><span></span><span class="gh"># Summary</span>
+
+Oil rose [<span class="nt">15.0%</span>](<span class="na">cb:claim/price_rise#rise</span>) in the first two months of the year.
 </pre></div>
 </div>
-<p>A link to a file that is there, to a heading of the page (<code class="docutils literal notranslate"><span class="pre">[Growth](#growth)</span></code>), to a web address or a footnote is left alone. A name mistyped, <code class="docutils literal notranslate"><span class="pre">cb:claim/grwoth#latest</span></code>, is one problem, and names the claim you may have meant. Words linked to a whole claim, <code class="docutils literal notranslate"><span class="pre">[the</span> <span class="pre">forecast](cb:claim/forecast_band)</span></code>, are a reference to it, and pass.</p>
-<p>A link written in HTML, <code class="docutils literal notranslate"><span class="pre">&lt;a</span> <span class="pre">href=&quot;cb:claim/forecast_band#ten_year&quot;&gt;4.31%&lt;/a&gt;</span></code>, is read as the Markdown link is: checked against the stored value, and refused where the Markdown link would be.</p>
-<p>A share stored as <code class="docutils literal notranslate"><span class="pre">0.05</span></code> is checked against <code class="docutils literal notranslate"><span class="pre">5%</span></code> where its unit says so: <code class="docutils literal notranslate"><span class="pre">claims.val(0.05,</span> <span class="pre">unit=&quot;decimal&quot;)</span></code>. Without the unit the check fails, and says to add it.</p>
-<p>Fix the prose, not just the number—ChartBook never rewrites your sentences.</p>
-<p>Every command names a stale number the same way, by the file and the line it is on: <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code>, <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span> <span class="pre">--check</span></code>, <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">claims</span> <span class="pre">check-tex</span></code> and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">audit</span></code>. They list them in one order: <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code>, then the notes and pages, then the paper. The message gives the stored value rounded as you wrote it (<code class="docutils literal notranslate"><span class="pre">expected</span></code>), the value in full where that says more (<code class="docutils literal notranslate"><span class="pre">exact</span></code>), and the value as it is stored where its unit is another (<code class="docutils literal notranslate"><span class="pre">stored</span> <span class="pre">0.6073</span> <span class="pre">pp</span></code> of a slope written in bps).</p>
-</section>
-<section id="after-a-refresh-bring-the-numbers-up-to-date">
-<h3>After a refresh: bring the numbers up to date<a class="headerlink" href="#after-a-refresh-bring-the-numbers-up-to-date" title="Link to this heading">¶</a></h3>
-<p>A refresh of the data can move dozens of numbers at once. <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span> <span class="pre">--check</span> <span class="pre">--json</span></code> gives each as data, an entry of <code class="docutils literal notranslate"><span class="pre">problems</span></code> in its <code class="docutils literal notranslate"><span class="pre">result</span></code>:</p>
-<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span><span class="nt">"file"</span><span class="p">:</span><span class="w"> </span><span class="s2">"/work/us-rates-outlook/paper/main.tex"</span><span class="p">,</span><span class="w"> </span><span class="nt">"line"</span><span class="p">:</span><span class="w"> </span><span class="mi">91</span><span class="p">,</span><span class="w"> </span><span class="nt">"position"</span><span class="p">:</span><span class="w"> </span><span class="mi">10</span><span class="p">,</span>
-<span class="w"> </span><span class="nt">"cited"</span><span class="p">:</span><span class="w"> </span><span class="s2">"4.26\\%"</span><span class="p">,</span><span class="w"> </span><span class="nt">"expected"</span><span class="p">:</span><span class="w"> </span><span class="s2">"4.37\\%"</span><span class="p">,</span><span class="w"> </span><span class="nt">"fault"</span><span class="p">:</span><span class="w"> </span><span class="s2">"value"</span><span class="p">,</span>
-<span class="w"> </span><span class="nt">"ref"</span><span class="p">:</span><span class="w"> </span><span class="s2">"us_treasury_curve:claim/curve_at_end#ten_year"</span><span class="p">,</span>
-<span class="w"> </span><span class="nt">"stored_value"</span><span class="p">:</span><span class="w"> </span><span class="mf">4.3663</span><span class="p">,</span><span class="w"> </span><span class="nt">"stored_unit"</span><span class="p">:</span><span class="w"> </span><span class="s2">"pct"</span><span class="p">,</span><span class="w"> </span><span class="nt">"message"</span><span class="p">:</span><span class="w"> </span><span class="s2">"..."</span><span class="p">}</span>
+</div>
+<p>Outside the claim’s own sentence, a link says which claim it means: <code class="docutils literal notranslate"><span class="pre">cb:claim/</span></code> and its name, then <code class="docutils literal notranslate"><span class="pre">#</span></code> and the value. Declare the note at the end of <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code>:</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[notes.summary]</span>
+<span class="n">name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"Summary"</span>
+<span class="n">path</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"notes/summary.md"</span>
 </pre></div>
 </div>
-<p><code class="docutils literal notranslate"><span class="pre">cited</span></code> is what the text has, character for character, and <code class="docutils literal notranslate"><span class="pre">expected</span></code> is the stored value written the same way: the same unit words, decimals and LaTeX, so <code class="docutils literal notranslate"><span class="pre">79</span> <span class="pre">basis</span> <span class="pre">points</span></code> comes back as <code class="docutils literal notranslate"><span class="pre">61</span> <span class="pre">basis</span> <span class="pre">points</span></code> and <code class="docutils literal notranslate"><span class="pre">December</span> <span class="pre">31,</span> <span class="pre">2025</span></code> as <code class="docutils literal notranslate"><span class="pre">March</span> <span class="pre">31,</span> <span class="pre">2026</span></code>. <code class="docutils literal notranslate"><span class="pre">position</span></code> is where <code class="docutils literal notranslate"><span class="pre">cited</span></code> starts on the line, counted from 1.</p>
-<ol class="arabic simple">
-<li><p>Put <code class="docutils literal notranslate"><span class="pre">expected</span></code> in place of <code class="docutils literal notranslate"><span class="pre">cited</span></code> at each <code class="docutils literal notranslate"><span class="pre">file</span></code>, <code class="docutils literal notranslate"><span class="pre">line</span></code> and <code class="docutils literal notranslate"><span class="pre">position</span></code>. On a line with several, start from the right.</p></li>
-<li><p>Read every sentence you changed. A slope that changed sign, or a forecast that no longer beats its benchmark, needs new words, and no check reads words.</p></li>
-<li><p>Look for the copies you typed without a link, in a title or a caption, which no check reads: <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">claims</span> <span class="pre">unlinked</span></code>, below.</p></li>
-<li><p>Run <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span> <span class="pre">--check</span></code> again.</p></li>
-</ol>
-<p><code class="docutils literal notranslate"><span class="pre">expected</span></code> is null where no number would be right by itself: a unit that cannot be converted, a key that is not there, or another unit typed after the number. <code class="docutils literal notranslate"><span class="pre">fault</span></code> says which, and the message says what to do. <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">claims</span> <span class="pre">check-tex</span> <span class="pre">--json</span></code> and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">audit</span> <span class="pre">--json</span></code> give the same fields.</p>
-</section>
-<section id="the-unit-after-a-number">
-<h3>The unit after a number<a class="headerlink" href="#the-unit-after-a-number" title="Link to this heading">¶</a></h3>
-<p>A unit may stand in the link or right after it, and is checked in both places: <code class="docutils literal notranslate"><span class="pre">[341.2</span> <span class="pre">bps](#hy)</span></code>, <code class="docutils literal notranslate"><span class="pre">[341.2](#hy)</span> <span class="pre">basis</span> <span class="pre">points</span></code>. When a provider goes from percent to basis points, the words after the link are wrong and the number may be right. The check says so, with the two ways to put it right:</p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>notes/outlook.md:12: [341.2](cb:claim/credit#hy): the text after the number says percent, and the stored value is 341.2 bps. Write basis points after it, or [3.412](cb:claim/credit#hy?as=pct).
+<p>Then <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code>. Had you typed 13.4% by mistake, it would say so:</p>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>chartbook<span class="w"> </span>run
+<span class="go">oil_note: build</span>
+<span class="go">Error: oil_note: post-build check failed:</span>
+<span class="go">  notes/summary.md:3: [13.4%](cb:claim/price_rise#rise): the text says '13.4%', the data says '15.0%'.</span>
 </pre></div>
 </div>
-<p>So it does for <code class="docutils literal notranslate"><span class="pre">\cbcheck{341.2}{claim/credit\#hy}\%</span></code> and for <code class="docutils literal notranslate"><span class="pre">\cbval{claim/credit}{hy}\%</span></code>, which prints the stored number as it is. <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">inputs</span> <span class="pre">--update</span></code> says it first, where the column is another pipeline’s: <code class="docutils literal notranslate"><span class="pre">the</span> <span class="pre">unit</span> <span class="pre">of</span> <span class="pre">'hy'</span> <span class="pre">was</span> <span class="pre">pct</span> <span class="pre">and</span> <span class="pre">is</span> <span class="pre">bps</span></code>.</p>
-<p>A fall is stored with its minus, so <code class="docutils literal notranslate"><span class="pre">fell</span> <span class="pre">[0.3%](#change)</span></code> does not match a stored <code class="docutils literal notranslate"><span class="pre">-0.3</span></code>. Have your script write the size of the fall under a key of its own, <code class="docutils literal notranslate"><span class="pre">decline</span> <span class="pre">=</span> <span class="pre">{</span> <span class="pre">value</span> <span class="pre">=</span> <span class="pre">0.3,</span> <span class="pre">unit</span> <span class="pre">=</span> <span class="pre">&quot;pct&quot;</span> <span class="pre">}</span></code>, and link that.</p>
+<p>A Markdown cell of a notebook takes the same link.</p>
 </section>
-<section id="numbers-you-typed-without-a-link">
-<h3>Numbers you typed without a link<a class="headerlink" href="#numbers-you-typed-without-a-link" title="Link to this heading">¶</a></h3>
-<p>A number is checked only where it is linked. Type it again without the link, in a section title or a caption, and the next refresh leaves it as it was while the linked one is corrected. <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">claims</span> <span class="pre">unlinked</span></code> lists such numbers in the claims’ text, the notes and pages, and the paper of <code class="docutils literal notranslate"><span class="pre">tex_files</span></code>:</p>
+<section id="cite-it-in-a-latex-paper">
+<h2>3. Cite it in a LaTeX paper<a class="headerlink" href="#cite-it-in-a-latex-paper" title="Link to this heading">¶</a></h2>
+<p>In LaTeX, you write the number in <code class="docutils literal notranslate"><span class="pre">\cbcheck</span></code>, and after it what it is checked against. The <code class="docutils literal notranslate"><span class="pre">#</span></code> is written <code class="docutils literal notranslate"><span class="pre">\#</span></code> there:</p>
+<div class="literal-block-wrapper docutils container" id="id6">
+<div class="code-block-caption"><span class="caption-text"><code class="docutils literal notranslate"><span class="pre">paper.tex</span></code></span><a class="headerlink" href="#id6" title="Link to this code">¶</a></div>
+<div class="highlight-latex notranslate"><div class="highlight"><pre><span></span><span class="k">\documentclass</span><span class="nb">{</span>article<span class="nb">}</span>
+<span class="k">\usepackage</span><span class="na">[hidelinks]</span><span class="nb">{</span>hyperref<span class="nb">}</span>
+<span class="k">\input</span><span class="nb">{</span>chartbook-values.tex<span class="nb">}</span>
+
+<span class="k">\begin</span><span class="nb">{</span>document<span class="nb">}</span>
+Oil rose <span class="k">\cbcheck</span><span class="nb">{</span>15.0<span class="k">\%</span><span class="nb">}{</span>claim/price<span class="nb">_</span>rise<span class="k">\#</span>rise<span class="nb">}</span>
+in the first two months of the year.
+<span class="k">\end</span><span class="nb">{</span>document<span class="nb">}</span>
+</pre></div>
+</div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">chartbook-values.tex</span></code> is a file that ChartBook writes. It defines <code class="docutils literal notranslate"><span class="pre">\cbcheck</span></code>, so LaTeX prints the number as you typed it. Two lines of <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code> change: <code class="docutils literal notranslate"><span class="pre">tex_files</span></code> says which paper to check, and the build writes that file as its last step:</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[project]</span>
+<span class="n">name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"Oil Note"</span>
+<span class="hll"><span class="n">tex_files</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"paper.tex"</span><span class="p">]</span>
+</span>
+<span class="k">[scripts]</span>
+<span class="hll"><span class="n">build</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"python build.py &amp;&amp; chartbook export tex chartbook-values.tex"</span>
+</span></pre></div>
+</div>
+<p>Add what LaTeX and the build write to <code class="docutils literal notranslate"><span class="pre">.gitignore</span></code>:</p>
+<div class="literal-block-wrapper docutils container" id="id7">
+<div class="code-block-caption"><span class="caption-text"><code class="docutils literal notranslate"><span class="pre">.gitignore</span></code></span><a class="headerlink" href="#id7" title="Link to this code">¶</a></div>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>.venv/
+docs/
+
+# What the build writes for the paper, and what LaTeX makes
+chartbook-values.tex
+paper.*
+!paper.tex
+</pre></div>
+</div>
+</div>
+<p>Build, and compile the paper as you always do:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>chartbook<span class="w"> </span>run
+pdflatex<span class="w"> </span>paper.tex
+</pre></div>
+</div>
+<p>The run checked the paper too. After you edit the text, you can check it alone, without a build:</p>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>chartbook<span class="w"> </span>claims<span class="w"> </span>check-tex
+<span class="go">OK: 1 \cbcheck citation verified.</span>
+</pre></div>
+</div>
+<p>With a number that is wrong, it names the line:</p>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>chartbook<span class="w"> </span>claims<span class="w"> </span>check-tex
+<span class="go">FAIL paper.tex:6: \cbcheck{13.4\%}{claim/price_rise#rise}: the text says '13.4\%', the data says '15.0\%'.</span>
+
+<span class="go">1 of 1 \cbcheck citation failed.</span>
+</pre></div>
+</div>
+</section>
+<section id="after-a-data-refresh">
+<h2>4. After a data refresh<a class="headerlink" href="#after-a-data-refresh" title="Link to this heading">¶</a></h2>
+<p>This is what it is for. Say the last price is now 79.1: change <code class="docutils literal notranslate"><span class="pre">80.5</span></code> to <code class="docutils literal notranslate"><span class="pre">79.1</span></code> in <code class="docutils literal notranslate"><span class="pre">build.py</span></code>, and build.</p>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>chartbook<span class="w"> </span>run
+<span class="go">oil_note: build</span>
+<span class="go">Wrote chartbook-values.tex: 2 values, 0 exhibits</span>
+<span class="go">Error: oil_note: post-build check failed:</span>
+<span class="go">  chartbook.toml:10: [claims.price_rise] body: [15.0%](#rise): the text says '15.0%', the data says '13.0%'.</span>
+<span class="go">  notes/summary.md:3: [15.0%](cb:claim/price_rise#rise): the text says '15.0%', the data says '13.0%'.</span>
+<span class="go">  paper.tex:6: \cbcheck{15.0\%}{claim/price_rise#rise}: the text says '15.0\%', the data says '13.0\%'.</span>
+</pre></div>
+</div>
+<p>One number changed, and each place that says it is named: the claim, the note and the paper. In a paper of yours, you now write 13.0% in all three, and build again. Here, put <code class="docutils literal notranslate"><span class="pre">80.5</span></code> back in <code class="docutils literal notranslate"><span class="pre">build.py</span></code> and build, since the last step goes on with 15.0%.</p>
+<p>Where many are wrong, the run shows the first five, and how many more there are. <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span> <span class="pre">--check</span></code> lists them all, and builds nothing. For dozens, <a class="reference internal" href="a-whole-paper.html#paper-agent"><span class="std std-ref">let your agent type them in</span></a>.</p>
+<p><strong>Read every sentence you change.</strong> A slope that changed sign, or a forecast that no longer beats its benchmark, needs new words, and no check reads words.</p>
+<section id="find-the-numbers-you-never-linked">
+<h3>Find the numbers you never linked<a class="headerlink" href="#find-the-numbers-you-never-linked" title="Link to this heading">¶</a></h3>
+<p>A number is checked only where it is linked. Type it again without the link, in a section title or a caption, and the next refresh leaves it as it was. <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">claims</span> <span class="pre">unlinked</span></code> lists such numbers in the claims’ text, the notes and pages, and the paper. In a longer paper:</p>
 <div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>chartbook<span class="w"> </span>claims<span class="w"> </span>unlinked
 <span class="go">chartbook.toml:13: [claims.curve_slope] body: 95.2 basis points: differs from claim/curve_slope#slope, now 94.83 bps (linked on line 13)</span>
-<span class="gp">notes/outlook.md:47: 4.26%</span>:<span class="w"> </span>matches<span class="w"> </span>claim/curve_slope#ten_year,<span class="w"> </span>now<span class="w"> </span><span class="m">4</span>.2631<span class="w"> </span>pct<span class="w"> </span><span class="o">(</span>linked<span class="w"> </span>on<span class="w"> </span>line<span class="w"> </span><span class="m">12</span><span class="o">)</span>
+<span class="go">…</span>
 <span class="go">paper/main.tex:40: 95.2 basis points: differs from claim/curve_slope#slope, now 94.83 bps (linked on line 46)</span>
 <span class="go">paper/main.tex:63: 92 basis points: differs from claim/curve_slope#slope, now 94.83 bps (linked on line 80)</span>
-<span class="go">...</span>
+<span class="go">…</span>
 
 <span class="go">11 numbers typed without a link beside a cited value: 4 differ from it (4 files read, 30 cited numbers).</span>
 <span class="go">Where one is meant to be the cited value, link it as the citation is linked: the check then names it when it goes stale.</span>
 </pre></div>
 </div>
-<p>After a refresh, read the lines that say <code class="docutils literal notranslate"><span class="pre">differs</span> <span class="pre">from</span></code> first. Line 40 is a section title that kept the old number. Line 63 is another quantity, a standard deviation that happens to be close, and is right as it is: only you can tell the two apart, so this is a report, it exits 0, and no other command repeats it. A number written as two citations are, 2.1% for growth and for a forecast, may be a copy of either: the line names both, the one it differs from first.</p>
-<p>A number is listed when it is written as a citation in the same file is (anywhere in the paper, for LaTeX), or has the same unit and is within 5% of the stored value. Run it before you correct the linked numbers as well: a copy is then still written as its citation is, and is listed however far the value has moved. After the correction, a copy more than 5% away is only in <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">claims</span> <span class="pre">unlinked</span> <span class="pre">--all</span></code>, which lists every number typed with a unit or decimals and no link. Name files to read only those: <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">claims</span> <span class="pre">unlinked</span> <span class="pre">paper/main.tex</span></code>.</p>
-<p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span></code> looks too, and warns: a pipeline with no build script, or one built another way and snapshotted with <code class="docutils literal notranslate"><span class="pre">--as-is</span></code>, never passes <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code>. Each way of writing a number, and what the check makes of it, is in <a class="reference internal" href="../reference/claims-and-tables.html"><span class="doc">Claims, Tables, and Reviews Reference</span></a>.</p>
-<img alt="Claim page showing verified inline numbers linked to their exact stored TOML values and upstream dependencies" class="align-center only-light cb-screenshot" src="../_images/guide-claim-light.png" />
-<img alt="Claim page showing verified inline numbers linked to their exact stored TOML values and upstream dependencies" class="align-center only-dark cb-screenshot" src="../_images/guide-claim-dark.png" />
+<p>Read the lines that say <code class="docutils literal notranslate"><span class="pre">differs</span> <span class="pre">from</span></code> first. Line 40 is a section title that kept the old number. Line 63 is another quantity, a standard deviation that happens to be close, and is right as it is. Only you can tell the two apart, so this is a report and stops nothing.</p>
+<p>Run it before you correct the linked numbers too. An unlinked copy is found by the old number that it shares with a linked one, so it is then listed however far the value has moved. So is a fall in words: <code class="docutils literal notranslate"><span class="pre">fell</span> <span class="pre">by</span> <span class="pre">12.2%</span></code> is found by a linked <code class="docutils literal notranslate"><span class="pre">-12.2%</span></code>, whether the data now says -15% or +9.6%. <a class="reference internal" href="../reference/claims-and-tables.html#numbers-with-no-link"><span class="std std-ref">What is listed</span></a> has the rule, and <code class="docutils literal notranslate"><span class="pre">--all</span></code>.</p>
 </section>
 </section>
-<section id="declare-a-table">
-<h2>2. Declare a table<a class="headerlink" href="#declare-a-table" title="Link to this heading">¶</a></h2>
-<p>A results table (for example, a regression or summary table) is declared under <code class="docutils literal notranslate"><span class="pre">[tables.&lt;id&gt;]</span></code> with its display file and structured data:</p>
-<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[tables.rmse_by_horizon]</span>
-<span class="n">name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"Table 1: forecast errors by horizon"</span>
-<span class="n">path</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"./_output/rmse_by_horizon.tex"</span>
-<span class="n">data_path</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"./tables/rmse_by_horizon.csv"</span>
-<span class="n">key_cols</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"model"</span><span class="p">,</span><span class="w"> </span><span class="s2">"horizon"</span><span class="p">]</span>
-<span class="n">units</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">rmse</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"bps"</span><span class="p">,</span><span class="w"> </span><span class="n">mae</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"bps"</span><span class="w"> </span><span class="p">}</span>
-<span class="n">depends_on</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"treasury_rate_forecasts:table/forecast_eval"</span><span class="p">]</span>
-</pre></div>
-</div>
-<p>You can address any cell using its <code class="docutils literal notranslate"><span class="pre">key_cols</span></code> values and column name (<code class="docutils literal notranslate"><span class="pre">table/rmse_by_horizon#ar1/20/rmse</span></code>)—written as <code class="docutils literal notranslate"><span class="pre">cb:table/rmse_by_horizon#ar1/20/rmse</span></code> in Markdown links and with <code class="docutils literal notranslate"><span class="pre">\#</span></code> escaped (<code class="docutils literal notranslate"><span class="pre">table/rmse_by_horizon\#ar1/20/rmse</span></code>) in LaTeX.</p>
-<p>Keys and column names are parts of that address, so they take letters A to Z, digits, <code class="docutils literal notranslate"><span class="pre">.</span></code>, <code class="docutils literal notranslate"><span class="pre">_</span></code> and <code class="docutils literal notranslate"><span class="pre">-</span></code> only. Where a row is a city, a country or a firm, add a column of short codes and make that the key: <code class="docutils literal notranslate"><span class="pre">sao_paulo</span></code> in <code class="docutils literal notranslate"><span class="pre">city_id</span></code>, with <code class="docutils literal notranslate"><span class="pre">São</span> <span class="pre">Paulo</span></code> in <code class="docutils literal notranslate"><span class="pre">city</span></code> for people to read.</p>
-<img alt="Rendered Table 1 page in the catalog with its underlying data tab, source, and upstream dependency" class="align-center only-light cb-screenshot" src="../_images/guide-table-light.png" />
-<img alt="Rendered Table 1 page in the catalog with its underlying data tab, source, and upstream dependency" class="align-center only-dark cb-screenshot" src="../_images/guide-table-dark.png" />
-</section>
-<section id="cite-another-pipelines-numbers-without-its-data">
-<h2>3. Cite another pipeline’s numbers without its data<a class="headerlink" href="#cite-another-pipelines-numbers-without-its-data" title="Link to this heading">¶</a></h2>
-<p>When a paper cites results from another pipeline whose underlying data you do not want to copy or rebuild, depend on it with <code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">=</span> <span class="pre">&quot;results&quot;</span></code>:</p>
-<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[dependencies]</span>
-<span class="s2">"backofficedev/us_treasury_curve"</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">git</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"https://github.com/backofficedev/us-treasury-curve"</span><span class="p">,</span><span class="w"> </span><span class="n">mode</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"results"</span><span class="w"> </span><span class="p">}</span>
-<span class="s2">"backofficedev/treasury_rate_forecasts"</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">git</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"https://github.com/backofficedev/treasury-rate-forecasts"</span><span class="p">,</span><span class="w"> </span><span class="n">mode</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"results"</span><span class="w"> </span><span class="p">}</span>
-</pre></div>
-</div>
-<p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">inputs</span></code> reads only the committed claims and tables from the pinned commit—no store, no build, and no raw data needed.</p>
-<p>Until a dependency is pinned, none of the numbers cited from it is compared with anything. <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span> <span class="pre">--check</span></code> and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">audit</span></code> warn of it, and the audit’s first line counts them: <code class="docutils literal notranslate"><span class="pre">1</span> <span class="pre">number</span> <span class="pre">linked</span> <span class="pre">in</span> <span class="pre">its</span> <span class="pre">text,</span> <span class="pre">1</span> <span class="pre">more</span> <span class="pre">not</span> <span class="pre">compared</span></code>.</p>
-<p>A pin stays where it is until you move it. Where a store of yours has a snapshot of that pipeline which is newer than the commit pinned, <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code> and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">inputs</span></code> say what changed and the line that moves the pin:</p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>backofficedev/us_treasury_curve: 3 already pinned, 1 changed upstream (claim/curve_at_end)
-To move the pins to what is newest:
-  chartbook lock inputs --update
-</pre></div>
-</div>
-<p>Where claims of your own rest on that pipeline, type <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code> next. Until then their numbers are the ones made before the pins moved, and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span> <span class="pre">--check</span></code> and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">audit</span></code> fail on the computer you build on, and say so.</p>
-<p>Only the store is asked, never the network. A commit pushed upstream that is in no store of yours is not known of until you type <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">inputs</span> <span class="pre">--update</span></code>. A snapshot whose commit its owner has not pushed cannot be moved to yet, and the update says so. A dependency with a <code class="docutils literal notranslate"><span class="pre">rev</span></code> that is a tag or a commit is told nothing, since that version was chosen.</p>
-<p>A number of that pipeline is linked with <code class="docutils literal notranslate"><span class="pre">cb:</span></code>, the pipeline’s name and the claim, in a note, a notebook’s Markdown and a claim’s body alike:</p>
-<div class="highlight-markdown notranslate"><div class="highlight"><pre><span></span>The 10-year yield ended the year at [<span class="nt">4.26%</span>](<span class="na">cb:us_treasury_curve:claim/curve_at_end#ten_year</span>).
-</pre></div>
-</div>
-<p>A table’s cell is <code class="docutils literal notranslate"><span class="pre">cb:treasury_rate_forecasts:table/forecast_eval#h1/rmse</span></code>. In LaTeX the same reference goes in <code class="docutils literal notranslate"><span class="pre">\cbcheck</span></code>, as in the next step.</p>
-</section>
-<section id="export-values-and-check-your-latex-paper">
-<h2>4. Export values and check your LaTeX paper<a class="headerlink" href="#export-values-and-check-your-latex-paper" title="Link to this heading">¶</a></h2>
-<p>As the last step of your build, export macros for LaTeX:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>chartbook<span class="w"> </span><span class="nb">export</span><span class="w"> </span>tex<span class="w"> </span>paper/chartbook-values.tex
-</pre></div>
-</div>
-<p>Add <code class="docutils literal notranslate"><span class="pre">paper/chartbook-values.tex</span></code> to <code class="docutils literal notranslate"><span class="pre">.gitignore</span></code>. The build writes it, and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span></code> refuses a build that changed a file git tracks.</p>
-<p>In <code class="docutils literal notranslate"><span class="pre">paper/main.tex</span></code>, <code class="docutils literal notranslate"><span class="pre">\input{chartbook-values.tex}</span></code> and use:</p>
+<section id="links-in-the-pdf-if-you-want-them">
+<span id="links-in-the-pdf"></span><h2>5. Links in the PDF, if you want them<a class="headerlink" href="#links-in-the-pdf-if-you-want-them" title="Link to this heading">¶</a></h2>
+<p>A reader of your PDF can click a number and see where it comes from: the claim’s page in your catalog, with the exact value, the file it is in and its history.</p>
+<p>The links need two things:</p>
 <ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">\cbval{us_treasury_curve:claim/curve_at_end}{ten_year}</span></code> — inserts the stored value as it is, not rounded and with no unit (<code class="docutils literal notranslate"><span class="pre">4.2568</span></code>); only the noise of binary arithmetic is left out (<code class="docutils literal notranslate"><span class="pre">310.4</span></code> for <code class="docutils literal notranslate"><span class="pre">310.40000000000003</span></code>). It works in captions and inside siunitx’s <code class="docutils literal notranslate"><span class="pre">\num</span></code>, which can round it: <code class="docutils literal notranslate"><span class="pre">\num[round-mode=places,round-precision=2]{\cbval{...}{...}}</span></code>. Use <code class="docutils literal notranslate"><span class="pre">\cbvallink{...}{...}</span></code> for a clickable catalog link when <code class="docutils literal notranslate"><span class="pre">--catalog-url</span></code> is passed to <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">export</span> <span class="pre">tex</span></code> (toggle links off for camera-ready PDFs with <code class="docutils literal notranslate"><span class="pre">\cbLinksfalse</span></code> in your preamble).</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">\cbtable{rmse_by_horizon}</span></code> — inputs the generated <code class="docutils literal notranslate"><span class="pre">.tex</span></code> table.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">\cbchart{rmse_by_horizon}</span></code> — inserts the figure’s PDF/PNG.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">\cbcheck{3.47\%}{us_treasury_curve:claim/curve_at_end\#two_year}</span></code> — checks a number you typed in prose against its source (and links to the catalog when <code class="docutils literal notranslate"><span class="pre">--catalog-url</span></code> is set).</p></li>
+<li><p><strong>The <code class="docutils literal notranslate"><span class="pre">hyperref</span></code> package</strong> in the paper, as above. Without it LaTeX makes no links, and warns of it. Its option <code class="docutils literal notranslate"><span class="pre">hidelinks</span></code> leaves out the coloured box that LaTeX draws round each link.</p></li>
+<li><p><strong>A catalog on the web.</strong> A PDF cannot link to a folder on your computer, so the address begins with <code class="docutils literal notranslate"><span class="pre">http://</span></code> or <code class="docutils literal notranslate"><span class="pre">https://</span></code>.</p></li>
 </ul>
-<p>Add <code class="docutils literal notranslate"><span class="pre">tex_files</span> <span class="pre">=</span> <span class="pre">[&quot;paper/main.tex&quot;]</span></code> under <code class="docutils literal notranslate"><span class="pre">[project]</span></code> in <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code>, and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span> <span class="pre">--check</span></code> verifies every <code class="docutils literal notranslate"><span class="pre">\cbcheck</span></code> and <code class="docutils literal notranslate"><span class="pre">\cbval</span></code> in <code class="docutils literal notranslate"><span class="pre">main.tex</span></code> and in the files it reads in, with <code class="docutils literal notranslate"><span class="pre">\input</span></code>, <code class="docutils literal notranslate"><span class="pre">\include</span></code>, <code class="docutils literal notranslate"><span class="pre">\subfile</span></code> or <code class="docutils literal notranslate"><span class="pre">\import</span></code> (or run <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">claims</span> <span class="pre">check-tex</span></code> directly):</p>
-<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>chartbook<span class="w"> </span>claims<span class="w"> </span>check-tex
-<span class="go">OK: 54 \cbcheck citations verified.</span>
+<p>To see it work, let your own computer serve the catalog. First put the project in it, and press <strong>Enter</strong> at each question:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>git<span class="w"> </span>add<span class="w"> </span>.
+git<span class="w"> </span>commit<span class="w"> </span>-m<span class="w"> </span><span class="s2">"A paper with a checked number"</span>
+chartbook<span class="w"> </span>snapshot
+chartbook<span class="w"> </span>catalog<span class="w"> </span>open
 </pre></div>
 </div>
-<p>A <code class="docutils literal notranslate"><span class="pre">.tex</span></code> file that git tracks and that uses <code class="docutils literal notranslate"><span class="pre">\cbcheck</span></code>, <code class="docutils literal notranslate"><span class="pre">\cbval</span></code>, <code class="docutils literal notranslate"><span class="pre">\cbtable</span></code> or <code class="docutils literal notranslate"><span class="pre">\cbchart</span></code> has to be one of <code class="docutils literal notranslate"><span class="pre">tex_files</span></code>, or be read in by one. Otherwise nothing checks its numbers, and they would look checked. So <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span> <span class="pre">--check</span></code>, <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code> and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">audit</span></code> fail on it, once for the file, with the line to write, and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span></code> warns of it:</p>
-<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>chartbook<span class="w"> </span>run<span class="w"> </span>--check
-<span class="go">paper/outlook.tex:3: 2 \cbcheck citations here are not checked: the file is not in tex_files, and no file there reads it in. To check them, under [project] in chartbook.toml: tex_files = ["paper/main.tex", "paper/outlook.tex"]</span>
+<p>In a second terminal, serve the catalog’s folder. It is served to your own computer only, until you stop it with Ctrl+C:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>--no-project<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>http.server<span class="w"> </span>-b<span class="w"> </span><span class="m">127</span>.0.0.1<span class="w"> </span>-d<span class="w"> </span><span class="s2">"</span><span class="nv">$HOME</span><span class="s2">/.chartbook/docs"</span>
 </pre></div>
 </div>
-<p>A paper may be put together by the build: git tracks <code class="docutils literal notranslate"><span class="pre">sections/intro.tex</span></code> and others, the build writes <code class="docutils literal notranslate"><span class="pre">_output/sections_01.tex</span></code> of them, and <code class="docutils literal notranslate"><span class="pre">paper/main.tex</span></code> reads that in. The sections need not be in <code class="docutils literal notranslate"><span class="pre">tex_files</span></code>. A citation of theirs that is also in a file that is read, the same macro with the same number and the same reference, is checked there. A section the build leaves out is said, once the build has run.</p>
-<p>In a clone that is not built yet, the files that the build writes are not there. That is a note and no failure, and until then no other <code class="docutils literal notranslate"><span class="pre">.tex</span></code> file fails for being outside <code class="docutils literal notranslate"><span class="pre">tex_files</span></code>:</p>
-<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>chartbook<span class="w"> </span>run<span class="w"> </span>--check
-<span class="go">Warning: paper/main.tex reads in 6 files that git ignores and the build has not written yet, so their citations are unchecked: _output/sections_01.tex, _output/sections_02.tex, _output/t1.tex, _output/t2.tex and 2 more.</span>
-<span class="go">To build:</span>
-<span class="go">  chartbook run</span>
+<p>Back in the first, export with that address, and compile:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>chartbook<span class="w"> </span><span class="nb">export</span><span class="w"> </span>tex<span class="w"> </span>chartbook-values.tex<span class="w"> </span>--catalog-url<span class="w"> </span>http://127.0.0.1:8000<span class="w"> </span>--underline-links
+pdflatex<span class="w"> </span>paper.tex
 </pre></div>
 </div>
-<p>To keep an old draft out of the check, do not track it in git, or take the macros out of it. A macro in a comment or in a <code class="docutils literal notranslate"><span class="pre">\newcommand</span></code> is no use of it, and the file <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">export</span> <span class="pre">tex</span></code> writes is passed over. A project that is not in git is checked as far as <code class="docutils literal notranslate"><span class="pre">tex_files</span></code> reaches, as before.</p>
-<p>Where <code class="docutils literal notranslate"><span class="pre">paper/chartbook-values.tex</span></code> is older than the values it holds, the paper would print the old ones. <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span> <span class="pre">--check</span></code>, <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">audit</span></code> and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">claims</span> <span class="pre">check-tex</span></code> fail: run the build again. In a fresh clone the file is not there yet, and that is no failure.</p>
-<p>If a number in <code class="docutils literal notranslate"><span class="pre">paper/main.tex</span></code> drifts from its source, the check fails with the exact line and expected value:</p>
-<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>chartbook<span class="w"> </span>claims<span class="w"> </span>check-tex
-<span class="go">FAIL [4] paper/main.tex:93: \cbcheck{3.57\%}{us_treasury_curve:claim/curve_at_end#two_year}: Value mismatch: prose wrote '3.57\%', expected 3.47 pct (exact 3.4717 pct).</span>
-
-<span class="go">1 of 54 \cbcheck citations failed.</span>
-</pre></div>
-</div>
-<p>A slip that LaTeX would report only as an undefined macro, and a draft with a macro of your own would not report at all, fails the check as well. A <code class="docutils literal notranslate"><span class="pre">\cb…</span></code> macro that is not ChartBook’s and is close to one, <code class="docutils literal notranslate"><span class="pre">\cbchek{3.47\%}{…}</span></code>, checks nothing, and the check names the one you meant:</p>
-<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>chartbook<span class="w"> </span>claims<span class="w"> </span>check-tex
-<span class="go">FAIL paper.tex:2: \cbchek{7.5\%}{claim/inflation_now\#peak}: \cbchek is no macro of ChartBook's, so nothing here is checked; did you mean \cbcheck?</span>
-</pre></div>
-</div>
-<p>A macro the paper defines itself, or one of a package such as <code class="docutils literal notranslate"><span class="pre">changebar</span></code>, is left alone.</p>
-<p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">claims</span> <span class="pre">check-tex</span></code> reads LaTeX source only. Given a Word file or a PDF, it stops and says that no number in it was checked. Given a file with no <code class="docutils literal notranslate"><span class="pre">\cbcheck</span></code> in it, it says so in place of <code class="docutils literal notranslate"><span class="pre">OK</span></code>:</p>
-<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>chartbook<span class="w"> </span>claims<span class="w"> </span>check-tex<span class="w"> </span>notes.tex
-<span class="go">notes.tex holds no \cbcheck citation: nothing was checked.</span>
-</pre></div>
-</div>
-<p>That is exit code 1 where you named the file, since the check you asked for was not made, and 0 for the files of <code class="docutils literal notranslate"><span class="pre">tex_files</span></code>, where a paper may have no citation yet.</p>
-<p>A PDF shows a link by its colour at most, and a reader cannot tell a linked number from words the paper sets in the same colour. <code class="docutils literal notranslate"><span class="pre">--underline-links</span></code> draws a line under each:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>chartbook<span class="w"> </span><span class="nb">export</span><span class="w"> </span>tex<span class="w"> </span>paper/chartbook-values.tex<span class="w"> </span>--catalog-url<span class="w"> </span>https://catalog.example.com<span class="w"> </span>--underline-links
-</pre></div>
-</div>
-<p><code class="docutils literal notranslate"><span class="pre">\cbUnderlinefalse</span></code> in the paper takes the lines out, and <code class="docutils literal notranslate"><span class="pre">\renewcommand\cbLinkStyle[1]{\textbf{#1}}</span></code> after the <code class="docutils literal notranslate"><span class="pre">\input</span></code> gives the links a look of your own. In a citation of several words, set them with <code class="docutils literal notranslate"><span class="pre">\textbf{...}</span></code> and not <code class="docutils literal notranslate"><span class="pre">\bfseries</span></code>: each word is underlined by itself, so that the line can break, and a declaration ends with the first.</p>
-<p>When <code class="docutils literal notranslate"><span class="pre">--catalog-url</span></code> is passed to <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">export</span> <span class="pre">tex</span></code>, every <code class="docutils literal notranslate"><span class="pre">\cbcheck</span></code> and <code class="docutils literal notranslate"><span class="pre">\cbvallink</span></code> in your proofreading PDF becomes a clickable hyperlink straight to that claim or table cell in your catalog—while setting <code class="docutils literal notranslate"><span class="pre">\cbLinksfalse</span></code> produces a clean, unlinked print PDF from the exact same <code class="docutils literal notranslate"><span class="pre">main.tex</span></code> (as in <code class="docutils literal notranslate"><span class="pre">us-rates-outlook</span></code>, which builds both <code class="docutils literal notranslate"><span class="pre">paper/main.pdf</span></code> for print and <code class="docutils literal notranslate"><span class="pre">paper/main-proofread.pdf</span></code> for review):</p>
-<img alt="Cover and verified two-column page of the ChartBook Demo Outlook PDF with orange catalog-linked numbers" class="align-center only-light cb-screenshot" src="../_images/report-pdf-spread-light.png" />
-<img alt="Cover and verified two-column page of the ChartBook Demo Outlook PDF with orange catalog-linked numbers" class="align-center only-dark cb-screenshot" src="../_images/report-pdf-spread-dark.png" />
-<p>Rather than appending a fact-check list to the PDF itself, emit a standalone Markdown summary (rendered as an HTML page in your ChartBook site and catalog) and, optionally, an Excel workbook for SharePoint or spreadsheet review:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>chartbook<span class="w"> </span>claims<span class="w"> </span>check-tex<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>--appendix<span class="w"> </span>notes/fact-check.md<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>--appendix<span class="w"> </span>paper/fact-check.xlsx<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>--catalog-url<span class="w"> </span>https://catalog.example.com
+<p>Open <code class="docutils literal notranslate"><span class="pre">paper.pdf</span></code>. The 15.0% is underlined, and a click opens this page:</p>
+<img alt="The claim's page in the catalog: the sentence, its two values as stored, and the note that cites it" class="align-center only-light cb-screenshot" src="../_images/note-claim-light.png" />
+<img alt="The claim's page in the catalog: the sentence, its two values as stored, and the note that cites it" class="align-center only-dark cb-screenshot" src="../_images/note-claim-dark.png" />
+<p>For your co-authors, <a class="reference internal" href="catalogs-and-data.html#catalog-on-the-web"><span class="std std-ref">put the catalog on the web</span></a>, and write its address in the build, so that every run makes the links:</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[scripts]</span>
+<span class="n">build</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"python build.py &amp;&amp; chartbook export tex chartbook-values.tex --catalog-url https://catalog.example.com --underline-links"</span>
 </pre></div>
 </div>
 <ul class="simple">
-<li><p><strong><code class="docutils literal notranslate"><span class="pre">notes/fact-check.md</span></code></strong> (declared under <code class="docutils literal notranslate"><span class="pre">[notes.fact_check]</span></code>): renders as an HTML table inside your ChartBook site alongside the HTML note counterpart (<code class="docutils literal notranslate"><span class="pre">notes/yield_outlook.md</span></code>) of your report.</p></li>
-<li><p><strong><code class="docutils literal notranslate"><span class="pre">paper/fact-check.xlsx</span></code></strong> (optional): contains two sheets—<strong><code class="docutils literal notranslate"><span class="pre">Document</span> <span class="pre">Citations</span></code></strong> (every <code class="docutils literal notranslate"><span class="pre">\cbcheck</span></code> and <code class="docutils literal notranslate"><span class="pre">\cbval</span></code> with file, line, written text, stored value, status, and <code class="docutils literal notranslate"><span class="pre">&quot;Open</span> <span class="pre">in</span> <span class="pre">Catalog&quot;</span></code> link, and every <code class="docutils literal notranslate"><span class="pre">\cbtable</span></code> and <code class="docutils literal notranslate"><span class="pre">\cbchart</span></code>) and <strong><code class="docutils literal notranslate"><span class="pre">Assets</span> <span class="pre">&amp;</span> <span class="pre">Lineage</span></code></strong> (content hashes, how the reviews stand in the audit’s words, and upstream cone).</p></li>
+<li><p><strong>For print,</strong> write <code class="docutils literal notranslate"><span class="pre">\cbLinksfalse</span></code> after the <code class="docutils literal notranslate"><span class="pre">\input</span></code>. The same paper then has no links. <code class="docutils literal notranslate"><span class="pre">\cbUnderlinefalse</span></code> takes out only the lines.</p></li>
+<li><p><strong>Why underline?</strong> Otherwise nothing shows a reader that the number is a link. <a class="reference internal" href="../reference/claims-and-tables.html#links-of-your-own-look"><span class="std std-ref">The values and the links of a paper</span></a> has other looks.</p></li>
+<li><p><strong>To put in a value that you did not type,</strong> <code class="docutils literal notranslate"><span class="pre">\cbvallink{claim/price_rise}{rise}</span></code> prints the stored one, with its link. <code class="docutils literal notranslate"><span class="pre">\cbval</span></code> prints it with no link.</p></li>
 </ul>
-<p>For units, <code class="docutils literal notranslate"><span class="pre">?tol</span></code>/<code class="docutils literal notranslate"><span class="pre">?as</span></code>/<code class="docutils literal notranslate"><span class="pre">?scale</span></code> modifiers, regression-table decorations (<code class="docutils literal notranslate"><span class="pre">\sym{***}</span></code>, standard errors in parentheses), <code class="docutils literal notranslate"><span class="pre">.tex</span></code> rendering limits, and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">claims</span> <span class="pre">check-tex</span> <span class="pre">--appendix</span></code>, see <a class="reference internal" href="../reference/claims-and-tables.html"><span class="doc">Claims, Tables, and Reviews Reference</span></a>.</p>
+<p>To see a whole paper made this way, <a class="reference external" href="https://backofficedev.github.io/chartbook/_static/examples/us-rates-outlook.pdf">open the tutorial’s PDF</a> and click an underlined number.</p>
+</section>
+<section id="when-the-paper-grows">
+<h2>When the paper grows<a class="headerlink" href="#when-the-paper-grows" title="Link to this heading">¶</a></h2>
+<p>A second number takes the same two lines. <a class="reference internal" href="a-whole-paper.html"><span class="doc">Check a Whole Paper</span></a> has what is new in a longer paper:</p>
+<ul class="simple">
+<li><p><a class="reference internal" href="a-whole-paper.html#paper-table-cells"><span class="std std-ref">Cite a cell of a table</span></a></p></li>
+<li><p><a class="reference internal" href="a-whole-paper.html#paper-other-projects"><span class="std std-ref">Cite another project’s numbers</span></a>, without its data</p></li>
+<li><p><a class="reference internal" href="a-whole-paper.html#paper-reviewer"><span class="std std-ref">Hand a reviewer the list</span></a> of every number, as a page or in Excel</p></li>
+</ul>
+</section>
+<section id="good-to-know">
+<h2>Good to know<a class="headerlink" href="#good-to-know" title="Link to this heading">¶</a></h2>
+<ul class="simple">
+<li><p><strong>Only the number and its unit go inside the brackets:</strong> <code class="docutils literal notranslate"><span class="pre">[4.31%](#ten_year)</span></code>. The words around it, as in “4.31% a year”, stay outside.</p></li>
+<li><p><strong>A number is checked to the decimals you wrote.</strong> <code class="docutils literal notranslate"><span class="pre">4%</span></code>, <code class="docutils literal notranslate"><span class="pre">4.3%</span></code> and <code class="docutils literal notranslate"><span class="pre">4.31%</span></code> are all right for a stored <code class="docutils literal notranslate"><span class="pre">4.312</span> <span class="pre">pct</span></code>.</p></li>
+<li><p><strong>A figure you round on purpose</strong> says how round it is: <code class="docutils literal notranslate"><span class="pre">[2,300](#payrolls?tol=50)</span></code> for a stored <code class="docutils literal notranslate"><span class="pre">2344</span></code>. The message of the mismatch names the tolerance to write.</p></li>
+<li><p><strong>A fall</strong> is stored with its minus, so <code class="docutils literal notranslate"><span class="pre">fell</span> <span class="pre">[0.3%](#change)</span></code> does not match a stored <code class="docutils literal notranslate"><span class="pre">-0.3</span></code>. Have your script write the size of the fall under a key of its own, and link that.</p></li>
+<li><p><strong>No Python?</strong> <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">claims</span> <span class="pre">write</span> <span class="pre">price_rise</span> <span class="pre">--from-json</span> <span class="pre">values.json</span></code> writes the same file from an R, Stata or shell build, where <code class="docutils literal notranslate"><span class="pre">values.json</span></code> holds <code class="docutils literal notranslate"><span class="pre">{&quot;rise&quot;:</span> <span class="pre">{&quot;value&quot;:</span> <span class="pre">15.0,</span> <span class="pre">&quot;unit&quot;:</span> <span class="pre">&quot;pct&quot;},</span> <span class="pre">&quot;as_of&quot;:</span> <span class="pre">&quot;2024-02-29&quot;}</span></code>.</p></li>
+</ul>
+<p><a class="reference internal" href="../reference/claims-and-tables.html"><span class="doc">Claims, Tables, and Reviews Reference</span></a> has each way of writing a number and what the check makes of it, every message about a paper’s files, units, and how tables are drawn.</p>
 </section>
 <section id="next">
 <h2>Next<a class="headerlink" href="#next" title="Link to this heading">¶</a></h2>
 <ul class="simple">
-<li><p><a class="reference internal" href="audit-a-result.html"><span class="doc">Audit What a Result Rests On</span></a> — trace what every number in the paper rests on and record reviews</p></li>
+<li><p><a class="reference internal" href="a-whole-paper.html"><span class="doc">Check a Whole Paper</span></a> — table cells, other projects’ numbers, and a list for a reviewer</p></li>
+<li><p><a class="reference internal" href="audit-a-result.html"><span class="doc">Audit What a Result Rests On</span></a> — trace what every number in the paper rests on, and record reviews</p></li>
+<li><p><a class="reference internal" href="catalogs-and-data.html"><span class="doc">Share With Your Co-authors</span></a> — read a co-author’s results, and share yours</p></li>
 </ul>
 </section>
 </section>
@@ -627,9 +653,9 @@ To move the pins to what is newest:
         </span>
         <a
           class="hover:text-accent-content pl-1 text-sm underline"
-          href="agents.html"
+          href="keeping-costly-outputs.html"
           title="Previous article"
-          >Let Your Agent Use It</a
+          >Protect Costly Outputs</a
         >
       
     </li>
@@ -641,9 +667,9 @@ To move the pins to what is newest:
         </span>
         <a
           class="hover:text-accent-content pr-1 text-sm underline"
-          href="audit-a-result.html"
+          href="a-whole-paper.html"
           title="Next article"
-          >Audit What a Result Rests On</a
+          >Check a Whole Paper</a
         >
       
     </li>
@@ -671,7 +697,7 @@ To move the pins to what is newest:
   >
         
 <a
-    href="https://github.com/backofficedev/chartbook/edit/main/docs_src/{path}"
+    href="https://github.com/backofficedev/chartbook/edit/main/docs_src/guide/numbers-in-a-paper.md"
     rel="nofollow"
     class="edit-page-source"
     >Edit on GitHub</a
@@ -693,19 +719,25 @@ To move the pins to what is newest:
   <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../getting-started.html">Quickstart</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../tutorials/explore-a-catalog.html">Tutorial: Three Projects, One Catalog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
-<ul class="current">
-<li class="toctree-l1"><a class="reference internal" href="notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<p class="caption" role="heading"><span class="caption-text">Everyday Work</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="convert-a-project.html">Bring a Project You Already Have</a></li>
+<li class="toctree-l1"><a class="reference internal" href="starting-a-project.html">Start a New Project From the Template</a></li>
 <li class="toctree-l1"><a class="reference internal" href="find-your-work.html">Find Your Work Again</a></li>
-<li class="toctree-l1"><a class="reference internal" href="catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="catalogs-and-data.html">Share With Your Co-authors</a></li>
 <li class="toctree-l1"><a class="reference internal" href="agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1 current"><a class="current reference internal" href="#">Keep the Numbers in Your Paper True</a></li>
-<li class="toctree-l1"><a class="reference internal" href="audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Papers and Audits</span></p>
+<ul class="current">
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="a-whole-paper.html">Check a Whole Paper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="audit-a-result.html">Audit What a Result Rests On</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
@@ -720,9 +752,7 @@ To move the pins to what is newest:
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../upgrading.html">Upgrading</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../contributing.html">Contributing</a></li>
@@ -744,17 +774,16 @@ To move the pins to what is newest:
     </p>
     <ul>
 <li><a class="reference internal" href="#">Keep the Numbers in Your Paper True</a><ul>
-<li><a class="reference internal" href="#declare-a-claim-and-write-its-values">1. Declare a claim and write its values</a><ul>
-<li><a class="reference internal" href="#before-the-first-build-placeholders">Before the first build: placeholders</a></li>
-<li><a class="reference internal" href="#a-link-that-only-looks-like-one-fails">A link that only looks like one fails</a></li>
-<li><a class="reference internal" href="#after-a-refresh-bring-the-numbers-up-to-date">After a refresh: bring the numbers up to date</a></li>
-<li><a class="reference internal" href="#the-unit-after-a-number">The unit after a number</a></li>
-<li><a class="reference internal" href="#numbers-you-typed-without-a-link">Numbers you typed without a link</a></li>
+<li><a class="reference internal" href="#tie-one-number-to-the-data">1. Tie one number to the data</a></li>
+<li><a class="reference internal" href="#cite-it-in-a-note">2. Cite it in a note</a></li>
+<li><a class="reference internal" href="#cite-it-in-a-latex-paper">3. Cite it in a LaTeX paper</a></li>
+<li><a class="reference internal" href="#after-a-data-refresh">4. After a data refresh</a><ul>
+<li><a class="reference internal" href="#find-the-numbers-you-never-linked">Find the numbers you never linked</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#declare-a-table">2. Declare a table</a></li>
-<li><a class="reference internal" href="#cite-another-pipelines-numbers-without-its-data">3. Cite another pipeline’s numbers without its data</a></li>
-<li><a class="reference internal" href="#export-values-and-check-your-latex-paper">4. Export values and check your LaTeX paper</a></li>
+<li><a class="reference internal" href="#links-in-the-pdf-if-you-want-them">5. Links in the PDF, if you want them</a></li>
+<li><a class="reference internal" href="#when-the-paper-grows">When the paper grows</a></li>
+<li><a class="reference internal" href="#good-to-know">Good to know</a></li>
 <li><a class="reference internal" href="#next">Next</a></li>
 </ul>
 </li>
@@ -866,17 +895,16 @@ To move the pins to what is newest:
     </p>
     <ul>
 <li><a class="reference internal" href="#">Keep the Numbers in Your Paper True</a><ul>
-<li><a class="reference internal" href="#declare-a-claim-and-write-its-values">1. Declare a claim and write its values</a><ul>
-<li><a class="reference internal" href="#before-the-first-build-placeholders">Before the first build: placeholders</a></li>
-<li><a class="reference internal" href="#a-link-that-only-looks-like-one-fails">A link that only looks like one fails</a></li>
-<li><a class="reference internal" href="#after-a-refresh-bring-the-numbers-up-to-date">After a refresh: bring the numbers up to date</a></li>
-<li><a class="reference internal" href="#the-unit-after-a-number">The unit after a number</a></li>
-<li><a class="reference internal" href="#numbers-you-typed-without-a-link">Numbers you typed without a link</a></li>
+<li><a class="reference internal" href="#tie-one-number-to-the-data">1. Tie one number to the data</a></li>
+<li><a class="reference internal" href="#cite-it-in-a-note">2. Cite it in a note</a></li>
+<li><a class="reference internal" href="#cite-it-in-a-latex-paper">3. Cite it in a LaTeX paper</a></li>
+<li><a class="reference internal" href="#after-a-data-refresh">4. After a data refresh</a><ul>
+<li><a class="reference internal" href="#find-the-numbers-you-never-linked">Find the numbers you never linked</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#declare-a-table">2. Declare a table</a></li>
-<li><a class="reference internal" href="#cite-another-pipelines-numbers-without-its-data">3. Cite another pipeline’s numbers without its data</a></li>
-<li><a class="reference internal" href="#export-values-and-check-your-latex-paper">4. Export values and check your LaTeX paper</a></li>
+<li><a class="reference internal" href="#links-in-the-pdf-if-you-want-them">5. Links in the PDF, if you want them</a></li>
+<li><a class="reference internal" href="#when-the-paper-grows">When the paper grows</a></li>
+<li><a class="reference internal" href="#good-to-know">Good to know</a></li>
 <li><a class="reference internal" href="#next">Next</a></li>
 </ul>
 </li>
@@ -911,19 +939,25 @@ To move the pins to what is newest:
   <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../getting-started.html">Quickstart</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../tutorials/explore-a-catalog.html">Tutorial: Three Projects, One Catalog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
-<ul class="current">
-<li class="toctree-l1"><a class="reference internal" href="notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<p class="caption" role="heading"><span class="caption-text">Everyday Work</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="convert-a-project.html">Bring a Project You Already Have</a></li>
+<li class="toctree-l1"><a class="reference internal" href="starting-a-project.html">Start a New Project From the Template</a></li>
 <li class="toctree-l1"><a class="reference internal" href="find-your-work.html">Find Your Work Again</a></li>
-<li class="toctree-l1"><a class="reference internal" href="catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="catalogs-and-data.html">Share With Your Co-authors</a></li>
 <li class="toctree-l1"><a class="reference internal" href="agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1 current"><a class="current reference internal" href="#">Keep the Numbers in Your Paper True</a></li>
-<li class="toctree-l1"><a class="reference internal" href="audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Papers and Audits</span></p>
+<ul class="current">
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="a-whole-paper.html">Check a Whole Paper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="audit-a-result.html">Audit What a Result Rests On</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
@@ -938,9 +972,7 @@ To move the pins to what is newest:
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../upgrading.html">Upgrading</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../contributing.html">Contributing</a></li>
@@ -968,11 +1000,11 @@ To move the pins to what is newest:
 
 
 
-  <script src="../_static/documentation_options.js?v=997b7ba1"></script>
+  <script src="../_static/documentation_options.js?v=0b04a54a"></script>
   <script src="../_static/doctools.js?v=c73fddf3"></script>
   <script src="../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
-  <script src="../_static/copybutton.js?v=f281be69"></script>
+  <script src="../_static/copybutton.js?v=790d379a"></script>
   <script src="../_static/design-tabs.js?v=f930bc37"></script>
     </body>
 </html>

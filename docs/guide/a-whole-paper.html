@@ -1,0 +1,871 @@
+
+<!doctype html>
+<html
+  lang="en"
+  data-content_root="../"
+  class="scroll-smooth [--header-height:calc(var(--spacing)*18)] [--header-padding:calc(var(--spacing)*12)]"
+  id="top"
+  
+>
+  <head>
+    <title>Check a Whole Paper &mdash; ChartBook Documentation</title>
+
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta
+  name="generator"
+  content="Sphinx 9.2.0, Clarity Theme for Sphinx 2.1.0 (https://readcraft.io/sphinx-clarity-theme/)"
+/>
+
+
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+
+
+
+<script src="../_static/scripts/dark-mode.js"></script>
+    <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=75810a84" />
+    <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="../_static/pygments_dark.css?v=a5519fdd" />
+    <link rel="stylesheet" type="text/css" href="../_static/styles/output.css?v=f62a8d1b" />
+    <link rel="stylesheet" type="text/css" href="../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
+    <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+    <link rel="stylesheet" type="text/css" href="../_static/sphinx-design.min.css?v=95c83b7e" />
+    <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=a67e0a27" />
+
+
+  <link rel="icon" href="../_static/logo.png" />
+
+    
+
+    
+<meta property="og:type" content="website">
+<meta property="og:title" content="Check a Whole Paper · ChartBook">
+<meta property="og:description" content="Package management for data science projects. Lock the versions, trace the lineage and catalog every dataset, chart and model, for you and your coding agents.">
+<meta property="og:image" content="https://backofficedev.github.io/chartbook/_static/social-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="description" content="Package management for data science projects. Lock the versions, trace the lineage and catalog every dataset, chart and model, for you and your coding agents.">
+  </head>
+
+  <body >
+    
+  <!-- ============================================================== -->
+  <!-- Primary drawer before markup -->
+  <!-- ============================================================== -->
+  <div class="drawer">
+    <input id="primary-drawer" type="checkbox" class="drawer-toggle" />
+    <div class="drawer-content">
+      <!-- ========================================================== -->
+      <!-- Secondary drawer before markup -->
+      <!-- ========================================================== -->
+      <div class="drawer drawer-end">
+        <input id="secondary-drawer" type="checkbox" class="drawer-toggle" />
+        <div class="drawer-content">
+          <!-- ====================================================== -->
+          <!-- Page content -->
+          <!-- ====================================================== -->
+          <div class="bg-base-100 divide-base-200 divide-y">
+            
+<!-- Header -->
+<header id="main-header" class="bg-base-100 sticky top-0 z-50">
+  <!-- Announcement banner -->
+
+<!-- .Announcement banner -->
+
+  <div
+    class="container mx-auto flex h-[var(--header-height)] items-center px-4 md:px-0"
+  >
+    <!-- Left side -->
+    <div class="min-w-0 flex-1">
+      <div class="flex items-center gap-1 overflow-hidden md:gap-4">
+        <div class="min-w-0">
+<a
+  href="../index.html"
+  class="header-branding flex items-center gap-4"
+>
+  
+  
+    
+    
+    
+    <img
+      src="../_static/logo-light.png"
+      class="header-branding__logo h-8 dark:hidden"
+      alt="Logo of chartbook"
+    />
+    <img
+      src="../_static/logo-dark.png"
+      class="header-branding__logo h-8  hidden dark:block"
+      alt="Logo of chartbook"
+    />
+  
+
+  
+</a></div>
+        <div class="flex-shrink-0">
+          <!-- #Version select -->
+
+<!-- .#Version select -->
+        </div>
+      </div>
+    </div>
+
+    <!-- Right side -->
+    <div class="flex min-w-0 flex-1 items-center justify-end">
+      
+        <!-- #Header menu (desktop) -->
+        <div class="header-menu header-menu--desktop">
+          <div class="hidden lg:block">
+            
+            
+            <ul
+              class="menu menu-horizontal gap-2 text-[var(--btn-fg)] [&_li]:self-center [&_li>a]:px-2 [&_li>a]:py-3"
+            >
+              
+    <li>
+      
+      
+        <a
+          href="../getting-started.html"
+          class="flex items-center gap-1 "
+          
+        >Quickstart
+        </a>
+      
+    </li>
+    <li>
+      
+      
+        <a
+          href="agents.html"
+          class="flex items-center gap-1 "
+          
+        >AI Agents
+        </a>
+      
+    </li>
+    <li>
+      
+      
+        <a
+          href="../reference/cli.html"
+          class="flex items-center gap-1 "
+          
+        >CLI
+        </a>
+      
+    </li>
+    <li>
+      
+      <div class="tooltip tooltip-bottom" data-tip="View ChartBook on GitHub">
+      
+      
+        <a
+          href="https://github.com/backofficedev/chartbook"
+          class="flex items-center gap-1 btn btn-primary"
+          role="button"
+        >GitHub
+        </a>
+      </div>
+    </li>
+            </ul>
+          </div>
+        </div>
+      
+      <!-- .#Header menu (desktop) -->
+
+      <!-- #Search button -->
+      <div class="tooltip tooltip-bottom" data-tip="Search">
+        <button
+          class="btn btn-ghost btn-secondary"
+          onclick="searchModal.showModal()"
+        >
+          <span class="icon-[prime--search] text-2xl"></span>
+        </button>
+      </div>
+      <!-- .#Search button -->
+
+      
+<!-- #Language select -->
+
+<!-- .#Language select -->
+      
+<!-- #Mode select -->
+<div class="mode-select hidden md:block">
+  <div class="tooltip tooltip-bottom" data-tip="Light/dark mode">
+    <button class="btn btn-ghost btn-secondary">
+      <label class="swap swap-rotate">
+        <!-- this hidden checkbox controls the state -->
+        <input type="checkbox" onclick="toggleMode()" />
+        <!-- light mode icon -->
+        <span class="icon-[prime--sun] swap-on text-2xl"></span>
+        <!-- dark mode icon -->
+        <span class="icon-[prime--moon] swap-off text-2xl"></span>
+      </label>
+    </button>
+  </div>
+</div>
+<!-- .#Mode select -->
+
+      <!-- #Header menu (mobile) -->
+      
+        <div class="header-menu header-menu--mobile">
+          <details class="dropdown dropdown-left lg:hidden">
+            <summary class="btn btn-secondary aspect-square" aria-label="Menu">
+              <span class="icon-[prime--bars]"></span>
+              <span class="sr-only">Menu</span>
+            </summary>
+            <!-- `[&_li>a.btn]:justify-start` - If a content of <li> is the button, it should be aligned to the start (left) -->
+            <ul
+              class="menu dropdown-content bg-base-100 rounded-box dark:border-base-200 z-1 w-52 p-2 shadow-sm dark:border [&_li>a.btn]:justify-start"
+            >
+              
+    <li>
+      
+      
+        <a
+          href="../getting-started.html"
+          class="flex items-center gap-1 "
+          
+        >Quickstart
+        </a>
+      
+    </li>
+    <li>
+      
+      
+        <a
+          href="agents.html"
+          class="flex items-center gap-1 "
+          
+        >AI Agents
+        </a>
+      
+    </li>
+    <li>
+      
+      
+        <a
+          href="../reference/cli.html"
+          class="flex items-center gap-1 "
+          
+        >CLI
+        </a>
+      
+    </li>
+    <li>
+      
+      <div class="tooltip tooltip-bottom" data-tip="View ChartBook on GitHub">
+      
+      
+        <a
+          href="https://github.com/backofficedev/chartbook"
+          class="flex items-center gap-1 btn btn-primary"
+          role="button"
+        >GitHub
+        </a>
+      </div>
+    </li>
+            </ul>
+          </details>
+        </div>
+      
+      <!-- .#Header menu (mobile) -->
+    </div>
+  </div>
+</header>
+            
+<!-- #Sidebar toggles (mobile) -->
+<nav class="p-4 lg:hidden">
+  <div class="container mx-auto flex items-center justify-between text-sm">
+    <!-- Left side -->
+    <div>
+      
+        <button
+          class="btn btn-secondary btn-sm text-secondary-content/80 font-normal"
+        >
+          <label
+            for="primary-drawer"
+            class="flex cursor-pointer items-center gap-1"
+          >
+            <span class="icon-[prime--align-left] text-xl"></span>
+            Table of Contents
+          </label>
+        </button>
+      
+    </div>
+    <!-- .Left side -->
+    <!-- Right side -->
+    <div>
+      
+        <button
+          class="btn btn-secondary btn-sm text-secondary-content/80 font-normal"
+        >
+          <label
+            for="secondary-drawer"
+            class="flex cursor-pointer items-center gap-1"
+          >
+            This page
+            <span class="icon-[prime--align-right] text-xl"></span>
+          </label>
+        </button>
+      
+    </div>
+    <!-- .Right side -->
+  </div>
+</nav>
+<!-- .#Sidebar toggles (mobile) -->
+
+            <main class="p-4 lg:pt-[var(--header-padding)]">
+              <div class="container mx-auto lg:flex lg:items-start">
+                <article class="lg:order-2 lg:w-8/12 lg:flex-none lg:px-12">
+                  
+<!-- #Breadcrumb -->
+<nav class="flex flex-wrap items-center gap-1 text-sm">
+  
+  <a
+    href="../index.html"
+    class="text-secondary-content/80 hover:text-accent-content hover:underline"
+  >
+    ChartBook Documentation
+  </a>
+
+  
+
+  
+  <span
+    class="icon-[prime--arrow-right] text-secondary-content/50"
+  ></span>
+  <span class="text-secondary-content/80">Check a Whole Paper</span>
+</nav>
+<!-- .#Breadcrumb -->
+
+                  
+                  <main role="main">
+  <section class="tex2jax_ignore mathjax_ignore" id="check-a-whole-paper">
+<h1>Check a Whole Paper<a class="headerlink" href="#check-a-whole-paper" title="Link to this heading">¶</a></h1>
+<blockquote>
+<div><p>“My paper has three tables, numbers from two other projects, and a reviewer who goes through it line by line.”</p>
+</div></blockquote>
+<p><a class="reference internal" href="numbers-in-a-paper.html"><span class="doc">Keep the Numbers in Your Paper True</span></a> ties one number to the data. The rest of a paper goes the same way. This page has what is new in a longer one; take the part you need.</p>
+<p>The examples are from the tutorial’s paper. <a class="reference external" href="https://backofficedev.github.io/chartbook/_static/examples/us-rates-outlook.pdf">Open its PDF</a> and click an underlined number, or see <a class="reference external" href="https://github.com/backofficedev/us-rates-outlook">its files</a>.</p>
+<img alt="A page of the tutorial's paper. Each number in the text and in the table that is checked is orange and underlined." class="align-center cb-screenshot" src="../_images/tutorial-proofread.png" />
+<section id="cite-a-cell-of-a-table">
+<span id="paper-table-cells"></span><h2>Cite a cell of a table<a class="headerlink" href="#cite-a-cell-of-a-table" title="Link to this heading">¶</a></h2>
+<p>Your text says “an error of 23.80 basis points”, and the number is in Table 1. Declare the table with two files, the one that a reader sees and the numbers behind it:</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[tables.rmse_by_horizon]</span>
+<span class="n">name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"Forecast errors by horizon"</span>
+<span class="n">path</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"./_output/rmse_by_horizon.tex"</span>
+<span class="n">data_path</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"./tables/rmse_by_horizon.csv"</span>
+<span class="n">key_cols</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"model"</span><span class="p">,</span><span class="w"> </span><span class="s2">"horizon"</span><span class="p">]</span>
+<span class="n">units</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">rmse</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"bps"</span><span class="p">,</span><span class="w"> </span><span class="n">mae</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"bps"</span><span class="w"> </span><span class="p">}</span>
+</pre></div>
+</div>
+<p>Your script writes both. The small <code class="docutils literal notranslate"><span class="pre">.csv</span></code> goes into git, so that a change of a number shows in <code class="docutils literal notranslate"><span class="pre">git</span> <span class="pre">diff</span></code>. <code class="docutils literal notranslate"><span class="pre">key_cols</span></code> are the columns that name a row: here a model and a horizon.</p>
+<p>Ask what there is to cite:</p>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>chartbook<span class="w"> </span>tables<span class="w"> </span>show<span class="w"> </span>rmse_by_horizon
+<span class="go">table/rmse_by_horizon   Forecast errors by horizon</span>
+<span class="go">…</span>
+<span class="go">  model       horizon   rmse    mae</span>
+<span class="go">  ar1         1         5.47    4.11</span>
+<span class="go">  ar1         5         11.78   8.9</span>
+<span class="go">  ar1         20        23.8    18.02</span>
+<span class="go">  no_change   1         5.47    4.11</span>
+<span class="go">  no_change   5         11.79   8.89</span>
+<span class="go">  no_change   20        23.88   18.08</span>
+</pre></div>
+</div>
+<p>A cell is named by its row and then its column, <code class="docutils literal notranslate"><span class="pre">ar1/20/rmse</span></code>:</p>
+<div class="highlight-latex notranslate"><div class="highlight"><pre><span></span>At twenty days the error is <span class="k">\cbcheck</span><span class="nb">{</span>23.80<span class="nb">}{</span>table/rmse<span class="nb">_</span>by<span class="nb">_</span>horizon<span class="k">\#</span>ar1/20/rmse<span class="nb">}</span> basis points.
+</pre></div>
+</div>
+<div class="highlight-markdown notranslate"><div class="highlight"><pre><span></span>At twenty days the error is [<span class="nt">23.80 bps</span>](<span class="na">cb:table/rmse_by_horizon#ar1/20/rmse</span>).
+</pre></div>
+</div>
+<p>These names take the letters A to Z, digits, <code class="docutils literal notranslate"><span class="pre">.</span></code>, <code class="docutils literal notranslate"><span class="pre">_</span></code> and <code class="docutils literal notranslate"><span class="pre">-</span></code>. Where a row is a city or a firm, add a column of short codes and make that the key: <code class="docutils literal notranslate"><span class="pre">sao_paulo</span></code> in <code class="docutils literal notranslate"><span class="pre">city_id</span></code>, with <code class="docutils literal notranslate"><span class="pre">São</span> <span class="pre">Paulo</span></code> in <code class="docutils literal notranslate"><span class="pre">city</span></code> for people to read.</p>
+</section>
+<section id="put-in-the-tables-and-figures">
+<h2>Put in the tables and figures<a class="headerlink" href="#put-in-the-tables-and-figures" title="Link to this heading">¶</a></h2>
+<p>Two more macros put in what the build made, so that nothing is pasted by hand:</p>
+<div class="highlight-latex notranslate"><div class="highlight"><pre><span></span><span class="k">\cbtable</span><span class="nb">{</span>rmse<span class="nb">_</span>by<span class="nb">_</span>horizon<span class="nb">}</span>
+<span class="k">\cbchart</span><span class="na">[width=0.82\linewidth]</span><span class="nb">{</span>rmse<span class="nb">_</span>by<span class="nb">_</span>horizon<span class="nb">}</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">\cbtable</span></code> reads in the table’s <code class="docutils literal notranslate"><span class="pre">.tex</span></code> file, and <code class="docutils literal notranslate"><span class="pre">\cbchart</span></code> puts in the picture of the chart of that name, its PDF or PNG. In the catalog the table has a page of its own:</p>
+<img alt="The table's page in the catalog, with the table as in the paper, its data and what it was made from" class="align-center only-light cb-screenshot" src="../_images/guide-table-light.png" />
+<img alt="The table's page in the catalog, with the table as in the paper, its data and what it was made from" class="align-center only-dark cb-screenshot" src="../_images/guide-table-dark.png" />
+</section>
+<section id="cite-another-projects-numbers">
+<span id="paper-other-projects"></span><h2>Cite another project’s numbers<a class="headerlink" href="#cite-another-projects-numbers" title="Link to this heading">¶</a></h2>
+<p>A number in your paper may come from another project, yours or a co-author’s. You need neither its data nor a build of it. Name the project in <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code>:</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[dependencies]</span>
+<span class="s2">"backofficedev/us_treasury_curve"</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">git</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"https://github.com/backofficedev/us-treasury-curve"</span><span class="p">,</span><span class="w"> </span><span class="n">mode</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"results"</span><span class="w"> </span><span class="p">}</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">=</span> <span class="pre">&quot;results&quot;</span></code> asks for its claims and tables only. Then fetch them:</p>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>chartbook<span class="w"> </span>lock<span class="w"> </span>inputs
+<span class="go">backofficedev/us_treasury_curve: fetched https://github.com/backofficedev/us-treasury-curve at e661106</span>
+<span class="go">backofficedev/us_treasury_curve: 1 pinned</span>
+<span class="go">Wrote chartbook.lock.</span>
+</pre></div>
+</div>
+<p>They are now pinned: <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code> says which version you cite, and it stays that one until you ask for a newer. See what the other project has to cite:</p>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>chartbook<span class="w"> </span>claims<span class="w"> </span>show<span class="w"> </span>us_treasury_curve:claim/curve_at_end
+<span class="go">…</span>
+<span class="go">  as_of = 2025-12-31</span>
+<span class="go">  slope_10y_2y = 0.7851 pp</span>
+<span class="go">  ten_year = 4.2568 pct</span>
+<span class="go">  two_year = 3.4717 pct</span>
+</pre></div>
+</div>
+<p>Put the project’s name in front, and cite as before:</p>
+<div class="highlight-latex notranslate"><div class="highlight"><pre><span></span>The 2-year yield was <span class="k">\cbcheck</span><span class="nb">{</span>3.47<span class="k">\%</span><span class="nb">}{</span>us<span class="nb">_</span>treasury<span class="nb">_</span>curve:claim/curve<span class="nb">_</span>at<span class="nb">_</span>end<span class="k">\#</span>two<span class="nb">_</span>year<span class="nb">}</span>.
+</pre></div>
+</div>
+<div class="highlight-markdown notranslate"><div class="highlight"><pre><span></span>The 2-year yield was [<span class="nt">3.47%</span>](<span class="na">cb:us_treasury_curve:claim/curve_at_end#two_year</span>).
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">us_treasury_curve</span></code> is short for <code class="docutils literal notranslate"><span class="pre">backofficedev/us_treasury_curve</span></code>. The part after the <code class="docutils literal notranslate"><span class="pre">/</span></code> is enough as long as no other project that you read, or have in your catalog, has the same one. If two do, ChartBook stops and names both.</p>
+<p><strong>A claim of yours may rest on theirs.</strong> Say so with <code class="docutils literal notranslate"><span class="pre">depends_on</span></code>. The catalog then links the two, and an audit can follow the number back:</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[claims.forecast_band]</span>
+<span class="n">name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"A band around the twenty-day forecast"</span>
+<span class="n">body</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"From [4.26%](#ten_year) on [December 31, 2025](#as_of), the AR(1) forecast puts the 10-year yield twenty trading days later at [4.26%](#forecast). …"</span>
+<span class="n">depends_on</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"us_treasury_curve:claim/curve_at_end"</span><span class="p">,</span><span class="w"> </span><span class="s2">"treasury_rate_forecasts:table/forecast_eval"</span><span class="p">]</span>
+<span class="n">data_path</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"./claims/forecast_band.toml"</span>
+</pre></div>
+</div>
+<img alt="The claim's page in the catalog, with its sentence, its exact values and what it was made from" class="align-center only-light cb-screenshot" src="../_images/guide-claim-light.png" />
+<img alt="The claim's page in the catalog, with its sentence, its exact values and what it was made from" class="align-center only-dark cb-screenshot" src="../_images/guide-claim-dark.png" />
+<p><strong>When they have newer numbers,</strong> move to them, and build:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>chartbook<span class="w"> </span>lock<span class="w"> </span>inputs<span class="w"> </span>--update
+chartbook<span class="w"> </span>run
+</pre></div>
+</div>
+<p>The run names each sentence of yours that is now wrong, as it does after a refresh of your own data. <a class="reference internal" href="../reference/claims-and-tables.html#pins-of-cited-numbers"><span class="std std-ref">Numbers of another project</span></a> says when ChartBook tells you of newer numbers.</p>
+</section>
+<section id="let-your-agent-type-the-new-numbers">
+<span id="paper-agent"></span><h2>Let your agent type the new numbers<a class="headerlink" href="#let-your-agent-type-the-new-numbers" title="Link to this heading">¶</a></h2>
+<p>A refresh can change dozens of numbers. The check gives each one as data, with its place and the text to write there, so an agent can do the typing:</p>
+<div class="cb-prompt highlight-text notranslate"><div class="highlight"><pre><span></span>The data has changed. First run `chartbook claims unlinked`, and keep the numbers it says differ: they are old, and no check reads them. Then use `chartbook run --check --json`. Each entry of `problems` with an `expected` has a file, a line and a position: put `expected` there in place of `cited`. On one line, start from the right, so that the other positions on it still hold. Change no other word. Repeat until no number is wrong. Correct the numbers from the first list too. Then read each sentence you changed, and list the ones whose words no longer fit.
+</pre></div>
+</div>
+<p>The last sentence matters most. “Rose” may have to become “fell”, and that is yours to decide.</p>
+<p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">claims</span> <span class="pre">unlinked</span></code> comes first because it finds a copy typed without a link, in a title or a caption, by the old number that the linked one still has. Once the linked number is right, the copy matches nothing. <a class="reference internal" href="../reference/claims-and-tables.html#findings-as-data"><span class="std std-ref">The findings as data</span></a> has every field, for a script of your own.</p>
+</section>
+<section id="hand-a-reviewer-the-list">
+<span id="paper-reviewer"></span><h2>Hand a reviewer the list<a class="headerlink" href="#hand-a-reviewer-the-list" title="Link to this heading">¶</a></h2>
+<p>For somebody who checks the paper number by number, write the list of its citations, as a page and as an Excel workbook:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>chartbook<span class="w"> </span>claims<span class="w"> </span>check-tex<span class="w"> </span>--appendix<span class="w"> </span>notes/fact-check.md<span class="w"> </span>--appendix<span class="w"> </span>fact-check.xlsx<span class="w"> </span>--catalog-url<span class="w"> </span>https://catalog.example.com
+</pre></div>
+</div>
+<p>Each number has a line, in the order of the paper:</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>#</p></th>
+<th class="head"><p>Status</p></th>
+<th class="head"><p>Source</p></th>
+<th class="head"><p>Written</p></th>
+<th class="head"><p>Claim Ref</p></th>
+<th class="head"><p>Stored Value</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>8</p></td>
+<td><p>OK</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">paper/main.tex:126</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">4.26\%</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">claim/forecast_band#forecast</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">4.2602</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>9</p></td>
+<td><p>OK</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">paper/main.tex:128</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">48</span> <span class="pre">bps</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">claim/forecast_band#half_width</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">47.6</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>10</p></td>
+<td><p>OK</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">paper/main.tex:130</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">3.78\%</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">claim/forecast_band#low</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">3.7842</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<p>The file also has the unit, and a fingerprint of what the number is stored in.</p>
+<ul class="simple">
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">notes/fact-check.md</span></code></strong> is a page of your project’s site, once you declare it as a note (<code class="docutils literal notranslate"><span class="pre">[notes.fact_check]</span></code>).</p></li>
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">fact-check.xlsx</span></code></strong> has two sheets. <code class="docutils literal notranslate"><span class="pre">Document</span> <span class="pre">Citations</span></code> has these lines, each with an <code class="docutils literal notranslate"><span class="pre">Open</span> <span class="pre">in</span> <span class="pre">Catalog</span></code> link, and the tables and figures. <code class="docutils literal notranslate"><span class="pre">Assets</span> <span class="pre">&amp;</span> <span class="pre">Lineage</span></code> has what each was made from, its fingerprint, and how its reviews stand.</p></li>
+</ul>
+<p>The address is that of your catalog, if it is <a class="reference internal" href="catalogs-and-data.html#catalog-on-the-web"><span class="std std-ref">on the web</span></a>. If not, leave <code class="docutils literal notranslate"><span class="pre">--catalog-url</span></code> out. The list is the same, without the links.</p>
+</section>
+<section id="next">
+<h2>Next<a class="headerlink" href="#next" title="Link to this heading">¶</a></h2>
+<ul class="simple">
+<li><p><a class="reference internal" href="audit-a-result.html"><span class="doc">Audit What a Result Rests On</span></a> — trace what every number in the paper rests on, and record who reviewed it</p></li>
+<li><p><a class="reference internal" href="depending-on-pipelines.html"><span class="doc">Use Another Project’s Data</span></a> — read another project’s data, and not only its numbers</p></li>
+<li><p><a class="reference internal" href="../reference/claims-and-tables.html"><span class="doc">Claims, Tables, and Reviews Reference</span></a> — every way to write a number, units, and how tables are drawn</p></li>
+</ul>
+</section>
+</section>
+
+</main>
+
+                  
+<!-- #Article navigation -->
+<nav class="clear-both py-8">
+  <ul class="text-secondary-content flex justify-between gap-4">
+    <li class="flex flex-col gap-1">
+      
+        <span class="flex items-center text-xs font-light">
+          <span class="icon-[prime--angle-left]"></span>
+          Previous
+        </span>
+        <a
+          class="hover:text-accent-content pl-1 text-sm underline"
+          href="numbers-in-a-paper.html"
+          title="Previous article"
+          >Keep the Numbers in Your Paper True</a
+        >
+      
+    </li>
+    <li class="flex flex-col gap-1 lg:items-end">
+      
+        <span class="flex items-center text-xs font-light">
+          Next
+          <span class="icon-[prime--angle-right]"></span>
+        </span>
+        <a
+          class="hover:text-accent-content pr-1 text-sm underline"
+          href="audit-a-result.html"
+          title="Next article"
+          >Audit What a Result Rests On</a
+        >
+      
+    </li>
+  </ul>
+</nav>
+<!-- .#Article navigation -->
+                  
+<!-- #Article footer -->
+<footer
+  class="article-footer border-base-200 text-secondary-content/80 my-4 border-t pt-8 text-sm"
+>
+  <div class="flex flex-col justify-between gap-4 lg:flex-row">
+    <div class="article-footer__left">
+      
+      
+    </div>
+    <div class="article-footer__right flex items-center gap-2">
+      
+        
+  <a
+    href="../_sources/guide/a-whole-paper.md.txt"
+    rel="nofollow"
+    class="show-page-source"
+    >Show page source</a
+  >
+        
+<a
+    href="https://github.com/backofficedev/chartbook/edit/main/docs_src/guide/a-whole-paper.md"
+    rel="nofollow"
+    class="edit-page-source"
+    >Edit on GitHub</a
+  >
+
+      
+    </div>
+  </div>
+</footer>
+<!-- .#Article footer -->
+                </article>
+
+                <!-- #Primary drawer (desktop) -->
+                <nav
+                  class="lg:sticky lg:top-[calc(var(--header-height)+var(--announcement-height,0px)+var(--header-padding))] lg:h-[calc(100vh-var(--header-height)-var(--announcement-height,0px)-calc(var(--header-padding)*2))] lg:overflow-y-auto scrollbar-overlay hidden lg:order-1 lg:block lg:w-2/12 lg:flex-none"
+                >
+                  
+<div class="global-toc">
+  <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../getting-started.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../tutorials/explore-a-catalog.html">Tutorial: Three Projects, One Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="concepts.html">Concepts</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Everyday Work</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="convert-a-project.html">Bring a Project You Already Have</a></li>
+<li class="toctree-l1"><a class="reference internal" href="starting-a-project.html">Start a New Project From the Template</a></li>
+<li class="toctree-l1"><a class="reference internal" href="find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="catalogs-and-data.html">Share With Your Co-authors</a></li>
+<li class="toctree-l1"><a class="reference internal" href="agents.html">Let Your Agent Use It</a></li>
+<li class="toctree-l1"><a class="reference internal" href="notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Papers and Audits</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Check a Whole Paper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="audit-a-result.html">Audit What a Result Rests On</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../reference/json.html">Machine-readable output</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../reference/configuration.html">Configuration Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../reference/sites.html">How the Build Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../reference/vocabulary.html">Vocabulary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../reference/api.html">API Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../reference/stability.html">Stability</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Project</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../upgrading.html">Upgrading</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../roadmap.html">Roadmap</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../contributing.html">Contributing</a></li>
+</ul>
+
+</div>
+                </nav>
+                <!-- .#Primary drawer (desktop) -->
+
+                <!-- #Secondary drawer (desktop) -->
+                <aside
+                  class="lg:sticky lg:top-[calc(var(--header-height)+var(--announcement-height,0px)+var(--header-padding))] lg:h-[calc(100vh-var(--header-height)-var(--announcement-height,0px)-calc(var(--header-padding)*2))] lg:overflow-y-auto scrollbar-overlay hidden lg:order-3 lg:block lg:w-2/12 lg:flex-none"
+                >
+                  
+
+  <div class="local-toc">
+    <p class="local-toc__caption mt-0 mb-4 font-semibold uppercase">
+      On this page
+    </p>
+    <ul>
+<li><a class="reference internal" href="#">Check a Whole Paper</a><ul>
+<li><a class="reference internal" href="#cite-a-cell-of-a-table">Cite a cell of a table</a></li>
+<li><a class="reference internal" href="#put-in-the-tables-and-figures">Put in the tables and figures</a></li>
+<li><a class="reference internal" href="#cite-another-projects-numbers">Cite another project’s numbers</a></li>
+<li><a class="reference internal" href="#let-your-agent-type-the-new-numbers">Let your agent type the new numbers</a></li>
+<li><a class="reference internal" href="#hand-a-reviewer-the-list">Hand a reviewer the list</a></li>
+<li><a class="reference internal" href="#next">Next</a></li>
+</ul>
+</li>
+</ul>
+
+  </div>
+
+                </aside>
+                <!-- .#Secondary drawer (desktop) -->
+              </div>
+            </main>
+
+            
+<footer class="p-4">
+  <div
+    class="text-secondary-content container mx-auto flex h-8 items-center justify-center text-center text-sm"
+  >
+    <div>
+        Copyright &copy;
+        2026, Jeremiah Bejarano.
+      <br class="lg:hidden" />
+      Made with
+      <a
+        href="https://www.sphinx-doc.org"
+        class="hover:text-accent-content underline"
+        >Sphinx</a
+      >
+      and
+      <a
+        href="https://readcraft.io/sphinx-clarity-theme/?utm_source=sphinx_clarity_theme"
+        class="hover:text-accent-content underline"
+        >Clarity Theme for Sphinx </a
+      >.
+    </div>
+  </div>
+</footer>
+          </div>
+
+          
+<!-- #Scroll to top -->
+<div id="scroll-to-top" class="toast toast-end">
+  <a
+    class="btn btn-secondary btn-sm"
+    href="#top"
+    aria-label="Scroll to top"
+  >
+    Back to top
+    <span class="icon-[prime--arrow-up] text-base"></span>
+  </a>
+</div>
+<!-- .#Scroll to top -->
+          
+<!-- #Search dialog -->
+<dialog id="searchModal" class="modal">
+  <div class="modal-box absolute top-8 lg:top-16">
+    <search>
+      <form action="../search.html" method="get">
+        <label class="input input-xl w-full">
+          <span class="icon-[prime--search] text-4xl"></span>
+          <input
+            type="search"
+            class="grow"
+            placeholder="Search the docs"
+            name="q"
+            placeholder="Search the documentation"
+            aria-label="Search the documentation"
+          />
+          <kbd class="kbd kbd-lg p-4">Enter</kbd>
+        </label>
+      </form>
+    </search>
+    <p class="mt-4 text-sm">
+      Press <kbd class="kbd">Enter</kbd> to search. Press
+      <kbd class="kbd">Esc</kbd> or click outside to close.
+    </p>
+  </div>
+  <form method="dialog" class="modal-backdrop">
+    <button>close</button>
+  </form>
+</dialog>
+<!-- .#Search dialog -->
+
+          <!-- ====================================================== -->
+          <!-- .Page content -->
+          <!-- ====================================================== -->
+
+          <!-- ====================================================== -->
+          <!-- Secondary drawer after markup -->
+          <!-- ====================================================== -->
+        </div>
+        <div class="drawer-side">
+          <label
+            for="secondary-drawer"
+            class="drawer-overlay"
+            aria-label="Close secondary sidebar"
+          ></label>
+          
+          <div
+            class="bg-base-100 text-base-content mt-[calc(var(--header-height)+var(--announcement-height,0px))] min-h-full w-80 overflow-y-auto p-4"
+          >
+            <!-- ==================================================== -->
+            <!-- Secondary drawer (mobile) content -->
+            <!-- ==================================================== -->
+            <div class="text-xs">
+
+  <div class="local-toc">
+    <p class="local-toc__caption mt-0 mb-4 font-semibold uppercase">
+      On this page
+    </p>
+    <ul>
+<li><a class="reference internal" href="#">Check a Whole Paper</a><ul>
+<li><a class="reference internal" href="#cite-a-cell-of-a-table">Cite a cell of a table</a></li>
+<li><a class="reference internal" href="#put-in-the-tables-and-figures">Put in the tables and figures</a></li>
+<li><a class="reference internal" href="#cite-another-projects-numbers">Cite another project’s numbers</a></li>
+<li><a class="reference internal" href="#let-your-agent-type-the-new-numbers">Let your agent type the new numbers</a></li>
+<li><a class="reference internal" href="#hand-a-reviewer-the-list">Hand a reviewer the list</a></li>
+<li><a class="reference internal" href="#next">Next</a></li>
+</ul>
+</li>
+</ul>
+
+  </div>
+</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ========================================================== -->
+      <!-- Primary drawer after markup -->
+      <!-- ========================================================== -->
+    </div>
+
+    <div class="drawer-side">
+      <label
+        for="primary-drawer"
+        aria-label="Close primary sidebar"
+        class="drawer-overlay"
+      ></label>
+      
+      <div
+        class="bg-base-100 text-base-content mt-[calc(var(--header-height)+var(--announcement-height,0px))] min-h-full w-80 overflow-y-auto p-4"
+      >
+        <!-- ===================================================== -->
+        <!-- Primary drawer (mobile) content -->
+        <!-- ===================================================== -->
+        <div class="text-xs">
+<div class="global-toc">
+  <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../getting-started.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../tutorials/explore-a-catalog.html">Tutorial: Three Projects, One Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="concepts.html">Concepts</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Everyday Work</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="convert-a-project.html">Bring a Project You Already Have</a></li>
+<li class="toctree-l1"><a class="reference internal" href="starting-a-project.html">Start a New Project From the Template</a></li>
+<li class="toctree-l1"><a class="reference internal" href="find-your-work.html">Find Your Work Again</a></li>
+<li class="toctree-l1"><a class="reference internal" href="depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="catalogs-and-data.html">Share With Your Co-authors</a></li>
+<li class="toctree-l1"><a class="reference internal" href="agents.html">Let Your Agent Use It</a></li>
+<li class="toctree-l1"><a class="reference internal" href="notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Papers and Audits</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Check a Whole Paper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="audit-a-result.html">Audit What a Result Rests On</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../reference/json.html">Machine-readable output</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../reference/configuration.html">Configuration Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../reference/claims-and-tables.html">Claims, Tables, and Reviews Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../reference/sites.html">How the Build Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../reference/vocabulary.html">Vocabulary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../reference/api.html">API Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../reference/stability.html">Stability</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Project</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../upgrading.html">Upgrading</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../roadmap.html">Roadmap</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../contributing.html">Contributing</a></li>
+</ul>
+
+</div></div>
+      </div>
+    </div>
+  </div>
+
+
+    
+    <script
+  defer
+  src="../_static/scripts/scroll-to-top.js"
+></script>
+
+<script>
+  window.ScrollspyConfig = {
+    rootMargin: "-120px 0px -60% 0px",
+  };
+</script>
+<script defer src="../_static/scripts/scrollspy.js"></script>
+
+
+
+
+  <script src="../_static/documentation_options.js?v=0b04a54a"></script>
+  <script src="../_static/doctools.js?v=c73fddf3"></script>
+  <script src="../_static/sphinx_highlight.js?v=36527ec2"></script>
+  <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+  <script src="../_static/copybutton.js?v=790d379a"></script>
+  <script src="../_static/design-tabs.js?v=f930bc37"></script>
+    </body>
+</html>

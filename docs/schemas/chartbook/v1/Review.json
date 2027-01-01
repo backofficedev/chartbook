@@ -43,11 +43,13 @@
     "scope": {
       "type": "string",
       "enum": [
+        "method",
+        "text",
         "value",
         "definition",
         "pipeline"
       ],
-      "description": "Whether target_hash binds to content_hash ('value'), spec_hash ('definition'), or, for a review of a whole dependency, the commit chartbook.lock pins ('pipeline', target_hash 'commit:<sha>', or 'commit:<sha>@<snapshot>' for a dependency pinned from a snapshot)."
+      "description": "What was reviewed, which says what target_hash is of: how the asset is made ('method', its spec_hash), what is written ('text', its content_hash), or, for a review of a whole dependency, the commit chartbook.lock pins ('pipeline', target_hash 'commit:<sha>', or 'commit:<sha>@<snapshot>' for a dependency pinned from a snapshot). A review from before 0.9.2 says 'definition' (a method) or 'value' (a claim's, a note's or a file's text; any other asset's data)."
     },
     "current": {
       "type": "boolean",
@@ -78,31 +80,57 @@
     },
     "spec_hash": {
       "type": "string",
-      "description": "On a value review: the asset's spec_hash when it was reviewed, so that a new definition of the same data makes the review stale. Written as `definition_hash` before ChartBook 0.7."
+      "description": "Of a review from before ChartBook 0.9.2, with the scope `value`: the asset's spec_hash when it was reviewed, so that the review is out of date once the asset is made in another way. Written as `definition_hash` before ChartBook 0.7."
     },
     "scores_hash": {
       "type": "string",
-      "description": "On a value review of a model: the hash of the scores it was given for."
+      "description": "Of a review from before ChartBook 0.9.2, with the scope `value`: the hash of the scores of a model that it was given for."
     },
     "scores": {
       "type": "object",
-      "description": "On a value review of a model: those scores, where they are few and short."
+      "description": "Of a review from before ChartBook 0.9.2, with the scope `value`: those scores, where they are few and short."
     },
     "reviewed_values": {
       "type": "object",
-      "description": "On a value review of a claim or a table: each number it was given for by its part (`ten_year`, `ols/beta`, `2026-10/rate`), where they are at most 50 and short."
+      "description": "Of a review from before ChartBook 0.9.2, with the scope `value`: each number of a claim or a table that it was given for, by its part (`ten_year`, `ols/beta`, `2026-10/rate`), where they are at most 50 and short."
     },
     "reviewed_text": {
       "type": "object",
-      "description": "On a value review of a claim: each number its text showed, by the link that says whose it is, where they are short."
+      "description": "On a review of a claim's text: each number the text showed, by the link that says whose it is, where they are short."
+    },
+    "reviewed_body": {
+      "type": "string",
+      "description": "On a review of a claim's text: the text as it was typed, a long one by its hash."
     },
     "reviewed_data": {
       "type": "object",
-      "description": "On a value review of a dataframe: how many rows it had (`rows`) and its last date (`last`)."
+      "description": "Of a review from before ChartBook 0.9.2, with the scope `value`: of a dataframe, how many rows it had (`rows`) and its last date (`last`)."
     },
     "reviewed_definition": {
       "type": "object",
-      "description": "On a definition review: the definition it was given for, a long text by its hash, where it is short."
+      "description": "On a method review: how the asset was defined when it was reviewed, a long text by its hash, where it is short; a claim's without its text."
+    },
+    "code_hash": {
+      "type": "string",
+      "description": "On a method review: the asset's `code_hash` when it was reviewed; absent where it named no code."
+    },
+    "reviewed_code": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "On a method review: each file of that code with its hash, where they are at most 50."
+    },
+    "code_named": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "On a method review: the files and patterns that `code` had when it was reviewed."
+    },
+    "at_commit": {
+      "type": "string",
+      "description": "The commit that has what was reviewed as it was, where it was committed."
     },
     "why": {
       "type": "string",
@@ -110,7 +138,7 @@
     },
     "hashed_before": {
       "type": "string",
-      "description": "The version of ChartBook before which the review was recorded, where only how the hash is made changed since and not what was reviewed."
+      "description": "Of an index made before ChartBook 0.9.2: the version before which the review was recorded, where it was out of date for that alone."
     }
   },
   "additionalProperties": false

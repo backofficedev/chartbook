@@ -47,6 +47,10 @@
   - ```{autodoc2-docstring} chartbook.identity.derive_pipeline_id
     :summary:
     ```
+* - {py:obj}`folder_name <chartbook.identity.folder_name>`
+  - ```{autodoc2-docstring} chartbook.identity.folder_name
+    :summary:
+    ```
 * - {py:obj}`forget_which_are_trusted <chartbook.identity.forget_which_are_trusted>`
   - ```{autodoc2-docstring} chartbook.identity.forget_which_are_trusted
     :summary:
@@ -378,6 +382,13 @@ Bases: {py:obj}`ValueError`
 :canonical: chartbook.identity.derive_pipeline_id
 
 ```{autodoc2-docstring} chartbook.identity.derive_pipeline_id
+```
+````
+
+````{py:function} folder_name(base_dir: pathlib.Path) -> str
+:canonical: chartbook.identity.folder_name
+
+```{autodoc2-docstring} chartbook.identity.folder_name
 ```
 ````
 

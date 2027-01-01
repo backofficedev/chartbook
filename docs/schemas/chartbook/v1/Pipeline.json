@@ -211,6 +211,23 @@
       "type": "string",
       "description": "When the pipeline's code last changed, in UTC, as a docs build worked it out: the last commit that touched the source where it is committed and unmodified, else the newest modification time. Present only in an index a docs build writes; an index built from a manifest as loaded leaves it out."
     },
+    "code": {
+      "type": [
+        "string",
+        "array"
+      ],
+      "items": {
+        "type": "string"
+      },
+      "description": "The code that every asset is made with, as [project] `code` names it: added to each asset's own."
+    },
+    "code_files": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "Each file that the `code` of an asset names, with the hash of its text; absent where none names any."
+    },
     "site_url": {
       "type": "string",
       "description": "Where the pipeline's own site is published, as the manifest declares it. Absent from a published index when it is a local file:// path."

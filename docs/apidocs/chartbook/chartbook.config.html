@@ -29,7 +29,7 @@
     <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
-    <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
+    <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=a67e0a27" />
 
 
   <link rel="icon" href="../../_static/logo.png" />
@@ -501,38 +501,44 @@ every pipeline and catalog one user or one organization builds
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.read_trust" title="chartbook.config.read_trust"><code class="xref py py-obj docutils literal notranslate"><span class="pre">read_trust</span></code></a></p></td>
 <td><p>The entries of the trust record (<code class="docutils literal notranslate"><span class="pre">docs_src/design/trust.md</span></code>), each a dict.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.record_repository_trust" title="chartbook.config.record_repository_trust"><code class="xref py py-obj docutils literal notranslate"><span class="pre">record_repository_trust</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.reading_a_stored_version" title="chartbook.config.reading_a_stored_version"><code class="xref py py-obj docutils literal notranslate"><span class="pre">reading_a_stored_version</span></code></a></p></td>
+<td><p>While files laid out from a store are read in this process: they are read as the build of a version reads them.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.record_repository_trust" title="chartbook.config.record_repository_trust"><code class="xref py py-obj docutils literal notranslate"><span class="pre">record_repository_trust</span></code></a></p></td>
 <td><p>Record that a build of any clone whose <code class="docutils literal notranslate"><span class="pre">origin</span></code> remote is <em>url</em> is trusted at <em>level</em>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.record_trust" title="chartbook.config.record_trust"><code class="xref py py-obj docutils literal notranslate"><span class="pre">record_trust</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.record_trust" title="chartbook.config.record_trust"><code class="xref py py-obj docutils literal notranslate"><span class="pre">record_trust</span></code></a></p></td>
 <td><p>Record in the trust file that a build of <em>path</em>, and of the folders inside it, is trusted at <em>level</em>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.recorded_trust" title="chartbook.config.recorded_trust"><code class="xref py py-obj docutils literal notranslate"><span class="pre">recorded_trust</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.recorded_trust" title="chartbook.config.recorded_trust"><code class="xref py py-obj docutils literal notranslate"><span class="pre">recorded_trust</span></code></a></p></td>
 <td><p>How far the trust record alone trusts <em>folder</em>: <code class="docutils literal notranslate"><span class="pre">&quot;run&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;render&quot;</span></code> or None.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.said_catalog_made" title="chartbook.config.said_catalog_made"><code class="xref py py-obj docutils literal notranslate"><span class="pre">said_catalog_made</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.said_catalog_made" title="chartbook.config.said_catalog_made"><code class="xref py py-obj docutils literal notranslate"><span class="pre">said_catalog_made</span></code></a></p></td>
 <td><p>The one line that says a catalog was made for you, and over which store.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.same_person" title="chartbook.config.same_person"><code class="xref py py-obj docutils literal notranslate"><span class="pre">same_person</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.same_person" title="chartbook.config.same_person"><code class="xref py py-obj docutils literal notranslate"><span class="pre">same_person</span></code></a></p></td>
 <td><p>Whether two names a store holds are one person’s: in any letter case, as an email is; an empty one is no one’s.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.says_yes" title="chartbook.config.says_yes"><code class="xref py py-obj docutils literal notranslate"><span class="pre">says_yes</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.says_yes" title="chartbook.config.says_yes"><code class="xref py py-obj docutils literal notranslate"><span class="pre">says_yes</span></code></a></p></td>
 <td><p>Whether a variable of the environment that is yes or no says yes: it is set, and not to <code class="docutils literal notranslate"><span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">false</span></code>, <code class="docutils literal notranslate"><span class="pre">no</span></code>, <code class="docutils literal notranslate"><span class="pre">off</span></code> or nothing.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.set_default_catalog_path" title="chartbook.config.set_default_catalog_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">set_default_catalog_path</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.set_default_catalog_path" title="chartbook.config.set_default_catalog_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">set_default_catalog_path</span></code></a></p></td>
 <td><p>Set the default catalog path in global settings.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.shown_store_url" title="chartbook.config.shown_store_url"><code class="xref py py-obj docutils literal notranslate"><span class="pre">shown_store_url</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.shown_store_url" title="chartbook.config.shown_store_url"><code class="xref py py-obj docutils literal notranslate"><span class="pre">shown_store_url</span></code></a></p></td>
 <td><p>A store URL as it may be printed: with no user name or password in it, nor in a URL among its options.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.site_look_environment" title="chartbook.config.site_look_environment"><code class="xref py py-obj docutils literal notranslate"><span class="pre">site_look_environment</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.site_look_environment" title="chartbook.config.site_look_environment"><code class="xref py py-obj docutils literal notranslate"><span class="pre">site_look_environment</span></code></a></p></td>
 <td><p>The environment variables that give a <code class="docutils literal notranslate"><span class="pre">chartbook</span></code> this one starts the same look (:func:<code class="docutils literal notranslate"><span class="pre">get_site_look</span></code>).</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.site_look_of" title="chartbook.config.site_look_of"><code class="xref py py-obj docutils literal notranslate"><span class="pre">site_look_of</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.site_look_of" title="chartbook.config.site_look_of"><code class="xref py py-obj docutils literal notranslate"><span class="pre">site_look_of</span></code></a></p></td>
 <td><p>The look (:func:<code class="docutils literal notranslate"><span class="pre">get_site_look</span></code>) a build of <em>manifest</em> uses: read once, then kept with it.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.store_kind" title="chartbook.config.store_kind"><code class="xref py py-obj docutils literal notranslate"><span class="pre">store_kind</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.store_kind" title="chartbook.config.store_kind"><code class="xref py py-obj docutils literal notranslate"><span class="pre">store_kind</span></code></a></p></td>
 <td><p>The kind of store a URL names: <code class="docutils literal notranslate"><span class="pre">folder</span></code> for a path or <code class="docutils literal notranslate"><span class="pre">file://</span></code>, else its scheme.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.store_url_for_a_catalog" title="chartbook.config.store_url_for_a_catalog"><code class="xref py py-obj docutils literal notranslate"><span class="pre">store_url_for_a_catalog</span></code></a></p></td>
+<td><p>A store URL as it is written to a catalog: the store in <code class="docutils literal notranslate"><span class="pre">~/.chartbook</span></code> from the home folder, since a catalog may be synced or shared and that is right for each person; any other as it is.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.stored_version_build" title="chartbook.config.stored_version_build"><code class="xref py py-obj docutils literal notranslate"><span class="pre">stored_version_build</span></code></a></p></td>
 <td><p>Whether this build is of a version laid out from the store by a catalog build (:data:<code class="docutils literal notranslate"><span class="pre">STORED_VERSION_ENV_VAR</span></code>).</p></td>
@@ -565,19 +571,25 @@ every pipeline and catalog one user or one organization builds
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.ACCENT_COLOR" title="chartbook.config.ACCENT_COLOR"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ACCENT_COLOR</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.CACHE_ENV_VAR" title="chartbook.config.CACHE_ENV_VAR"><code class="xref py py-obj docutils literal notranslate"><span class="pre">CACHE_ENV_VAR</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.ASKED_BY_ENV_VAR" title="chartbook.config.ASKED_BY_ENV_VAR"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ASKED_BY_ENV_VAR</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.DEFAULT_WRITER" title="chartbook.config.DEFAULT_WRITER"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DEFAULT_WRITER</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.CACHE_ENV_VAR" title="chartbook.config.CACHE_ENV_VAR"><code class="xref py py-obj docutils literal notranslate"><span class="pre">CACHE_ENV_VAR</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.GIT_CACHE_ENV_VAR" title="chartbook.config.GIT_CACHE_ENV_VAR"><code class="xref py py-obj docutils literal notranslate"><span class="pre">GIT_CACHE_ENV_VAR</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.DEFAULT_WRITER" title="chartbook.config.DEFAULT_WRITER"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DEFAULT_WRITER</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.MACHINE_ENV_VAR" title="chartbook.config.MACHINE_ENV_VAR"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MACHINE_ENV_VAR</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.GIT_CACHE_ENV_VAR" title="chartbook.config.GIT_CACHE_ENV_VAR"><code class="xref py py-obj docutils literal notranslate"><span class="pre">GIT_CACHE_ENV_VAR</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.MACHINE_FILE" title="chartbook.config.MACHINE_FILE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MACHINE_FILE</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.MACHINE_ENV_VAR" title="chartbook.config.MACHINE_ENV_VAR"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MACHINE_ENV_VAR</span></code></a></p></td>
+<td></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.MACHINE_FILE" title="chartbook.config.MACHINE_FILE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MACHINE_FILE</span></code></a></p></td>
+<td></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.config.OWN_STORE_IN_A_CATALOG" title="chartbook.config.OWN_STORE_IN_A_CATALOG"><code class="xref py py-obj docutils literal notranslate"><span class="pre">OWN_STORE_IN_A_CATALOG</span></code></a></p></td>
 <td></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.config.PUBLISHED_ONLY_ENV_VAR" title="chartbook.config.PUBLISHED_ONLY_ENV_VAR"><code class="xref py py-obj docutils literal notranslate"><span class="pre">PUBLISHED_ONLY_ENV_VAR</span></code></a></p></td>
@@ -625,6 +637,12 @@ every pipeline and catalog one user or one organization builds
 </dd></dl>
 
 <dl class="py data">
+<dt class="sig sig-object py" id="chartbook.config.ASKED_BY_ENV_VAR">
+<span class="sig-prename descclassname"><span class="pre">chartbook.config.</span></span><span class="sig-name descname"><span class="pre">ASKED_BY_ENV_VAR</span></span><a class="headerlink" href="#chartbook.config.ASKED_BY_ENV_VAR" title="Link to this definition">¶</a></dt>
+<dd><p>‘CHARTBOOK_BUILD_ASKED_BY’</p>
+</dd></dl>
+
+<dl class="py data">
 <dt class="sig sig-object py" id="chartbook.config.CACHE_ENV_VAR">
 <span class="sig-prename descclassname"><span class="pre">chartbook.config.</span></span><span class="sig-name descname"><span class="pre">CACHE_ENV_VAR</span></span><a class="headerlink" href="#chartbook.config.CACHE_ENV_VAR" title="Link to this definition">¶</a></dt>
 <dd><p>‘CHARTBOOK_CACHE’</p>
@@ -652,6 +670,12 @@ every pipeline and catalog one user or one organization builds
 <dt class="sig sig-object py" id="chartbook.config.MACHINE_FILE">
 <span class="sig-prename descclassname"><span class="pre">chartbook.config.</span></span><span class="sig-name descname"><span class="pre">MACHINE_FILE</span></span><a class="headerlink" href="#chartbook.config.MACHINE_FILE" title="Link to this definition">¶</a></dt>
 <dd><p>‘machine-id’</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="chartbook.config.OWN_STORE_IN_A_CATALOG">
+<span class="sig-prename descclassname"><span class="pre">chartbook.config.</span></span><span class="sig-name descname"><span class="pre">OWN_STORE_IN_A_CATALOG</span></span><a class="headerlink" href="#chartbook.config.OWN_STORE_IN_A_CATALOG" title="Link to this definition">¶</a></dt>
+<dd><p>‘~/.chartbook/store’</p>
 </dd></dl>
 
 <dl class="py data">
@@ -1269,6 +1293,15 @@ names the file.</p>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="chartbook.config.reading_a_stored_version">
+<span class="sig-prename descclassname"><span class="pre">chartbook.config.</span></span><span class="sig-name descname"><span class="pre">reading_a_stored_version</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/chartbook/config.html#reading_a_stored_version"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.config.reading_a_stored_version" title="Link to this definition">¶</a></dt>
+<dd><p>While files laid out from a store are read in this process: they are read as the build of a version reads them.</p>
+<p>A build says so to the process it starts, with :data:<code class="docutils literal notranslate"><span class="pre">UNTRUSTED_ENV_VAR</span></code>
+and :data:<code class="docutils literal notranslate"><span class="pre">STORED_VERSION_ENV_VAR</span></code>. This holds for the code inside it
+alone: another thread reads the user’s own files as before.</p>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="chartbook.config.record_repository_trust">
 <span class="sig-prename descclassname"><span class="pre">chartbook.config.</span></span><span class="sig-name descname"><span class="pre">record_repository_trust</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">url</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">level</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/config.html#record_repository_trust"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.config.record_repository_trust" title="Link to this definition">¶</a></dt>
 <dd><p>Record that a build of any clone whose <code class="docutils literal notranslate"><span class="pre">origin</span></code> remote is <em>url</em> is trusted at <em>level</em>.</p>
@@ -1403,6 +1436,12 @@ or the settings are faulty (:func:<code class="docutils literal notranslate"><sp
 <dt class="sig sig-object py" id="chartbook.config.store_kind">
 <span class="sig-prename descclassname"><span class="pre">chartbook.config.</span></span><span class="sig-name descname"><span class="pre">store_kind</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">url</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/config.html#store_kind"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.config.store_kind" title="Link to this definition">¶</a></dt>
 <dd><p>The kind of store a URL names: <code class="docutils literal notranslate"><span class="pre">folder</span></code> for a path or <code class="docutils literal notranslate"><span class="pre">file://</span></code>, else its scheme.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.config.store_url_for_a_catalog">
+<span class="sig-prename descclassname"><span class="pre">chartbook.config.</span></span><span class="sig-name descname"><span class="pre">store_url_for_a_catalog</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">url</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/config.html#store_url_for_a_catalog"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.config.store_url_for_a_catalog" title="Link to this definition">¶</a></dt>
+<dd><p>A store URL as it is written to a catalog: the store in <code class="docutils literal notranslate"><span class="pre">~/.chartbook</span></code> from the home folder, since a catalog may be synced or shared and that is right for each person; any other as it is.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -1566,7 +1605,7 @@ several repositories covers the worktrees of each, and those are not looked for.
   >
         
 <a
-    href="https://github.com/backofficedev/chartbook/edit/main/docs_src/{path}"
+    href="https://github.com/backofficedev/chartbook/edit/main/docs_src/apidocs/chartbook/chartbook.config.md"
     rel="nofollow"
     class="edit-page-source"
     >Edit on GitHub</a
@@ -1588,19 +1627,25 @@ several repositories covers the worktrees of each, and those are not looked for.
   <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Tutorial: Three Projects, One Catalog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Everyday Work</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/convert-a-project.html">Bring a Project You Already Have</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start a New Project From the Template</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Co-authors</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Papers and Audits</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/a-whole-paper.html">Check a Whole Paper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
@@ -1627,6 +1672,8 @@ several repositories covers the worktrees of each, and those are not looked for.
 <li class="toctree-l2"><a class="reference internal" href="chartbook.unlinked.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.unlinked</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviewed.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviewed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.to_review.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.to_review</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.code.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.code</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
@@ -1649,6 +1696,7 @@ several repositories covers the worktrees of each, and those are not looked for.
 <li class="toctree-l2"><a class="reference internal" href="chartbook.hashing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.hashing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.rowhash.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.rowhash</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.standins.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.standins</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.cited.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cited</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.store.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.store</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.stores.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.stores</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.stores.s3.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.stores.s3</span></code></a></li>
@@ -1667,7 +1715,6 @@ several repositories covers the worktrees of each, and those are not looked for.
 <li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
@@ -1693,9 +1740,7 @@ several repositories covers the worktrees of each, and those are not looked for.
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading.html">Upgrading</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
@@ -1722,11 +1767,13 @@ several repositories covers the worktrees of each, and those are not looked for.
 <li><a class="reference internal" href="#data">Data</a></li>
 <li><a class="reference internal" href="#api">API</a><ul>
 <li><a class="reference internal" href="#chartbook.config.ACCENT_COLOR"><code class="docutils literal notranslate"><span class="pre">ACCENT_COLOR</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.config.ASKED_BY_ENV_VAR"><code class="docutils literal notranslate"><span class="pre">ASKED_BY_ENV_VAR</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.CACHE_ENV_VAR"><code class="docutils literal notranslate"><span class="pre">CACHE_ENV_VAR</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.DEFAULT_WRITER"><code class="docutils literal notranslate"><span class="pre">DEFAULT_WRITER</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.GIT_CACHE_ENV_VAR"><code class="docutils literal notranslate"><span class="pre">GIT_CACHE_ENV_VAR</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.MACHINE_ENV_VAR"><code class="docutils literal notranslate"><span class="pre">MACHINE_ENV_VAR</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.MACHINE_FILE"><code class="docutils literal notranslate"><span class="pre">MACHINE_FILE</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.config.OWN_STORE_IN_A_CATALOG"><code class="docutils literal notranslate"><span class="pre">OWN_STORE_IN_A_CATALOG</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.PUBLISHED_ONLY_ENV_VAR"><code class="docutils literal notranslate"><span class="pre">PUBLISHED_ONLY_ENV_VAR</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.SITE_ENV_VARS"><code class="docutils literal notranslate"><span class="pre">SITE_ENV_VARS</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.STORED_VERSION_ENV_VAR"><code class="docutils literal notranslate"><span class="pre">STORED_VERSION_ENV_VAR</span></code></a></li>
@@ -1774,6 +1821,7 @@ several repositories covers the worktrees of each, and those are not looked for.
 <li><a class="reference internal" href="#chartbook.config.read_settings"><code class="docutils literal notranslate"><span class="pre">read_settings()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.read_system_settings"><code class="docutils literal notranslate"><span class="pre">read_system_settings()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.read_trust"><code class="docutils literal notranslate"><span class="pre">read_trust()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.config.reading_a_stored_version"><code class="docutils literal notranslate"><span class="pre">reading_a_stored_version()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.record_repository_trust"><code class="docutils literal notranslate"><span class="pre">record_repository_trust()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.record_trust"><code class="docutils literal notranslate"><span class="pre">record_trust()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.recorded_trust"><code class="docutils literal notranslate"><span class="pre">recorded_trust()</span></code></a></li>
@@ -1785,6 +1833,7 @@ several repositories covers the worktrees of each, and those are not looked for.
 <li><a class="reference internal" href="#chartbook.config.site_look_environment"><code class="docutils literal notranslate"><span class="pre">site_look_environment()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.site_look_of"><code class="docutils literal notranslate"><span class="pre">site_look_of()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.store_kind"><code class="docutils literal notranslate"><span class="pre">store_kind()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.config.store_url_for_a_catalog"><code class="docutils literal notranslate"><span class="pre">store_url_for_a_catalog()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.stored_version_build"><code class="docutils literal notranslate"><span class="pre">stored_version_build()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.trust_of"><code class="docutils literal notranslate"><span class="pre">trust_of()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.trusted_by"><code class="docutils literal notranslate"><span class="pre">trusted_by()</span></code></a></li>
@@ -1911,11 +1960,13 @@ several repositories covers the worktrees of each, and those are not looked for.
 <li><a class="reference internal" href="#data">Data</a></li>
 <li><a class="reference internal" href="#api">API</a><ul>
 <li><a class="reference internal" href="#chartbook.config.ACCENT_COLOR"><code class="docutils literal notranslate"><span class="pre">ACCENT_COLOR</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.config.ASKED_BY_ENV_VAR"><code class="docutils literal notranslate"><span class="pre">ASKED_BY_ENV_VAR</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.CACHE_ENV_VAR"><code class="docutils literal notranslate"><span class="pre">CACHE_ENV_VAR</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.DEFAULT_WRITER"><code class="docutils literal notranslate"><span class="pre">DEFAULT_WRITER</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.GIT_CACHE_ENV_VAR"><code class="docutils literal notranslate"><span class="pre">GIT_CACHE_ENV_VAR</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.MACHINE_ENV_VAR"><code class="docutils literal notranslate"><span class="pre">MACHINE_ENV_VAR</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.MACHINE_FILE"><code class="docutils literal notranslate"><span class="pre">MACHINE_FILE</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.config.OWN_STORE_IN_A_CATALOG"><code class="docutils literal notranslate"><span class="pre">OWN_STORE_IN_A_CATALOG</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.PUBLISHED_ONLY_ENV_VAR"><code class="docutils literal notranslate"><span class="pre">PUBLISHED_ONLY_ENV_VAR</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.SITE_ENV_VARS"><code class="docutils literal notranslate"><span class="pre">SITE_ENV_VARS</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.STORED_VERSION_ENV_VAR"><code class="docutils literal notranslate"><span class="pre">STORED_VERSION_ENV_VAR</span></code></a></li>
@@ -1963,6 +2014,7 @@ several repositories covers the worktrees of each, and those are not looked for.
 <li><a class="reference internal" href="#chartbook.config.read_settings"><code class="docutils literal notranslate"><span class="pre">read_settings()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.read_system_settings"><code class="docutils literal notranslate"><span class="pre">read_system_settings()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.read_trust"><code class="docutils literal notranslate"><span class="pre">read_trust()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.config.reading_a_stored_version"><code class="docutils literal notranslate"><span class="pre">reading_a_stored_version()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.record_repository_trust"><code class="docutils literal notranslate"><span class="pre">record_repository_trust()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.record_trust"><code class="docutils literal notranslate"><span class="pre">record_trust()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.recorded_trust"><code class="docutils literal notranslate"><span class="pre">recorded_trust()</span></code></a></li>
@@ -1974,6 +2026,7 @@ several repositories covers the worktrees of each, and those are not looked for.
 <li><a class="reference internal" href="#chartbook.config.site_look_environment"><code class="docutils literal notranslate"><span class="pre">site_look_environment()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.site_look_of"><code class="docutils literal notranslate"><span class="pre">site_look_of()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.store_kind"><code class="docutils literal notranslate"><span class="pre">store_kind()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.config.store_url_for_a_catalog"><code class="docutils literal notranslate"><span class="pre">store_url_for_a_catalog()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.stored_version_build"><code class="docutils literal notranslate"><span class="pre">stored_version_build()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.trust_of"><code class="docutils literal notranslate"><span class="pre">trust_of()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.config.trusted_by"><code class="docutils literal notranslate"><span class="pre">trusted_by()</span></code></a></li>
@@ -2018,19 +2071,25 @@ several repositories covers the worktrees of each, and those are not looked for.
   <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Tutorial: Three Projects, One Catalog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Everyday Work</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/convert-a-project.html">Bring a Project You Already Have</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start a New Project From the Template</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Co-authors</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Papers and Audits</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/a-whole-paper.html">Check a Whole Paper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
@@ -2057,6 +2116,8 @@ several repositories covers the worktrees of each, and those are not looked for.
 <li class="toctree-l2"><a class="reference internal" href="chartbook.unlinked.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.unlinked</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviewed.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviewed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.to_review.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.to_review</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.code.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.code</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
@@ -2079,6 +2140,7 @@ several repositories covers the worktrees of each, and those are not looked for.
 <li class="toctree-l2"><a class="reference internal" href="chartbook.hashing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.hashing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.rowhash.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.rowhash</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.standins.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.standins</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.cited.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cited</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.store.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.store</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.stores.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.stores</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.stores.s3.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.stores.s3</span></code></a></li>
@@ -2097,7 +2159,6 @@ several repositories covers the worktrees of each, and those are not looked for.
 <li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
@@ -2123,9 +2184,7 @@ several repositories covers the worktrees of each, and those are not looked for.
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading.html">Upgrading</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
@@ -2153,11 +2212,11 @@ several repositories covers the worktrees of each, and those are not looked for.
 
 
 
-  <script src="../../_static/documentation_options.js?v=997b7ba1"></script>
+  <script src="../../_static/documentation_options.js?v=0b04a54a"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
-  <script src="../../_static/copybutton.js?v=f281be69"></script>
+  <script src="../../_static/copybutton.js?v=790d379a"></script>
   <script src="../../_static/design-tabs.js?v=f930bc37"></script>
     </body>
 </html>

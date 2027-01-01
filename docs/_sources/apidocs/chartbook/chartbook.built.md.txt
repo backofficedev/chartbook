@@ -99,6 +99,10 @@
   - ```{autodoc2-docstring} chartbook.built.never_started
     :summary:
     ```
+* - {py:obj}`not_as_it_says <chartbook.built.not_as_it_says>`
+  - ```{autodoc2-docstring} chartbook.built.not_as_it_says
+    :summary:
+    ```
 * - {py:obj}`not_to_be_shown_as_built <chartbook.built.not_to_be_shown_as_built>`
   - ```{autodoc2-docstring} chartbook.built.not_to_be_shown_as_built
     :summary:
@@ -616,6 +620,13 @@ Bases: {py:obj}`Exception`
 :canonical: chartbook.built.never_started
 
 ```{autodoc2-docstring} chartbook.built.never_started
+```
+````
+
+````{py:function} not_as_it_says(building: chartbook.built.Building) -> None
+:canonical: chartbook.built.not_as_it_says
+
+```{autodoc2-docstring} chartbook.built.not_as_it_says
 ```
 ````
 

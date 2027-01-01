@@ -186,9 +186,14 @@ CI runs these on every pull request, besides the suite on each Python and on Win
 | `tests/test_every_command_stopped_at_a_write.py` | a command that writes, stopped at its writes by Ctrl-C, a full disk or a kill, leaves each file whole or absent, and finishes when it is typed again |
 | `tests/test_every_command_beside_another.py` | two commands that write, one held at a write while the other runs, end as if one had come after the other |
 | `tests/test_every_command_with_a_broken_file.py` | every kind of file that a command opens, made empty, cut short, nested too deep, a folder, not to be read, or given a value of a wrong type at any key: no traceback, the file is named, and nothing is changed. All JSON is read through `chartbook.jsonfile` |
-| `tests/test_every_command_it_names_works.py` | each `chartbook` command that a message tells a person to type, in seven states that make commands say what to do: it exists with those words, says the folder when it was asked about a project elsewhere, says the store where there are several, and is not the one just refused. And no line that a command says has `None`, `,,` or a `{name}` that was not filled in |
+| `tests/test_every_command_it_names_works.py` | each `chartbook` command that a message tells a person to type, in thirteen states that make commands say what to do, reviews that are asked for and out of date among them: it exists with those words, says the folder when it was asked about a project elsewhere, says the store where there are several, and is not the one just refused. A line of its own under "To review it:" is typed as it stands, and what that says to type too: it does not go in a circle, nor end where nothing is said to type, and "To see what is to review:" shows something. And no line that a command says has `None`, `,,`, a `{name}` that was not filled in, a number such as 0.30000000000000004, or, in what it quotes of a text, `**`, a link's brackets or a number without its unit |
+| `tests/test_every_question_takes_any_answer.py` | every question that a command asks at a terminal, found in the code, is answered yes, no, Enter, something else and nothing: no traceback. And so where a file of the project was removed, cut short or changed while the person thought. A new question fails until it has a line in `ASKED`, or its tests are named in `ELSEWHERE` |
+| `tests/test_every_kind_of_asset_is_alike.py` | a key of `chartbook.toml` that does something for three kinds of asset does it for every kind that takes it; the project, its snapshot, a catalog and the lockfile of a project that reads it by store, folder or git have the same hash of its data, its definition and its code; and `chartbook index diff` says each field of a record in a person's words. Kinds, keys and fields come from ChartBook's own lists |
 | `tests/test_every_command_by_another_path.py` | every command gives the same answer for the same folder by another spelling: with `..` in it, as `.`, through a link, in other capitals, and a `CHARTBOOK_STORE` that is relative. In a folder whose name has `[ ]`, a quote, `%`, `#`, `{ }` and an accent it does the same as in a plain one. From a folder inside a project it works, or names the project's folder |
 | `tests/test_every_command_grows_evenly.py` | twice the assets is about twice the work in every command: what each function calls is counted, not timed, in projects of 10, 20 and 40 dataframes and charts and half as many of each other kind, and none looks through every asset again for each. A new command fails until it is typed there or is in `NOT_HERE` with the reason |
+| `tests/test_reviews_say_the_same_everywhere.py` | whether a review holds, after each way an asset can change, is the same in the audit, the list, a policy, the index, the site and the workbook; and, seen from elsewhere, in a catalog and in a project that takes the reviews for its own by store, folder or git. So too for the reviews that 0.9.1 recorded |
+| `tests/test_reviews_outlive_a_move.py` | a project whose every asset is reviewed says the same, word for word, asked a second time, cloned (on Windows too), copied, moved, read through a link, touched, or with a `__pycache__` in its code. What is no change is a list: add to it |
+| `tests/test_files_of_earlier_releases.py` | the reviews, the lockfile and the snapshot in `tests/fixtures/written_by_0.9.1.zip`, which 0.9.1 wrote, are read by this version: each review holds, each pin is met, each asset pinned can be reviewed, its hashes are those of a new snapshot, and a rule in the old words stops nothing. What a command says to type is typed. After a release, `tests/written_by_a_release.py` makes the next zip with that release's code, and the test reads every zip there is |
 | `tests/test_every_change_makes_a_snapshot.py` | each file that a build made, whatever kind of asset names it, is changed alone: `chartbook snapshot` makes a snapshot with the new bytes, and typed again makes none |
 | `tests/test_messages_about_versions.py` | every command that meets a manifest, a lockfile, a store or a snapshot of a later ChartBook says it in one sentence and one command that is alone on its line, however ChartBook was installed |
 | `tests/test_newer.py` | the notice of a later ChartBook: once a day, to a person at a terminal, and in no other case; no command waits for the network, and no test asks PyPI |
@@ -203,11 +208,11 @@ CI runs these on every pull request, besides the suite on each Python and on Win
 | `tests/test_a_site_built_again.py` | a site built again after a change is, byte for byte, the one built from nothing, and one built again with no change writes nothing. Every file that a page is made of is changed in turn |
 | `tests/test_a_site_of_an_untrusted_folder.py` | from a folder that is somebody else's, a site has nothing from outside it: by a link, by a field, or by what a text asks for. What a snapshot says runs nothing on a catalog's own pages |
 | `tests/test_a_report_with_files_beside_it.py` | an HTML report with a folder of pictures and styles beside it is whole on every site and in what `publish` stages |
-| `tests/installed/check.py` | the two packages as people install them; and someone still on the last release (the template's `_chartbook_version`) reads what this version pinned and snapshotted, and this version what that one made; and a release after this one, which is this one with a later number: the tool or a project is brought to it before the other, the tool says that there is one, and each line that is then said is typed as it is |
+| `tests/installed/check.py` | the two packages as people install them; and someone still on the last release (the template's `_chartbook_version`) reads what this version pinned and snapshotted, and this version what that one made; and a release after this one, which is this one with a later number: the tool or a project is brought to it before the other, the tool says that there is one, and each line that is then said is typed as it is; and a site made with Sphinx and with MkDocs from the newest version of every library, which `uv.lock` does not have. It also runs each Monday (`next-python.yml`), since a library can break a new installation with no change of ours |
 
 A new command fails the suite until it has a line in `BUDGETS`, one in `LINES` of `tests/test_every_command_in_json.py`, and its keys in `src/chartbook/_answer_shapes.py`. It is then in `tests/test_every_command_behaves.py` too, but not in its check of a command run twice, which has a list of its own: `AGAIN`. The counts are what catches a slow command, as they are the same on every computer; the time limit is for a cost they miss, such as what polars and DuckDB read by themselves. If a budget stops you, look at what the command opens before you raise the number, and give the reason in the pull request.
 
-The seven that begin with `test_every_command_` and use `tests/every_command.py` type every command on one small computer: three stores, four projects, a home. A new command fails until it has a `Line` in `COMMANDS` there, with the places it may change, and a command that writes fails until it is in a pair of `test_every_command_beside_another.py`. The files that are broken are found by what the commands open. To be fast they try a share of the cases, the same ones each time. Before you change how ChartBook writes or reads its files, try them all, which takes many minutes: set `CHARTBOOK_EVERY_WRITE=1`, `CHARTBOOK_EVERY_STATE=1` and `CHARTBOOK_EVERY_FAULT=1`. The share of `test_every_command_with_a_broken_file.py` moves when a command gets a line, so CI also tries every file broken in every way with every command that opens it, in the job `every-fault`: `CHARTBOOK_EVERY_FAULT=1 uv run pytest -n logical tests/test_every_command_with_a_broken_file.py -k "not a_value_of_a_wrong_type"`.
+The seven that begin with `test_every_command_` and use `tests/every_command.py` type every command on one small computer: three stores, four projects, a home. A new command fails until it has a `Line` in `COMMANDS` there, with the places it may change, and a command that writes fails until it is in a pair of `test_every_command_beside_another.py`. The files that are broken are found by what the commands open, and those that a person edits or git merges are listed in `EDITED` of `test_every_command_with_a_broken_file.py`: put a new one there. To be fast they try a share of the cases, the same ones each time. Before you change how ChartBook writes or reads its files, try them all, which takes many minutes: set `CHARTBOOK_EVERY_WRITE=1`, `CHARTBOOK_EVERY_STATE=1` and `CHARTBOOK_EVERY_FAULT=1`. The share of `test_every_command_with_a_broken_file.py` moves when a command gets a line, so CI also tries every file broken in every way with every command that opens it, in the job `every-fault`: `CHARTBOOK_EVERY_FAULT=1 uv run pytest -n logical tests/test_every_command_with_a_broken_file.py -k "not a_value_of_a_wrong_type"`.
 
 Whether one of ChartBook's own files is there (the catalog, the settings, the trust record, a store's `store.json`) is asked with `chartbook.jsonfile.is_file`, which says no only where nothing is there and raises, naming the file, for a folder or a dead link in its place; `tests/test_source_rules.py` refuses `.is_file()` and `.exists()` on them.
 
@@ -248,7 +253,7 @@ A build that cannot record the commit stops and says what to do: a folder whose 
 
 Between releases, `main` carries a development version: right after `0.7.0` is released, `src/chartbook/__about__.py` says `0.7.1.dev0`. An install from `main` then never reads as the release, and `pip install -U chartbook-cli` replaces it with the release when that comes out (a development version is older than its release). The skill's `chartbook-version` in `src/chartbook/skills/SKILL.md` (and its two copies) follows it. The template's `_chartbook_version` in `template/cookiecutter.json` stays at the last release, `0.7.0`: it is the floor a new project asks for, and a development version is on no index, so a project made from `main`, or moved to it by `cruft update`, could not be installed.
 
-A release sets all of them to its own version (`0.8.0`), with the three places in `packages/chartbook-cli` that say it, and tests keep them in step: those and the skill's equal to the package's, and the template's equal to it at a release and an earlier release in between. Where `SINCE` in `src/chartbook/lock.py` names a development version (`0.8.0.dev0`), the release sets it to the final one (`0.8.0`); a test stops a release that did not. Once the release is published, `main` moves on to the next development version (`0.8.1.dev0`). When a breaking change is merged after that, the next release is no patch release, and the development version says so (`0.9.0.dev0`).
+A release sets all of them to its own version (`0.8.0`), with the three places in `packages/chartbook-cli` that say it. Then `uv lock` writes the new version into `uv.lock`, and in `docs_src/changelog.md` `[Unreleased]` becomes `[0.8.0] - 2026-12-24`. Tests keep the versions in step: those and the skill's equal to the package's, and the template's equal to it at a release and an earlier release in between. Where `SINCE` in `src/chartbook/lock.py` names a development version (`0.8.0.dev0`), the release sets it to the final one (`0.8.0`); a test stops a release that did not. Once the release is published, `main` moves on to the next development version (`0.8.1.dev0`). When a breaking change is merged after that, the next release is no patch release, and the development version says so (`0.9.0.dev0`).
 
 Publishing is by hand, never a doit task: after the tag, from the clean checkout at that commit,
 
@@ -262,6 +267,44 @@ uv publish dist/chartbook_cli-0.9.0.tar.gz dist/chartbook_cli-0.9.0-py3-none-any
 That is PyPI, with the token from `UV_PUBLISH_TOKEN` or `--token`.
 
 `chartbook` goes first, since `chartbook-cli` asks for exactly that version of it. Name the files. `uv publish` alone uploads everything in `dist/`, which keeps the builds of before, development versions among them, and PyPI never takes a version number twice.
+
+### The docs and the demo catalog
+
+GitHub Pages serves the docs from the `docs/` folder of this repository's `gh-pages` branch. It serves the demo catalog, the one that {doc}`the tutorial <tutorials/explore-a-catalog>` makes, from a repository of its own, [backofficedev/demo-catalog](https://github.com/backofficedev/demo-catalog). The numbers of the tutorial's example PDF link into it, so one script makes both. It does what the tutorial says, and publishes nothing:
+
+```bash
+cd web
+npm ci
+npm run build
+cd ..
+uv run python docs_src/_demo/make_demo_catalog.py
+```
+
+It clones the four public repositories into a temporary folder, and takes some five minutes. It needs `xelatex` and `pdftoppm` (of Poppler). Where the four are ready for the release on your computer and not pushed yet, add `--projects-in FOLDER`, the folder that holds them: it clones what is committed there. It writes:
+
+- `docs_src/_static/examples/us-rates-outlook.pdf`, and the picture of it on the docs' home page, which are committed to `main` and reach the site with the docs;
+- `_build/demo-catalog/`, some 130 MB, which is not committed to `main`.
+
+It stops, and writes nothing, where one of them holds a folder of your computer, its name or an email address, or where a link of the PDF has no page in the catalog.
+
+At a release:
+
+1. Run the script before the tag, at the version to be released: the foot of each page of the catalog says which ChartBook made it. Commit the PDF and the picture.
+2. Put the catalog in its repository, as one commit in place of the earlier one, so that the repository does not grow by some 40 MB each time:
+
+   ```bash
+   cd _build/demo-catalog
+   git init -b main
+   git add -A
+   git commit -m "The demo catalog, made with ChartBook 0.9.2"
+   git push --force https://github.com/backofficedev/demo-catalog.git main
+   ```
+
+   The script has written its `README.md`, and the `.nojekyll` that GitHub Pages needs. In the settings of the repository, Pages serves the branch `main` from `/`, which is set once.
+3. Replace what is in `docs/` on `gh-pages` with a fresh `uv run doit sphinx`.
+4. When GitHub Pages has built both, click a few numbers of the PDF on the site. Push the four projects, if they were not, so that the catalog's links to their commits work.
+
+Where neither the tutorial's repositories nor the look of a catalog has changed, keep the PDF and the catalog that are there.
 
 ## Questions?
 

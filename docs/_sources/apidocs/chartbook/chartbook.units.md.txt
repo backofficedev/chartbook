@@ -244,11 +244,33 @@
 
 ````{py:attribute} as_unit
 :canonical: chartbook.units.OtherUnitAfter.as_unit
-:type: str
+:type: typing.Optional[str]
 :value: >
    None
 
 ```{autodoc2-docstring} chartbook.units.OtherUnitAfter.as_unit
+```
+
+````
+
+````{py:attribute} asked
+:canonical: chartbook.units.OtherUnitAfter.asked
+:type: tuple[str, ...]
+:value: >
+   ()
+
+```{autodoc2-docstring} chartbook.units.OtherUnitAfter.asked
+```
+
+````
+
+````{py:attribute} fault
+:canonical: chartbook.units.OtherUnitAfter.fault
+:type: str
+:value: >
+   'unit'
+
+```{autodoc2-docstring} chartbook.units.OtherUnitAfter.fault
 ```
 
 ````
@@ -626,7 +648,7 @@ Bases: {py:obj}`ValueError`
 ```
 ````
 
-````{py:function} check_prose_match(stored_value: typing.Any, label: str, *, stored_unit: typing.Optional[typing.Union[str, chartbook.units.UnitSpec]] = None, query: typing.Optional[dict[str, str]] = None, latex: bool = False) -> chartbook.units.MatchResult
+````{py:function} check_prose_match(stored_value: typing.Any, label: str, *, stored_unit: typing.Optional[typing.Union[str, chartbook.units.UnitSpec]] = None, query: typing.Optional[dict[str, str]] = None, latex: bool = False, kept_in: typing.Optional[tuple[str, str]] = None) -> chartbook.units.MatchResult
 :canonical: chartbook.units.check_prose_match
 
 ```{autodoc2-docstring} chartbook.units.check_prose_match
@@ -647,7 +669,7 @@ Bases: {py:obj}`ValueError`
 ```
 ````
 
-````{py:function} other_unit_after(stored_value: typing.Any, label: typing.Optional[str], text: str, end: int, *, stored_unit: typing.Optional[typing.Union[str, chartbook.units.UnitSpec]] = None, query: typing.Optional[dict[str, str]] = None, latex: bool = False) -> typing.Optional[chartbook.units.OtherUnitAfter]
+````{py:function} other_unit_after(stored_value: typing.Any, label: typing.Optional[str], text: str, end: int, *, stored_unit: typing.Optional[typing.Union[str, chartbook.units.UnitSpec]] = None, query: typing.Optional[dict[str, str]] = None, latex: bool = False, kept_in: typing.Optional[tuple[str, str]] = None) -> typing.Optional[chartbook.units.OtherUnitAfter]
 :canonical: chartbook.units.other_unit_after
 
 ```{autodoc2-docstring} chartbook.units.other_unit_after

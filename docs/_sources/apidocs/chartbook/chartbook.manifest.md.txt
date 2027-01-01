@@ -107,6 +107,10 @@
   - ```{autodoc2-docstring} chartbook.manifest.load_manifest
     :summary:
     ```
+* - {py:obj}`misspelled <chartbook.manifest.misspelled>`
+  - ```{autodoc2-docstring} chartbook.manifest.misspelled
+    :summary:
+    ```
 * - {py:obj}`name_windows_cannot_hold <chartbook.manifest.name_windows_cannot_hold>`
   - ```{autodoc2-docstring} chartbook.manifest.name_windows_cannot_hold
     :summary:
@@ -867,6 +871,13 @@ Bases: {py:obj}`ValueError`
 :canonical: chartbook.manifest.load_manifest
 
 ```{autodoc2-docstring} chartbook.manifest.load_manifest
+```
+````
+
+````{py:function} misspelled(entry: typing.Mapping, field: str) -> typing.Optional[str]
+:canonical: chartbook.manifest.misspelled
+
+```{autodoc2-docstring} chartbook.manifest.misspelled
 ```
 ````
 

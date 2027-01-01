@@ -28,7 +28,7 @@
     <link rel="stylesheet" type="text/css" href="../../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../../_static/sphinx-design.min.css?v=95c83b7e" />
-    <link rel="stylesheet" type="text/css" href="../../../_static/custom.css?v=1f5d58e1" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/custom.css?v=a67e0a27" />
 
 
   <link rel="icon" href="../../../_static/logo.png" />
@@ -1522,7 +1522,8 @@
                     <span class="n">rel</span> <span class="o">=</span> <span class="n">posixpath</span><span class="o">.</span><span class="n">relpath</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">page_path</span><span class="p">(</span><span class="n">src_rec</span><span class="p">),</span> <span class="n">from_dir</span><span class="p">)</span>
                 <span class="k">except</span> <span class="ne">KeyError</span><span class="p">:</span>
                     <span class="n">rel</span> <span class="o">=</span> <span class="kc">None</span>
-                <span class="n">label</span> <span class="o">=</span> <span class="n">_as_text</span><span class="p">(</span><span class="n">src_rec</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"name"</span><span class="p">)</span> <span class="ow">or</span> <span class="n">source_id</span><span class="p">)</span>  <span class="c1"># another's name: never read as markup</span>
+                <span class="c1"># another's name: never read as markup. A pipeline's from the store is text already (_from_the_store), and made so twice it was "Rates and #44; Spreads"</span>
+                <span class="n">label</span> <span class="o">=</span> <span class="n">src_rec</span><span class="p">[</span><span class="s2">"name"</span><span class="p">]</span> <span class="k">if</span> <span class="n">_is_from_the_store</span><span class="p">(</span><span class="n">src_rec</span><span class="p">)</span> <span class="k">else</span> <span class="n">_as_text</span><span class="p">(</span><span class="n">src_rec</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"name"</span><span class="p">)</span> <span class="ow">or</span> <span class="n">source_id</span><span class="p">)</span>
                 <span class="n">lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"- [</span><span class="si">{</span><span class="n">label</span><span class="si">}</span><span class="s2">](</span><span class="si">{</span><span class="n">rel</span><span class="si">}</span><span class="s2">) (</span><span class="si">{</span><span class="n">_code</span><span class="p">(</span><span class="n">source_id</span><span class="p">)</span><span class="si">}</span><span class="s2">)"</span> <span class="k">if</span> <span class="n">rel</span> <span class="k">else</span> <span class="sa">f</span><span class="s2">"- </span><span class="si">{</span><span class="n">_code</span><span class="p">(</span><span class="n">source_id</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
             <span class="k">elif</span> <span class="s2">":site/"</span> <span class="ow">in</span> <span class="n">source_id</span><span class="p">:</span>
                 <span class="n">pipe_part</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">page_rel</span> <span class="o">=</span> <span class="n">source_id</span><span class="o">.</span><span class="n">partition</span><span class="p">(</span><span class="s2">":site/"</span><span class="p">)</span>
@@ -1550,8 +1551,7 @@
         <span class="p">]</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">matched</span><span class="p">:</span>
             <span class="k">return</span> <span class="s2">""</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.reviewed</span><span class="w"> </span><span class="kn">import</span> <span class="n">numbers_or_file</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.reviews</span><span class="w"> </span><span class="kn">import</span> <span class="n">newest_first</span><span class="p">,</span> <span class="n">why_in_short</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.reviews</span><span class="w"> </span><span class="kn">import</span> <span class="n">newest_first</span><span class="p">,</span> <span class="n">called</span><span class="p">,</span> <span class="n">is_of</span><span class="p">,</span> <span class="n">why_in_short</span>
 
         <span class="n">lines</span> <span class="o">=</span> <span class="p">[</span><span class="s2">""</span><span class="p">,</span> <span class="s2">"## Reviews"</span><span class="p">,</span> <span class="s2">""</span><span class="p">]</span>
         <span class="k">for</span> <span class="n">rev</span> <span class="ow">in</span> <span class="n">newest_first</span><span class="p">(</span><span class="n">matched</span><span class="p">):</span>
@@ -1571,10 +1571,8 @@
             <span class="n">who</span> <span class="o">=</span> <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">one</span> <span class="k">for</span> <span class="n">one</span> <span class="ow">in</span> <span class="p">(</span><span class="n">said</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"role"</span><span class="p">,</span> <span class="s2">""</span><span class="p">),</span> <span class="n">said</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"reviewer_type"</span><span class="p">,</span> <span class="s2">""</span><span class="p">))</span> <span class="k">if</span> <span class="n">one</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">scope</span> <span class="o">==</span> <span class="s2">"pipeline"</span><span class="p">:</span>
                 <span class="n">of</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"of the whole pipeline at </span><span class="si">{</span><span class="n">_code</span><span class="p">(</span><span class="n">thash</span><span class="o">.</span><span class="n">partition</span><span class="p">(</span><span class="s1">':'</span><span class="p">)[</span><span class="mi">2</span><span class="p">]</span><span class="o">.</span><span class="n">partition</span><span class="p">(</span><span class="s1">'@'</span><span class="p">)[</span><span class="mi">0</span><span class="p">][:</span><span class="mi">7</span><span class="p">])</span><span class="si">}</span><span class="s2">"</span>
-            <span class="k">elif</span> <span class="n">scope</span> <span class="o">==</span> <span class="s2">"definition"</span><span class="p">:</span>
-                <span class="n">of</span> <span class="o">=</span> <span class="s2">"of its definition"</span>
             <span class="k">else</span><span class="p">:</span>
-                <span class="n">of</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"of its </span><span class="si">{</span><span class="n">numbers_or_file</span><span class="p">(</span><span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'kind'</span><span class="p">))</span><span class="si">}</span><span class="s2">"</span>
+                <span class="n">of</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"of its </span><span class="si">{</span><span class="n">called</span><span class="p">(</span><span class="n">is_of</span><span class="p">(</span><span class="n">rev</span><span class="p">),</span><span class="w"> </span><span class="nb">str</span><span class="p">(</span><span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'kind'</span><span class="p">))</span><span class="o">.</span><span class="n">lower</span><span class="p">())</span><span class="si">}</span><span class="s2">"</span>
             <span class="c1"># Why it is out of date, as a model scored again, without the line that records it again</span>
             <span class="n">about</span> <span class="o">=</span> <span class="kc">None</span> <span class="k">if</span> <span class="n">rev</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"current"</span><span class="p">)</span> <span class="k">else</span> <span class="n">why_in_short</span><span class="p">(</span><span class="n">rev</span><span class="p">)</span>
             <span class="n">line</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"- **</span><span class="si">{</span><span class="n">verdict</span><span class="p">[:</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">upper</span><span class="p">()</span><span class="si">}{</span><span class="n">verdict</span><span class="p">[</span><span class="mi">1</span><span class="p">:]</span><span class="si">}</span><span class="s2">** by </span><span class="si">{</span><span class="n">by</span><span class="si">}{</span><span class="sa">f</span><span class="s1">' (</span><span class="si">{</span><span class="n">who</span><span class="si">}</span><span class="s1">)'</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">who</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">''</span><span class="si">}{</span><span class="sa">f</span><span class="s1">' on </span><span class="si">{</span><span class="n">given</span><span class="si">}</span><span class="s1">'</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">given</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">''</span><span class="si">}</span><span class="s2">, </span><span class="si">{</span><span class="n">of</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">stands</span><span class="si">}</span><span class="s2">"</span>
@@ -2313,7 +2311,7 @@
             <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">index</span><span class="p">[</span><span class="s2">"stores"</span><span class="p">]:</span>
                 <span class="n">status</span> <span class="o">=</span> <span class="s2">"read-only"</span> <span class="k">if</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"read_only"</span><span class="p">)</span> <span class="k">else</span> <span class="s2">"writable"</span>
                 <span class="k">if</span> <span class="ow">not</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"reachable"</span><span class="p">):</span>
-                    <span class="n">status</span> <span class="o">+=</span> <span class="s2">", unreachable"</span>
+                    <span class="n">status</span> <span class="o">+=</span> <span class="s2">", cannot be reached"</span>
                 <span class="n">lines</span> <span class="o">+=</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"- </span><span class="si">{</span><span class="n">_link_text</span><span class="p">(</span><span class="n">_one_line</span><span class="p">(</span><span class="n">entry</span><span class="p">[</span><span class="s1">'name'</span><span class="p">]))</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">status</span><span class="si">}</span><span class="s2">."</span><span class="p">]</span>
             <span class="n">lines</span> <span class="o">+=</span> <span class="p">[</span><span class="s2">""</span><span class="p">]</span>
         <span class="n">lines</span> <span class="o">+=</span> <span class="p">[</span>
@@ -4638,19 +4636,25 @@
   <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../../getting-started.html">Quickstart</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../tutorials/explore-a-catalog.html">Tutorial: Three Projects, One Catalog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Everyday Work</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/convert-a-project.html">Bring a Project You Already Have</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/starting-a-project.html">Start a New Project From the Template</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guide/find-your-work.html">Find Your Work Again</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/catalogs-and-data.html">Share With Your Co-authors</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Papers and Audits</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/a-whole-paper.html">Check a Whole Paper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
@@ -4665,9 +4669,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../upgrading.html">Upgrading</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../contributing.html">Contributing</a></li>
@@ -4808,19 +4810,25 @@
   <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../../getting-started.html">Quickstart</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../tutorials/explore-a-catalog.html">Tutorial: Three Projects, One Catalog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Everyday Work</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/convert-a-project.html">Bring a Project You Already Have</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/starting-a-project.html">Start a New Project From the Template</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guide/find-your-work.html">Find Your Work Again</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/catalogs-and-data.html">Share With Your Co-authors</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Papers and Audits</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/a-whole-paper.html">Check a Whole Paper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
@@ -4835,9 +4843,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../upgrading.html">Upgrading</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../contributing.html">Contributing</a></li>
@@ -4865,11 +4871,11 @@
 
 
 
-  <script src="../../../_static/documentation_options.js?v=997b7ba1"></script>
+  <script src="../../../_static/documentation_options.js?v=0b04a54a"></script>
   <script src="../../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
-  <script src="../../../_static/copybutton.js?v=f281be69"></script>
+  <script src="../../../_static/copybutton.js?v=790d379a"></script>
   <script src="../../../_static/design-tabs.js?v=f930bc37"></script>
     </body>
 </html>

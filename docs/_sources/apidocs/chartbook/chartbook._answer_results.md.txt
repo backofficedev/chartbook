@@ -115,6 +115,10 @@ orphan: true
   - ```{autodoc2-docstring} chartbook._answer_results.to_build
     :summary:
     ```
+* - {py:obj}`to_review <chartbook._answer_results.to_review>`
+  - ```{autodoc2-docstring} chartbook._answer_results.to_review
+    :summary:
+    ```
 * - {py:obj}`verified_outputs <chartbook._answer_results.verified_outputs>`
   - ```{autodoc2-docstring} chartbook._answer_results.verified_outputs
     :summary:
@@ -254,6 +258,14 @@ orphan: true
 
 ````
 
+````{py:method} nobody_to_ask(pipeline: str, todo: list) -> None
+:canonical: chartbook._answer_results.Results.nobody_to_ask
+
+```{autodoc2-docstring} chartbook._answer_results.Results.nobody_to_ask
+```
+
+````
+
 ````{py:method} not_added(pipeline: str, manifest) -> None
 :canonical: chartbook._answer_results.Results.not_added
 
@@ -302,7 +314,7 @@ orphan: true
 
 ````
 
-````{py:method} reviews(pipeline: str, assets: list, problems: list) -> None
+````{py:method} reviews(pipeline: str, assets: list, problems: list, todo: list) -> None
 :canonical: chartbook._answer_results.Results.reviews
 
 ```{autodoc2-docstring} chartbook._answer_results.Results.reviews
@@ -577,6 +589,13 @@ orphan: true
 :canonical: chartbook._answer_results.to_build
 
 ```{autodoc2-docstring} chartbook._answer_results.to_build
+```
+````
+
+````{py:function} to_review(pipeline: str, todo: list) -> list
+:canonical: chartbook._answer_results.to_review
+
+```{autodoc2-docstring} chartbook._answer_results.to_review
 ```
 ````
 

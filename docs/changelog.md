@@ -5,6 +5,117 @@ All notable changes to chartbook will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.2] - 2027-01-01
+
+Three things stand out:
+
+- **Reviews are of two kinds, the method and the text,** and `chartbook review ls` lists what is left to review.
+- **Five new guides** each follow a whole piece of work, and the tutorial is new.
+- **Many messages are shorter and say what to do next.**
+
+If your project has no reviews, upgrade and go on as before. If it has, [Upgrading](upgrading.md#to-the-newest-09) has what to change; nothing has to be reviewed again.
+
+### Changed — what may stop a project, a script or CI (breaking)
+
+- **A review is of the method or of the text (breaking).** The method is how a thing is made, and it covers the numbers, because the method makes them: a refresh does not call its reviewer back. The text is what is written, typed numbers included: a number typed again calls its reader back to the sentence. The two kinds were called `definition` and `value` before, and a `definition` review of a claim stood while a refresh turned "a 79 bps positive slope" into "a −5 bps positive slope". {doc}`guide/audit-a-result` shows both at work, and [Upgrading](upgrading.md#to-the-newest-09) has what to change.
+  - `chartbook review add claim/payrolls --scope text --verdict approved`. Of a claim, which takes both, the scope has to be said. A dataframe, a table, a chart, a model or a notebook takes `method`; a note or a file takes `text`.
+  - Reviews recorded before are read by their old rules, and none has to be recorded again. One of the numbers of a table, a dataframe, a chart or a model is shown as `numbers reviewed`, and no new one can be made. A `[[policy.reviews]]` rule in the old words is not refused: the new reviews meet it, and a warning has the lines to write in its place.
+  - An older ChartBook cannot read the two words, so the first review that you record writes `requires_chartbook` in `chartbook.toml`, or raises it. [Upgrading](upgrading.md#to-the-newest-09) has what to do while only one of two co-authors has 0.9.2.
+  - A review out of date says what was what: `it said “175,000” and says “142,000”`, `src/payrolls.py changed since`. A site's badge names the kind: `Reviewed: method, text`, `Out of date: text`, and a site's counts do too. The badge is green only where every kind that the asset takes is reviewed, and as the policy asks: a claim whose method alone was approved is grey, and so is one that only an AI read where a rule asks for a person, `Reviewed: method; to review: text`.
+  - What only describes an asset is no part of its method: its `name`, `description`, `tags`, `maintainer`, and its licence and dates. Change those and nobody is called back.
+  - A text whose typed number is no longer the stored one is not reviewed, whoever approved it: `it says “175,000” and the data says “142,000”`. `chartbook review ls` begins with such numbers, and an approval is refused until they are typed again.
+  - With `--json`, `value_review` and `definition_review` are `text_review`, `method_review` and `numbers_review`; `current_value`, `current_definition`, `stale_value` and `stale_definition` are `current_` and `stale_` with `method`, `text` and `numbers`. `hashed_before` and `value_refreshed_since_review` are gone.
+- **`chartbook review ls` is the list of what is left to review (breaking for a script that read its lines):** what changed since it was approved, and what a rule asks for and nobody gave. How each asset's reviews stand is in `chartbook audit`, and in `assets` with `--json`. It asks the rules that `chartbook audit` asks: the project's own, or those of your catalog where the project has none.
+- **A review needs a name when nobody is at a terminal (breaking for a script).** `chartbook review add` took the name that git has, which for an agent is that of the person it works for. It now asks for `--set reviewer=NAME`, refuses that person's name and `reviewer_type=human` there, and marks the review `reviewer_type = "ai"` unless you give another word. What is typed at a terminal is marked `human`. A name that has a person's review in the project is refused there too.
+- **`chartbook claims check-tex` begins a line with the file (breaking for a script that read its lines):** `FAIL paper.tex:4: …`, and no longer with the citation's place in the appendix, `[3]`. It also refuses a `--catalog-url` that a PDF cannot open, such as a folder, as `chartbook export tex` does.
+- **`chartbook.env.get` reads the `.env` of your project, and no other (breaking where a key was in a folder above).** Where the project had none, it could take values from a `.env` in a folder above the project, or above the one ChartBook is installed in. It now also finds the project's `.env` from a git worktree, and for a script run from another folder. When `chartbook run` builds a git dependency, that build gets the keys in your project's `.env`, and none of your project's folders. If a name is nowhere, the message names the files that were read, or the one to make. {ref}`the-env-file` has the order.
+
+### Changed
+
+- **Name the code that makes an asset, and its method review ends when that code changes:** `code = "src/payrolls.py"` under the asset, or a list, with files, folders and globs; or under `[project]`, for every asset. It is optional. ({ref}`config-code`)
+- **`chartbook review add`, with no asset, goes through that list.** It shows each text, or what made the asset and what changed, and you type approve, reject, skip or quit. A method that was rejected is offered again to the person who rejected it. What a rule asks of a role is left out until you say that the role is yours, `--set role=signoff`.
+- **Rules for reviews that are not met are one line each** in `chartbook audit` and `chartbook run --check`, by the rule's `label`: `A person read every claim: claim/payrolls needs a text review`. `chartbook audit` and `chartbook run` name `chartbook review ls`, which lists them.
+- **One project can be in two stores: one that somebody shared with you, and one of your own.** You read from both, and your snapshots go to the one that is not marked `read_only`, whichever is listed first. If the store they would go to cannot be written and has no such mark, nothing goes to another without a word: `chartbook snapshot` and `chartbook run --snapshot` stop before the build and say what to type. If every store is read-only, `chartbook snapshot` and `chartbook run --snapshot` offer to open one, and Enter is enough. A script gets the command to type. The catalog names the store beside each snapshot of such a project. ([#412](https://github.com/backofficedev/chartbook/issues/412))
+- `chartbook store add` says where your snapshots go, or that `chartbook snapshot` asks where you can write to several, and marks a store read-only by itself if you cannot write to its folder. `chartbook ls stores` shows the same, and which projects go to each store: `takes_new_snapshots` and `routed` with `--json`. A snapshot's `--json` has the read-only stores it went past in `passed_over`.
+- A catalog names the store in `~/.chartbook` as `~/.chartbook/store`, and not by the full path of your home folder. A catalog that is synced or shared then names each person's own.
+- `chartbook run` and `chartbook lock inputs` say why a git dependency needs a store you can write to, and how to open one. They name `chartbook run --frozen` where the lockfile is enough to build from.
+- **Five guides show a whole piece of work, with what each command prints.** ([#401](https://github.com/backofficedev/chartbook/issues/401))
+  - {doc}`guide/convert-a-project`: a project that works already, in the catalog with one file.
+  - {doc}`guide/starting-a-project`: a new one from the template, for your coding agent to go on with.
+  - {doc}`guide/catalogs-and-data`: two co-authors, a shared folder, and a store of each one's own; and how to put a catalog on the web.
+  - {doc}`guide/numbers-in-a-paper`: one number, followed into a note, a LaTeX paper, a data refresh and a link in the PDF. The finer rules are now in {doc}`reference/claims-and-tables`.
+  - {doc}`guide/a-whole-paper`: a table's cells, another project's numbers, an agent that types the new ones, and a list for a reviewer.
+- **The tutorial is written anew.** You break a number in a paper on purpose, and see ChartBook find it. It says when to commit, when you pin by hand, and what to do if you come from an older ChartBook. ([#404](https://github.com/backofficedev/chartbook/issues/404) to [#411](https://github.com/backofficedev/chartbook/issues/411))
+- **A review recorded before 0.9.0 counts while the definition it is of is unchanged.** 0.9.0 called each older review of an asset that cites a number out of date, though nothing had changed. Now it holds while the words and the numbers its reviewer saw are the ones there, and there is nothing to type. Another word or another number, and it is out of date. ([#402](https://github.com/backofficedev/chartbook/issues/402))
+- **A demo catalog and an example paper are on the web.** Each number in the [PDF](https://backofficedev.github.io/chartbook/_static/examples/us-rates-outlook.pdf) links to its page in the [catalog](https://backofficedev.github.io/demo-catalog/).
+- **The docs are easier to use.** The copy button takes the commands, and leaves out the `$` and what they print. Diagrams fit a phone. Videos wait until you start them.
+- **A wrong number is said with what to type in its place:** `the text says '0.0%', the data says '14.3%' (exactly 14.28571428571429 pct).` The second is written as your text writes it, `14.3\%` in LaTeX. Where the text has a unit and the stored value has none, the message gives {ref}`the line that stores one <a-value-with-no-unit>`. What `--json` gives has the same keys.
+- **The last lines of a run and of a first snapshot say what to do next.** A run ends with `Commit, then put it in your catalog, where other projects can read it too:` and `chartbook snapshot`. After your first snapshot, the question whether to make a catalog comes first, and the line that opens it last.
+- **`chartbook init` offers the name and email that git has for you.** Where git has none, Enter leaves them empty. It wrote `Your Name` there.
+- **A catalog address that a PDF cannot open is answered with what to do.** For a folder or a `file://` address, `chartbook export tex` prints the two lines that serve your catalog's site on your own computer. The address of one of the catalog's own pages, as your browser shows it, is taken for that of the catalog.
+- **The catalog's first page is shorter,** and on your own computer it ends with how to add a project.
+- **Three commands say more plainly what they found:**
+  - `chartbook lock inputs --update`, where the pin moves and what you read is as it was: `moved to its snapshot at b9ee211; the 6 things you read are the same`. It said `6 already pinned`.
+  - `chartbook audit`, of a claim made from two that rest on the same data: a `Note:`, with the line that shows which. It is no failure.
+  - `chartbook lineage --project-dir FOLDER` names the folder. It said `this folder`.
+- **Money written as `$8.1 billion` is told the forms that pass:** `$[8.1](…?as=USD:B) billion`, with the word, or `[$8.1B](…)`. The message said only to put the word outside, and the next one said something else.
+- `chartbook store add` and `chartbook ls stores` say that `chartbook snapshot` asks which of your stores a project goes to, and which one `chartbook run --snapshot` uses, since a run never stops to ask.
+- **The first hour asks less and says more.** `chartbook store add` makes a catalog without a question. An empty store says that a shared one may not have synced. `chartbook ls` with nothing to list says how to begin, and `chartbook run` in a folder with no `chartbook.toml` prints a small one. A deleted file is said to be deleted, with the line that brings it back. The *Use it* tab begins with `chartbook add`. In your home folder, paths keep their `~`.
+- **`chartbook lock inputs --update` keeps the old pin of a dependency where its newest snapshot lacks something that you cite or read.** It moves the others, names the lines that cite it, and exits 1. Where a pin has moved already, the error gives the line that goes back. Other messages are shorter, and say what to do first: a shared folder that has not synced, a store that cannot be reached, a mistyped name in `chartbook add`, a note or a paper, and a paper that cites projects you have not declared, which are now one question.
+
+### Fixed
+
+- **`chartbook claims unlinked` reads titles too:** a number in the `name` of a claim, a chart or a note, which its page has on top. An old one there was seen by nothing.
+- **The skill, AGENTS.md and the guide look for copies of an old number first.** They ran `chartbook claims unlinked` after the linked numbers were corrected, when it finds nothing: a title kept the old number, and every check said OK. Renew your copy of the skill with `chartbook install claude-skill`.
+- **No badge is green where the audit says a rule is not met.** It was on a catalog's own page of a snapshot that 0.9.1 made, and on every page where the rule is in the catalog.
+- **A badge says where only an AI approved:** `Reviewed: method, text (ai)`. It read `Reviewed: method, text`, as if a person had.
+- **A count under a project's title shows what it counts.** A click on `1 not approved` went to the first ten claims, and the one it meant was on a later page of the list. Now the lists have only those, with `Show all` beside them.
+- **A table or a claim that a note shows cut says so:** `20 of 100 rows`, with a link to its page.
+- **A link to a heading of the same text works in a catalog:** `[the costs](#costs)` was plain text there.
+- Under "Cited By" on a Sphinx or MkDocs catalog, a project called `Rates, Spreads` has its name. It was `Rates and #44; Spreads`.
+- The small grey text of a site is darker in every theme, and easier to read.
+- With the keyboard, the first press of Tab on a page offers `Skip to content`, past the menu.
+- **A site shows the later of two reviews of one day.** Where a person approved a table and rejected it the same day, with only the day written, the audit said `rejected` and the site `Reviewed: method`.
+- **A site made with Sphinx builds again in a new installation.** A new version of a library that it uses (linkify-it-py 3.0.0, of 2026-12-30) stopped every build with `chartbook-cli[sphinx]`. With 0.9.1: `uv tool install "chartbook-cli[sphinx]" --with "linkify-it-py<3"`.
+- **A review of a note or a file holds on every system.** Git ends the lines of a text its own way on Windows, and a review was of the bytes. So a rejection given there was lost on a Mac, and the approval before it counted again. Reviews you have count as they are.
+- **What an agent records in a person's name no longer takes the place of that person's review.** An `ai` approval replaced a rejection by the same name. A person and a program are two reviewers now, whatever their names.
+- **Every `reviewer_type` that is not `human` is shown beside the name:** `Max (manual, approved)` read as a person's. `chartbook get-docs` also says the reviewer's role, and why they did not approve.
+- **A review of an asset that is gone is said once, with what to do:** correct its `asset` line after a rename, or delete the file. The audit had a line for each review, and `chartbook run` said nothing.
+- **A wrong `k`, `M`, `B` or `T` typed right after a linked amount of money is found:** `$[8.1](…)M` passed where the data says 8.1 billion. The words `million` and `billion` were read already.
+- **`chartbook snapshot` no longer asks you to commit a file in which only the line endings differ from the checkout,** as on Windows, where a build writes LF and git checked the file out with CRLF. There was nothing to commit, and it was refused all the same. ([#403](https://github.com/backofficedev/chartbook/issues/403))
+- `chartbook snapshot` no longer refuses a build because `chartbook install agents` wrote `AGENTS.md` after it.
+- **`chartbook claims unlinked` lists a fall that is written in words:** where a paper links −12.2% and also says "fell by 12.2%", the second is listed, `with the other sign`, as soon as the data moves.
+- **A build of a project from the template runs nothing where nothing changed.** It built the site anew each time. A project you made before keeps its own `dodo.py`.
+- **A `chartbook.links.toml` that cannot be read ends no command in a traceback.** `chartbook run --check` did. It and `chartbook link` now name the file, and git's conflict marks where they are the reason.
+- The template's `dodo.py` lists every script that a task runs, and what those import. A change to `pandas_to_latex_demo.py` did not make its table again.
+- `--help` says what each option and argument is, of every command.
+- The schemas of a claim, a note and a notebook take the records of a catalog, which are in a store and in no folder.
+- **Messages that were said twice, or were not so:**
+  - A warning about `chartbook.toml` is said once in a command, also where the build starts `chartbook` again, and a `tex_files` path that does not exist is one short line. So is a review file that cannot be read, in `chartbook run --check`.
+  - An output that was locked with another `date_col` is counted as wrong only. It was counted among those that match too. A misspelt `datecol` is no longer answered with the command that would lock the mistake.
+  - After a run that stopped at a wrong number, `chartbook run --check` no longer says that the build failed.
+  - `chartbook run` does not suggest `chartbook snapshot` where an output is not as locked or a review rule is not met. What comes first is said alone.
+- **A git worktree has the ID of its main checkout, also where the repository has no remote.** It was named after its own folder. An agent's worktree then built another pipeline, and its snapshot stood apart in the catalog.
+- **A pipeline keeps its color in the catalog when you add another project.** The color now follows from its ID.
+- **A table's checked numbers say their value on the site of a snapshot too.** Where a LaTeX table cites another pipeline, and git does not keep the project's `chartbook.lock`, that site said of each number that the file does not exist.
+- A paper that has links to a catalog and does not load `hyperref` says so as LaTeX compiles it. It had no links, and no word on why.
+- `chartbook store add`, in a catalog that listed no store, keeps the store you were using in the list. With `--read-only` it left no store to write to.
+- `chartbook store add` and `chartbook store remove` say so in plain words where you may not change the catalog, as with an organization's. `store remove` no longer says that new snapshots go to a store that is read-only.
+- `chartbook restore` no longer puts back an older version without a word where the store that the catalog sends the pipeline to is listed first and its folder is not there. It stops and names the store.
+- `chartbook run --snapshot` stops before the build, and not after it, where the catalog sends the pipeline to a read-only store and to one that is away.
+- **`chartbook store move` moves your snapshots where somebody else's store has the project too.** It refused. It now leaves theirs where they are and says so, and `--keep` copies yours and not theirs.
+- **A review of a dataframe or a note records what it was given for,** as one of a chart or a claim does, so `chartbook audit` can say which words changed since. A review of a note recorded before has no text to compare: `its text changed` is said of it where nothing else did.
+- `chartbook audit` of a paper you have just cloned, with its lockfile, says that the repositories it cites are not on your computer yet, and that `chartbook lock inputs` fetches them. It said to update the pins.
+- **`chartbook index diff` no longer lists a review with nothing said of it.** It did where a review was as out of date as before, for a reason in other words.
+- **A review of a model that another project adopts from a git dependency counts there.** Its pin had none of the model's scores, so the review was always out of date. `chartbook lock inputs --update` writes them to a lockfile you have.
+- `chartbook run --check` is about a fifth faster in a project whose rules ask for reviews.
+- `chartbook audit` reads what a dependency's chart is made from where your project has its own name for that dependency. It said that the chart's dataframe could not be read.
+- `chartbook index diff` of two catalogs says `names of its assets changed`. It said `asset_names`.
+- **`chartbook.lock` no longer changes at every run where a git dependency declares a table or a query in a source.** The table went in and out of it, and every second time `chartbook run --frozen` and `chartbook lock --check` failed, though nothing read the table. They now fail only where your project names it, with the lines that do, and say how to read it: from a snapshot, by the pipeline's ID.
+- **In a fresh clone, `chartbook run --frozen` says to type `chartbook run` where a git dependency is not built on this computer.** It named `chartbook lock inputs`, which failed and said that the other pipeline no longer had the data.
+- `chartbook run --frozen --json` says why it stopped: `not_in_store`, with `to_build` and what to type, where a pin is in no store, and each problem otherwise. It said `failed`, and nothing else.
+- **A snapshot of a `keep = true` model no longer records the scores of another branch's version,** where the scores file on disk is that version's. `chartbook snapshot` warned, recorded them all the same, and a later `chartbook restore` put them back. The snapshot now has the version's own scores, and `chartbook restore` passes over such a snapshot made before.
+
 ## [0.9.1] - 2026-12-30
 
 ### Changed
@@ -27,7 +138,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.9.0] - 2026-12-29
 
-See {doc}`upgrading-to-0.9.0` for the whole move.
+See [Upgrading to 0.9.0](upgrading.md#upgrading-to-090) for the whole move.
 
 ### Changed — what may stop a project, a script or CI (breaking)
 
@@ -53,13 +164,13 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 - **A `[[policy.reviews]]` rule counts approvals (breaking).** A rejection, or a review with no verdict, met a rule that named no verdict. The finding names each review that was not counted. A rule whose `match` names a `verdict` counts what it names. A review written by hand with no reviewer is said as `someone unnamed`, and one with no verdict as `(no verdict)`.
   - An approval that comes with changes or conditions is no approval, whichever word it starts with: `accepted with changes`, `approved with minor revisions`, `passed with conditions`, `ok but ...` and `approved pending ...` met a rule, where only `approved with changes` did not. `Approved.`, with a full stop, is an approval: it counted for nothing.
 - **Which verdicts are approvals is read from the whole verdict (breaking).** `approved in principle`, `checked and wrong` and `verified incorrect` met a `[[policy.reviews]]` rule, and `Approved: all good` did not. A verdict approves when it begins with a word of approval and nothing in it negates it (`not`, `wrong`, `failed`, `problems`, ...) or qualifies it (`in principle`, `pending`, `changes requested`, `but`, `except`, `if`, ...); what follows a colon, a dash or a comma, or stands in brackets, is read by the same rule, and in doubt it is no approval. What says that nothing was found approves: `verified, no discrepancies`, `verified within rounding error`. `chartbook audit` and `chartbook review ls` name each verdict that begins as an approval and is not counted, once, with the words that take it back (`verdicts_not_counted` in `--json`). A site colours a verdict by the same rule.
-- **A review of a definition stands when the data is refreshed (breaking: such reviews are recorded once more).** A claim cites its numbers as links, `[4.26%](#ten_year)`, and when a refresh moves one, `chartbook run --check` has you type it again. That edit changed the definition's hash, so every `--scope definition` review went out of date at every refresh, though no word had changed, and a `[[policy.reviews]]` rule that asks for one failed. The text of a checked number is now left out of `spec_hash`, in a claim's body and in any asset's write-up. See {doc}`upgrading-to-0.9.0`.
+- **A review of a definition stands when the data is refreshed (breaking: such reviews are recorded once more).** A claim cites its numbers as links, `[4.26%](#ten_year)`, and when a refresh moves one, `chartbook run --check` has you type it again. That edit changed the definition's hash, so every `--scope definition` review went out of date at every refresh, though no word had changed, and a `[[policy.reviews]]` rule that asks for one failed. The text of a checked number is now left out of `spec_hash`, in a claim's body and in any asset's write-up. See [Upgrading to 0.9.0](upgrading.md#upgrading-to-090).
   - The hash covers the words, the key each number comes from, `depends_on`, units, bounds and tests. A changed word, a link added or taken away, or a number tied to another key makes the review stale, as before.
   - `content_hash` is as it was and covers the text as typed. A `value` review goes stale when a number moves, and also when one is typed with another rounding.
   - A review recorded before 0.9.0 of an asset that cites a checked number names the old hash and is out of date. `chartbook audit`, `chartbook review ls` and `chartbook run --check` say so, and print the line that records it again, with the review's verdict (`--verdict`) and its other fields; in `--json` the review has `"hashed_before": "0.9.0"`. An asset that cites none keeps its hash and its reviews.
   - `chartbook.lock` needs no change. `chartbook lock inputs --update` writes the new `spec_hash` of each pinned claim and table.
   - `chartbook index diff` says "claim prose changed" where words changed, and no longer where only the numbers were typed again.
-- **A review of a model that 0.8.0 recorded is out of date where the model has scores (breaking).** It has no record of the scores it was given for, and it went on counting whatever they became. `chartbook audit`, `chartbook review ls` and `chartbook run --check` say so and print the line that records it again, with the review's verdict and its other fields, as for a definition reviewed before 0.9.0; in `--json` the review has `"hashed_before": "0.9.0"`. A model with no scores keeps its reviews ({doc}`upgrading-to-0.9.0`).
+- **A review of a model that 0.8.0 recorded is out of date where the model has scores (breaking).** It has no record of the scores it was given for, and it went on counting whatever they became. `chartbook audit`, `chartbook review ls` and `chartbook run --check` say so and print the line that records it again, with the review's verdict and its other fields, as for a definition reviewed before 0.9.0; in `--json` the review has `"hashed_before": "0.9.0"`. A model with no scores keeps its reviews ([Upgrading to 0.9.0](upgrading.md#upgrading-to-090)).
 - **A number linked to a whole claim fails (breaking).** `[4.26%](cb:claim/curve)`, the key forgotten, looked checked and was held to nothing. `chartbook run --check` and `chartbook audit` list the claim's keys and the link to write, `[4.26%](cb:claim/curve#ten_year)`. Words linked to a claim are a reference, as before.
 - **A number in an HTML link is checked (breaking).** `<a href="#ten_year">4.26%</a>` in a claim's text, and `<a href="cb:claim/curve#ten_year">4.26%</a>` in a note, are read as the Markdown link of the same address and text. They were not checked. On a site, such a link leads to the claim, and counts among what cites it.
 - **A unit typed after a cited number is held to the stored one (breaking for a text that has another).** `[341.2](cb:claim/credit#hy) percent`, `\cbcheck{341.2}{claim/credit\#hy}\%` and `\cbval{claim/credit}{hy}\%` were OK for a stored `341.2 bps`, as after a provider went from percent to basis points. `chartbook run --check`, `chartbook audit` and `chartbook claims check-tex` fail on it, and say the words to write or the link that asks for the unit, `[3.412](cb:claim/credit#hy?as=pct)`. Units that convert into each other are compared: a percent sign after a number stored as `usd` is not.
@@ -607,7 +718,7 @@ See {doc}`upgrading-to-0.9.0` for the whole move.
 
 ### Changed — stores have owners, and one `chartbook store gc` covers them all (breaking)
 
-See {doc}`upgrading-to-0.8.0` for the whole move, step by step.
+See [Upgrading to 0.8.0](upgrading.md#upgrading-to-080) for the whole move, step by step.
 
 **Before your first gc with 0.8.0:** run each project that reads from a store once, so that the store knows it is in use, and run `chartbook store own NAME` for each store that is yours.
 

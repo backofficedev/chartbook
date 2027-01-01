@@ -1,0 +1,42 @@
+<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 900 322' width='900' height='322' font-family='Inter, -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica, Arial, sans-serif' font-size='14'>
+<defs><marker id='a' viewBox='0 0 10 10' refX='8.5' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M 0 0 L 10 5 L 0 10 z' fill='#1f6feb'/></marker><marker id='w' viewBox='0 0 10 10' refX='8.5' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path d='M 0 0 L 10 5 L 0 10 z' fill='#b42318'/></marker><filter id='s' x='-10%' y='-10%' width='120%' height='140%'><feDropShadow dx='0' dy='2' stdDeviation='3' flood-color='#0f172a' flood-opacity='0.10'/></filter></defs>
+<rect x='343' y='16' width='214' height='133' rx='12' fill='#ffffff' stroke='#d5dce6' filter='url(#s)'/>
+<rect x='358.2' y='28' width='183.6' height='20' rx='10' fill='#ecfdf3'/>
+<text x='450.0' y='42' text-anchor='middle' fill='#067647' font-size='11' font-weight='600' letter-spacing='0.04em'>LAB · YOU MAY ONLY READ</text>
+<text x='450.0' y='70' text-anchor='middle' fill='#0f172a' font-size='15.5' font-weight='650'>Ana's store</text>
+<text x='450.0' y='91' text-anchor='middle' fill='#1f6feb' font-size='12' font-family='JetBrains Mono, SFMono-Regular, Menlo, Consolas, monospace'>a shared folder</text>
+<text x='450.0' y='110' text-anchor='middle' fill='#526077' font-size='12.5'>what Ana has built</text>
+<text x='450.0' y='129' text-anchor='middle' fill='#526077' font-size='12.5'>and snapshotted</text>
+<rect x='343' y='172' width='214' height='133' rx='12' fill='#ffffff' stroke='#d5dce6' filter='url(#s)'/>
+<rect x='387.0' y='184' width='126.0' height='20' rx='10' fill='#e8f0fe'/>
+<text x='450.0' y='198' text-anchor='middle' fill='#1f4fb3' font-size='11' font-weight='600' letter-spacing='0.04em'>DEFAULT · YOURS</text>
+<text x='450.0' y='226' text-anchor='middle' fill='#0f172a' font-size='15.5' font-weight='650'>your store</text>
+<text x='450.0' y='247' text-anchor='middle' fill='#1f6feb' font-size='12' font-family='JetBrains Mono, SFMono-Regular, Menlo, Consolas, monospace'>~/.chartbook/store</text>
+<text x='450.0' y='266' text-anchor='middle' fill='#526077' font-size='12.5'>every snapshot that</text>
+<text x='450.0' y='285' text-anchor='middle' fill='#526077' font-size='12.5'>you make goes here</text>
+<rect x='12' y='182.5' width='214' height='112' rx='12' fill='#ffffff' stroke='#d5dce6' filter='url(#s)'/>
+<rect x='63.199999999999996' y='194.5' width='111.60000000000001' height='20' rx='10' fill='#f2f4f7'/>
+<text x='119.0' y='208.5' text-anchor='middle' fill='#344054' font-size='11' font-weight='600' letter-spacing='0.04em'>YOU WORK HERE</text>
+<text x='119.0' y='236.5' text-anchor='middle' fill='#0f172a' font-size='15.5' font-weight='650'>your project</text>
+<text x='119.0' y='255.5' text-anchor='middle' fill='#526077' font-size='12.5'>your own, or your</text>
+<text x='119.0' y='274.5' text-anchor='middle' fill='#526077' font-size='12.5'>clone of Ana's</text>
+<rect x='674' y='95.0' width='214' height='131' rx='12' fill='#ffffff' stroke='#d5dce6' filter='url(#s)'/>
+<rect x='728.8' y='107.0' width='104.4' height='20' rx='10' fill='#f4ebff'/>
+<text x='781.0' y='121.0' text-anchor='middle' fill='#6941c6' font-size='11' font-weight='600' letter-spacing='0.04em'>YOU SEE BOTH</text>
+<text x='781.0' y='149.0' text-anchor='middle' fill='#0f172a' font-size='15.5' font-weight='650'>your catalog</text>
+<text x='781.0' y='168.0' text-anchor='middle' fill='#526077' font-size='12.5'>one site over both stores;</text>
+<text x='781.0' y='187.0' text-anchor='middle' fill='#526077' font-size='12.5'>a project that is in both</text>
+<text x='781.0' y='206.0' text-anchor='middle' fill='#526077' font-size='12.5'>is shown once</text>
+<line x1='230' y1='238.5' x2='337' y2='238.5' stroke='#1f6feb' stroke-width='1.6' marker-end='url(#a)'/>
+<rect x='245.9' y='227.5' width='75.2' height='22' rx='11' fill='#e8f0fe'/>
+<text x='283.5' y='242.5' text-anchor='middle' fill='#1f6feb' font-size='12' font-family='JetBrains Mono, SFMono-Regular, Menlo, Consolas, monospace'>snapshot</text>
+<path d='M 119.0 177.5 Q 119.0 82.5 337 82.5' fill='none' stroke='#b42318' stroke-width='1.6' stroke-dasharray='6 5' marker-end='url(#w)'/>
+<rect x='147.0' y='95.25' width='53.0' height='22' rx='11' fill='#fee4e2'/>
+<text x='173.5' y='110.25' text-anchor='middle' fill='#b42318' font-size='12' font-family='JetBrains Mono, SFMono-Regular, Menlo, Consolas, monospace'>never</text>
+<line x1='561' y1='82.5' x2='668' y2='142.5' stroke='#1f6feb' stroke-width='1.6' marker-end='url(#a)'/>
+<rect x='591.7' y='101.5' width='45.6' height='22' rx='11' fill='#e8f0fe'/>
+<text x='614.5' y='116.5' text-anchor='middle' fill='#1f6feb' font-size='12' font-family='JetBrains Mono, SFMono-Regular, Menlo, Consolas, monospace'>read</text>
+<line x1='561' y1='238.5' x2='668' y2='178.5' stroke='#1f6feb' stroke-width='1.6' marker-end='url(#a)'/>
+<rect x='591.7' y='197.5' width='45.6' height='22' rx='11' fill='#e8f0fe'/>
+<text x='614.5' y='212.5' text-anchor='middle' fill='#1f6feb' font-size='12' font-family='JetBrains Mono, SFMono-Regular, Menlo, Consolas, monospace'>read</text>
+</svg>

@@ -15,12 +15,12 @@
 :class: autosummary longtable
 :align: left
 
-* - {py:obj}`RecordedBefore <chartbook.reviews.RecordedBefore>`
-  - ```{autodoc2-docstring} chartbook.reviews.RecordedBefore
-    :summary:
-    ```
 * - {py:obj}`ReviewEntry <chartbook.reviews.ReviewEntry>`
   - ```{autodoc2-docstring} chartbook.reviews.ReviewEntry
+    :summary:
+    ```
+* - {py:obj}`Scope <chartbook.reviews.Scope>`
+  - ```{autodoc2-docstring} chartbook.reviews.Scope
     :summary:
     ```
 ````
@@ -31,6 +31,10 @@
 :class: autosummary longtable
 :align: left
 
+* - {py:obj}`a_person_reviews_as <chartbook.reviews.a_person_reviews_as>`
+  - ```{autodoc2-docstring} chartbook.reviews.a_person_reviews_as
+    :summary:
+    ```
 * - {py:obj}`add_review <chartbook.reviews.add_review>`
   - ```{autodoc2-docstring} chartbook.reviews.add_review
     :summary:
@@ -47,6 +51,10 @@
   - ```{autodoc2-docstring} chartbook.reviews.as_the_lock_names_it
     :summary:
     ```
+* - {py:obj}`called <chartbook.reviews.called>`
+  - ```{autodoc2-docstring} chartbook.reviews.called
+    :summary:
+    ```
 * - {py:obj}`canonical_asset_id <chartbook.reviews.canonical_asset_id>`
   - ```{autodoc2-docstring} chartbook.reviews.canonical_asset_id
     :summary:
@@ -59,6 +67,10 @@
   - ```{autodoc2-docstring} chartbook.reviews.check_target
     :summary:
     ```
+* - {py:obj}`definitions_named <chartbook.reviews.definitions_named>`
+  - ```{autodoc2-docstring} chartbook.reviews.definitions_named
+    :summary:
+    ```
 * - {py:obj}`deterministic_review_id <chartbook.reviews.deterministic_review_id>`
   - ```{autodoc2-docstring} chartbook.reviews.deterministic_review_id
     :summary:
@@ -67,20 +79,24 @@
   - ```{autodoc2-docstring} chartbook.reviews.discover_review_files
     :summary:
     ```
-* - {py:obj}`evaluate_review_freshness <chartbook.reviews.evaluate_review_freshness>`
-  - ```{autodoc2-docstring} chartbook.reviews.evaluate_review_freshness
-    :summary:
-    ```
-* - {py:obj}`hashed_before_0_9 <chartbook.reviews.hashed_before_0_9>`
-  - ```{autodoc2-docstring} chartbook.reviews.hashed_before_0_9
-    :summary:
-    ```
 * - {py:obj}`hide_from_site <chartbook.reviews.hide_from_site>`
   - ```{autodoc2-docstring} chartbook.reviews.hide_from_site
     :summary:
     ```
+* - {py:obj}`hold_to_the_numbers <chartbook.reviews.hold_to_the_numbers>`
+  - ```{autodoc2-docstring} chartbook.reviews.hold_to_the_numbers
+    :summary:
+    ```
 * - {py:obj}`ids_of_a_dependency <chartbook.reviews.ids_of_a_dependency>`
   - ```{autodoc2-docstring} chartbook.reviews.ids_of_a_dependency
+    :summary:
+    ```
+* - {py:obj}`is_a_persons <chartbook.reviews.is_a_persons>`
+  - ```{autodoc2-docstring} chartbook.reviews.is_a_persons
+    :summary:
+    ```
+* - {py:obj}`is_of <chartbook.reviews.is_of>`
+  - ```{autodoc2-docstring} chartbook.reviews.is_of
     :summary:
     ```
 * - {py:obj}`judged <chartbook.reviews.judged>`
@@ -89,6 +105,10 @@
     ```
 * - {py:obj}`judged_again <chartbook.reviews.judged_again>`
   - ```{autodoc2-docstring} chartbook.reviews.judged_again
+    :summary:
+    ```
+* - {py:obj}`kind_in <chartbook.reviews.kind_in>`
+  - ```{autodoc2-docstring} chartbook.reviews.kind_in
     :summary:
     ```
 * - {py:obj}`load_reviews <chartbook.reviews.load_reviews>`
@@ -101,6 +121,10 @@
     ```
 * - {py:obj}`misspelled <chartbook.reviews.misspelled>`
   - ```{autodoc2-docstring} chartbook.reviews.misspelled
+    :summary:
+    ```
+* - {py:obj}`named <chartbook.reviews.named>`
+  - ```{autodoc2-docstring} chartbook.reviews.named
     :summary:
     ```
 * - {py:obj}`newest_first <chartbook.reviews.newest_first>`
@@ -119,6 +143,10 @@
   - ```{autodoc2-docstring} chartbook.reviews.normalize_review_value
     :summary:
     ```
+* - {py:obj}`note_the_same_text <chartbook.reviews.note_the_same_text>`
+  - ```{autodoc2-docstring} chartbook.reviews.note_the_same_text
+    :summary:
+    ```
 * - {py:obj}`objects <chartbook.reviews.objects>`
   - ```{autodoc2-docstring} chartbook.reviews.objects
     :summary:
@@ -135,20 +163,36 @@
   - ```{autodoc2-docstring} chartbook.reviews.pinned_snapshots
     :summary:
     ```
-* - {py:obj}`recorded_before <chartbook.reviews.recorded_before>`
-  - ```{autodoc2-docstring} chartbook.reviews.recorded_before
+* - {py:obj}`raised_said <chartbook.reviews.raised_said>`
+  - ```{autodoc2-docstring} chartbook.reviews.raised_said
+    :summary:
+    ```
+* - {py:obj}`reason_of <chartbook.reviews.reason_of>`
+  - ```{autodoc2-docstring} chartbook.reviews.reason_of
+    :summary:
+    ```
+* - {py:obj}`reviewer_of <chartbook.reviews.reviewer_of>`
+  - ```{autodoc2-docstring} chartbook.reviews.reviewer_of
     :summary:
     ```
 * - {py:obj}`same_scores <chartbook.reviews.same_scores>`
   - ```{autodoc2-docstring} chartbook.reviews.same_scores
     :summary:
     ```
+* - {py:obj}`scope_typed <chartbook.reviews.scope_typed>`
+  - ```{autodoc2-docstring} chartbook.reviews.scope_typed
+    :summary:
+    ```
+* - {py:obj}`scopes_of <chartbook.reviews.scopes_of>`
+  - ```{autodoc2-docstring} chartbook.reviews.scopes_of
+    :summary:
+    ```
 * - {py:obj}`scores_hash <chartbook.reviews.scores_hash>`
   - ```{autodoc2-docstring} chartbook.reviews.scores_hash
     :summary:
     ```
-* - {py:obj}`scores_not_recorded <chartbook.reviews.scores_not_recorded>`
-  - ```{autodoc2-docstring} chartbook.reviews.scores_not_recorded
+* - {py:obj}`see_the_change <chartbook.reviews.see_the_change>`
+  - ```{autodoc2-docstring} chartbook.reviews.see_the_change
     :summary:
     ```
 * - {py:obj}`shown_on_sites <chartbook.reviews.shown_on_sites>`
@@ -159,6 +203,14 @@
   - ```{autodoc2-docstring} chartbook.reviews.taken_back_by
     :summary:
     ```
+* - {py:obj}`text_hash_of <chartbook.reviews.text_hash_of>`
+  - ```{autodoc2-docstring} chartbook.reviews.text_hash_of
+    :summary:
+    ```
+* - {py:obj}`type_shown <chartbook.reviews.type_shown>`
+  - ```{autodoc2-docstring} chartbook.reviews.type_shown
+    :summary:
+    ```
 * - {py:obj}`unread_old_reviews <chartbook.reviews.unread_old_reviews>`
   - ```{autodoc2-docstring} chartbook.reviews.unread_old_reviews
     :summary:
@@ -167,20 +219,28 @@
   - ```{autodoc2-docstring} chartbook.reviews.utc_now_iso
     :summary:
     ```
+* - {py:obj}`what_is_reviewed <chartbook.reviews.what_is_reviewed>`
+  - ```{autodoc2-docstring} chartbook.reviews.what_is_reviewed
+    :summary:
+    ```
 * - {py:obj}`when_said <chartbook.reviews.when_said>`
   - ```{autodoc2-docstring} chartbook.reviews.when_said
+    :summary:
+    ```
+* - {py:obj}`which_scope <chartbook.reviews.which_scope>`
+  - ```{autodoc2-docstring} chartbook.reviews.which_scope
     :summary:
     ```
 * - {py:obj}`why_in_short <chartbook.reviews.why_in_short>`
   - ```{autodoc2-docstring} chartbook.reviews.why_in_short
     :summary:
     ```
-* - {py:obj}`why_out_of_date <chartbook.reviews.why_out_of_date>`
-  - ```{autodoc2-docstring} chartbook.reviews.why_out_of_date
-    :summary:
-    ```
 * - {py:obj}`with_pinned_ids <chartbook.reviews.with_pinned_ids>`
   - ```{autodoc2-docstring} chartbook.reviews.with_pinned_ids
+    :summary:
+    ```
+* - {py:obj}`word_of <chartbook.reviews.word_of>`
+  - ```{autodoc2-docstring} chartbook.reviews.word_of
     :summary:
     ```
 ````
@@ -191,16 +251,12 @@
 :class: autosummary longtable
 :align: left
 
-* - {py:obj}`BEFORE_0_9 <chartbook.reviews.BEFORE_0_9>`
-  - ```{autodoc2-docstring} chartbook.reviews.BEFORE_0_9
-    :summary:
-    ```
 * - {py:obj}`DEFAULT_REVIEWS_DIR <chartbook.reviews.DEFAULT_REVIEWS_DIR>`
   - ```{autodoc2-docstring} chartbook.reviews.DEFAULT_REVIEWS_DIR
     :summary:
     ```
-* - {py:obj}`HASHED_OTHERWISE <chartbook.reviews.HASHED_OTHERWISE>`
-  - ```{autodoc2-docstring} chartbook.reviews.HASHED_OTHERWISE
+* - {py:obj}`NO_SCORES_IN_THE_PIN <chartbook.reviews.NO_SCORES_IN_THE_PIN>`
+  - ```{autodoc2-docstring} chartbook.reviews.NO_SCORES_IN_THE_PIN
     :summary:
     ```
 * - {py:obj}`NO_SCORES_RECORDED <chartbook.reviews.NO_SCORES_RECORDED>`
@@ -227,20 +283,38 @@
   - ```{autodoc2-docstring} chartbook.reviews.REVIEW_SCOPES
     :summary:
     ```
+* - {py:obj}`SCOPES <chartbook.reviews.SCOPES>`
+  - ```{autodoc2-docstring} chartbook.reviews.SCOPES
+    :summary:
+    ```
 * - {py:obj}`SCORE_DIGITS <chartbook.reviews.SCORE_DIGITS>`
   - ```{autodoc2-docstring} chartbook.reviews.SCORE_DIGITS
+    :summary:
+    ```
+* - {py:obj}`SINCE <chartbook.reviews.SINCE>`
+  - ```{autodoc2-docstring} chartbook.reviews.SINCE
+    :summary:
+    ```
+* - {py:obj}`WORDS <chartbook.reviews.WORDS>`
+  - ```{autodoc2-docstring} chartbook.reviews.WORDS
     :summary:
     ```
 ````
 
 ### API
 
-````{py:data} BEFORE_0_9
-:canonical: chartbook.reviews.BEFORE_0_9
-:value: >
-   '0.9.0'
+````{py:exception} ChangedSince()
+:canonical: chartbook.reviews.ChangedSince
 
-```{autodoc2-docstring} chartbook.reviews.BEFORE_0_9
+Bases: {py:obj}`ValueError`
+
+```{autodoc2-docstring} chartbook.reviews.ChangedSince
+```
+
+```{rubric} Initialization
+```
+
+```{autodoc2-docstring} chartbook.reviews.ChangedSince.__init__
 ```
 
 ````
@@ -255,12 +329,12 @@
 
 ````
 
-````{py:data} HASHED_OTHERWISE
-:canonical: chartbook.reviews.HASHED_OTHERWISE
+````{py:data} NO_SCORES_IN_THE_PIN
+:canonical: chartbook.reviews.NO_SCORES_IN_THE_PIN
 :value: >
-   "it was recorded before ChartBook 0.9.0, which leaves the checked numbers out of a definition's hash"
+   'its pin had no scores when it was reviewed'
 
-```{autodoc2-docstring} chartbook.reviews.HASHED_OTHERWISE
+```{autodoc2-docstring} chartbook.reviews.NO_SCORES_IN_THE_PIN
 ```
 
 ````
@@ -271,6 +345,22 @@
    "it was recorded before ChartBook 0.9.0, which keeps a model's scores with a review of it, and it has..."
 
 ```{autodoc2-docstring} chartbook.reviews.NO_SCORES_RECORDED
+```
+
+````
+
+````{py:exception} NotAsStored(asset: str, numbers: typing.Sequence[typing.Mapping[str, str]], what_to_do: str)
+:canonical: chartbook.reviews.NotAsStored
+
+Bases: {py:obj}`ValueError`
+
+```{autodoc2-docstring} chartbook.reviews.NotAsStored
+```
+
+```{rubric} Initialization
+```
+
+```{autodoc2-docstring} chartbook.reviews.NotAsStored.__init__
 ```
 
 ````
@@ -318,73 +408,12 @@
 ````{py:data} REVIEW_SCOPES
 :canonical: chartbook.reviews.REVIEW_SCOPES
 :value: >
-   ('value', 'definition')
+   ('method', 'text', 'definition', 'value')
 
 ```{autodoc2-docstring} chartbook.reviews.REVIEW_SCOPES
 ```
 
 ````
-
-`````{py:class} RecordedBefore
-:canonical: chartbook.reviews.RecordedBefore
-
-```{autodoc2-docstring} chartbook.reviews.RecordedBefore
-```
-
-````{py:attribute} more
-:canonical: chartbook.reviews.RecordedBefore.more
-:type: str
-:value: <Multiline-String>
-
-```{autodoc2-docstring} chartbook.reviews.RecordedBefore.more
-```
-
-````
-
-````{py:attribute} owner
-:canonical: chartbook.reviews.RecordedBefore.owner
-:type: typing.Optional[str]
-:value: >
-   None
-
-```{autodoc2-docstring} chartbook.reviews.RecordedBefore.owner
-```
-
-````
-
-````{py:attribute} typed
-:canonical: chartbook.reviews.RecordedBefore.typed
-:type: str
-:value: >
-   None
-
-```{autodoc2-docstring} chartbook.reviews.RecordedBefore.typed
-```
-
-````
-
-````{py:attribute} version
-:canonical: chartbook.reviews.RecordedBefore.version
-:type: str
-:value: >
-   None
-
-```{autodoc2-docstring} chartbook.reviews.RecordedBefore.version
-```
-
-````
-
-````{py:attribute} why
-:canonical: chartbook.reviews.RecordedBefore.why
-:type: str
-:value: <Multiline-String>
-
-```{autodoc2-docstring} chartbook.reviews.RecordedBefore.why
-```
-
-````
-
-`````
 
 `````{py:class} ReviewEntry
 :canonical: chartbook.reviews.ReviewEntry
@@ -447,17 +476,6 @@
 
 ````
 
-````{py:attribute} hashed_before
-:canonical: chartbook.reviews.ReviewEntry.hashed_before
-:type: typing.Optional[str]
-:value: >
-   None
-
-```{autodoc2-docstring} chartbook.reviews.ReviewEntry.hashed_before
-```
-
-````
-
 ````{py:attribute} id
 :canonical: chartbook.reviews.ReviewEntry.id
 :type: str
@@ -471,7 +489,7 @@
 
 ````{py:attribute} kept
 :canonical: chartbook.reviews.ReviewEntry.kept
-:type: dict[str, dict]
+:type: dict[str, typing.Any]
 :value: >
    'field(...)'
 
@@ -487,6 +505,17 @@
    None
 
 ```{autodoc2-docstring} chartbook.reviews.ReviewEntry.pipeline
+```
+
+````
+
+````{py:attribute} raised
+:canonical: chartbook.reviews.ReviewEntry.raised
+:type: typing.Any
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.reviews.ReviewEntry.raised
 ```
 
 ````
@@ -600,6 +629,16 @@
 
 `````
 
+````{py:data} SCOPES
+:canonical: chartbook.reviews.SCOPES
+:value: >
+   ()
+
+```{autodoc2-docstring} chartbook.reviews.SCOPES
+```
+
+````
+
 ````{py:data} SCORE_DIGITS
 :canonical: chartbook.reviews.SCORE_DIGITS
 :value: >
@@ -610,7 +649,102 @@
 
 ````
 
-````{py:function} add_review(project_dir: typing.Union[str, pathlib.Path], asset_ref: str, *, scope: typing.Optional[str] = None, file_path: typing.Optional[typing.Union[str, pathlib.Path]] = None, extra_fields: typing.Optional[typing.Mapping[str, typing.Any]] = None) -> chartbook.reviews.ReviewEntry
+````{py:data} SINCE
+:canonical: chartbook.reviews.SINCE
+:value: >
+   '0.9.2'
+
+```{autodoc2-docstring} chartbook.reviews.SINCE
+```
+
+````
+
+`````{py:class} Scope
+:canonical: chartbook.reviews.Scope
+
+```{autodoc2-docstring} chartbook.reviews.Scope
+```
+
+````{py:attribute} holds
+:canonical: chartbook.reviews.Scope.holds
+:type: typing.Callable[[typing.Mapping[str, typing.Any], typing.Mapping[str, typing.Any]], str]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.reviews.Scope.holds
+```
+
+````
+
+````{py:attribute} kinds
+:canonical: chartbook.reviews.Scope.kinds
+:type: tuple[str, ...]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.reviews.Scope.kinds
+```
+
+````
+
+````{py:attribute} offered
+:canonical: chartbook.reviews.Scope.offered
+:type: bool
+:value: >
+   True
+
+```{autodoc2-docstring} chartbook.reviews.Scope.offered
+```
+
+````
+
+````{py:attribute} word
+:canonical: chartbook.reviews.Scope.word
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.reviews.Scope.word
+```
+
+````
+
+`````
+
+````{py:data} WORDS
+:canonical: chartbook.reviews.WORDS
+:value: >
+   'tuple(...)'
+
+```{autodoc2-docstring} chartbook.reviews.WORDS
+```
+
+````
+
+````{py:exception} WhichScope(asset: str, words: typing.Sequence[str])
+:canonical: chartbook.reviews.WhichScope
+
+Bases: {py:obj}`ValueError`
+
+```{autodoc2-docstring} chartbook.reviews.WhichScope
+```
+
+```{rubric} Initialization
+```
+
+```{autodoc2-docstring} chartbook.reviews.WhichScope.__init__
+```
+
+````
+
+````{py:function} a_person_reviews_as(project_dir: typing.Union[str, pathlib.Path], name: str) -> bool
+:canonical: chartbook.reviews.a_person_reviews_as
+
+```{autodoc2-docstring} chartbook.reviews.a_person_reviews_as
+```
+````
+
+````{py:function} add_review(project_dir: typing.Union[str, pathlib.Path], asset_ref: str, *, scope: typing.Optional[str] = None, file_path: typing.Optional[typing.Union[str, pathlib.Path]] = None, extra_fields: typing.Optional[typing.Mapping[str, typing.Any]] = None, seen: typing.Optional[list] = None) -> chartbook.reviews.ReviewEntry
 :canonical: chartbook.reviews.add_review
 
 ```{autodoc2-docstring} chartbook.reviews.add_review
@@ -638,6 +772,13 @@
 ```
 ````
 
+````{py:function} called(word: str, kind: str) -> str
+:canonical: chartbook.reviews.called
+
+```{autodoc2-docstring} chartbook.reviews.called
+```
+````
+
 ````{py:function} canonical_asset_id(asset_ref_text: str, pipeline_id: str, dependencies: typing.Optional[typing.Mapping[str, typing.Any]] = None, *, where: str = 'review', require_kind: bool = False) -> str
 :canonical: chartbook.reviews.canonical_asset_id
 
@@ -659,6 +800,13 @@
 ```
 ````
 
+````{py:function} definitions_named(reviews: typing.Iterable[typing.Any], records: typing.Mapping[str, typing.Mapping[str, typing.Any]], taken: typing.Any, store: typing.Any, kept: typing.Optional[dict] = None) -> dict[str, dict[str, typing.Any]]
+:canonical: chartbook.reviews.definitions_named
+
+```{autodoc2-docstring} chartbook.reviews.definitions_named
+```
+````
+
 ````{py:function} deterministic_review_id(pipeline_id: str, source_path: str, asset_id: str, target_hash: str, scope: str, fields: typing.Mapping[str, typing.Any], seq: int = 0) -> str
 :canonical: chartbook.reviews.deterministic_review_id
 
@@ -673,24 +821,17 @@
 ```
 ````
 
-````{py:function} evaluate_review_freshness(scope: str, target_hash: str, target_record: typing.Optional[typing.Mapping[str, typing.Any]], definition_hash: typing.Optional[str] = None) -> tuple[bool, str]
-:canonical: chartbook.reviews.evaluate_review_freshness
-
-```{autodoc2-docstring} chartbook.reviews.evaluate_review_freshness
-```
-````
-
-````{py:function} hashed_before_0_9(scope: str, target_hash: str, seen: typing.Optional[str], record: typing.Optional[typing.Mapping[str, typing.Any]], raw_asset: str, owner: str, adopted: bool = False, typed: typing.Optional[str] = None, fields: typing.Optional[typing.Mapping[str, typing.Any]] = None) -> typing.Optional[str]
-:canonical: chartbook.reviews.hashed_before_0_9
-
-```{autodoc2-docstring} chartbook.reviews.hashed_before_0_9
-```
-````
-
 ````{py:function} hide_from_site(index: dict, manifest: typing.Mapping[str, typing.Any]) -> dict
 :canonical: chartbook.reviews.hide_from_site
 
 ```{autodoc2-docstring} chartbook.reviews.hide_from_site
+```
+````
+
+````{py:function} hold_to_the_numbers(manifest: typing.Mapping[str, typing.Any], base_dir: typing.Union[str, pathlib.Path], found: typing.Sequence[chartbook.reviews.ReviewEntry], records_by_id: typing.Mapping[str, dict], *, own: bool = True, of_claims: typing.Optional[list] = None) -> list[chartbook.reviews.ReviewEntry]
+:canonical: chartbook.reviews.hold_to_the_numbers
+
+```{autodoc2-docstring} chartbook.reviews.hold_to_the_numbers
 ```
 ````
 
@@ -701,7 +842,21 @@
 ```
 ````
 
-````{py:function} judged(review: typing.Mapping[str, typing.Any], target: typing.Optional[typing.Mapping[str, typing.Any]], definition: typing.Optional[typing.Mapping[str, typing.Any]] = None) -> dict[str, typing.Any]
+````{py:function} is_a_persons(fields: typing.Mapping[str, typing.Any]) -> bool
+:canonical: chartbook.reviews.is_a_persons
+
+```{autodoc2-docstring} chartbook.reviews.is_a_persons
+```
+````
+
+````{py:function} is_of(review: typing.Mapping[str, typing.Any]) -> str
+:canonical: chartbook.reviews.is_of
+
+```{autodoc2-docstring} chartbook.reviews.is_of
+```
+````
+
+````{py:function} judged(review: typing.Mapping[str, typing.Any], target: typing.Optional[typing.Mapping[str, typing.Any]], definition: typing.Optional[typing.Mapping[str, typing.Any]] = None, code: typing.Optional[typing.Mapping[str, str]] = None) -> dict[str, typing.Any]
 :canonical: chartbook.reviews.judged
 
 ```{autodoc2-docstring} chartbook.reviews.judged
@@ -715,7 +870,14 @@
 ```
 ````
 
-````{py:function} load_reviews(manifest: typing.Mapping[str, typing.Any], base_dir: typing.Union[str, pathlib.Path], *, records_by_id: typing.Optional[typing.Mapping[str, typing.Mapping[str, typing.Any]]] = None, commits: typing.Optional[typing.Mapping[str, str]] = None) -> list[chartbook.reviews.ReviewEntry]
+````{py:function} kind_in(asset_id: typing.Any) -> str
+:canonical: chartbook.reviews.kind_in
+
+```{autodoc2-docstring} chartbook.reviews.kind_in
+```
+````
+
+````{py:function} load_reviews(manifest: typing.Mapping[str, typing.Any], base_dir: typing.Union[str, pathlib.Path], *, records_by_id: typing.Optional[typing.Mapping[str, typing.Mapping[str, typing.Any]]] = None, commits: typing.Optional[typing.Mapping[str, str]] = None, code_files: typing.Optional[typing.Mapping[str, str]] = None) -> list[chartbook.reviews.ReviewEntry]
 :canonical: chartbook.reviews.load_reviews
 
 ```{autodoc2-docstring} chartbook.reviews.load_reviews
@@ -733,6 +895,13 @@
 :canonical: chartbook.reviews.misspelled
 
 ```{autodoc2-docstring} chartbook.reviews.misspelled
+```
+````
+
+````{py:function} named(fields: typing.Any) -> str
+:canonical: chartbook.reviews.named
+
+```{autodoc2-docstring} chartbook.reviews.named
 ```
 ````
 
@@ -764,6 +933,13 @@
 ```
 ````
 
+````{py:function} note_the_same_text(record: typing.Mapping[str, typing.Any], named: typing.Any, other_forms: typing.Callable[[], typing.Iterable[str]]) -> None
+:canonical: chartbook.reviews.note_the_same_text
+
+```{autodoc2-docstring} chartbook.reviews.note_the_same_text
+```
+````
+
 ````{py:function} objects(verdict: typing.Any) -> bool
 :canonical: chartbook.reviews.objects
 
@@ -771,7 +947,7 @@
 ```
 ````
 
-````{py:function} of_no_asset(revs: typing.Iterable[typing.Mapping[str, typing.Any]], pipeline_id: str, declared: typing.Collection[typing.Any], dependencies: typing.Mapping[str, typing.Any], base_dir: typing.Union[str, pathlib.Path]) -> list[tuple[typing.Mapping[str, typing.Any], str]]
+````{py:function} of_no_asset(revs: typing.Iterable[typing.Mapping[str, typing.Any]], pipeline_id: str, declared: typing.Collection[typing.Any], dependencies: typing.Mapping[str, typing.Any], base_dir: typing.Union[str, pathlib.Path]) -> list[tuple[str, str]]
 :canonical: chartbook.reviews.of_no_asset
 
 ```{autodoc2-docstring} chartbook.reviews.of_no_asset
@@ -792,10 +968,24 @@
 ```
 ````
 
-````{py:function} recorded_before(review: typing.Mapping[str, typing.Any]) -> typing.Optional[chartbook.reviews.RecordedBefore]
-:canonical: chartbook.reviews.recorded_before
+````{py:function} raised_said(raised: typing.Any, shown: str) -> str
+:canonical: chartbook.reviews.raised_said
 
-```{autodoc2-docstring} chartbook.reviews.recorded_before
+```{autodoc2-docstring} chartbook.reviews.raised_said
+```
+````
+
+````{py:function} reason_of(fields: typing.Mapping[str, typing.Any]) -> str
+:canonical: chartbook.reviews.reason_of
+
+```{autodoc2-docstring} chartbook.reviews.reason_of
+```
+````
+
+````{py:function} reviewer_of(fields: typing.Any) -> typing.Optional[tuple[str, bool]]
+:canonical: chartbook.reviews.reviewer_of
+
+```{autodoc2-docstring} chartbook.reviews.reviewer_of
 ```
 ````
 
@@ -806,6 +996,20 @@
 ```
 ````
 
+````{py:function} scope_typed(asset: str, kind: str, typed: typing.Optional[str]) -> str
+:canonical: chartbook.reviews.scope_typed
+
+```{autodoc2-docstring} chartbook.reviews.scope_typed
+```
+````
+
+````{py:function} scopes_of(kind: str) -> list[str]
+:canonical: chartbook.reviews.scopes_of
+
+```{autodoc2-docstring} chartbook.reviews.scopes_of
+```
+````
+
 ````{py:function} scores_hash(metrics: typing.Optional[typing.Mapping[str, typing.Any]]) -> str
 :canonical: chartbook.reviews.scores_hash
 
@@ -813,10 +1017,10 @@
 ```
 ````
 
-````{py:function} scores_not_recorded(raw_asset: str, owner: str, adopted: bool = False, fields: typing.Optional[typing.Mapping[str, typing.Any]] = None) -> str
-:canonical: chartbook.reviews.scores_not_recorded
+````{py:function} see_the_change(review: typing.Mapping[str, typing.Any], files: typing.Mapping[str, str], base: pathlib.Path, target: typing.Mapping[str, typing.Any]) -> typing.Optional[str]
+:canonical: chartbook.reviews.see_the_change
 
-```{autodoc2-docstring} chartbook.reviews.scores_not_recorded
+```{autodoc2-docstring} chartbook.reviews.see_the_change
 ```
 ````
 
@@ -834,6 +1038,20 @@
 ```
 ````
 
+````{py:function} text_hash_of(record: typing.Mapping[str, typing.Any]) -> typing.Optional[str]
+:canonical: chartbook.reviews.text_hash_of
+
+```{autodoc2-docstring} chartbook.reviews.text_hash_of
+```
+````
+
+````{py:function} type_shown(fields: typing.Mapping[str, typing.Any]) -> typing.Optional[str]
+:canonical: chartbook.reviews.type_shown
+
+```{autodoc2-docstring} chartbook.reviews.type_shown
+```
+````
+
 ````{py:function} unread_old_reviews(raw_manifest: typing.Mapping[str, typing.Any], base_dir: typing.Union[str, pathlib.Path]) -> typing.Optional[str]
 :canonical: chartbook.reviews.unread_old_reviews
 
@@ -848,10 +1066,24 @@
 ```
 ````
 
+````{py:function} what_is_reviewed(base: pathlib.Path, asset_ref: str, scope: typing.Optional[str]) -> tuple[list, str, tuple]
+:canonical: chartbook.reviews.what_is_reviewed
+
+```{autodoc2-docstring} chartbook.reviews.what_is_reviewed
+```
+````
+
 ````{py:function} when_said(revs: typing.Sequence[typing.Mapping[str, typing.Any]]) -> list[datetime.datetime]
 :canonical: chartbook.reviews.when_said
 
 ```{autodoc2-docstring} chartbook.reviews.when_said
+```
+````
+
+````{py:function} which_scope(asset: str) -> str
+:canonical: chartbook.reviews.which_scope
+
+```{autodoc2-docstring} chartbook.reviews.which_scope
 ```
 ````
 
@@ -862,16 +1094,16 @@
 ```
 ````
 
-````{py:function} why_out_of_date(now: typing.Mapping[str, typing.Any], scope: str, target_hash: str, seen: typing.Optional[str], record: typing.Optional[typing.Mapping[str, typing.Any]], raw_asset: str, owner: str, adopted: bool = False, typed: typing.Optional[str] = None, fields: typing.Optional[typing.Mapping[str, typing.Any]] = None) -> tuple[typing.Optional[str], typing.Optional[str]]
-:canonical: chartbook.reviews.why_out_of_date
-
-```{autodoc2-docstring} chartbook.reviews.why_out_of_date
-```
-````
-
 ````{py:function} with_pinned_ids(dependencies: typing.Optional[typing.Mapping[str, typing.Any]], base_dir: typing.Union[str, pathlib.Path]) -> dict[str, typing.Any]
 :canonical: chartbook.reviews.with_pinned_ids
 
 ```{autodoc2-docstring} chartbook.reviews.with_pinned_ids
+```
+````
+
+````{py:function} word_of(scope: typing.Any, kind: str) -> str
+:canonical: chartbook.reviews.word_of
+
+```{autodoc2-docstring} chartbook.reviews.word_of
 ```
 ````

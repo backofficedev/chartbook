@@ -28,7 +28,7 @@
     <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
-    <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
+    <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=a67e0a27" />
 
 
   <link rel="icon" href="../../_static/logo.png" />
@@ -375,6 +375,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">jsonfile</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook._say</span><span class="w"> </span><span class="kn">import</span> <span class="n">short</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.index</span><span class="w"> </span><span class="kn">import</span> <span class="n">INDEX_FILE</span><span class="p">,</span> <span class="n">published</span><span class="p">,</span> <span class="n">published_view</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.reviewed</span><span class="w"> </span><span class="kn">import</span> <span class="n">NOT_AS_STORED</span>
 
 <span class="c1">#: Fields whose change means the asset's data moved; the glimpse, dates and preview a page shows count for a record with no content hash (:func:`_timeless`).</span>
 <span class="n">DATA_FIELDS</span> <span class="o">=</span> <span class="p">(</span>
@@ -401,7 +402,9 @@
 <span class="n">COMPUTED_WORDS</span> <span class="o">=</span> <span class="p">{</span>
     <span class="s2">"docs"</span><span class="p">:</span> <span class="s2">"write-up changed"</span><span class="p">,</span>
     <span class="s2">"code_changed_at"</span><span class="p">:</span> <span class="s2">"source changed"</span><span class="p">,</span>
+    <span class="s2">"code_hash"</span><span class="p">:</span> <span class="s2">"code changed"</span><span class="p">,</span>
     <span class="s2">"assets"</span><span class="p">:</span> <span class="s2">"assets changed"</span><span class="p">,</span>
+    <span class="s2">"asset_names"</span><span class="p">:</span> <span class="s2">"names of its assets changed"</span><span class="p">,</span>
     <span class="s2">"pinned_inputs"</span><span class="p">:</span> <span class="s2">"pins moved"</span><span class="p">,</span>
     <span class="s2">"trained_with"</span><span class="p">:</span> <span class="s2">"trained on other data"</span><span class="p">,</span>
     <span class="s2">"trained_from"</span><span class="p">:</span> <span class="s2">"trained from another snapshot"</span><span class="p">,</span>
@@ -528,7 +531,10 @@
         <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">words</span> <span class="ow">in</span> <span class="n">COMPUTED_WORDS</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
             <span class="k">if</span> <span class="n">name</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">fields</span><span class="p">:</span>
                 <span class="n">said</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">words</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">NOT_AS_STORED</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">fields</span><span class="p">:</span>
+            <span class="n">said</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"a typed number is not the stored one"</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">fields</span><span class="p">[</span><span class="n">NOT_AS_STORED</span><span class="p">][</span><span class="mi">1</span><span class="p">]</span> <span class="k">else</span> <span class="s2">"its typed numbers are the stored ones"</span><span class="p">)</span>
         <span class="n">handled</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">DATA_FIELDS</span><span class="p">)</span> <span class="o">|</span> <span class="nb">set</span><span class="p">(</span><span class="n">COMPUTED_WORDS</span><span class="p">)</span> <span class="o">|</span> <span class="p">{</span>
+            <span class="n">NOT_AS_STORED</span><span class="p">,</span>
             <span class="s2">"dependencies"</span><span class="p">,</span> <span class="s2">"versions"</span><span class="p">,</span> <span class="s2">"snapshots"</span><span class="p">,</span> <span class="s2">"from_snapshot"</span><span class="p">,</span> <span class="s2">"aliases"</span><span class="p">,</span> <span class="s2">"stale_inputs"</span><span class="p">,</span> <span class="s2">"metrics"</span><span class="p">,</span> <span class="s2">"date_range"</span><span class="p">,</span>
             <span class="s2">"inputs_now"</span><span class="p">,</span>  <span class="c1"># said by stale_inputs when it matters; the inputs' own records say the rest</span>
             <span class="s2">"spec_hash"</span><span class="p">,</span>   <span class="c1"># derived from declared fields &amp; docs; those fields explain what changed (Claim handles it explicitly)</span>
@@ -553,7 +559,6 @@
                 <span class="k">else</span><span class="p">:</span>
                     <span class="n">said</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"review became historical"</span><span class="p">)</span>
                 <span class="n">handled</span> <span class="o">|=</span> <span class="p">{</span><span class="s2">"current"</span><span class="p">,</span> <span class="s2">"status"</span><span class="p">}</span>
-            <span class="n">handled</span> <span class="o">|=</span> <span class="p">{</span><span class="s2">"why"</span><span class="p">,</span> <span class="s2">"hashed_before"</span><span class="p">}</span>  <span class="c1"># what `status` says, in words</span>
         <span class="n">rest</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">name</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">fields</span> <span class="k">if</span> <span class="n">name</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">handled</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">rest</span><span class="p">:</span>
             <span class="n">said</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"declared differently: "</span> <span class="o">+</span> <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">rest</span><span class="p">))</span>
@@ -718,6 +723,14 @@
             <span class="c1"># is worked out otherwise by the ChartBook that made the later one (0.9.0 leaves the checked numbers</span>
             <span class="c1"># out of it), and nothing of the claim or table changed</span>
             <span class="n">a</span><span class="p">,</span> <span class="n">b</span> <span class="o">=</span> <span class="p">{</span><span class="o">**</span><span class="n">a</span><span class="p">,</span> <span class="s2">"spec_hash"</span><span class="p">:</span> <span class="kc">None</span><span class="p">},</span> <span class="p">{</span><span class="o">**</span><span class="n">b</span><span class="p">,</span> <span class="s2">"spec_hash"</span><span class="p">:</span> <span class="kc">None</span><span class="p">}</span>
+        <span class="k">if</span> <span class="n">key</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"Pipeline"</span><span class="p">:</span>
+            <span class="c1"># Which file is another is the reviews' to say; each asset whose code it is says that its code changed</span>
+            <span class="n">a</span><span class="p">,</span> <span class="n">b</span> <span class="o">=</span> <span class="p">({</span><span class="n">name</span><span class="p">:</span> <span class="n">value</span> <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">one</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">name</span> <span class="o">!=</span> <span class="s2">"code_files"</span><span class="p">}</span> <span class="k">for</span> <span class="n">one</span> <span class="ow">in</span> <span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">))</span>
+        <span class="c1"># Of the same fields as its spec_hash, which says that they changed; and two that follow from its reviews</span>
+        <span class="n">a</span><span class="p">,</span> <span class="n">b</span> <span class="o">=</span> <span class="p">({</span><span class="n">name</span><span class="p">:</span> <span class="n">value</span> <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">one</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">name</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"method_hash"</span><span class="p">,</span> <span class="s2">"same_text"</span><span class="p">,</span> <span class="s2">"review_rules_not_met"</span><span class="p">)}</span> <span class="k">for</span> <span class="n">one</span> <span class="ow">in</span> <span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">))</span>
+        <span class="k">if</span> <span class="n">key</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"Review"</span><span class="p">:</span>
+            <span class="c1"># Why it is out of date is no news of its own: `status` says that it became so, and each ChartBook says why in its words</span>
+            <span class="n">a</span><span class="p">,</span> <span class="n">b</span> <span class="o">=</span> <span class="p">({</span><span class="n">name</span><span class="p">:</span> <span class="n">value</span> <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">one</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">name</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"why"</span><span class="p">,</span> <span class="s2">"hashed_before"</span><span class="p">)}</span> <span class="k">for</span> <span class="n">one</span> <span class="ow">in</span> <span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">))</span>
         <span class="k">if</span> <span class="n">key</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"Model"</span> <span class="ow">and</span> <span class="n">a</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"metrics"</span><span class="p">)</span> <span class="o">!=</span> <span class="n">b</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"metrics"</span><span class="p">):</span>
             <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.reviews</span><span class="w"> </span><span class="kn">import</span> <span class="n">same_scores</span>
 
@@ -1000,19 +1013,25 @@
   <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Tutorial: Three Projects, One Catalog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Everyday Work</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/convert-a-project.html">Bring a Project You Already Have</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start a New Project From the Template</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Co-authors</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Papers and Audits</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/a-whole-paper.html">Check a Whole Paper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
@@ -1027,9 +1046,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading.html">Upgrading</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
@@ -1170,19 +1187,25 @@
   <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Tutorial: Three Projects, One Catalog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Everyday Work</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/convert-a-project.html">Bring a Project You Already Have</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start a New Project From the Template</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Co-authors</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Papers and Audits</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/a-whole-paper.html">Check a Whole Paper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
@@ -1197,9 +1220,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading.html">Upgrading</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
@@ -1227,11 +1248,11 @@
 
 
 
-  <script src="../../_static/documentation_options.js?v=997b7ba1"></script>
+  <script src="../../_static/documentation_options.js?v=0b04a54a"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
-  <script src="../../_static/copybutton.js?v=f281be69"></script>
+  <script src="../../_static/copybutton.js?v=790d379a"></script>
   <script src="../../_static/design-tabs.js?v=f930bc37"></script>
     </body>
 </html>

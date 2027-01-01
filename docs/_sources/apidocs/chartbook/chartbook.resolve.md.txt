@@ -135,6 +135,14 @@
   - ```{autodoc2-docstring} chartbook.resolve.resolve_catalog_path
     :summary:
     ```
+* - {py:obj}`undeclared_said <chartbook.resolve.undeclared_said>`
+  - ```{autodoc2-docstring} chartbook.resolve.undeclared_said
+    :summary:
+    ```
+* - {py:obj}`which_snapshot_has_it <chartbook.resolve.which_snapshot_has_it>`
+  - ```{autodoc2-docstring} chartbook.resolve.which_snapshot_has_it
+    :summary:
+    ```
 ````
 
 ### Data
@@ -1033,5 +1041,19 @@ Bases: {py:obj}`UserWarning`
 :canonical: chartbook.resolve.resolve_catalog_path
 
 ```{autodoc2-docstring} chartbook.resolve.resolve_catalog_path
+```
+````
+
+````{py:function} undeclared_said(pipelines: typing.Iterable[str])
+:canonical: chartbook.resolve.undeclared_said
+
+```{autodoc2-docstring} chartbook.resolve.undeclared_said
+```
+````
+
+````{py:function} which_snapshot_has_it(wanted: chartbook.refs.AssetRef, key: str, manifest_dir: pathlib.Path) -> list[str]
+:canonical: chartbook.resolve.which_snapshot_has_it
+
+```{autodoc2-docstring} chartbook.resolve.which_snapshot_has_it
 ```
 ````

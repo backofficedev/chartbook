@@ -159,6 +159,10 @@
   - ```{autodoc2-docstring} chartbook.config.read_trust
     :summary:
     ```
+* - {py:obj}`reading_a_stored_version <chartbook.config.reading_a_stored_version>`
+  - ```{autodoc2-docstring} chartbook.config.reading_a_stored_version
+    :summary:
+    ```
 * - {py:obj}`record_repository_trust <chartbook.config.record_repository_trust>`
   - ```{autodoc2-docstring} chartbook.config.record_repository_trust
     :summary:
@@ -203,6 +207,10 @@
   - ```{autodoc2-docstring} chartbook.config.store_kind
     :summary:
     ```
+* - {py:obj}`store_url_for_a_catalog <chartbook.config.store_url_for_a_catalog>`
+  - ```{autodoc2-docstring} chartbook.config.store_url_for_a_catalog
+    :summary:
+    ```
 * - {py:obj}`stored_version_build <chartbook.config.stored_version_build>`
   - ```{autodoc2-docstring} chartbook.config.stored_version_build
     :summary:
@@ -243,6 +251,10 @@
   - ```{autodoc2-docstring} chartbook.config.ACCENT_COLOR
     :summary:
     ```
+* - {py:obj}`ASKED_BY_ENV_VAR <chartbook.config.ASKED_BY_ENV_VAR>`
+  - ```{autodoc2-docstring} chartbook.config.ASKED_BY_ENV_VAR
+    :summary:
+    ```
 * - {py:obj}`CACHE_ENV_VAR <chartbook.config.CACHE_ENV_VAR>`
   - ```{autodoc2-docstring} chartbook.config.CACHE_ENV_VAR
     :summary:
@@ -261,6 +273,10 @@
     ```
 * - {py:obj}`MACHINE_FILE <chartbook.config.MACHINE_FILE>`
   - ```{autodoc2-docstring} chartbook.config.MACHINE_FILE
+    :summary:
+    ```
+* - {py:obj}`OWN_STORE_IN_A_CATALOG <chartbook.config.OWN_STORE_IN_A_CATALOG>`
+  - ```{autodoc2-docstring} chartbook.config.OWN_STORE_IN_A_CATALOG
     :summary:
     ```
 * - {py:obj}`PUBLISHED_ONLY_ENV_VAR <chartbook.config.PUBLISHED_ONLY_ENV_VAR>`
@@ -321,6 +337,16 @@
 
 ````
 
+````{py:data} ASKED_BY_ENV_VAR
+:canonical: chartbook.config.ASKED_BY_ENV_VAR
+:value: >
+   'CHARTBOOK_BUILD_ASKED_BY'
+
+```{autodoc2-docstring} chartbook.config.ASKED_BY_ENV_VAR
+```
+
+````
+
 ````{py:data} CACHE_ENV_VAR
 :canonical: chartbook.config.CACHE_ENV_VAR
 :value: >
@@ -367,6 +393,16 @@
    'machine-id'
 
 ```{autodoc2-docstring} chartbook.config.MACHINE_FILE
+```
+
+````
+
+````{py:data} OWN_STORE_IN_A_CATALOG
+:canonical: chartbook.config.OWN_STORE_IN_A_CATALOG
+:value: >
+   '~/.chartbook/store'
+
+```{autodoc2-docstring} chartbook.config.OWN_STORE_IN_A_CATALOG
 ```
 
 ````
@@ -733,6 +769,13 @@
 ```
 ````
 
+````{py:function} reading_a_stored_version()
+:canonical: chartbook.config.reading_a_stored_version
+
+```{autodoc2-docstring} chartbook.config.reading_a_stored_version
+```
+````
+
 ````{py:function} record_repository_trust(url: str, level: str) -> pathlib.Path
 :canonical: chartbook.config.record_repository_trust
 
@@ -807,6 +850,13 @@
 :canonical: chartbook.config.store_kind
 
 ```{autodoc2-docstring} chartbook.config.store_kind
+```
+````
+
+````{py:function} store_url_for_a_catalog(url: str) -> str
+:canonical: chartbook.config.store_url_for_a_catalog
+
+```{autodoc2-docstring} chartbook.config.store_url_for_a_catalog
 ```
 ````
 

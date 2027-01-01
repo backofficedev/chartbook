@@ -39,17 +39,27 @@ Two roles, named by what each does and not by what it produces:
 Four files, one record format. Each answers a different question, and none is another in
 disguise.
 
+:::{div} cb-diagram
 ```{image} ../_static/diagrams/documents-light.svg
 :alt: The manifest, the lockfile, the snapshot and the index: what each records, who writes it, where it lives
-:class: only-light
-:align: center
+:class: only-light cb-wide
+```
+
+```{image} ../_static/diagrams/documents-tall-light.svg
+:alt: The manifest, the lockfile, the snapshot and the index: what each records, who writes it, where it lives
+:class: only-light cb-tall
 ```
 
 ```{image} ../_static/diagrams/documents-dark.svg
 :alt: The manifest, the lockfile, the snapshot and the index: what each records, who writes it, where it lives
-:class: only-dark
-:align: center
+:class: only-dark cb-wide
 ```
+
+```{image} ../_static/diagrams/documents-tall-dark.svg
+:alt: The manifest, the lockfile, the snapshot and the index: what each records, who writes it, where it lives
+:class: only-dark cb-tall
+```
+:::
 
 | Document | File | Records | Written by | Where it lives |
 |---|---|---|---|---|
@@ -117,6 +127,9 @@ record listing its snapshots, with the comparisons only a site can make
 | **dependency** | Another pipeline this one reads from, declared in `[dependencies]`: its ID, and where to find it: the store alone (`"acme/rates" = {}`), a folder (`path`) or a repository (`git`) |
 | **pin** | To freeze which snapshot of a dependency a pipeline reads; also the record of it in the lockfile's `inputs` half. `chartbook lock inputs` makes pins, and asks before it moves one; `chartbook lock inputs --update` moves them without asking |
 | **input lock**, **output lock** | An entry in the lockfile. An input lock says which data of another pipeline this one reads. An output lock is the fingerprint of something this pipeline makes (a dataframe, unless its entry says `lock_output`), so that another build of it can be compared |
+| **review** | A record in `reviews/` of who looked at an asset and what they found, committed in git. It is of one of two kinds |
+| **method** | The kind of review that says an asset is made the right way: what `chartbook.toml` declares of it, and its code where that is named. A refresh does not end it, since the method makes the numbers |
+| **text** | The kind of review that says what is written is right, the typed numbers included: of a claim's sentence, a note or a file. A word or a typed number that changes ends it |
 | **version** | A model's bytes as a snapshot first held them, named by the first twelve digits of their hash (more, if two would otherwise share a name); `[models.x.aliases]` gives labels such as `champion` |
 | **source / backend** | A named database connection in a manifest / the engine behind it. DuckDB is the engine that is built |
 | **writer** | What turns the index into pages for one site tool |

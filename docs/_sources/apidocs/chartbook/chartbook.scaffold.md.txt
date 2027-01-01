@@ -43,6 +43,10 @@
   - ```{autodoc2-docstring} chartbook.scaffold.find_template
     :summary:
     ```
+* - {py:obj}`git_author <chartbook.scaffold.git_author>`
+  - ```{autodoc2-docstring} chartbook.scaffold.git_author
+    :summary:
+    ```
 * - {py:obj}`git_init_and_commit <chartbook.scaffold.git_init_and_commit>`
   - ```{autodoc2-docstring} chartbook.scaffold.git_init_and_commit
     :summary:
@@ -356,6 +360,13 @@ Bases: {py:obj}`Exception`
 :canonical: chartbook.scaffold.find_template
 
 ```{autodoc2-docstring} chartbook.scaffold.find_template
+```
+````
+
+````{py:function} git_author(folder: pathlib.Path) -> dict
+:canonical: chartbook.scaffold.git_author
+
+```{autodoc2-docstring} chartbook.scaffold.git_author
 ```
 ````
 

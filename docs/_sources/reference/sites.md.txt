@@ -10,17 +10,27 @@ $ cat _docs/cb/dataframes/acme--rates/repo_public.md    # 2. the page, as the wr
 $ open docs/index.html                                  # 3. the site
 ```
 
+:::{div} cb-diagram
 ```{image} ../_static/diagrams/chain-light.svg
 :alt: repository, resolved into an index, written into pages, built into a site
-:class: only-light
-:align: center
+:class: only-light cb-wide
+```
+
+```{image} ../_static/diagrams/chain-tall-light.svg
+:alt: repository, resolved into an index, written into pages, built into a site
+:class: only-light cb-tall
 ```
 
 ```{image} ../_static/diagrams/chain-dark.svg
 :alt: repository, resolved into an index, written into pages, built into a site
-:class: only-dark
-:align: center
+:class: only-dark cb-wide
 ```
+
+```{image} ../_static/diagrams/chain-tall-dark.svg
+:alt: repository, resolved into an index, written into pages, built into a site
+:class: only-dark cb-tall
+```
+:::
 
 1. **Resolve.** Read `chartbook.toml` and the files it names, and write the **index**: one record
    for every pipeline, every asset and every column.
@@ -28,7 +38,7 @@ $ open docs/index.html                                  # 3. the site
    index and the write-ups the index names, and nothing else.
 3. **Build.** The site tool turns the pages into HTML: the React shell by default, or Sphinx or MkDocs when the settings name one. The published index is
    written beside the site. It is your own site, so it also has the assets marked `publish = false`;
-   {doc}`../guide/catalogs-and-data` says how to make one without them.
+   {ref}`publish-stops` says how to make one without them.
 
 The site shows what is on disk. Where the last `chartbook run` failed or was stopped, or left an output
 older than its data ({ref}`more <older-than-its-data>`), or the pins moved and nothing was built since, a warning after `Built the site` says so.
@@ -81,12 +91,18 @@ the notes, write-ups and tables whose text links to it or checks a number agains
 The line under a chart names the `sources` of everything it is made from, through models and tables
 too, each once; on a pipeline's own site, data of another pipeline is named by that pipeline.
 Under the title of a claim, table, model, chart or dataframe a badge says how its reviews stand:
-`Reviewed`, `Review out of date`, `Not approved` or `Not reviewed`. The writer decides which, by the
+`Reviewed: method, text`, `Out of date: text`, `Not approved: text` or `Not reviewed`. It is green only
+where every kind of review that the asset takes is there: a claim with `Reviewed: method` is grey.
+A kind that no person approved has the `reviewer_type` of those who did behind it: `Reviewed: method, text (ai)`.
+It is grey too where a `[[policy.reviews]]` rule asks for more, with what is still to review: `Reviewed: method; to review: text`.
+Where a person's approval is out of date and no person has approved what is there now, it is `Out of date: text`, whatever an AI approved since. The writer decides which, by the
 rule that marks a line of `chartbook audit` (`✓`, `!`, `!`, `·`), and writes it into the page's data
 as `review`; the shell only shows it. A review that a later one by the same reviewer replaced is
 listed under "Earlier" and is not counted. A note's page counts the numbers it cites by how the
 reviews of their claims and tables stand, in one line under its title that leads to the list of
-them; a number of a pipeline that records no review is counted, and said as that. A pipeline's page counts its claims and tables the same way. There is no badge where `show_reviews = false`, nor on
+them; a number that another pipeline made and that this project pins counts by the reviews this project
+has of it, and one with none is said as that. A pipeline's page counts its claims and tables the same way, and a click on a count
+leaves only those in its lists, with `Show all` beside them. There is no badge where `show_reviews = false`, nor on
 the pages of a pipeline that records no review of anything; in a catalog that is decided pipeline by
 pipeline. For Sphinx and MkDocs there is one page per record:
 
@@ -133,6 +149,18 @@ earlier, and a site of another project. `-f` answers yes, for a script. A folder
 anything but a ChartBook site is refused, and nothing in it changes. `chartbook catalog build` never
 asks. `.git`, `.gitkeep`, `.gitignore`, `.gitattributes` and `CNAME` at the top of the
 site's folder are yours, and every build leaves them there.
+
+(publish-stops)=
+## A site without some of the assets: `chartbook publish`
+
+`chartbook publish` copies the declared files, the README and the manifest into a folder of their own, without the
+assets marked `publish = false`, and `chartbook docs build` makes a site there ({doc}`../guide/catalogs-and-data`).
+It stops, and stages nothing, where the site would have a hole in it:
+
+- **A declared file is not there.** Run `chartbook run` first, then publish.
+- **A published page links to an asset with `publish = false`.** Take the link out, or publish the asset.
+  `--allow-unpublished-links` stages the page with the link's words and no link. A page that embeds such an asset is
+  refused all the same.
 
 ## Incremental builds and watch mode
 

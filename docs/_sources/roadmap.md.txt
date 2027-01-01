@@ -219,8 +219,78 @@ checks that are made already.
   says today; most are old mistakes that must not come back, and no rule tells them from the others.
 - An HTML output of a notebook that links a number to a claim is not read by `chartbook run --check`.
 - A number linked in the title of a page leads astray in the list of pages of a Sphinx site.
+- A sentence that says what another command will do ("the next snapshot asks for it") is held by nothing. A line to type is typed; a promise
+  is not.
 
 ## Smaller things, noted so they are not lost
+
+Found while 0.9.2 was made:
+
+- A script that is started from another folder (`python ../rates/src/pull.py`, or a scheduled job) gets the `.env` of its own
+  project, and `BASE_DIR` and `DATA_DIR` still follow the folder it was started in. They could follow the script too. That
+  changes where such a script writes its data, so it needs a decision first.
+- Of reviews, left out of 0.9.2 on purpose: the roles and the reviewers of a project declared in `chartbook.toml`, so that a
+  role nobody has is a typo; a rule for the assets with a tag; the list of what is left for one document alone; and a sign-off
+  that says which lines of the document changed. A sign-off does not notice new numbers in a table or chart that the document
+  draws, which their method makes.
+- Of reviews, smaller: on macOS, a path of code in another letter case than the file's is found there and not on Linux. Where a file
+  listed in `[project] includes` names code that is not there, the message names `chartbook.toml`. A chart or a notebook of a
+  dependency that is read from a folder or a store is not in `chartbook.lock`, so it is reviewed in its own project and adopted,
+  and cannot be reviewed from here.
+- Two people who review the same claims in two clones always get a conflict in git, since both add at the end of one file. One file
+  per reviewer, or another layout, should be weighed.
+- An agent in a real terminal is recorded as a person. Variables such as `CLAUDECODE` could be looked at.
+- A model that is trained again and comes out with the same bytes is called out of date for ever.
+- A dependency's claim that changed says "its text changed", and not what was what.
+- `chartbook review ls` shows ten of a group, and only `--json` has the rest.
+- A `[files.x]` paper in `tex_files` keeps its sign-off when a number in it, a `\cbcheck`, goes wrong. The audit still fails on the number.
+- A git pin that moves while its content is the same does not say `moved to`.
+- A review of a whole dependency that is out of date is not in `chartbook review ls`.
+- On the pages of one snapshot, a badge follows the rules for reviews that the project had at that commit, and not those of a catalog.
+- On a site made with Sphinx or MkDocs, a link to a table's cell opens the table's page and not the cell, math in a claim is shown as
+  `$x^2$` in a catalog, and a README's link to a file of the repository leads nowhere. With Sphinx, a wide table in a note makes the
+  page wider than a phone.
+- On a React site, Back from a claim opens the first page of a long list, and a page that is opened by a link is not announced to a
+  screen reader.
+- An interactive chart with a legend beside it is squeezed on a phone: the plot gets a strip of the width. The page could put the legend
+  below where the window is narrow.
+- A list of claims that a count opened (`3 not approved`) is whole again after Back from one of them: the filter is not in the address.
+- A name of a table that code puts together (`"rates:" + name`) is not seen by `chartbook lock --check`, which says OK of a table with
+  no pin. The build stops at it.
+- `chartbook audit` goes by ChartBook's default rules, and does not say so, where the catalog that the settings name is away.
+- In a column of numbers, whole ones get a comma and others do not: `12,345` and `13579.5`.
+- `chartbook store export ID --latest` in the sharing guide needs `--store` for a project in two stores.
+- "The commit is not pushed" is said of a commit that came from the remote.
+- A claim could point at a view of a chart, a table or a dataset, as it points at a number.
+- `chartbook run --snapshot` builds before it finds that its store is away. It could say so before.
+- A results file taken back with git (`git checkout claims`) after a build is not made again: `doit` looks at what a step reads, and
+  not at what its output holds. The run, the audit and the snapshot then agree on the numbers of before. Delete such a file instead,
+  and the next run makes it. ChartBook could notice that a claim's file is not the one the last build left.
+- "Why is this number not last month's" has an answer, `chartbook index diff`, that needs the paths of two files in the store. It could
+  take two commits from `chartbook ls versions`.
+- `chartbook restore` ends with 0 in a shallow clone where it put nothing back.
+- A checkout that may not be written to gives a bare `Permission denied` from `docs build`, `publish` and `export tex`.
+- A rejected note, chart or dependency's asset that no claim rests on is in `chartbook review ls`, and not in `chartbook audit`.
+- `chartbook run` still offers `chartbook snapshot` where this commit has its snapshot already.
+- The audit of a project that pins many claims reads each one's files: 150 claims take a second, where 0.9.1 took 0.6.
+
+Found by three reviews of all that changed since 0.9.0, on 2026-12-31:
+
+- `chartbook lock inputs --update` says that a claim or a table changed (`0918be2 -> 4e1ade3`), and not how, as it does for a
+  dataframe's unit. `chartbook index diff` has the words. A key that a paper cites and that is gone could hold the pin, as a whole
+  claim that is gone does.
+- `[$8.1 billion](…)` could be read as it is. It is refused by the grammar, which now says what to write.
+- A minus typed before a link, `−[0.31%](…)`, is not read.
+- With a `path` dependency, `chartbook run` looks for the name of a claim in the other project's folder as it is now, and not at
+  the pin. A claim renamed there stops a project that has not moved. And after `path` is replaced by `{}`, as advised, the audit
+  fails until `chartbook lock inputs --update` is typed, which nothing says.
+- `chartbook add`, `chartbook path` and `data.load` outside a project take an older snapshot where the store that has the newest is
+  away. They warn that the store is away, and not that there may be a newer version, as `chartbook restore` does.
+- In a fresh clone with a git dependency whose data is not in git, `run --frozen` and `lock inputs` name each other. `chartbook run`
+  is what works.
+- With only read-only stores, `chartbook run` builds a git dependency before it says that a store of your own is needed.
+- `chartbook store move` could say which of the snapshots it moves were made by somebody else.
+- For `[$80.50](…)` and a stored `USD/bbl`, and for `[2.4M](…)` and a count, the message does not give the form that passes.
 
 Found by opening the pages of sites in a browser, on 2026-12-27:
 
@@ -237,14 +307,14 @@ Found by a review of 0.8.0:
   commit that a newer snapshot's commit follows should not count as the newest.
 - Two builds of one Sphinx or MkDocs site at once share their working folders, and one can fail or
   leave pages out.
-- **`store move` where someone else's store holds the pipeline too.** It refuses, and moves nothing out
-  of your own store either. It could move yours, leave theirs, and say so.
 - Where a pinned snapshot is in the trash of a store that is yours, a run says how to build it
   again, and not that `chartbook store gc --undo` brings it back.
 - `chartbook store gc --undo` can refuse for 15 minutes after a gc was killed outright.
 - With no terminal, `chartbook lock outputs` keeps a lock that differs and exits 0. A script has to use
   `chartbook lock --check` to be told. `chartbook lock inputs` keeps a pin whose pipeline has a newer
   snapshot, says so and exits 0, and `lock --check` does not mention it.
+- The template's `src/settings.py` reads a `.env` in any folder above the project too, where `chartbook.env.get` reads the
+  project's own and no other.
 - Git LFS files are not fetched for a `git` dependency. They are refused, by name.
 - `chartbook run` does not stop for a `keep = true` chart whose `preview_path` alone is missing, as it does for a
   table's picture, though `chartbook restore` puts it back. `lock_output = true` on a chart locks the chart, not its preview.
@@ -252,6 +322,13 @@ Found by a review of 0.8.0:
   a link there to a private asset is staged with its name. A public note that links to one leaves its name in a catalog's `site.js`.
 - A MkDocs site does not draw `$$` maths. A note with no text is on no Sphinx menu.
 - A chart whose ending no site can show (`.eps`, `.xlsx`) passes `chartbook run --check`.
+
+About one project in two stores, one of them only read:
+
+- **A store that is in the catalog already, is not marked `read_only`, and cannot be written to.** A snapshot sent there
+  fails with what the system says of a file. It should be passed over as a marked one is, with the same offer to open a store.
+- **A command that marks a listed store read-only,** and one that takes the mark off. Today you edit `catalog.toml`, or take the
+  store out and add it again.
 
 Found by reviews and by the first runs on Windows, and left for a later version:
 
@@ -287,7 +364,6 @@ Found by reviews and by the first runs on Windows, and left for a later version:
 - A snapshot holds no list of what the paper cites, so the owner of an upstream claim cannot see
   that a paper cites it.
 - `chartbook lineage` prints a gap and exits 0; `chartbook audit` exits 1 for one.
-- A review of a value goes out of date when its number is typed again with another rounding.
 - Search: a link's address is searched in two forms by the site and by the command; an excerpt
   can show a raw `<a href>`; the command's excerpt keeps Markdown marks that the site removes.
 - An upstream table that nobody reviewed is passed over by the whole audit, where an upstream

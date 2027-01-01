@@ -1,0 +1,31 @@
+# {py:mod}`chartbook.cited`
+
+```{py:module} chartbook.cited
+```
+
+```{autodoc2-docstring} chartbook.cited
+:allowtitles:
+```
+
+## Module Contents
+
+### Functions
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`lines_that_use <chartbook.cited.lines_that_use>`
+  - ```{autodoc2-docstring} chartbook.cited.lines_that_use
+    :summary:
+    ```
+````
+
+### API
+
+````{py:function} lines_that_use(project_dir: pathlib.Path, project: str, wanted: typing.Collection[str], dependencies: typing.Mapping, keys: typing.Optional[typing.Mapping[str, str]] = None) -> dict[str, list[str]]
+:canonical: chartbook.cited.lines_that_use
+
+```{autodoc2-docstring} chartbook.cited.lines_that_use
+```
+````

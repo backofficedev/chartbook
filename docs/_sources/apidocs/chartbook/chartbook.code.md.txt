@@ -1,0 +1,174 @@
+# {py:mod}`chartbook.code`
+
+```{py:module} chartbook.code
+```
+
+```{autodoc2-docstring} chartbook.code
+:allowtitles:
+```
+
+## Module Contents
+
+### Functions
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`committed_at <chartbook.code.committed_at>`
+  - ```{autodoc2-docstring} chartbook.code.committed_at
+    :summary:
+    ```
+* - {py:obj}`entries_of <chartbook.code.entries_of>`
+  - ```{autodoc2-docstring} chartbook.code.entries_of
+    :summary:
+    ```
+* - {py:obj}`file_hash <chartbook.code.file_hash>`
+  - ```{autodoc2-docstring} chartbook.code.file_hash
+    :summary:
+    ```
+* - {py:obj}`give_the_hashes <chartbook.code.give_the_hashes>`
+  - ```{autodoc2-docstring} chartbook.code.give_the_hashes
+    :summary:
+    ```
+* - {py:obj}`hash_of <chartbook.code.hash_of>`
+  - ```{autodoc2-docstring} chartbook.code.hash_of
+    :summary:
+    ```
+* - {py:obj}`in_folder <chartbook.code.in_folder>`
+  - ```{autodoc2-docstring} chartbook.code.in_folder
+    :summary:
+    ```
+* - {py:obj}`in_tree <chartbook.code.in_tree>`
+  - ```{autodoc2-docstring} chartbook.code.in_tree
+    :summary:
+    ```
+* - {py:obj}`matching <chartbook.code.matching>`
+  - ```{autodoc2-docstring} chartbook.code.matching
+    :summary:
+    ```
+* - {py:obj}`named <chartbook.code.named>`
+  - ```{autodoc2-docstring} chartbook.code.named
+    :summary:
+    ```
+* - {py:obj}`naming_nothing <chartbook.code.naming_nothing>`
+  - ```{autodoc2-docstring} chartbook.code.naming_nothing
+    :summary:
+    ```
+* - {py:obj}`of_each <chartbook.code.of_each>`
+  - ```{autodoc2-docstring} chartbook.code.of_each
+    :summary:
+    ```
+* - {py:obj}`refuse_what_is_no_path <chartbook.code.refuse_what_is_no_path>`
+  - ```{autodoc2-docstring} chartbook.code.refuse_what_is_no_path
+    :summary:
+    ```
+````
+
+### Data
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`TEXTS <chartbook.code.TEXTS>`
+  - ```{autodoc2-docstring} chartbook.code.TEXTS
+    :summary:
+    ```
+````
+
+### API
+
+````{py:data} TEXTS
+:canonical: chartbook.code.TEXTS
+:value: >
+   ('note', 'file')
+
+```{autodoc2-docstring} chartbook.code.TEXTS
+```
+
+````
+
+````{py:function} committed_at(directory: typing.Union[str, pathlib.Path], files: typing.Iterable[str]) -> typing.Optional[str]
+:canonical: chartbook.code.committed_at
+
+```{autodoc2-docstring} chartbook.code.committed_at
+```
+````
+
+````{py:function} entries_of(manifest: typing.Mapping[str, typing.Any]) -> dict[str, typing.Mapping[str, typing.Any]]
+:canonical: chartbook.code.entries_of
+
+```{autodoc2-docstring} chartbook.code.entries_of
+```
+````
+
+````{py:function} file_hash(data: bytes) -> str
+:canonical: chartbook.code.file_hash
+
+```{autodoc2-docstring} chartbook.code.file_hash
+```
+````
+
+````{py:function} give_the_hashes(manifest: typing.Mapping[str, typing.Any], files: typing.Mapping[str, str], records: typing.Mapping[str, dict], directory: typing.Optional[typing.Union[str, pathlib.Path]] = None) -> None
+:canonical: chartbook.code.give_the_hashes
+
+```{autodoc2-docstring} chartbook.code.give_the_hashes
+```
+````
+
+````{py:function} hash_of(files: typing.Mapping[str, str]) -> str
+:canonical: chartbook.code.hash_of
+
+```{autodoc2-docstring} chartbook.code.hash_of
+```
+````
+
+````{py:function} in_folder(manifest: typing.Mapping[str, typing.Any], directory: typing.Union[str, pathlib.Path]) -> dict[str, str]
+:canonical: chartbook.code.in_folder
+
+```{autodoc2-docstring} chartbook.code.in_folder
+```
+````
+
+````{py:function} in_tree(manifest: typing.Mapping[str, typing.Any], entries: typing.Mapping[str, tuple], read: typing.Callable[[list], typing.Mapping[str, bytes]]) -> dict[str, str]
+:canonical: chartbook.code.in_tree
+
+```{autodoc2-docstring} chartbook.code.in_tree
+```
+````
+
+````{py:function} matching(patterns: typing.Iterable[str], names: typing.Iterable[str]) -> list[str]
+:canonical: chartbook.code.matching
+
+```{autodoc2-docstring} chartbook.code.matching
+```
+````
+
+````{py:function} named(manifest: typing.Mapping[str, typing.Any], entry: typing.Mapping[str, typing.Any]) -> list[str]
+:canonical: chartbook.code.named
+
+```{autodoc2-docstring} chartbook.code.named
+```
+````
+
+````{py:function} naming_nothing(manifest: typing.Mapping[str, typing.Any], directory: typing.Union[str, pathlib.Path], local: typing.Optional[str] = None) -> list[tuple[str, str]]
+:canonical: chartbook.code.naming_nothing
+
+```{autodoc2-docstring} chartbook.code.naming_nothing
+```
+````
+
+````{py:function} of_each(manifest: typing.Mapping[str, typing.Any], files: typing.Mapping[str, str]) -> dict[str, dict[str, str]]
+:canonical: chartbook.code.of_each
+
+```{autodoc2-docstring} chartbook.code.of_each
+```
+````
+
+````{py:function} refuse_what_is_no_path(manifest: typing.Mapping[str, typing.Any], directory: typing.Union[str, pathlib.Path], source: str) -> None
+:canonical: chartbook.code.refuse_what_is_no_path
+
+```{autodoc2-docstring} chartbook.code.refuse_what_is_no_path
+```
+````

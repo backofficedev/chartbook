@@ -19,6 +19,10 @@
   - ```{autodoc2-docstring} chartbook.multi_store.NamedStore
     :summary:
     ```
+* - {py:obj}`OwnStore <chartbook.multi_store.OwnStore>`
+  - ```{autodoc2-docstring} chartbook.multi_store.OwnStore
+    :summary:
+    ```
 * - {py:obj}`Stores <chartbook.multi_store.Stores>`
   - ```{autodoc2-docstring} chartbook.multi_store.Stores
     :summary:
@@ -55,6 +59,10 @@
   - ```{autodoc2-docstring} chartbook.multi_store.lets_go_of_note
     :summary:
     ```
+* - {py:obj}`may_write <chartbook.multi_store.may_write>`
+  - ```{autodoc2-docstring} chartbook.multi_store.may_write
+    :summary:
+    ```
 * - {py:obj}`named_and_not_there <chartbook.multi_store.named_and_not_there>`
   - ```{autodoc2-docstring} chartbook.multi_store.named_and_not_there
     :summary:
@@ -85,6 +93,10 @@
     ```
 * - {py:obj}`shows_a_pin <chartbook.multi_store.shows_a_pin>`
   - ```{autodoc2-docstring} chartbook.multi_store.shows_a_pin
+    :summary:
+    ```
+* - {py:obj}`somebody_elses <chartbook.multi_store.somebody_elses>`
+  - ```{autodoc2-docstring} chartbook.multi_store.somebody_elses
     :summary:
     ```
 * - {py:obj}`stores_away_said <chartbook.multi_store.stores_away_said>`
@@ -260,6 +272,44 @@
 
 `````
 
+`````{py:class} OwnStore
+:canonical: chartbook.multi_store.OwnStore
+
+```{autodoc2-docstring} chartbook.multi_store.OwnStore
+```
+
+````{py:attribute} name
+:canonical: chartbook.multi_store.OwnStore.name
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.multi_store.OwnStore.name
+```
+
+````
+
+````{py:method} typed() -> str
+:canonical: chartbook.multi_store.OwnStore.typed
+
+```{autodoc2-docstring} chartbook.multi_store.OwnStore.typed
+```
+
+````
+
+````{py:attribute} url
+:canonical: chartbook.multi_store.OwnStore.url
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.multi_store.OwnStore.url
+```
+
+````
+
+`````
+
 ````{py:data} STORE_KEYS
 :canonical: chartbook.multi_store.STORE_KEYS
 :value: >
@@ -323,6 +373,14 @@
 
 ````
 
+````{py:method} default_entry()
+:canonical: chartbook.multi_store.Stores.default_entry
+
+```{autodoc2-docstring} chartbook.multi_store.Stores.default_entry
+```
+
+````
+
 ````{py:method} files(content_hash, pipeline=None, name=None, snapshot=None, wrong=None)
 :canonical: chartbook.multi_store.Stores.files
 
@@ -351,6 +409,22 @@
 :canonical: chartbook.multi_store.Stores.for_writing
 
 ```{autodoc2-docstring} chartbook.multi_store.Stores.for_writing
+```
+
+````
+
+````{py:method} free_name(wanted: str = 'mine') -> str
+:canonical: chartbook.multi_store.Stores.free_name
+
+```{autodoc2-docstring} chartbook.multi_store.Stores.free_name
+```
+
+````
+
+````{py:method} goes()
+:canonical: chartbook.multi_store.Stores.goes
+
+```{autodoc2-docstring} chartbook.multi_store.Stores.goes
 ```
 
 ````
@@ -443,6 +517,22 @@
 
 ````
 
+````{py:method} own_to_open()
+:canonical: chartbook.multi_store.Stores.own_to_open
+
+```{autodoc2-docstring} chartbook.multi_store.Stores.own_to_open
+```
+
+````
+
+````{py:method} passed_over(pipeline) -> list
+:canonical: chartbook.multi_store.Stores.passed_over
+
+```{autodoc2-docstring} chartbook.multi_store.Stores.passed_over
+```
+
+````
+
 ````{py:method} pinned_snapshot_files()
 :canonical: chartbook.multi_store.Stores.pinned_snapshot_files
 
@@ -479,6 +569,14 @@
 :canonical: chartbook.multi_store.Stores.roots
 
 ```{autodoc2-docstring} chartbook.multi_store.Stores.roots
+```
+
+````
+
+````{py:method} shared_in(pipeline, names) -> list
+:canonical: chartbook.multi_store.Stores.shared_in
+
+```{autodoc2-docstring} chartbook.multi_store.Stores.shared_in
 ```
 
 ````
@@ -601,6 +699,13 @@
 ```
 ````
 
+````{py:function} may_write(store) -> bool
+:canonical: chartbook.multi_store.may_write
+
+```{autodoc2-docstring} chartbook.multi_store.may_write
+```
+````
+
 ````{py:function} named_and_not_there(store) -> bool
 :canonical: chartbook.multi_store.named_and_not_there
 
@@ -674,6 +779,13 @@
 :canonical: chartbook.multi_store.shows_a_pin
 
 ```{autodoc2-docstring} chartbook.multi_store.shows_a_pin
+```
+````
+
+````{py:function} somebody_elses(store) -> str
+:canonical: chartbook.multi_store.somebody_elses
+
+```{autodoc2-docstring} chartbook.multi_store.somebody_elses
 ```
 ````
 

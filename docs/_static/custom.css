@@ -17,17 +17,47 @@ html[data-theme="dark"] {
 
 /* --- Light / Dark image & diagram switching ------------------------------- */
 html[data-theme="dark"] .only-light,
-html[data-theme="light"] .only-dark {
+html[data-theme="light"] .only-dark,
+html[data-theme="dark"] a:has(> .only-light),
+html[data-theme="light"] a:has(> .only-dark) {
+    display: none !important;
+}
+
+/* Below a wide window the theme keeps the page's contents in a drawer beyond the right edge, and the page scrolled sideways to it */
+html,
+body {
+    overflow-x: clip;
+}
+
+/* A picture that is a link needs no icon after it */
+a.image-reference::after {
     display: none !important;
 }
 
 /* --- Diagrams, Screenshots & Terminal Recordings -------------------------- */
-img[src*="/diagrams/"] {
+img[src*="/diagrams/"],
+.cb-diagram img {
     display: block;
     width: 100%;
     max-width: 820px;
     height: auto;
     margin: 1.5rem auto;
+}
+
+/* A diagram is drawn twice: on a phone its cards stand under each other, at a size that can be read */
+.cb-diagram img.cb-tall {
+    display: none;
+}
+
+@media (max-width: 640px) {
+    .cb-diagram img.cb-wide {
+        display: none;
+    }
+
+    .cb-diagram img.cb-tall {
+        display: block;
+        max-width: 340px;
+    }
 }
 
 img.cb-screenshot {
@@ -229,6 +259,32 @@ div.cb-hero-install {
     border-left: 3px solid var(--cb-brand);
 }
 
+/* What a command printed, in a block of its own, has the colour it has under the command */
+html[data-theme="light"] .highlight-text pre {
+    color: #475569;
+}
+
+html[data-theme="dark"] .highlight-text pre {
+    color: #94a3b8;
+}
+
+/* A long line that a command prints goes on below, as it does in a terminal; so does one of a command or of a file.
+   Not in .highlight-text, which has trees and tables, but for what is typed to an agent. What is copied stays one line. */
+.cb-prompt pre,
+.highlight-console pre,
+.highlight-bash pre,
+.highlight-toml pre,
+.highlight-latex pre,
+.highlight-markdown pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+/* A line that is pointed at has the blue of the brand, where the theme has yellow */
+html[data-theme] .highlight .hll {
+    background: var(--cb-brand-bg);
+}
+
 /* Improve contrast on Pygments console output (.go) in both light & dark mode */
 html[data-theme="light"] .highlight .go {
     color: #475569;
@@ -236,6 +292,90 @@ html[data-theme="light"] .highlight .go {
 
 html[data-theme="dark"] .highlight .go {
     color: #94a3b8;
+}
+
+/* A warning is a red line on cool grey, where the theme has a cream box */
+html[data-theme="light"] .admonition:is(.warning, .caution, .attention, .important) {
+    color: inherit;
+    background: #f8fafc;
+    border-color: #dbe2ea;
+    border-left: 3px solid #b42318;
+}
+
+html[data-theme="light"] .admonition:is(.warning, .caution, .attention, .important) .admonition-title {
+    color: #b42318;
+}
+
+/* A heading of several lines: the lines do not touch, and no word is left alone on the last */
+html[data-theme] article :is(h1, h2, h3) {
+    line-height: 1.12;
+    text-wrap: balance;
+}
+
+/* On a phone a wide table is moved sideways, and not the page, and no button lies over the text */
+@media (max-width: 640px) {
+    article table {
+        display: block;
+        overflow-x: auto;
+    }
+
+    /* A table of commands has no columns there: each command on a line of its own, and what it does under it */
+    article .cb-commands :is(table, tbody, tr, td) {
+        display: block;
+        width: 100%;
+    }
+    article .cb-commands thead {
+        display: none;
+    }
+    article .cb-commands tr {
+        padding: 0.8rem 0;
+        border: 0;
+        border-bottom: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+    }
+    article .cb-commands tr:last-child {
+        border-bottom: 0;
+    }
+    article .cb-commands td {
+        padding: 0.12rem 0 !important;
+        border: 0 !important;
+    }
+    article .cb-commands td code {
+        white-space: normal;
+        font-size: 0.8rem;
+        overflow-wrap: anywhere;
+    }
+    .cb-two-ways td:nth-child(n + 2)::before {
+        display: block;
+        font-size: 0.78rem;
+        opacity: 0.66;
+    }
+    .cb-two-ways td:nth-child(2)::before {
+        content: "You, in the browser";
+    }
+    .cb-two-ways td:nth-child(3)::before {
+        content: "Your agents, in the terminal";
+    }
+    #scroll-to-top {
+        display: none;
+    }
+}
+
+/* A name in code in a heading is a word of it, not a chip, and never breaks in the middle */
+article :is(h1, h2, h3) code.literal.notranslate {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font-size: 0.85em;
+}
+
+/* A name in code fits the width of a card, and does not break in the middle */
+.sd-card code.literal {
+    font-size: 0.78rem;
+}
+/* The first column of a table names a command or a key: one line each */
+td:first-child code {
+    white-space: nowrap;
 }
 
 /* --- Hero Real-Media Showcase Carousel ------------------------------------ */
@@ -323,4 +463,11 @@ html[data-theme="dark"] .cb-showcase-stage {
 @keyframes cb-fade-in {
     from { opacity: 0.25; }
     to   { opacity: 1; }
+}
+
+/* From 1280 pixels the theme's header is as wide as the window, and the logo touched its edge */
+@media (max-width: 1312px) {
+    #main-header > .container {
+        padding-inline: 1rem;
+    }
 }

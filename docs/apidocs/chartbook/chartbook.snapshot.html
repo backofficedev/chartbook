@@ -29,7 +29,7 @@
     <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
-    <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
+    <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=a67e0a27" />
 
 
   <link rel="icon" href="../../_static/logo.png" />
@@ -524,7 +524,7 @@ secrets, and a store is something to share.</p>
 <td><p>Refuse a manifest whose declared paths reach outside the pipeline’s folder, or name a file with a glob character.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.claim_record" title="chartbook.snapshot.claim_record"><code class="xref py py-obj docutils literal notranslate"><span class="pre">claim_record</span></code></a></p></td>
-<td><p>A claim asset as a snapshot and a lockfile record it; with its canonical bundle hash if stored.</p></td>
+<td><p>A claim asset as a snapshot and a lockfile record it; with its canonical bundle hash if stored, and the <em>hashes</em> that a review of it names (:func:<code class="docutils literal notranslate"><span class="pre">chartbook.hashing.claim_hashes</span></code>).</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.claiming" title="chartbook.snapshot.claiming"><code class="xref py py-obj docutils literal notranslate"><span class="pre">claiming</span></code></a></p></td>
 <td><p>Each repository that snapshots of one pipeline ID were made in, with the line that says which it is.</p></td>
@@ -576,6 +576,12 @@ secrets, and a store is something to share.</p>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.gone_said" title="chartbook.snapshot.gone_said"><code class="xref py py-obj docutils literal notranslate"><span class="pre">gone_said</span></code></a></p></td>
 <td><p>What is said of an asset that lost files, after “NAME is kept, and”: how many of how many, and which.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.hashes_to_review" title="chartbook.snapshot.hashes_to_review"><code class="xref py py-obj docutils literal notranslate"><span class="pre">hashes_to_review</span></code></a></p></td>
+<td><p>The hashes that a review of each asset names (<code class="docutils literal notranslate"><span class="pre">spec_hash</span></code>, <code class="docutils literal notranslate"><span class="pre">method_hash</span></code>, <code class="docutils literal notranslate"><span class="pre">text_hash</span></code>), by its name in the pipeline, where its record in <em>taken</em> lacks them.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.hashes_words_alone" title="chartbook.snapshot.hashes_words_alone"><code class="xref py py-obj docutils literal notranslate"><span class="pre">hashes_words_alone</span></code></a></p></td>
+<td><p>Whether the index of <em>taken</em> has each <code class="docutils literal notranslate"><span class="pre">spec_hash</span></code> without the checked numbers, as every ChartBook since 0.9.0 gives it.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.history" title="chartbook.snapshot.history"><code class="xref py py-obj docutils literal notranslate"><span class="pre">history</span></code></a></p></td>
 <td><p>Every snapshot of the pipeline in a folder, oldest first.</p></td>
@@ -694,8 +700,14 @@ secrets, and a store is something to share.</p>
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.not_whole" title="chartbook.snapshot.not_whole"><code class="xref py py-obj docutils literal notranslate"><span class="pre">not_whole</span></code></a></p></td>
 <td><p>Why the store’s object of a record with a hash is not whole as the record has it; None if it is, or that cannot be told.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.origins" title="chartbook.snapshot.origins"><code class="xref py py-obj docutils literal notranslate"><span class="pre">origins</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.on_a_branch" title="chartbook.snapshot.on_a_branch"><code class="xref py py-obj docutils literal notranslate"><span class="pre">on_a_branch</span></code></a></p></td>
+<td><p>Whether a folder’s repository is on a branch, and not at a commit alone, as after <code class="docutils literal notranslate"><span class="pre">git</span> <span class="pre">checkout</span> <span class="pre">COMMIT</span></code>. True where git cannot say.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.origins" title="chartbook.snapshot.origins"><code class="xref py py-obj docutils literal notranslate"><span class="pre">origins</span></code></a></p></td>
 <td><p>The repository folders a pipeline’s snapshots were made from.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.own_scores_of" title="chartbook.snapshot.own_scores_of"><code class="xref py py-obj docutils literal notranslate"><span class="pre">own_scores_of</span></code></a></p></td>
+<td><p>The scores that a snapshot is to record for the models of :func:<code class="docutils literal notranslate"><span class="pre">refuse_another_branchs</span></code>, whose scores on disk are another version’s: each version’s own.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.pipeline_in" title="chartbook.snapshot.pipeline_in"><code class="xref py py-obj docutils literal notranslate"><span class="pre">pipeline_in</span></code></a></p></td>
 <td><p>The ID of the pipeline in a folder, which must hold one.</p></td>
@@ -727,122 +739,128 @@ secrets, and a store is something to share.</p>
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.refuse_another_branchs" title="chartbook.snapshot.refuse_another_branchs"><code class="xref py py-obj docutils literal notranslate"><span class="pre">refuse_another_branchs</span></code></a></p></td>
 <td><p>Refuse a snapshot that would say this commit made a kept output that another branch’s commit made (:func:<code class="docutils literal notranslate"><span class="pre">kept_otherwise</span></code>).</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.remove" title="chartbook.snapshot.remove"><code class="xref py py-obj docutils literal notranslate"><span class="pre">remove</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.rehashed_definitions" title="chartbook.snapshot.rehashed_definitions"><code class="xref py py-obj docutils literal notranslate"><span class="pre">rehashed_definitions</span></code></a></p></td>
+<td><p>The two hashes of the definition of each asset, as <em>taken</em> holds it: its <code class="docutils literal notranslate"><span class="pre">spec_hash</span></code>, and that of it as typed (:func:<code class="docutils literal notranslate"><span class="pre">chartbook.hashing.definition_hashes</span></code>).</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.remove" title="chartbook.snapshot.remove"><code class="xref py py-obj docutils literal notranslate"><span class="pre">remove</span></code></a></p></td>
 <td><p>Remove one snapshot’s record. Its objects are the store’s to clear.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.renamed" title="chartbook.snapshot.renamed"><code class="xref py py-obj docutils literal notranslate"><span class="pre">renamed</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.renamed" title="chartbook.snapshot.renamed"><code class="xref py py-obj docutils literal notranslate"><span class="pre">renamed</span></code></a></p></td>
 <td><p>An asset’s record under another name for its pipeline.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.repositories_under" title="chartbook.snapshot.repositories_under"><code class="xref py py-obj docutils literal notranslate"><span class="pre">repositories_under</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.repositories_under" title="chartbook.snapshot.repositories_under"><code class="xref py py-obj docutils literal notranslate"><span class="pre">repositories_under</span></code></a></p></td>
 <td><p>The repositories a pipeline’s snapshots in a store were made in, with the one just made: :func:<code class="docutils literal notranslate"><span class="pre">claiming</span></code> of them.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.repository_groups" title="chartbook.snapshot.repository_groups"><code class="xref py py-obj docutils literal notranslate"><span class="pre">repository_groups</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.repository_groups" title="chartbook.snapshot.repository_groups"><code class="xref py py-obj docutils literal notranslate"><span class="pre">repository_groups</span></code></a></p></td>
 <td><p>Snapshots of one pipeline ID, grouped by the repository each was made in.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.require_acyclic" title="chartbook.snapshot.require_acyclic"><code class="xref py py-obj docutils literal notranslate"><span class="pre">require_acyclic</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.require_acyclic" title="chartbook.snapshot.require_acyclic"><code class="xref py py-obj docutils literal notranslate"><span class="pre">require_acyclic</span></code></a></p></td>
 <td><p>Refuse a snapshot of a pipeline that depends, through what it depends on, on itself (:func:<code class="docutils literal notranslate"><span class="pre">chartbook.lineage.cycle</span></code>).</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.require_committed" title="chartbook.snapshot.require_committed"><code class="xref py py-obj docutils literal notranslate"><span class="pre">require_committed</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.require_committed" title="chartbook.snapshot.require_committed"><code class="xref py py-obj docutils literal notranslate"><span class="pre">require_committed</span></code></a></p></td>
 <td><p>Check that a pipeline can have a snapshot now, and say where it is in git.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.require_lineage" title="chartbook.snapshot.require_lineage"><code class="xref py py-obj docutils literal notranslate"><span class="pre">require_lineage</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.require_lineage" title="chartbook.snapshot.require_lineage"><code class="xref py py-obj docutils literal notranslate"><span class="pre">require_lineage</span></code></a></p></td>
 <td><p>Refuse a snapshot whose pins do not give its full lineage (:func:<code class="docutils literal notranslate"><span class="pre">lineage_gaps</span></code>).</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.restorable_table" title="chartbook.snapshot.restorable_table"><code class="xref py py-obj docutils literal notranslate"><span class="pre">restorable_table</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.restorable_table" title="chartbook.snapshot.restorable_table"><code class="xref py py-obj docutils literal notranslate"><span class="pre">restorable_table</span></code></a></p></td>
 <td><p>The snapshot a structured table’s missing parts would be put back from (:func:<code class="docutils literal notranslate"><span class="pre">restore</span></code>), where its data is among them, or every one of them can be; else None, and why.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.restore" title="chartbook.snapshot.restore"><code class="xref py py-obj docutils literal notranslate"><span class="pre">restore</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.restore" title="chartbook.snapshot.restore"><code class="xref py py-obj docutils literal notranslate"><span class="pre">restore</span></code></a></p></td>
 <td><p>Put a pipeline’s own assets back on disk from its snapshots: <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">restore</span></code>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.safe_relative" title="chartbook.snapshot.safe_relative"><code class="xref py py-obj docutils literal notranslate"><span class="pre">safe_relative</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.safe_relative" title="chartbook.snapshot.safe_relative"><code class="xref py py-obj docutils literal notranslate"><span class="pre">safe_relative</span></code></a></p></td>
 <td><p>A path from a manifest or a record, if it is a plain path inside a folder; else None.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.said_of_claiming" title="chartbook.snapshot.said_of_claiming"><code class="xref py py-obj docutils literal notranslate"><span class="pre">said_of_claiming</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.said_of_claiming" title="chartbook.snapshot.said_of_claiming"><code class="xref py py-obj docutils literal notranslate"><span class="pre">said_of_claiming</span></code></a></p></td>
 <td><p>One repository of :func:<code class="docutils literal notranslate"><span class="pre">claiming</span></code> in a few words: how many snapshots, the newest, with its time.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.schema_path" title="chartbook.snapshot.schema_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">schema_path</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.schema_path" title="chartbook.snapshot.schema_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">schema_path</span></code></a></p></td>
 <td><p>The JSON Schema file for a snapshot record’s envelope.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.source_record" title="chartbook.snapshot.source_record"><code class="xref py py-obj docutils literal notranslate"><span class="pre">source_record</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.source_record" title="chartbook.snapshot.source_record"><code class="xref py py-obj docutils literal notranslate"><span class="pre">source_record</span></code></a></p></td>
 <td><p>A dataframe that is a table or a query in a source, as a snapshot records it.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.stored_asset_text" title="chartbook.snapshot.stored_asset_text"><code class="xref py py-obj docutils literal notranslate"><span class="pre">stored_asset_text</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.stored_asset_text" title="chartbook.snapshot.stored_asset_text"><code class="xref py py-obj docutils literal notranslate"><span class="pre">stored_asset_text</span></code></a></p></td>
 <td><p>The UTF-8 text of a single-file asset a snapshot holds (e.g. a Note), by its content hash.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.stored_assets" title="chartbook.snapshot.stored_assets"><code class="xref py py-obj docutils literal notranslate"><span class="pre">stored_assets</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.stored_assets" title="chartbook.snapshot.stored_assets"><code class="xref py py-obj docutils literal notranslate"><span class="pre">stored_assets</span></code></a></p></td>
 <td><p>The assets the index a snapshot holds lists, each as <code class="docutils literal notranslate"><span class="pre">{&quot;kind&quot;,</span> <span class="pre">&quot;id&quot;,</span> <span class="pre">&quot;name&quot;,</span> <span class="pre">&quot;description&quot;}</span></code>, by ID; empty when it has none.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.stored_document" title="chartbook.snapshot.stored_document"><code class="xref py py-obj docutils literal notranslate"><span class="pre">stored_document</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.stored_document" title="chartbook.snapshot.stored_document"><code class="xref py py-obj docutils literal notranslate"><span class="pre">stored_document</span></code></a></p></td>
 <td><p>The text of one document a snapshot holds, a write-up say, by its path in the pipeline’s folder.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.stored_index" title="chartbook.snapshot.stored_index"><code class="xref py py-obj docutils literal notranslate"><span class="pre">stored_index</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.stored_index" title="chartbook.snapshot.stored_index"><code class="xref py py-obj docutils literal notranslate"><span class="pre">stored_index</span></code></a></p></td>
 <td><p>The records of the index a snapshot holds, and why there are none where it has no index that can be read.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.stored_parts" title="chartbook.snapshot.stored_parts"><code class="xref py py-obj docutils literal notranslate"><span class="pre">stored_parts</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.stored_parts" title="chartbook.snapshot.stored_parts"><code class="xref py py-obj docutils literal notranslate"><span class="pre">stored_parts</span></code></a></p></td>
 <td><p>Where the store keeps each part of a snapshot read (:attr:<code class="docutils literal notranslate"><span class="pre">Snapshot.stored</span></code>): its assets’, their companions’, its index’s and its documents’.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.stored_pictures" title="chartbook.snapshot.stored_pictures"><code class="xref py py-obj docutils literal notranslate"><span class="pre">stored_pictures</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.stored_pictures" title="chartbook.snapshot.stored_pictures"><code class="xref py py-obj docutils literal notranslate"><span class="pre">stored_pictures</span></code></a></p></td>
 <td><p>Where the store keeps each picture among a snapshot’s documents, by its path in the pipeline’s folder.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.stored_pipeline_record" title="chartbook.snapshot.stored_pipeline_record"><code class="xref py py-obj docutils literal notranslate"><span class="pre">stored_pipeline_record</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.stored_pipeline_record" title="chartbook.snapshot.stored_pipeline_record"><code class="xref py py-obj docutils literal notranslate"><span class="pre">stored_pipeline_record</span></code></a></p></td>
 <td><p>The snapshot’s own Pipeline record, from the index it holds; empty when it has none or it cannot be read.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.structured_table_entry" title="chartbook.snapshot.structured_table_entry"><code class="xref py py-obj docutils literal notranslate"><span class="pre">structured_table_entry</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.structured_table_entry" title="chartbook.snapshot.structured_table_entry"><code class="xref py py-obj docutils literal notranslate"><span class="pre">structured_table_entry</span></code></a></p></td>
 <td><p>The manifest’s entry of a structured <code class="docutils literal notranslate"><span class="pre">[tables.*]</span></code> (Tier 2 or 3) named <code class="docutils literal notranslate"><span class="pre">table/&lt;name&gt;</span></code>; None for any other name.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.summary_of" title="chartbook.snapshot.summary_of"><code class="xref py py-obj docutils literal notranslate"><span class="pre">summary_of</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.summary_of" title="chartbook.snapshot.summary_of"><code class="xref py py-obj docutils literal notranslate"><span class="pre">summary_of</span></code></a></p></td>
 <td><p>What the summary of a large record keeps of the snapshot it is, as plain data; None for one this version does not read.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.table_holder" title="chartbook.snapshot.table_holder"><code class="xref py py-obj docutils literal notranslate"><span class="pre">table_holder</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.table_holder" title="chartbook.snapshot.table_holder"><code class="xref py py-obj docutils literal notranslate"><span class="pre">table_holder</span></code></a></p></td>
 <td><p>The snapshot that says which version of a structured table its <em>missing</em> parts are of, with what to know of it; or None, and why.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.table_parts" title="chartbook.snapshot.table_parts"><code class="xref py py-obj docutils literal notranslate"><span class="pre">table_parts</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.table_parts" title="chartbook.snapshot.table_parts"><code class="xref py py-obj docutils literal notranslate"><span class="pre">table_parts</span></code></a></p></td>
 <td><p>A structured table’s files on disk, each <code class="docutils literal notranslate"><span class="pre">(which,</span> <span class="pre">its</span> <span class="pre">declared</span> <span class="pre">path)</span></code>: <code class="docutils literal notranslate"><span class="pre">data</span></code> (its data file), <code class="docutils literal notranslate"><span class="pre">display</span></code> and <code class="docutils literal notranslate"><span class="pre">preview</span></code>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.table_presentation" title="chartbook.snapshot.table_presentation"><code class="xref py py-obj docutils literal notranslate"><span class="pre">table_presentation</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.table_presentation" title="chartbook.snapshot.table_presentation"><code class="xref py py-obj docutils literal notranslate"><span class="pre">table_presentation</span></code></a></p></td>
 <td><p>A table’s <code class="docutils literal notranslate"><span class="pre">name</span></code>, <code class="docutils literal notranslate"><span class="pre">description</span></code> and <code class="docutils literal notranslate"><span class="pre">tags</span></code>, where it gives them.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.table_record" title="chartbook.snapshot.table_record"><code class="xref py py-obj docutils literal notranslate"><span class="pre">table_record</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.table_record" title="chartbook.snapshot.table_record"><code class="xref py py-obj docutils literal notranslate"><span class="pre">table_record</span></code></a></p></td>
 <td><p>A structured <code class="docutils literal notranslate"><span class="pre">[tables.*]</span></code> asset (Tier 2 or 3) as a snapshot records it: <code class="docutils literal notranslate"><span class="pre">location.kind</span> <span class="pre">=</span> <span class="pre">&quot;table_bundle&quot;</span></code>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.to_be_kept" title="chartbook.snapshot.to_be_kept"><code class="xref py py-obj docutils literal notranslate"><span class="pre">to_be_kept</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.to_be_kept" title="chartbook.snapshot.to_be_kept"><code class="xref py py-obj docutils literal notranslate"><span class="pre">to_be_kept</span></code></a></p></td>
 <td><p>How one store is to keep a snapshot that is about to be written to it: the rule of adding up.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.to_put_back_from" title="chartbook.snapshot.to_put_back_from"><code class="xref py py-obj docutils literal notranslate"><span class="pre">to_put_back_from</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.to_put_back_from" title="chartbook.snapshot.to_put_back_from"><code class="xref py py-obj docutils literal notranslate"><span class="pre">to_put_back_from</span></code></a></p></td>
 <td><p>The snapshots that a pipeline’s own assets are put back from, oldest first: its :func:<code class="docutils literal notranslate"><span class="pre">history</span></code>, and what a rename hides from it.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.training_inputs" title="chartbook.snapshot.training_inputs"><code class="xref py py-obj docutils literal notranslate"><span class="pre">training_inputs</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.training_inputs" title="chartbook.snapshot.training_inputs"><code class="xref py py-obj docutils literal notranslate"><span class="pre">training_inputs</span></code></a></p></td>
 <td><p>For each model with <code class="docutils literal notranslate"><span class="pre">depends_on</span></code> (or legacy <code class="docutils literal notranslate"><span class="pre">trained_on</span></code>), the content hash of each input now.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.uncommitted" title="chartbook.snapshot.uncommitted"><code class="xref py py-obj docutils literal notranslate"><span class="pre">uncommitted</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.uncommitted" title="chartbook.snapshot.uncommitted"><code class="xref py py-obj docutils literal notranslate"><span class="pre">uncommitted</span></code></a></p></td>
 <td><p>What in a pipeline’s folder is not committed, as <code class="docutils literal notranslate"><span class="pre">git</span> <span class="pre">status</span></code> lists it.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.units_changed" title="chartbook.snapshot.units_changed"><code class="xref py py-obj docutils literal notranslate"><span class="pre">units_changed</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.units_changed" title="chartbook.snapshot.units_changed"><code class="xref py py-obj docutils literal notranslate"><span class="pre">units_changed</span></code></a></p></td>
 <td><p>The columns whose declared unit is another in a later snapshot, in a few words, by the dataframe’s ID in its pipeline: <code class="docutils literal notranslate"><span class="pre">the</span> <span class="pre">unit</span> <span class="pre">of</span> <span class="pre">'hy'</span> <span class="pre">was</span> <span class="pre">pct</span> <span class="pre">and</span> <span class="pre">is</span> <span class="pre">bps</span></code>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.unportable_id_said" title="chartbook.snapshot.unportable_id_said"><code class="xref py py-obj docutils literal notranslate"><span class="pre">unportable_id_said</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.unportable_id_said" title="chartbook.snapshot.unportable_id_said"><code class="xref py py-obj docutils literal notranslate"><span class="pre">unportable_id_said</span></code></a></p></td>
 <td><p>Why a pipeline’s ID can name no folder on every system, where it can’t, with what to write; None where it can.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.unread_said" title="chartbook.snapshot.unread_said"><code class="xref py py-obj docutils literal notranslate"><span class="pre">unread_said</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.unread_said" title="chartbook.snapshot.unread_said"><code class="xref py py-obj docutils literal notranslate"><span class="pre">unread_said</span></code></a></p></td>
 <td><p>Records that cannot be read (:func:<code class="docutils literal notranslate"><span class="pre">readable_snapshots</span></code>), each on a line with why; and what to do about them, said once: empty where each line says it for itself.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.unreadable_newer" title="chartbook.snapshot.unreadable_newer"><code class="xref py py-obj docutils literal notranslate"><span class="pre">unreadable_newer</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.unreadable_newer" title="chartbook.snapshot.unreadable_newer"><code class="xref py py-obj docutils literal notranslate"><span class="pre">unreadable_newer</span></code></a></p></td>
 <td><p>Why the newest snapshot of a pipeline that can be read may not be the newest there is; empty where it is.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.unshallow_command" title="chartbook.snapshot.unshallow_command"><code class="xref py py-obj docutils literal notranslate"><span class="pre">unshallow_command</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.unshallow_command" title="chartbook.snapshot.unshallow_command"><code class="xref py py-obj docutils literal notranslate"><span class="pre">unshallow_command</span></code></a></p></td>
 <td><p>The command that gets the history a shallow clone lacks, to be typed where the person stands.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.version_name" title="chartbook.snapshot.version_name"><code class="xref py py-obj docutils literal notranslate"><span class="pre">version_name</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.version_name" title="chartbook.snapshot.version_name"><code class="xref py py-obj docutils literal notranslate"><span class="pre">version_name</span></code></a></p></td>
 <td><p>The name of a version: the start of its content hash, as git names a commit.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.version_to_restore" title="chartbook.snapshot.version_to_restore"><code class="xref py py-obj docutils literal notranslate"><span class="pre">version_to_restore</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.version_to_restore" title="chartbook.snapshot.version_to_restore"><code class="xref py py-obj docutils literal notranslate"><span class="pre">version_to_restore</span></code></a></p></td>
 <td><p>The snapshot :func:<code class="docutils literal notranslate"><span class="pre">restore</span></code> puts an asset back from, and the stop before a build names (:func:<code class="docutils literal notranslate"><span class="pre">chartbook.run.kept_missing</span></code>).</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.versions_of" title="chartbook.snapshot.versions_of"><code class="xref py py-obj docutils literal notranslate"><span class="pre">versions_of</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.versions_of" title="chartbook.snapshot.versions_of"><code class="xref py py-obj docutils literal notranslate"><span class="pre">versions_of</span></code></a></p></td>
 <td><p>The versions of one asset: each content it has had in a snapshot.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.versions_of_pipeline" title="chartbook.snapshot.versions_of_pipeline"><code class="xref py py-obj docutils literal notranslate"><span class="pre">versions_of_pipeline</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.versions_of_pipeline" title="chartbook.snapshot.versions_of_pipeline"><code class="xref py py-obj docutils literal notranslate"><span class="pre">versions_of_pipeline</span></code></a></p></td>
 <td><p>The versions of one asset of a pipeline, from the store alone.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.with_hashes_to_review" title="chartbook.snapshot.with_hashes_to_review"><code class="xref py py-obj docutils literal notranslate"><span class="pre">with_hashes_to_review</span></code></a></p></td>
+<td><p>An asset’s <em>record</em> with <em>hashes</em> of it (:func:<code class="docutils literal notranslate"><span class="pre">hashes_to_review</span></code>), each where a record of today has it.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.with_work_brought" title="chartbook.snapshot.with_work_brought"><code class="xref py py-obj docutils literal notranslate"><span class="pre">with_work_brought</span></code></a></p></td>
 <td><p>A folder’s history, with the commits of its pipeline’s snapshots that this branch never had and whose work it has.</p></td>
@@ -881,79 +899,82 @@ secrets, and a store is something to share.</p>
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.IN_ANOTHERS_FOLDER" title="chartbook.snapshot.IN_ANOTHERS_FOLDER"><code class="xref py py-obj docutils literal notranslate"><span class="pre">IN_ANOTHERS_FOLDER</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.KEEP_DAYS" title="chartbook.snapshot.KEEP_DAYS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">KEEP_DAYS</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.ITS_OWN_SCORES" title="chartbook.snapshot.ITS_OWN_SCORES"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ITS_OWN_SCORES</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.LABEL_PATTERN" title="chartbook.snapshot.LABEL_PATTERN"><code class="xref py py-obj docutils literal notranslate"><span class="pre">LABEL_PATTERN</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.KEEP_DAYS" title="chartbook.snapshot.KEEP_DAYS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">KEEP_DAYS</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.LINKS" title="chartbook.snapshot.LINKS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">LINKS</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.LABEL_PATTERN" title="chartbook.snapshot.LABEL_PATTERN"><code class="xref py py-obj docutils literal notranslate"><span class="pre">LABEL_PATTERN</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.MAX_DOCUMENT_BYTES" title="chartbook.snapshot.MAX_DOCUMENT_BYTES"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MAX_DOCUMENT_BYTES</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.LINKS" title="chartbook.snapshot.LINKS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">LINKS</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.NOTHING_PLACED" title="chartbook.snapshot.NOTHING_PLACED"><code class="xref py py-obj docutils literal notranslate"><span class="pre">NOTHING_PLACED</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.MAX_DOCUMENT_BYTES" title="chartbook.snapshot.MAX_DOCUMENT_BYTES"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MAX_DOCUMENT_BYTES</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.NOT_A_FILE" title="chartbook.snapshot.NOT_A_FILE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">NOT_A_FILE</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.NOTHING_PLACED" title="chartbook.snapshot.NOTHING_PLACED"><code class="xref py py-obj docutils literal notranslate"><span class="pre">NOTHING_PLACED</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.NOT_A_PLAIN_PATH" title="chartbook.snapshot.NOT_A_PLAIN_PATH"><code class="xref py py-obj docutils literal notranslate"><span class="pre">NOT_A_PLAIN_PATH</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.NOT_A_FILE" title="chartbook.snapshot.NOT_A_FILE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">NOT_A_FILE</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.NOT_ITS_BYTES" title="chartbook.snapshot.NOT_ITS_BYTES"><code class="xref py py-obj docutils literal notranslate"><span class="pre">NOT_ITS_BYTES</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.NOT_A_PLAIN_PATH" title="chartbook.snapshot.NOT_A_PLAIN_PATH"><code class="xref py py-obj docutils literal notranslate"><span class="pre">NOT_A_PLAIN_PATH</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.NOT_TRACKED" title="chartbook.snapshot.NOT_TRACKED"><code class="xref py py-obj docutils literal notranslate"><span class="pre">NOT_TRACKED</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.NOT_ITS_BYTES" title="chartbook.snapshot.NOT_ITS_BYTES"><code class="xref py py-obj docutils literal notranslate"><span class="pre">NOT_ITS_BYTES</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.NO_SNAPSHOT_HOLDS_IT" title="chartbook.snapshot.NO_SNAPSHOT_HOLDS_IT"><code class="xref py py-obj docutils literal notranslate"><span class="pre">NO_SNAPSHOT_HOLDS_IT</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.NOT_TRACKED" title="chartbook.snapshot.NOT_TRACKED"><code class="xref py py-obj docutils literal notranslate"><span class="pre">NOT_TRACKED</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.NO_SNAPSHOT_OF_THIS_DATA" title="chartbook.snapshot.NO_SNAPSHOT_OF_THIS_DATA"><code class="xref py py-obj docutils literal notranslate"><span class="pre">NO_SNAPSHOT_OF_THIS_DATA</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.NO_SNAPSHOT_HOLDS_IT" title="chartbook.snapshot.NO_SNAPSHOT_HOLDS_IT"><code class="xref py py-obj docutils literal notranslate"><span class="pre">NO_SNAPSHOT_HOLDS_IT</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.READS" title="chartbook.snapshot.READS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">READS</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.NO_SNAPSHOT_OF_THIS_DATA" title="chartbook.snapshot.NO_SNAPSHOT_OF_THIS_DATA"><code class="xref py py-obj docutils literal notranslate"><span class="pre">NO_SNAPSHOT_OF_THIS_DATA</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.READ_KEPT_FILES" title="chartbook.snapshot.READ_KEPT_FILES"><code class="xref py py-obj docutils literal notranslate"><span class="pre">READ_KEPT_FILES</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.READS" title="chartbook.snapshot.READS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">READS</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.RECORD_KINDS" title="chartbook.snapshot.RECORD_KINDS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">RECORD_KINDS</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.READ_KEPT_FILES" title="chartbook.snapshot.READ_KEPT_FILES"><code class="xref py py-obj docutils literal notranslate"><span class="pre">READ_KEPT_FILES</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.SCHEMA" title="chartbook.snapshot.SCHEMA"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SCHEMA</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.RECORD_KINDS" title="chartbook.snapshot.RECORD_KINDS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">RECORD_KINDS</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.STORED_ASSETS_SHOWN" title="chartbook.snapshot.STORED_ASSETS_SHOWN"><code class="xref py py-obj docutils literal notranslate"><span class="pre">STORED_ASSETS_SHOWN</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.SCHEMA" title="chartbook.snapshot.SCHEMA"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SCHEMA</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.STORED_INDEX_LIMIT" title="chartbook.snapshot.STORED_INDEX_LIMIT"><code class="xref py py-obj docutils literal notranslate"><span class="pre">STORED_INDEX_LIMIT</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.STORED_ASSETS_SHOWN" title="chartbook.snapshot.STORED_ASSETS_SHOWN"><code class="xref py py-obj docutils literal notranslate"><span class="pre">STORED_ASSETS_SHOWN</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.TABLE_BUNDLES_DIR" title="chartbook.snapshot.TABLE_BUNDLES_DIR"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TABLE_BUNDLES_DIR</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.STORED_INDEX_LIMIT" title="chartbook.snapshot.STORED_INDEX_LIMIT"><code class="xref py py-obj docutils literal notranslate"><span class="pre">STORED_INDEX_LIMIT</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.TOP" title="chartbook.snapshot.TOP"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TOP</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.TABLE_BUNDLES_DIR" title="chartbook.snapshot.TABLE_BUNDLES_DIR"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TABLE_BUNDLES_DIR</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.TO_MAKE_IT_AGAIN" title="chartbook.snapshot.TO_MAKE_IT_AGAIN"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TO_MAKE_IT_AGAIN</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.TOP" title="chartbook.snapshot.TOP"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TOP</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.TRASH_DAYS" title="chartbook.snapshot.TRASH_DAYS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TRASH_DAYS</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.TO_MAKE_IT_AGAIN" title="chartbook.snapshot.TO_MAKE_IT_AGAIN"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TO_MAKE_IT_AGAIN</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.USED" title="chartbook.snapshot.USED"><code class="xref py py-obj docutils literal notranslate"><span class="pre">USED</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.TRASH_DAYS" title="chartbook.snapshot.TRASH_DAYS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TRASH_DAYS</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.USED_AS" title="chartbook.snapshot.USED_AS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">USED_AS</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.USED" title="chartbook.snapshot.USED"><code class="xref py py-obj docutils literal notranslate"><span class="pre">USED</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.VERSION_DIGITS" title="chartbook.snapshot.VERSION_DIGITS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">VERSION_DIGITS</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.USED_AS" title="chartbook.snapshot.USED_AS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">USED_AS</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.WITHOUT_THE_STORES_ANSWER" title="chartbook.snapshot.WITHOUT_THE_STORES_ANSWER"><code class="xref py py-obj docutils literal notranslate"><span class="pre">WITHOUT_THE_STORES_ANSWER</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.snapshot.VERSION_DIGITS" title="chartbook.snapshot.VERSION_DIGITS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">VERSION_DIGITS</span></code></a></p></td>
+<td></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.snapshot.WITHOUT_THE_STORES_ANSWER" title="chartbook.snapshot.WITHOUT_THE_STORES_ANSWER"><code class="xref py py-obj docutils literal notranslate"><span class="pre">WITHOUT_THE_STORES_ANSWER</span></code></a></p></td>
 <td></td>
 </tr>
 </tbody>
@@ -1094,6 +1115,12 @@ the version the store would put back has them.</p>
 <dt class="sig sig-object py" id="chartbook.snapshot.IN_ANOTHERS_FOLDER">
 <span class="sig-prename descclassname"><span class="pre">chartbook.snapshot.</span></span><span class="sig-name descname"><span class="pre">IN_ANOTHERS_FOLDER</span></span><a class="headerlink" href="#chartbook.snapshot.IN_ANOTHERS_FOLDER" title="Link to this definition">¶</a></dt>
 <dd><p>‘and is in the folder of another’</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="chartbook.snapshot.ITS_OWN_SCORES">
+<span class="sig-prename descclassname"><span class="pre">chartbook.snapshot.</span></span><span class="sig-name descname"><span class="pre">ITS_OWN_SCORES</span></span><a class="headerlink" href="#chartbook.snapshot.ITS_OWN_SCORES" title="Link to this definition">¶</a></dt>
+<dd><p>“The snapshot has the scores of this branch’s version, and not those.”</p>
 </dd></dl>
 
 <dl class="py data">
@@ -1901,6 +1928,12 @@ stores: Where it was written: the names of the catalog’s stores,
 or the one store it was given.
 new_store: The folder of a store that was not there and was made
 for this snapshot; empty for one that was.
+passed_over: The read-only stores that the catalog lists before the
+one it was written to, where nobody chose that one: neither
+<code class="docutils literal notranslate"><span class="pre">--store</span></code>, nor a store’s <code class="docutils literal notranslate"><span class="pre">pipelines</span></code>, nor an answer.
+shared_in: Those of them that hold this pipeline too, where this
+is its first snapshot in the store written to: the project is
+in two stores from now on, which is said this once.
 several: Whether the catalog has more than one store, so that
 saying which it went to tells something.
 not_hashed: The dataframes whose rows have no hash, each with why
@@ -1930,6 +1963,10 @@ made at all, and the command says so.
 rows_first_count: And how many dataframes’ rows this one is the
 first to record. One whose rows are not hashed is not counted:
 the command says why it has none.
+reviews_first: For a snapshot that was made of the same files as
+one already at this commit: the assets of which that one does
+not say what a review in another project is held to, nor holds
+what it is made from (:func:<code class="docutils literal notranslate"><span class="pre">hashes_to_review</span></code>).
 not_whole: For a snapshot that was made of the same files, commit
 and pins as one already in the store, because that one lacks a
 file of its own (:meth:<code class="docutils literal notranslate"><span class="pre">chartbook.store.Store.holes_of</span></code>): that
@@ -1991,6 +2028,12 @@ said, and no reason to make no snapshot.</p>
 <dt class="sig sig-object py" id="chartbook.snapshot.SnapshotReport.index_skipped">
 <span class="sig-name descname"><span class="pre">index_skipped</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#chartbook.snapshot.SnapshotReport.index_skipped" title="Link to this definition">¶</a></dt>
 <dd><p>None</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="chartbook.snapshot.SnapshotReport.is_a_first">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">is_a_first</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><a class="headerlink" href="#chartbook.snapshot.SnapshotReport.is_a_first" title="Link to this definition">¶</a></dt>
+<dd><p>Whether it was made with none of its pipeline before it in the store.</p>
 </dd></dl>
 
 <dl class="py attribute">
@@ -2058,8 +2101,20 @@ said, and no reason to make no snapshot.</p>
 </dd></dl>
 
 <dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.snapshot.SnapshotReport.passed_over">
+<span class="sig-name descname"><span class="pre">passed_over</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#chartbook.snapshot.SnapshotReport.passed_over" title="Link to this definition">¶</a></dt>
+<dd><p>‘field(…)’</p>
+</dd></dl>
+
+<dl class="py attribute">
 <dt class="sig sig-object py" id="chartbook.snapshot.SnapshotReport.repositories">
 <span class="sig-name descname"><span class="pre">repositories</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a></span><a class="headerlink" href="#chartbook.snapshot.SnapshotReport.repositories" title="Link to this definition">¶</a></dt>
+<dd><p>‘field(…)’</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.snapshot.SnapshotReport.reviews_first">
+<span class="sig-name descname"><span class="pre">reviews_first</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#chartbook.snapshot.SnapshotReport.reviews_first" title="Link to this definition">¶</a></dt>
 <dd><p>‘field(…)’</p>
 </dd></dl>
 
@@ -2091,6 +2146,12 @@ said, and no reason to make no snapshot.</p>
 <dt class="sig sig-object py" id="chartbook.snapshot.SnapshotReport.several">
 <span class="sig-name descname"><span class="pre">several</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><a class="headerlink" href="#chartbook.snapshot.SnapshotReport.several" title="Link to this definition">¶</a></dt>
 <dd><p>False</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.snapshot.SnapshotReport.shared_in">
+<span class="sig-name descname"><span class="pre">shared_in</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#chartbook.snapshot.SnapshotReport.shared_in" title="Link to this definition">¶</a></dt>
+<dd><p>‘field(…)’</p>
 </dd></dl>
 
 <dl class="py attribute">
@@ -2393,8 +2454,8 @@ out before a build, not after one.</p>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="chartbook.snapshot.claim_record">
-<span class="sig-prename descclassname"><span class="pre">chartbook.snapshot.</span></span><span class="sig-name descname"><span class="pre">claim_record</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ref</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="chartbook.refs.html#chartbook.refs.AssetRef" title="chartbook.refs.AssetRef"><span class="pre">chartbook.refs.AssetRef</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">pipeline</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">entry</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">spec_hash</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">content</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">keep</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">locked</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/snapshot.html#claim_record"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.snapshot.claim_record" title="Link to this definition">¶</a></dt>
-<dd><p>A claim asset as a snapshot and a lockfile record it; with its canonical bundle hash if stored.</p>
+<span class="sig-prename descclassname"><span class="pre">chartbook.snapshot.</span></span><span class="sig-name descname"><span class="pre">claim_record</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ref</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="chartbook.refs.html#chartbook.refs.AssetRef" title="chartbook.refs.AssetRef"><span class="pre">chartbook.refs.AssetRef</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">pipeline</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">entry</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">hashes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Mapping" title="(in Python v3.15)"><span class="pre">Mapping</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">content</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">keep</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">locked</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/snapshot.html#claim_record"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.snapshot.claim_record" title="Link to this definition">¶</a></dt>
+<dd><p>A claim asset as a snapshot and a lockfile record it; with its canonical bundle hash if stored, and the <em>hashes</em> that a review of it names (:func:<code class="docutils literal notranslate"><span class="pre">chartbook.hashing.claim_hashes</span></code>).</p>
 </dd></dl>
 
 <dl class="py function">
@@ -2596,6 +2657,36 @@ in letter case only is the one it was.</p></li>
 <dt class="sig sig-object py" id="chartbook.snapshot.gone_said">
 <span class="sig-prename descclassname"><span class="pre">chartbook.snapshot.</span></span><span class="sig-name descname"><span class="pre">gone_said</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">declared</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">gone</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#chartbook.snapshot.Gone" title="chartbook.snapshot.Gone"><span class="pre">chartbook.snapshot.Gone</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/snapshot.html#gone_said"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.snapshot.gone_said" title="Link to this definition">¶</a></dt>
 <dd><p>What is said of an asset that lost files, after “NAME is kept, and”: how many of how many, and which.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.snapshot.hashes_to_review">
+<span class="sig-prename descclassname"><span class="pre">chartbook.snapshot.</span></span><span class="sig-name descname"><span class="pre">hashes_to_review</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">taken</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#chartbook.snapshot.Snapshot" title="chartbook.snapshot.Snapshot"><span class="pre">chartbook.snapshot.Snapshot</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">store</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="chartbook.store.html#chartbook.store.Store" title="chartbook.store.Store"><span class="pre">chartbook.store.Store</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">names</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Iterable" title="(in Python v3.15)"><span class="pre">Iterable</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/snapshot.html#hashes_to_review"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.snapshot.hashes_to_review" title="Link to this definition">¶</a></dt>
+<dd><p>The hashes that a review of each asset names (<code class="docutils literal notranslate"><span class="pre">spec_hash</span></code>, <code class="docutils literal notranslate"><span class="pre">method_hash</span></code>, <code class="docutils literal notranslate"><span class="pre">text_hash</span></code>), by its name in the pipeline, where its record in <em>taken</em> lacks them.</p>
+<p>A snapshot from before 0.9.2 does not say them, and holds what they are
+made from: the <code class="docutils literal notranslate"><span class="pre">definition.json</span></code> of a claim or a structured table, and
+of any other asset the manifest and its write-up. They are made here by
+the functions that make them for a new snapshot
+(:func:<code class="docutils literal notranslate"><span class="pre">chartbook.hashing.claim_hashes</span></code>,</p>
+<dl class="myst field-list simple">
+<dt class="field-odd">Func<span class="colon">:</span></dt>
+<dd class="field-odd"><p><code class="docutils literal notranslate"><span class="pre">chartbook.hashing.spec_hash_of_definition</span></code> and</p>
+</dd>
+<dt class="field-even">Func<span class="colon">:</span></dt>
+<dd class="field-even"><p><code class="docutils literal notranslate"><span class="pre">chartbook.code.give_the_hashes</span></code>), so that the two give one hash
+at one commit. One that cannot be made so is left out: its write-up is
+not among the documents, or it names code, which no snapshot holds. Of a
+claim or a structured table whose entry cannot be read, the
+<code class="docutils literal notranslate"><span class="pre">method_hash</span></code> alone is left out (:func:<code class="docutils literal notranslate"><span class="pre">chartbook.hashing.beside_its_bundle</span></code>).
+Nothing is read where no record lacks any.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.snapshot.hashes_words_alone">
+<span class="sig-prename descclassname"><span class="pre">chartbook.snapshot.</span></span><span class="sig-name descname"><span class="pre">hashes_words_alone</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">taken</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#chartbook.snapshot.Snapshot" title="chartbook.snapshot.Snapshot"><span class="pre">chartbook.snapshot.Snapshot</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/snapshot.html#hashes_words_alone"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.snapshot.hashes_words_alone" title="Link to this definition">¶</a></dt>
+<dd><p>Whether the index of <em>taken</em> has each <code class="docutils literal notranslate"><span class="pre">spec_hash</span></code> without the checked numbers, as every ChartBook since 0.9.0 gives it.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -2908,7 +2999,7 @@ the newest, and so be pinned and kept, for as long as its date says.</p>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="chartbook.snapshot.make">
-<span class="sig-prename descclassname"><span class="pre">chartbook.snapshot.</span></span><span class="sig-name descname"><span class="pre">make</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">project_dir</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'.'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">store</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference internal" href="chartbook.store.html#chartbook.store.Store" title="chartbook.store.Store"><span class="pre">chartbook.store.Store</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">made_at</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">built_by_run</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ignoring</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">deep</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">store_names</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ask</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">complete</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">let_through</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">()</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#chartbook.snapshot.SnapshotReport" title="chartbook.snapshot.SnapshotReport"><span class="pre">chartbook.snapshot.SnapshotReport</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/snapshot.html#make"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.snapshot.make" title="Link to this definition">¶</a></dt>
+<span class="sig-prename descclassname"><span class="pre">chartbook.snapshot.</span></span><span class="sig-name descname"><span class="pre">make</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">project_dir</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'.'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">store</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference internal" href="chartbook.store.html#chartbook.store.Store" title="chartbook.store.Store"><span class="pre">chartbook.store.Store</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">made_at</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">built_by_run</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ignoring</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">deep</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">store_names</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ask</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">complete</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">let_through</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">own_scores</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Mapping" title="(in Python v3.15)"><span class="pre">Mapping</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#chartbook.snapshot.SnapshotReport" title="chartbook.snapshot.SnapshotReport"><span class="pre">chartbook.snapshot.SnapshotReport</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/snapshot.html#make"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.snapshot.make" title="Link to this definition">¶</a></dt>
 <dd><p>Make a snapshot of a pipeline: what it has built, at the commit it is on.</p>
 <p>Every asset the pipeline declares and has built is put in the store,
 as its own frozen copy, and a record of them is written under the
@@ -2932,6 +3023,8 @@ pins it, it is a snapshot either way.</p>
 <li><p><strong>made_at</strong> – The time to record, for a test; now by default.</p></li>
 <li><p><strong>let_through</strong> – Why this snapshot would have been refused, where its owner takes the folder as it is
 (<code class="docutils literal notranslate"><span class="pre">--as-is</span></code>; :func:<code class="docutils literal notranslate"><span class="pre">chartbook.built.let_through</span></code>): its record says so.</p></li>
+<li><p><strong>own_scores</strong> – The scores to record for a model, by its reference, where those on disk are another
+version’s (:func:<code class="docutils literal notranslate"><span class="pre">own_scores_of</span></code>).</p></li>
 <li><p><strong>built_by_run</strong> – Whether the build was run by the command that is
 making this snapshot (<code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span> <span class="pre">--snapshot</span></code>).</p></li>
 <li><p><strong>ignoring</strong> – <p>File names that may be uncommitted; see</p>
@@ -3205,9 +3298,21 @@ pipeline it is of, whole means that one of that pipeline’s own snapshots holds
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="chartbook.snapshot.on_a_branch">
+<span class="sig-prename descclassname"><span class="pre">chartbook.snapshot.</span></span><span class="sig-name descname"><span class="pre">on_a_branch</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">directory</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/snapshot.html#on_a_branch"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.snapshot.on_a_branch" title="Link to this definition">¶</a></dt>
+<dd><p>Whether a folder’s repository is on a branch, and not at a commit alone, as after <code class="docutils literal notranslate"><span class="pre">git</span> <span class="pre">checkout</span> <span class="pre">COMMIT</span></code>. True where git cannot say.</p>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="chartbook.snapshot.origins">
 <span class="sig-prename descclassname"><span class="pre">chartbook.snapshot.</span></span><span class="sig-name descname"><span class="pre">origins</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">store</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="chartbook.store.html#chartbook.store.Store" title="chartbook.store.Store"><span class="pre">chartbook.store.Store</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">taken</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#chartbook.snapshot.Snapshot" title="chartbook.snapshot.Snapshot"><span class="pre">chartbook.snapshot.Snapshot</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/snapshot.html#origins"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.snapshot.origins" title="Link to this definition">¶</a></dt>
 <dd><p>The repository folders a pipeline’s snapshots were made from.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.snapshot.own_scores_of">
+<span class="sig-prename descclassname"><span class="pre">chartbook.snapshot.</span></span><span class="sig-name descname"><span class="pre">own_scores_of</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">mixed</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Iterable" title="(in Python v3.15)"><span class="pre">Iterable</span></a><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#chartbook.snapshot.KeptOtherwise" title="chartbook.snapshot.KeptOtherwise"><span class="pre">chartbook.snapshot.KeptOtherwise</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/snapshot.html#own_scores_of"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.snapshot.own_scores_of" title="Link to this definition">¶</a></dt>
+<dd><p>The scores that a snapshot is to record for the models of :func:<code class="docutils literal notranslate"><span class="pre">refuse_another_branchs</span></code>, whose scores on disk are another version’s: each version’s own.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -3396,6 +3501,27 @@ the way, and deleted is meant to be here, and the run says it.</p>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><p>The models that are right and have the scores of another version beside them, to be said: they stop nothing.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.snapshot.rehashed_definitions">
+<span class="sig-prename descclassname"><span class="pre">chartbook.snapshot.</span></span><span class="sig-name descname"><span class="pre">rehashed_definitions</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">taken</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#chartbook.snapshot.Snapshot" title="chartbook.snapshot.Snapshot"><span class="pre">chartbook.snapshot.Snapshot</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">store</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="chartbook.store.html#chartbook.store.Store" title="chartbook.store.Store"><span class="pre">chartbook.store.Store</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">records</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Mapping" title="(in Python v3.15)"><span class="pre">Mapping</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">kept</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/snapshot.html#rehashed_definitions"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.snapshot.rehashed_definitions" title="Link to this definition">¶</a></dt>
+<dd><p>The two hashes of the definition of each asset, as <em>taken</em> holds it: its <code class="docutils literal notranslate"><span class="pre">spec_hash</span></code>, and that of it as typed (:func:<code class="docutils literal notranslate"><span class="pre">chartbook.hashing.definition_hashes</span></code>).</p>
+<p>For a review that names the one which the snapshot’s index does not
+have. A claim’s or a structured table’s is of the <code class="docutils literal notranslate"><span class="pre">definition.json</span></code> in
+its bundle. Any other asset’s is worked out as a project’s is: its
+manifest is laid out with its write-up, and read by the loader. An asset
+is left out where what is read is not what its record in the index has,
+or cannot be read, and so is every such asset of a manifest that names a
+file outside its folder: whoever can write to the store wrote it.</p>
+<dl class="myst field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>records</strong> – The asset records of the snapshot’s index asked for, by ID.</p></li>
+<li><p><strong>kept</strong> – As :func:<code class="docutils literal notranslate"><span class="pre">stored_document</span></code> takes it.</p></li>
+</ul>
 </dd>
 </dl>
 </dd></dl>
@@ -3822,7 +3948,8 @@ in the same repository does not hold a snapshot up. What <code class="docutils l
 whatever <code class="docutils literal notranslate"><span class="pre">.gitignore</span></code> says of it (:func:<code class="docutils literal notranslate"><span class="pre">chartbook.hashing.is_arriving</span></code>):
 a <code class="docutils literal notranslate"><span class="pre">.gitignore</span></code> that names files (<code class="docutils literal notranslate"><span class="pre">*.bin</span></code>) and not their folder
 does not name it. Nor is what a killed write of the lockfile left
-beside it (:func:<code class="docutils literal notranslate"><span class="pre">chartbook.lock.left_by_a_write</span></code>).</p>
+beside it (:func:<code class="docutils literal notranslate"><span class="pre">chartbook.lock.left_by_a_write</span></code>). Nor is a file that
+git would commit as it is committed already (:func:<code class="docutils literal notranslate"><span class="pre">_differing</span></code>).</p>
 <dl class="myst field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -3994,6 +4121,12 @@ oldest first.</p>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="chartbook.snapshot.with_hashes_to_review">
+<span class="sig-prename descclassname"><span class="pre">chartbook.snapshot.</span></span><span class="sig-name descname"><span class="pre">with_hashes_to_review</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">record</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">hashes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Mapping" title="(in Python v3.15)"><span class="pre">Mapping</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/snapshot.html#with_hashes_to_review"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.snapshot.with_hashes_to_review" title="Link to this definition">¶</a></dt>
+<dd><p>An asset’s <em>record</em> with <em>hashes</em> of it (:func:<code class="docutils literal notranslate"><span class="pre">hashes_to_review</span></code>), each where a record of today has it.</p>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="chartbook.snapshot.with_work_brought">
 <span class="sig-prename descclassname"><span class="pre">chartbook.snapshot.</span></span><span class="sig-name descname"><span class="pre">with_work_brought</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">line</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#chartbook.snapshot.Line" title="chartbook.snapshot.Line"><span class="pre">chartbook.snapshot.Line</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">directory</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">snapshots</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Iterable" title="(in Python v3.15)"><span class="pre">Iterable</span></a><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#chartbook.snapshot.Snapshot" title="chartbook.snapshot.Snapshot"><span class="pre">chartbook.snapshot.Snapshot</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#chartbook.snapshot.Line" title="chartbook.snapshot.Line"><span class="pre">chartbook.snapshot.Line</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/snapshot.html#with_work_brought"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.snapshot.with_work_brought" title="Link to this definition">¶</a></dt>
 <dd><p>A folder’s history, with the commits of its pipeline’s snapshots that this branch never had and whose work it has.</p>
@@ -4073,7 +4206,7 @@ commits that the clone has.</p>
   >
         
 <a
-    href="https://github.com/backofficedev/chartbook/edit/main/docs_src/{path}"
+    href="https://github.com/backofficedev/chartbook/edit/main/docs_src/apidocs/chartbook/chartbook.snapshot.md"
     rel="nofollow"
     class="edit-page-source"
     >Edit on GitHub</a
@@ -4095,19 +4228,25 @@ commits that the clone has.</p>
   <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Tutorial: Three Projects, One Catalog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Everyday Work</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/convert-a-project.html">Bring a Project You Already Have</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start a New Project From the Template</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Co-authors</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Papers and Audits</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/a-whole-paper.html">Check a Whole Paper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
@@ -4134,6 +4273,8 @@ commits that the clone has.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.unlinked.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.unlinked</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviewed.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviewed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.to_review.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.to_review</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.code.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.code</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
@@ -4156,6 +4297,7 @@ commits that the clone has.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.hashing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.hashing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.rowhash.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.rowhash</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.standins.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.standins</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.cited.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cited</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.store.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.store</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.stores.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.stores</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.stores.s3.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.stores.s3</span></code></a></li>
@@ -4174,7 +4316,6 @@ commits that the clone has.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
@@ -4200,9 +4341,7 @@ commits that the clone has.</p>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading.html">Upgrading</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
@@ -4255,6 +4394,7 @@ commits that the clone has.</p>
 <li><a class="reference internal" href="#chartbook.snapshot.INDEX_NOT_READ"><code class="docutils literal notranslate"><span class="pre">INDEX_NOT_READ</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.INDEX_NOT_RECORDED"><code class="docutils literal notranslate"><span class="pre">INDEX_NOT_RECORDED</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.IN_ANOTHERS_FOLDER"><code class="docutils literal notranslate"><span class="pre">IN_ANOTHERS_FOLDER</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.snapshot.ITS_OWN_SCORES"><code class="docutils literal notranslate"><span class="pre">ITS_OWN_SCORES</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.KEEP_DAYS"><code class="docutils literal notranslate"><span class="pre">KEEP_DAYS</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.Kept"><code class="docutils literal notranslate"><span class="pre">Kept</span></code></a><ul>
 <li><a class="reference internal" href="#chartbook.snapshot.Kept.added_up"><code class="docutils literal notranslate"><span class="pre">Kept.added_up</span></code></a></li>
@@ -4383,6 +4523,7 @@ commits that the clone has.</p>
 <li><a class="reference internal" href="#chartbook.snapshot.SnapshotReport.index_column_names"><code class="docutils literal notranslate"><span class="pre">SnapshotReport.index_column_names</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.SnapshotReport.index_columns"><code class="docutils literal notranslate"><span class="pre">SnapshotReport.index_columns</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.SnapshotReport.index_skipped"><code class="docutils literal notranslate"><span class="pre">SnapshotReport.index_skipped</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.snapshot.SnapshotReport.is_a_first"><code class="docutils literal notranslate"><span class="pre">SnapshotReport.is_a_first</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.SnapshotReport.kept"><code class="docutils literal notranslate"><span class="pre">SnapshotReport.kept</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.SnapshotReport.kept_otherwise"><code class="docutils literal notranslate"><span class="pre">SnapshotReport.kept_otherwise</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.SnapshotReport.made"><code class="docutils literal notranslate"><span class="pre">SnapshotReport.made</span></code></a></li>
@@ -4394,12 +4535,15 @@ commits that the clone has.</p>
 <li><a class="reference internal" href="#chartbook.snapshot.SnapshotReport.not_hashed"><code class="docutils literal notranslate"><span class="pre">SnapshotReport.not_hashed</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.SnapshotReport.not_hashed_now"><code class="docutils literal notranslate"><span class="pre">SnapshotReport.not_hashed_now</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.SnapshotReport.not_whole"><code class="docutils literal notranslate"><span class="pre">SnapshotReport.not_whole</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.snapshot.SnapshotReport.passed_over"><code class="docutils literal notranslate"><span class="pre">SnapshotReport.passed_over</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.SnapshotReport.repositories"><code class="docutils literal notranslate"><span class="pre">SnapshotReport.repositories</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.snapshot.SnapshotReport.reviews_first"><code class="docutils literal notranslate"><span class="pre">SnapshotReport.reviews_first</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.SnapshotReport.rows_beside"><code class="docutils literal notranslate"><span class="pre">SnapshotReport.rows_beside</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.SnapshotReport.rows_first_count"><code class="docutils literal notranslate"><span class="pre">SnapshotReport.rows_first_count</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.SnapshotReport.rows_first_said"><code class="docutils literal notranslate"><span class="pre">SnapshotReport.rows_first_said</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.SnapshotReport.rows_said"><code class="docutils literal notranslate"><span class="pre">SnapshotReport.rows_said</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.SnapshotReport.several"><code class="docutils literal notranslate"><span class="pre">SnapshotReport.several</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.snapshot.SnapshotReport.shared_in"><code class="docutils literal notranslate"><span class="pre">SnapshotReport.shared_in</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.SnapshotReport.skipped_labels"><code class="docutils literal notranslate"><span class="pre">SnapshotReport.skipped_labels</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.SnapshotReport.snapshot"><code class="docutils literal notranslate"><span class="pre">SnapshotReport.snapshot</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.SnapshotReport.stores"><code class="docutils literal notranslate"><span class="pre">SnapshotReport.stores</span></code></a></li>
@@ -4448,6 +4592,8 @@ commits that the clone has.</p>
 <li><a class="reference internal" href="#chartbook.snapshot.from_the_folder"><code class="docutils literal notranslate"><span class="pre">from_the_folder()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.gaps_said"><code class="docutils literal notranslate"><span class="pre">gaps_said()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.gone_said"><code class="docutils literal notranslate"><span class="pre">gone_said()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.snapshot.hashes_to_review"><code class="docutils literal notranslate"><span class="pre">hashes_to_review()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.snapshot.hashes_words_alone"><code class="docutils literal notranslate"><span class="pre">hashes_words_alone()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.history"><code class="docutils literal notranslate"><span class="pre">history()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.history_line"><code class="docutils literal notranslate"><span class="pre">history_line()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.identity_keys"><code class="docutils literal notranslate"><span class="pre">identity_keys()</span></code></a></li>
@@ -4487,7 +4633,9 @@ commits that the clone has.</p>
 <li><a class="reference internal" href="#chartbook.snapshot.not_pushed"><code class="docutils literal notranslate"><span class="pre">not_pushed()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.not_read_yet"><code class="docutils literal notranslate"><span class="pre">not_read_yet()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.not_whole"><code class="docutils literal notranslate"><span class="pre">not_whole()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.snapshot.on_a_branch"><code class="docutils literal notranslate"><span class="pre">on_a_branch()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.origins"><code class="docutils literal notranslate"><span class="pre">origins()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.snapshot.own_scores_of"><code class="docutils literal notranslate"><span class="pre">own_scores_of()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.pipeline_in"><code class="docutils literal notranslate"><span class="pre">pipeline_in()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.plain_name"><code class="docutils literal notranslate"><span class="pre">plain_name()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.plan_removals"><code class="docutils literal notranslate"><span class="pre">plan_removals()</span></code></a></li>
@@ -4498,6 +4646,7 @@ commits that the clone has.</p>
 <li><a class="reference internal" href="#chartbook.snapshot.readme_missing"><code class="docutils literal notranslate"><span class="pre">readme_missing()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.record_name"><code class="docutils literal notranslate"><span class="pre">record_name()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.refuse_another_branchs"><code class="docutils literal notranslate"><span class="pre">refuse_another_branchs()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.snapshot.rehashed_definitions"><code class="docutils literal notranslate"><span class="pre">rehashed_definitions()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.remove"><code class="docutils literal notranslate"><span class="pre">remove()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.renamed"><code class="docutils literal notranslate"><span class="pre">renamed()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.repositories_under"><code class="docutils literal notranslate"><span class="pre">repositories_under()</span></code></a></li>
@@ -4537,6 +4686,7 @@ commits that the clone has.</p>
 <li><a class="reference internal" href="#chartbook.snapshot.version_to_restore"><code class="docutils literal notranslate"><span class="pre">version_to_restore()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.versions_of"><code class="docutils literal notranslate"><span class="pre">versions_of()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.versions_of_pipeline"><code class="docutils literal notranslate"><span class="pre">versions_of_pipeline()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.snapshot.with_hashes_to_review"><code class="docutils literal notranslate"><span class="pre">with_hashes_to_review()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.with_work_brought"><code class="docutils literal notranslate"><span class="pre">with_work_brought()</span></code></a></li>
 </ul>
 </li>
@@ -4683,6 +4833,7 @@ commits that the clone has.</p>
 <li><a class="reference internal" href="#chartbook.snapshot.INDEX_NOT_READ"><code class="docutils literal notranslate"><span class="pre">INDEX_NOT_READ</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.INDEX_NOT_RECORDED"><code class="docutils literal notranslate"><span class="pre">INDEX_NOT_RECORDED</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.IN_ANOTHERS_FOLDER"><code class="docutils literal notranslate"><span class="pre">IN_ANOTHERS_FOLDER</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.snapshot.ITS_OWN_SCORES"><code class="docutils literal notranslate"><span class="pre">ITS_OWN_SCORES</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.KEEP_DAYS"><code class="docutils literal notranslate"><span class="pre">KEEP_DAYS</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.Kept"><code class="docutils literal notranslate"><span class="pre">Kept</span></code></a><ul>
 <li><a class="reference internal" href="#chartbook.snapshot.Kept.added_up"><code class="docutils literal notranslate"><span class="pre">Kept.added_up</span></code></a></li>
@@ -4811,6 +4962,7 @@ commits that the clone has.</p>
 <li><a class="reference internal" href="#chartbook.snapshot.SnapshotReport.index_column_names"><code class="docutils literal notranslate"><span class="pre">SnapshotReport.index_column_names</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.SnapshotReport.index_columns"><code class="docutils literal notranslate"><span class="pre">SnapshotReport.index_columns</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.SnapshotReport.index_skipped"><code class="docutils literal notranslate"><span class="pre">SnapshotReport.index_skipped</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.snapshot.SnapshotReport.is_a_first"><code class="docutils literal notranslate"><span class="pre">SnapshotReport.is_a_first</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.SnapshotReport.kept"><code class="docutils literal notranslate"><span class="pre">SnapshotReport.kept</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.SnapshotReport.kept_otherwise"><code class="docutils literal notranslate"><span class="pre">SnapshotReport.kept_otherwise</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.SnapshotReport.made"><code class="docutils literal notranslate"><span class="pre">SnapshotReport.made</span></code></a></li>
@@ -4822,12 +4974,15 @@ commits that the clone has.</p>
 <li><a class="reference internal" href="#chartbook.snapshot.SnapshotReport.not_hashed"><code class="docutils literal notranslate"><span class="pre">SnapshotReport.not_hashed</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.SnapshotReport.not_hashed_now"><code class="docutils literal notranslate"><span class="pre">SnapshotReport.not_hashed_now</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.SnapshotReport.not_whole"><code class="docutils literal notranslate"><span class="pre">SnapshotReport.not_whole</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.snapshot.SnapshotReport.passed_over"><code class="docutils literal notranslate"><span class="pre">SnapshotReport.passed_over</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.SnapshotReport.repositories"><code class="docutils literal notranslate"><span class="pre">SnapshotReport.repositories</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.snapshot.SnapshotReport.reviews_first"><code class="docutils literal notranslate"><span class="pre">SnapshotReport.reviews_first</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.SnapshotReport.rows_beside"><code class="docutils literal notranslate"><span class="pre">SnapshotReport.rows_beside</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.SnapshotReport.rows_first_count"><code class="docutils literal notranslate"><span class="pre">SnapshotReport.rows_first_count</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.SnapshotReport.rows_first_said"><code class="docutils literal notranslate"><span class="pre">SnapshotReport.rows_first_said</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.SnapshotReport.rows_said"><code class="docutils literal notranslate"><span class="pre">SnapshotReport.rows_said</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.SnapshotReport.several"><code class="docutils literal notranslate"><span class="pre">SnapshotReport.several</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.snapshot.SnapshotReport.shared_in"><code class="docutils literal notranslate"><span class="pre">SnapshotReport.shared_in</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.SnapshotReport.skipped_labels"><code class="docutils literal notranslate"><span class="pre">SnapshotReport.skipped_labels</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.SnapshotReport.snapshot"><code class="docutils literal notranslate"><span class="pre">SnapshotReport.snapshot</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.SnapshotReport.stores"><code class="docutils literal notranslate"><span class="pre">SnapshotReport.stores</span></code></a></li>
@@ -4876,6 +5031,8 @@ commits that the clone has.</p>
 <li><a class="reference internal" href="#chartbook.snapshot.from_the_folder"><code class="docutils literal notranslate"><span class="pre">from_the_folder()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.gaps_said"><code class="docutils literal notranslate"><span class="pre">gaps_said()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.gone_said"><code class="docutils literal notranslate"><span class="pre">gone_said()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.snapshot.hashes_to_review"><code class="docutils literal notranslate"><span class="pre">hashes_to_review()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.snapshot.hashes_words_alone"><code class="docutils literal notranslate"><span class="pre">hashes_words_alone()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.history"><code class="docutils literal notranslate"><span class="pre">history()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.history_line"><code class="docutils literal notranslate"><span class="pre">history_line()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.identity_keys"><code class="docutils literal notranslate"><span class="pre">identity_keys()</span></code></a></li>
@@ -4915,7 +5072,9 @@ commits that the clone has.</p>
 <li><a class="reference internal" href="#chartbook.snapshot.not_pushed"><code class="docutils literal notranslate"><span class="pre">not_pushed()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.not_read_yet"><code class="docutils literal notranslate"><span class="pre">not_read_yet()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.not_whole"><code class="docutils literal notranslate"><span class="pre">not_whole()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.snapshot.on_a_branch"><code class="docutils literal notranslate"><span class="pre">on_a_branch()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.origins"><code class="docutils literal notranslate"><span class="pre">origins()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.snapshot.own_scores_of"><code class="docutils literal notranslate"><span class="pre">own_scores_of()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.pipeline_in"><code class="docutils literal notranslate"><span class="pre">pipeline_in()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.plain_name"><code class="docutils literal notranslate"><span class="pre">plain_name()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.plan_removals"><code class="docutils literal notranslate"><span class="pre">plan_removals()</span></code></a></li>
@@ -4926,6 +5085,7 @@ commits that the clone has.</p>
 <li><a class="reference internal" href="#chartbook.snapshot.readme_missing"><code class="docutils literal notranslate"><span class="pre">readme_missing()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.record_name"><code class="docutils literal notranslate"><span class="pre">record_name()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.refuse_another_branchs"><code class="docutils literal notranslate"><span class="pre">refuse_another_branchs()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.snapshot.rehashed_definitions"><code class="docutils literal notranslate"><span class="pre">rehashed_definitions()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.remove"><code class="docutils literal notranslate"><span class="pre">remove()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.renamed"><code class="docutils literal notranslate"><span class="pre">renamed()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.repositories_under"><code class="docutils literal notranslate"><span class="pre">repositories_under()</span></code></a></li>
@@ -4965,6 +5125,7 @@ commits that the clone has.</p>
 <li><a class="reference internal" href="#chartbook.snapshot.version_to_restore"><code class="docutils literal notranslate"><span class="pre">version_to_restore()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.versions_of"><code class="docutils literal notranslate"><span class="pre">versions_of()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.versions_of_pipeline"><code class="docutils literal notranslate"><span class="pre">versions_of_pipeline()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.snapshot.with_hashes_to_review"><code class="docutils literal notranslate"><span class="pre">with_hashes_to_review()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.snapshot.with_work_brought"><code class="docutils literal notranslate"><span class="pre">with_work_brought()</span></code></a></li>
 </ul>
 </li>
@@ -5003,19 +5164,25 @@ commits that the clone has.</p>
   <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Tutorial: Three Projects, One Catalog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Everyday Work</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/convert-a-project.html">Bring a Project You Already Have</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start a New Project From the Template</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Co-authors</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Papers and Audits</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/a-whole-paper.html">Check a Whole Paper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
@@ -5042,6 +5209,8 @@ commits that the clone has.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.unlinked.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.unlinked</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviewed.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviewed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.to_review.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.to_review</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.code.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.code</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
@@ -5064,6 +5233,7 @@ commits that the clone has.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.hashing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.hashing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.rowhash.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.rowhash</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.standins.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.standins</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.cited.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cited</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.store.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.store</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.stores.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.stores</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.stores.s3.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.stores.s3</span></code></a></li>
@@ -5082,7 +5252,6 @@ commits that the clone has.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
@@ -5108,9 +5277,7 @@ commits that the clone has.</p>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading.html">Upgrading</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
@@ -5138,11 +5305,11 @@ commits that the clone has.</p>
 
 
 
-  <script src="../../_static/documentation_options.js?v=997b7ba1"></script>
+  <script src="../../_static/documentation_options.js?v=0b04a54a"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
-  <script src="../../_static/copybutton.js?v=f281be69"></script>
+  <script src="../../_static/copybutton.js?v=790d379a"></script>
   <script src="../../_static/design-tabs.js?v=f930bc37"></script>
     </body>
 </html>

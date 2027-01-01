@@ -9,12 +9,32 @@
 
 ## Module Contents
 
+### Classes
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`Goes <chartbook.catalog_config.Goes>`
+  - ```{autodoc2-docstring} chartbook.catalog_config.Goes
+    :summary:
+    ```
+* - {py:obj}`Opened <chartbook.catalog_config.Opened>`
+  - ```{autodoc2-docstring} chartbook.catalog_config.Opened
+    :summary:
+    ```
+````
+
 ### Functions
 
 ````{list-table}
 :class: autosummary longtable
 :align: left
 
+* - {py:obj}`cannot_change <chartbook.catalog_config.cannot_change>`
+  - ```{autodoc2-docstring} chartbook.catalog_config.cannot_change
+    :summary:
+    ```
 * - {py:obj}`check_route <chartbook.catalog_config.check_route>`
   - ```{autodoc2-docstring} chartbook.catalog_config.check_route
     :summary:
@@ -23,8 +43,20 @@
   - ```{autodoc2-docstring} chartbook.catalog_config.edit_store
     :summary:
     ```
+* - {py:obj}`made_by_itself <chartbook.catalog_config.made_by_itself>`
+  - ```{autodoc2-docstring} chartbook.catalog_config.made_by_itself
+    :summary:
+    ```
+* - {py:obj}`mark_said <chartbook.catalog_config.mark_said>`
+  - ```{autodoc2-docstring} chartbook.catalog_config.mark_said
+    :summary:
+    ```
 * - {py:obj}`migrate <chartbook.catalog_config.migrate>`
   - ```{autodoc2-docstring} chartbook.catalog_config.migrate
+    :summary:
+    ```
+* - {py:obj}`open_own_store <chartbook.catalog_config.open_own_store>`
+  - ```{autodoc2-docstring} chartbook.catalog_config.open_own_store
     :summary:
     ```
 * - {py:obj}`route <chartbook.catalog_config.route>`
@@ -34,6 +66,164 @@
 ````
 
 ### API
+
+`````{py:class} Goes
+:canonical: chartbook.catalog_config.Goes
+
+```{autodoc2-docstring} chartbook.catalog_config.Goes
+```
+
+````{py:method} asks(pipeline: str = '') -> tuple
+:canonical: chartbook.catalog_config.Goes.asks
+
+```{autodoc2-docstring} chartbook.catalog_config.Goes.asks
+```
+
+````
+
+````{py:method} by(stores) -> chartbook.catalog_config.Goes
+:canonical: chartbook.catalog_config.Goes.by
+:classmethod:
+
+```{autodoc2-docstring} chartbook.catalog_config.Goes.by
+```
+
+````
+
+````{py:method} by_tables(tables, catalog=None) -> chartbook.catalog_config.Goes
+:canonical: chartbook.catalog_config.Goes.by_tables
+:classmethod:
+
+```{autodoc2-docstring} chartbook.catalog_config.Goes.by_tables
+```
+
+````
+
+````{py:attribute} chosen
+:canonical: chartbook.catalog_config.Goes.chosen
+:type: dict
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.catalog_config.Goes.chosen
+```
+
+````
+
+````{py:attribute} closed
+:canonical: chartbook.catalog_config.Goes.closed
+:type: tuple
+:value: >
+   ()
+
+```{autodoc2-docstring} chartbook.catalog_config.Goes.closed
+```
+
+````
+
+````{py:method} named() -> list
+:canonical: chartbook.catalog_config.Goes.named
+
+```{autodoc2-docstring} chartbook.catalog_config.Goes.named
+```
+
+````
+
+````{py:method} next_one() -> str
+:canonical: chartbook.catalog_config.Goes.next_one
+
+```{autodoc2-docstring} chartbook.catalog_config.Goes.next_one
+```
+
+````
+
+````{py:property} stopped_by
+:canonical: chartbook.catalog_config.Goes.stopped_by
+:type: str
+
+```{autodoc2-docstring} chartbook.catalog_config.Goes.stopped_by
+```
+
+````
+
+````{py:method} takes_new() -> tuple
+:canonical: chartbook.catalog_config.Goes.takes_new
+
+```{autodoc2-docstring} chartbook.catalog_config.Goes.takes_new
+```
+
+````
+
+````{py:attribute} writable
+:canonical: chartbook.catalog_config.Goes.writable
+:type: tuple
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.catalog_config.Goes.writable
+```
+
+````
+
+`````
+
+`````{py:class} Opened
+:canonical: chartbook.catalog_config.Opened
+
+```{autodoc2-docstring} chartbook.catalog_config.Opened
+```
+
+````{py:attribute} name
+:canonical: chartbook.catalog_config.Opened.name
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.catalog_config.Opened.name
+```
+
+````
+
+````{py:attribute} owner
+:canonical: chartbook.catalog_config.Opened.owner
+:type: str
+:value: <Multiline-String>
+
+```{autodoc2-docstring} chartbook.catalog_config.Opened.owner
+```
+
+````
+
+````{py:attribute} root
+:canonical: chartbook.catalog_config.Opened.root
+:type: pathlib.Path
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.catalog_config.Opened.root
+```
+
+````
+
+````{py:attribute} was_there
+:canonical: chartbook.catalog_config.Opened.was_there
+:type: bool
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.catalog_config.Opened.was_there
+```
+
+````
+
+`````
+
+````{py:function} cannot_change(catalog, adding: bool = True) -> str
+:canonical: chartbook.catalog_config.cannot_change
+
+```{autodoc2-docstring} chartbook.catalog_config.cannot_change
+```
+````
 
 ````{py:function} check_route(pipeline, names, catalog)
 :canonical: chartbook.catalog_config.check_route
@@ -49,10 +239,31 @@
 ```
 ````
 
+````{py:function} made_by_itself(root: pathlib.Path) -> bool
+:canonical: chartbook.catalog_config.made_by_itself
+
+```{autodoc2-docstring} chartbook.catalog_config.made_by_itself
+```
+````
+
+````{py:function} mark_said(name: str, catalog) -> str
+:canonical: chartbook.catalog_config.mark_said
+
+```{autodoc2-docstring} chartbook.catalog_config.mark_said
+```
+````
+
 ````{py:function} migrate(path=None)
 :canonical: chartbook.catalog_config.migrate
 
 ```{autodoc2-docstring} chartbook.catalog_config.migrate
+```
+````
+
+````{py:function} open_own_store(stores, typed: str, name: str = '') -> chartbook.catalog_config.Opened
+:canonical: chartbook.catalog_config.open_own_store
+
+```{autodoc2-docstring} chartbook.catalog_config.open_own_store
 ```
 ````
 

@@ -28,7 +28,7 @@
     <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
-    <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
+    <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=a67e0a27" />
 
 
   <link rel="icon" href="../../_static/logo.png" />
@@ -378,6 +378,7 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">contextlib</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">errno</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">fnmatch</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">functools</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">glob</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">hashlib</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
@@ -387,7 +388,7 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">uuid</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span><span class="p">,</span> <span class="n">field</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span><span class="p">,</span> <span class="n">PurePath</span><span class="p">,</span> <span class="n">PureWindowsPath</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Union</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Iterator</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Union</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">jsonfile</span><span class="p">,</span> <span class="n">looking</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.replacing</span><span class="w"> </span><span class="kn">import</span> <span class="n">replace_when_let</span>
@@ -1263,6 +1264,79 @@
 
 
 
+<span class="c1">#: The bytes that git takes for no part of a text, where it decides whether a checkout may write a file's line endings its own way</span>
+<span class="n">_NOT_TYPED</span> <span class="o">=</span> <span class="nb">bytes</span><span class="p">(</span><span class="n">one</span> <span class="k">for</span> <span class="n">one</span> <span class="ow">in</span> <span class="p">(</span><span class="o">*</span><span class="nb">range</span><span class="p">(</span><span class="mi">32</span><span class="p">),</span> <span class="mi">127</span><span class="p">)</span> <span class="k">if</span> <span class="n">one</span> <span class="ow">not</span> <span class="ow">in</span> <span class="sa">b</span><span class="s2">"</span><span class="se">\b\t\n\f\x1b</span><span class="s2">"</span><span class="p">)</span>
+
+
+<div class="viewcode-block" id="as_text">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.hashing.html#chartbook.hashing.as_text">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">as_text</span><span class="p">(</span><span class="n">chunks</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">bytes</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]]:</span>
+<span class="w">    </span><span class="sd">"""The hash of a text file with each line ended by LF, and with each ended by CRLF; None of a file that is no text.</span>
+
+<span class="sd">    The words of a file are the same however a checkout ends its lines. What</span>
+<span class="sd">    is a text is decided as git does, which writes a text with CRLF on</span>
+<span class="sd">    Windows (``core.autocrlf``) and nothing else: no NUL, no CR alone, and</span>
+<span class="sd">    next to none of the other bytes that nobody types. A byte-order mark and</span>
+<span class="sd">    a file's encoding are left as they are.</span>
+<span class="sd">    """</span>
+    <span class="n">plain</span><span class="p">,</span> <span class="n">windows</span><span class="p">,</span> <span class="n">typed</span><span class="p">,</span> <span class="n">odd</span><span class="p">,</span> <span class="n">held</span> <span class="o">=</span> <span class="n">hashlib</span><span class="o">.</span><span class="n">sha256</span><span class="p">(),</span> <span class="n">hashlib</span><span class="o">.</span><span class="n">sha256</span><span class="p">(),</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="sa">b</span><span class="s2">""</span>
+    <span class="k">for</span> <span class="n">chunk</span> <span class="ow">in</span> <span class="n">chunks</span><span class="p">:</span>
+        <span class="n">chunk</span> <span class="o">=</span> <span class="n">held</span> <span class="o">+</span> <span class="n">chunk</span>
+        <span class="n">held</span> <span class="o">=</span> <span class="sa">b</span><span class="s2">"</span><span class="se">\r</span><span class="s2">"</span> <span class="k">if</span> <span class="n">chunk</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="sa">b</span><span class="s2">"</span><span class="se">\r</span><span class="s2">"</span><span class="p">)</span> <span class="k">else</span> <span class="sa">b</span><span class="s2">""</span>  <span class="c1"># the LF after it may be in the next one</span>
+        <span class="n">text</span> <span class="o">=</span> <span class="p">(</span><span class="n">chunk</span><span class="p">[:</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="k">if</span> <span class="n">held</span> <span class="k">else</span> <span class="n">chunk</span><span class="p">)</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="sa">b</span><span class="s2">"</span><span class="se">\r\n</span><span class="s2">"</span><span class="p">,</span> <span class="sa">b</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="sa">b</span><span class="s2">"</span><span class="se">\r</span><span class="s2">"</span> <span class="ow">in</span> <span class="n">text</span> <span class="ow">or</span> <span class="sa">b</span><span class="s2">"</span><span class="se">\0</span><span class="s2">"</span> <span class="ow">in</span> <span class="n">text</span><span class="p">:</span>
+            <span class="k">return</span> <span class="kc">None</span>
+        <span class="n">found</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">text</span><span class="p">)</span> <span class="o">-</span> <span class="nb">len</span><span class="p">(</span><span class="n">text</span><span class="o">.</span><span class="n">translate</span><span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="n">_NOT_TYPED</span><span class="p">))</span>
+        <span class="n">typed</span><span class="p">,</span> <span class="n">odd</span> <span class="o">=</span> <span class="n">typed</span> <span class="o">+</span> <span class="nb">len</span><span class="p">(</span><span class="n">text</span><span class="p">)</span> <span class="o">-</span> <span class="n">text</span><span class="o">.</span><span class="n">count</span><span class="p">(</span><span class="sa">b</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span> <span class="o">-</span> <span class="n">found</span><span class="p">,</span> <span class="n">odd</span> <span class="o">+</span> <span class="n">found</span>
+        <span class="n">plain</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">text</span><span class="p">)</span>
+        <span class="n">windows</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">text</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="sa">b</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">,</span> <span class="sa">b</span><span class="s2">"</span><span class="se">\r\n</span><span class="s2">"</span><span class="p">))</span>
+    <span class="k">return</span> <span class="kc">None</span> <span class="k">if</span> <span class="n">held</span> <span class="ow">or</span> <span class="n">typed</span> <span class="o">&gt;&gt;</span> <span class="mi">7</span> <span class="o">&lt;</span> <span class="n">odd</span> <span class="k">else</span> <span class="p">(</span><span class="n">format_hash</span><span class="p">(</span><span class="n">plain</span><span class="o">.</span><span class="n">hexdigest</span><span class="p">()),</span> <span class="n">format_hash</span><span class="p">(</span><span class="n">windows</span><span class="o">.</span><span class="n">hexdigest</span><span class="p">()))</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_chunks</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Iterator</span><span class="p">[</span><span class="nb">bytes</span><span class="p">]:</span>
+    <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="s2">"rb"</span><span class="p">,</span> <span class="n">opener</span><span class="o">=</span><span class="n">jsonfile</span><span class="o">.</span><span class="n">regular</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
+        <span class="k">while</span> <span class="n">chunk</span> <span class="o">:=</span> <span class="n">f</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="n">_CHUNK_SIZE</span><span class="p">):</span>
+            <span class="k">yield</span> <span class="n">chunk</span>
+
+
+<div class="viewcode-block" id="path_as_text">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.hashing.html#chartbook.hashing.path_as_text">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">path_as_text</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The hashes of what a declared ``path`` names, its texts with LF and its texts with CRLF; empty where nothing is there, or no text.</span>
+
+<span class="sd">    Of a folder or a glob each is of the listing (:func:`hash_files`), in</span>
+<span class="sd">    which a file that is no text has the hash of its bytes.</span>
+<span class="sd">    """</span>
+    <span class="n">found</span> <span class="o">=</span> <span class="n">find_files</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">found</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">()</span>
+    <span class="k">if</span> <span class="n">found</span><span class="o">.</span><span class="n">single</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">as_text</span><span class="p">(</span><span class="n">_chunks</span><span class="p">(</span><span class="n">found</span><span class="o">.</span><span class="n">files</span><span class="p">[</span><span class="mi">0</span><span class="p">]))</span> <span class="ow">or</span> <span class="p">()</span>
+    <span class="k">return</span> <span class="n">listing_as_text</span><span class="p">({</span><span class="n">Path</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">relpath</span><span class="p">(</span><span class="n">file</span><span class="p">,</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">abspath</span><span class="p">(</span><span class="n">found</span><span class="o">.</span><span class="n">root</span><span class="p">)))</span><span class="o">.</span><span class="n">as_posix</span><span class="p">():</span> <span class="n">functools</span><span class="o">.</span><span class="n">partial</span><span class="p">(</span><span class="n">_chunks</span><span class="p">,</span> <span class="n">Path</span><span class="p">(</span><span class="n">file</span><span class="p">))</span> <span class="k">for</span> <span class="n">file</span> <span class="ow">in</span> <span class="n">found</span><span class="o">.</span><span class="n">files</span><span class="p">})</span></div>
+
+
+
+<div class="viewcode-block" id="listing_as_text">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.hashing.html#chartbook.hashing.listing_as_text">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">listing_as_text</span><span class="p">(</span><span class="n">files</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Callable</span><span class="p">[[],</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">bytes</span><span class="p">]]])</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">""":func:`path_as_text`, of several files, each by its path with what reads it."""</span>
+    <span class="n">listed</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">read</span> <span class="ow">in</span> <span class="n">files</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+        <span class="n">listed</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">name</span><span class="p">,</span> <span class="n">as_text</span><span class="p">(</span><span class="n">read</span><span class="p">())</span> <span class="ow">or</span> <span class="p">(</span><span class="n">format_hash</span><span class="p">(</span><span class="n">_hex_of</span><span class="p">(</span><span class="n">read</span><span class="p">())),)</span> <span class="o">*</span> <span class="mi">2</span><span class="p">))</span>
+    <span class="k">if</span> <span class="nb">all</span><span class="p">(</span><span class="n">one</span> <span class="o">==</span> <span class="n">other</span> <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="p">(</span><span class="n">one</span><span class="p">,</span> <span class="n">other</span><span class="p">)</span> <span class="ow">in</span> <span class="n">listed</span><span class="p">):</span>
+        <span class="k">return</span> <span class="p">()</span>
+    <span class="k">return</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">hash_listing</span><span class="p">(</span><span class="n">FileEntry</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="n">both</span><span class="p">[</span><span class="n">at</span><span class="p">])</span> <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">both</span> <span class="ow">in</span> <span class="n">listed</span><span class="p">)</span><span class="o">.</span><span class="n">content_hash</span> <span class="k">for</span> <span class="n">at</span> <span class="ow">in</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">))</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_hex_of</span><span class="p">(</span><span class="n">chunks</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">bytes</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+    <span class="n">digest</span> <span class="o">=</span> <span class="n">hashlib</span><span class="o">.</span><span class="n">sha256</span><span class="p">()</span>
+    <span class="k">for</span> <span class="n">chunk</span> <span class="ow">in</span> <span class="n">chunks</span><span class="p">:</span>
+        <span class="n">digest</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">chunk</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">digest</span><span class="o">.</span><span class="n">hexdigest</span><span class="p">()</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_normalize_text</span><span class="p">(</span><span class="n">text</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Normalize line endings to LF, and drop a leading byte-order mark, so hashes match across macOS, Linux, and Windows.</span>
 
@@ -1482,6 +1556,36 @@
     <span class="n">written</span> <span class="o">=</span> <span class="n">jsonfile</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">definition</span><span class="o">.</span><span class="n">decode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">))</span>
     <span class="n">covered</span> <span class="o">=</span> <span class="n">definition_reviewed</span><span class="p">(</span><span class="n">written</span><span class="p">,</span> <span class="n">claim</span><span class="o">=</span><span class="n">claim</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">written</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="n">written</span>
     <span class="k">return</span> <span class="n">format_hash</span><span class="p">(</span><span class="n">hashlib</span><span class="o">.</span><span class="n">sha256</span><span class="p">(</span><span class="n">definition</span> <span class="k">if</span> <span class="n">covered</span> <span class="o">==</span> <span class="n">written</span> <span class="k">else</span> <span class="n">_definition_bytes</span><span class="p">(</span><span class="n">covered</span><span class="p">))</span><span class="o">.</span><span class="n">hexdigest</span><span class="p">())</span></div>
+
+
+
+<div class="viewcode-block" id="text_hash">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.hashing.html#chartbook.hashing.text_hash">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">text_hash</span><span class="p">(</span><span class="n">text</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The hash of a claim's text as it is typed, its numbers and all; line endings and a byte-order mark are no part of it."""</span>
+    <span class="k">return</span> <span class="n">format_hash</span><span class="p">(</span><span class="n">hashlib</span><span class="o">.</span><span class="n">sha256</span><span class="p">(</span><span class="n">_normalize_text</span><span class="p">(</span><span class="n">text</span><span class="p">)</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="s2">"surrogatepass"</span><span class="p">))</span><span class="o">.</span><span class="n">hexdigest</span><span class="p">())</span></div>
+
+
+
+<div class="viewcode-block" id="claim_hashes">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.hashing.html#chartbook.hashing.claim_hashes">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">claim_hashes</span><span class="p">(</span><span class="n">definition</span><span class="p">:</span> <span class="nb">bytes</span><span class="p">,</span> <span class="n">entry</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""What a review of a claim names, from its ``definition.json``: the ``method_hash``, how its numbers are made, and the ``text_hash``, what it says.</span>
+
+<span class="sd">    Beside them the ``spec_hash``, of the two together with the checked</span>
+<span class="sd">    numbers left out, which a review from before 0.9.2 names. The method is</span>
+<span class="sd">    what :func:`method_in` leaves of the definition as a review covers it</span>
+<span class="sd">    (:func:`definition_reviewed`): all but the ``body``. And of what its</span>
+<span class="sd">    *entry* says beside that (:func:`beside_its_bundle`).</span>
+<span class="sd">    """</span>
+    <span class="n">written</span> <span class="o">=</span> <span class="n">jsonfile</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">definition</span><span class="o">.</span><span class="n">decode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">))</span>
+    <span class="n">covered</span> <span class="o">=</span> <span class="n">definition_reviewed</span><span class="p">(</span><span class="n">method_in</span><span class="p">(</span><span class="n">written</span><span class="p">),</span> <span class="n">claim</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">body</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">written</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"body"</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">)</span>
+    <span class="k">return</span> <span class="p">{</span>
+        <span class="s2">"spec_hash"</span><span class="p">:</span> <span class="n">spec_hash_of_definition</span><span class="p">(</span><span class="n">definition</span><span class="p">,</span> <span class="n">claim</span><span class="o">=</span><span class="kc">True</span><span class="p">),</span>
+        <span class="s2">"method_hash"</span><span class="p">:</span> <span class="n">method_hash_of</span><span class="p">({</span><span class="o">**</span><span class="n">covered</span><span class="p">,</span> <span class="o">**</span><span class="n">beside_its_bundle</span><span class="p">(</span><span class="n">entry</span><span class="p">)}),</span>
+        <span class="o">**</span><span class="p">({</span><span class="s2">"text_hash"</span><span class="p">:</span> <span class="n">text_hash</span><span class="p">(</span><span class="n">body</span><span class="p">)}</span> <span class="k">if</span> <span class="n">body</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="k">else</span> <span class="p">{}),</span>
+    <span class="p">}</span></div>
 
 
 
@@ -1880,7 +1984,94 @@
     <span class="s2">"body_path"</span><span class="p">,</span>
     <span class="s2">"table_path"</span><span class="p">,</span>
     <span class="s2">"provenance_path"</span><span class="p">,</span>
+    <span class="s2">"code"</span><span class="p">,</span>
+    <span class="s2">"code_hash"</span><span class="p">,</span>
 <span class="p">})</span>
+
+
+<span class="c1">#: The fields of an asset's entry, by what a review of its method makes of them: the one list, for every kind. One that is</span>
+<span class="c1">#: in none of the three is a field of the author's own. It may say how the asset is made, so it is part of the method</span>
+<span class="n">METHOD_FIELDS</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">({</span>
+    <span class="c1"># What it is made from, and where its data comes from</span>
+    <span class="s2">"depends_on"</span><span class="p">,</span> <span class="s2">"trained_on"</span><span class="p">,</span> <span class="s2">"derived_from"</span><span class="p">,</span> <span class="s2">"dataframe"</span><span class="p">,</span> <span class="s2">"source"</span><span class="p">,</span> <span class="s2">"sources"</span><span class="p">,</span> <span class="s2">"providers"</span><span class="p">,</span> <span class="s2">"provider_links"</span><span class="p">,</span> <span class="s2">"pull_method"</span><span class="p">,</span> <span class="s2">"table"</span><span class="p">,</span> <span class="s2">"query"</span><span class="p">,</span>
+    <span class="s2">"mnemonic"</span><span class="p">,</span> <span class="s2">"format"</span><span class="p">,</span> <span class="s2">"read_options"</span><span class="p">,</span> <span class="s2">"order_by"</span><span class="p">,</span>
+    <span class="c1"># What its data is</span>
+    <span class="s2">"date_col"</span><span class="p">,</span> <span class="s2">"key_col"</span><span class="p">,</span> <span class="s2">"key_cols"</span><span class="p">,</span> <span class="s2">"series"</span><span class="p">,</span> <span class="s2">"unit"</span><span class="p">,</span> <span class="s2">"units"</span><span class="p">,</span> <span class="s2">"bounds"</span><span class="p">,</span> <span class="s2">"frequency"</span><span class="p">,</span> <span class="s2">"observation_period"</span><span class="p">,</span> <span class="s2">"release_lag"</span><span class="p">,</span> <span class="s2">"release_timing"</span><span class="p">,</span>
+    <span class="s2">"seasonal_adjustment"</span><span class="p">,</span> <span class="s2">"as_of"</span><span class="p">,</span> <span class="s2">"start_date"</span><span class="p">,</span> <span class="s2">"end_date"</span><span class="p">,</span> <span class="s2">"tier"</span><span class="p">,</span>
+    <span class="c1"># How it is made and checked, in words, in tests and in code</span>
+    <span class="s2">"docs"</span><span class="p">,</span> <span class="s2">"docs_path"</span><span class="p">,</span> <span class="s2">"code"</span><span class="p">,</span> <span class="s2">"verified_by"</span><span class="p">,</span>
+<span class="p">})</span>
+<span class="c1">#: These only describe it: what it is called and filed under, who answers for it, and who may use it</span>
+<span class="n">ONLY_DESCRIBES</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">({</span>
+    <span class="s2">"name"</span><span class="p">,</span> <span class="s2">"title"</span><span class="p">,</span> <span class="s2">"description"</span><span class="p">,</span> <span class="s2">"tags"</span><span class="p">,</span> <span class="s2">"aliases"</span><span class="p">,</span> <span class="s2">"collection"</span><span class="p">,</span> <span class="s2">"lead"</span><span class="p">,</span> <span class="s2">"order"</span><span class="p">,</span> <span class="s2">"publications"</span><span class="p">,</span> <span class="s2">"maintainer"</span><span class="p">,</span> <span class="s2">"contributors"</span><span class="p">,</span>
+    <span class="s2">"provider_contact"</span><span class="p">,</span> <span class="s2">"license"</span><span class="p">,</span> <span class="s2">"license_expiration"</span><span class="p">,</span> <span class="s2">"restrictions"</span><span class="p">,</span> <span class="s2">"access_types"</span><span class="p">,</span> <span class="s2">"contact_required"</span><span class="p">,</span> <span class="s2">"pre_approved"</span><span class="p">,</span>
+<span class="p">})</span>
+<span class="c1">#: And these are its data and its text, where its files are, and what ChartBook does with them</span>
+<span class="n">NO_PART_OF_A_METHOD</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">({</span>
+    <span class="s2">"data"</span><span class="p">,</span> <span class="s2">"values"</span><span class="p">,</span> <span class="s2">"body"</span><span class="p">,</span> <span class="s2">"body_path"</span><span class="p">,</span> <span class="s2">"path"</span><span class="p">,</span> <span class="s2">"data_path"</span><span class="p">,</span> <span class="s2">"table_path"</span><span class="p">,</span> <span class="s2">"preview_path"</span><span class="p">,</span> <span class="s2">"excel_path"</span><span class="p">,</span> <span class="s2">"metrics_path"</span><span class="p">,</span>
+    <span class="s2">"publish"</span><span class="p">,</span> <span class="s2">"keep"</span><span class="p">,</span> <span class="s2">"lock"</span><span class="p">,</span> <span class="s2">"lock_output"</span><span class="p">,</span>
+<span class="p">})</span>
+<span class="c1">#: Of a column (``[dataframes.x.series.y]``), whose description says what its numbers are</span>
+<span class="n">ONLY_DESCRIBES_A_COLUMN</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">({</span><span class="s2">"name"</span><span class="p">,</span> <span class="s2">"title"</span><span class="p">,</span> <span class="s2">"tags"</span><span class="p">})</span>
+
+
+<div class="viewcode-block" id="method_in">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.hashing.html#chartbook.hashing.method_in">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">method_in</span><span class="p">(</span><span class="n">definition</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""How an asset is made, of its *definition*: the fields that a review of its method reads (:data:`METHOD_FIELDS`), and those of the author's own."""</span>
+    <span class="n">left_out</span> <span class="o">=</span> <span class="n">ONLY_DESCRIBES</span> <span class="o">|</span> <span class="n">NO_PART_OF_A_METHOD</span>
+    <span class="n">found</span> <span class="o">=</span> <span class="p">{</span><span class="n">key</span><span class="p">:</span> <span class="n">value</span> <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">definition</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">key</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">left_out</span><span class="p">}</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">found</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"series"</span><span class="p">),</span> <span class="nb">dict</span><span class="p">):</span>
+        <span class="n">columns</span> <span class="o">=</span> <span class="p">{</span><span class="n">name</span><span class="p">:</span> <span class="p">{</span><span class="n">key</span><span class="p">:</span> <span class="n">value</span> <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">one</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">key</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">ONLY_DESCRIBES_A_COLUMN</span><span class="p">}</span> <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">one</span> <span class="ow">in</span> <span class="n">found</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"series"</span><span class="p">)</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">one</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)}</span>
+        <span class="n">said</span> <span class="o">=</span> <span class="p">{</span><span class="n">name</span><span class="p">:</span> <span class="n">one</span> <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">one</span> <span class="ow">in</span> <span class="n">columns</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">one</span><span class="p">}</span>
+        <span class="n">found</span><span class="o">.</span><span class="n">update</span><span class="p">({</span><span class="s2">"series"</span><span class="p">:</span> <span class="n">said</span><span class="p">}</span> <span class="k">if</span> <span class="n">said</span> <span class="k">else</span> <span class="p">{})</span>
+    <span class="k">return</span> <span class="n">found</span></div>
+
+
+
+<span class="c1">#: What the ``definition.json`` of a claim or of a structured table has (:func:`claim_definition_dict`, :func:`table_definition_dict`)</span>
+<span class="n">_IN_A_BUNDLE</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">({</span><span class="s2">"body"</span><span class="p">,</span> <span class="s2">"data_format"</span><span class="p">,</span> <span class="s2">"depends_on"</span><span class="p">,</span> <span class="s2">"key_col"</span><span class="p">,</span> <span class="s2">"key_cols"</span><span class="p">,</span> <span class="s2">"units"</span><span class="p">,</span> <span class="s2">"bounds"</span><span class="p">,</span> <span class="s2">"verified_by"</span><span class="p">,</span> <span class="s2">"docs"</span><span class="p">})</span>
+
+
+<div class="viewcode-block" id="beside_its_bundle">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.hashing.html#chartbook.hashing.beside_its_bundle">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">beside_its_bundle</span><span class="p">(</span><span class="n">entry</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""What the *entry* of a claim or a structured table says of how it is made and its ``definition.json`` has not: its ``sources``, a field of the author's own.</span>
+
+<span class="sd">    That file is as it was made by every ChartBook, and its hash is in</span>
+<span class="sd">    lockfiles and reviews. A review of a method covers these too, as it does</span>
+<span class="sd">    of a chart.</span>
+<span class="sd">    """</span>
+    <span class="k">return</span> <span class="p">{</span>
+        <span class="n">key</span><span class="p">:</span> <span class="n">_canonical_spec_value</span><span class="p">(</span><span class="n">value</span><span class="p">)</span> <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">method_in</span><span class="p">(</span><span class="n">entry</span><span class="p">)</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">key</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"_"</span><span class="p">)</span> <span class="ow">and</span> <span class="n">key</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">_IN_A_BUNDLE</span> <span class="o">|</span> <span class="n">_SPEC_EXCLUDED_KEYS</span> <span class="ow">and</span> <span class="n">value</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="p">[],</span> <span class="p">{})</span>
+    <span class="p">}</span></div>
+
+
+
+<div class="viewcode-block" id="of_its_bundle">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.hashing.html#chartbook.hashing.of_its_bundle">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">of_its_bundle</span><span class="p">(</span><span class="n">definition</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""*definition* as a review from before 0.9.2 covers it: of a claim or a structured table, without :func:`beside_its_bundle`."""</span>
+    <span class="k">return</span> <span class="p">{</span><span class="n">key</span><span class="p">:</span> <span class="n">value</span> <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">definition</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">_IN_A_BUNDLE</span><span class="p">}</span> <span class="k">if</span> <span class="s2">"data_format"</span> <span class="ow">in</span> <span class="n">definition</span> <span class="k">else</span> <span class="nb">dict</span><span class="p">(</span><span class="n">definition</span><span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="method_of_a_table">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.hashing.html#chartbook.hashing.method_of_a_table">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">method_of_a_table</span><span class="p">(</span><span class="n">spec_hash</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">entry</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The hash of a structured table's method: its *spec_hash*, or another where its entry says more than its ``definition.json`` (:func:`beside_its_bundle`)."""</span>
+    <span class="n">more</span> <span class="o">=</span> <span class="n">beside_its_bundle</span><span class="p">(</span><span class="n">entry</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">method_hash_of</span><span class="p">({</span><span class="s2">"definition"</span><span class="p">:</span> <span class="n">spec_hash</span><span class="p">,</span> <span class="o">**</span><span class="n">more</span><span class="p">})</span> <span class="k">if</span> <span class="n">more</span> <span class="k">else</span> <span class="n">spec_hash</span></div>
+
+
+
+<div class="viewcode-block" id="method_hash_of">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.hashing.html#chartbook.hashing.method_hash_of">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">method_hash_of</span><span class="p">(</span><span class="n">covered</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The hash that a review of a method names, of a definition as a review covers it (:func:`definition_reviewed`)."""</span>
+    <span class="k">return</span> <span class="n">format_hash</span><span class="p">(</span><span class="n">hashlib</span><span class="o">.</span><span class="n">sha256</span><span class="p">(</span><span class="n">_definition_bytes</span><span class="p">(</span><span class="n">method_in</span><span class="p">(</span><span class="n">covered</span><span class="p">)))</span><span class="o">.</span><span class="n">hexdigest</span><span class="p">())</span></div>
+
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_canonical_spec_value</span><span class="p">(</span><span class="n">value</span><span class="p">):</span>
@@ -1896,6 +2087,40 @@
     <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="p">(</span><span class="nb">list</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">)):</span>
         <span class="k">return</span> <span class="p">[</span><span class="n">_canonical_spec_value</span><span class="p">(</span><span class="n">item</span><span class="p">)</span> <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="n">value</span><span class="p">]</span>
     <span class="k">return</span> <span class="n">_json_canonical</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>
+
+
+<div class="viewcode-block" id="write_up_file">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.hashing.html#chartbook.hashing.write_up_file">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">write_up_file</span><span class="p">(</span><span class="n">kind</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">entry</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The file an asset's write-up is in, as its entry names it; None where the text is in the entry, or it has none. A note is its own write-up."""</span>
+    <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"note"</span> <span class="ow">and</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"path"</span><span class="p">)</span> <span class="ow">and</span> <span class="s2">"docs"</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">entry</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">str</span><span class="p">(</span><span class="n">entry</span><span class="p">[</span><span class="s2">"path"</span><span class="p">])</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="s2">".ipynb"</span><span class="p">):</span>
+        <span class="k">return</span> <span class="nb">str</span><span class="p">(</span><span class="n">entry</span><span class="p">[</span><span class="s2">"path"</span><span class="p">])</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"docs"</span><span class="p">),</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="n">entry</span><span class="p">[</span><span class="s2">"docs"</span><span class="p">]:</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">return</span> <span class="n">entry</span><span class="p">[</span><span class="s2">"docs_path"</span><span class="p">]</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"docs_path"</span><span class="p">),</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="n">entry</span><span class="p">[</span><span class="s2">"docs_path"</span><span class="p">]</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="k">else</span> <span class="kc">None</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_as_it_is_read</span><span class="p">(</span><span class="n">kind</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">entry</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">base</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Path</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""*entry* with what :func:`chartbook.manifest.load_manifest` fills in of it, so that an entry as it is typed, which a pin and a snapshot hash, and one as it is read, which an index hashes, are one definition.</span>
+
+<span class="sd">    A series' ``column`` is its key, a notebook's ``name`` its first</span>
+<span class="sd">    heading, and the ``collection`` of a note or a notebook has no blanks</span>
+<span class="sd">    around it. Of any other kind a ``collection`` stays as it is typed, and</span>
+<span class="sd">    a review from before 0.9.2 is of it so.</span>
+<span class="sd">    """</span>
+    <span class="n">filled</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">entry</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">kind</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"note"</span><span class="p">,</span> <span class="s2">"notebook"</span><span class="p">)</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"collection"</span><span class="p">),</span> <span class="nb">str</span><span class="p">):</span>
+        <span class="n">filled</span><span class="p">[</span><span class="s2">"collection"</span><span class="p">]</span> <span class="o">=</span> <span class="n">entry</span><span class="p">[</span><span class="s2">"collection"</span><span class="p">]</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
+    <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"dataframe"</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"series"</span><span class="p">),</span> <span class="nb">dict</span><span class="p">):</span>
+        <span class="n">filled</span><span class="p">[</span><span class="s2">"series"</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span><span class="n">name</span><span class="p">:</span> <span class="p">{</span><span class="s2">"column"</span><span class="p">:</span> <span class="n">name</span><span class="p">,</span> <span class="o">**</span><span class="n">one</span><span class="p">}</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">one</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="n">one</span> <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">one</span> <span class="ow">in</span> <span class="n">entry</span><span class="p">[</span><span class="s2">"series"</span><span class="p">]</span><span class="o">.</span><span class="n">items</span><span class="p">()}</span>
+    <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"notebook"</span> <span class="ow">and</span> <span class="n">base</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="s2">"name"</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">entry</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"path"</span><span class="p">),</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="n">_is_file</span><span class="p">(</span><span class="n">base</span> <span class="o">/</span> <span class="n">entry</span><span class="p">[</span><span class="s2">"path"</span><span class="p">]):</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">name_of_page</span>
+
+        <span class="n">title</span> <span class="o">=</span> <span class="n">name_of_page</span><span class="p">(</span><span class="n">base</span> <span class="o">/</span> <span class="n">entry</span><span class="p">[</span><span class="s2">"path"</span><span class="p">],</span> <span class="n">base</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">title</span><span class="p">:</span>
+            <span class="n">filled</span><span class="p">[</span><span class="s2">"name"</span><span class="p">]</span> <span class="o">=</span> <span class="n">title</span>
+    <span class="k">return</span> <span class="n">filled</span>
 
 
 <div class="viewcode-block" id="asset_spec_dict">
@@ -1923,6 +2148,7 @@
         <span class="k">return</span> <span class="n">claim_definition_dict</span><span class="p">(</span><span class="n">entry</span><span class="p">,</span> <span class="n">base_dir</span><span class="p">,</span> <span class="n">body_text</span><span class="o">=</span><span class="n">body_text</span><span class="p">,</span> <span class="n">docs_text</span><span class="o">=</span><span class="n">docs_text</span><span class="p">)</span>
 
     <span class="n">base</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">base_dir</span><span class="p">)</span> <span class="k">if</span> <span class="n">base_dir</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="kc">None</span>
+    <span class="n">entry</span> <span class="o">=</span> <span class="n">_as_it_is_read</span><span class="p">(</span><span class="n">kind_lower</span><span class="p">,</span> <span class="n">entry</span><span class="p">,</span> <span class="n">base</span><span class="p">)</span>
     <span class="n">spec</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"kind"</span><span class="p">:</span> <span class="n">kind_lower</span><span class="p">}</span>
 
     <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">items</span><span class="p">(),</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">kv</span><span class="p">:</span> <span class="nb">str</span><span class="p">(</span><span class="n">kv</span><span class="p">[</span><span class="mi">0</span><span class="p">])):</span>
@@ -1963,8 +2189,8 @@
         <span class="n">resolved_docs</span> <span class="o">=</span> <span class="n">_normalize_text</span><span class="p">(</span><span class="n">docs_text</span><span class="p">)</span>
     <span class="k">elif</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"docs"</span><span class="p">),</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="n">entry</span><span class="p">[</span><span class="s2">"docs"</span><span class="p">]:</span>
         <span class="n">resolved_docs</span> <span class="o">=</span> <span class="n">_normalize_text</span><span class="p">(</span><span class="n">entry</span><span class="p">[</span><span class="s2">"docs"</span><span class="p">])</span>
-    <span class="k">elif</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"docs_path"</span><span class="p">),</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="n">entry</span><span class="p">[</span><span class="s2">"docs_path"</span><span class="p">]</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="ow">and</span> <span class="n">base</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="n">dp</span> <span class="o">=</span> <span class="n">base</span> <span class="o">/</span> <span class="n">entry</span><span class="p">[</span><span class="s2">"docs_path"</span><span class="p">]</span>
+    <span class="k">elif</span> <span class="n">base</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="p">(</span><span class="n">written_in</span> <span class="o">:=</span> <span class="n">write_up_file</span><span class="p">(</span><span class="n">kind_lower</span><span class="p">,</span> <span class="n">entry</span><span class="p">))</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">dp</span> <span class="o">=</span> <span class="n">base</span> <span class="o">/</span> <span class="n">written_in</span>
         <span class="k">if</span> <span class="n">_is_file</span><span class="p">(</span><span class="n">dp</span><span class="p">):</span>
             <span class="k">try</span><span class="p">:</span>
                 <span class="n">resolved_docs</span> <span class="o">=</span> <span class="n">_normalize_text</span><span class="p">(</span><span class="n">dp</span><span class="o">.</span><span class="n">read_text</span><span class="p">(</span><span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">))</span>
@@ -1979,15 +2205,7 @@
 
 <div class="viewcode-block" id="hash_asset_spec">
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.hashing.html#chartbook.hashing.hash_asset_spec">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">hash_asset_spec</span><span class="p">(</span>
-    <span class="n">kind</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
-    <span class="n">entry</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span>
-    <span class="n">base_dir</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-    <span class="o">*</span><span class="p">,</span>
-    <span class="n">body_text</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-    <span class="n">docs_text</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-    <span class="n">inputs</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">hash_asset_spec</span><span class="p">(</span><span class="n">kind</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">entry</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">base_dir</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Compute canonical ``spec_hash`` (``sha256:&lt;hex&gt;``) for any asset kind.</span>
 
 <span class="sd">    Distinct from v1's table/query ``definition_hash``. Routine data refreshes</span>
@@ -1995,63 +2213,58 @@
 <span class="sd">    inputs, or write-up text change: a number its write-up cites by a</span>
 <span class="sd">    checked link is no part of it (:func:`definition_reviewed`).</span>
 <span class="sd">    """</span>
-    <span class="k">return</span> <span class="n">_spec_hash</span><span class="p">(</span><span class="n">kind</span><span class="p">,</span> <span class="n">entry</span><span class="p">,</span> <span class="n">base_dir</span><span class="p">,</span> <span class="n">body_text</span><span class="o">=</span><span class="n">body_text</span><span class="p">,</span> <span class="n">docs_text</span><span class="o">=</span><span class="n">docs_text</span><span class="p">,</span> <span class="n">inputs</span><span class="o">=</span><span class="n">inputs</span><span class="p">)</span></div>
+    <span class="k">return</span> <span class="n">definition_hashes</span><span class="p">(</span><span class="n">kind</span><span class="p">,</span> <span class="n">entry</span><span class="p">,</span> <span class="n">base_dir</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span></div>
 
 
 
 <div class="viewcode-block" id="definition_now">
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.hashing.html#chartbook.hashing.definition_now">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">definition_now</span><span class="p">(</span><span class="n">kind</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">entry</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">base_dir</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">dict</span><span class="p">]:</span>
-<span class="w">    </span><span class="sd">"""The definition of an asset as a review of it covers it (:func:`definition_reviewed`): what its ``spec_hash`` is of; None if unreadable."""</span>
+<span class="w">    </span><span class="sd">"""The definition of an asset as a review of it covers it (:func:`definition_reviewed`), and of a claim or a table :func:`beside_its_bundle`; None if unreadable."""</span>
     <span class="n">kind</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">kind</span><span class="p">)</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span>
     <span class="k">try</span><span class="p">:</span>
         <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"table"</span> <span class="ow">and</span> <span class="n">table_is_structured</span><span class="p">(</span><span class="n">entry</span><span class="p">):</span>
-            <span class="k">return</span> <span class="n">definition_reviewed</span><span class="p">(</span><span class="n">table_definition_dict</span><span class="p">(</span><span class="n">entry</span><span class="p">,</span> <span class="n">base_dir</span><span class="p">))</span>
-        <span class="k">return</span> <span class="n">definition_reviewed</span><span class="p">(</span><span class="n">asset_spec_dict</span><span class="p">(</span><span class="n">kind</span><span class="p">,</span> <span class="n">entry</span><span class="p">,</span> <span class="n">base_dir</span><span class="p">),</span> <span class="n">claim</span><span class="o">=</span><span class="n">kind</span> <span class="o">==</span> <span class="s2">"claim"</span><span class="p">)</span>
+            <span class="k">return</span> <span class="p">{</span><span class="o">**</span><span class="n">definition_reviewed</span><span class="p">(</span><span class="n">table_definition_dict</span><span class="p">(</span><span class="n">entry</span><span class="p">,</span> <span class="n">base_dir</span><span class="p">)),</span> <span class="o">**</span><span class="n">beside_its_bundle</span><span class="p">(</span><span class="n">entry</span><span class="p">)}</span>
+        <span class="k">return</span> <span class="p">{</span><span class="o">**</span><span class="n">definition_reviewed</span><span class="p">(</span><span class="n">asset_spec_dict</span><span class="p">(</span><span class="n">kind</span><span class="p">,</span> <span class="n">entry</span><span class="p">,</span> <span class="n">base_dir</span><span class="p">),</span> <span class="n">claim</span><span class="o">=</span><span class="n">kind</span> <span class="o">==</span> <span class="s2">"claim"</span><span class="p">),</span> <span class="o">**</span><span class="p">(</span><span class="n">beside_its_bundle</span><span class="p">(</span><span class="n">entry</span><span class="p">)</span> <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"claim"</span> <span class="k">else</span> <span class="p">{})}</span>
     <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">,</span> <span class="ne">TypeError</span><span class="p">):</span>
         <span class="k">return</span> <span class="kc">None</span></div>
 
 
 
-<div class="viewcode-block" id="spec_hash_as_typed">
-<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.hashing.html#chartbook.hashing.spec_hash_as_typed">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">spec_hash_as_typed</span><span class="p">(</span><span class="n">kind</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">entry</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">base_dir</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
-<span class="w">    </span><span class="sd">"""What ChartBook before 0.9.0 gave as an asset's ``spec_hash``: with its checked numbers as typed; None if unreadable.</span>
+<div class="viewcode-block" id="method_hash">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.hashing.html#chartbook.hashing.method_hash">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">method_hash</span><span class="p">(</span><span class="n">kind</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">entry</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">base_dir</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">docs_text</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The hash of how an asset is made, which a review of its method names: of its definition, what :func:`method_in` leaves."""</span>
+    <span class="n">kind</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">kind</span><span class="p">)</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span>
+    <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"table"</span> <span class="ow">and</span> <span class="n">table_is_structured</span><span class="p">(</span><span class="n">entry</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">method_of_a_table</span><span class="p">(</span><span class="n">definition_hashes</span><span class="p">(</span><span class="n">kind</span><span class="p">,</span> <span class="n">entry</span><span class="p">,</span> <span class="n">base_dir</span><span class="p">,</span> <span class="n">docs_text</span><span class="o">=</span><span class="n">docs_text</span><span class="p">)[</span><span class="mi">0</span><span class="p">],</span> <span class="n">entry</span><span class="p">)</span>
+    <span class="n">covered</span> <span class="o">=</span> <span class="n">definition_reviewed</span><span class="p">(</span><span class="n">method_in</span><span class="p">(</span><span class="n">asset_spec_dict</span><span class="p">(</span><span class="n">kind</span><span class="p">,</span> <span class="n">entry</span><span class="p">,</span> <span class="n">base_dir</span><span class="p">,</span> <span class="n">docs_text</span><span class="o">=</span><span class="n">docs_text</span><span class="p">)),</span> <span class="n">claim</span><span class="o">=</span><span class="n">kind</span> <span class="o">==</span> <span class="s2">"claim"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">method_hash_of</span><span class="p">({</span><span class="o">**</span><span class="n">covered</span><span class="p">,</span> <span class="o">**</span><span class="p">(</span><span class="n">beside_its_bundle</span><span class="p">(</span><span class="n">entry</span><span class="p">)</span> <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"claim"</span> <span class="k">else</span> <span class="p">{})})</span></div>
 
-<span class="sd">    For saying that a review was recorded before 0.9.0, and never for</span>
-<span class="sd">    judging one: a review that names this hash is out of date.</span>
+
+
+<div class="viewcode-block" id="definition_hashes">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.hashing.html#chartbook.hashing.definition_hashes">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">definition_hashes</span><span class="p">(</span><span class="n">kind</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">entry</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">base_dir</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">docs_text</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The hash of an asset's definition, its ``spec_hash``, and that of it as typed, which was its ``spec_hash`` before 0.9.0.</span>
+
+<span class="sd">    The one function that hashes it, for an index, a snapshot and a pin:</span>
+<span class="sd">    *entry* as it is typed or as it is read gives the same</span>
+<span class="sd">    (:func:`_as_it_is_read`).</span>
+
+<span class="sd">    The two differ where its text cites a checked number: the number is in</span>
+<span class="sd">    the second (:func:`definition_reviewed`). A review recorded before</span>
+<span class="sd">    0.9.0 names the second (:func:`chartbook.reviewed.is_of_definition`).</span>
 <span class="sd">    """</span>
-    <span class="k">try</span><span class="p">:</span>
-        <span class="k">if</span> <span class="nb">str</span><span class="p">(</span><span class="n">kind</span><span class="p">)</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="o">==</span> <span class="s2">"table"</span> <span class="ow">and</span> <span class="n">table_is_structured</span><span class="p">(</span><span class="n">entry</span><span class="p">):</span>
-            <span class="k">return</span> <span class="n">format_hash</span><span class="p">(</span><span class="n">hashlib</span><span class="o">.</span><span class="n">sha256</span><span class="p">(</span><span class="n">_definition_bytes</span><span class="p">(</span><span class="n">table_definition_dict</span><span class="p">(</span><span class="n">entry</span><span class="p">,</span> <span class="n">base_dir</span><span class="p">)))</span><span class="o">.</span><span class="n">hexdigest</span><span class="p">())</span>
-        <span class="k">return</span> <span class="n">_spec_hash</span><span class="p">(</span><span class="n">kind</span><span class="p">,</span> <span class="n">entry</span><span class="p">,</span> <span class="n">base_dir</span><span class="p">,</span> <span class="n">as_typed</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">,</span> <span class="ne">TypeError</span><span class="p">):</span>
-        <span class="k">return</span> <span class="kc">None</span></div>
+    <span class="n">kind</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">kind</span><span class="p">)</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span>
+    <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"table"</span> <span class="ow">and</span> <span class="n">table_is_structured</span><span class="p">(</span><span class="n">entry</span><span class="p">):</span>
+        <span class="n">definition</span> <span class="o">=</span> <span class="n">table_definition_dict</span><span class="p">(</span><span class="n">entry</span><span class="p">,</span> <span class="n">base_dir</span><span class="p">,</span> <span class="n">docs_text</span><span class="o">=</span><span class="n">docs_text</span><span class="p">)</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">definition</span> <span class="o">=</span> <span class="n">asset_spec_dict</span><span class="p">(</span><span class="n">kind</span><span class="p">,</span> <span class="n">entry</span><span class="p">,</span> <span class="n">base_dir</span><span class="p">,</span> <span class="n">docs_text</span><span class="o">=</span><span class="n">docs_text</span><span class="p">)</span>
+    <span class="n">covered</span> <span class="o">=</span> <span class="n">definition_reviewed</span><span class="p">(</span><span class="n">definition</span><span class="p">,</span> <span class="n">claim</span><span class="o">=</span><span class="n">kind</span> <span class="o">==</span> <span class="s2">"claim"</span><span class="p">)</span>
+    <span class="n">typed</span> <span class="o">=</span> <span class="n">format_hash</span><span class="p">(</span><span class="n">hashlib</span><span class="o">.</span><span class="n">sha256</span><span class="p">(</span><span class="n">_definition_bytes</span><span class="p">(</span><span class="n">definition</span><span class="p">))</span><span class="o">.</span><span class="n">hexdigest</span><span class="p">())</span>
+    <span class="k">return</span> <span class="n">typed</span> <span class="k">if</span> <span class="n">covered</span> <span class="o">==</span> <span class="n">definition</span> <span class="k">else</span> <span class="n">format_hash</span><span class="p">(</span><span class="n">hashlib</span><span class="o">.</span><span class="n">sha256</span><span class="p">(</span><span class="n">_definition_bytes</span><span class="p">(</span><span class="n">covered</span><span class="p">))</span><span class="o">.</span><span class="n">hexdigest</span><span class="p">()),</span> <span class="n">typed</span></div>
 
-
-
-<span class="k">def</span><span class="w"> </span><span class="nf">_spec_hash</span><span class="p">(</span>
-    <span class="n">kind</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
-    <span class="n">entry</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span>
-    <span class="n">base_dir</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-    <span class="o">*</span><span class="p">,</span>
-    <span class="n">body_text</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-    <span class="n">docs_text</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-    <span class="n">inputs</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-    <span class="n">as_typed</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
-<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-    <span class="n">claim</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">kind</span><span class="p">)</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="o">==</span> <span class="s2">"claim"</span>
-    <span class="n">spec</span> <span class="o">=</span> <span class="n">asset_spec_dict</span><span class="p">(</span>
-        <span class="n">kind</span><span class="p">,</span>
-        <span class="n">entry</span><span class="p">,</span>
-        <span class="n">base_dir</span><span class="p">,</span>
-        <span class="n">body_text</span><span class="o">=</span><span class="n">body_text</span><span class="p">,</span>
-        <span class="n">docs_text</span><span class="o">=</span><span class="n">docs_text</span><span class="p">,</span>
-        <span class="n">inputs</span><span class="o">=</span><span class="n">inputs</span><span class="p">,</span>
-    <span class="p">)</span>
-    <span class="k">if</span> <span class="ow">not</span> <span class="n">as_typed</span><span class="p">:</span>
-        <span class="n">spec</span> <span class="o">=</span> <span class="n">definition_reviewed</span><span class="p">(</span><span class="n">spec</span><span class="p">,</span> <span class="n">claim</span><span class="o">=</span><span class="n">claim</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">format_hash</span><span class="p">(</span><span class="n">hashlib</span><span class="o">.</span><span class="n">sha256</span><span class="p">(</span><span class="n">_definition_bytes</span><span class="p">(</span><span class="n">spec</span><span class="p">))</span><span class="o">.</span><span class="n">hexdigest</span><span class="p">())</span>
 </pre></div>
 </main>
 
@@ -2099,19 +2312,25 @@
   <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Tutorial: Three Projects, One Catalog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Everyday Work</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/convert-a-project.html">Bring a Project You Already Have</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start a New Project From the Template</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Co-authors</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Papers and Audits</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/a-whole-paper.html">Check a Whole Paper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
@@ -2126,9 +2345,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading.html">Upgrading</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
@@ -2269,19 +2486,25 @@
   <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Tutorial: Three Projects, One Catalog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Everyday Work</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/convert-a-project.html">Bring a Project You Already Have</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start a New Project From the Template</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Co-authors</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Papers and Audits</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/a-whole-paper.html">Check a Whole Paper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
@@ -2296,9 +2519,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading.html">Upgrading</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
@@ -2326,11 +2547,11 @@
 
 
 
-  <script src="../../_static/documentation_options.js?v=997b7ba1"></script>
+  <script src="../../_static/documentation_options.js?v=0b04a54a"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
-  <script src="../../_static/copybutton.js?v=f281be69"></script>
+  <script src="../../_static/copybutton.js?v=790d379a"></script>
   <script src="../../_static/design-tabs.js?v=f930bc37"></script>
     </body>
 </html>

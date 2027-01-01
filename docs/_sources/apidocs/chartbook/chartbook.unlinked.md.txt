@@ -283,6 +283,17 @@ Bases: {py:obj}`typing.NamedTuple`
 
 ````
 
+````{py:attribute} plus
+:canonical: chartbook.unlinked.Typed.plus
+:type: bool
+:value: >
+   False
+
+```{autodoc2-docstring} chartbook.unlinked.Typed.plus
+```
+
+````
+
 ````{py:attribute} start
 :canonical: chartbook.unlinked.Typed.start
 :type: int
@@ -386,6 +397,17 @@ Bases: {py:obj}`typing.NamedTuple`
    False
 
 ```{autodoc2-docstring} chartbook.unlinked.Unlinked.matches
+```
+
+````
+
+````{py:attribute} other_sign
+:canonical: chartbook.unlinked.Unlinked.other_sign
+:type: bool
+:value: >
+   False
+
+```{autodoc2-docstring} chartbook.unlinked.Unlinked.other_sign
 ```
 
 ````

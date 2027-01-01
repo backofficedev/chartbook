@@ -55,6 +55,10 @@
   - ```{autodoc2-docstring} chartbook.errors.OWN_FOLDER_URL
     :summary:
     ```
+* - {py:obj}`STARTER <chartbook.errors.STARTER>`
+  - ```{autodoc2-docstring} chartbook.errors.STARTER
+    :summary:
+    ```
 * - {py:obj}`WHY_ENV_VAR <chartbook.errors.WHY_ENV_VAR>`
   - ```{autodoc2-docstring} chartbook.errors.WHY_ENV_VAR
     :summary:
@@ -192,7 +196,7 @@ Bases: {py:obj}`LookupError`
 
 ````
 
-````{py:exception} DependencyNotDeclaredError(reference: str, pipeline: str, manifest_path: pathlib.Path, declared: list[str], found_at: typing.Optional[tuple[str, typing.Optional[str]]] = None, known: typing.Mapping[str, typing.Optional[str]] = {})
+`````{py:exception} DependencyNotDeclaredError(reference: str, pipeline: str, manifest_path: pathlib.Path, declared: list[str], found_at: typing.Optional[tuple[str, typing.Optional[str]]] = None, known: typing.Mapping[str, typing.Optional[str]] = {})
 :canonical: chartbook.errors.DependencyNotDeclaredError
 
 Bases: {py:obj}`LookupError`
@@ -206,7 +210,18 @@ Bases: {py:obj}`LookupError`
 ```{autodoc2-docstring} chartbook.errors.DependencyNotDeclaredError.__init__
 ```
 
+````{py:attribute} to_add
+:canonical: chartbook.errors.DependencyNotDeclaredError.to_add
+:type: typing.Optional[str]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.errors.DependencyNotDeclaredError.to_add
+```
+
 ````
+
+`````
 
 ````{py:exception} EnvFileError(path, reason: BaseException)
 :canonical: chartbook.errors.EnvFileError
@@ -424,6 +439,15 @@ Bases: {py:obj}`Exception`
 
 ````
 
+````{py:data} STARTER
+:canonical: chartbook.errors.STARTER
+:value: <Multiline-String>
+
+```{autodoc2-docstring} chartbook.errors.STARTER
+```
+
+````
+
 ````{py:exception} UnreadableTableError(path, format: str, message: str)
 :canonical: chartbook.errors.UnreadableTableError
 
@@ -497,7 +521,7 @@ Bases: {py:obj}`LookupError`
 ```
 ````
 
-````{py:function} no_manifest_said(directory) -> str
+````{py:function} no_manifest_said(directory, starter: bool = False) -> str
 :canonical: chartbook.errors.no_manifest_said
 
 ```{autodoc2-docstring} chartbook.errors.no_manifest_said

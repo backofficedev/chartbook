@@ -28,7 +28,7 @@
     <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
-    <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
+    <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=a67e0a27" />
 
 
   <link rel="icon" href="../../_static/logo.png" />
@@ -392,7 +392,6 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">subprocess</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">sys</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">tempfile</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span><span class="p">,</span> <span class="n">field</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Union</span>
@@ -844,6 +843,13 @@
 
 
 
+<div class="viewcode-block" id="NoStoreToWriteError">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.run.html#chartbook.run.NoStoreToWriteError">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">NoStoreToWriteError</span><span class="p">(</span><span class="n">RunError</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Raised before anything is built, where the run is to make a snapshot and no store takes it; its cause is what the store says (:class:`chartbook.store.ReadOnlyStoreError`)."""</span></div>
+
+
+
 <div class="viewcode-block" id="NoScriptError">
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.run.html#chartbook.run.NoScriptError">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">NoScriptError</span><span class="p">(</span><span class="n">RunError</span><span class="p">):</span>
@@ -883,6 +889,9 @@
 <span class="sd">        snapshot_first: With ``--upstream``, whether it is snapshotted once</span>
 <span class="sd">            built, before what pins it: an upstream, and a catalog member</span>
 <span class="sd">            another pipeline of the run pins by path that has no snapshot.</span>
+<span class="sd">        asked_by: For a ``git`` dependency, the folder of the pipeline the</span>
+<span class="sd">            run builds that depends on it, itself or through another git</span>
+<span class="sd">            dependency: its ``.env`` has the keys for the build.</span>
 <span class="sd">    """</span>
 
     <span class="nb">id</span><span class="p">:</span> <span class="nb">str</span>
@@ -892,7 +901,8 @@
     <span class="n">has_dependencies</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
     <span class="n">missing</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>
     <span class="n">built</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
-    <span class="n">snapshot_first</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span></div>
+    <span class="n">snapshot_first</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
+    <span class="n">asked_by</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Path</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span></div>
 
 
 
@@ -953,8 +963,12 @@
     <span class="n">not_noted</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">dict</span><span class="p">)</span>
     <span class="c1">#: Of *to_snapshot*, by ID, those in no git repository</span>
     <span class="n">not_in_git</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
+    <span class="c1">#: Of *to_snapshot*, by ID, those whose build changed their source, of which a snapshot is taken after one more build</span>
+    <span class="n">build_again</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
     <span class="c1">#: Pipelines built whose outputs differ from chartbook.lock, of which a snapshot would be refused</span>
     <span class="n">not_as_locked</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
+    <span class="c1">#: Of those, the ones with a slip of ``date_col`` in the manifest: to lock the outputs again would lock the mistake</span>
+    <span class="n">misspelled</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
     <span class="c1">#: Of *to_snapshot*, by ID, the `keep = true` outputs that its build left in another version than this branch's</span>
     <span class="c1">#: (:func:`chartbook.snapshot.kept_otherwise`)</span>
     <span class="n">kept_otherwise</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">dict</span><span class="p">)</span>
@@ -980,24 +994,6 @@
 
 <span class="c1">#: A run's ``reason`` where all that stopped it is in its ``not_in_store``: the list says the rest.</span>
 <span class="n">NOT_IN_STORE</span> <span class="o">=</span> <span class="s2">"what it reads is not in your store"</span>
-
-
-<span class="k">def</span><span class="w"> </span><span class="nf">_a_store_to_send_it_to</span><span class="p">(</span><span class="n">store</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Store</span><span class="p">],</span> <span class="n">pipeline</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
-<span class="w">    </span><span class="sd">"""For a snapshot refused because the catalog sends its pipeline nowhere and its first store may only be read: the name of the first store that may be written; None otherwise.</span>
-
-<span class="sd">    A catalog's first store is where everything goes that it sends nowhere</span>
-<span class="sd">    by name (a pin's copies, a lockfile's note, a snapshot), so a class's</span>
-<span class="sd">    read-only store listed ahead of one's own stops every snapshot until</span>
-<span class="sd">    the catalog says where this pipeline goes. Where no store of the</span>
-<span class="sd">    catalog may be written, there is nowhere to send it, and nothing to say.</span>
-<span class="sd">    """</span>
-    <span class="k">try</span><span class="p">:</span>
-        <span class="n">entries</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">store</span> <span class="k">if</span> <span class="n">store</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">default_store</span><span class="p">(),</span> <span class="s2">"entries"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">or</span> <span class="p">[]</span>
-    <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - only to say more of an error already had</span>
-        <span class="k">return</span> <span class="kc">None</span>
-    <span class="k">if</span> <span class="ow">not</span> <span class="n">entries</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">entries</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">read_only</span> <span class="ow">or</span> <span class="nb">any</span><span class="p">(</span><span class="n">pipeline</span> <span class="ow">in</span> <span class="n">entry</span><span class="o">.</span><span class="n">pipelines</span> <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="n">entries</span><span class="p">):</span>
-        <span class="k">return</span> <span class="kc">None</span>
-    <span class="k">return</span> <span class="nb">next</span><span class="p">((</span><span class="n">entry</span><span class="o">.</span><span class="n">name</span> <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="n">entries</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">entry</span><span class="o">.</span><span class="n">read_only</span><span class="p">),</span> <span class="kc">None</span><span class="p">)</span>
 
 
 <span class="nd">@contextlib</span><span class="o">.</span><span class="n">contextmanager</span>
@@ -1066,62 +1062,28 @@
     <span class="k">return</span> <span class="nb">list</span><span class="p">(</span><span class="nb">dict</span><span class="o">.</span><span class="n">fromkeys</span><span class="p">(</span><span class="n">ours</span><span class="p">))</span>
 
 
-<div class="viewcode-block" id="way_out_said">
-<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.run.html#chartbook.run.way_out_said">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">way_out_said</span><span class="p">(</span><span class="n">store</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Store</span><span class="p">],</span> <span class="n">pipeline</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""How to send a pipeline to a store that can be written, where the catalog's first store refused its snapshot because it may only be read: one sentence, or nothing where there is no such way.</span>
-
-<span class="sd">    Said by ``chartbook snapshot`` after its error, and by a run that is</span>
-<span class="sd">    asked for a snapshot before it builds. It says to add the pipeline to</span>
-<span class="sd">    the store's ``pipelines``, and not what the line is to be: the store</span>
-<span class="sd">    may be sent other pipelines already, and a line pasted over that one</span>
-<span class="sd">    would send them back. The catalog's file is named whole.</span>
-<span class="sd">    """</span>
-    <span class="n">other</span> <span class="o">=</span> <span class="n">_a_store_to_send_it_to</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">pipeline</span><span class="p">)</span>
-    <span class="k">if</span> <span class="n">other</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="k">return</span> <span class="s2">""</span>
-    <span class="k">try</span><span class="p">:</span>
-        <span class="n">catalog</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">store</span> <span class="k">if</span> <span class="n">store</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">default_store</span><span class="p">(),</span> <span class="s2">"catalog"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
-    <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - only to say more of an error already had</span>
-        <span class="n">catalog</span> <span class="o">=</span> <span class="kc">None</span>
-    <span class="k">return</span> <span class="sa">f</span><span class="s1">'To send this one to </span><span class="si">{</span><span class="n">other</span><span class="si">}</span><span class="s1">: add "</span><span class="si">{</span><span class="n">pipeline</span><span class="si">}</span><span class="s1">" to `pipelines` under [stores.</span><span class="si">{</span><span class="n">other</span><span class="si">}</span><span class="s1">] in </span><span class="si">{</span><span class="n">catalog</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="s2">"catalog.toml"</span><span class="si">}</span><span class="s1">.'</span></div>
-
-
-
-<div class="viewcode-block" id="only_read_said">
-<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.run.html#chartbook.run.only_read_said">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">only_read_said</span><span class="p">(</span><span class="n">error</span><span class="p">:</span> <span class="ne">Exception</span><span class="p">,</span> <span class="n">store</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Store</span><span class="p">],</span> <span class="n">pipeline</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""A store's refusal of a snapshot because it may only be read, with the way out where there is one: what a run that is asked for a snapshot says before it builds."""</span>
-    <span class="n">said</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">error</span><span class="p">)</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s2">"."</span><span class="p">)</span>
-    <span class="n">way</span> <span class="o">=</span> <span class="n">way_out_said</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">pipeline</span><span class="p">)</span>
-    <span class="k">if</span> <span class="ow">not</span> <span class="n">way</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">said</span> <span class="o">+</span> <span class="s2">"."</span>
-    <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">said</span><span class="si">}</span><span class="s2">.</span><span class="se">\n</span><span class="s2">It is the catalog's first store, where a pipeline the catalog sends nowhere is written.</span><span class="se">\n</span><span class="si">{</span><span class="n">way</span><span class="si">}</span><span class="s2">"</span></div>
-
-
-
-<span class="k">def</span><span class="w"> </span><span class="nf">_no_store_to_write</span><span class="p">(</span><span class="n">store</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Store</span><span class="p">],</span> <span class="n">pipeline</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Why a snapshot of a pipeline would be refused by a store that may only be read, asked before anything is built; empty where it would not be.</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_no_store_to_write</span><span class="p">(</span><span class="n">store</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Store</span><span class="p">],</span> <span class="n">pipeline</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="n">ReadOnlyStoreError</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Why a snapshot of a pipeline would be refused by a store that may only be read, asked before anything is built; None where it would not be.</span>
 
 <span class="sd">    Asked of the catalog's stores as the snapshot asks it</span>
 <span class="sd">    (``Stores.for_writing``), and only for this: a store that the catalog</span>
 <span class="sd">    says may only be read is how the catalog is written, and an hour of</span>
 <span class="sd">    building mends nothing. A store that is away may be back by the end</span>
-<span class="sd">    of a build, and is the snapshot's to say then, as it was. So is a</span>
-<span class="sd">    folder that the system will not let this user write, which no catalog</span>
-<span class="sd">    says: nothing here tries a write.</span>
+<span class="sd">    of a build, and is the snapshot's to say then, as it was. A folder</span>
+<span class="sd">    that the system does not let this user write to is asked of too, and</span>
+<span class="sd">    nothing here tries a write.</span>
 <span class="sd">    """</span>
     <span class="k">try</span><span class="p">:</span>
         <span class="n">stores</span> <span class="o">=</span> <span class="n">store</span> <span class="k">if</span> <span class="n">store</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">default_store</span><span class="p">()</span>
         <span class="n">for_writing</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">stores</span><span class="p">,</span> <span class="s2">"for_writing"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">for_writing</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-            <span class="k">return</span> <span class="s2">""</span>
+            <span class="k">return</span> <span class="kc">None</span>
         <span class="n">for_writing</span><span class="p">(</span><span class="n">pipeline</span><span class="p">)</span>
     <span class="k">except</span> <span class="n">ReadOnlyStoreError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">only_read_said</span><span class="p">(</span><span class="n">error</span><span class="p">,</span> <span class="n">store</span><span class="p">,</span> <span class="n">pipeline</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">error</span>
     <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - whatever else is wrong with the stores is said where it was, by what meets it next</span>
-        <span class="k">return</span> <span class="s2">""</span>
-    <span class="k">return</span> <span class="s2">""</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">return</span> <span class="kc">None</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_declares_what_a_snapshot_holds</span><span class="p">(</span><span class="n">directory</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
@@ -1265,15 +1227,16 @@
 <span class="k">def</span><span class="w"> </span><span class="nf">_does_not_load</span><span class="p">(</span><span class="n">directory</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""What is wrong with a pipeline's manifest that no build would put right; None where it loads.</span>
 
+<span class="sd">    What the manifest warns of is said here, before its script runs: a</span>
+<span class="sd">    ``chartbook`` in the script then does not say it again.</span>
+
 <span class="sd">    With an included file that git ignores, the build may be what writes</span>
 <span class="sd">    it, and what is wrong is said after it.</span>
 <span class="sd">    """</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.manifest</span><span class="w"> </span><span class="kn">import</span> <span class="n">load_manifest</span><span class="p">,</span> <span class="n">read_merged_manifest_with_files</span>
 
     <span class="k">try</span><span class="p">:</span>
-        <span class="k">with</span> <span class="n">warnings</span><span class="o">.</span><span class="n">catch_warnings</span><span class="p">():</span>
-            <span class="n">warnings</span><span class="o">.</span><span class="n">simplefilter</span><span class="p">(</span><span class="s2">"ignore"</span><span class="p">)</span>  <span class="c1"># said after the build, as they were</span>
-            <span class="n">load_manifest</span><span class="p">(</span><span class="n">directory</span><span class="p">)</span>
+        <span class="n">load_manifest</span><span class="p">(</span><span class="n">directory</span><span class="p">)</span>
     <span class="k">except</span> <span class="ne">ValueError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="n">included</span> <span class="o">=</span> <span class="n">read_merged_manifest_with_files</span><span class="p">(</span><span class="n">directory</span><span class="p">)[</span><span class="mi">2</span><span class="p">]</span>
@@ -1457,7 +1420,7 @@
     <span class="k">except</span> <span class="ne">FileNotFoundError</span><span class="p">:</span>
         <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">no_manifest_said</span>
 
-        <span class="k">raise</span> <span class="n">RunError</span><span class="p">(</span><span class="n">no_manifest_said</span><span class="p">(</span><span class="n">start</span><span class="p">))</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+        <span class="k">raise</span> <span class="n">RunError</span><span class="p">(</span><span class="n">no_manifest_said</span><span class="p">(</span><span class="n">start</span><span class="p">,</span> <span class="n">starter</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
     <span class="k">if</span> <span class="n">resolve_project_type</span><span class="p">(</span><span class="n">raw</span><span class="p">,</span> <span class="n">source</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">start</span> <span class="o">/</span> <span class="n">MANIFEST_NAME</span><span class="p">))</span> <span class="o">==</span> <span class="s2">"catalog"</span><span class="p">:</span>
         <span class="k">raise</span> <span class="n">RunError</span><span class="p">(</span><span class="s2">"A catalog lists stored snapshots. Run `chartbook run` in a pipeline, or orchestrate pipelines with doit."</span><span class="p">)</span>
     <span class="n">roots</span> <span class="o">=</span> <span class="p">[</span><span class="n">start</span><span class="p">]</span>
@@ -1485,7 +1448,7 @@
                 <span class="n">by_id</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="n">derive_pipeline_id</span><span class="p">(</span><span class="n">raw</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"project"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{},</span> <span class="n">there</span><span class="p">)]</span> <span class="o">=</span> <span class="n">there</span>
         <span class="k">return</span> <span class="n">by_id</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">visit</span><span class="p">(</span><span class="n">directory</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">source</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">visit</span><span class="p">(</span><span class="n">directory</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">source</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">asked_by</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Path</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">directory</span> <span class="o">=</span> <span class="n">directory</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span>
         <span class="k">if</span> <span class="n">directory</span> <span class="ow">in</span> <span class="n">done</span><span class="p">:</span>
             <span class="k">return</span>
@@ -1585,7 +1548,7 @@
                     <span class="k">if</span> <span class="n">copy</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
                         <span class="n">order</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">Step</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="s2">"git"</span><span class="p">,</span> <span class="n">missing</span><span class="o">=</span><span class="n">why</span><span class="p">))</span>
                     <span class="k">else</span><span class="p">:</span>
-                        <span class="n">visit</span><span class="p">(</span><span class="n">copy</span><span class="p">,</span> <span class="s2">"git"</span><span class="p">,</span> <span class="n">key</span><span class="p">)</span>
+                        <span class="n">visit</span><span class="p">(</span><span class="n">copy</span><span class="p">,</span> <span class="s2">"git"</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">asked_by</span> <span class="k">if</span> <span class="n">source</span> <span class="o">==</span> <span class="s2">"git"</span> <span class="k">else</span> <span class="n">directory</span><span class="p">)</span>
                 <span class="k">elif</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"_store"</span><span class="p">):</span>
                     <span class="c1"># Named by its ID alone: its snapshots are read from the</span>
                     <span class="c1"># store, and nothing of it is built here, unless it is a</span>
@@ -1631,6 +1594,7 @@
                 <span class="c1"># another dependency is still declared, and a snapshot is not then refused for them</span>
                 <span class="n">has_dependencies</span><span class="o">=</span><span class="nb">bool</span><span class="p">(</span><span class="n">dependencies</span><span class="p">)</span> <span class="ow">or</span> <span class="n">_lockfile_pins_any</span><span class="p">(</span><span class="n">directory</span><span class="p">),</span>
                 <span class="n">built</span><span class="o">=</span><span class="n">built</span><span class="p">,</span>
+                <span class="n">asked_by</span><span class="o">=</span><span class="n">asked_by</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="p">)</span>
 
@@ -1825,7 +1789,8 @@
 <div class="viewcode-block" id="execute">
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.run.html#chartbook.run.execute">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">execute</span><span class="p">(</span>
-    <span class="n">script</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">directory</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">foreign</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span> <span class="n">undeclared</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">list</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">script</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">directory</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">foreign</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span> <span class="n">undeclared</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">list</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">asked_by</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Path</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Run one script in a directory, and return its exit code.</span>
 
@@ -1848,6 +1813,8 @@
 <span class="sd">        pipeline its manifest does not declare, is added to: the pipeline</span>
 <span class="sd">        asked for, the reference as written and the folder of the pipeline</span>
 <span class="sd">        that asked (:func:`chartbook.resolve._note_an_undeclared_read`).</span>
+<span class="sd">    :param asked_by: With *foreign*, the folder of the pipeline that depends</span>
+<span class="sd">        on it, whose ``.env`` has the keys (:func:`chartbook.env.get`).</span>
 <span class="sd">    :returns: The script's exit code. One that a signal stopped gives 128</span>
 <span class="sd">        plus the signal's number, as a shell reports it.</span>
 <span class="sd">    """</span>
@@ -1875,10 +1842,12 @@
         <span class="c1"># build must find that copy, never the repository a git hook says</span>
         <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.gitcache</span><span class="w"> </span><span class="kn">import</span> <span class="n">GIT_LOCATION_VARIABLES</span>
 
-        <span class="n">environment</span> <span class="o">=</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">v</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">environment</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">k</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">GIT_LOCATION_VARIABLES</span><span class="p">}</span>
+        <span class="c1"># BASE_DIR in it is the folder of the project that asked, where this build would keep its data</span>
+        <span class="n">environment</span> <span class="o">=</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">v</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">environment</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">k</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">GIT_LOCATION_VARIABLES</span> <span class="ow">and</span> <span class="n">k</span> <span class="o">!=</span> <span class="s2">"BASE_DIR"</span><span class="p">}</span>
         <span class="c1"># Nor the repository the git cache may be inside (a home kept in git):</span>
         <span class="c1"># the copy has no .git of its own, and git looks no further up</span>
         <span class="n">environment</span><span class="p">[</span><span class="s2">"GIT_CEILING_DIRECTORIES"</span><span class="p">]</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">directory</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span><span class="o">.</span><span class="n">parent</span><span class="p">)</span>
+    <span class="n">environment</span> <span class="o">=</span> <span class="n">_keys_from</span><span class="p">(</span><span class="n">environment</span><span class="p">,</span> <span class="n">directory</span><span class="p">,</span> <span class="n">asked_by</span> <span class="k">if</span> <span class="n">foreign</span> <span class="k">else</span> <span class="kc">None</span><span class="p">)</span>
     <span class="c1"># The project's Python before ChartBook's own, and which ChartBook this is, for a `chartbook` in the script</span>
     <span class="n">environment</span> <span class="o">=</span> <span class="n">_surroundings</span><span class="o">.</span><span class="n">for_a_script</span><span class="p">(</span><span class="n">environment</span><span class="p">,</span> <span class="n">directory</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">name</span> <span class="o">==</span> <span class="n">BUILD_SCRIPT</span><span class="p">:</span>
@@ -1887,6 +1856,9 @@
         <span class="c1"># (chartbook.resolve.batch). Another script, `lab` or `test`, is as</span>
         <span class="c1"># interactive as the shell it was run from.</span>
         <span class="n">environment</span><span class="p">[</span><span class="n">BATCH_ENV_VAR</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"1"</span>
+        <span class="n">environment</span><span class="p">[</span><span class="n">_say</span><span class="o">.</span><span class="n">WARNED_ENV_VAR</span><span class="p">]</span> <span class="o">=</span> <span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">sorted</span><span class="p">(</span><span class="n">_say</span><span class="o">.</span><span class="n">warned</span><span class="p">()))</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">environment</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="n">_say</span><span class="o">.</span><span class="n">WARNED_ENV_VAR</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>  <span class="c1"># a person may type commands in a notebook that it opens</span>
     <span class="k">if</span> <span class="n">name</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">where</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">directory</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">())</span>
         <span class="n">environment</span><span class="p">[</span><span class="n">RUN_DIR_ENV_VAR</span><span class="p">]</span> <span class="o">=</span> <span class="n">where</span>
@@ -1926,6 +1898,33 @@
                 <span class="k">pass</span>
     <span class="k">return</span> <span class="mi">128</span> <span class="o">-</span> <span class="n">code</span> <span class="k">if</span> <span class="n">code</span> <span class="o">&lt;</span> <span class="mi">0</span> <span class="k">else</span> <span class="n">code</span></div>
 
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_keys_from</span><span class="p">(</span><span class="n">environment</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">directory</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">asked_by</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Path</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""*environment* with the variable that names the project whose ``.env`` a git dependency's build may read (:data:`chartbook.config.ASKED_BY_ENV_VAR`), and in any other build without it.</span>
+
+<span class="sd">    A build of a git dependency may itself be a ``chartbook run``: what that</span>
+<span class="sd">    runs in the same copy is told the same, and a git dependency it builds is</span>
+<span class="sd">    asked for by the same project, not by the copy. Naming a dependency in a</span>
+<span class="sd">    pipeline that is trusted to run is the trust for its code</span>
+<span class="sd">    (:func:`_require_trust_to_run`): none is named here for one that is not.</span>
+<span class="sd">    """</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.config</span><span class="w"> </span><span class="kn">import</span> <span class="n">ASKED_BY_ENV_VAR</span><span class="p">,</span> <span class="n">trust_of</span>
+
+    <span class="n">environment</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">environment</span><span class="p">)</span>
+    <span class="n">told</span> <span class="o">=</span> <span class="n">environment</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="n">ASKED_BY_ENV_VAR</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">told</span> <span class="ow">and</span> <span class="n">asked_by</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">environment</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">copy</span><span class="p">,</span> <span class="n">project</span> <span class="o">=</span> <span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">one</span><span class="p">)</span> <span class="k">for</span> <span class="n">one</span> <span class="ow">in</span> <span class="n">jsonfile</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">told</span> <span class="ow">or</span> <span class="s2">"[]"</span><span class="p">))</span>
+    <span class="k">except</span> <span class="p">(</span><span class="ne">TypeError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">):</span>
+        <span class="n">copy</span> <span class="o">=</span> <span class="n">project</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">here</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">directory</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span>
+    <span class="k">if</span> <span class="n">copy</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="p">(</span><span class="n">asked_by</span> <span class="ow">or</span> <span class="n">here</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span> <span class="o">==</span> <span class="n">copy</span><span class="p">:</span>
+        <span class="n">asked_by</span> <span class="o">=</span> <span class="n">project</span>
+    <span class="k">if</span> <span class="n">asked_by</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">trust_of</span><span class="p">(</span><span class="n">asked_by</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"run"</span><span class="p">:</span>
+        <span class="n">environment</span><span class="p">[</span><span class="n">ASKED_BY_ENV_VAR</span><span class="p">]</span> <span class="o">=</span> <span class="n">jsonfile</span><span class="o">.</span><span class="n">dumps</span><span class="p">([</span><span class="nb">str</span><span class="p">(</span><span class="n">here</span><span class="p">),</span> <span class="nb">str</span><span class="p">(</span><span class="n">asked_by</span><span class="p">)])</span>
+    <span class="k">return</span> <span class="n">environment</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_undeclared_reads</span><span class="p">(</span><span class="n">notes</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">]:</span>
@@ -2449,8 +2448,10 @@
                     <span class="k">pass</span>  <span class="c1"># a store that cannot be reached is said where the snapshot is made, as before</span>
                 <span class="c1"># And a store that may only be read would refuse it after the build: said now, with the way out</span>
                 <span class="n">only_read</span> <span class="o">=</span> <span class="n">_no_store_to_write</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">step</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
-                <span class="k">if</span> <span class="n">only_read</span><span class="p">:</span>
-                    <span class="k">raise</span> <span class="n">RunError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">step</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2"> cannot have a snapshot: </span><span class="si">{</span><span class="n">only_read</span><span class="si">}</span><span class="se">\n</span><span class="s2">Nothing was built."</span><span class="p">)</span>
+                <span class="k">if</span> <span class="n">only_read</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                    <span class="n">why</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">way</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">only_read</span><span class="p">)</span><span class="o">.</span><span class="n">partition</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
+                    <span class="n">way</span> <span class="o">=</span> <span class="n">way</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">  chartbook snapshot --store "</span><span class="p">,</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">  chartbook run</span><span class="se">\n</span><span class="s2">  chartbook snapshot --store "</span><span class="p">)</span>  <span class="c1"># nothing is built yet</span>
+                    <span class="k">raise</span> <span class="n">NoStoreToWriteError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">why</span><span class="si">}</span><span class="s2"> Nothing was built."</span> <span class="o">+</span> <span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="se">\n</span><span class="si">{</span><span class="n">way</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">way</span> <span class="k">else</span> <span class="s2">""</span><span class="p">))</span> <span class="kn">from</span><span class="w"> </span><span class="nn">only_read</span>
                 <span class="n">commits_before</span><span class="p">[</span><span class="n">step</span><span class="o">.</span><span class="n">directory</span><span class="p">]</span> <span class="o">=</span> <span class="n">code</span><span class="o">.</span><span class="n">commit</span>
     <span class="c1"># Dependencies between pipelines form a directed acyclic graph. Each</span>
     <span class="c1"># pipeline the run builds is walked now, before anything is pinned,</span>
@@ -2694,6 +2695,9 @@
                         <span class="n">remedies</span> <span class="o">=</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"chartbook run</span><span class="si">{</span><span class="n">there</span><span class="si">}</span><span class="s2">"</span><span class="p">]</span> <span class="o">+</span> <span class="p">(</span>
                             <span class="p">[</span><span class="sa">f</span><span class="s2">"chartbook lock outputs --update</span><span class="si">{</span><span class="n">there</span><span class="si">}</span><span class="s2">"</span><span class="p">]</span> <span class="k">if</span> <span class="n">out_pre</span><span class="o">.</span><span class="n">orphans</span> <span class="ow">or</span> <span class="n">out_pre</span><span class="o">.</span><span class="n">date_col_drift</span> <span class="k">else</span> <span class="p">[]</span>
                         <span class="p">)</span>
+                        <span class="k">if</span> <span class="n">out_pre</span><span class="o">.</span><span class="n">misspelled</span><span class="p">:</span>
+                            <span class="n">report</span><span class="o">.</span><span class="n">reason</span> <span class="o">=</span> <span class="s2">"; "</span><span class="o">.</span><span class="n">join</span><span class="p">([</span><span class="o">*</span><span class="n">parts</span><span class="p">,</span> <span class="n">lock</span><span class="o">.</span><span class="n">slips_said</span><span class="p">(</span><span class="n">out_pre</span><span class="p">)])</span> <span class="o">+</span> <span class="s2">"."</span>
+                            <span class="k">break</span>
                         <span class="n">here_only</span> <span class="o">=</span> <span class="n">lock</span><span class="o">.</span><span class="n">kept_here_only</span><span class="p">(</span><span class="n">step</span><span class="o">.</span><span class="n">directory</span><span class="p">,</span> <span class="s2">"locks"</span><span class="p">)</span>
                         <span class="n">report</span><span class="o">.</span><span class="n">reason</span> <span class="o">=</span> <span class="p">(</span>
                             <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="s1">'; '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">parts</span><span class="p">)</span><span class="si">}</span><span class="s2">. --frozen locks nothing.</span><span class="se">\n</span><span class="s2">"</span>
@@ -2855,11 +2859,13 @@
                 <span class="p">)</span>
             <span class="n">echo</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">step</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">script</span><span class="si">}{</span><span class="n">where</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
             <span class="n">refused</span><span class="p">:</span> <span class="nb">list</span> <span class="o">=</span> <span class="p">[]</span>
+            <span class="k">if</span> <span class="n">building</span> <span class="ow">and</span> <span class="n">step</span><span class="o">.</span><span class="n">source</span> <span class="o">!=</span> <span class="s2">"asked"</span><span class="p">:</span>
+                <span class="n">_does_not_load</span><span class="p">(</span><span class="n">step</span><span class="o">.</span><span class="n">directory</span><span class="p">)</span>  <span class="c1"># for its warnings; what is wrong in it is said after its build</span>
             <span class="k">try</span><span class="p">:</span>
                 <span class="k">with</span> <span class="n">_no_links</span><span class="p">(</span><span class="n">frozen</span><span class="p">):</span>
                     <span class="n">code</span> <span class="o">=</span> <span class="n">execute</span><span class="p">(</span>
                         <span class="n">command</span><span class="p">,</span> <span class="n">step</span><span class="o">.</span><span class="n">directory</span><span class="p">,</span> <span class="n">script</span><span class="p">,</span> <span class="n">foreign</span><span class="o">=</span><span class="n">step</span><span class="o">.</span><span class="n">source</span> <span class="o">==</span> <span class="s2">"git"</span><span class="p">,</span>
-                        <span class="n">undeclared</span><span class="o">=</span><span class="n">refused</span> <span class="k">if</span> <span class="n">building</span> <span class="ow">and</span> <span class="n">step</span><span class="o">.</span><span class="n">source</span> <span class="o">==</span> <span class="s2">"asked"</span> <span class="k">else</span> <span class="kc">None</span><span class="p">,</span>
+                        <span class="n">undeclared</span><span class="o">=</span><span class="n">refused</span> <span class="k">if</span> <span class="n">building</span> <span class="ow">and</span> <span class="n">step</span><span class="o">.</span><span class="n">source</span> <span class="o">==</span> <span class="s2">"asked"</span> <span class="k">else</span> <span class="kc">None</span><span class="p">,</span> <span class="n">asked_by</span><span class="o">=</span><span class="n">step</span><span class="o">.</span><span class="n">asked_by</span><span class="p">,</span>
                     <span class="p">)</span>
             <span class="k">except</span> <span class="n">RunError</span><span class="p">:</span>
                 <span class="c1"># Refused as its script was to be started (a share with no drive letter, a line cmd cannot</span>
@@ -2971,6 +2977,7 @@
                 <span class="c1"># Post-build semantic checks (series bounds &amp; cb: cross-links; Slice 1)</span>
                 <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">check</span> <span class="k">as</span> <span class="n">_check</span>
                 <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.manifest</span><span class="w"> </span><span class="kn">import</span> <span class="n">load_manifest</span> <span class="k">as</span> <span class="n">_load_manifest</span>
+                <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.resolve</span><span class="w"> </span><span class="kn">import</span> <span class="n">undeclared_said</span>
 
                 <span class="k">try</span><span class="p">:</span>
                     <span class="n">_step_manifest</span> <span class="o">=</span> <span class="n">_load_manifest</span><span class="p">(</span><span class="n">step</span><span class="o">.</span><span class="n">directory</span><span class="p">)</span>
@@ -2994,7 +3001,7 @@
                     <span class="n">_said</span><span class="p">:</span> <span class="nb">list</span> <span class="o">=</span> <span class="p">[]</span>
                     <span class="k">try</span><span class="p">:</span>
                         <span class="c1"># Under --frozen they read the pins, as the build did</span>
-                        <span class="k">with</span> <span class="n">_no_links</span><span class="p">(</span><span class="n">frozen</span><span class="p">),</span> <span class="n">_checks_warnings</span><span class="p">(</span><span class="n">_said</span><span class="p">):</span>
+                        <span class="k">with</span> <span class="n">_no_links</span><span class="p">(</span><span class="n">frozen</span><span class="p">),</span> <span class="n">_checks_warnings</span><span class="p">(</span><span class="n">_said</span><span class="p">),</span> <span class="n">undeclared_said</span><span class="p">(</span><span class="n">its_own</span><span class="p">):</span>
                             <span class="k">if</span> <span class="n">_step_manifest</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
                                 <span class="n">_check</span><span class="o">.</span><span class="n">warn_of_picture_files</span><span class="p">(</span><span class="n">_step_manifest</span><span class="p">,</span> <span class="n">step</span><span class="o">.</span><span class="n">directory</span><span class="p">)</span>
                                 <span class="n">_check</span><span class="o">.</span><span class="n">warn_of_chart_scripts</span><span class="p">(</span><span class="n">_step_manifest</span><span class="p">,</span> <span class="n">step</span><span class="o">.</span><span class="n">directory</span><span class="p">)</span>
@@ -3018,9 +3025,11 @@
                     <span class="n">report</span><span class="o">.</span><span class="n">failed</span><span class="p">,</span> <span class="n">report</span><span class="o">.</span><span class="n">exit_code</span> <span class="o">=</span> <span class="n">step</span><span class="p">,</span> <span class="mi">1</span>
                     <span class="n">report</span><span class="o">.</span><span class="n">undeclared</span> <span class="o">=</span> <span class="n">its_own</span>
                     <span class="n">report</span><span class="o">.</span><span class="n">not_as_it_says</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">_post_problems</span><span class="p">)</span>
+                    <span class="k">if</span> <span class="n">noted</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                        <span class="n">built</span><span class="o">.</span><span class="n">not_as_it_says</span><span class="p">(</span><span class="n">noted</span><span class="p">)</span>
                     <span class="c1"># One problem a line, each as `chartbook run --check` says it</span>
-                    <span class="n">shown</span> <span class="o">=</span> <span class="p">[</span><span class="n">p</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">step</span><span class="o">.</span><span class="n">directory</span><span class="p">)</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s2">"."</span><span class="p">)</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">_post_problems</span><span class="p">[:</span><span class="mi">5</span><span class="p">]]</span>
-                    <span class="n">report</span><span class="o">.</span><span class="n">reason</span> <span class="o">=</span> <span class="s2">"post-build check failed:</span><span class="se">\n</span><span class="s2">  "</span> <span class="o">+</span> <span class="s2">".</span><span class="se">\n</span><span class="s2">  "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">shown</span><span class="p">)</span> <span class="o">+</span> <span class="s2">"."</span>
+                    <span class="n">shown</span> <span class="o">=</span> <span class="n">_say</span><span class="o">.</span><span class="n">advice_once</span><span class="p">(</span><span class="n">_say</span><span class="o">.</span><span class="n">ended</span><span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">step</span><span class="o">.</span><span class="n">directory</span><span class="p">))</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">_post_problems</span><span class="p">[:</span><span class="mi">5</span><span class="p">])</span>
+                    <span class="n">report</span><span class="o">.</span><span class="n">reason</span> <span class="o">=</span> <span class="s2">"post-build check failed:</span><span class="se">\n</span><span class="s2">  "</span> <span class="o">+</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">  "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">shown</span><span class="p">)</span>
                     <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">_post_problems</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">5</span><span class="p">:</span>
                         <span class="c1"># The rest are a command away, and the command is said: after a data refresh there are often more than five</span>
                         <span class="n">report</span><span class="o">.</span><span class="n">reason</span> <span class="o">+=</span> <span class="p">(</span>
@@ -3077,6 +3086,8 @@
                 <span class="c1"># would find the source changed since the build began, whatever is committed, each time</span>
                 <span class="n">changed</span> <span class="o">=</span> <span class="n">built</span><span class="o">.</span><span class="n">changed_by_the_build</span><span class="p">(</span><span class="n">noted</span><span class="p">)</span>
                 <span class="n">resolved</span> <span class="o">=</span> <span class="p">[</span><span class="n">name</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">changed</span> <span class="k">if</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">built</span><span class="o">.</span><span class="n">ENVIRONMENT_LOCKS</span><span class="p">]</span>
+                <span class="k">if</span> <span class="n">changed</span><span class="p">:</span>
+                    <span class="n">report</span><span class="o">.</span><span class="n">build_again</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">step</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
                 <span class="n">changed</span> <span class="o">=</span> <span class="p">[</span><span class="n">name</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">changed</span> <span class="k">if</span> <span class="n">name</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">resolved</span><span class="p">]</span>
                 <span class="k">if</span> <span class="n">resolved</span><span class="p">:</span>
                     <span class="n">echo</span><span class="p">(</span>
@@ -3087,7 +3098,7 @@
                     <span class="n">shown</span> <span class="o">=</span> <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">changed</span><span class="p">[:</span><span class="mi">5</span><span class="p">])</span> <span class="o">+</span> <span class="p">(</span><span class="sa">f</span><span class="s2">" and </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">changed</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">5</span><span class="si">}</span><span class="s2"> more"</span> <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">changed</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">5</span> <span class="k">else</span> <span class="s2">""</span><span class="p">)</span>
                     <span class="n">echo</span><span class="p">(</span>
                         <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">step</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2">: its build changed source files: </span><span class="si">{</span><span class="n">shown</span><span class="si">}</span><span class="s2">. `chartbook snapshot` takes no build "</span>
-                        <span class="sa">f</span><span class="s2">"whose source changed under it, so it will refuse this one each time: have the build write "</span>
+                        <span class="sa">f</span><span class="s2">"whose source changed under it, so commit and build once more. If every build changes them, have it write "</span>
                         <span class="sa">f</span><span class="s2">"them elsewhere, or take them out of git's view (`git rm --cached` one git tracks, then add "</span>
                         <span class="sa">f</span><span class="s2">"them to .gitignore), or declare them in chartbook.toml if they are what it makes."</span>
                     <span class="p">)</span>
@@ -3170,13 +3181,17 @@
                             <span class="n">report</span><span class="o">.</span><span class="n">failed</span><span class="p">,</span> <span class="n">report</span><span class="o">.</span><span class="n">exit_code</span> <span class="o">=</span> <span class="n">step</span><span class="p">,</span> <span class="mi">1</span>
                             <span class="n">here_only</span> <span class="o">=</span> <span class="n">lock</span><span class="o">.</span><span class="n">kept_here_only</span><span class="p">(</span><span class="n">step</span><span class="o">.</span><span class="n">directory</span><span class="p">,</span> <span class="s2">"locks"</span><span class="p">)</span>
                             <span class="n">report</span><span class="o">.</span><span class="n">reason</span> <span class="o">=</span> <span class="p">(</span>
-                                <span class="sa">f</span><span class="s2">"what it built is not what </span><span class="si">{</span><span class="n">lock</span><span class="o">.</span><span class="n">LOCK_FILE</span><span class="si">}</span><span class="s2"> has, so no snapshot was made.</span><span class="se">\n</span><span class="s2">"</span>
-                                <span class="sa">f</span><span class="s2">"If the change is meant, lock it</span><span class="si">{</span><span class="s1">''</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">here_only</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="sa">f</span><span class="s1">', commit </span><span class="si">{</span><span class="n">lock</span><span class="o">.</span><span class="n">LOCK_FILE</span><span class="si">}</span><span class="s1">,'</span><span class="si">}</span><span class="s2"> and snapshot again"</span>
+                                <span class="sa">f</span><span class="s2">"what it built is not what </span><span class="si">{</span><span class="n">lock</span><span class="o">.</span><span class="n">LOCK_FILE</span><span class="si">}</span><span class="s2"> has, so no snapshot was made."</span>
+                            <span class="p">)</span>
+                            <span class="n">report</span><span class="o">.</span><span class="n">reason</span> <span class="o">+=</span> <span class="s2">""</span> <span class="k">if</span> <span class="n">out_ver</span><span class="o">.</span><span class="n">misspelled</span> <span class="k">else</span> <span class="p">(</span>
+                                <span class="sa">f</span><span class="s2">"</span><span class="se">\n</span><span class="s2">If the change is meant, lock it</span><span class="si">{</span><span class="s1">''</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">here_only</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="sa">f</span><span class="s1">', commit </span><span class="si">{</span><span class="n">lock</span><span class="o">.</span><span class="n">LOCK_FILE</span><span class="si">}</span><span class="s1">,'</span><span class="si">}</span><span class="s2"> and snapshot again"</span>
                                 <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="sa">f</span><span class="s1">' (</span><span class="si">{</span><span class="n">here_only</span><span class="si">}</span><span class="s1">)'</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">here_only</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">''</span><span class="si">}</span><span class="s2">:</span><span class="se">\n</span><span class="s2">"</span>
                                 <span class="sa">f</span><span class="s2">"  </span><span class="si">{</span><span class="n">lock_command</span><span class="si">}</span><span class="s2"> --update"</span>
                             <span class="p">)</span>
                             <span class="k">break</span>
                         <span class="n">report</span><span class="o">.</span><span class="n">not_as_locked</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">step</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
+                        <span class="k">if</span> <span class="n">out_ver</span><span class="o">.</span><span class="n">misspelled</span><span class="p">:</span>
+                            <span class="n">report</span><span class="o">.</span><span class="n">misspelled</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">step</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
                     <span class="k">elif</span> <span class="p">(</span>
                         <span class="n">out_ver</span><span class="o">.</span><span class="n">unlocked</span>
                         <span class="ow">and</span> <span class="ow">not</span> <span class="n">newly_locked</span>
@@ -3265,11 +3280,12 @@
                                 <span class="s2">"; "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">line</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s2">"."</span><span class="p">)</span> <span class="k">for</span> <span class="n">line</span> <span class="ow">in</span> <span class="n">built</span><span class="o">.</span><span class="n">said_why</span><span class="p">(</span><span class="n">refusal</span><span class="p">,</span> <span class="n">step</span><span class="o">.</span><span class="n">id</span><span class="p">))</span>
                                 <span class="o">+</span> <span class="s2">", so no snapshot was made"</span>
                             <span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
-                    <span class="k">for</span> <span class="n">one</span> <span class="ow">in</span> <span class="n">snapshots</span><span class="o">.</span><span class="n">refuse_another_branchs</span><span class="p">(</span><span class="n">step</span><span class="o">.</span><span class="n">directory</span><span class="p">,</span> <span class="n">store</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"chartbook snapshot --as-is</span><span class="si">{</span><span class="n">in_its_folder</span><span class="p">(</span><span class="n">step</span><span class="o">.</span><span class="n">directory</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">):</span>
-                        <span class="n">echo</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Warning: </span><span class="si">{</span><span class="n">one</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2"> is kept, and what is on disk is </span><span class="si">{</span><span class="n">one</span><span class="o">.</span><span class="n">said</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
+                    <span class="n">mixed</span> <span class="o">=</span> <span class="n">snapshots</span><span class="o">.</span><span class="n">refuse_another_branchs</span><span class="p">(</span><span class="n">step</span><span class="o">.</span><span class="n">directory</span><span class="p">,</span> <span class="n">store</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"chartbook snapshot --as-is</span><span class="si">{</span><span class="n">in_its_folder</span><span class="p">(</span><span class="n">step</span><span class="o">.</span><span class="n">directory</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+                    <span class="k">for</span> <span class="n">one</span> <span class="ow">in</span> <span class="n">mixed</span><span class="p">:</span>
+                        <span class="n">echo</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Warning: </span><span class="si">{</span><span class="n">one</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2"> is kept, and what is on disk is </span><span class="si">{</span><span class="n">one</span><span class="o">.</span><span class="n">said</span><span class="si">}</span><span class="s2">. </span><span class="si">{</span><span class="n">snapshots</span><span class="o">.</span><span class="n">ITS_OWN_SCORES</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
                     <span class="n">made</span> <span class="o">=</span> <span class="n">snapshots</span><span class="o">.</span><span class="n">make</span><span class="p">(</span>
                         <span class="n">step</span><span class="o">.</span><span class="n">directory</span><span class="p">,</span> <span class="n">store</span><span class="p">,</span> <span class="n">built_by_run</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">ignoring</span><span class="o">=</span><span class="p">(</span><span class="n">lock</span><span class="o">.</span><span class="n">LOCK_FILE</span><span class="p">,),</span> <span class="n">ask</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
-                        <span class="n">complete</span><span class="o">=</span><span class="n">complete</span> <span class="ow">and</span> <span class="n">snapshot</span> <span class="ow">and</span> <span class="n">step</span><span class="o">.</span><span class="n">source</span> <span class="o">==</span> <span class="s2">"asked"</span><span class="p">,</span>
+                        <span class="n">complete</span><span class="o">=</span><span class="n">complete</span> <span class="ow">and</span> <span class="n">snapshot</span> <span class="ow">and</span> <span class="n">step</span><span class="o">.</span><span class="n">source</span> <span class="o">==</span> <span class="s2">"asked"</span><span class="p">,</span> <span class="n">own_scores</span><span class="o">=</span><span class="n">snapshots</span><span class="o">.</span><span class="n">own_scores_of</span><span class="p">(</span><span class="n">mixed</span><span class="p">),</span>
                     <span class="p">)</span>
                 <span class="k">except</span> <span class="n">snapshots</span><span class="o">.</span><span class="n">SnapshotError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
                     <span class="n">report</span><span class="o">.</span><span class="n">failed</span><span class="p">,</span> <span class="n">report</span><span class="o">.</span><span class="n">exit_code</span> <span class="o">=</span> <span class="n">step</span><span class="p">,</span> <span class="mi">1</span>
@@ -3280,9 +3296,7 @@
                     <span class="n">on_snapshot</span><span class="p">(</span><span class="n">step</span><span class="p">,</span> <span class="n">made</span><span class="p">)</span>
                 <span class="k">if</span> <span class="n">step</span><span class="o">.</span><span class="n">source</span> <span class="o">==</span> <span class="s2">"upstream"</span> <span class="ow">and</span> <span class="n">wrote_lockfile</span><span class="p">:</span>
                     <span class="k">try</span><span class="p">:</span>
-                        <span class="n">unrecorded</span> <span class="o">=</span> <span class="nb">bool</span><span class="p">(</span><span class="n">snapshots</span><span class="o">.</span><span class="n">_git</span><span class="p">(</span>
-                            <span class="n">step</span><span class="o">.</span><span class="n">directory</span><span class="p">,</span> <span class="s2">"status"</span><span class="p">,</span> <span class="s2">"--porcelain"</span><span class="p">,</span> <span class="s2">"--untracked-files=all"</span><span class="p">,</span> <span class="s2">"--"</span><span class="p">,</span> <span class="n">lock</span><span class="o">.</span><span class="n">LOCK_FILE</span>
-                        <span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">())</span>
+                        <span class="n">unrecorded</span> <span class="o">=</span> <span class="nb">bool</span><span class="p">(</span><span class="n">snapshots</span><span class="o">.</span><span class="n">uncommitted</span><span class="p">(</span><span class="n">step</span><span class="o">.</span><span class="n">directory</span><span class="p">,</span> <span class="n">only</span><span class="o">=</span><span class="n">lock</span><span class="o">.</span><span class="n">LOCK_FILE</span><span class="p">))</span>
                     <span class="k">except</span> <span class="n">snapshots</span><span class="o">.</span><span class="n">SnapshotError</span><span class="p">:</span>
                         <span class="n">unrecorded</span> <span class="o">=</span> <span class="kc">False</span>
                     <span class="k">if</span> <span class="n">unrecorded</span><span class="p">:</span>
@@ -3336,19 +3350,25 @@
   <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Tutorial: Three Projects, One Catalog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Everyday Work</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/convert-a-project.html">Bring a Project You Already Have</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start a New Project From the Template</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Co-authors</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Papers and Audits</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/a-whole-paper.html">Check a Whole Paper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
@@ -3363,9 +3383,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading.html">Upgrading</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
@@ -3506,19 +3524,25 @@
   <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Tutorial: Three Projects, One Catalog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Everyday Work</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/convert-a-project.html">Bring a Project You Already Have</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start a New Project From the Template</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Co-authors</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Papers and Audits</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/a-whole-paper.html">Check a Whole Paper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
@@ -3533,9 +3557,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading.html">Upgrading</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
@@ -3563,11 +3585,11 @@
 
 
 
-  <script src="../../_static/documentation_options.js?v=997b7ba1"></script>
+  <script src="../../_static/documentation_options.js?v=0b04a54a"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
-  <script src="../../_static/copybutton.js?v=f281be69"></script>
+  <script src="../../_static/copybutton.js?v=790d379a"></script>
   <script src="../../_static/design-tabs.js?v=f930bc37"></script>
     </body>
 </html>

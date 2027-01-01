@@ -28,7 +28,7 @@
     <link rel="stylesheet" type="text/css" href="../../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../../_static/sphinx-design.min.css?v=95c83b7e" />
-    <link rel="stylesheet" type="text/css" href="../../../_static/custom.css?v=1f5d58e1" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/custom.css?v=a67e0a27" />
 
 
   <link rel="icon" href="../../../_static/logo.png" />
@@ -362,7 +362,8 @@
 <span class="sd">are), math (shown as its source, but on the React site: :func:`_math_said`),</span>
 <span class="sd">the name its owner gave a footnote (each is written again under its number),</span>
 <span class="sd">pictures (their alternative text), and a link that is not a plain web</span>
-<span class="sd">address (its text).</span>
+<span class="sd">address (its text). A link to a heading of the write-up itself, ``#costs``,</span>
+<span class="sd">is kept, and leads there and nowhere else (:func:`_join_headings`).</span>
 
 <span class="sd">The result is ordinary Markdown, the same for both site tools, and real</span>
 <span class="sd">text of the page: it is searched, and its headings are in the page's</span>
@@ -384,6 +385,7 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">string</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">contextvars</span><span class="w"> </span><span class="kn">import</span> <span class="n">ContextVar</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">urllib.parse</span><span class="w"> </span><span class="kn">import</span> <span class="n">quote</span><span class="p">,</span> <span class="n">unquote</span>
 
 <span class="c1">#: The most blocks of a write-up a page carries; the rest is said to be in the snapshot's own site</span>
 <span class="n">BLOCKS_SHOWN</span> <span class="o">=</span> <span class="mi">2_000</span>
@@ -497,13 +499,54 @@
             <span class="n">reader</span><span class="o">.</span><span class="n">block</span><span class="o">.</span><span class="n">ruler</span><span class="o">.</span><span class="n">before</span><span class="p">(</span><span class="s2">"fence"</span><span class="p">,</span> <span class="s2">"math_block"</span><span class="p">,</span> <span class="n">_read_math_block</span><span class="p">,</span> <span class="p">{</span><span class="s2">"alt"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"paragraph"</span><span class="p">,</span> <span class="s2">"blockquote"</span><span class="p">,</span> <span class="s2">"list"</span><span class="p">]})</span>
             <span class="n">reader</span><span class="o">.</span><span class="n">block</span><span class="o">.</span><span class="n">ruler</span><span class="o">.</span><span class="n">before</span><span class="p">(</span><span class="s2">"fence"</span><span class="p">,</span> <span class="s2">"amsmath"</span><span class="p">,</span> <span class="n">_read_amsmath</span><span class="p">,</span> <span class="p">{</span><span class="s2">"alt"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"paragraph"</span><span class="p">,</span> <span class="s2">"blockquote"</span><span class="p">,</span> <span class="s2">"list"</span><span class="p">]})</span>
         <span class="n">tokens</span> <span class="o">=</span> <span class="n">reader</span><span class="o">.</span><span class="n">parse</span><span class="p">(</span><span class="n">text</span><span class="p">)</span>
-        <span class="n">lines</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">_blocks</span><span class="p">(</span><span class="n">tokens</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">tokens</span><span class="p">),</span> <span class="p">[</span><span class="n">BLOCKS_SHOWN</span><span class="p">],</span> <span class="mi">0</span><span class="p">,</span> <span class="n">resolve_cb</span><span class="o">=</span><span class="n">resolve_cb</span><span class="p">,</span> <span class="n">embed</span><span class="o">=</span><span class="n">resolve_cb_embed</span><span class="p">)</span>
+        <span class="n">places</span> <span class="o">=</span> <span class="n">_join_headings</span><span class="p">(</span><span class="n">tokens</span><span class="p">)</span>
+
+        <span class="k">def</span><span class="w"> </span><span class="nf">resolve</span><span class="p">(</span><span class="n">href</span><span class="p">:</span> <span class="nb">str</span><span class="p">):</span>
+            <span class="c1"># a claim's own `#key` first, as on its project's site</span>
+            <span class="k">return</span> <span class="p">(</span><span class="n">resolve_cb</span><span class="p">(</span><span class="n">href</span><span class="p">)</span> <span class="k">if</span> <span class="n">resolve_cb</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">or</span> <span class="n">places</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">href</span><span class="p">)</span>
+
+        <span class="n">lines</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">_blocks</span><span class="p">(</span><span class="n">tokens</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">tokens</span><span class="p">),</span> <span class="p">[</span><span class="n">BLOCKS_SHOWN</span><span class="p">],</span> <span class="mi">0</span><span class="p">,</span> <span class="n">resolve_cb</span><span class="o">=</span><span class="n">resolve</span><span class="p">,</span> <span class="n">embed</span><span class="o">=</span><span class="n">resolve_cb_embed</span><span class="p">)</span>
     <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - someone else's text: shown as text rather than not at all</span>
         <span class="k">return</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">fenced</span><span class="p">(</span><span class="n">text</span><span class="p">))</span> <span class="o">+</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span>
     <span class="k">finally</span><span class="p">:</span>
         <span class="n">_AS_WRITTEN</span><span class="o">.</span><span class="n">reset</span><span class="p">(</span><span class="n">token</span><span class="p">)</span>
     <span class="k">return</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">lines</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span> <span class="o">+</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span></div>
 
+
+
+<span class="c1">#: What the ID of a place in a write-up begins with, on a page of Sphinx or MkDocs: no ID of the page's own does</span>
+<span class="n">_PLACE</span> <span class="o">=</span> <span class="s2">"in-text-"</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_join_headings</span><span class="p">(</span><span class="n">tokens</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The links of a write-up to its own headings: for each ``#name`` as written that names one, where it goes on the page.</span>
+
+<span class="sd">    By the anchor GitHub gives a heading, as the React shell finds one</span>
+<span class="sd">    (``headingNamed`` in ``web/src/text.ts``): that shell is given</span>
+<span class="sd">    ``#name``. Each site tool makes other IDs, so there the heading is given</span>
+<span class="sd">    one of this module's own, written before it (:data:`_PLACE`). Either way</span>
+<span class="sd">    only a heading at the margin, which is written as one, and a name made</span>
+<span class="sd">    here of its words, percent-encoded.</span>
+<span class="sd">    """</span>
+    <span class="n">met</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="n">headings</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="k">for</span> <span class="n">token</span><span class="p">,</span> <span class="n">words</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">tokens</span><span class="p">,</span> <span class="n">tokens</span><span class="p">[</span><span class="mi">1</span><span class="p">:]):</span>
+        <span class="k">if</span> <span class="n">token</span><span class="o">.</span><span class="n">type</span> <span class="o">==</span> <span class="s2">"heading_open"</span> <span class="ow">and</span> <span class="n">token</span><span class="o">.</span><span class="n">level</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="n">said</span> <span class="o">=</span> <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="s2">" "</span> <span class="k">if</span> <span class="n">c</span><span class="o">.</span><span class="n">type</span> <span class="o">==</span> <span class="s2">"softbreak"</span> <span class="k">else</span> <span class="n">c</span><span class="o">.</span><span class="n">content</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">words</span><span class="o">.</span><span class="n">children</span> <span class="ow">or</span> <span class="p">[]</span> <span class="k">if</span> <span class="n">c</span><span class="o">.</span><span class="n">type</span> <span class="o">!=</span> <span class="s2">"image"</span><span class="p">)</span>
+            <span class="n">slug</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[^\w\- ]"</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="n">said</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="o">.</span><span class="n">lower</span><span class="p">())</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">" "</span><span class="p">,</span> <span class="s2">"-"</span><span class="p">)</span>
+            <span class="n">before</span> <span class="o">=</span> <span class="n">met</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">slug</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>
+            <span class="n">met</span><span class="p">[</span><span class="n">slug</span><span class="p">]</span> <span class="o">=</span> <span class="n">before</span> <span class="o">+</span> <span class="mi">1</span>
+            <span class="n">headings</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">slug</span><span class="si">}</span><span class="s2">-</span><span class="si">{</span><span class="n">before</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">before</span> <span class="k">else</span> <span class="n">slug</span><span class="p">,</span> <span class="n">token</span><span class="p">)</span>
+    <span class="n">places</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="k">for</span> <span class="n">token</span> <span class="ow">in</span> <span class="n">tokens</span><span class="p">:</span>
+        <span class="k">for</span> <span class="n">child</span> <span class="ow">in</span> <span class="n">token</span><span class="o">.</span><span class="n">children</span> <span class="ow">or</span> <span class="p">[]:</span>
+            <span class="n">href</span> <span class="o">=</span> <span class="n">child</span><span class="o">.</span><span class="n">attrGet</span><span class="p">(</span><span class="s2">"href"</span><span class="p">)</span> <span class="k">if</span> <span class="n">child</span><span class="o">.</span><span class="n">type</span> <span class="o">==</span> <span class="s2">"link_open"</span> <span class="k">else</span> <span class="kc">None</span>
+            <span class="n">name</span> <span class="o">=</span> <span class="n">unquote</span><span class="p">(</span><span class="n">href</span><span class="p">[</span><span class="mi">1</span><span class="p">:])</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">href</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="n">href</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"#"</span><span class="p">)</span> <span class="k">else</span> <span class="s2">""</span>
+            <span class="k">if</span> <span class="n">name</span> <span class="ow">and</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">headings</span><span class="p">:</span>
+                <span class="n">place</span> <span class="o">=</span> <span class="n">quote</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">safe</span><span class="o">=</span><span class="s2">""</span><span class="p">)</span>
+                <span class="n">places</span><span class="p">[</span><span class="n">href</span><span class="p">]</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"#</span><span class="si">{</span><span class="n">place</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">_AS_WRITTEN</span><span class="o">.</span><span class="n">get</span><span class="p">()</span> <span class="k">else</span> <span class="sa">f</span><span class="s2">"#</span><span class="si">{</span><span class="n">_PLACE</span><span class="si">}{</span><span class="n">place</span><span class="si">}</span><span class="s2">"</span>
+                <span class="n">headings</span><span class="p">[</span><span class="n">name</span><span class="p">]</span><span class="o">.</span><span class="n">meta</span><span class="p">[</span><span class="s2">"place"</span><span class="p">]</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">_PLACE</span><span class="si">}{</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span>
+    <span class="k">return</span> <span class="n">places</span>
 
 
 <span class="c1">#: The longest formula kept as one; a longer one is its source</span>
@@ -697,6 +740,8 @@
             <span class="k">if</span> <span class="n">said</span><span class="p">:</span>
                 <span class="c1"># A heading is a heading only at the margin: in a list or a quotation it is said in bold</span>
                 <span class="n">block</span> <span class="o">=</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="s1">'#'</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">level</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">said</span><span class="si">}</span><span class="s2">"</span><span class="p">]</span> <span class="k">if</span> <span class="n">depth</span> <span class="o">==</span> <span class="mi">0</span> <span class="k">else</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"&lt;strong&gt;</span><span class="si">{</span><span class="n">said</span><span class="si">}</span><span class="s2">&lt;/strong&gt;"</span><span class="p">]</span>
+                <span class="k">if</span> <span class="s2">"place"</span> <span class="ow">in</span> <span class="n">token</span><span class="o">.</span><span class="n">meta</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">_AS_WRITTEN</span><span class="o">.</span><span class="n">get</span><span class="p">():</span>
+                    <span class="n">block</span> <span class="o">=</span> <span class="p">[</span><span class="sa">f</span><span class="s1">'&lt;div id="</span><span class="si">{</span><span class="n">html</span><span class="o">.</span><span class="n">escape</span><span class="p">(</span><span class="n">token</span><span class="o">.</span><span class="n">meta</span><span class="p">[</span><span class="s2">"place"</span><span class="p">],</span><span class="w"> </span><span class="n">quote</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span><span class="si">}</span><span class="s1">"&gt;&lt;/div&gt;'</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="o">*</span><span class="n">block</span><span class="p">]</span>
             <span class="n">i</span> <span class="o">=</span> <span class="n">_close</span><span class="p">(</span><span class="n">tokens</span><span class="p">,</span> <span class="n">i</span><span class="p">,</span> <span class="n">end</span><span class="p">)</span>
         <span class="k">elif</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"paragraph_open"</span><span class="p">:</span>
             <span class="n">said</span> <span class="o">=</span> <span class="n">_inline</span><span class="p">(</span><span class="n">tokens</span><span class="p">[</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">],</span> <span class="n">resolve_cb</span><span class="o">=</span><span class="n">resolve_cb</span><span class="p">,</span> <span class="n">embed</span><span class="o">=</span><span class="n">embed</span><span class="p">)</span> <span class="k">if</span> <span class="n">i</span> <span class="o">+</span> <span class="mi">1</span> <span class="o">&lt;</span> <span class="n">end</span> <span class="k">else</span> <span class="s2">""</span>
@@ -833,7 +878,7 @@
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_inline</span><span class="p">(</span><span class="n">token</span><span class="p">,</span> <span class="n">in_table</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">resolve_cb</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">embed</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""The text of an inline token: its words inert, its emphasis and code kept, a link only to a plain web address or resolved ``cb:`` target."""</span>
+<span class="w">    </span><span class="sd">"""The text of an inline token: its words inert, its emphasis and code kept, a link only to a plain web address, a resolved ``cb:`` target or a heading of the same text."""</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.identity</span><span class="w"> </span><span class="kn">import</span> <span class="n">web_link</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.writers.sphinx</span><span class="w"> </span><span class="kn">import</span> <span class="n">_literal</span>
 
@@ -866,7 +911,10 @@
                 <span class="n">target</span> <span class="o">=</span> <span class="n">resolve_cb</span><span class="p">(</span><span class="n">raw_href</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">target</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
                 <span class="n">target</span> <span class="o">=</span> <span class="n">web_link</span><span class="p">(</span><span class="n">raw_href</span><span class="p">)</span>
-            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">target</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="n">target</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"cb:"</span><span class="p">):</span>
+            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">target</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="n">target</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"#"</span><span class="p">)</span> <span class="ow">and</span> <span class="n">_AS_WRITTEN</span><span class="o">.</span><span class="n">get</span><span class="p">():</span>
+                <span class="n">links</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"](</span><span class="si">{</span><span class="n">target</span><span class="si">}</span><span class="s2">)"</span><span class="p">)</span>
+                <span class="n">said</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"["</span><span class="p">)</span>
+            <span class="k">elif</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">target</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="n">target</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"cb:"</span><span class="p">):</span>
                 <span class="c1"># a cb: href the shell resolves: a Markdown link, of a canonical href only</span>
                 <span class="k">if</span> <span class="n">CANONICAL_CB</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="n">target</span><span class="p">):</span>
                     <span class="n">links</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"](</span><span class="si">{</span><span class="n">target</span><span class="si">}</span><span class="s2">)"</span><span class="p">)</span>
@@ -947,19 +995,25 @@
   <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../../getting-started.html">Quickstart</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../tutorials/explore-a-catalog.html">Tutorial: Three Projects, One Catalog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Everyday Work</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/convert-a-project.html">Bring a Project You Already Have</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/starting-a-project.html">Start a New Project From the Template</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guide/find-your-work.html">Find Your Work Again</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/catalogs-and-data.html">Share With Your Co-authors</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Papers and Audits</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/a-whole-paper.html">Check a Whole Paper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
@@ -974,9 +1028,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../upgrading.html">Upgrading</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../contributing.html">Contributing</a></li>
@@ -1117,19 +1169,25 @@
   <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../../getting-started.html">Quickstart</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../tutorials/explore-a-catalog.html">Tutorial: Three Projects, One Catalog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Everyday Work</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/convert-a-project.html">Bring a Project You Already Have</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/starting-a-project.html">Start a New Project From the Template</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guide/find-your-work.html">Find Your Work Again</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/catalogs-and-data.html">Share With Your Co-authors</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Papers and Audits</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/a-whole-paper.html">Check a Whole Paper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
@@ -1144,9 +1202,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../upgrading.html">Upgrading</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../contributing.html">Contributing</a></li>
@@ -1174,11 +1230,11 @@
 
 
 
-  <script src="../../../_static/documentation_options.js?v=997b7ba1"></script>
+  <script src="../../../_static/documentation_options.js?v=0b04a54a"></script>
   <script src="../../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
-  <script src="../../../_static/copybutton.js?v=f281be69"></script>
+  <script src="../../../_static/copybutton.js?v=790d379a"></script>
   <script src="../../../_static/design-tabs.js?v=f930bc37"></script>
     </body>
 </html>

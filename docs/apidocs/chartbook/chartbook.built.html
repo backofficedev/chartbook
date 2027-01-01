@@ -29,7 +29,7 @@
     <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
-    <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
+    <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=a67e0a27" />
 
 
   <link rel="icon" href="../../_static/logo.png" />
@@ -431,7 +431,7 @@ outputs a build left as they were though data under them changed
 <td><p>Hold a pipeline’s folder against what a run built, before a snapshot of it is made.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.built.did_not_end" title="chartbook.built.did_not_end"><code class="xref py py-obj docutils literal notranslate"><span class="pre">did_not_end</span></code></a></p></td>
-<td><p>That the last build here failed or was stopped, in a sentence, for a command that judges the files it left; empty where it ended well, or none is known of.</p></td>
+<td><p>That the last build here failed or was stopped, in a sentence, for a command that judges the files it left; empty where its script ended well, or none is known of.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook.built.finished" title="chartbook.built.finished"><code class="xref py py-obj docutils literal notranslate"><span class="pre">finished</span></code></a></p></td>
 <td><p>Note what a build left, now that it has ended and every declared file was found; the finished note.</p></td>
@@ -466,43 +466,46 @@ outputs a build left as they were though data under them changed
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook.built.never_started" title="chartbook.built.never_started"><code class="xref py py-obj docutils literal notranslate"><span class="pre">never_started</span></code></a></p></td>
 <td><p>Put the note back as it was before a build that began and whose script was never started: a run that is refused as it starts its script has built nothing.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.built.not_to_be_shown_as_built" title="chartbook.built.not_to_be_shown_as_built"><code class="xref py py-obj docutils literal notranslate"><span class="pre">not_to_be_shown_as_built</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.built.not_as_it_says" title="chartbook.built.not_as_it_says"><code class="xref py py-obj docutils literal notranslate"><span class="pre">not_as_it_says</span></code></a></p></td>
+<td><p>Note of a build whose script ended well that the check after it found something wrong, a number typed in a text say: no snapshot is made of it, and it did not fail.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.built.not_to_be_shown_as_built" title="chartbook.built.not_to_be_shown_as_built"><code class="xref py py-obj docutils literal notranslate"><span class="pre">not_to_be_shown_as_built</span></code></a></p></td>
 <td><p>What <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span></code> would say of the last build here, in a sentence, for a command that shows what it left: where it did not end well, or left an output older than its data. Or that the pins moved after it, as <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">audit</span></code> says. Empty otherwise.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.built.note_manifest_written" title="chartbook.built.note_manifest_written"><code class="xref py py-obj docutils literal notranslate"><span class="pre">note_manifest_written</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.built.note_manifest_written" title="chartbook.built.note_manifest_written"><code class="xref py py-obj docutils literal notranslate"><span class="pre">note_manifest_written</span></code></a></p></td>
 <td><p>Keep a finished build note valid when ChartBook itself rewrites <code class="docutils literal notranslate"><span class="pre">requires_chartbook</span></code> in <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.built.note_path" title="chartbook.built.note_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">note_path</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.built.note_path" title="chartbook.built.note_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">note_path</span></code></a></p></td>
 <td><p>The note of a pipeline’s folder: named from the folder’s path, as it is followed to.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.built.older_than_the_pins" title="chartbook.built.older_than_the_pins"><code class="xref py py-obj docutils literal notranslate"><span class="pre">older_than_the_pins</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.built.older_than_the_pins" title="chartbook.built.older_than_the_pins"><code class="xref py py-obj docutils literal notranslate"><span class="pre">older_than_the_pins</span></code></a></p></td>
 <td><p>The pins that hold other values now than when the build began that left <em>files</em>, by the IDs of their assets; none where that is not so, or cannot be told.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.built.pins_written" title="chartbook.built.pins_written"><code class="xref py py-obj docutils literal notranslate"><span class="pre">pins_written</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.built.pins_written" title="chartbook.built.pins_written"><code class="xref py py-obj docutils literal notranslate"><span class="pre">pins_written</span></code></a></p></td>
 <td><p>Note that ChartBook wrote the pins of a folder, where the note of its last build has outputs to hold against them.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.built.pipeline_of" title="chartbook.built.pipeline_of"><code class="xref py py-obj docutils literal notranslate"><span class="pre">pipeline_of</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.built.pipeline_of" title="chartbook.built.pipeline_of"><code class="xref py py-obj docutils literal notranslate"><span class="pre">pipeline_of</span></code></a></p></td>
 <td><p>The ID of the pipeline in a folder, as a snapshot of it would name it: what a note is of, asked the same way by the run that writes it and the snapshot that reads it.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.built.read" title="chartbook.built.read"><code class="xref py py-obj docutils literal notranslate"><span class="pre">read</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.built.read" title="chartbook.built.read"><code class="xref py py-obj docutils literal notranslate"><span class="pre">read</span></code></a></p></td>
 <td><p>The note of a pipeline’s folder, or None: under the folder’s own name, or of the same folder reached by another.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.built.said" title="chartbook.built.said"><code class="xref py py-obj docutils literal notranslate"><span class="pre">said</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.built.said" title="chartbook.built.said"><code class="xref py py-obj docutils literal notranslate"><span class="pre">said</span></code></a></p></td>
 <td><p>A refusal as a command prints it: what is wrong, and what to do.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.built.said_why" title="chartbook.built.said_why"><code class="xref py py-obj docutils literal notranslate"><span class="pre">said_why</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.built.said_why" title="chartbook.built.said_why"><code class="xref py py-obj docutils literal notranslate"><span class="pre">said_why</span></code></a></p></td>
 <td><p>What is wrong, of :func:<code class="docutils literal notranslate"><span class="pre">said</span></code>: a sentence, or two where both the source and what was built differ.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.built.source_files" title="chartbook.built.source_files"><code class="xref py py-obj docutils literal notranslate"><span class="pre">source_files</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.built.source_files" title="chartbook.built.source_files"><code class="xref py py-obj docutils literal notranslate"><span class="pre">source_files</span></code></a></p></td>
 <td><p>The source files of a pipeline’s folder that are on disk, by their paths in it; None where that cannot be asked.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.built.stopped" title="chartbook.built.stopped"><code class="xref py py-obj docutils literal notranslate"><span class="pre">stopped</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.built.stopped" title="chartbook.built.stopped"><code class="xref py py-obj docutils literal notranslate"><span class="pre">stopped</span></code></a></p></td>
 <td><p>Note, when a build’s script has ended and before anything else is asked of it, which files that a linked build had made, and that were deleted, it made anew.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.built.to_be_written" title="chartbook.built.to_be_written"><code class="xref py py-obj docutils literal notranslate"><span class="pre">to_be_written</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.built.to_be_written" title="chartbook.built.to_be_written"><code class="xref py py-obj docutils literal notranslate"><span class="pre">to_be_written</span></code></a></p></td>
 <td><p>Whether a command that would leave the file at <em>path</em> as it is, because it holds the same bytes, is to write it all the same.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.built.would_hold" title="chartbook.built.would_hold"><code class="xref py py-obj docutils literal notranslate"><span class="pre">would_hold</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.built.would_hold" title="chartbook.built.would_hold"><code class="xref py py-obj docutils literal notranslate"><span class="pre">would_hold</span></code></a></p></td>
 <td><p>Whether a snapshot of a pipeline’s folder would be made without <code class="docutils literal notranslate"><span class="pre">--as-is</span></code>: for a list that is to say what to type.</p></td>
 </tr>
 </tbody>
@@ -732,7 +735,9 @@ written: What :func:<code class="docutils literal notranslate"><span class="pre"
 <p>Attributes:
 why: <code class="docutils literal notranslate"><span class="pre">none</span></code> (no run built it here), <code class="docutils literal notranslate"><span class="pre">another</span></code> (the note is of
 another pipeline or another machine), <code class="docutils literal notranslate"><span class="pre">began</span></code> (the last
-build did not end well, or is running), <code class="docutils literal notranslate"><span class="pre">differ</span></code> (the files
+build did not end well, or is running), <code class="docutils literal notranslate"><span class="pre">checked</span></code> (its
+script ended well, and the check after it found something
+wrong), <code class="docutils literal notranslate"><span class="pre">differ</span></code> (the files
 are not the build’s), <code class="docutils literal notranslate"><span class="pre">not_committed</span></code> (it has no <code class="docutils literal notranslate"><span class="pre">build</span></code>
 script, and declares files that are not committed),
 <code class="docutils literal notranslate"><span class="pre">unreadable</span></code> (what the manifest says of its scripts cannot
@@ -747,7 +752,7 @@ from, each as it is said (<code class="docutils literal notranslate"><span class
 outputs: The built files that differ from what the build left;
 for <code class="docutils literal notranslate"><span class="pre">links</span></code> and <code class="docutils literal notranslate"><span class="pre">linked</span></code>, the built files that a build
 which read a link made, and none since has made again.
-detail: For <code class="docutils literal notranslate"><span class="pre">began</span></code>, when the build began; for <code class="docutils literal notranslate"><span class="pre">another</span></code>,
+detail: For <code class="docutils literal notranslate"><span class="pre">began</span></code> and <code class="docutils literal notranslate"><span class="pre">checked</span></code>, when the build began; for <code class="docutils literal notranslate"><span class="pre">another</span></code>,
 whose note it is; for <code class="docutils literal notranslate"><span class="pre">unreadable</span></code>, what is wrong; for
 <code class="docutils literal notranslate"><span class="pre">links</span></code> and <code class="docutils literal notranslate"><span class="pre">linked</span></code>, the dependencies that were linked.
 former: For <code class="docutils literal notranslate"><span class="pre">another</span></code>, the ID this pipeline had at its last build
@@ -866,7 +871,7 @@ what it declares, and its commit is the whole of it.</p>
 <dl class="py function">
 <dt class="sig sig-object py" id="chartbook.built.did_not_end">
 <span class="sig-prename descclassname"><span class="pre">chartbook.built.</span></span><span class="sig-name descname"><span class="pre">did_not_end</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">directory</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/built.html#did_not_end"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.built.did_not_end" title="Link to this definition">¶</a></dt>
-<dd><p>That the last build here failed or was stopped, in a sentence, for a command that judges the files it left; empty where it ended well, or none is known of.</p>
+<dd><p>That the last build here failed or was stopped, in a sentence, for a command that judges the files it left; empty where its script ended well, or none is known of.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -973,6 +978,12 @@ again what is not there.</p>
 <span class="sig-prename descclassname"><span class="pre">chartbook.built.</span></span><span class="sig-name descname"><span class="pre">never_started</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">building</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#chartbook.built.Building" title="chartbook.built.Building"><span class="pre">chartbook.built.Building</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/built.html#never_started"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.built.never_started" title="Link to this definition">¶</a></dt>
 <dd><p>Put the note back as it was before a build that began and whose script was never started: a run that is refused as it starts its script has built nothing.</p>
 <p>Only where the note is still this run’s “a build began”.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.built.not_as_it_says">
+<span class="sig-prename descclassname"><span class="pre">chartbook.built.</span></span><span class="sig-name descname"><span class="pre">not_as_it_says</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">building</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#chartbook.built.Building" title="chartbook.built.Building"><span class="pre">chartbook.built.Building</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/built.html#not_as_it_says"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.built.not_as_it_says" title="Link to this definition">¶</a></dt>
+<dd><p>Note of a build whose script ended well that the check after it found something wrong, a number typed in a text say: no snapshot is made of it, and it did not fail.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -1172,7 +1183,7 @@ is what is to be known.</p>
   >
         
 <a
-    href="https://github.com/backofficedev/chartbook/edit/main/docs_src/{path}"
+    href="https://github.com/backofficedev/chartbook/edit/main/docs_src/apidocs/chartbook/chartbook.built.md"
     rel="nofollow"
     class="edit-page-source"
     >Edit on GitHub</a
@@ -1194,19 +1205,25 @@ is what is to be known.</p>
   <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Tutorial: Three Projects, One Catalog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Everyday Work</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/convert-a-project.html">Bring a Project You Already Have</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start a New Project From the Template</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Co-authors</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Papers and Audits</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/a-whole-paper.html">Check a Whole Paper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
@@ -1233,6 +1250,8 @@ is what is to be known.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.unlinked.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.unlinked</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviewed.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviewed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.to_review.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.to_review</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.code.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.code</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
@@ -1255,6 +1274,7 @@ is what is to be known.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.hashing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.hashing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.rowhash.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.rowhash</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.standins.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.standins</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.cited.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cited</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.store.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.store</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.stores.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.stores</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.stores.s3.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.stores.s3</span></code></a></li>
@@ -1273,7 +1293,6 @@ is what is to be known.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
 <li class="toctree-l2 current"><a class="current reference internal" href="#"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
@@ -1299,9 +1318,7 @@ is what is to be known.</p>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading.html">Upgrading</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
@@ -1376,6 +1393,7 @@ is what is to be known.</p>
 <li><a class="reference internal" href="#chartbook.built.linked_said"><code class="docutils literal notranslate"><span class="pre">linked_said()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.built.made_with"><code class="docutils literal notranslate"><span class="pre">made_with()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.built.never_started"><code class="docutils literal notranslate"><span class="pre">never_started()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.built.not_as_it_says"><code class="docutils literal notranslate"><span class="pre">not_as_it_says()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.built.not_to_be_shown_as_built"><code class="docutils literal notranslate"><span class="pre">not_to_be_shown_as_built()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.built.note_manifest_written"><code class="docutils literal notranslate"><span class="pre">note_manifest_written()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.built.note_path"><code class="docutils literal notranslate"><span class="pre">note_path()</span></code></a></li>
@@ -1556,6 +1574,7 @@ is what is to be known.</p>
 <li><a class="reference internal" href="#chartbook.built.linked_said"><code class="docutils literal notranslate"><span class="pre">linked_said()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.built.made_with"><code class="docutils literal notranslate"><span class="pre">made_with()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.built.never_started"><code class="docutils literal notranslate"><span class="pre">never_started()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.built.not_as_it_says"><code class="docutils literal notranslate"><span class="pre">not_as_it_says()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.built.not_to_be_shown_as_built"><code class="docutils literal notranslate"><span class="pre">not_to_be_shown_as_built()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.built.note_manifest_written"><code class="docutils literal notranslate"><span class="pre">note_manifest_written()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.built.note_path"><code class="docutils literal notranslate"><span class="pre">note_path()</span></code></a></li>
@@ -1606,19 +1625,25 @@ is what is to be known.</p>
   <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Tutorial: Three Projects, One Catalog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Everyday Work</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/convert-a-project.html">Bring a Project You Already Have</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start a New Project From the Template</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Co-authors</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Papers and Audits</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/a-whole-paper.html">Check a Whole Paper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
@@ -1645,6 +1670,8 @@ is what is to be known.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.unlinked.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.unlinked</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviewed.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviewed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.to_review.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.to_review</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.code.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.code</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
@@ -1667,6 +1694,7 @@ is what is to be known.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.hashing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.hashing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.rowhash.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.rowhash</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.standins.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.standins</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.cited.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cited</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.store.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.store</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.stores.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.stores</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.stores.s3.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.stores.s3</span></code></a></li>
@@ -1685,7 +1713,6 @@ is what is to be known.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
 <li class="toctree-l2 current"><a class="current reference internal" href="#"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
@@ -1711,9 +1738,7 @@ is what is to be known.</p>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading.html">Upgrading</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
@@ -1741,11 +1766,11 @@ is what is to be known.</p>
 
 
 
-  <script src="../../_static/documentation_options.js?v=997b7ba1"></script>
+  <script src="../../_static/documentation_options.js?v=0b04a54a"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
-  <script src="../../_static/copybutton.js?v=f281be69"></script>
+  <script src="../../_static/copybutton.js?v=790d379a"></script>
   <script src="../../_static/design-tabs.js?v=f930bc37"></script>
     </body>
 </html>

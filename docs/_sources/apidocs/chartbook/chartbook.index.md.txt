@@ -202,7 +202,7 @@
 ```
 ````
 
-````{py:function} build_index(manifest: dict, *, cache: typing.Optional[chartbook.hashing.HashCache] = None, skip_pipelines: typing.Iterable[str] = (), generated_at: typing.Optional[datetime.datetime] = None, size_threshold: float = DEFAULT_SIZE_THRESHOLD_MB) -> dict
+````{py:function} build_index(manifest: dict, *, cache: typing.Optional[chartbook.hashing.HashCache] = None, skip_pipelines: typing.Iterable[str] = (), generated_at: typing.Optional[datetime.datetime] = None, size_threshold: float = DEFAULT_SIZE_THRESHOLD_MB, of_claims: typing.Optional[list] = None, links: bool = True) -> dict
 :canonical: chartbook.index.build_index
 
 ```{autodoc2-docstring} chartbook.index.build_index
@@ -237,7 +237,7 @@
 ```
 ````
 
-````{py:function} pipeline_records(pipeline_id: str, pipeline_manifest: dict, cache: typing.Optional[chartbook.hashing.HashCache] = None, known_pipelines: typing.Optional[typing.Mapping[str, pathlib.Path]] = None, stored: typing.Optional[typing.Mapping[str, dict]] = None, size_threshold: float = DEFAULT_SIZE_THRESHOLD_MB) -> list[dict]
+````{py:function} pipeline_records(pipeline_id: str, pipeline_manifest: dict, cache: typing.Optional[chartbook.hashing.HashCache] = None, known_pipelines: typing.Optional[typing.Mapping[str, pathlib.Path]] = None, stored: typing.Optional[typing.Mapping[str, dict]] = None, size_threshold: float = DEFAULT_SIZE_THRESHOLD_MB, of_claims: typing.Optional[list] = None) -> list[dict]
 :canonical: chartbook.index.pipeline_records
 
 ```{autodoc2-docstring} chartbook.index.pipeline_records

@@ -29,7 +29,7 @@
     <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
-    <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
+    <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=a67e0a27" />
 
 
   <link rel="icon" href="../../_static/logo.png" />
@@ -355,18 +355,43 @@
 <p>Migration of working-folder catalogs to store catalogs.</p>
 <section id="module-contents">
 <h2>Module Contents<a class="headerlink" href="#module-contents" title="Link to this heading">¶</a></h2>
+<section id="classes">
+<h3>Classes<a class="headerlink" href="#classes" title="Link to this heading">¶</a></h3>
+<table class="autosummary longtable docutils align-left">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.catalog_config.Goes" title="chartbook.catalog_config.Goes"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Goes</span></code></a></p></td>
+<td><p>Which store a snapshot goes to, by a catalog: one rule, for the command that asks and for those that say it.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.catalog_config.Opened" title="chartbook.catalog_config.Opened"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Opened</span></code></a></p></td>
+<td><p>A store that was added to the catalog at the question that offers one: whether one was in its folder already, and whose it is where it is another person’s.</p></td>
+</tr>
+</tbody>
+</table>
+</section>
 <section id="functions">
 <h3>Functions<a class="headerlink" href="#functions" title="Link to this heading">¶</a></h3>
 <table class="autosummary longtable docutils align-left">
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.catalog_config.check_route" title="chartbook.catalog_config.check_route"><code class="xref py py-obj docutils literal notranslate"><span class="pre">check_route</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.catalog_config.cannot_change" title="chartbook.catalog_config.cannot_change"><code class="xref py py-obj docutils literal notranslate"><span class="pre">cannot_change</span></code></a></p></td>
+<td><p>Why a catalog’s stores cannot be edited, where this user may not write to its file: an organization’s, say. Empty where they may.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.catalog_config.check_route" title="chartbook.catalog_config.check_route"><code class="xref py py-obj docutils literal notranslate"><span class="pre">check_route</span></code></a></p></td>
 <td><p>Find out that :func:<code class="docutils literal notranslate"><span class="pre">route</span></code> can be done, and do none of it: the catalog is read, edited in memory, and seen to be one this user can write.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.catalog_config.edit_store" title="chartbook.catalog_config.edit_store"><code class="xref py py-obj docutils literal notranslate"><span class="pre">edit_store</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.catalog_config.edit_store" title="chartbook.catalog_config.edit_store"><code class="xref py py-obj docutils literal notranslate"><span class="pre">edit_store</span></code></a></p></td>
 <td><p>Edit one store table, preserving all other TOML and comments; one edit of the file at a time, as two at once would each keep only their own.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.catalog_config.migrate" title="chartbook.catalog_config.migrate"><code class="xref py py-obj docutils literal notranslate"><span class="pre">migrate</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.catalog_config.made_by_itself" title="chartbook.catalog_config.made_by_itself"><code class="xref py py-obj docutils literal notranslate"><span class="pre">made_by_itself</span></code></a></p></td>
+<td><p>Whether a folder is the one ChartBook makes by itself as a store, <code class="docutils literal notranslate"><span class="pre">~/.chartbook/store</span></code>. Any other that is missing may be on a drive that is away.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.catalog_config.mark_said" title="chartbook.catalog_config.mark_said"><code class="xref py py-obj docutils literal notranslate"><span class="pre">mark_said</span></code></a></p></td>
+<td><p>What to write in a catalog where a store that cannot be written is one to read only.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.catalog_config.migrate" title="chartbook.catalog_config.migrate"><code class="xref py py-obj docutils literal notranslate"><span class="pre">migrate</span></code></a></p></td>
 <td></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.catalog_config.open_own_store" title="chartbook.catalog_config.open_own_store"><code class="xref py py-obj docutils literal notranslate"><span class="pre">open_own_store</span></code></a></p></td>
+<td><p>List a store of the user’s own in the catalog, its folder made where it is not there.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook.catalog_config.route" title="chartbook.catalog_config.route"><code class="xref py py-obj docutils literal notranslate"><span class="pre">route</span></code></a></p></td>
 <td><p>Set one pipeline’s write destinations, preserving comments.</p></td>
@@ -376,6 +401,126 @@
 </section>
 <section id="api">
 <h3>API<a class="headerlink" href="#api" title="Link to this heading">¶</a></h3>
+<dl class="py class">
+<dt class="sig sig-object py" id="chartbook.catalog_config.Goes">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">chartbook.catalog_config.</span></span><span class="sig-name descname"><span class="pre">Goes</span></span><a class="reference internal" href="../../_modules/chartbook/catalog_config.html#Goes"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.catalog_config.Goes" title="Link to this definition">¶</a></dt>
+<dd><p>Which store a snapshot goes to, by a catalog: one rule, for the command that asks and for those that say it.</p>
+<p>A pipeline that stores name under <code class="docutils literal notranslate"><span class="pre">pipelines</span></code> goes to those. Any other
+goes to the one store that is not read-only. Where there are several, a
+person at a terminal is asked, once for each pipeline, and the answer is
+kept as a name under <code class="docutils literal notranslate"><span class="pre">pipelines</span></code>; where nobody can be asked, it goes to
+the first of them.</p>
+<p>Where the system lets nobody write to that first one now, and the catalog
+does not say that it is read-only, it goes nowhere, and the command says
+what to do: the disk may have a fault, and a snapshot is never sent to
+another store without a word.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="chartbook.catalog_config.Goes.asks">
+<span class="sig-name descname"><span class="pre">asks</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">pipeline</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">''</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/catalog_config.html#Goes.asks"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.catalog_config.Goes.asks" title="Link to this definition">¶</a></dt>
+<dd><p>The stores to choose among for a pipeline, or for a new one; empty where there is no choice.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="chartbook.catalog_config.Goes.by">
+<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">by</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">stores</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#chartbook.catalog_config.Goes" title="chartbook.catalog_config.Goes"><span class="pre">chartbook.catalog_config.Goes</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/catalog_config.html#Goes.by"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.catalog_config.Goes.by" title="Link to this definition">¶</a></dt>
+<dd><p>The rule for the stores given, each as its name, whether it is read-only, the pipelines it names, and the store itself (None where it cannot be opened).</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="chartbook.catalog_config.Goes.by_tables">
+<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">by_tables</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">tables</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">catalog</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#chartbook.catalog_config.Goes" title="chartbook.catalog_config.Goes"><span class="pre">chartbook.catalog_config.Goes</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/catalog_config.html#Goes.by_tables"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.catalog_config.Goes.by_tables" title="Link to this definition">¶</a></dt>
+<dd><p>The rule for a catalog’s <code class="docutils literal notranslate"><span class="pre">[stores]</span></code> as its file has them.</p>
+<dl class="myst field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>catalog</strong> – The catalog, where its stores are to be asked whether they can be written.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.catalog_config.Goes.chosen">
+<span class="sig-name descname"><span class="pre">chosen</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span><a class="headerlink" href="#chartbook.catalog_config.Goes.chosen" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.catalog_config.Goes.closed">
+<span class="sig-name descname"><span class="pre">closed</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a></span><a class="headerlink" href="#chartbook.catalog_config.Goes.closed" title="Link to this definition">¶</a></dt>
+<dd><p>()</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="chartbook.catalog_config.Goes.named">
+<span class="sig-name descname"><span class="pre">named</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/catalog_config.html#Goes.named"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.catalog_config.Goes.named" title="Link to this definition">¶</a></dt>
+<dd><p>The pipelines that have their store already, each with the names of its stores: those whose snapshots can go there.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="chartbook.catalog_config.Goes.next_one">
+<span class="sig-name descname"><span class="pre">next_one</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/catalog_config.html#Goes.next_one"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.catalog_config.Goes.next_one" title="Link to this definition">¶</a></dt>
+<dd><p>How a store is chosen where there are several to write to; empty where there is no choice. A run never stops to ask (docs_src/design/one-command.md), so where it goes is said.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="chartbook.catalog_config.Goes.stopped_by">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">stopped_by</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><a class="headerlink" href="#chartbook.catalog_config.Goes.stopped_by" title="Link to this definition">¶</a></dt>
+<dd><p>The first store, which a new pipeline’s snapshot would go to, where it cannot be written now: nothing goes anywhere then. Empty where it can.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="chartbook.catalog_config.Goes.takes_new">
+<span class="sig-name descname"><span class="pre">takes_new</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/catalog_config.html#Goes.takes_new"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.catalog_config.Goes.takes_new" title="Link to this definition">¶</a></dt>
+<dd><p>The stores that the snapshot of a pipeline which none names may go into.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.catalog_config.Goes.writable">
+<span class="sig-name descname"><span class="pre">writable</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a></span><a class="headerlink" href="#chartbook.catalog_config.Goes.writable" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="chartbook.catalog_config.Opened">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">chartbook.catalog_config.</span></span><span class="sig-name descname"><span class="pre">Opened</span></span><a class="reference internal" href="../../_modules/chartbook/catalog_config.html#Opened"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.catalog_config.Opened" title="Link to this definition">¶</a></dt>
+<dd><p>A store that was added to the catalog at the question that offers one: whether one was in its folder already, and whose it is where it is another person’s.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.catalog_config.Opened.name">
+<span class="sig-name descname"><span class="pre">name</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><a class="headerlink" href="#chartbook.catalog_config.Opened.name" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.catalog_config.Opened.owner">
+<span class="sig-name descname"><span class="pre">owner</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">&lt;Multiline-String&gt;</span></span><a class="headerlink" href="#chartbook.catalog_config.Opened.owner" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.catalog_config.Opened.root">
+<span class="sig-name descname"><span class="pre">root</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a></span><a class="headerlink" href="#chartbook.catalog_config.Opened.root" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.catalog_config.Opened.was_there">
+<span class="sig-name descname"><span class="pre">was_there</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><a class="headerlink" href="#chartbook.catalog_config.Opened.was_there" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.catalog_config.cannot_change">
+<span class="sig-prename descclassname"><span class="pre">chartbook.catalog_config.</span></span><span class="sig-name descname"><span class="pre">cannot_change</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">catalog</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">adding</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/catalog_config.html#cannot_change"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.catalog_config.cannot_change" title="Link to this definition">¶</a></dt>
+<dd><p>Why a catalog’s stores cannot be edited, where this user may not write to its file: an organization’s, say. Empty where they may.</p>
+<dl class="myst field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>adding</strong> – Whether a store is to be added: what to do about it is then said too.</p>
+</dd>
+</dl>
+</dd></dl>
+
 <dl class="py function">
 <dt class="sig sig-object py" id="chartbook.catalog_config.check_route">
 <span class="sig-prename descclassname"><span class="pre">chartbook.catalog_config.</span></span><span class="sig-name descname"><span class="pre">check_route</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">pipeline</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">names</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">catalog</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/chartbook/catalog_config.html#check_route"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.catalog_config.check_route" title="Link to this definition">¶</a></dt>
@@ -403,9 +548,41 @@ cannot be written.</p></li>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="chartbook.catalog_config.made_by_itself">
+<span class="sig-prename descclassname"><span class="pre">chartbook.catalog_config.</span></span><span class="sig-name descname"><span class="pre">made_by_itself</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">root</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/catalog_config.html#made_by_itself"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.catalog_config.made_by_itself" title="Link to this definition">¶</a></dt>
+<dd><p>Whether a folder is the one ChartBook makes by itself as a store, <code class="docutils literal notranslate"><span class="pre">~/.chartbook/store</span></code>. Any other that is missing may be on a drive that is away.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.catalog_config.mark_said">
+<span class="sig-prename descclassname"><span class="pre">chartbook.catalog_config.</span></span><span class="sig-name descname"><span class="pre">mark_said</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">catalog</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/catalog_config.html#mark_said"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.catalog_config.mark_said" title="Link to this definition">¶</a></dt>
+<dd><p>What to write in a catalog where a store that cannot be written is one to read only.</p>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="chartbook.catalog_config.migrate">
 <span class="sig-prename descclassname"><span class="pre">chartbook.catalog_config.</span></span><span class="sig-name descname"><span class="pre">migrate</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/chartbook/catalog_config.html#migrate"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.catalog_config.migrate" title="Link to this definition">¶</a></dt>
 <dd></dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.catalog_config.open_own_store">
+<span class="sig-prename descclassname"><span class="pre">chartbook.catalog_config.</span></span><span class="sig-name descname"><span class="pre">open_own_store</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">stores</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">typed</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">''</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#chartbook.catalog_config.Opened" title="chartbook.catalog_config.Opened"><span class="pre">chartbook.catalog_config.Opened</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/catalog_config.html#open_own_store"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.catalog_config.open_own_store" title="Link to this definition">¶</a></dt>
+<dd><p>List a store of the user’s own in the catalog, its folder made where it is not there.</p>
+<dl class="myst field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>stores</strong> – The catalog’s stores (:class:<code class="docutils literal notranslate"><span class="pre">chartbook.multi_store.Stores</span></code>).</p></li>
+<li><p><strong>typed</strong> – Its folder, as typed at the question that offers one:
+in quotes, or with the backslashes a terminal writes for a folder
+that is dragged into it, too.</p></li>
+<li><p><strong>name</strong> – The name it gets; one that is free where none is given.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><strong>ValueError</strong></a> – In a short sentence, where it can be no store of theirs.</p>
+</dd>
+</dl>
+</dd></dl>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="chartbook.catalog_config.route">
@@ -475,7 +652,7 @@ cannot be written.</p></li>
   >
         
 <a
-    href="https://github.com/backofficedev/chartbook/edit/main/docs_src/{path}"
+    href="https://github.com/backofficedev/chartbook/edit/main/docs_src/apidocs/chartbook/chartbook.catalog_config.md"
     rel="nofollow"
     class="edit-page-source"
     >Edit on GitHub</a
@@ -497,19 +674,25 @@ cannot be written.</p></li>
   <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Tutorial: Three Projects, One Catalog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Everyday Work</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/convert-a-project.html">Bring a Project You Already Have</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start a New Project From the Template</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Co-authors</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Papers and Audits</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/a-whole-paper.html">Check a Whole Paper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
@@ -536,6 +719,8 @@ cannot be written.</p></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.unlinked.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.unlinked</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviewed.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviewed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.to_review.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.to_review</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.code.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.code</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
@@ -558,6 +743,7 @@ cannot be written.</p></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.hashing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.hashing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.rowhash.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.rowhash</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.standins.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.standins</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.cited.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cited</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.store.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.store</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.stores.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.stores</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.stores.s3.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.stores.s3</span></code></a></li>
@@ -576,7 +762,6 @@ cannot be written.</p></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
@@ -602,9 +787,7 @@ cannot be written.</p></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading.html">Upgrading</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
@@ -627,11 +810,36 @@ cannot be written.</p></li>
     <ul>
 <li><a class="reference internal" href="#"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.catalog_config</span></code></a><ul>
 <li><a class="reference internal" href="#module-contents">Module Contents</a><ul>
+<li><a class="reference internal" href="#classes">Classes</a></li>
 <li><a class="reference internal" href="#functions">Functions</a></li>
 <li><a class="reference internal" href="#api">API</a><ul>
+<li><a class="reference internal" href="#chartbook.catalog_config.Goes"><code class="docutils literal notranslate"><span class="pre">Goes</span></code></a><ul>
+<li><a class="reference internal" href="#chartbook.catalog_config.Goes.asks"><code class="docutils literal notranslate"><span class="pre">Goes.asks()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.catalog_config.Goes.by"><code class="docutils literal notranslate"><span class="pre">Goes.by()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.catalog_config.Goes.by_tables"><code class="docutils literal notranslate"><span class="pre">Goes.by_tables()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.catalog_config.Goes.chosen"><code class="docutils literal notranslate"><span class="pre">Goes.chosen</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.catalog_config.Goes.closed"><code class="docutils literal notranslate"><span class="pre">Goes.closed</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.catalog_config.Goes.named"><code class="docutils literal notranslate"><span class="pre">Goes.named()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.catalog_config.Goes.next_one"><code class="docutils literal notranslate"><span class="pre">Goes.next_one()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.catalog_config.Goes.stopped_by"><code class="docutils literal notranslate"><span class="pre">Goes.stopped_by</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.catalog_config.Goes.takes_new"><code class="docutils literal notranslate"><span class="pre">Goes.takes_new()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.catalog_config.Goes.writable"><code class="docutils literal notranslate"><span class="pre">Goes.writable</span></code></a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#chartbook.catalog_config.Opened"><code class="docutils literal notranslate"><span class="pre">Opened</span></code></a><ul>
+<li><a class="reference internal" href="#chartbook.catalog_config.Opened.name"><code class="docutils literal notranslate"><span class="pre">Opened.name</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.catalog_config.Opened.owner"><code class="docutils literal notranslate"><span class="pre">Opened.owner</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.catalog_config.Opened.root"><code class="docutils literal notranslate"><span class="pre">Opened.root</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.catalog_config.Opened.was_there"><code class="docutils literal notranslate"><span class="pre">Opened.was_there</span></code></a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#chartbook.catalog_config.cannot_change"><code class="docutils literal notranslate"><span class="pre">cannot_change()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.catalog_config.check_route"><code class="docutils literal notranslate"><span class="pre">check_route()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.catalog_config.edit_store"><code class="docutils literal notranslate"><span class="pre">edit_store()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.catalog_config.made_by_itself"><code class="docutils literal notranslate"><span class="pre">made_by_itself()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.catalog_config.mark_said"><code class="docutils literal notranslate"><span class="pre">mark_said()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.catalog_config.migrate"><code class="docutils literal notranslate"><span class="pre">migrate()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.catalog_config.open_own_store"><code class="docutils literal notranslate"><span class="pre">open_own_store()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.catalog_config.route"><code class="docutils literal notranslate"><span class="pre">route()</span></code></a></li>
 </ul>
 </li>
@@ -748,11 +956,36 @@ cannot be written.</p></li>
     <ul>
 <li><a class="reference internal" href="#"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.catalog_config</span></code></a><ul>
 <li><a class="reference internal" href="#module-contents">Module Contents</a><ul>
+<li><a class="reference internal" href="#classes">Classes</a></li>
 <li><a class="reference internal" href="#functions">Functions</a></li>
 <li><a class="reference internal" href="#api">API</a><ul>
+<li><a class="reference internal" href="#chartbook.catalog_config.Goes"><code class="docutils literal notranslate"><span class="pre">Goes</span></code></a><ul>
+<li><a class="reference internal" href="#chartbook.catalog_config.Goes.asks"><code class="docutils literal notranslate"><span class="pre">Goes.asks()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.catalog_config.Goes.by"><code class="docutils literal notranslate"><span class="pre">Goes.by()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.catalog_config.Goes.by_tables"><code class="docutils literal notranslate"><span class="pre">Goes.by_tables()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.catalog_config.Goes.chosen"><code class="docutils literal notranslate"><span class="pre">Goes.chosen</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.catalog_config.Goes.closed"><code class="docutils literal notranslate"><span class="pre">Goes.closed</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.catalog_config.Goes.named"><code class="docutils literal notranslate"><span class="pre">Goes.named()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.catalog_config.Goes.next_one"><code class="docutils literal notranslate"><span class="pre">Goes.next_one()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.catalog_config.Goes.stopped_by"><code class="docutils literal notranslate"><span class="pre">Goes.stopped_by</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.catalog_config.Goes.takes_new"><code class="docutils literal notranslate"><span class="pre">Goes.takes_new()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.catalog_config.Goes.writable"><code class="docutils literal notranslate"><span class="pre">Goes.writable</span></code></a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#chartbook.catalog_config.Opened"><code class="docutils literal notranslate"><span class="pre">Opened</span></code></a><ul>
+<li><a class="reference internal" href="#chartbook.catalog_config.Opened.name"><code class="docutils literal notranslate"><span class="pre">Opened.name</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.catalog_config.Opened.owner"><code class="docutils literal notranslate"><span class="pre">Opened.owner</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.catalog_config.Opened.root"><code class="docutils literal notranslate"><span class="pre">Opened.root</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.catalog_config.Opened.was_there"><code class="docutils literal notranslate"><span class="pre">Opened.was_there</span></code></a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#chartbook.catalog_config.cannot_change"><code class="docutils literal notranslate"><span class="pre">cannot_change()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.catalog_config.check_route"><code class="docutils literal notranslate"><span class="pre">check_route()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.catalog_config.edit_store"><code class="docutils literal notranslate"><span class="pre">edit_store()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.catalog_config.made_by_itself"><code class="docutils literal notranslate"><span class="pre">made_by_itself()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.catalog_config.mark_said"><code class="docutils literal notranslate"><span class="pre">mark_said()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.catalog_config.migrate"><code class="docutils literal notranslate"><span class="pre">migrate()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.catalog_config.open_own_store"><code class="docutils literal notranslate"><span class="pre">open_own_store()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.catalog_config.route"><code class="docutils literal notranslate"><span class="pre">route()</span></code></a></li>
 </ul>
 </li>
@@ -791,19 +1024,25 @@ cannot be written.</p></li>
   <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Tutorial: Three Projects, One Catalog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Everyday Work</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/convert-a-project.html">Bring a Project You Already Have</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start a New Project From the Template</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Co-authors</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Papers and Audits</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/a-whole-paper.html">Check a Whole Paper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
@@ -830,6 +1069,8 @@ cannot be written.</p></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.unlinked.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.unlinked</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviewed.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviewed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.to_review.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.to_review</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.code.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.code</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
@@ -852,6 +1093,7 @@ cannot be written.</p></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.hashing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.hashing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.rowhash.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.rowhash</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.standins.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.standins</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.cited.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cited</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.store.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.store</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.stores.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.stores</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.stores.s3.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.stores.s3</span></code></a></li>
@@ -870,7 +1112,6 @@ cannot be written.</p></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
@@ -896,9 +1137,7 @@ cannot be written.</p></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading.html">Upgrading</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
@@ -926,11 +1165,11 @@ cannot be written.</p></li>
 
 
 
-  <script src="../../_static/documentation_options.js?v=997b7ba1"></script>
+  <script src="../../_static/documentation_options.js?v=0b04a54a"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
-  <script src="../../_static/copybutton.js?v=f281be69"></script>
+  <script src="../../_static/copybutton.js?v=790d379a"></script>
   <script src="../../_static/design-tabs.js?v=f930bc37"></script>
     </body>
 </html>

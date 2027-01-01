@@ -29,7 +29,7 @@
     <link rel="stylesheet" type="text/css" href="../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../_static/sphinx-design.min.css?v=95c83b7e" />
-    <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=1f5d58e1" />
+    <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=a67e0a27" />
 
 
   <link rel="icon" href="../_static/logo.png" />
@@ -511,34 +511,37 @@ Julia</label><div class="sd-tab-content docutils">
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">question</span></code></p></td>
 <td><p>The command asks something, and <code class="docutils literal notranslate"><span class="pre">hint</span></code> names the option that answers</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">not_trusted</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">not_at_a_terminal</span></code></p></td>
+<td><p>The command asks a person, one answer at a time, and nobody is at a terminal. The error has <code class="docutils literal notranslate"><span class="pre">todo</span></code> too: the reviews left to give</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">not_trusted</span></code></p></td>
 <td><p>The pipeline’s folder is not trusted to run: <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">trust</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">not_found</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">not_found</span></code></p></td>
 <td><p>Nothing has that name: an asset, a pipeline, a version or a project</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">store_unavailable</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">store_unavailable</span></code></p></td>
 <td><p>A store is not there, or cannot be reached</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">not_in_store</span></code></p></td>
-<td><p>What it depends on is in no store of yours. The error has <code class="docutils literal notranslate"><span class="pre">to_build</span></code> too: what to build and snapshot first, in that order</p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">not_in_store</span></code></p></td>
+<td><p>What it depends on is in no store of yours. The error has <code class="docutils literal notranslate"><span class="pre">to_build</span></code> too: what to build and snapshot first, in that order. It is empty for a git dependency, which <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code> builds itself</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">script_failed</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">script_failed</span></code></p></td>
 <td><p>The project’s own script failed. The exit code is the script’s</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">check_failed</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">check_failed</span></code></p></td>
 <td><p>The build ran, and a number in the text is not the one it made, or what it made is not as <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code> says. The error has <code class="docutils literal notranslate"><span class="pre">problems</span></code> too, each as <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span> <span class="pre">--check</span></code> gives it</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">no_tool</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">no_tool</span></code></p></td>
 <td><p>There is no ChartBook tool on this computer to run the command with</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">interrupted</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">interrupted</span></code></p></td>
 <td><p>It was stopped before it ended, as by Ctrl-C</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">internal</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">internal</span></code></p></td>
 <td><p>A fault in ChartBook</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">failed</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">failed</span></code></p></td>
 <td><p>Anything else: <code class="docutils literal notranslate"><span class="pre">message</span></code> says what</p></td>
 </tr>
 </tbody>
@@ -692,7 +695,7 @@ Julia</label><div class="sd-tab-content docutils">
 <td><p><code class="docutils literal notranslate"><span class="pre">catalog</span></code>?, <code class="docutils literal notranslate"><span class="pre">pipelines</span></code> [listed_asset]</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">ls</span> <span class="pre">stores</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">catalog</span></code>?, <code class="docutils literal notranslate"><span class="pre">stores</span></code> [store]</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">catalog</span></code>?, <code class="docutils literal notranslate"><span class="pre">stores</span></code> [catalog_store]</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">ls</span> <span class="pre">tables</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">catalog</span></code>?, <code class="docutils literal notranslate"><span class="pre">pipeline</span></code>?, <code class="docutils literal notranslate"><span class="pre">tables</span></code> [listed_asset]</p></td>
@@ -713,10 +716,10 @@ Julia</label><div class="sd-tab-content docutils">
 <td><p><code class="docutils literal notranslate"><span class="pre">restored</span></code> [restored_asset], <code class="docutils literal notranslate"><span class="pre">not_restored</span></code> [about_asset], <code class="docutils literal notranslate"><span class="pre">arriving</span></code></p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">review</span> <span class="pre">add</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">id</span></code>, <code class="docutils literal notranslate"><span class="pre">review</span></code>, <code class="docutils literal notranslate"><span class="pre">scope</span></code>, <code class="docutils literal notranslate"><span class="pre">target_hash</span></code>, <code class="docutils literal notranslate"><span class="pre">scores_hash</span></code>?, <code class="docutils literal notranslate"><span class="pre">path</span></code>, <code class="docutils literal notranslate"><span class="pre">changed</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">id</span></code>, <code class="docutils literal notranslate"><span class="pre">review</span></code>, <code class="docutils literal notranslate"><span class="pre">scope</span></code>, <code class="docutils literal notranslate"><span class="pre">target_hash</span></code>, <code class="docutils literal notranslate"><span class="pre">path</span></code>, <code class="docutils literal notranslate"><span class="pre">changed</span></code>, <code class="docutils literal notranslate"><span class="pre">requires_chartbook</span></code>?</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">review</span> <span class="pre">ls</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pipeline</span></code>, <code class="docutils literal notranslate"><span class="pre">assets</span></code> [review_state], <code class="docutils literal notranslate"><span class="pre">problems</span></code> [message], <code class="docutils literal notranslate"><span class="pre">verdicts_not_counted</span></code> [verdict_not_counted]</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pipeline</span></code>, <code class="docutils literal notranslate"><span class="pre">todo</span></code> [to_review], <code class="docutils literal notranslate"><span class="pre">assets</span></code> [review_state], <code class="docutils literal notranslate"><span class="pre">problems</span></code> [message], <code class="docutils literal notranslate"><span class="pre">verdicts_not_counted</span></code> [verdict_not_counted]</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">script</span></code>, <code class="docutils literal notranslate"><span class="pre">ran</span></code> [step], <code class="docutils literal notranslate"><span class="pre">skipped</span></code> [skipped_step], <code class="docutils literal notranslate"><span class="pre">inputs</span></code> [pipeline_pins], <code class="docutils literal notranslate"><span class="pre">outputs</span></code> [output], <code class="docutils literal notranslate"><span class="pre">snapshots</span></code> [made_snapshot]</p></td>
@@ -728,7 +731,7 @@ Julia</label><div class="sd-tab-content docutils">
 <td><p><code class="docutils literal notranslate"><span class="pre">query</span></code>, <code class="docutils literal notranslate"><span class="pre">match_count</span></code>, <code class="docutils literal notranslate"><span class="pre">results</span></code> [match], <code class="docutils literal notranslate"><span class="pre">by_kind</span></code>, <code class="docutils literal notranslate"><span class="pre">by_pipeline</span></code></p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pipeline</span></code>, <code class="docutils literal notranslate"><span class="pre">commit</span></code>, <code class="docutils literal notranslate"><span class="pre">made_at</span></code>, <code class="docutils literal notranslate"><span class="pre">made</span></code>, <code class="docutils literal notranslate"><span class="pre">store_names</span></code>, <code class="docutils literal notranslate"><span class="pre">let_through</span></code>, <code class="docutils literal notranslate"><span class="pre">path</span></code>, <code class="docutils literal notranslate"><span class="pre">complete</span></code>?, <code class="docutils literal notranslate"><span class="pre">file_count</span></code>?, <code class="docutils literal notranslate"><span class="pre">size_bytes</span></code>?, <code class="docutils literal notranslate"><span class="pre">added_bytes</span></code>?, <code class="docutils literal notranslate"><span class="pre">asset_ids</span></code>, <code class="docutils literal notranslate"><span class="pre">not_built</span></code> [unbuilt_asset], <code class="docutils literal notranslate"><span class="pre">new_versions</span></code> [new_version], <code class="docutils literal notranslate"><span class="pre">rows_not_hashed</span></code> [about_asset], <code class="docutils literal notranslate"><span class="pre">documents_skipped</span></code> [document], <code class="docutils literal notranslate"><span class="pre">index_skipped</span></code>?, <code class="docutils literal notranslate"><span class="pre">newest_snapshot</span></code> {snapshot}, <code class="docutils literal notranslate"><span class="pre">replaced_snapshot</span></code>? {snapshot}, <code class="docutils literal notranslate"><span class="pre">compared_to</span></code>? {snapshot}, <code class="docutils literal notranslate"><span class="pre">rows_changed</span></code> [about_asset]</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pipeline</span></code>, <code class="docutils literal notranslate"><span class="pre">commit</span></code>, <code class="docutils literal notranslate"><span class="pre">made_at</span></code>, <code class="docutils literal notranslate"><span class="pre">made</span></code>, <code class="docutils literal notranslate"><span class="pre">store_names</span></code>, <code class="docutils literal notranslate"><span class="pre">passed_over</span></code>, <code class="docutils literal notranslate"><span class="pre">let_through</span></code>, <code class="docutils literal notranslate"><span class="pre">path</span></code>, <code class="docutils literal notranslate"><span class="pre">complete</span></code>?, <code class="docutils literal notranslate"><span class="pre">file_count</span></code>?, <code class="docutils literal notranslate"><span class="pre">size_bytes</span></code>?, <code class="docutils literal notranslate"><span class="pre">added_bytes</span></code>?, <code class="docutils literal notranslate"><span class="pre">asset_ids</span></code>, <code class="docutils literal notranslate"><span class="pre">not_built</span></code> [unbuilt_asset], <code class="docutils literal notranslate"><span class="pre">new_versions</span></code> [new_version], <code class="docutils literal notranslate"><span class="pre">rows_not_hashed</span></code> [about_asset], <code class="docutils literal notranslate"><span class="pre">documents_skipped</span></code> [document], <code class="docutils literal notranslate"><span class="pre">index_skipped</span></code>?, <code class="docutils literal notranslate"><span class="pre">newest_snapshot</span></code> {snapshot}, <code class="docutils literal notranslate"><span class="pre">replaced_snapshot</span></code>? {snapshot}, <code class="docutils literal notranslate"><span class="pre">compared_to</span></code>? {snapshot}, <code class="docutils literal notranslate"><span class="pre">rows_changed</span></code> [about_asset]</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">add</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">store</span></code>, <code class="docutils literal notranslate"><span class="pre">url</span></code>, <code class="docutils literal notranslate"><span class="pre">read_only</span></code>, <code class="docutils literal notranslate"><span class="pre">catalog</span></code>, <code class="docutils literal notranslate"><span class="pre">routed</span></code>, <code class="docutils literal notranslate"><span class="pre">pipeline_ids</span></code>, <code class="docutils literal notranslate"><span class="pre">in_use</span></code></p></td>
@@ -758,7 +761,7 @@ Julia</label><div class="sd-tab-content docutils">
 <td><p><code class="docutils literal notranslate"><span class="pre">store</span></code>?, <code class="docutils literal notranslate"><span class="pre">url</span></code>?, <code class="docutils literal notranslate"><span class="pre">needed</span></code>, <code class="docutils literal notranslate"><span class="pre">moved</span></code>, <code class="docutils literal notranslate"><span class="pre">pipeline_count</span></code>?, <code class="docutils literal notranslate"><span class="pre">snapshot_count</span></code>?, <code class="docutils literal notranslate"><span class="pre">missing_count</span></code>, <code class="docutils literal notranslate"><span class="pre">old_folder</span></code>?</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">move</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pipeline</span></code>, <code class="docutils literal notranslate"><span class="pre">store</span></code>, <code class="docutils literal notranslate"><span class="pre">dry_run</span></code>, <code class="docutils literal notranslate"><span class="pre">moved</span></code>, <code class="docutils literal notranslate"><span class="pre">copied</span></code>, <code class="docutils literal notranslate"><span class="pre">snapshot_count</span></code>, <code class="docutils literal notranslate"><span class="pre">size_bytes</span></code>, <code class="docutils literal notranslate"><span class="pre">rerouted</span></code>, <code class="docutils literal notranslate"><span class="pre">used_by</span></code> [person_project]</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pipeline</span></code>, <code class="docutils literal notranslate"><span class="pre">store</span></code>, <code class="docutils literal notranslate"><span class="pre">dry_run</span></code>, <code class="docutils literal notranslate"><span class="pre">moved</span></code>, <code class="docutils literal notranslate"><span class="pre">copied</span></code>, <code class="docutils literal notranslate"><span class="pre">snapshot_count</span></code>, <code class="docutils literal notranslate"><span class="pre">size_bytes</span></code>, <code class="docutils literal notranslate"><span class="pre">rerouted</span></code>, <code class="docutils literal notranslate"><span class="pre">used_by</span></code> [person_project], <code class="docutils literal notranslate"><span class="pre">left_in</span></code> [left_in]</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">own</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">store</span></code>, <code class="docutils literal notranslate"><span class="pre">url</span></code>, <code class="docutils literal notranslate"><span class="pre">owner</span></code>?, <code class="docutils literal notranslate"><span class="pre">changed</span></code>, <code class="docutils literal notranslate"><span class="pre">converted_count</span></code>, <code class="docutils literal notranslate"><span class="pre">old_notes</span></code> [old_note]</p></td>
@@ -817,65 +820,71 @@ Julia</label><div class="sd-tab-content docutils">
 <tr class="row-even"><td><p>auditor</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">auditor</span></code>, <code class="docutils literal notranslate"><span class="pre">passed</span></code>, <code class="docutils literal notranslate"><span class="pre">summary</span></code>?, <code class="docutils literal notranslate"><span class="pre">data</span></code>?, <code class="docutils literal notranslate"><span class="pre">findings</span></code> [finding]</p></td>
 </tr>
-<tr class="row-odd"><td><p>changed_asset</p></td>
+<tr class="row-odd"><td><p>catalog_store</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">store</span></code>, <code class="docutils literal notranslate"><span class="pre">url</span></code>, <code class="docutils literal notranslate"><span class="pre">read_only</span></code>, <code class="docutils literal notranslate"><span class="pre">reachable</span></code>, <code class="docutils literal notranslate"><span class="pre">takes_new_snapshots</span></code>, <code class="docutils literal notranslate"><span class="pre">routed</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>changed_asset</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">id</span></code>, <code class="docutils literal notranslate"><span class="pre">kind</span></code>, <code class="docutils literal notranslate"><span class="pre">said</span></code>, <code class="docutils literal notranslate"><span class="pre">changes</span></code> [changed_field]</p></td>
 </tr>
-<tr class="row-even"><td><p>changed_field</p></td>
+<tr class="row-odd"><td><p>changed_field</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">field</span></code>, <code class="docutils literal notranslate"><span class="pre">before</span></code>?, <code class="docutils literal notranslate"><span class="pre">after</span></code>?</p></td>
 </tr>
-<tr class="row-odd"><td><p>citation</p></td>
+<tr class="row-even"><td><p>citation</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">macro</span></code>, <code class="docutils literal notranslate"><span class="pre">number</span></code>?, <code class="docutils literal notranslate"><span class="pre">file</span></code>, <code class="docutils literal notranslate"><span class="pre">line</span></code>, <code class="docutils literal notranslate"><span class="pre">position</span></code>?, <code class="docutils literal notranslate"><span class="pre">cited</span></code>?, <code class="docutils literal notranslate"><span class="pre">ref</span></code>?, <code class="docutils literal notranslate"><span class="pre">passed</span></code>, <code class="docutils literal notranslate"><span class="pre">unchecked</span></code>, <code class="docutils literal notranslate"><span class="pre">message</span></code>?, <code class="docutils literal notranslate"><span class="pre">fault</span></code>?, <code class="docutils literal notranslate"><span class="pre">expected</span></code>?, <code class="docutils literal notranslate"><span class="pre">stored_value</span></code>?, <code class="docutils literal notranslate"><span class="pre">stored_unit</span></code>?, <code class="docutils literal notranslate"><span class="pre">content_hash</span></code>?, <code class="docutils literal notranslate"><span class="pre">warnings</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p>cited_beside</p></td>
+<tr class="row-odd"><td><p>cited_beside</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">ref</span></code>, <code class="docutils literal notranslate"><span class="pre">cited</span></code>, <code class="docutils literal notranslate"><span class="pre">file</span></code>, <code class="docutils literal notranslate"><span class="pre">line</span></code>?, <code class="docutils literal notranslate"><span class="pre">stored_value</span></code>, <code class="docutils literal notranslate"><span class="pre">stored_unit</span></code>?, <code class="docutils literal notranslate"><span class="pre">matches</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p>column</p></td>
+<tr class="row-even"><td><p>column</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">column</span></code>, <code class="docutils literal notranslate"><span class="pre">dtype</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p>date_col_drift</p></td>
+<tr class="row-odd"><td><p>date_col_drift</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">id</span></code>, <code class="docutils literal notranslate"><span class="pre">kind</span></code>, <code class="docutils literal notranslate"><span class="pre">in_cone</span></code>?, <code class="docutils literal notranslate"><span class="pre">lock_date_col</span></code>?, <code class="docutils literal notranslate"><span class="pre">manifest_date_col</span></code>?</p></td>
 </tr>
-<tr class="row-odd"><td><p>dead_link</p></td>
+<tr class="row-even"><td><p>dead_link</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">page</span></code>, <code class="docutils literal notranslate"><span class="pre">target</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p>dependency</p></td>
+<tr class="row-odd"><td><p>dependency</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">dependency</span></code>, <code class="docutils literal notranslate"><span class="pre">linked</span></code>, <code class="docutils literal notranslate"><span class="pre">snapshot</span></code>? {snapshot}</p></td>
 </tr>
-<tr class="row-odd"><td><p>document</p></td>
+<tr class="row-even"><td><p>document</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">name</span></code>, <code class="docutils literal notranslate"><span class="pre">message</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p>finding</p></td>
+<tr class="row-odd"><td><p>finding</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">id</span></code>?, <code class="docutils literal notranslate"><span class="pre">code</span></code>?, <code class="docutils literal notranslate"><span class="pre">severity</span></code>, <code class="docutils literal notranslate"><span class="pre">message</span></code>, <code class="docutils literal notranslate"><span class="pre">details</span></code>?</p></td>
 </tr>
-<tr class="row-odd"><td><p>gc</p></td>
+<tr class="row-even"><td><p>gc</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">stores</span></code> [gc_store], <code class="docutils literal notranslate"><span class="pre">kept</span></code> [gc_snapshot], <code class="docutils literal notranslate"><span class="pre">going</span></code> [gc_snapshot], <code class="docutils literal notranslate"><span class="pre">left_alone</span></code> [left_alone], <code class="docutils literal notranslate"><span class="pre">left_over</span></code> [left_over], <code class="docutils literal notranslate"><span class="pre">freed_bytes</span></code>, <code class="docutils literal notranslate"><span class="pre">dry_run</span></code>, <code class="docutils literal notranslate"><span class="pre">keep_days</span></code>, <code class="docutils literal notranslate"><span class="pre">emptied_bytes</span></code>, <code class="docutils literal notranslate"><span class="pre">moved</span></code>, <code class="docutils literal notranslate"><span class="pre">moved_count</span></code>, <code class="docutils literal notranslate"><span class="pre">moved_bytes</span></code>, <code class="docutils literal notranslate"><span class="pre">kept_after_all</span></code> [after_all]</p></td>
 </tr>
-<tr class="row-even"><td><p>gc_snapshot</p></td>
+<tr class="row-odd"><td><p>gc_snapshot</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">pipeline</span></code>, <code class="docutils literal notranslate"><span class="pre">commit</span></code>, <code class="docutils literal notranslate"><span class="pre">made_at</span></code>, <code class="docutils literal notranslate"><span class="pre">store</span></code>?, <code class="docutils literal notranslate"><span class="pre">size_bytes</span></code>, <code class="docutils literal notranslate"><span class="pre">message</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p>gc_store</p></td>
+<tr class="row-even"><td><p>gc_store</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">store</span></code>, <code class="docutils literal notranslate"><span class="pre">url</span></code>?, <code class="docutils literal notranslate"><span class="pre">yours</span></code>, <code class="docutils literal notranslate"><span class="pre">message</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p>held</p></td>
+<tr class="row-odd"><td><p>held</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">pipeline</span></code>, <code class="docutils literal notranslate"><span class="pre">snapshot_count</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p>impacted_asset</p></td>
+<tr class="row-even"><td><p>impacted_asset</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">id</span></code>, <code class="docutils literal notranslate"><span class="pre">kind</span></code>, <code class="docutils literal notranslate"><span class="pre">via</span></code>?, <code class="docutils literal notranslate"><span class="pre">depth</span></code>, <code class="docutils literal notranslate"><span class="pre">snapshot</span></code>? {snapshot}, <code class="docutils literal notranslate"><span class="pre">other_id</span></code>?</p></td>
 </tr>
-<tr class="row-even"><td><p>impacted_citation</p></td>
+<tr class="row-odd"><td><p>impacted_citation</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">file</span></code>, <code class="docutils literal notranslate"><span class="pre">line</span></code>, <code class="docutils literal notranslate"><span class="pre">macro</span></code>, <code class="docutils literal notranslate"><span class="pre">cited</span></code>?, <code class="docutils literal notranslate"><span class="pre">id</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p>index_asset</p></td>
+<tr class="row-even"><td><p>index_asset</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">id</span></code>, <code class="docutils literal notranslate"><span class="pre">kind</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p>inputs_check</p></td>
+<tr class="row-odd"><td><p>inputs_check</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">passed</span></code>, <code class="docutils literal notranslate"><span class="pre">dependency_count</span></code>, <code class="docutils literal notranslate"><span class="pre">pin_count</span></code>, <code class="docutils literal notranslate"><span class="pre">problems</span></code> [lock_problem]</p></td>
 </tr>
-<tr class="row-odd"><td><p>installed</p></td>
+<tr class="row-even"><td><p>installed</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">path</span></code>, <code class="docutils literal notranslate"><span class="pre">version</span></code>?, <code class="docutils literal notranslate"><span class="pre">changed</span></code>, <code class="docutils literal notranslate"><span class="pre">version_before</span></code>?</p></td>
 </tr>
-<tr class="row-even"><td><p>left_alone</p></td>
+<tr class="row-odd"><td><p>left_alone</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">store</span></code>, <code class="docutils literal notranslate"><span class="pre">pipeline</span></code>, <code class="docutils literal notranslate"><span class="pre">path</span></code>, <code class="docutils literal notranslate"><span class="pre">missing</span></code>, <code class="docutils literal notranslate"><span class="pre">missing_count</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>left_in</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">store</span></code>, <code class="docutils literal notranslate"><span class="pre">snapshot_count</span></code></p></td>
 </tr>
 <tr class="row-odd"><td><p>left_over</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">store</span></code>, <code class="docutils literal notranslate"><span class="pre">size_bytes</span></code></p></td>
@@ -902,7 +911,7 @@ Julia</label><div class="sd-tab-content docutils">
 <td><p><code class="docutils literal notranslate"><span class="pre">status</span></code>?, <code class="docutils literal notranslate"><span class="pre">dependency</span></code>?, <code class="docutils literal notranslate"><span class="pre">id</span></code>?, <code class="docutils literal notranslate"><span class="pre">message</span></code>, <code class="docutils literal notranslate"><span class="pre">hint</span></code>?</p></td>
 </tr>
 <tr class="row-odd"><td><p>made_snapshot</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pipeline</span></code>, <code class="docutils literal notranslate"><span class="pre">commit</span></code>, <code class="docutils literal notranslate"><span class="pre">made_at</span></code>, <code class="docutils literal notranslate"><span class="pre">made</span></code>, <code class="docutils literal notranslate"><span class="pre">store_names</span></code>, <code class="docutils literal notranslate"><span class="pre">let_through</span></code>, <code class="docutils literal notranslate"><span class="pre">path</span></code>, <code class="docutils literal notranslate"><span class="pre">complete</span></code>?, <code class="docutils literal notranslate"><span class="pre">file_count</span></code>?, <code class="docutils literal notranslate"><span class="pre">size_bytes</span></code>?, <code class="docutils literal notranslate"><span class="pre">added_bytes</span></code>?, <code class="docutils literal notranslate"><span class="pre">asset_ids</span></code>, <code class="docutils literal notranslate"><span class="pre">not_built</span></code> [unbuilt_asset], <code class="docutils literal notranslate"><span class="pre">new_versions</span></code> [new_version], <code class="docutils literal notranslate"><span class="pre">rows_not_hashed</span></code> [about_asset], <code class="docutils literal notranslate"><span class="pre">documents_skipped</span></code> [document], <code class="docutils literal notranslate"><span class="pre">index_skipped</span></code>?, <code class="docutils literal notranslate"><span class="pre">newest_snapshot</span></code> {snapshot}, <code class="docutils literal notranslate"><span class="pre">replaced_snapshot</span></code>? {snapshot}, <code class="docutils literal notranslate"><span class="pre">compared_to</span></code>? {snapshot}, <code class="docutils literal notranslate"><span class="pre">rows_changed</span></code> [about_asset]</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pipeline</span></code>, <code class="docutils literal notranslate"><span class="pre">commit</span></code>, <code class="docutils literal notranslate"><span class="pre">made_at</span></code>, <code class="docutils literal notranslate"><span class="pre">made</span></code>, <code class="docutils literal notranslate"><span class="pre">store_names</span></code>, <code class="docutils literal notranslate"><span class="pre">passed_over</span></code>, <code class="docutils literal notranslate"><span class="pre">let_through</span></code>, <code class="docutils literal notranslate"><span class="pre">path</span></code>, <code class="docutils literal notranslate"><span class="pre">complete</span></code>?, <code class="docutils literal notranslate"><span class="pre">file_count</span></code>?, <code class="docutils literal notranslate"><span class="pre">size_bytes</span></code>?, <code class="docutils literal notranslate"><span class="pre">added_bytes</span></code>?, <code class="docutils literal notranslate"><span class="pre">asset_ids</span></code>, <code class="docutils literal notranslate"><span class="pre">not_built</span></code> [unbuilt_asset], <code class="docutils literal notranslate"><span class="pre">new_versions</span></code> [new_version], <code class="docutils literal notranslate"><span class="pre">rows_not_hashed</span></code> [about_asset], <code class="docutils literal notranslate"><span class="pre">documents_skipped</span></code> [document], <code class="docutils literal notranslate"><span class="pre">index_skipped</span></code>?, <code class="docutils literal notranslate"><span class="pre">newest_snapshot</span></code> {snapshot}, <code class="docutils literal notranslate"><span class="pre">replaced_snapshot</span></code>? {snapshot}, <code class="docutils literal notranslate"><span class="pre">compared_to</span></code>? {snapshot}, <code class="docutils literal notranslate"><span class="pre">rows_changed</span></code> [about_asset]</p></td>
 </tr>
 <tr class="row-even"><td><p>manifest</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">path</span></code>, <code class="docutils literal notranslate"><span class="pre">changed</span></code>, <code class="docutils literal notranslate"><span class="pre">by_hand</span></code></p></td>
@@ -971,13 +980,13 @@ Julia</label><div class="sd-tab-content docutils">
 <td><p><code class="docutils literal notranslate"><span class="pre">id</span></code>, <code class="docutils literal notranslate"><span class="pre">path</span></code>, <code class="docutils literal notranslate"><span class="pre">commit</span></code>, <code class="docutils literal notranslate"><span class="pre">made_at</span></code>, <code class="docutils literal notranslate"><span class="pre">size_bytes</span></code>, <code class="docutils literal notranslate"><span class="pre">message</span></code>?</p></td>
 </tr>
 <tr class="row-even"><td><p>review</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">review</span></code>?, <code class="docutils literal notranslate"><span class="pre">id</span></code>?, <code class="docutils literal notranslate"><span class="pre">scope</span></code>?, <code class="docutils literal notranslate"><span class="pre">target_hash</span></code>?, <code class="docutils literal notranslate"><span class="pre">current</span></code>, <code class="docutils literal notranslate"><span class="pre">source</span></code>?, <code class="docutils literal notranslate"><span class="pre">adopted</span></code>, <code class="docutils literal notranslate"><span class="pre">why</span></code>?, <code class="docutils literal notranslate"><span class="pre">hashed_before</span></code>?, <code class="docutils literal notranslate"><span class="pre">scores_hash</span></code>?, <code class="docutils literal notranslate"><span class="pre">scores</span></code>?, <code class="docutils literal notranslate"><span class="pre">fields</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">review</span></code>?, <code class="docutils literal notranslate"><span class="pre">id</span></code>?, <code class="docutils literal notranslate"><span class="pre">scope</span></code>?, <code class="docutils literal notranslate"><span class="pre">target_hash</span></code>?, <code class="docutils literal notranslate"><span class="pre">current</span></code>, <code class="docutils literal notranslate"><span class="pre">source</span></code>?, <code class="docutils literal notranslate"><span class="pre">adopted</span></code>, <code class="docutils literal notranslate"><span class="pre">why</span></code>?, <code class="docutils literal notranslate"><span class="pre">scores_hash</span></code>?, <code class="docutils literal notranslate"><span class="pre">scores</span></code>?, <code class="docutils literal notranslate"><span class="pre">fields</span></code></p></td>
 </tr>
 <tr class="row-odd"><td><p>review_state</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">id</span></code>, <code class="docutils literal notranslate"><span class="pre">kind</span></code>, <code class="docutils literal notranslate"><span class="pre">spec_hash</span></code>?, <code class="docutils literal notranslate"><span class="pre">content_hash</span></code>?, <code class="docutils literal notranslate"><span class="pre">current_definition</span></code> [review], <code class="docutils literal notranslate"><span class="pre">current_value</span></code> [review], <code class="docutils literal notranslate"><span class="pre">stale_definition</span></code> [review], <code class="docutils literal notranslate"><span class="pre">stale_value</span></code> [review], <code class="docutils literal notranslate"><span class="pre">unbuilt</span></code> [review], <code class="docutils literal notranslate"><span class="pre">stale_pipeline</span></code> [review], <code class="docutils literal notranslate"><span class="pre">open_hole</span></code>, <code class="docutils literal notranslate"><span class="pre">value_refreshed_since_review</span></code>, <code class="docutils literal notranslate"><span class="pre">unprovenanced</span></code>, <code class="docutils literal notranslate"><span class="pre">value_review</span></code>, <code class="docutils literal notranslate"><span class="pre">definition_review</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">id</span></code>, <code class="docutils literal notranslate"><span class="pre">kind</span></code>, <code class="docutils literal notranslate"><span class="pre">spec_hash</span></code>?, <code class="docutils literal notranslate"><span class="pre">content_hash</span></code>?, <code class="docutils literal notranslate"><span class="pre">current_method</span></code> [review], <code class="docutils literal notranslate"><span class="pre">current_text</span></code> [review], <code class="docutils literal notranslate"><span class="pre">current_numbers</span></code> [review], <code class="docutils literal notranslate"><span class="pre">stale_method</span></code> [review], <code class="docutils literal notranslate"><span class="pre">stale_text</span></code> [review], <code class="docutils literal notranslate"><span class="pre">stale_numbers</span></code> [review], <code class="docutils literal notranslate"><span class="pre">unbuilt</span></code> [review], <code class="docutils literal notranslate"><span class="pre">stale_pipeline</span></code> [review], <code class="docutils literal notranslate"><span class="pre">open_hole</span></code>, <code class="docutils literal notranslate"><span class="pre">unprovenanced</span></code>, <code class="docutils literal notranslate"><span class="pre">method_review</span></code>?, <code class="docutils literal notranslate"><span class="pre">text_review</span></code>?, <code class="docutils literal notranslate"><span class="pre">numbers_review</span></code>?</p></td>
 </tr>
 <tr class="row-even"><td><p>reviews</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">id</span></code>, <code class="docutils literal notranslate"><span class="pre">kind</span></code>, <code class="docutils literal notranslate"><span class="pre">spec_hash</span></code>?, <code class="docutils literal notranslate"><span class="pre">content_hash</span></code>?, <code class="docutils literal notranslate"><span class="pre">current_definition</span></code> [review], <code class="docutils literal notranslate"><span class="pre">current_value</span></code> [review], <code class="docutils literal notranslate"><span class="pre">stale_definition</span></code> [review], <code class="docutils literal notranslate"><span class="pre">stale_value</span></code> [review], <code class="docutils literal notranslate"><span class="pre">unbuilt</span></code> [review], <code class="docutils literal notranslate"><span class="pre">stale_pipeline</span></code> [review], <code class="docutils literal notranslate"><span class="pre">open_hole</span></code>, <code class="docutils literal notranslate"><span class="pre">value_refreshed_since_review</span></code>, <code class="docutils literal notranslate"><span class="pre">unprovenanced</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">id</span></code>, <code class="docutils literal notranslate"><span class="pre">kind</span></code>, <code class="docutils literal notranslate"><span class="pre">spec_hash</span></code>?, <code class="docutils literal notranslate"><span class="pre">content_hash</span></code>?, <code class="docutils literal notranslate"><span class="pre">current_method</span></code> [review], <code class="docutils literal notranslate"><span class="pre">current_text</span></code> [review], <code class="docutils literal notranslate"><span class="pre">current_numbers</span></code> [review], <code class="docutils literal notranslate"><span class="pre">stale_method</span></code> [review], <code class="docutils literal notranslate"><span class="pre">stale_text</span></code> [review], <code class="docutils literal notranslate"><span class="pre">stale_numbers</span></code> [review], <code class="docutils literal notranslate"><span class="pre">unbuilt</span></code> [review], <code class="docutils literal notranslate"><span class="pre">stale_pipeline</span></code> [review], <code class="docutils literal notranslate"><span class="pre">open_hole</span></code>, <code class="docutils literal notranslate"><span class="pre">unprovenanced</span></code></p></td>
 </tr>
 <tr class="row-odd"><td><p>shared_source</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">id</span></code>, <code class="docutils literal notranslate"><span class="pre">shared_by</span></code></p></td>
@@ -995,22 +1004,22 @@ Julia</label><div class="sd-tab-content docutils">
 <td><p><code class="docutils literal notranslate"><span class="pre">snapshot_count</span></code>, <code class="docutils literal notranslate"><span class="pre">size_bytes</span></code></p></td>
 </tr>
 <tr class="row-even"><td><p>step</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pipeline</span></code>, <code class="docutils literal notranslate"><span class="pre">path</span></code>, <code class="docutils literal notranslate"><span class="pre">origin</span></code>, <code class="docutils literal notranslate"><span class="pre">to_snapshot</span></code>, <code class="docutils literal notranslate"><span class="pre">outputs_check</span></code>? {outputs_check}, <code class="docutils literal notranslate"><span class="pre">older_outputs</span></code> [older_output], <code class="docutils literal notranslate"><span class="pre">reviews_out_of_date_count</span></code>?, <code class="docutils literal notranslate"><span class="pre">review_rules_not_met_count</span></code>?, <code class="docutils literal notranslate"><span class="pre">reviews_problem</span></code>?</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pipeline</span></code>, <code class="docutils literal notranslate"><span class="pre">path</span></code>, <code class="docutils literal notranslate"><span class="pre">origin</span></code>, <code class="docutils literal notranslate"><span class="pre">to_snapshot</span></code>, <code class="docutils literal notranslate"><span class="pre">outputs_check</span></code>? {outputs_check}, <code class="docutils literal notranslate"><span class="pre">older_outputs</span></code> [older_output], <code class="docutils literal notranslate"><span class="pre">reviews_out_of_date_count</span></code>?, <code class="docutils literal notranslate"><span class="pre">review_rules_not_met_count</span></code>?, <code class="docutils literal notranslate"><span class="pre">reviewed_and_gone_count</span></code>?, <code class="docutils literal notranslate"><span class="pre">reviews_problem</span></code>?</p></td>
 </tr>
-<tr class="row-odd"><td><p>store</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">store</span></code>, <code class="docutils literal notranslate"><span class="pre">url</span></code>, <code class="docutils literal notranslate"><span class="pre">read_only</span></code>, <code class="docutils literal notranslate"><span class="pre">reachable</span></code></p></td>
-</tr>
-<tr class="row-even"><td><p>store_info</p></td>
+<tr class="row-odd"><td><p>store_info</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">store</span></code>, <code class="docutils literal notranslate"><span class="pre">url</span></code>, <code class="docutils literal notranslate"><span class="pre">read_only</span></code>, <code class="docutils literal notranslate"><span class="pre">reachable</span></code>, <code class="docutils literal notranslate"><span class="pre">message</span></code>?, <code class="docutils literal notranslate"><span class="pre">owner</span></code>?, <code class="docutils literal notranslate"><span class="pre">yours</span></code>, <code class="docutils literal notranslate"><span class="pre">holds</span></code>? [held], <code class="docutils literal notranslate"><span class="pre">routed</span></code>, <code class="docutils literal notranslate"><span class="pre">newest</span></code>?, <code class="docutils literal notranslate"><span class="pre">unreadable_count</span></code>?, <code class="docutils literal notranslate"><span class="pre">clearable</span></code>? {snapshots_size}, <code class="docutils literal notranslate"><span class="pre">trash</span></code>? {trash}</p></td>
 </tr>
-<tr class="row-odd"><td><p>store_problem</p></td>
+<tr class="row-even"><td><p>store_problem</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">content_hash</span></code>?, <code class="docutils literal notranslate"><span class="pre">path</span></code>, <code class="docutils literal notranslate"><span class="pre">message</span></code>, <code class="docutils literal notranslate"><span class="pre">status</span></code>, <code class="docutils literal notranslate"><span class="pre">kept_by</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p>stored_snapshot</p></td>
+<tr class="row-odd"><td><p>stored_snapshot</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">pipeline</span></code>, <code class="docutils literal notranslate"><span class="pre">commit</span></code>, <code class="docutils literal notranslate"><span class="pre">made_at</span></code>, <code class="docutils literal notranslate"><span class="pre">store</span></code>?, <code class="docutils literal notranslate"><span class="pre">path</span></code>, <code class="docutils literal notranslate"><span class="pre">complete</span></code>, <code class="docutils literal notranslate"><span class="pre">made_by</span></code>, <code class="docutils literal notranslate"><span class="pre">added_bytes</span></code>, <code class="docutils literal notranslate"><span class="pre">elsewhere_count</span></code>, <code class="docutils literal notranslate"><span class="pre">builds_on</span></code>?, <code class="docutils literal notranslate"><span class="pre">missing_count</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p>to_build</p></td>
+<tr class="row-even"><td><p>to_build</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">pipeline</span></code>, <code class="docutils literal notranslate"><span class="pre">commit</span></code>?, <code class="docutils literal notranslate"><span class="pre">repository</span></code>?, <code class="docutils literal notranslate"><span class="pre">folder</span></code>?</p></td>
+</tr>
+<tr class="row-odd"><td><p>to_review</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">id</span></code>, <code class="docutils literal notranslate"><span class="pre">scope</span></code>, <code class="docutils literal notranslate"><span class="pre">state</span></code>, <code class="docutils literal notranslate"><span class="pre">why</span></code>?, <code class="docutils literal notranslate"><span class="pre">rule</span></code>?, <code class="docutils literal notranslate"><span class="pre">to_type</span></code>?</p></td>
 </tr>
 <tr class="row-even"><td><p>trash</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">run_count</span></code>, <code class="docutils literal notranslate"><span class="pre">size_bytes</span></code></p></td>
@@ -1034,7 +1043,7 @@ Julia</label><div class="sd-tab-content docutils">
 <td><p><code class="docutils literal notranslate"><span class="pre">store</span></code>, <code class="docutils literal notranslate"><span class="pre">path</span></code>, <code class="docutils literal notranslate"><span class="pre">message</span></code></p></td>
 </tr>
 <tr class="row-odd"><td><p>upstream_asset</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">id</span></code>, <code class="docutils literal notranslate"><span class="pre">kind</span></code>, <code class="docutils literal notranslate"><span class="pre">spec_hash</span></code>?, <code class="docutils literal notranslate"><span class="pre">content_hash</span></code>?, <code class="docutils literal notranslate"><span class="pre">current_definition</span></code> [review], <code class="docutils literal notranslate"><span class="pre">current_value</span></code> [review], <code class="docutils literal notranslate"><span class="pre">stale_definition</span></code> [review], <code class="docutils literal notranslate"><span class="pre">stale_value</span></code> [review], <code class="docutils literal notranslate"><span class="pre">unbuilt</span></code> [review], <code class="docutils literal notranslate"><span class="pre">stale_pipeline</span></code> [review], <code class="docutils literal notranslate"><span class="pre">open_hole</span></code>, <code class="docutils literal notranslate"><span class="pre">value_refreshed_since_review</span></code>, <code class="docutils literal notranslate"><span class="pre">unprovenanced</span></code>, <code class="docutils literal notranslate"><span class="pre">commit</span></code>?</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">id</span></code>, <code class="docutils literal notranslate"><span class="pre">kind</span></code>, <code class="docutils literal notranslate"><span class="pre">spec_hash</span></code>?, <code class="docutils literal notranslate"><span class="pre">content_hash</span></code>?, <code class="docutils literal notranslate"><span class="pre">current_method</span></code> [review], <code class="docutils literal notranslate"><span class="pre">current_text</span></code> [review], <code class="docutils literal notranslate"><span class="pre">current_numbers</span></code> [review], <code class="docutils literal notranslate"><span class="pre">stale_method</span></code> [review], <code class="docutils literal notranslate"><span class="pre">stale_text</span></code> [review], <code class="docutils literal notranslate"><span class="pre">stale_numbers</span></code> [review], <code class="docutils literal notranslate"><span class="pre">unbuilt</span></code> [review], <code class="docutils literal notranslate"><span class="pre">stale_pipeline</span></code> [review], <code class="docutils literal notranslate"><span class="pre">open_hole</span></code>, <code class="docutils literal notranslate"><span class="pre">unprovenanced</span></code>, <code class="docutils literal notranslate"><span class="pre">commit</span></code>?</p></td>
 </tr>
 <tr class="row-even"><td><p>verdict_not_counted</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">verdict</span></code>, <code class="docutils literal notranslate"><span class="pre">taken_back_by</span></code>, <code class="docutils literal notranslate"><span class="pre">review_count</span></code></p></td>
@@ -1080,7 +1089,7 @@ Julia</label><div class="sd-tab-content docutils">
 <td><p><code class="docutils literal notranslate"><span class="pre">exact</span></code>, <code class="docutils literal notranslate"><span class="pre">match</span></code>, <code class="docutils literal notranslate"><span class="pre">appended</span></code>, <code class="docutils literal notranslate"><span class="pre">mismatch</span></code>, <code class="docutils literal notranslate"><span class="pre">unbuilt</span></code>, <code class="docutils literal notranslate"><span class="pre">unverifiable</span></code></p></td>
 </tr>
 <tr class="row-odd"><td><p>pin</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pinned</span></code>, <code class="docutils literal notranslate"><span class="pre">kept</span></code>, <code class="docutils literal notranslate"><span class="pre">moved</span></code>, <code class="docutils literal notranslate"><span class="pre">stale</span></code>, <code class="docutils literal notranslate"><span class="pre">dropped</span></code>, <code class="docutils literal notranslate"><span class="pre">not_built</span></code>, <code class="docutils literal notranslate"><span class="pre">restored</span></code>, <code class="docutils literal notranslate"><span class="pre">removed</span></code>, <code class="docutils literal notranslate"><span class="pre">held</span></code>, <code class="docutils literal notranslate"><span class="pre">renamed</span></code>, <code class="docutils literal notranslate"><span class="pre">other_side</span></code>, <code class="docutils literal notranslate"><span class="pre">both_sides</span></code>, <code class="docutils literal notranslate"><span class="pre">redrawn</span></code>, <code class="docutils literal notranslate"><span class="pre">unlocked</span></code>, <code class="docutils literal notranslate"><span class="pre">stood_in</span></code>, <code class="docutils literal notranslate"><span class="pre">differs</span></code>, <code class="docutils literal notranslate"><span class="pre">lost</span></code>, <code class="docutils literal notranslate"><span class="pre">unsynced</span></code>, <code class="docutils literal notranslate"><span class="pre">display_away</span></code>, <code class="docutils literal notranslate"><span class="pre">outside</span></code>, <code class="docutils literal notranslate"><span class="pre">passed_over</span></code>, <code class="docutils literal notranslate"><span class="pre">unchecked</span></code>, <code class="docutils literal notranslate"><span class="pre">id_changed</span></code>, <code class="docutils literal notranslate"><span class="pre">let_go</span></code>, <code class="docutils literal notranslate"><span class="pre">relocated</span></code>, <code class="docutils literal notranslate"><span class="pre">glob_name</span></code>, <code class="docutils literal notranslate"><span class="pre">lfs</span></code>, <code class="docutils literal notranslate"><span class="pre">no_snapshot</span></code>, <code class="docutils literal notranslate"><span class="pre">store_away</span></code>, <code class="docutils literal notranslate"><span class="pre">unreachable</span></code>, <code class="docutils literal notranslate"><span class="pre">fetched</span></code>, <code class="docutils literal notranslate"><span class="pre">unfetched</span></code>, <code class="docutils literal notranslate"><span class="pre">behind</span></code>, <code class="docutils literal notranslate"><span class="pre">at_snapshot</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pinned</span></code>, <code class="docutils literal notranslate"><span class="pre">kept</span></code>, <code class="docutils literal notranslate"><span class="pre">moved</span></code>, <code class="docutils literal notranslate"><span class="pre">stale</span></code>, <code class="docutils literal notranslate"><span class="pre">dropped</span></code>, <code class="docutils literal notranslate"><span class="pre">not_built</span></code>, <code class="docutils literal notranslate"><span class="pre">restored</span></code>, <code class="docutils literal notranslate"><span class="pre">removed</span></code>, <code class="docutils literal notranslate"><span class="pre">held</span></code>, <code class="docutils literal notranslate"><span class="pre">renamed</span></code>, <code class="docutils literal notranslate"><span class="pre">other_side</span></code>, <code class="docutils literal notranslate"><span class="pre">both_sides</span></code>, <code class="docutils literal notranslate"><span class="pre">redrawn</span></code>, <code class="docutils literal notranslate"><span class="pre">unlocked</span></code>, <code class="docutils literal notranslate"><span class="pre">stood_in</span></code>, <code class="docutils literal notranslate"><span class="pre">differs</span></code>, <code class="docutils literal notranslate"><span class="pre">lost</span></code>, <code class="docutils literal notranslate"><span class="pre">unsynced</span></code>, <code class="docutils literal notranslate"><span class="pre">display_away</span></code>, <code class="docutils literal notranslate"><span class="pre">outside</span></code>, <code class="docutils literal notranslate"><span class="pre">passed_over</span></code>, <code class="docutils literal notranslate"><span class="pre">unchecked</span></code>, <code class="docutils literal notranslate"><span class="pre">id_changed</span></code>, <code class="docutils literal notranslate"><span class="pre">let_go</span></code>, <code class="docutils literal notranslate"><span class="pre">relocated</span></code>, <code class="docutils literal notranslate"><span class="pre">glob_name</span></code>, <code class="docutils literal notranslate"><span class="pre">lfs</span></code>, <code class="docutils literal notranslate"><span class="pre">no_snapshot</span></code>, <code class="docutils literal notranslate"><span class="pre">store_away</span></code>, <code class="docutils literal notranslate"><span class="pre">still_used</span></code>, <code class="docutils literal notranslate"><span class="pre">unreachable</span></code>, <code class="docutils literal notranslate"><span class="pre">fetched</span></code>, <code class="docutils literal notranslate"><span class="pre">unfetched</span></code>, <code class="docutils literal notranslate"><span class="pre">behind</span></code>, <code class="docutils literal notranslate"><span class="pre">at_snapshot</span></code></p></td>
 </tr>
 <tr class="row-even"><td><p>store_problem</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">wrong_file</span></code>, <code class="docutils literal notranslate"><span class="pre">no_record</span></code>, <code class="docutils literal notranslate"><span class="pre">unreadable_record</span></code></p></td>
@@ -1159,7 +1168,7 @@ Julia</label><div class="sd-tab-content docutils">
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">beside</span></code></p></td>
 <td><p>an object</p></td>
-<td><p>The citation the number sits beside: one that writes the same number, or one whose unit it has and whose stored value it is within 5% of; null, with <code class="docutils literal notranslate"><span class="pre">--all</span></code>, for a number beside none</p></td>
+<td><p>The citation the number sits beside: one that writes the same number, or writes it with the other sign, or one whose unit it has and whose stored value it is within 5% of; null, with <code class="docutils literal notranslate"><span class="pre">--all</span></code>, for a number beside none</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">body</span></code></p></td>
 <td><p>text</p></td>
@@ -1309,41 +1318,41 @@ Julia</label><div class="sd-tab-content docutils">
 <td><p>true or false</p></td>
 <td><p>Whether the review is of what is there now</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">current_definition</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">current_method</span></code></p></td>
 <td><p>a list of objects</p></td>
-<td><p>Reviews of the definition that are current</p></td>
+<td><p>Reviews of how it is made that are current</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">current_value</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">current_numbers</span></code></p></td>
 <td><p>a list of objects</p></td>
-<td><p>Reviews of the value that are current</p></td>
+<td><p>Reviews of its data, from before 0.9.2, that are current</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">data</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">current_text</span></code></p></td>
+<td><p>a list of objects</p></td>
+<td><p>Reviews of its text that are current</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">data</span></code></p></td>
 <td><p>any JSON</p></td>
 <td><p>What else the auditor gave</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">data_format</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">data_format</span></code></p></td>
 <td><p>text</p></td>
 <td><p>The format of the file with the values</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">dataframes</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">dataframes</span></code></p></td>
 <td><p>a list of objects</p></td>
 <td><p>The dataframes</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">date_col_drift</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">date_col_drift</span></code></p></td>
 <td><p>a list of objects</p></td>
 <td><p>Dataframes whose <code class="docutils literal notranslate"><span class="pre">date_col</span></code> is not the lockfile’s</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">dead_links</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">dead_links</span></code></p></td>
 <td><p>a list of objects</p></td>
 <td><p>Links in the staged pages that lead nowhere</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">declared_path</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">declared_path</span></code></p></td>
 <td><p>text</p></td>
 <td><p>Where the manifest says its file is</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">definition_review</span></code></p></td>
-<td><p>text</p></td>
-<td><p>How the reviews of its definition stand: <code class="docutils literal notranslate"><span class="pre">current</span></code>, <code class="docutils literal notranslate"><span class="pre">out</span> <span class="pre">of</span> <span class="pre">date</span></code> or <code class="docutils literal notranslate"><span class="pre">none</span></code></p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">deleted</span></code></p></td>
 <td><p>true or false</p></td>
@@ -1517,101 +1526,101 @@ Julia</label><div class="sd-tab-content docutils">
 <td><p>a list of objects</p></td>
 <td><p>The snapshots that go to the trash, or would</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">hashed_before</span></code></p></td>
-<td><p>text</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">0.9.0</span></code> where the review is out of date only because it was recorded before that version: its definition is the one reviewed, or it is of a model’s file and has no record of its scores; else null</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">help</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">help</span></code></p></td>
 <td><p>text</p></td>
 <td><p>The help, as a person reads it</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">hint</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">hint</span></code></p></td>
 <td><p>text</p></td>
 <td><p>What to do about it, a command to type on a line of its own; null where the message says it</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">holds</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">holds</span></code></p></td>
 <td><p>a list of objects</p></td>
 <td><p>The pipelines with a snapshot in the store</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">host</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">host</span></code></p></td>
 <td><p>text</p></td>
 <td><p>The computer that wrote the note</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">id</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">id</span></code></p></td>
 <td><p>an ID</p></td>
 <td><p>The asset or pipeline: <code class="docutils literal notranslate"><span class="pre">PIPELINE:KIND/NAME</span></code>, or the pipeline’s ID</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">in_cone</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">in_cone</span></code></p></td>
 <td><p>true or false</p></td>
 <td><p>Whether what is audited was made from it; null where everything was audited</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">in_use</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">in_use</span></code></p></td>
 <td><p>true or false</p></td>
 <td><p>Whether commands here use this store: false where <code class="docutils literal notranslate"><span class="pre">CHARTBOOK_STORE</span></code> names another</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">index_changes</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">index_changes</span></code></p></td>
 <td><p>a list of objects</p></td>
 <td><p>The fields of the index itself that changed</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">index_skipped</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">index_skipped</span></code></p></td>
 <td><p>text</p></td>
 <td><p>Why the snapshot has no index; null where it has one</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">inline_errors</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">inline_errors</span></code></p></td>
 <td><p>a list of texts</p></td>
 <td><p>The values in the text that are not the stored ones</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">inline_passed</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">inline_passed</span></code></p></td>
 <td><p>true or false</p></td>
 <td><p>Whether the values in the text are the stored ones</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">inputs</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">inputs</span></code></p></td>
 <td><p>a list of objects</p></td>
 <td><p>What was pinned for each project that ran</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">inputs_check</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">inputs_check</span></code></p></td>
 <td><p>an object</p></td>
 <td><p>Whether the pins are those the manifest asks for; null where only the outputs were checked</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">keep_days</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">keep_days</span></code></p></td>
 <td><p>any JSON</p></td>
 <td><p>Every snapshot made in so many days stays</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">kept</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">kept</span></code></p></td>
 <td><p>a list of objects</p></td>
 <td><p>The snapshots that stay</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">kept_after_all</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">kept_after_all</span></code></p></td>
 <td><p>a list of objects</p></td>
 <td><p>Snapshots that were to go, and came into use before they were moved</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">kept_by</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">kept_by</span></code></p></td>
 <td><p>a list of texts</p></td>
 <td><p>The snapshots, by their folders’ names, whose file it is</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">key_cols</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">key_cols</span></code></p></td>
 <td><p>a list of texts</p></td>
 <td><p>The columns that name a row</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">kind</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">kind</span></code></p></td>
 <td><p>text</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">dataframe</span></code>, <code class="docutils literal notranslate"><span class="pre">chart</span></code>, <code class="docutils literal notranslate"><span class="pre">table</span></code>, <code class="docutils literal notranslate"><span class="pre">notebook</span></code>, <code class="docutils literal notranslate"><span class="pre">note</span></code>, <code class="docutils literal notranslate"><span class="pre">model</span></code>, <code class="docutils literal notranslate"><span class="pre">file</span></code>, <code class="docutils literal notranslate"><span class="pre">claim</span></code> or <code class="docutils literal notranslate"><span class="pre">pipeline</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">label</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">label</span></code></p></td>
 <td><p>text</p></td>
 <td><p>What a person calls it</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">last_used</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">last_used</span></code></p></td>
 <td><p>a day</p></td>
 <td><p>The day the project was last run</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">lead_id</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">lead_id</span></code></p></td>
 <td><p>text</p></td>
 <td><p>The ID of the note a match in a collection is shown under</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">left_alone</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">left_alone</span></code></p></td>
 <td><p>a list of objects</p></td>
 <td><p>Pipelines of which nothing goes, as a file is missing, or a snapshot has no record yet</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">left_in</span></code></p></td>
+<td><p>a list of objects</p></td>
+<td><p>The stores that hold the pipeline too and were left as they are, being somebody else’s or ones you only read</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">left_over</span></code></p></td>
 <td><p>a list of objects</p></td>
@@ -1679,107 +1688,115 @@ Julia</label><div class="sd-tab-content docutils">
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">matches</span></code></p></td>
 <td><p>true or false</p></td>
-<td><p>Whether the number is right for the value stored now, as a link would be checked</p></td>
+<td><p>Whether the number is right for the value stored now, as a link would be checked; for one written with the other sign, whether it would be with that sign</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">message</span></code></p></td>
 <td><p>text</p></td>
 <td><p>What a person is told</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">missing</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">method_review</span></code></p></td>
+<td><p>text</p></td>
+<td><p>How the reviews of how it is made stand: <code class="docutils literal notranslate"><span class="pre">current</span></code>, <code class="docutils literal notranslate"><span class="pre">out</span> <span class="pre">of</span> <span class="pre">date</span></code> or <code class="docutils literal notranslate"><span class="pre">none</span></code>; null where it takes none</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">missing</span></code></p></td>
 <td><p>text</p></td>
 <td><p>The first of the files that are missing</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">missing_count</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">missing_count</span></code></p></td>
 <td><p>a whole number</p></td>
 <td><p>How many files are missing</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">models</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">models</span></code></p></td>
 <td><p>a list of objects</p></td>
 <td><p>The models</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">moved</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">moved</span></code></p></td>
 <td><p>true or false</p></td>
 <td><p>Whether anything was moved</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">moved_bytes</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">moved_bytes</span></code></p></td>
 <td><p>bytes</p></td>
 <td><p>How much was moved</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">moved_count</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">moved_count</span></code></p></td>
 <td><p>a whole number</p></td>
 <td><p>How many snapshots were moved</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">n</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">n</span></code></p></td>
 <td><p>any JSON</p></td>
 <td><p>The number of observations</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">name</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">name</span></code></p></td>
 <td><p>text</p></td>
 <td><p>The name a person gave it</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">needed</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">needed</span></code></p></td>
 <td><p>true or false</p></td>
 <td><p>Whether there is something left to move</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">new</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">new</span></code></p></td>
 <td><p>text</p></td>
 <td><p>The content hash it is pinned to now</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">new_versions</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">new_versions</span></code></p></td>
 <td><p>a list of objects</p></td>
 <td><p>New versions of assets that are kept for good (<code class="docutils literal notranslate"><span class="pre">keep</span> <span class="pre">=</span> <span class="pre">true</span></code>)</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">newest</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">newest</span></code></p></td>
 <td><p>a time</p></td>
 <td><p>When the newest snapshot was made</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">newest_snapshot</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">newest_snapshot</span></code></p></td>
 <td><p>an object</p></td>
 <td><p>The snapshot that a pipeline which depends on this one gets by its next update</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">not_built</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">not_built</span></code></p></td>
 <td><p>a list of objects</p></td>
 <td><p>What is declared and has no file yet</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">not_forgotten</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">not_forgotten</span></code></p></td>
 <td><p>a list of objects</p></td>
 <td><p>The notes that could not be removed</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">not_listed</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">not_listed</span></code></p></td>
 <td><p>a list of objects</p></td>
 <td><p>Records that this version of ChartBook cannot read, and folders of snapshots with no record yet</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">not_restored</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">not_restored</span></code></p></td>
 <td><p>a list of objects</p></td>
 <td><p>What could not be put back</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">not_staged</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">not_staged</span></code></p></td>
 <td><p>a list of IDs</p></td>
 <td><p>What is not in the folder, as its data is in a source and not in a file</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">note</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">note</span></code></p></td>
 <td><p>text</p></td>
 <td><p>A remark on the value or the check</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">note_count</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">note_count</span></code></p></td>
 <td><p>a whole number</p></td>
 <td><p>How many notes of the collection match</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">notebooks</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">notebooks</span></code></p></td>
 <td><p>a list of objects</p></td>
 <td><p>The notebooks</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">notes</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">notes</span></code></p></td>
 <td><p>a list of objects</p></td>
 <td><p>The notes</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">number</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">number</span></code></p></td>
 <td><p>a whole number</p></td>
 <td><p>The number of the <code class="docutils literal notranslate"><span class="pre">\cbcheck</span></code>, counted from 1; null for another command</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">numbers</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">numbers</span></code></p></td>
 <td><p>a list of objects</p></td>
 <td><p>Each number cited in the pages or the paper that is not the stored one, as <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span> <span class="pre">--check</span></code> gives it</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">numbers_review</span></code></p></td>
+<td><p>text</p></td>
+<td><p>How the reviews of its data, from before 0.9.2, stand: <code class="docutils literal notranslate"><span class="pre">current</span></code>, <code class="docutils literal notranslate"><span class="pre">out</span> <span class="pre">of</span> <span class="pre">date</span></code> or <code class="docutils literal notranslate"><span class="pre">none</span></code>; null where there are none</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">object_count</span></code></p></td>
 <td><p>a whole number</p></td>
@@ -1861,165 +1878,173 @@ Julia</label><div class="sd-tab-content docutils">
 <td><p>true or false</p></td>
 <td><p>Whether nothing was found wrong</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">path</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">passed_over</span></code></p></td>
+<td><p>a list of texts</p></td>
+<td><p>The read-only stores that the catalog lists before the one the snapshot is in, by their names; empty where <code class="docutils literal notranslate"><span class="pre">--store</span></code> or the catalog’s <code class="docutils literal notranslate"><span class="pre">pipelines</span></code> says where it goes</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">path</span></code></p></td>
 <td><p>a path</p></td>
 <td><p>The file or the folder</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">paths</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">paths</span></code></p></td>
 <td><p>a list of paths</p></td>
 <td><p>The files</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">pending</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">pending</span></code></p></td>
 <td><p>a list of objects</p></td>
 <td><p>What <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">outputs</span></code> would change, where <code class="docutils literal notranslate"><span class="pre">--check</span></code> or a missing file kept it from writing</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">person</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">person</span></code></p></td>
 <td><p>text</p></td>
 <td><p>Whose the note is, by their email in git</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">pin_count</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">pin_count</span></code></p></td>
 <td><p>a whole number</p></td>
 <td><p>How many assets are pinned</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">pins</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">pins</span></code></p></td>
 <td><p>an object</p></td>
 <td><p>What was pinned, as <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">inputs</span></code> says it</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">pipeline</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">pipeline</span></code></p></td>
 <td><p>text</p></td>
 <td><p>The pipeline’s ID; in a list of one kind and of <code class="docutils literal notranslate"><span class="pre">audit</span> <span class="pre">--impact</span></code>, that of the project the command was typed in, and null outside one</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">pipeline_count</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">pipeline_count</span></code></p></td>
 <td><p>a whole number</p></td>
 <td><p>How many pipelines there are; of <code class="docutils literal notranslate"><span class="pre">audit</span> <span class="pre">--impact</span></code>, how many others of the catalog were looked at</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">pipeline_ids</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">pipeline_ids</span></code></p></td>
 <td><p>a list of texts</p></td>
 <td><p>The pipelines with a snapshot in the store</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">pipelines</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">pipelines</span></code></p></td>
 <td><p>a list of objects</p></td>
 <td><p>The pipelines</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">position</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">position</span></code></p></td>
 <td><p>a whole number</p></td>
 <td><p>Where on the line <code class="docutils literal notranslate"><span class="pre">cited</span></code> starts, counted from 1 in characters; null where the line does not have it as written</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">problems</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">problems</span></code></p></td>
 <td><p>a list of objects</p></td>
 <td><p>What is wrong</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">project</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">project</span></code></p></td>
 <td><p>text</p></td>
 <td><p>The project, by its pipeline’s ID</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">query</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">query</span></code></p></td>
 <td><p>text</p></td>
 <td><p>What was searched for</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">ran</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ran</span></code></p></td>
 <td><p>a list of objects</p></td>
 <td><p>Each pipeline whose script ran, in order</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ran_at</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">ran_at</span></code></p></td>
 <td><p>a time</p></td>
 <td><p>When the gc ran whose files were put back; null where there was none</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">range</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">range</span></code></p></td>
 <td><p>any JSON</p></td>
 <td><p>The range the value lies in</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">reachable</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">reachable</span></code></p></td>
 <td><p>true or false</p></td>
 <td><p>Whether the store can be read now</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">read_by</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">read_by</span></code></p></td>
 <td><p>a list of objects</p></td>
 <td><p>Who reads which version, from the earliest made to the latest</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">read_files</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">read_files</span></code></p></td>
 <td><p>a list of paths</p></td>
 <td><p>The files that were read, in the order their numbers are listed</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">read_only</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">read_only</span></code></p></td>
 <td><p>true or false</p></td>
 <td><p>Whether the catalog only reads from the store</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">reader</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">reader</span></code></p></td>
 <td><p>an ID</p></td>
 <td><p>The pipeline that reads it</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">ref</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ref</span></code></p></td>
 <td><p>text</p></td>
 <td><p>What the citation names, as <code class="docutils literal notranslate"><span class="pre">PIPELINE:claim/NAME#KEY</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">refused</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">refused</span></code></p></td>
 <td><p>a list of objects</p></td>
 <td><p>Snapshots that were not copied</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">rehashed_count</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">rehashed_count</span></code></p></td>
 <td><p>a whole number</p></td>
 <td><p>How many files were hashed again; null without <code class="docutils literal notranslate"><span class="pre">--check</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">relative_to</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">relative_to</span></code></p></td>
 <td><p>a path</p></td>
 <td><p>The folder that paths in the file are written from</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">removed_assets</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">removed_assets</span></code></p></td>
 <td><p>a list of objects</p></td>
 <td><p>What the first index has and the second has not</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">removed_count</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">removed_count</span></code></p></td>
 <td><p>a whole number</p></td>
 <td><p>How many entries were taken out</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">replaced_snapshot</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">replaced_snapshot</span></code></p></td>
 <td><p>an object</p></td>
 <td><p>The newest snapshot until now, where it is of a later commit, of the main branch, or of a commit that this clone does not have, and a pipeline that depends on this one no longer gets it; null where this one comes after it</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">repositories</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">repositories</span></code></p></td>
 <td><p>a list of objects</p></td>
 <td><p>The repositories of which every clone is trusted</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">repository</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">repository</span></code></p></td>
 <td><p>text</p></td>
 <td><p>The git repository’s address</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">required</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">required</span></code></p></td>
 <td><p>true or false</p></td>
 <td><p>Whether the manifest asks for the outputs to be locked</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">requires_chartbook</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">requires_chartbook</span></code></p></td>
 <td><p>text</p></td>
-<td><p>What <code class="docutils literal notranslate"><span class="pre">requires_chartbook</span></code> was raised to; null where it is as it was</p></td>
+<td><p>What <code class="docutils literal notranslate"><span class="pre">requires_chartbook</span></code> was written as or raised to; null where it is as it was</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">rerouted</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">rerouted</span></code></p></td>
 <td><p>true or false</p></td>
 <td><p>Whether the catalog sends the pipeline’s next snapshots there now, and did not before</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">resting_ids</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">resting_ids</span></code></p></td>
 <td><p>a list of IDs</p></td>
 <td><p>The other outputs that are made from it</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">restored</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">restored</span></code></p></td>
 <td><p>a list of objects</p></td>
 <td><p>What was put back</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">results</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">results</span></code></p></td>
 <td><p>a list of objects</p></td>
 <td><p>The matches, the best first</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">review</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">review</span></code></p></td>
 <td><p>text</p></td>
 <td><p>The review’s ID</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">review_count</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">review_count</span></code></p></td>
 <td><p>a whole number</p></td>
 <td><p>How many current reviews say it</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">review_rules_not_met_count</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">review_rules_not_met_count</span></code></p></td>
 <td><p>a whole number</p></td>
 <td><p>How many review rules of the policy are not met, as <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">audit</span></code> says; null where the pipeline records no review and its policy asks for none, and where <code class="docutils literal notranslate"><span class="pre">reviews_problem</span></code> says why it is not known</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">reviewed_and_gone_count</span></code></p></td>
+<td><p>a whole number</p></td>
+<td><p>How many assets that are not there have reviews, which fails <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">audit</span></code>; null where the pipeline records no review and its policy asks for none, and where <code class="docutils literal notranslate"><span class="pre">reviews_problem</span></code> says why it is not known</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">reviews_not_staged</span></code></p></td>
 <td><p>a list of IDs</p></td>
@@ -2075,7 +2100,7 @@ Julia</label><div class="sd-tab-content docutils">
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">scope</span></code></p></td>
 <td><p>text</p></td>
-<td><p>What was reviewed: <code class="docutils literal notranslate"><span class="pre">definition</span></code>, <code class="docutils literal notranslate"><span class="pre">value</span></code> or <code class="docutils literal notranslate"><span class="pre">pipeline</span></code></p></td>
+<td><p>What was reviewed: <code class="docutils literal notranslate"><span class="pre">method</span></code>, <code class="docutils literal notranslate"><span class="pre">text</span></code>, or <code class="docutils literal notranslate"><span class="pre">pipeline</span></code> for a whole dependency; <code class="docutils literal notranslate"><span class="pre">definition</span></code> or <code class="docutils literal notranslate"><span class="pre">value</span></code> of a review from before 0.9.2</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">scores</span></code></p></td>
 <td><p>any JSON</p></td>
@@ -2173,21 +2198,29 @@ Julia</label><div class="sd-tab-content docutils">
 <td><p>text</p></td>
 <td><p>The hash of the asset’s definition</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">stale_definition</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">stale_method</span></code></p></td>
 <td><p>a list of objects</p></td>
-<td><p>Reviews of a definition that has changed since</p></td>
+<td><p>Reviews of a method that has changed since</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">stale_pipeline</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">stale_numbers</span></code></p></td>
+<td><p>a list of objects</p></td>
+<td><p>Reviews of data, from before 0.9.2, that has changed since</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">stale_pipeline</span></code></p></td>
 <td><p>a list of objects</p></td>
 <td><p>Reviews of the pipeline at a commit that is no longer the one that is read</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">stale_value</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">stale_text</span></code></p></td>
 <td><p>a list of objects</p></td>
-<td><p>Reviews of a value that has changed since</p></td>
+<td><p>Reviews of a text that has changed since</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">stands_in</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">stands_in</span></code></p></td>
 <td><p>true or false</p></td>
 <td><p>Whether it stands for a snapshot that is not in a store</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">state</span></code></p></td>
+<td><p>text</p></td>
+<td><p>How the review that is asked for stands: <code class="docutils literal notranslate"><span class="pre">none</span></code>, <code class="docutils literal notranslate"><span class="pre">out</span> <span class="pre">of</span> <span class="pre">date</span></code>, or <code class="docutils literal notranslate"><span class="pre">not</span> <span class="pre">approved</span></code></p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">status</span></code></p></td>
 <td><p>text</p></td>
@@ -2241,33 +2274,41 @@ Julia</label><div class="sd-tab-content docutils">
 <td><p>text</p></td>
 <td><p>The words of the verdict that take its approval back; <code class="docutils literal notranslate"><span class="pre">?</span></code> for a question mark</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">target</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">takes_new_snapshots</span></code></p></td>
+<td><p>true or false</p></td>
+<td><p>Whether the snapshot of a project that no store names under <code class="docutils literal notranslate"><span class="pre">routed</span></code> may go into it. Where it is true of several stores, <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span></code> asks at a terminal which one, and elsewhere takes the first of them. False of a store that is read-only, that is away, or that you cannot write to; and of every store where the first that is not read-only is such a one, since nothing goes to another by itself</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">target</span></code></p></td>
 <td><p>text</p></td>
 <td><p>What it points at</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">target_hash</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">target_hash</span></code></p></td>
 <td><p>text</p></td>
-<td><p>The hash of what was reviewed</p></td>
+<td><p>The hash of what was reviewed, as the review’s file has it</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">template_commit</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">template_commit</span></code></p></td>
 <td><p>text</p></td>
 <td><p>The commit of the project template; null where it is not known</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">tex_check_count</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">tex_check_count</span></code></p></td>
 <td><p>a whole number</p></td>
 <td><p>How many times LaTeX files cite it</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">tex_errors</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">tex_errors</span></code></p></td>
 <td><p>a list of texts</p></td>
 <td><p>The citations that are wrong</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">tex_files</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">tex_files</span></code></p></td>
 <td><p>a list of paths</p></td>
 <td><p>The LaTeX files that were read, those the paper reads in among them</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">text</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">text</span></code></p></td>
 <td><p>text</p></td>
 <td><p>The documentation, in Markdown</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">text_review</span></code></p></td>
+<td><p>text</p></td>
+<td><p>How the reviews of its text stand: <code class="docutils literal notranslate"><span class="pre">current</span></code>, <code class="docutils literal notranslate"><span class="pre">out</span> <span class="pre">of</span> <span class="pre">date</span></code> or <code class="docutils literal notranslate"><span class="pre">none</span></code>; null where it takes none</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">tier</span></code></p></td>
 <td><p>any JSON</p></td>
@@ -2280,6 +2321,14 @@ Julia</label><div class="sd-tab-content docutils">
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">to_snapshot</span></code></p></td>
 <td><p>true or false</p></td>
 <td><p>Whether it was built and has no snapshot of it yet: <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span></code> in its folder makes one</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">to_type</span></code></p></td>
+<td><p>text</p></td>
+<td><p>The command that records the review, with a place for the reviewer’s name; null where a reviewer did not approve it, which is changed first</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">todo</span></code></p></td>
+<td><p>a list of objects</p></td>
+<td><p>The reviews left to give, in the order to give them</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">tool</span></code></p></td>
 <td><p>text</p></td>
@@ -2356,14 +2405,6 @@ Julia</label><div class="sd-tab-content docutils">
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">value_count</span></code></p></td>
 <td><p>a whole number</p></td>
 <td><p>How many values the file has</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">value_refreshed_since_review</span></code></p></td>
-<td><p>true or false</p></td>
-<td><p>Whether its definition is reviewed and its value has changed since</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">value_review</span></code></p></td>
-<td><p>text</p></td>
-<td><p>How the reviews of its numbers stand: <code class="docutils literal notranslate"><span class="pre">current</span></code>, <code class="docutils literal notranslate"><span class="pre">out</span> <span class="pre">of</span> <span class="pre">date</span></code> or <code class="docutils literal notranslate"><span class="pre">none</span></code></p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">values</span></code></p></td>
 <td><p>any JSON</p></td>
@@ -2502,7 +2543,7 @@ Julia</label><div class="sd-tab-content docutils">
   >
         
 <a
-    href="https://github.com/backofficedev/chartbook/edit/main/docs_src/{path}"
+    href="https://github.com/backofficedev/chartbook/edit/main/docs_src/reference/json.md"
     rel="nofollow"
     class="edit-page-source"
     >Edit on GitHub</a
@@ -2524,19 +2565,25 @@ Julia</label><div class="sd-tab-content docutils">
   <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../getting-started.html">Quickstart</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../tutorials/explore-a-catalog.html">Tutorial: Three Projects, One Catalog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Everyday Work</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide/convert-a-project.html">Bring a Project You Already Have</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide/starting-a-project.html">Start a New Project From the Template</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../guide/find-your-work.html">Find Your Work Again</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide/catalogs-and-data.html">Share With Your Co-authors</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Papers and Audits</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide/a-whole-paper.html">Check a Whole Paper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
@@ -2551,9 +2598,7 @@ Julia</label><div class="sd-tab-content docutils">
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../upgrading.html">Upgrading</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../contributing.html">Contributing</a></li>
@@ -2738,19 +2783,25 @@ Julia</label><div class="sd-tab-content docutils">
   <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../getting-started.html">Quickstart</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../tutorials/explore-a-catalog.html">Tutorial: Three Projects, One Catalog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Everyday Work</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide/convert-a-project.html">Bring a Project You Already Have</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide/starting-a-project.html">Start a New Project From the Template</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../guide/find-your-work.html">Find Your Work Again</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide/catalogs-and-data.html">Share With Your Co-authors</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Papers and Audits</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide/a-whole-paper.html">Check a Whole Paper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
@@ -2765,9 +2816,7 @@ Julia</label><div class="sd-tab-content docutils">
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../upgrading.html">Upgrading</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../contributing.html">Contributing</a></li>
@@ -2795,11 +2844,11 @@ Julia</label><div class="sd-tab-content docutils">
 
 
 
-  <script src="../_static/documentation_options.js?v=997b7ba1"></script>
+  <script src="../_static/documentation_options.js?v=0b04a54a"></script>
   <script src="../_static/doctools.js?v=c73fddf3"></script>
   <script src="../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
-  <script src="../_static/copybutton.js?v=f281be69"></script>
+  <script src="../_static/copybutton.js?v=790d379a"></script>
   <script src="../_static/design-tabs.js?v=f930bc37"></script>
     </body>
 </html>

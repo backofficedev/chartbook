@@ -29,7 +29,7 @@
     <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
-    <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
+    <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=a67e0a27" />
 
 
   <link rel="icon" href="../../_static/logo.png" />
@@ -426,26 +426,32 @@ pipe, and <code class="docutils literal notranslate"><span class="pre">NO_COLOR<
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook._say.dim" title="chartbook._say.dim"><code class="xref py py-obj docutils literal notranslate"><span class="pre">dim</span></code></a></p></td>
 <td><p>What only some look for.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook._say.error" title="chartbook._say.error"><code class="xref py py-obj docutils literal notranslate"><span class="pre">error</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook._say.ended" title="chartbook._say.ended"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ended</span></code></a></p></td>
+<td><p>A message with the full stop of its last sentence; one that ends in a command to type has none, since it would be pasted with it.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook._say.error" title="chartbook._say.error"><code class="xref py py-obj docutils literal notranslate"><span class="pre">error</span></code></a></p></td>
 <td><p>What stopped the command. <code class="docutils literal notranslate"><span class="pre">--json</span></code> reads it here: its first line is the <code class="docutils literal notranslate"><span class="pre">message</span></code>, and what is said after it the <code class="docutils literal notranslate"><span class="pre">hint</span></code>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook._say.first" title="chartbook._say.first"><code class="xref py py-obj docutils literal notranslate"><span class="pre">first</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook._say.first" title="chartbook._say.first"><code class="xref py py-obj docutils literal notranslate"><span class="pre">first</span></code></a></p></td>
 <td><p>A line for each of many things: the first ten, and <code class="docutils literal notranslate">&#160; <span class="pre">and</span> <span class="pre">290</span> <span class="pre">more</span></code>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook._say.folded" title="chartbook._say.folded"><code class="xref py py-obj docutils literal notranslate"><span class="pre">folded</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook._say.folded" title="chartbook._say.folded"><code class="xref py py-obj docutils literal notranslate"><span class="pre">folded</span></code></a></p></td>
 <td><p>Prose folded between words to <em>wide</em> columns; a command in backticks is never broken, and a line that begins with a space is left as it is.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook._say.good" title="chartbook._say.good"><code class="xref py py-obj docutils literal notranslate"><span class="pre">good</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook._say.good" title="chartbook._say.good"><code class="xref py py-obj docutils literal notranslate"><span class="pre">good</span></code></a></p></td>
 <td><p>The word that says it went well.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook._say.in_parts" title="chartbook._say.in_parts"><code class="xref py py-obj docutils literal notranslate"><span class="pre">in_parts</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook._say.in_parts" title="chartbook._say.in_parts"><code class="xref py py-obj docutils literal notranslate"><span class="pre">in_parts</span></code></a></p></td>
 <td><p>A message as it is read: what is wrong in one sentence, below it what to do, and a command it ends in alone on its line.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook._say.line" title="chartbook._say.line"><code class="xref py py-obj docutils literal notranslate"><span class="pre">line</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook._say.line" title="chartbook._say.line"><code class="xref py py-obj docutils literal notranslate"><span class="pre">line</span></code></a></p></td>
 <td><p>A line of prose, folded at a terminal.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook._say.near" title="chartbook._say.near"><code class="xref py py-obj docutils literal notranslate"><span class="pre">near</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook._say.near" title="chartbook._say.near"><code class="xref py py-obj docutils literal notranslate"><span class="pre">near</span></code></a></p></td>
 <td><p>A path as it is shortest for whoever is here: from this folder if it is in it, from <code class="docutils literal notranslate"><span class="pre">~</span></code> if it is in their home, else whole.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook._say.nearest" title="chartbook._say.nearest"><code class="xref py py-obj docutils literal notranslate"><span class="pre">nearest</span></code></a></p></td>
+<td><p>What follows a name that nothing has: the one it was likely meant for, else those there are. <code class="docutils literal notranslate"><span class="pre">what</span></code> is what they are: <code class="docutils literal notranslate"><span class="pre">Its</span> <span class="pre">claims</span></code>.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook._say.note" title="chartbook._say.note"><code class="xref py py-obj docutils literal notranslate"><span class="pre">note</span></code></a></p></td>
 <td><p>What may surprise, and asks for nothing.</p></td>
@@ -487,10 +493,13 @@ pipe, and <code class="docutils literal notranslate"><span class="pre">NO_COLOR<
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook._say.to_type" title="chartbook._say.to_type"><code class="xref py py-obj docutils literal notranslate"><span class="pre">to_type</span></code></a></p></td>
 <td><p>Commands to copy, each alone on its line, after the words that say what they are for: <code class="docutils literal notranslate"><span class="pre">To</span> <span class="pre">move</span> <span class="pre">them:</span></code>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook._say.warning" title="chartbook._say.warning"><code class="xref py py-obj docutils literal notranslate"><span class="pre">warning</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook._say.warned" title="chartbook._say.warned"><code class="xref py py-obj docutils literal notranslate"><span class="pre">warned</span></code></a></p></td>
+<td><p>The warnings said in this command and, for a build’s own commands, in the one that runs the build. Kept in the command’s context: a build called from Python has none.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook._say.warning" title="chartbook._say.warning"><code class="xref py py-obj docutils literal notranslate"><span class="pre">warning</span></code></a></p></td>
 <td><p>What the person should know and can do something about. Once in a command, however many places find it, and never of what they meant to do.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook._say.when" title="chartbook._say.when"><code class="xref py py-obj docutils literal notranslate"><span class="pre">when</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook._say.when" title="chartbook._say.when"><code class="xref py py-obj docutils literal notranslate"><span class="pre">when</span></code></a></p></td>
 <td><p>A time that a store or a file holds, as a person reads it: <code class="docutils literal notranslate"><span class="pre">2026-10-13</span> <span class="pre">18:22</span> <span class="pre">UTC</span></code>.</p></td>
 </tr>
 </tbody>
@@ -500,7 +509,10 @@ pipe, and <code class="docutils literal notranslate"><span class="pre">NO_COLOR<
 <h3>Data<a class="headerlink" href="#data" title="Link to this heading">¶</a></h3>
 <table class="autosummary longtable docutils align-left">
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook._say.WIDEST" title="chartbook._say.WIDEST"><code class="xref py py-obj docutils literal notranslate"><span class="pre">WIDEST</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook._say.WARNED_ENV_VAR" title="chartbook._say.WARNED_ENV_VAR"><code class="xref py py-obj docutils literal notranslate"><span class="pre">WARNED_ENV_VAR</span></code></a></p></td>
+<td></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook._say.WIDEST" title="chartbook._say.WIDEST"><code class="xref py py-obj docutils literal notranslate"><span class="pre">WIDEST</span></code></a></p></td>
 <td></td>
 </tr>
 </tbody>
@@ -521,6 +533,12 @@ pipe, and <code class="docutils literal notranslate"><span class="pre">NO_COLOR<
 <dd><p>None</p>
 </dd></dl>
 
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="chartbook._say.WARNED_ENV_VAR">
+<span class="sig-prename descclassname"><span class="pre">chartbook._say.</span></span><span class="sig-name descname"><span class="pre">WARNED_ENV_VAR</span></span><a class="headerlink" href="#chartbook._say.WARNED_ENV_VAR" title="Link to this definition">¶</a></dt>
+<dd><p>‘CHARTBOOK_WARNED’</p>
 </dd></dl>
 
 <dl class="py data">
@@ -580,6 +598,12 @@ came with the same four lines of what to type.</p>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="chartbook._say.ended">
+<span class="sig-prename descclassname"><span class="pre">chartbook._say.</span></span><span class="sig-name descname"><span class="pre">ended</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">said</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/_say.html#ended"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook._say.ended" title="Link to this definition">¶</a></dt>
+<dd><p>A message with the full stop of its last sentence; one that ends in a command to type has none, since it would be pasted with it.</p>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="chartbook._say.error">
 <span class="sig-prename descclassname"><span class="pre">chartbook._say.</span></span><span class="sig-name descname"><span class="pre">error</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">said</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/_say.html#error"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook._say.error" title="Link to this definition">¶</a></dt>
 <dd><p>What stopped the command. <code class="docutils literal notranslate"><span class="pre">--json</span></code> reads it here: its first line is the <code class="docutils literal notranslate"><span class="pre">message</span></code>, and what is said after it the <code class="docutils literal notranslate"><span class="pre">hint</span></code>.</p>
@@ -626,7 +650,14 @@ that has lines of its own keeps them.</p>
 <dt class="sig sig-object py" id="chartbook._say.near">
 <span class="sig-prename descclassname"><span class="pre">chartbook._say.</span></span><span class="sig-name descname"><span class="pre">near</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Union" title="(in Python v3.15)"><span class="pre">Union</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/os.html#os.PathLike" title="(in Python v3.15)"><span class="pre">os.PathLike</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/_say.html#near"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook._say.near" title="Link to this definition">¶</a></dt>
 <dd><p>A path as it is shortest for whoever is here: from this folder if it is in it, from <code class="docutils literal notranslate"><span class="pre">~</span></code> if it is in their home, else whole.</p>
+<p>Typed in the home folder itself, it is from <code class="docutils literal notranslate"><span class="pre">~</span></code> too.</p>
 <p>Not for a command to type: :func:<code class="docutils literal notranslate"><span class="pre">chartbook.missing._quoted</span></code> writes one there.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook._say.nearest">
+<span class="sig-prename descclassname"><span class="pre">chartbook._say.</span></span><span class="sig-name descname"><span class="pre">nearest</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">wanted</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">names</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Iterable" title="(in Python v3.15)"><span class="pre">Iterable</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">what</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/_say.html#nearest"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook._say.nearest" title="Link to this definition">¶</a></dt>
+<dd><p>What follows a name that nothing has: the one it was likely meant for, else those there are. <code class="docutils literal notranslate"><span class="pre">what</span></code> is what they are: <code class="docutils literal notranslate"><span class="pre">Its</span> <span class="pre">claims</span></code>.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -708,9 +739,20 @@ behind the commit, <code class="docutils literal notranslate"><span class="pre">
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="chartbook._say.warned">
+<span class="sig-prename descclassname"><span class="pre">chartbook._say.</span></span><span class="sig-name descname"><span class="pre">warned</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#set" title="(in Python v3.15)"><span class="pre">set</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/_say.html#warned"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook._say.warned" title="Link to this definition">¶</a></dt>
+<dd><p>The warnings said in this command and, for a build’s own commands, in the one that runs the build. Kept in the command’s context: a build called from Python has none.</p>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="chartbook._say.warning">
-<span class="sig-prename descclassname"><span class="pre">chartbook._say.</span></span><span class="sig-name descname"><span class="pre">warning</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">said</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/_say.html#warning"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook._say.warning" title="Link to this definition">¶</a></dt>
+<span class="sig-prename descclassname"><span class="pre">chartbook._say.</span></span><span class="sig-name descname"><span class="pre">warning</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">said</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">same</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/_say.html#warning"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook._say.warning" title="Link to this definition">¶</a></dt>
 <dd><p>What the person should know and can do something about. Once in a command, however many places find it, and never of what they meant to do.</p>
+<dl class="myst field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>same</strong> – What stays of it where the command itself changes the rest, as by the line that it writes in chartbook.toml.</p>
+</dd>
+</dl>
 </dd></dl>
 
 <dl class="py function">
@@ -759,7 +801,7 @@ behind the commit, <code class="docutils literal notranslate"><span class="pre">
   >
         
 <a
-    href="https://github.com/backofficedev/chartbook/edit/main/docs_src/{path}"
+    href="https://github.com/backofficedev/chartbook/edit/main/docs_src/apidocs/chartbook/chartbook._say.md"
     rel="nofollow"
     class="edit-page-source"
     >Edit on GitHub</a
@@ -781,19 +823,25 @@ behind the commit, <code class="docutils literal notranslate"><span class="pre">
   <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Tutorial: Three Projects, One Catalog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Everyday Work</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/convert-a-project.html">Bring a Project You Already Have</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start a New Project From the Template</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Co-authors</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Papers and Audits</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/a-whole-paper.html">Check a Whole Paper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
@@ -808,9 +856,7 @@ behind the commit, <code class="docutils literal notranslate"><span class="pre">
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading.html">Upgrading</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
@@ -841,6 +887,7 @@ behind the commit, <code class="docutils literal notranslate"><span class="pre">
 <li><a class="reference internal" href="#chartbook._say.AsOne.each"><code class="docutils literal notranslate"><span class="pre">AsOne.each</span></code></a></li>
 </ul>
 </li>
+<li><a class="reference internal" href="#chartbook._say.WARNED_ENV_VAR"><code class="docutils literal notranslate"><span class="pre">WARNED_ENV_VAR</span></code></a></li>
 <li><a class="reference internal" href="#chartbook._say.WIDEST"><code class="docutils literal notranslate"><span class="pre">WIDEST</span></code></a></li>
 <li><a class="reference internal" href="#chartbook._say.a_few"><code class="docutils literal notranslate"><span class="pre">a_few()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook._say.advice_once"><code class="docutils literal notranslate"><span class="pre">advice_once()</span></code></a></li>
@@ -850,6 +897,7 @@ behind the commit, <code class="docutils literal notranslate"><span class="pre">
 <li><a class="reference internal" href="#chartbook._say.count"><code class="docutils literal notranslate"><span class="pre">count()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook._say.cut"><code class="docutils literal notranslate"><span class="pre">cut()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook._say.dim"><code class="docutils literal notranslate"><span class="pre">dim()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook._say.ended"><code class="docutils literal notranslate"><span class="pre">ended()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook._say.error"><code class="docutils literal notranslate"><span class="pre">error()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook._say.first"><code class="docutils literal notranslate"><span class="pre">first()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook._say.folded"><code class="docutils literal notranslate"><span class="pre">folded()</span></code></a></li>
@@ -857,6 +905,7 @@ behind the commit, <code class="docutils literal notranslate"><span class="pre">
 <li><a class="reference internal" href="#chartbook._say.in_parts"><code class="docutils literal notranslate"><span class="pre">in_parts()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook._say.line"><code class="docutils literal notranslate"><span class="pre">line()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook._say.near"><code class="docutils literal notranslate"><span class="pre">near()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook._say.nearest"><code class="docutils literal notranslate"><span class="pre">nearest()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook._say.note"><code class="docutils literal notranslate"><span class="pre">note()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook._say.paths_near"><code class="docutils literal notranslate"><span class="pre">paths_near()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook._say.plain"><code class="docutils literal notranslate"><span class="pre">plain()</span></code></a></li>
@@ -867,6 +916,7 @@ behind the commit, <code class="docutils literal notranslate"><span class="pre">
 <li><a class="reference internal" href="#chartbook._say.size"><code class="docutils literal notranslate"><span class="pre">size()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook._say.then"><code class="docutils literal notranslate"><span class="pre">then()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook._say.to_type"><code class="docutils literal notranslate"><span class="pre">to_type()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook._say.warned"><code class="docutils literal notranslate"><span class="pre">warned()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook._say.warning"><code class="docutils literal notranslate"><span class="pre">warning()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook._say.when"><code class="docutils literal notranslate"><span class="pre">when()</span></code></a></li>
 </ul>
@@ -992,6 +1042,7 @@ behind the commit, <code class="docutils literal notranslate"><span class="pre">
 <li><a class="reference internal" href="#chartbook._say.AsOne.each"><code class="docutils literal notranslate"><span class="pre">AsOne.each</span></code></a></li>
 </ul>
 </li>
+<li><a class="reference internal" href="#chartbook._say.WARNED_ENV_VAR"><code class="docutils literal notranslate"><span class="pre">WARNED_ENV_VAR</span></code></a></li>
 <li><a class="reference internal" href="#chartbook._say.WIDEST"><code class="docutils literal notranslate"><span class="pre">WIDEST</span></code></a></li>
 <li><a class="reference internal" href="#chartbook._say.a_few"><code class="docutils literal notranslate"><span class="pre">a_few()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook._say.advice_once"><code class="docutils literal notranslate"><span class="pre">advice_once()</span></code></a></li>
@@ -1001,6 +1052,7 @@ behind the commit, <code class="docutils literal notranslate"><span class="pre">
 <li><a class="reference internal" href="#chartbook._say.count"><code class="docutils literal notranslate"><span class="pre">count()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook._say.cut"><code class="docutils literal notranslate"><span class="pre">cut()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook._say.dim"><code class="docutils literal notranslate"><span class="pre">dim()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook._say.ended"><code class="docutils literal notranslate"><span class="pre">ended()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook._say.error"><code class="docutils literal notranslate"><span class="pre">error()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook._say.first"><code class="docutils literal notranslate"><span class="pre">first()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook._say.folded"><code class="docutils literal notranslate"><span class="pre">folded()</span></code></a></li>
@@ -1008,6 +1060,7 @@ behind the commit, <code class="docutils literal notranslate"><span class="pre">
 <li><a class="reference internal" href="#chartbook._say.in_parts"><code class="docutils literal notranslate"><span class="pre">in_parts()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook._say.line"><code class="docutils literal notranslate"><span class="pre">line()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook._say.near"><code class="docutils literal notranslate"><span class="pre">near()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook._say.nearest"><code class="docutils literal notranslate"><span class="pre">nearest()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook._say.note"><code class="docutils literal notranslate"><span class="pre">note()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook._say.paths_near"><code class="docutils literal notranslate"><span class="pre">paths_near()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook._say.plain"><code class="docutils literal notranslate"><span class="pre">plain()</span></code></a></li>
@@ -1018,6 +1071,7 @@ behind the commit, <code class="docutils literal notranslate"><span class="pre">
 <li><a class="reference internal" href="#chartbook._say.size"><code class="docutils literal notranslate"><span class="pre">size()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook._say.then"><code class="docutils literal notranslate"><span class="pre">then()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook._say.to_type"><code class="docutils literal notranslate"><span class="pre">to_type()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook._say.warned"><code class="docutils literal notranslate"><span class="pre">warned()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook._say.warning"><code class="docutils literal notranslate"><span class="pre">warning()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook._say.when"><code class="docutils literal notranslate"><span class="pre">when()</span></code></a></li>
 </ul>
@@ -1057,19 +1111,25 @@ behind the commit, <code class="docutils literal notranslate"><span class="pre">
   <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Tutorial: Three Projects, One Catalog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Everyday Work</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/convert-a-project.html">Bring a Project You Already Have</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start a New Project From the Template</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Co-authors</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Papers and Audits</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/a-whole-paper.html">Check a Whole Paper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
@@ -1084,9 +1144,7 @@ behind the commit, <code class="docutils literal notranslate"><span class="pre">
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading.html">Upgrading</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
@@ -1114,11 +1172,11 @@ behind the commit, <code class="docutils literal notranslate"><span class="pre">
 
 
 
-  <script src="../../_static/documentation_options.js?v=997b7ba1"></script>
+  <script src="../../_static/documentation_options.js?v=0b04a54a"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
-  <script src="../../_static/copybutton.js?v=f281be69"></script>
+  <script src="../../_static/copybutton.js?v=790d379a"></script>
   <script src="../../_static/design-tabs.js?v=f930bc37"></script>
     </body>
 </html>

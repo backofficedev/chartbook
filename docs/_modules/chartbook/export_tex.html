@@ -28,7 +28,7 @@
     <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
-    <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
+    <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=a67e0a27" />
 
 
   <link rel="icon" href="../../_static/logo.png" />
@@ -376,6 +376,7 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">urllib.parse</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">urllib.request</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">uuid</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Mapping</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span><span class="p">,</span> <span class="n">field</span>
@@ -384,7 +385,8 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Iterator</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Union</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">units</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">_say</span><span class="p">,</span> <span class="n">units</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">DependencyNotDeclaredError</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.replacing</span><span class="w"> </span><span class="kn">import</span> <span class="n">replace_when_let</span>
 
 <span class="c1">#: The files LaTeX includes: ``\\input`` the first, ``\\includegraphics`` the rest</span>
@@ -531,6 +533,26 @@
     <span class="k">return</span> <span class="p">{</span><span class="n">m</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="k">for</span> <span class="n">text</span> <span class="ow">in</span> <span class="n">_paper_text</span><span class="p">(</span><span class="n">tex_files</span><span class="p">)</span> <span class="k">for</span> <span class="n">m</span> <span class="ow">in</span> <span class="n">_CBTABLE_RE</span><span class="o">.</span><span class="n">finditer</span><span class="p">(</span><span class="n">text</span><span class="p">)}</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_undeclared_said</span><span class="p">(</span><span class="n">undeclared</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""What is said of the pipelines that a paper cites and chartbook.toml does not declare: one message for those that can be declared now, and one for each other.</span>
+
+<span class="sd">    :param undeclared: Each with its :class:`~chartbook.errors.DependencyNotDeclaredError` and what is cited of it.</span>
+<span class="sd">    """</span>
+    <span class="n">known</span> <span class="o">=</span> <span class="p">{</span><span class="n">pipeline</span><span class="p">:</span> <span class="p">(</span><span class="n">error</span><span class="o">.</span><span class="n">to_add</span><span class="p">,</span> <span class="n">cited</span><span class="p">)</span> <span class="k">for</span> <span class="n">pipeline</span><span class="p">,</span> <span class="p">(</span><span class="n">error</span><span class="p">,</span> <span class="n">cited</span><span class="p">)</span> <span class="ow">in</span> <span class="n">undeclared</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">error</span><span class="o">.</span><span class="n">to_add</span><span class="p">}</span>
+    <span class="n">said</span> <span class="o">=</span> <span class="p">[</span>
+        <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">cited</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="si">}</span><span class="s2">: cited in the paper and not exported: </span><span class="si">{</span><span class="n">error</span><span class="si">}</span><span class="s2">"</span> <span class="k">for</span> <span class="n">pipeline</span><span class="p">,</span> <span class="p">(</span><span class="n">error</span><span class="p">,</span> <span class="n">cited</span><span class="p">)</span> <span class="ow">in</span> <span class="n">undeclared</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">pipeline</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">known</span>
+    <span class="p">]</span>
+    <span class="k">if</span> <span class="n">known</span><span class="p">:</span>
+        <span class="n">one</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">known</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span>
+        <span class="n">said</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">join</span><span class="p">([</span>
+            <span class="sa">f</span><span class="s2">"the paper cites </span><span class="si">{</span><span class="s1">'a pipeline'</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">one</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">known</span><span class="p">)</span><span class="si">}</span><span class="s1"> pipelines'</span><span class="si">}</span><span class="s2"> that chartbook.toml does not declare, "</span>
+            <span class="sa">f</span><span class="s2">"so what it cites of </span><span class="si">{</span><span class="s1">'it'</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">one</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">'them'</span><span class="si">}</span><span class="s2"> is not exported:"</span><span class="p">,</span>
+            <span class="o">*</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  </span><span class="si">{</span><span class="n">pipeline</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">_say</span><span class="o">.</span><span class="n">a_few</span><span class="p">((</span><span class="n">ref</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s1">':'</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">)[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span><span class="w"> </span><span class="k">for</span><span class="w"> </span><span class="n">ref</span><span class="w"> </span><span class="ow">in</span><span class="w"> </span><span class="n">cited</span><span class="p">),</span><span class="w"> </span><span class="mi">3</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span> <span class="k">for</span> <span class="n">pipeline</span><span class="p">,</span> <span class="p">(</span><span class="n">_</span><span class="p">,</span> <span class="n">cited</span><span class="p">)</span> <span class="ow">in</span> <span class="n">known</span><span class="o">.</span><span class="n">items</span><span class="p">()),</span>
+            <span class="sa">f</span><span class="s2">"To declare </span><span class="si">{</span><span class="s1">'it'</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">one</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">'them'</span><span class="si">}</span><span class="s2">:"</span><span class="p">,</span> <span class="o">*</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  </span><span class="si">{</span><span class="n">to_add</span><span class="si">}</span><span class="s2">"</span> <span class="k">for</span> <span class="n">to_add</span><span class="p">,</span> <span class="n">_</span> <span class="ow">in</span> <span class="n">known</span><span class="o">.</span><span class="n">values</span><span class="p">()),</span>
+        <span class="p">]))</span>
+    <span class="k">return</span> <span class="n">said</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_load</span><span class="p">(</span><span class="n">ref_text</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">base</span><span class="p">:</span> <span class="n">Path</span><span class="p">):</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">claims</span> <span class="k">as</span> <span class="n">claims_mod</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">tables</span> <span class="k">as</span> <span class="n">tables_mod</span>
@@ -585,15 +607,63 @@
     <span class="k">return</span> <span class="kc">None</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"LaTeX cannot include </span><span class="si">{</span><span class="n">shown</span><span class="si">}</span><span class="s2">. Give it a preview_path that is a .pdf, .png, .eps or .jpg file."</span>
 
 
+<div class="viewcode-block" id="CatalogAddressError">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.export_tex.html#chartbook.export_tex.CatalogAddressError">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">CatalogAddressError</span><span class="p">(</span><span class="ne">ValueError</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""What was given as the catalog's address is none that a link can open.</span>
+
+<span class="sd">    ``folder`` is the folder on this computer that it names, "" where it</span>
+<span class="sd">    names none; ``whole`` is the address with the ``https://`` that was left</span>
+<span class="sd">    out, "" where nothing else is missing.</span>
+<span class="sd">    """</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">said</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">folder</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span> <span class="n">whole</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">):</span>
+        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">said</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">folder</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">whole</span> <span class="o">=</span> <span class="n">folder</span><span class="p">,</span> <span class="n">whole</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_to_the_site</span><span class="p">(</span><span class="n">address</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The address of the catalog's site, from that of one of its own pages: links are added to its end, so without ``index.html`` (and what is asked of it) and what a ``#`` begins."""</span>
+    <span class="n">parsed</span> <span class="o">=</span> <span class="n">urllib</span><span class="o">.</span><span class="n">parse</span><span class="o">.</span><span class="n">urlsplit</span><span class="p">(</span><span class="n">address</span><span class="p">)</span>
+    <span class="n">path</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="sa">r</span><span class="s2">"/index\.html?/*$"</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="n">parsed</span><span class="o">.</span><span class="n">path</span><span class="p">,</span> <span class="n">flags</span><span class="o">=</span><span class="n">re</span><span class="o">.</span><span class="n">IGNORECASE</span><span class="p">)</span>
+    <span class="n">query</span> <span class="o">=</span> <span class="n">parsed</span><span class="o">.</span><span class="n">query</span> <span class="k">if</span> <span class="n">path</span> <span class="o">==</span> <span class="n">parsed</span><span class="o">.</span><span class="n">path</span> <span class="k">else</span> <span class="s2">""</span>
+    <span class="k">return</span> <span class="n">parsed</span><span class="o">.</span><span class="n">_replace</span><span class="p">(</span><span class="n">path</span><span class="o">=</span><span class="n">path</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s2">"/"</span><span class="p">),</span> <span class="n">query</span><span class="o">=</span><span class="n">query</span><span class="p">,</span> <span class="n">fragment</span><span class="o">=</span><span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">geturl</span><span class="p">()</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_validate_catalog_url</span><span class="p">(</span><span class="n">catalog_url</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Validate and normalize *catalog_url* to a base ``http(s)://`` URL without trailing slash."""</span>
+<span class="w">    </span><span class="sd">"""*catalog_url* without a slash at its end (:func:`_to_the_site`). :raises CatalogAddressError: Where it is no address on the web."""</span>
     <span class="n">cleaned</span> <span class="o">=</span> <span class="n">catalog_url</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
-    <span class="k">if</span> <span class="ow">not</span> <span class="n">cleaned</span> <span class="ow">or</span> <span class="nb">any</span><span class="p">(</span><span class="nb">ord</span><span class="p">(</span><span class="n">c</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mi">32</span> <span class="ow">or</span> <span class="nb">ord</span><span class="p">(</span><span class="n">c</span><span class="p">)</span> <span class="o">==</span> <span class="mi">127</span> <span class="ow">or</span> <span class="n">c</span><span class="o">.</span><span class="n">isspace</span><span class="p">()</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">cleaned</span><span class="p">):</span>
-        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Invalid catalog URL </span><span class="si">{</span><span class="n">catalog_url</span><span class="si">!r}</span><span class="s2">: must be an http:// or https:// URL without whitespace."</span><span class="p">)</span>
-    <span class="n">parsed</span> <span class="o">=</span> <span class="n">urllib</span><span class="o">.</span><span class="n">parse</span><span class="o">.</span><span class="n">urlsplit</span><span class="p">(</span><span class="n">cleaned</span><span class="p">)</span>
-    <span class="k">if</span> <span class="n">parsed</span><span class="o">.</span><span class="n">scheme</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"http"</span><span class="p">,</span> <span class="s2">"https"</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">parsed</span><span class="o">.</span><span class="n">netloc</span><span class="p">:</span>
-        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Invalid catalog URL </span><span class="si">{</span><span class="n">catalog_url</span><span class="si">!r}</span><span class="s2">: must start with http:// or https://."</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">cleaned</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">cleaned</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">CatalogAddressError</span><span class="p">(</span><span class="s2">"The catalog's address is empty. Give it whole, such as https://example.org/catalog."</span><span class="p">)</span>
+    <span class="n">shown</span> <span class="o">=</span> <span class="n">units</span><span class="o">.</span><span class="n">_in_quotes</span><span class="p">(</span><span class="n">cleaned</span><span class="p">)</span>
+    <span class="n">parsed</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">urllib</span><span class="o">.</span><span class="n">parse</span><span class="o">.</span><span class="n">SplitResult</span><span class="p">]</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">parsed</span> <span class="o">=</span> <span class="n">urllib</span><span class="o">.</span><span class="n">parse</span><span class="o">.</span><span class="n">urlsplit</span><span class="p">(</span><span class="n">cleaned</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>  <span class="c1"># http://[::1</span>
+        <span class="n">parsed</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">whole</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="sa">r</span><span class="s2">"https?:"</span><span class="p">,</span> <span class="n">cleaned</span><span class="p">,</span> <span class="n">re</span><span class="o">.</span><span class="n">IGNORECASE</span><span class="p">)</span>
+    <span class="n">host</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="sa">r</span><span class="s2">"(?:[^\s/?#@]+@)?(localhost|\[[0-9A-Fa-f:.]+\]|\d+(?:\.\d+)</span><span class="si">{3}</span><span class="s2">|[\w-]+(?:\.[\w-]+)*\.(?!html?\b)[A-Za-z]{2,})(:\d+)?(?=[/?#]|\Z)"</span><span class="p">,</span> <span class="n">cleaned</span><span class="p">,</span> <span class="n">re</span><span class="o">.</span><span class="n">IGNORECASE</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">whole</span> <span class="ow">or</span> <span class="p">(</span><span class="n">host</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="n">cleaned</span><span class="p">)):</span>
+        <span class="k">if</span> <span class="nb">any</span><span class="p">((</span><span class="nb">ord</span><span class="p">(</span><span class="n">c</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mi">32</span> <span class="ow">or</span> <span class="nb">ord</span><span class="p">(</span><span class="n">c</span><span class="p">)</span> <span class="o">==</span> <span class="mi">127</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">c</span><span class="o">.</span><span class="n">isspace</span><span class="p">()</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">cleaned</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="n">CatalogAddressError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"A catalog's address has no control characters in it, and </span><span class="si">{</span><span class="n">shown</span><span class="si">}</span><span class="s2"> does."</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">whole</span><span class="p">:</span>
+        <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">c</span><span class="o">.</span><span class="n">isspace</span><span class="p">()</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">cleaned</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="n">CatalogAddressError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"A catalog's address has no space in it, and </span><span class="si">{</span><span class="n">shown</span><span class="si">}</span><span class="s2"> does."</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">parsed</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">parsed</span><span class="o">.</span><span class="n">netloc</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">CatalogAddressError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"A catalog's address is whole, such as https://example.org/catalog, and </span><span class="si">{</span><span class="n">shown</span><span class="si">}</span><span class="s2"> is not."</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">_to_the_site</span><span class="p">(</span><span class="n">cleaned</span><span class="p">)</span>
+    <span class="n">said</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"A catalog's address begins with http:// or https://, and </span><span class="si">{</span><span class="n">shown</span><span class="si">}</span><span class="s2"> does not"</span>
+    <span class="n">scheme</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="sa">r</span><span class="s2">"([A-Za-z][A-Za-z0-9+.-]+):(?!\d)"</span><span class="p">,</span> <span class="n">cleaned</span><span class="p">)</span>  <span class="c1"># C:\docs is a folder, and localhost:8000 a host with its port</span>
+    <span class="k">if</span> <span class="n">scheme</span> <span class="ow">and</span> <span class="n">scheme</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="o">!=</span> <span class="s2">"file"</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">CatalogAddressError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">said</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">host</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">re</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="sa">r</span><span class="s2">"\s"</span><span class="p">,</span> <span class="n">cleaned</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="n">cleaned</span><span class="p">):</span>
+        <span class="c1"># A computer by its number, with a port, is one that somebody serves the site from: that has no certificate</span>
+        <span class="n">here</span> <span class="o">=</span> <span class="n">host</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"localhost"</span><span class="p">,</span> <span class="s2">"[::1]"</span><span class="p">)</span> <span class="ow">or</span> <span class="n">host</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"127."</span><span class="p">)</span> <span class="ow">or</span> <span class="p">(</span><span class="n">host</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span> <span class="ow">and</span> <span class="n">re</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="sa">r</span><span class="s2">"\[|[\d.]+$"</span><span class="p">,</span> <span class="n">host</span><span class="p">[</span><span class="mi">1</span><span class="p">]))</span>
+        <span class="k">raise</span> <span class="n">CatalogAddressError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">said</span><span class="si">}</span><span class="s2">."</span><span class="p">,</span> <span class="n">whole</span><span class="o">=</span><span class="n">_to_the_site</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="s1">'http'</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">here</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">'https'</span><span class="si">}</span><span class="s2">://</span><span class="si">{</span><span class="n">cleaned</span><span class="si">}</span><span class="s2">"</span><span class="p">))</span>
+    <span class="k">raise</span> <span class="n">CatalogAddressError</span><span class="p">(</span>
+        <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">said</span><span class="si">}</span><span class="s2">: a PDF cannot open a folder on this computer."</span><span class="p">,</span> <span class="n">folder</span><span class="o">=</span><span class="n">urllib</span><span class="o">.</span><span class="n">request</span><span class="o">.</span><span class="n">url2pathname</span><span class="p">(</span><span class="n">parsed</span><span class="o">.</span><span class="n">path</span><span class="p">)</span> <span class="k">if</span> <span class="n">scheme</span> <span class="ow">and</span> <span class="n">parsed</span> <span class="k">else</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">expanduser</span><span class="p">(</span><span class="n">cleaned</span><span class="p">)</span>
+    <span class="p">)</span>
 
 
 <div class="viewcode-block" id="catalog_asset_url">
@@ -684,6 +754,9 @@
 <span class="s2">  \pdfstringdefDisableCommands{{\let\cbLinkStyle\@firstofone}}\fi}}</span>
 <span class="s2">\newcommand\cb@href[2]{{%</span>
 <span class="s2">  \ifcbLinks\ifdefined\href\href{{#1}}{{\cbLinkStyle{{#2}}}}\else#2\fi\else#2\fi}}</span>
+<span class="si">% Li</span><span class="s2">nks asked for, and no package to make them: the paper says so as it is compiled, and prints the numbers</span>
+<span class="s2">\AtBeginDocument{{\ifcbLinks\ifdefined\href\else\PackageWarningNoLine{{chartbook}}{{%</span>
+<span class="s2">  No number is linked: add \string\usepackage{{hyperref}} to the preamble}}\fi\fi}}</span>
 <span class="s2">\newcommand\cbval[2]{{%</span>
 <span class="s2">  \ifcsname cb@val@\detokenize{{#1}}@\detokenize{{#2}}\endcsname</span>
 <span class="s2">    \expandafter\@firstoftwo\else\expandafter\@secondoftwo\fi</span>
@@ -790,13 +863,17 @@
             <span class="n">add</span><span class="p">(</span><span class="sa">f</span><span class="s2">"table/</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">tables_mod</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="sa">f</span><span class="s2">"table/</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">project_dir</span><span class="o">=</span><span class="n">base</span><span class="p">))</span>
         <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">err</span><span class="p">:</span>  <span class="c1"># noqa: BLE001</span>
             <span class="n">warnings</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"table/</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">: not exported: </span><span class="si">{</span><span class="n">err</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+    <span class="n">undeclared</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="p">{}</span>  <span class="c1"># each pipeline once, however much of it the paper cites</span>
     <span class="k">for</span> <span class="n">written</span> <span class="ow">in</span> <span class="n">_cited</span><span class="p">(</span><span class="n">scanned</span><span class="p">):</span>
         <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">asset</span> <span class="o">==</span> <span class="n">written</span> <span class="k">for</span> <span class="n">asset</span><span class="p">,</span> <span class="n">_part</span> <span class="ow">in</span> <span class="n">values</span><span class="p">):</span>
             <span class="k">continue</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="n">add</span><span class="p">(</span><span class="n">written</span><span class="p">,</span> <span class="n">_load</span><span class="p">(</span><span class="n">written</span><span class="p">,</span> <span class="n">base</span><span class="p">))</span>
+        <span class="k">except</span> <span class="n">DependencyNotDeclaredError</span> <span class="k">as</span> <span class="n">err</span><span class="p">:</span>
+            <span class="n">undeclared</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="n">err</span><span class="o">.</span><span class="n">pipeline</span><span class="p">,</span> <span class="p">(</span><span class="n">err</span><span class="p">,</span> <span class="p">[]))[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">written</span><span class="p">)</span>
         <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">err</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - the paper then stops at it, with \PackageError</span>
             <span class="n">warnings</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">written</span><span class="si">}</span><span class="s2">: cited in the paper and not exported: </span><span class="si">{</span><span class="n">err</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+    <span class="n">warnings</span> <span class="o">+=</span> <span class="n">_undeclared_said</span><span class="p">(</span><span class="n">undeclared</span><span class="p">)</span>
 
     <span class="n">lines</span> <span class="o">=</span> <span class="p">[</span><span class="n">HEADER</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">pipeline</span><span class="o">=</span><span class="n">pipeline_id</span><span class="p">,</span> <span class="n">relative_to</span><span class="o">=</span><span class="n">rel_dir</span><span class="p">)]</span>
     <span class="n">url_defs</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
@@ -949,19 +1026,25 @@
   <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Tutorial: Three Projects, One Catalog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Everyday Work</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/convert-a-project.html">Bring a Project You Already Have</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start a New Project From the Template</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Co-authors</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Papers and Audits</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/a-whole-paper.html">Check a Whole Paper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
@@ -976,9 +1059,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading.html">Upgrading</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
@@ -1119,19 +1200,25 @@
   <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Tutorial: Three Projects, One Catalog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Everyday Work</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/convert-a-project.html">Bring a Project You Already Have</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start a New Project From the Template</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Co-authors</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Papers and Audits</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/a-whole-paper.html">Check a Whole Paper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
@@ -1146,9 +1233,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading.html">Upgrading</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
@@ -1176,11 +1261,11 @@
 
 
 
-  <script src="../../_static/documentation_options.js?v=997b7ba1"></script>
+  <script src="../../_static/documentation_options.js?v=0b04a54a"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
-  <script src="../../_static/copybutton.js?v=f281be69"></script>
+  <script src="../../_static/copybutton.js?v=790d379a"></script>
   <script src="../../_static/design-tabs.js?v=f930bc37"></script>
     </body>
 </html>

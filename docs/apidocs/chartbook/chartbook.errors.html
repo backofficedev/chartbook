@@ -29,7 +29,7 @@
     <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
-    <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
+    <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=a67e0a27" />
 
 
   <link rel="icon" href="../../_static/logo.png" />
@@ -393,7 +393,10 @@ that produce readable, actionable error messages for CLI users.</p>
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook.errors.OWN_FOLDER_URL" title="chartbook.errors.OWN_FOLDER_URL"><code class="xref py py-obj docutils literal notranslate"><span class="pre">OWN_FOLDER_URL</span></code></a></p></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.errors.WHY_ENV_VAR" title="chartbook.errors.WHY_ENV_VAR"><code class="xref py py-obj docutils literal notranslate"><span class="pre">WHY_ENV_VAR</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.errors.STARTER" title="chartbook.errors.STARTER"><code class="xref py py-obj docutils literal notranslate"><span class="pre">STARTER</span></code></a></p></td>
+<td></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.errors.WHY_ENV_VAR" title="chartbook.errors.WHY_ENV_VAR"><code class="xref py py-obj docutils literal notranslate"><span class="pre">WHY_ENV_VAR</span></code></a></p></td>
 <td></td>
 </tr>
 </tbody>
@@ -553,7 +556,8 @@ from a remote is in lowercase and nothing is matched by guessing.</p>
 reference: The reference that was asked for, as text.
 pipeline: The pipeline it names.
 manifest_path: The chartbook.toml that does not declare it.
-declared: The dependencies it does declare.</p>
+declared: The dependencies it does declare.
+to_add: The command that declares it, where a snapshot of it or its folder is known here; else None.</p>
 <p class="rubric">Initialization</p>
 <dl class="myst field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
@@ -568,6 +572,12 @@ to suggest from.</p></li>
 </ul>
 </dd>
 </dl>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.errors.DependencyNotDeclaredError.to_add">
+<span class="sig-name descname"><span class="pre">to_add</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#chartbook.errors.DependencyNotDeclaredError.to_add" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
 </dd></dl>
 
 <dl class="py exception">
@@ -580,8 +590,7 @@ a file that is not UTF-8 text is no reason to stop a command that asks
 it for nothing. So the failure is kept, and said here, where a value
 is first asked for (<code class="docutils literal notranslate"><span class="pre">chartbook.env.get</span></code>).</p>
 <p>Attributes:
-path: The file, or None where python-decouple found it by itself
-and did not say which it was.
+path: The file.
 reason: What reading it raised.</p>
 <p class="rubric">Initialization</p>
 <p>Initialize self.  See help(type(self)) for accurate signature.</p>
@@ -795,6 +804,11 @@ max_levels: The maximum number of parent directories searched.</p>
 <p>Initialize self.  See help(type(self)) for accurate signature.</p>
 </dd></dl>
 
+<dl class="py data">
+<dt class="sig sig-object py" id="chartbook.errors.STARTER">
+<span class="sig-prename descclassname"><span class="pre">chartbook.errors.</span></span><span class="sig-name descname"><span class="pre">STARTER</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">&lt;Multiline-String&gt;</span></span><a class="headerlink" href="#chartbook.errors.STARTER" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
 <dl class="py exception">
 <dt class="sig sig-object py" id="chartbook.errors.UnreadableTableError">
 <span class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">chartbook.errors.</span></span><span class="sig-name descname"><span class="pre">UnreadableTableError</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">format</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">message</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/chartbook/errors.html#UnreadableTableError"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.errors.UnreadableTableError" title="Link to this definition">¶</a></dt>
@@ -894,12 +908,18 @@ displays it to the user before exiting.</p>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="chartbook.errors.no_manifest_said">
-<span class="sig-prename descclassname"><span class="pre">chartbook.errors.</span></span><span class="sig-name descname"><span class="pre">no_manifest_said</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">directory</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/errors.html#no_manifest_said"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.errors.no_manifest_said" title="Link to this definition">¶</a></dt>
+<span class="sig-prename descclassname"><span class="pre">chartbook.errors.</span></span><span class="sig-name descname"><span class="pre">no_manifest_said</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">directory</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">starter</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/errors.html#no_manifest_said"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.errors.no_manifest_said" title="Link to this definition">¶</a></dt>
 <dd><p>Why a folder a command was pointed at holds no pipeline, and where one is, as far as can be told.</p>
 <p><code class="docutils literal notranslate"><span class="pre">No</span> <span class="pre">chartbook.toml</span> <span class="pre">in</span> <span class="pre">…</span></code>, then: that no such folder is there; that the
 path given is the manifest itself, whose folder is meant; or the folder
 above it whose <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code> it is inside of (a command typed in
 <code class="docutils literal notranslate"><span class="pre">src/</span></code>).</p>
+<dl class="myst field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>starter</strong> – Whether a small <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code> to begin with is
+printed, where there is no project: for the command that builds one.</p>
+</dd>
+</dl>
 </dd></dl>
 
 </section>
@@ -964,7 +984,7 @@ above it whose <code class="docutils literal notranslate"><span class="pre">char
   >
         
 <a
-    href="https://github.com/backofficedev/chartbook/edit/main/docs_src/{path}"
+    href="https://github.com/backofficedev/chartbook/edit/main/docs_src/apidocs/chartbook/chartbook.errors.md"
     rel="nofollow"
     class="edit-page-source"
     >Edit on GitHub</a
@@ -986,19 +1006,25 @@ above it whose <code class="docutils literal notranslate"><span class="pre">char
   <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Tutorial: Three Projects, One Catalog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Everyday Work</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/convert-a-project.html">Bring a Project You Already Have</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start a New Project From the Template</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Co-authors</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Papers and Audits</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/a-whole-paper.html">Check a Whole Paper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
@@ -1025,6 +1051,8 @@ above it whose <code class="docutils literal notranslate"><span class="pre">char
 <li class="toctree-l2"><a class="reference internal" href="chartbook.unlinked.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.unlinked</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviewed.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviewed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.to_review.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.to_review</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.code.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.code</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
@@ -1047,6 +1075,7 @@ above it whose <code class="docutils literal notranslate"><span class="pre">char
 <li class="toctree-l2"><a class="reference internal" href="chartbook.hashing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.hashing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.rowhash.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.rowhash</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.standins.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.standins</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.cited.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cited</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.store.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.store</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.stores.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.stores</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.stores.s3.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.stores.s3</span></code></a></li>
@@ -1065,7 +1094,6 @@ above it whose <code class="docutils literal notranslate"><span class="pre">char
 <li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
@@ -1091,9 +1119,7 @@ above it whose <code class="docutils literal notranslate"><span class="pre">char
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading.html">Upgrading</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
@@ -1134,7 +1160,10 @@ above it whose <code class="docutils literal notranslate"><span class="pre">char
 </ul>
 </li>
 <li><a class="reference internal" href="#chartbook.errors.DECLARED_FILES"><code class="docutils literal notranslate"><span class="pre">DECLARED_FILES</span></code></a></li>
-<li><a class="reference internal" href="#chartbook.errors.DependencyNotDeclaredError"><code class="docutils literal notranslate"><span class="pre">DependencyNotDeclaredError</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.errors.DependencyNotDeclaredError"><code class="docutils literal notranslate"><span class="pre">DependencyNotDeclaredError</span></code></a><ul>
+<li><a class="reference internal" href="#chartbook.errors.DependencyNotDeclaredError.to_add"><code class="docutils literal notranslate"><span class="pre">DependencyNotDeclaredError.to_add</span></code></a></li>
+</ul>
+</li>
 <li><a class="reference internal" href="#chartbook.errors.EnvFileError"><code class="docutils literal notranslate"><span class="pre">EnvFileError</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.errors.ManifestNoFileError"><code class="docutils literal notranslate"><span class="pre">ManifestNoFileError</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.errors.ManifestNotFoundError"><code class="docutils literal notranslate"><span class="pre">ManifestNotFoundError</span></code></a></li>
@@ -1158,6 +1187,7 @@ above it whose <code class="docutils literal notranslate"><span class="pre">char
 <li><a class="reference internal" href="#chartbook.errors.NoSinglePathError"><code class="docutils literal notranslate"><span class="pre">NoSinglePathError</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.errors.OWN_FOLDER_URL"><code class="docutils literal notranslate"><span class="pre">OWN_FOLDER_URL</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.errors.ProjectRootNotFoundError"><code class="docutils literal notranslate"><span class="pre">ProjectRootNotFoundError</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.errors.STARTER"><code class="docutils literal notranslate"><span class="pre">STARTER</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.errors.UnreadableTableError"><code class="docutils literal notranslate"><span class="pre">UnreadableTableError</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.errors.ValidationError"><code class="docutils literal notranslate"><span class="pre">ValidationError</span></code></a><ul>
 <li><a class="reference internal" href="#chartbook.errors.ValidationError.to_chartbook_error"><code class="docutils literal notranslate"><span class="pre">ValidationError.to_chartbook_error()</span></code></a></li>
@@ -1300,7 +1330,10 @@ above it whose <code class="docutils literal notranslate"><span class="pre">char
 </ul>
 </li>
 <li><a class="reference internal" href="#chartbook.errors.DECLARED_FILES"><code class="docutils literal notranslate"><span class="pre">DECLARED_FILES</span></code></a></li>
-<li><a class="reference internal" href="#chartbook.errors.DependencyNotDeclaredError"><code class="docutils literal notranslate"><span class="pre">DependencyNotDeclaredError</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.errors.DependencyNotDeclaredError"><code class="docutils literal notranslate"><span class="pre">DependencyNotDeclaredError</span></code></a><ul>
+<li><a class="reference internal" href="#chartbook.errors.DependencyNotDeclaredError.to_add"><code class="docutils literal notranslate"><span class="pre">DependencyNotDeclaredError.to_add</span></code></a></li>
+</ul>
+</li>
 <li><a class="reference internal" href="#chartbook.errors.EnvFileError"><code class="docutils literal notranslate"><span class="pre">EnvFileError</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.errors.ManifestNoFileError"><code class="docutils literal notranslate"><span class="pre">ManifestNoFileError</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.errors.ManifestNotFoundError"><code class="docutils literal notranslate"><span class="pre">ManifestNotFoundError</span></code></a></li>
@@ -1324,6 +1357,7 @@ above it whose <code class="docutils literal notranslate"><span class="pre">char
 <li><a class="reference internal" href="#chartbook.errors.NoSinglePathError"><code class="docutils literal notranslate"><span class="pre">NoSinglePathError</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.errors.OWN_FOLDER_URL"><code class="docutils literal notranslate"><span class="pre">OWN_FOLDER_URL</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.errors.ProjectRootNotFoundError"><code class="docutils literal notranslate"><span class="pre">ProjectRootNotFoundError</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.errors.STARTER"><code class="docutils literal notranslate"><span class="pre">STARTER</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.errors.UnreadableTableError"><code class="docutils literal notranslate"><span class="pre">UnreadableTableError</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.errors.ValidationError"><code class="docutils literal notranslate"><span class="pre">ValidationError</span></code></a><ul>
 <li><a class="reference internal" href="#chartbook.errors.ValidationError.to_chartbook_error"><code class="docutils literal notranslate"><span class="pre">ValidationError.to_chartbook_error()</span></code></a></li>
@@ -1370,19 +1404,25 @@ above it whose <code class="docutils literal notranslate"><span class="pre">char
   <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Tutorial: Three Projects, One Catalog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Everyday Work</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/convert-a-project.html">Bring a Project You Already Have</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start a New Project From the Template</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Co-authors</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Papers and Audits</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/a-whole-paper.html">Check a Whole Paper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
@@ -1409,6 +1449,8 @@ above it whose <code class="docutils literal notranslate"><span class="pre">char
 <li class="toctree-l2"><a class="reference internal" href="chartbook.unlinked.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.unlinked</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviewed.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviewed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.to_review.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.to_review</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.code.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.code</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
@@ -1431,6 +1473,7 @@ above it whose <code class="docutils literal notranslate"><span class="pre">char
 <li class="toctree-l2"><a class="reference internal" href="chartbook.hashing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.hashing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.rowhash.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.rowhash</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.standins.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.standins</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.cited.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cited</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.store.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.store</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.stores.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.stores</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.stores.s3.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.stores.s3</span></code></a></li>
@@ -1449,7 +1492,6 @@ above it whose <code class="docutils literal notranslate"><span class="pre">char
 <li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
@@ -1475,9 +1517,7 @@ above it whose <code class="docutils literal notranslate"><span class="pre">char
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading.html">Upgrading</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
@@ -1505,11 +1545,11 @@ above it whose <code class="docutils literal notranslate"><span class="pre">char
 
 
 
-  <script src="../../_static/documentation_options.js?v=997b7ba1"></script>
+  <script src="../../_static/documentation_options.js?v=0b04a54a"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
-  <script src="../../_static/copybutton.js?v=f281be69"></script>
+  <script src="../../_static/copybutton.js?v=790d379a"></script>
   <script src="../../_static/design-tabs.js?v=f930bc37"></script>
     </body>
 </html>

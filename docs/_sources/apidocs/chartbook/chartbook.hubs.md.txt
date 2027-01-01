@@ -182,7 +182,7 @@ Bases: {py:obj}`ValueError`
 ```
 ````
 
-````{py:function} enrich(records, stores, notes=None, *, unpublished_out=None)
+````{py:function} enrich(records, stores, notes=None, *, unpublished_out=None, policies_out=None)
 :canonical: chartbook.hubs.enrich
 
 ```{autodoc2-docstring} chartbook.hubs.enrich

@@ -28,7 +28,7 @@
     <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
-    <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
+    <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=a67e0a27" />
 
 
   <link rel="icon" href="../../_static/logo.png" />
@@ -355,7 +355,7 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">click</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">_say</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.identity</span><span class="w"> </span><span class="kn">import</span> <span class="n">in_another_case</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.identity</span><span class="w"> </span><span class="kn">import</span> <span class="n">close_to</span><span class="p">,</span> <span class="n">in_another_case</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.refs</span><span class="w"> </span><span class="kn">import</span> <span class="n">DEFAULT_KIND</span><span class="p">,</span> <span class="n">KIND_TABLES</span>
 
 
@@ -547,23 +547,21 @@
 <span class="sd">    is first asked for (``chartbook.env.get``).</span>
 
 <span class="sd">    Attributes:</span>
-<span class="sd">        path: The file, or None where python-decouple found it by itself</span>
-<span class="sd">            and did not say which it was.</span>
+<span class="sd">        path: The file.</span>
 <span class="sd">        reason: What reading it raised.</span>
 <span class="sd">    """</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">path</span><span class="p">,</span> <span class="n">reason</span><span class="p">:</span> <span class="ne">BaseException</span><span class="p">):</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">path</span> <span class="o">=</span> <span class="n">path</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">reason</span> <span class="o">=</span> <span class="n">reason</span>
-        <span class="n">named</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">path</span><span class="p">)</span> <span class="k">if</span> <span class="n">path</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="s2">"A .env or settings.ini file above the working directory or the package"</span>
         <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">reason</span><span class="p">,</span> <span class="ne">UnicodeError</span><span class="p">):</span>
             <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span>
-                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">named</span><span class="si">}</span><span class="s2"> is not UTF-8 text (</span><span class="si">{</span><span class="n">reason</span><span class="si">}</span><span class="s2">), so no value is read from it. Save it as UTF-8: in "</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2"> is not UTF-8 text (</span><span class="si">{</span><span class="n">reason</span><span class="si">}</span><span class="s2">), so no value is read from it. Save it as UTF-8: in "</span>
                 <span class="sa">f</span><span class="s2">"Windows PowerShell 5.1, `&gt;` and `Out-File` write UTF-16, and `Set-Content -Encoding utf8` "</span>
                 <span class="sa">f</span><span class="s2">"or an editor's </span><span class="se">\"</span><span class="s2">Save with Encoding</span><span class="se">\"</span><span class="s2"> writes UTF-8."</span>
             <span class="p">)</span>
         <span class="k">else</span><span class="p">:</span>
-            <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">named</span><span class="si">}</span><span class="s2"> cannot be read (</span><span class="si">{</span><span class="n">reason</span><span class="si">}</span><span class="s2">), so no value is read from it."</span><span class="p">)</span></div>
+            <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2"> cannot be read (</span><span class="si">{</span><span class="n">reason</span><span class="si">}</span><span class="s2">), so no value is read from it."</span><span class="p">)</span></div>
 
 
 
@@ -721,7 +719,10 @@
 <span class="sd">        pipeline: The pipeline it names.</span>
 <span class="sd">        manifest_path: The chartbook.toml that does not declare it.</span>
 <span class="sd">        declared: The dependencies it does declare.</span>
+<span class="sd">        to_add: The command that declares it, where a snapshot of it or its folder is known here; else None.</span>
 <span class="sd">    """</span>
+
+    <span class="n">to_add</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
         <span class="bp">self</span><span class="p">,</span>
@@ -773,12 +774,16 @@
             <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.missing</span><span class="w"> </span><span class="kn">import</span> <span class="n">_quoted</span>
             <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.run</span><span class="w"> </span><span class="kn">import</span> <span class="n">in_its_folder</span>
 
-            <span class="n">lines</span> <span class="o">+=</span> <span class="p">[</span>
-                <span class="s2">"To declare it, and pin its newest snapshot in your store:"</span> <span class="k">if</span> <span class="n">in_the_store</span>
-                <span class="c1"># Declared before there is one, it would stop every run at the pin</span>
-                <span class="k">else</span> <span class="s2">"No snapshot of it was found in your stores. Once its owner has made one, to declare it and pin it:"</span><span class="p">,</span>
-                <span class="sa">f</span><span class="s2">"  chartbook add </span><span class="si">{</span><span class="n">_quoted</span><span class="p">(</span><span class="n">key</span><span class="p">)</span><span class="si">}{</span><span class="n">in_its_folder</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">manifest_path</span><span class="p">)</span><span class="o">.</span><span class="n">parent</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
-            <span class="p">]</span>
+            <span class="n">add</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"chartbook add </span><span class="si">{</span><span class="n">_quoted</span><span class="p">(</span><span class="n">key</span><span class="p">)</span><span class="si">}{</span><span class="n">in_its_folder</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">manifest_path</span><span class="p">)</span><span class="o">.</span><span class="n">parent</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
+            <span class="k">if</span> <span class="n">in_the_store</span> <span class="ow">or</span> <span class="n">found_at</span><span class="p">:</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">to_add</span> <span class="o">=</span> <span class="n">add</span>
+            <span class="k">if</span> <span class="n">in_the_store</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">close_to</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">declared</span><span class="p">,</span> <span class="n">pipeline</span><span class="p">):</span>  <span class="c1"># a slip of a declared name is nothing to add</span>
+                <span class="n">lines</span> <span class="o">+=</span> <span class="p">[</span>
+                    <span class="s2">"To declare it, and pin its newest snapshot in your store:"</span> <span class="k">if</span> <span class="n">in_the_store</span>
+                    <span class="c1"># Declared before there is one, it would stop every run at the pin</span>
+                    <span class="k">else</span> <span class="s2">"No snapshot of it was found in your stores. Once its owner has made one, to declare it and pin it:"</span><span class="p">,</span>
+                    <span class="sa">f</span><span class="s2">"  </span><span class="si">{</span><span class="n">add</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
+                <span class="p">]</span>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">declared</span><span class="p">:</span>
             <span class="n">lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Declared now: </span><span class="si">{</span><span class="n">_say</span><span class="o">.</span><span class="n">a_few</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">declared</span><span class="p">,</span><span class="w"> </span><span class="mi">10</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
         <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">lines</span><span class="p">))</span></div>
@@ -1099,15 +1104,28 @@
 <span class="n">OWN_FOLDER_URL</span> <span class="o">=</span> <span class="s2">"https://backofficedev.github.io/chartbook/getting-started.html#own-folder"</span>
 
 
+<span class="c1">#: The shortest chartbook.toml that `chartbook run` builds, once its two names in capitals are a project's own</span>
+<span class="n">STARTER</span> <span class="o">=</span> <span class="s2">"""</span><span class="se">\</span>
+<span class="s2">[scripts]</span>
+<span class="s2">build = "python YOUR_SCRIPT.py"</span>
+
+<span class="s2">[dataframes.my_data]</span>
+<span class="s2">path = "YOUR_DATA.csv"</span>
+<span class="s2">"""</span>
+
+
 <div class="viewcode-block" id="no_manifest_said">
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.errors.html#chartbook.errors.no_manifest_said">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">no_manifest_said</span><span class="p">(</span><span class="n">directory</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">no_manifest_said</span><span class="p">(</span><span class="n">directory</span><span class="p">,</span> <span class="n">starter</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Why a folder a command was pointed at holds no pipeline, and where one is, as far as can be told.</span>
 
 <span class="sd">    ``No chartbook.toml in …``, then: that no such folder is there; that the</span>
 <span class="sd">    path given is the manifest itself, whose folder is meant; or the folder</span>
 <span class="sd">    above it whose ``chartbook.toml`` it is inside of (a command typed in</span>
 <span class="sd">    ``src/``).</span>
+
+<span class="sd">    :param starter: Whether a small ``chartbook.toml`` to begin with is</span>
+<span class="sd">        printed, where there is no project: for the command that builds one.</span>
 <span class="sd">    """</span>
     <span class="n">directory</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">directory</span><span class="p">)</span>
     <span class="n">said</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"No chartbook.toml in </span><span class="si">{</span><span class="s1">'this folder'</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">_is_here</span><span class="p">(</span><span class="n">directory</span><span class="p">)</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="n">directory</span><span class="si">}</span><span class="s2">."</span>
@@ -1131,6 +1149,14 @@
             <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">said</span><span class="si">}</span><span class="s2"> The folders in it that hold a pipeline: </span><span class="si">{</span><span class="n">shown</span><span class="si">}</span><span class="s2">. Run the command in one of them."</span>
     <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
         <span class="k">pass</span>
+    <span class="k">if</span> <span class="n">starter</span><span class="p">:</span>
+        <span class="n">shown</span> <span class="o">=</span> <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  </span><span class="si">{</span><span class="n">line</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">line</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="k">else</span> <span class="n">line</span> <span class="k">for</span> <span class="n">line</span> <span class="ow">in</span> <span class="n">STARTER</span><span class="o">.</span><span class="n">splitlines</span><span class="p">(</span><span class="n">keepends</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
+        <span class="k">return</span> <span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">said</span><span class="si">}</span><span class="s2"> Go to your project's folder, or name it with --project-dir.</span><span class="se">\n</span><span class="s2">"</span>
+            <span class="sa">f</span><span class="s2">"To make this folder a project, save this in it as chartbook.toml, and change the names in capitals:</span><span class="se">\n\n</span><span class="si">{</span><span class="n">shown</span><span class="si">}</span><span class="se">\n</span><span class="s2">"</span>
+            <span class="sa">f</span><span class="s2">"`build` is the command that makes everything, and `path` a file that it writes. More on it:</span><span class="se">\n</span><span class="s2">  </span><span class="si">{</span><span class="n">OWN_FOLDER_URL</span><span class="si">}</span><span class="se">\n</span><span class="s2">"</span>
+            <span class="s2">"To begin a new project from the template: `chartbook init`"</span>
+        <span class="p">)</span>
     <span class="k">return</span> <span class="p">(</span>
         <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">said</span><span class="si">}</span><span class="s2"> Go to your project's folder, or name it with --project-dir.</span><span class="se">\n</span><span class="s2">To begin with a folder that has your scripts "</span>
         <span class="sa">f</span><span class="s2">"already, write a chartbook.toml in it:</span><span class="se">\n</span><span class="s2">  </span><span class="si">{</span><span class="n">OWN_FOLDER_URL</span><span class="si">}</span><span class="se">\n</span><span class="s2">To begin a new project from the template: `chartbook init`"</span>
@@ -1215,19 +1241,25 @@
   <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Tutorial: Three Projects, One Catalog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Everyday Work</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/convert-a-project.html">Bring a Project You Already Have</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start a New Project From the Template</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Co-authors</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Papers and Audits</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/a-whole-paper.html">Check a Whole Paper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
@@ -1242,9 +1274,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading.html">Upgrading</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
@@ -1385,19 +1415,25 @@
   <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Tutorial: Three Projects, One Catalog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Everyday Work</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/convert-a-project.html">Bring a Project You Already Have</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start a New Project From the Template</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Co-authors</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Papers and Audits</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/a-whole-paper.html">Check a Whole Paper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
@@ -1412,9 +1448,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading.html">Upgrading</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
@@ -1442,11 +1476,11 @@
 
 
 
-  <script src="../../_static/documentation_options.js?v=997b7ba1"></script>
+  <script src="../../_static/documentation_options.js?v=0b04a54a"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
-  <script src="../../_static/copybutton.js?v=f281be69"></script>
+  <script src="../../_static/copybutton.js?v=790d379a"></script>
   <script src="../../_static/design-tabs.js?v=f930bc37"></script>
     </body>
 </html>

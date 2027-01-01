@@ -1,0 +1,338 @@
+# {py:mod}`chartbook.to_review`
+
+```{py:module} chartbook.to_review
+```
+
+```{autodoc2-docstring} chartbook.to_review
+:allowtitles:
+```
+
+## Module Contents
+
+### Classes
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`ToReview <chartbook.to_review.ToReview>`
+  - ```{autodoc2-docstring} chartbook.to_review.ToReview
+    :summary:
+    ```
+````
+
+### Functions
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`holding <chartbook.to_review.holding>`
+  - ```{autodoc2-docstring} chartbook.to_review.holding
+    :summary:
+    ```
+* - {py:obj}`is_a_rejection <chartbook.to_review.is_a_rejection>`
+  - ```{autodoc2-docstring} chartbook.to_review.is_a_rejection
+    :summary:
+    ```
+* - {py:obj}`lines <chartbook.to_review.lines>`
+  - ```{autodoc2-docstring} chartbook.to_review.lines
+    :summary:
+    ```
+* - {py:obj}`of_a_project <chartbook.to_review.of_a_project>`
+  - ```{autodoc2-docstring} chartbook.to_review.of_a_project
+    :summary:
+    ```
+* - {py:obj}`role_asked <chartbook.to_review.role_asked>`
+  - ```{autodoc2-docstring} chartbook.to_review.role_asked
+    :summary:
+    ```
+* - {py:obj}`shown <chartbook.to_review.shown>`
+  - ```{autodoc2-docstring} chartbook.to_review.shown
+    :summary:
+    ```
+* - {py:obj}`since <chartbook.to_review.since>`
+  - ```{autodoc2-docstring} chartbook.to_review.since
+    :summary:
+    ```
+* - {py:obj}`to_begin <chartbook.to_review.to_begin>`
+  - ```{autodoc2-docstring} chartbook.to_review.to_begin
+    :summary:
+    ```
+* - {py:obj}`to_review <chartbook.to_review.to_review>`
+  - ```{autodoc2-docstring} chartbook.to_review.to_review
+    :summary:
+    ```
+* - {py:obj}`waiting_said <chartbook.to_review.waiting_said>`
+  - ```{autodoc2-docstring} chartbook.to_review.waiting_said
+    :summary:
+    ```
+````
+
+### Data
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`GROUPS <chartbook.to_review.GROUPS>`
+  - ```{autodoc2-docstring} chartbook.to_review.GROUPS
+    :summary:
+    ```
+* - {py:obj}`NAME_YOURSELF <chartbook.to_review.NAME_YOURSELF>`
+  - ```{autodoc2-docstring} chartbook.to_review.NAME_YOURSELF
+    :summary:
+    ```
+````
+
+### API
+
+````{py:data} GROUPS
+:canonical: chartbook.to_review.GROUPS
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.to_review.GROUPS
+```
+
+````
+
+````{py:data} NAME_YOURSELF
+:canonical: chartbook.to_review.NAME_YOURSELF
+:value: >
+   ('--set', 'reviewer=NAME', '--set', 'reviewer_type=ai')
+
+```{autodoc2-docstring} chartbook.to_review.NAME_YOURSELF
+```
+
+````
+
+`````{py:class} ToReview
+:canonical: chartbook.to_review.ToReview
+
+```{autodoc2-docstring} chartbook.to_review.ToReview
+```
+
+````{py:method} approved_by(fields: typing.Mapping[str, typing.Any]) -> bool
+:canonical: chartbook.to_review.ToReview.approved_by
+
+```{autodoc2-docstring} chartbook.to_review.ToReview.approved_by
+```
+
+````
+
+````{py:attribute} asset
+:canonical: chartbook.to_review.ToReview.asset
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.to_review.ToReview.asset
+```
+
+````
+
+````{py:attribute} counted
+:canonical: chartbook.to_review.ToReview.counted
+:type: list[typing.Mapping[str, typing.Any]]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.to_review.ToReview.counted
+```
+
+````
+
+````{py:attribute} earlier
+:canonical: chartbook.to_review.ToReview.earlier
+:type: list[typing.Mapping[str, typing.Any]]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.to_review.ToReview.earlier
+```
+
+````
+
+````{py:attribute} given
+:canonical: chartbook.to_review.ToReview.given
+:type: list[typing.Mapping[str, typing.Any]]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.to_review.ToReview.given
+```
+
+````
+
+````{py:property} group
+:canonical: chartbook.to_review.ToReview.group
+:type: str
+
+```{autodoc2-docstring} chartbook.to_review.ToReview.group
+```
+
+````
+
+````{py:method} is_for(fields: typing.Mapping[str, typing.Any]) -> bool
+:canonical: chartbook.to_review.ToReview.is_for
+
+```{autodoc2-docstring} chartbook.to_review.ToReview.is_for
+```
+
+````
+
+````{py:attribute} kind
+:canonical: chartbook.to_review.ToReview.kind
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.to_review.ToReview.kind
+```
+
+````
+
+````{py:attribute} role
+:canonical: chartbook.to_review.ToReview.role
+:type: typing.Optional[str]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.to_review.ToReview.role
+```
+
+````
+
+````{py:attribute} rules
+:canonical: chartbook.to_review.ToReview.rules
+:type: list[str]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.to_review.ToReview.rules
+```
+
+````
+
+````{py:attribute} scope
+:canonical: chartbook.to_review.ToReview.scope
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.to_review.ToReview.scope
+```
+
+````
+
+````{py:attribute} state
+:canonical: chartbook.to_review.ToReview.state
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.to_review.ToReview.state
+```
+
+````
+
+````{py:method} to_type(root: str, there: str = '', who: typing.Sequence[str] = ()) -> str
+:canonical: chartbook.to_review.ToReview.to_type
+
+```{autodoc2-docstring} chartbook.to_review.ToReview.to_type
+```
+
+````
+
+````{py:property} waits
+:canonical: chartbook.to_review.ToReview.waits
+:type: bool
+
+```{autodoc2-docstring} chartbook.to_review.ToReview.waits
+```
+
+````
+
+````{py:attribute} why
+:canonical: chartbook.to_review.ToReview.why
+:type: typing.Optional[str]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.to_review.ToReview.why
+```
+
+````
+
+`````
+
+````{py:function} holding(summaries: typing.Iterable[typing.Any], todo: typing.Sequence[chartbook.to_review.ToReview]) -> str
+:canonical: chartbook.to_review.holding
+
+```{autodoc2-docstring} chartbook.to_review.holding
+```
+````
+
+````{py:function} is_a_rejection(verdict: typing.Any) -> bool
+:canonical: chartbook.to_review.is_a_rejection
+
+```{autodoc2-docstring} chartbook.to_review.is_a_rejection
+```
+````
+
+````{py:function} lines(root: str, summaries: typing.Sequence[typing.Any], todo: typing.Sequence[chartbook.to_review.ToReview], there: str = '', who: typing.Sequence[str] = ()) -> list
+:canonical: chartbook.to_review.lines
+
+```{autodoc2-docstring} chartbook.to_review.lines
+```
+````
+
+````{py:function} of_a_project(project_dir: pathlib.Path) -> tuple
+:canonical: chartbook.to_review.of_a_project
+
+```{autodoc2-docstring} chartbook.to_review.of_a_project
+```
+````
+
+````{py:function} role_asked(rule: typing.Mapping[str, typing.Any]) -> typing.Optional[str]
+:canonical: chartbook.to_review.role_asked
+
+```{autodoc2-docstring} chartbook.to_review.role_asked
+```
+````
+
+````{py:function} shown(item: chartbook.to_review.ToReview, root: str, what: typing.Any, summaries: typing.Mapping[str, typing.Any], base: pathlib.Path) -> list[str]
+:canonical: chartbook.to_review.shown
+
+```{autodoc2-docstring} chartbook.to_review.shown
+```
+````
+
+````{py:function} since(review: typing.Mapping[str, typing.Any], dated: bool = False) -> str
+:canonical: chartbook.to_review.since
+
+```{autodoc2-docstring} chartbook.to_review.since
+```
+````
+
+````{py:function} to_begin(root: str, summaries: typing.Sequence[typing.Any], there: str = '', who: typing.Sequence[str] = ()) -> list
+:canonical: chartbook.to_review.to_begin
+
+```{autodoc2-docstring} chartbook.to_review.to_begin
+```
+````
+
+````{py:function} to_review(summaries: typing.Iterable[typing.Any], violations: typing.Iterable[typing.Any]) -> list[chartbook.to_review.ToReview]
+:canonical: chartbook.to_review.to_review
+
+```{autodoc2-docstring} chartbook.to_review.to_review
+```
+````
+
+````{py:function} waiting_said(todo: typing.Sequence[chartbook.to_review.ToReview], root: str, there: str, reviewer: typing.Mapping[str, typing.Any]) -> list[str]
+:canonical: chartbook.to_review.waiting_said
+
+```{autodoc2-docstring} chartbook.to_review.waiting_said
+```
+````

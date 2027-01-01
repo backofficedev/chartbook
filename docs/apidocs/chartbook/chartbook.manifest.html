@@ -29,7 +29,7 @@
     <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
-    <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
+    <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=a67e0a27" />
 
 
   <link rel="icon" href="../../_static/logo.png" />
@@ -437,95 +437,98 @@ supported; loading one raises an error pointing at the migration script.</p>
 <tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.manifest.load_manifest" title="chartbook.manifest.load_manifest"><code class="xref py py-obj docutils literal notranslate"><span class="pre">load_manifest</span></code></a></p></td>
 <td><p>Load and process a chartbook.toml manifest (pipeline or catalog).</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.manifest.name_windows_cannot_hold" title="chartbook.manifest.name_windows_cannot_hold"><code class="xref py py-obj docutils literal notranslate"><span class="pre">name_windows_cannot_hold</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.manifest.misspelled" title="chartbook.manifest.misspelled"><code class="xref py py-obj docutils literal notranslate"><span class="pre">misspelled</span></code></a></p></td>
+<td><p>The key of an asset’s <em>entry</em> that :func:<code class="docutils literal notranslate"><span class="pre">_warn_misspelled</span></code> takes for a slip of <em>field</em>: <code class="docutils literal notranslate"><span class="pre">datecol</span></code> for <code class="docutils literal notranslate"><span class="pre">date_col</span></code>; None where there is none.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.manifest.name_windows_cannot_hold" title="chartbook.manifest.name_windows_cannot_hold"><code class="xref py py-obj docutils literal notranslate"><span class="pre">name_windows_cannot_hold</span></code></a></p></td>
 <td><p>What is wrong with the first asset name no file or folder on Windows can have, in a sentence; None if all can.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.manifest.names_only_case_tells_apart" title="chartbook.manifest.names_only_case_tells_apart"><code class="xref py py-obj docutils literal notranslate"><span class="pre">names_only_case_tells_apart</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.manifest.names_only_case_tells_apart" title="chartbook.manifest.names_only_case_tells_apart"><code class="xref py py-obj docutils literal notranslate"><span class="pre">names_only_case_tells_apart</span></code></a></p></td>
 <td><p>What is wrong with the first two names of one kind that differ only in the case of their letters, in a sentence; None if no two do.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.manifest.project_called_pipeline" title="chartbook.manifest.project_called_pipeline"><code class="xref py py-obj docutils literal notranslate"><span class="pre">project_called_pipeline</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.manifest.project_called_pipeline" title="chartbook.manifest.project_called_pipeline"><code class="xref py py-obj docutils literal notranslate"><span class="pre">project_called_pipeline</span></code></a></p></td>
 <td><p>Whether the one thing of v1 in a manifest is a <code class="docutils literal notranslate"><span class="pre">[pipeline]</span></code> with none of v1’s own keys: a <code class="docutils literal notranslate"><span class="pre">[project]</span></code> under a guessed name.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.manifest.raised_to" title="chartbook.manifest.raised_to"><code class="xref py py-obj docutils literal notranslate"><span class="pre">raised_to</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.manifest.raised_to" title="chartbook.manifest.raised_to"><code class="xref py py-obj docutils literal notranslate"><span class="pre">raised_to</span></code></a></p></td>
 <td><p>A <code class="docutils literal notranslate"><span class="pre">requires_chartbook</span></code> with <em>since</em> as the earliest ChartBook it admits, and the rest of what it says kept.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.manifest.read_merged_manifest" title="chartbook.manifest.read_merged_manifest"><code class="xref py py-obj docutils literal notranslate"><span class="pre">read_merged_manifest</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.manifest.read_merged_manifest" title="chartbook.manifest.read_merged_manifest"><code class="xref py py-obj docutils literal notranslate"><span class="pre">read_merged_manifest</span></code></a></p></td>
 <td><p>Single pure merged manifest reader for <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code> + <code class="docutils literal notranslate"><span class="pre">[project]</span> <span class="pre">includes</span></code>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.manifest.read_merged_manifest_with_files" title="chartbook.manifest.read_merged_manifest_with_files"><code class="xref py py-obj docutils literal notranslate"><span class="pre">read_merged_manifest_with_files</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.manifest.read_merged_manifest_with_files" title="chartbook.manifest.read_merged_manifest_with_files"><code class="xref py py-obj docutils literal notranslate"><span class="pre">read_merged_manifest_with_files</span></code></a></p></td>
 <td><p>Read <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code> and merge all <code class="docutils literal notranslate"><span class="pre">[project]</span> <span class="pre">includes</span></code> into one pure TOML dict.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.manifest.read_scripts" title="chartbook.manifest.read_scripts"><code class="xref py py-obj docutils literal notranslate"><span class="pre">read_scripts</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.manifest.read_scripts" title="chartbook.manifest.read_scripts"><code class="xref py py-obj docutils literal notranslate"><span class="pre">read_scripts</span></code></a></p></td>
 <td><p>Read a pipeline’s named scripts: <code class="docutils literal notranslate"><span class="pre">[scripts]</span></code>, and <code class="docutils literal notranslate"><span class="pre">[project]</span> <span class="pre">build</span></code>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.manifest.require_chartbook" title="chartbook.manifest.require_chartbook"><code class="xref py py-obj docutils literal notranslate"><span class="pre">require_chartbook</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.manifest.require_chartbook" title="chartbook.manifest.require_chartbook"><code class="xref py py-obj docutils literal notranslate"><span class="pre">require_chartbook</span></code></a></p></td>
 <td><p>Stop when the ChartBook running is not one the project asks for in <code class="docutils literal notranslate"><span class="pre">[project]</span> <span class="pre">requires_chartbook</span></code>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.manifest.require_client" title="chartbook.manifest.require_client"><code class="xref py py-obj docutils literal notranslate"><span class="pre">require_client</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.manifest.require_client" title="chartbook.manifest.require_client"><code class="xref py py-obj docutils literal notranslate"><span class="pre">require_client</span></code></a></p></td>
 <td><p>Stop where the environment that a project’s code runs in has a <code class="docutils literal notranslate"><span class="pre">chartbook</span></code> that is not one the project asks for.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.manifest.resolve_platform_path" title="chartbook.manifest.resolve_platform_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">resolve_platform_path</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.manifest.resolve_platform_path" title="chartbook.manifest.resolve_platform_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">resolve_platform_path</span></code></a></p></td>
 <td><p>Resolve a path that is either a string or a platform table.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.manifest.resolve_project_type" title="chartbook.manifest.resolve_project_type"><code class="xref py py-obj docutils literal notranslate"><span class="pre">resolve_project_type</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.manifest.resolve_project_type" title="chartbook.manifest.resolve_project_type"><code class="xref py py-obj docutils literal notranslate"><span class="pre">resolve_project_type</span></code></a></p></td>
 <td><p>Resolve a manifest’s project type, inferring from structure when unset.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.manifest.section_that_is_no_table" title="chartbook.manifest.section_that_is_no_table"><code class="xref py py-obj docutils literal notranslate"><span class="pre">section_that_is_no_table</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.manifest.section_that_is_no_table" title="chartbook.manifest.section_that_is_no_table"><code class="xref py py-obj docutils literal notranslate"><span class="pre">section_that_is_no_table</span></code></a></p></td>
 <td><p>What is wrong with the first entity table of a manifest that is not a table of tables, in a sentence; None if each is one.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.manifest.tags_as_written" title="chartbook.manifest.tags_as_written"><code class="xref py py-obj docutils literal notranslate"><span class="pre">tags_as_written</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.manifest.tags_as_written" title="chartbook.manifest.tags_as_written"><code class="xref py py-obj docutils literal notranslate"><span class="pre">tags_as_written</span></code></a></p></td>
 <td><p>The tags of an entry, each as it is written: <code class="docutils literal notranslate"><span class="pre">GDP</span></code> and <code class="docutils literal notranslate"><span class="pre">Gdp</span></code> are two tags.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.manifest.validate_aliases" title="chartbook.manifest.validate_aliases"><code class="xref py py-obj docutils literal notranslate"><span class="pre">validate_aliases</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.manifest.validate_aliases" title="chartbook.manifest.validate_aliases"><code class="xref py py-obj docutils literal notranslate"><span class="pre">validate_aliases</span></code></a></p></td>
 <td><p>Validate a model’s labels: <code class="docutils literal notranslate"><span class="pre">[models.x.aliases]</span></code>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.manifest.validate_claims" title="chartbook.manifest.validate_claims"><code class="xref py py-obj docutils literal notranslate"><span class="pre">validate_claims</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.manifest.validate_claims" title="chartbook.manifest.validate_claims"><code class="xref py py-obj docutils literal notranslate"><span class="pre">validate_claims</span></code></a></p></td>
 <td><p>Validate a pipeline’s <code class="docutils literal notranslate"><span class="pre">[claims.&lt;id&gt;]</span></code> tables (inline and from <code class="docutils literal notranslate"><span class="pre">[project]</span> <span class="pre">includes</span></code>).</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.manifest.validate_dataframe_location" title="chartbook.manifest.validate_dataframe_location"><code class="xref py py-obj docutils literal notranslate"><span class="pre">validate_dataframe_location</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.manifest.validate_dataframe_location" title="chartbook.manifest.validate_dataframe_location"><code class="xref py py-obj docutils literal notranslate"><span class="pre">validate_dataframe_location</span></code></a></p></td>
 <td><p>Say where one dataframe’s content is: a file, a table or a query.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.manifest.validate_dependencies" title="chartbook.manifest.validate_dependencies"><code class="xref py py-obj docutils literal notranslate"><span class="pre">validate_dependencies</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.manifest.validate_dependencies" title="chartbook.manifest.validate_dependencies"><code class="xref py py-obj docutils literal notranslate"><span class="pre">validate_dependencies</span></code></a></p></td>
 <td><p>Validate a pipeline’s <code class="docutils literal notranslate"><span class="pre">[dependencies]</span></code> table.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.manifest.validate_depends_on" title="chartbook.manifest.validate_depends_on"><code class="xref py py-obj docutils literal notranslate"><span class="pre">validate_depends_on</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.manifest.validate_depends_on" title="chartbook.manifest.validate_depends_on"><code class="xref py py-obj docutils literal notranslate"><span class="pre">validate_depends_on</span></code></a></p></td>
 <td><p>Validate <code class="docutils literal notranslate"><span class="pre">depends_on</span> <span class="pre">=</span> <span class="pre">[...]</span></code> uniformly across all 8 asset kinds and enforce an 8-kind DAG.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.manifest.validate_doc_fields" title="chartbook.manifest.validate_doc_fields"><code class="xref py py-obj docutils literal notranslate"><span class="pre">validate_doc_fields</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.manifest.validate_doc_fields" title="chartbook.manifest.validate_doc_fields"><code class="xref py py-obj docutils literal notranslate"><span class="pre">validate_doc_fields</span></code></a></p></td>
 <td><p>Validate optional mutually exclusive <code class="docutils literal notranslate"><span class="pre">docs_path</span></code> / <code class="docutils literal notranslate"><span class="pre">docs</span></code> fields.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.manifest.validate_files" title="chartbook.manifest.validate_files"><code class="xref py py-obj docutils literal notranslate"><span class="pre">validate_files</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.manifest.validate_files" title="chartbook.manifest.validate_files"><code class="xref py py-obj docutils literal notranslate"><span class="pre">validate_files</span></code></a></p></td>
 <td><p>Validate a pipeline’s <code class="docutils literal notranslate"><span class="pre">[files.&lt;id&gt;]</span></code> tables.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.manifest.validate_manifest_file" title="chartbook.manifest.validate_manifest_file"><code class="xref py py-obj docutils literal notranslate"><span class="pre">validate_manifest_file</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.manifest.validate_manifest_file" title="chartbook.manifest.validate_manifest_file"><code class="xref py py-obj docutils literal notranslate"><span class="pre">validate_manifest_file</span></code></a></p></td>
 <td><p>Validate that a directory holds a loadable v2 chartbook.toml.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.manifest.validate_models" title="chartbook.manifest.validate_models"><code class="xref py py-obj docutils literal notranslate"><span class="pre">validate_models</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.manifest.validate_models" title="chartbook.manifest.validate_models"><code class="xref py py-obj docutils literal notranslate"><span class="pre">validate_models</span></code></a></p></td>
 <td><p>Validate a pipeline’s <code class="docutils literal notranslate"><span class="pre">[models.&lt;id&gt;]</span></code> tables.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.manifest.validate_os_compatibility" title="chartbook.manifest.validate_os_compatibility"><code class="xref py py-obj docutils literal notranslate"><span class="pre">validate_os_compatibility</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.manifest.validate_os_compatibility" title="chartbook.manifest.validate_os_compatibility"><code class="xref py py-obj docutils literal notranslate"><span class="pre">validate_os_compatibility</span></code></a></p></td>
 <td><p>Validate that <code class="docutils literal notranslate"><span class="pre">[project]</span> <span class="pre">os_compatibility</span></code> is a list of strings.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.manifest.validate_series" title="chartbook.manifest.validate_series"><code class="xref py py-obj docutils literal notranslate"><span class="pre">validate_series</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.manifest.validate_series" title="chartbook.manifest.validate_series"><code class="xref py py-obj docutils literal notranslate"><span class="pre">validate_series</span></code></a></p></td>
 <td><p>Validate a dataframe’s <code class="docutils literal notranslate"><span class="pre">[dataframes.&lt;id&gt;.series.&lt;key&gt;]</span></code> tables.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.manifest.validate_sources" title="chartbook.manifest.validate_sources"><code class="xref py py-obj docutils literal notranslate"><span class="pre">validate_sources</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.manifest.validate_sources" title="chartbook.manifest.validate_sources"><code class="xref py py-obj docutils literal notranslate"><span class="pre">validate_sources</span></code></a></p></td>
 <td><p>Validate a pipeline’s <code class="docutils literal notranslate"><span class="pre">[sources]</span></code>: the engines its dataframes may live in.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.manifest.validate_tables" title="chartbook.manifest.validate_tables"><code class="xref py py-obj docutils literal notranslate"><span class="pre">validate_tables</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.manifest.validate_tables" title="chartbook.manifest.validate_tables"><code class="xref py py-obj docutils literal notranslate"><span class="pre">validate_tables</span></code></a></p></td>
 <td><p>Validate a pipeline’s <code class="docutils literal notranslate"><span class="pre">[tables.&lt;id&gt;]</span></code> entries across Tiers 1, 2, and 3.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.manifest.validate_verified_by_all" title="chartbook.manifest.validate_verified_by_all"><code class="xref py py-obj docutils literal notranslate"><span class="pre">validate_verified_by_all</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.manifest.validate_verified_by_all" title="chartbook.manifest.validate_verified_by_all"><code class="xref py py-obj docutils literal notranslate"><span class="pre">validate_verified_by_all</span></code></a></p></td>
 <td><p>Validate optional <code class="docutils literal notranslate"><span class="pre">verified_by</span></code> tables uniformly across all 8 asset kinds.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.manifest.with_dependency" title="chartbook.manifest.with_dependency"><code class="xref py py-obj docutils literal notranslate"><span class="pre">with_dependency</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.manifest.with_dependency" title="chartbook.manifest.with_dependency"><code class="xref py py-obj docutils literal notranslate"><span class="pre">with_dependency</span></code></a></p></td>
 <td><p>A manifest’s text with one dependency added to <code class="docutils literal notranslate"><span class="pre">[dependencies]</span></code>, all else as it was.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.manifest.with_normal_paths" title="chartbook.manifest.with_normal_paths"><code class="xref py py-obj docutils literal notranslate"><span class="pre">with_normal_paths</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.manifest.with_normal_paths" title="chartbook.manifest.with_normal_paths"><code class="xref py py-obj docutils literal notranslate"><span class="pre">with_normal_paths</span></code></a></p></td>
 <td><p>A manifest as it was parsed, with each path that climbs and stays inside the project as the file it names: <code class="docutils literal notranslate"><span class="pre">paper/../a/x.pdf</span></code> is <code class="docutils literal notranslate"><span class="pre">a/x.pdf</span></code>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.manifest.with_requires_chartbook" title="chartbook.manifest.with_requires_chartbook"><code class="xref py py-obj docutils literal notranslate"><span class="pre">with_requires_chartbook</span></code></a></p></td>
-<td><p>A manifest’s text with <code class="docutils literal notranslate"><span class="pre">[project]</span> <span class="pre">requires_chartbook</span></code> set to <em>value</em>, all else as it was; None where no line can be rewritten to give that.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.manifest.with_requires_chartbook" title="chartbook.manifest.with_requires_chartbook"><code class="xref py py-obj docutils literal notranslate"><span class="pre">with_requires_chartbook</span></code></a></p></td>
+<td><p>A manifest’s text with <code class="docutils literal notranslate"><span class="pre">[project]</span> <span class="pre">requires_chartbook</span></code> set to <em>value</em>, all else as it was; None where no line can be rewritten, or added, to give that.</p></td>
 </tr>
 </tbody>
 </table>
@@ -1230,6 +1233,12 @@ first; it is changed. Read here where none is given.</p></li>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="chartbook.manifest.misspelled">
+<span class="sig-prename descclassname"><span class="pre">chartbook.manifest.</span></span><span class="sig-name descname"><span class="pre">misspelled</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">entry</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Mapping" title="(in Python v3.15)"><span class="pre">Mapping</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">field</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/manifest.html#misspelled"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.manifest.misspelled" title="Link to this definition">¶</a></dt>
+<dd><p>The key of an asset’s <em>entry</em> that :func:<code class="docutils literal notranslate"><span class="pre">_warn_misspelled</span></code> takes for a slip of <em>field</em>: <code class="docutils literal notranslate"><span class="pre">datecol</span></code> for <code class="docutils literal notranslate"><span class="pre">date_col</span></code>; None where there is none.</p>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="chartbook.manifest.name_windows_cannot_hold">
 <span class="sig-prename descclassname"><span class="pre">chartbook.manifest.</span></span><span class="sig-name descname"><span class="pre">name_windows_cannot_hold</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">manifest</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">source</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/manifest.html#name_windows_cannot_hold"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.manifest.name_windows_cannot_hold" title="Link to this definition">¶</a></dt>
 <dd><p>What is wrong with the first asset name no file or folder on Windows can have, in a sentence; None if all can.</p>
@@ -1806,17 +1815,19 @@ pattern before its <code class="docutils literal notranslate"><span class="pre">
 <dl class="py function">
 <dt class="sig sig-object py" id="chartbook.manifest.with_requires_chartbook">
 <span class="sig-prename descclassname"><span class="pre">chartbook.manifest.</span></span><span class="sig-name descname"><span class="pre">with_requires_chartbook</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">text</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">value</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/manifest.html#with_requires_chartbook"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.manifest.with_requires_chartbook" title="Link to this definition">¶</a></dt>
-<dd><p>A manifest’s text with <code class="docutils literal notranslate"><span class="pre">[project]</span> <span class="pre">requires_chartbook</span></code> set to <em>value</em>, all else as it was; None where no line can be rewritten to give that.</p>
+<dd><p>A manifest’s text with <code class="docutils literal notranslate"><span class="pre">[project]</span> <span class="pre">requires_chartbook</span></code> set to <em>value</em>, all else as it was; None where no line can be rewritten, or added, to give that.</p>
 <p>Edited as text, as :func:<code class="docutils literal notranslate"><span class="pre">with_dependency</span></code> edits it, so comments,
 order, spacing, quotes and line endings stay. Only a line that holds the key
 and a string, the whole of it on that line, is rewritten, and the edit
 is kept only if the result parses to the manifest as it was with that
 one value changed: a line that looks like the key inside a string, or
-under another table, is never written into.</p>
+under another table, is never written into. Where there is no such
+line, one is added at the end of <code class="docutils literal notranslate"><span class="pre">[project]</span></code>, written as the line
+above it is, under the same rule.</p>
 <dl class="myst field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
-<li><p><strong>text</strong> – The <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code> as it is, which has the key.</p></li>
+<li><p><strong>text</strong> – The <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code> as it is.</p></li>
 <li><p><strong>value</strong> – The specifier to write.</p></li>
 </ul>
 </dd>
@@ -1885,7 +1896,7 @@ under another table, is never written into.</p>
   >
         
 <a
-    href="https://github.com/backofficedev/chartbook/edit/main/docs_src/{path}"
+    href="https://github.com/backofficedev/chartbook/edit/main/docs_src/apidocs/chartbook/chartbook.manifest.md"
     rel="nofollow"
     class="edit-page-source"
     >Edit on GitHub</a
@@ -1907,19 +1918,25 @@ under another table, is never written into.</p>
   <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Tutorial: Three Projects, One Catalog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Everyday Work</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/convert-a-project.html">Bring a Project You Already Have</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start a New Project From the Template</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Co-authors</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Papers and Audits</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/a-whole-paper.html">Check a Whole Paper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
@@ -1946,6 +1963,8 @@ under another table, is never written into.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.unlinked.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.unlinked</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviewed.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviewed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.to_review.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.to_review</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.code.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.code</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
@@ -1968,6 +1987,7 @@ under another table, is never written into.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.hashing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.hashing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.rowhash.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.rowhash</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.standins.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.standins</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.cited.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cited</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.store.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.store</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.stores.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.stores</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.stores.s3.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.stores.s3</span></code></a></li>
@@ -1986,7 +2006,6 @@ under another table, is never written into.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
@@ -2012,9 +2031,7 @@ under another table, is never written into.</p>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading.html">Upgrading</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
@@ -2099,6 +2116,7 @@ under another table, is never written into.</p>
 <li><a class="reference internal" href="#chartbook.manifest.keep_back_what_is_declared_twice"><code class="docutils literal notranslate"><span class="pre">keep_back_what_is_declared_twice()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.manifest.later_form_said"><code class="docutils literal notranslate"><span class="pre">later_form_said()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.manifest.load_manifest"><code class="docutils literal notranslate"><span class="pre">load_manifest()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.manifest.misspelled"><code class="docutils literal notranslate"><span class="pre">misspelled()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.manifest.name_windows_cannot_hold"><code class="docutils literal notranslate"><span class="pre">name_windows_cannot_hold()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.manifest.names_only_case_tells_apart"><code class="docutils literal notranslate"><span class="pre">names_only_case_tells_apart()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.manifest.project_called_pipeline"><code class="docutils literal notranslate"><span class="pre">project_called_pipeline()</span></code></a></li>
@@ -2306,6 +2324,7 @@ under another table, is never written into.</p>
 <li><a class="reference internal" href="#chartbook.manifest.keep_back_what_is_declared_twice"><code class="docutils literal notranslate"><span class="pre">keep_back_what_is_declared_twice()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.manifest.later_form_said"><code class="docutils literal notranslate"><span class="pre">later_form_said()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.manifest.load_manifest"><code class="docutils literal notranslate"><span class="pre">load_manifest()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.manifest.misspelled"><code class="docutils literal notranslate"><span class="pre">misspelled()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.manifest.name_windows_cannot_hold"><code class="docutils literal notranslate"><span class="pre">name_windows_cannot_hold()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.manifest.names_only_case_tells_apart"><code class="docutils literal notranslate"><span class="pre">names_only_case_tells_apart()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook.manifest.project_called_pipeline"><code class="docutils literal notranslate"><span class="pre">project_called_pipeline()</span></code></a></li>
@@ -2373,19 +2392,25 @@ under another table, is never written into.</p>
   <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Tutorial: Three Projects, One Catalog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Everyday Work</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/convert-a-project.html">Bring a Project You Already Have</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start a New Project From the Template</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Co-authors</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Papers and Audits</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/a-whole-paper.html">Check a Whole Paper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
@@ -2412,6 +2437,8 @@ under another table, is never written into.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.unlinked.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.unlinked</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviews.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviews</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.reviewed.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.reviewed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.to_review.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.to_review</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.code.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.code</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.audit.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.audit</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
@@ -2434,6 +2461,7 @@ under another table, is never written into.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.hashing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.hashing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.rowhash.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.rowhash</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.standins.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.standins</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.cited.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cited</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.store.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.store</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.stores.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.stores</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.stores.s3.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.stores.s3</span></code></a></li>
@@ -2452,7 +2480,6 @@ under another table, is never written into.</p>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="chartbook.older.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.older</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
@@ -2478,9 +2505,7 @@ under another table, is never written into.</p>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading.html">Upgrading</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
@@ -2508,11 +2533,11 @@ under another table, is never written into.</p>
 
 
 
-  <script src="../../_static/documentation_options.js?v=997b7ba1"></script>
+  <script src="../../_static/documentation_options.js?v=0b04a54a"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
-  <script src="../../_static/copybutton.js?v=f281be69"></script>
+  <script src="../../_static/copybutton.js?v=790d379a"></script>
   <script src="../../_static/design-tabs.js?v=f930bc37"></script>
     </body>
 </html>

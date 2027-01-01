@@ -63,15 +63,29 @@
     },
     "location": {
       "type": "object",
-      "description": "Where the asset's content is.",
+      "description": "Where the asset's content is: kind file, with its path. In a catalog, kind store alone.",
       "required": [
-        "kind",
-        "path"
+        "kind"
       ],
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "file"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "path"
+        ]
+      },
       "additionalProperties": false,
       "properties": {
         "kind": {
-          "const": "file"
+          "enum": [
+            "file",
+            "store"
+          ]
         },
         "path": {
           "type": "string",
@@ -92,10 +106,56 @@
       "pattern": "^[a-z0-9]+:[0-9a-f]+$",
       "description": "Hash of the asset's content. Absent when its file has not been built."
     },
+    "not_as_stored": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "typed": {
+            "type": "string"
+          },
+          "stored": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "typed",
+          "stored"
+        ]
+      },
+      "description": "Each number typed in its text that is not the stored one, where its text is reviewed or a rule asks that it is: no review of the text holds while there is one."
+    },
     "spec_hash": {
       "type": "string",
       "pattern": "^[a-z0-9]+:[0-9a-f]+$",
       "description": "Canonical SHA-256 hash of the asset's declared specification and documentation, independent of runtime output bytes."
+    },
+    "same_text": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9]+:[0-9a-f]+$"
+      },
+      "description": "Other hashes of the same text that reviews of it name: git ends its lines with CRLF on Windows and with LF elsewhere, and `content_hash` is of the bytes."
+    },
+    "review_rules_not_met": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string"
+          },
+          "rule": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "scope",
+          "rule"
+        ]
+      },
+      "description": "Each rule of `[[policy.reviews]]` that is not met for the asset: the kind of review it asks for, and its label. `chartbook audit` fails for it."
     },
     "size_bytes": {
       "type": "integer",

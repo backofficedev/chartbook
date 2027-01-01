@@ -31,6 +31,10 @@
   - ```{autodoc2-docstring} chartbook.reviewed.changes
     :summary:
     ```
+* - {py:obj}`code_changes <chartbook.reviewed.code_changes>`
+  - ```{autodoc2-docstring} chartbook.reviewed.code_changes
+    :summary:
+    ```
 * - {py:obj}`data_of <chartbook.reviewed.data_of>`
   - ```{autodoc2-docstring} chartbook.reviewed.data_of
     :summary:
@@ -39,8 +43,28 @@
   - ```{autodoc2-docstring} chartbook.reviewed.definition_kept
     :summary:
     ```
-* - {py:obj}`numbers_or_file <chartbook.reviewed.numbers_or_file>`
-  - ```{autodoc2-docstring} chartbook.reviewed.numbers_or_file
+* - {py:obj}`is_of_content <chartbook.reviewed.is_of_content>`
+  - ```{autodoc2-docstring} chartbook.reviewed.is_of_content
+    :summary:
+    ```
+* - {py:obj}`is_of_definition <chartbook.reviewed.is_of_definition>`
+  - ```{autodoc2-docstring} chartbook.reviewed.is_of_definition
+    :summary:
+    ```
+* - {py:obj}`is_of_method <chartbook.reviewed.is_of_method>`
+  - ```{autodoc2-docstring} chartbook.reviewed.is_of_method
+    :summary:
+    ```
+* - {py:obj}`method_in <chartbook.reviewed.method_in>`
+  - ```{autodoc2-docstring} chartbook.reviewed.method_in
+    :summary:
+    ```
+* - {py:obj}`names_of_definition <chartbook.reviewed.names_of_definition>`
+  - ```{autodoc2-docstring} chartbook.reviewed.names_of_definition
+    :summary:
+    ```
+* - {py:obj}`not_as_stored_said <chartbook.reviewed.not_as_stored_said>`
+  - ```{autodoc2-docstring} chartbook.reviewed.not_as_stored_said
     :summary:
     ```
 * - {py:obj}`read <chartbook.reviewed.read>`
@@ -63,6 +87,10 @@
   - ```{autodoc2-docstring} chartbook.reviewed.what_changed
     :summary:
     ```
+* - {py:obj}`with_keys <chartbook.reviewed.with_keys>`
+  - ```{autodoc2-docstring} chartbook.reviewed.with_keys
+    :summary:
+    ```
 ````
 
 ### Data
@@ -71,17 +99,55 @@
 :class: autosummary longtable
 :align: left
 
+* - {py:obj}`CODE_NAMED <chartbook.reviewed.CODE_NAMED>`
+  - ```{autodoc2-docstring} chartbook.reviewed.CODE_NAMED
+    :summary:
+    ```
 * - {py:obj}`KEPT_KEYS <chartbook.reviewed.KEPT_KEYS>`
   - ```{autodoc2-docstring} chartbook.reviewed.KEPT_KEYS
+    :summary:
+    ```
+* - {py:obj}`LONGEST <chartbook.reviewed.LONGEST>`
+  - ```{autodoc2-docstring} chartbook.reviewed.LONGEST
+    :summary:
+    ```
+* - {py:obj}`MOST_FILES <chartbook.reviewed.MOST_FILES>`
+  - ```{autodoc2-docstring} chartbook.reviewed.MOST_FILES
     :summary:
     ```
 * - {py:obj}`NAMED <chartbook.reviewed.NAMED>`
   - ```{autodoc2-docstring} chartbook.reviewed.NAMED
     :summary:
     ```
+* - {py:obj}`NOT_AS_STORED <chartbook.reviewed.NOT_AS_STORED>`
+  - ```{autodoc2-docstring} chartbook.reviewed.NOT_AS_STORED
+    :summary:
+    ```
+* - {py:obj}`OTHER_HASH <chartbook.reviewed.OTHER_HASH>`
+  - ```{autodoc2-docstring} chartbook.reviewed.OTHER_HASH
+    :summary:
+    ```
+* - {py:obj}`SAID_BY_0_9_0 <chartbook.reviewed.SAID_BY_0_9_0>`
+  - ```{autodoc2-docstring} chartbook.reviewed.SAID_BY_0_9_0
+    :summary:
+    ```
+* - {py:obj}`SAME_TEXT <chartbook.reviewed.SAME_TEXT>`
+  - ```{autodoc2-docstring} chartbook.reviewed.SAME_TEXT
+    :summary:
+    ```
 ````
 
 ### API
+
+````{py:data} CODE_NAMED
+:canonical: chartbook.reviewed.CODE_NAMED
+:value: >
+   'code_named'
+
+```{autodoc2-docstring} chartbook.reviewed.CODE_NAMED
+```
+
+````
 
 `````{py:class} Change
 :canonical: chartbook.reviewed.Change
@@ -125,6 +191,26 @@ Bases: {py:obj}`typing.NamedTuple`
 
 ````
 
+````{py:data} LONGEST
+:canonical: chartbook.reviewed.LONGEST
+:value: >
+   2000
+
+```{autodoc2-docstring} chartbook.reviewed.LONGEST
+```
+
+````
+
+````{py:data} MOST_FILES
+:canonical: chartbook.reviewed.MOST_FILES
+:value: >
+   50
+
+```{autodoc2-docstring} chartbook.reviewed.MOST_FILES
+```
+
+````
+
 ````{py:data} NAMED
 :canonical: chartbook.reviewed.NAMED
 :value: >
@@ -135,10 +221,57 @@ Bases: {py:obj}`typing.NamedTuple`
 
 ````
 
+````{py:data} NOT_AS_STORED
+:canonical: chartbook.reviewed.NOT_AS_STORED
+:value: >
+   'not_as_stored'
+
+```{autodoc2-docstring} chartbook.reviewed.NOT_AS_STORED
+```
+
+````
+
+````{py:data} OTHER_HASH
+:canonical: chartbook.reviewed.OTHER_HASH
+:value: >
+   '_other_spec_hash'
+
+```{autodoc2-docstring} chartbook.reviewed.OTHER_HASH
+```
+
+````
+
+````{py:data} SAID_BY_0_9_0
+:canonical: chartbook.reviewed.SAID_BY_0_9_0
+:value: >
+   "it was recorded before ChartBook 0.9.0, which leaves the checked numbers out of a definition's hash"
+
+```{autodoc2-docstring} chartbook.reviewed.SAID_BY_0_9_0
+```
+
+````
+
+````{py:data} SAME_TEXT
+:canonical: chartbook.reviewed.SAME_TEXT
+:value: >
+   'same_text'
+
+```{autodoc2-docstring} chartbook.reviewed.SAME_TEXT
+```
+
+````
+
 ````{py:function} changes(then: typing.Mapping[str, typing.Any], now: typing.Mapping[str, typing.Any], same: typing.Callable[[typing.Any, typing.Any], bool], shown: typing.Callable[[typing.Any], str]) -> list[str]
 :canonical: chartbook.reviewed.changes
 
 ```{autodoc2-docstring} chartbook.reviewed.changes
+```
+````
+
+````{py:function} code_changes(review: typing.Mapping[str, typing.Any], target: typing.Mapping[str, typing.Any], code: typing.Optional[typing.Mapping[str, str]]) -> list[str]
+:canonical: chartbook.reviewed.code_changes
+
+```{autodoc2-docstring} chartbook.reviewed.code_changes
 ```
 ````
 
@@ -156,14 +289,49 @@ Bases: {py:obj}`typing.NamedTuple`
 ```
 ````
 
-````{py:function} numbers_or_file(kind: typing.Any) -> str
-:canonical: chartbook.reviewed.numbers_or_file
+````{py:function} is_of_content(named: typing.Any, record: typing.Mapping[str, typing.Any]) -> bool
+:canonical: chartbook.reviewed.is_of_content
 
-```{autodoc2-docstring} chartbook.reviewed.numbers_or_file
+```{autodoc2-docstring} chartbook.reviewed.is_of_content
 ```
 ````
 
-````{py:function} read(item: typing.Mapping[str, typing.Any]) -> dict[str, dict]
+````{py:function} is_of_definition(named: typing.Optional[str], record: typing.Mapping[str, typing.Any]) -> bool
+:canonical: chartbook.reviewed.is_of_definition
+
+```{autodoc2-docstring} chartbook.reviewed.is_of_definition
+```
+````
+
+````{py:function} is_of_method(named: typing.Optional[str], record: typing.Mapping[str, typing.Any]) -> bool
+:canonical: chartbook.reviewed.is_of_method
+
+```{autodoc2-docstring} chartbook.reviewed.is_of_method
+```
+````
+
+````{py:function} method_in(definition: typing.Optional[typing.Mapping[str, typing.Any]]) -> typing.Optional[dict[str, typing.Any]]
+:canonical: chartbook.reviewed.method_in
+
+```{autodoc2-docstring} chartbook.reviewed.method_in
+```
+````
+
+````{py:function} names_of_definition(record: typing.Mapping[str, typing.Any]) -> tuple[str, ...]
+:canonical: chartbook.reviewed.names_of_definition
+
+```{autodoc2-docstring} chartbook.reviewed.names_of_definition
+```
+````
+
+````{py:function} not_as_stored_said(numbers: typing.Any) -> str
+:canonical: chartbook.reviewed.not_as_stored_said
+
+```{autodoc2-docstring} chartbook.reviewed.not_as_stored_said
+```
+````
+
+````{py:function} read(item: typing.Mapping[str, typing.Any]) -> dict[str, typing.Any]
 :canonical: chartbook.reviewed.read
 
 ```{autodoc2-docstring} chartbook.reviewed.read
@@ -177,7 +345,7 @@ Bases: {py:obj}`typing.NamedTuple`
 ```
 ````
 
-````{py:function} to_keep(record: typing.Mapping[str, typing.Any], scope: str, definition: typing.Optional[typing.Mapping[str, typing.Any]]) -> list[tuple[str, dict]]
+````{py:function} to_keep(record: typing.Mapping[str, typing.Any], scope: str, definition: typing.Optional[typing.Mapping[str, typing.Any]], code: typing.Optional[typing.Mapping[str, str]] = None, commit: typing.Optional[str] = None, named: typing.Sequence[str] = ()) -> list[tuple[str, typing.Any]]
 :canonical: chartbook.reviewed.to_keep
 
 ```{autodoc2-docstring} chartbook.reviewed.to_keep
@@ -191,9 +359,16 @@ Bases: {py:obj}`typing.NamedTuple`
 ```
 ````
 
-````{py:function} what_changed(review: typing.Mapping[str, typing.Any], target: typing.Mapping[str, typing.Any], definition: typing.Optional[typing.Mapping[str, typing.Any]] = None) -> chartbook.reviewed.Change
+````{py:function} what_changed(review: typing.Mapping[str, typing.Any], target: typing.Mapping[str, typing.Any], definition: typing.Optional[typing.Mapping[str, typing.Any]] = None, code: typing.Optional[typing.Mapping[str, str]] = None) -> chartbook.reviewed.Change
 :canonical: chartbook.reviewed.what_changed
 
 ```{autodoc2-docstring} chartbook.reviewed.what_changed
+```
+````
+
+````{py:function} with_keys(text: str) -> str
+:canonical: chartbook.reviewed.with_keys
+
+```{autodoc2-docstring} chartbook.reviewed.with_keys
 ```
 ````

@@ -83,10 +83,6 @@
   - ```{autodoc2-docstring} chartbook.lock.as_0_8_0_listed_it
     :summary:
     ```
-* - {py:obj}`build_it_said <chartbook.lock.build_it_said>`
-  - ```{autodoc2-docstring} chartbook.lock.build_it_said
-    :summary:
-    ```
 * - {py:obj}`by_its_id <chartbook.lock.by_its_id>`
   - ```{autodoc2-docstring} chartbook.lock.by_its_id
     :summary:
@@ -111,6 +107,10 @@
   - ```{autodoc2-docstring} chartbook.lock.clone_instead
     :summary:
     ```
+* - {py:obj}`committed <chartbook.lock.committed>`
+  - ```{autodoc2-docstring} chartbook.lock.committed
+    :summary:
+    ```
 * - {py:obj}`companion_gone_said <chartbook.lock.companion_gone_said>`
   - ```{autodoc2-docstring} chartbook.lock.companion_gone_said
     :summary:
@@ -125,6 +125,10 @@
     ```
 * - {py:obj}`companions_recorded_now <chartbook.lock.companions_recorded_now>`
   - ```{autodoc2-docstring} chartbook.lock.companions_recorded_now
+    :summary:
+    ```
+* - {py:obj}`date_col_said <chartbook.lock.date_col_said>`
+  - ```{autodoc2-docstring} chartbook.lock.date_col_said
     :summary:
     ```
 * - {py:obj}`differing <chartbook.lock.differing>`
@@ -185,6 +189,10 @@
     ```
 * - {py:obj}`from_a_snapshot <chartbook.lock.from_a_snapshot>`
   - ```{autodoc2-docstring} chartbook.lock.from_a_snapshot
+    :summary:
+    ```
+* - {py:obj}`git_begins <chartbook.lock.git_begins>`
+  - ```{autodoc2-docstring} chartbook.lock.git_begins
     :summary:
     ```
 * - {py:obj}`has_named <chartbook.lock.has_named>`
@@ -303,6 +311,10 @@
   - ```{autodoc2-docstring} chartbook.lock.on_its_way
     :summary:
     ```
+* - {py:obj}`once_it_is_there <chartbook.lock.once_it_is_there>`
+  - ```{autodoc2-docstring} chartbook.lock.once_it_is_there
+    :summary:
+    ```
 * - {py:obj}`one_to_move_to <chartbook.lock.one_to_move_to>`
   - ```{autodoc2-docstring} chartbook.lock.one_to_move_to
     :summary:
@@ -341,6 +353,10 @@
     ```
 * - {py:obj}`plan_gc <chartbook.lock.plan_gc>`
   - ```{autodoc2-docstring} chartbook.lock.plan_gc
+    :summary:
+    ```
+* - {py:obj}`raise_the_floor_to <chartbook.lock.raise_the_floor_to>`
+  - ```{autodoc2-docstring} chartbook.lock.raise_the_floor_to
     :summary:
     ```
 * - {py:obj}`read_for <chartbook.lock.read_for>`
@@ -403,6 +419,14 @@
   - ```{autodoc2-docstring} chartbook.lock.see_to_the_floor
     :summary:
     ```
+* - {py:obj}`slips_said <chartbook.lock.slips_said>`
+  - ```{autodoc2-docstring} chartbook.lock.slips_said
+    :summary:
+    ```
+* - {py:obj}`snapshot_at_hand <chartbook.lock.snapshot_at_hand>`
+  - ```{autodoc2-docstring} chartbook.lock.snapshot_at_hand
+    :summary:
+    ```
 * - {py:obj}`still_pinned <chartbook.lock.still_pinned>`
   - ```{autodoc2-docstring} chartbook.lock.still_pinned
     :summary:
@@ -419,6 +443,18 @@
   - ```{autodoc2-docstring} chartbook.lock.to_build_it
     :summary:
     ```
+* - {py:obj}`to_have_it_again <chartbook.lock.to_have_it_again>`
+  - ```{autodoc2-docstring} chartbook.lock.to_have_it_again
+    :summary:
+    ```
+* - {py:obj}`to_pin_a_table <chartbook.lock.to_pin_a_table>`
+  - ```{autodoc2-docstring} chartbook.lock.to_pin_a_table
+    :summary:
+    ```
+* - {py:obj}`under_its_line <chartbook.lock.under_its_line>`
+  - ```{autodoc2-docstring} chartbook.lock.under_its_line
+    :summary:
+    ```
 * - {py:obj}`update <chartbook.lock.update>`
   - ```{autodoc2-docstring} chartbook.lock.update
     :summary:
@@ -431,12 +467,20 @@
   - ```{autodoc2-docstring} chartbook.lock.verify_outputs
     :summary:
     ```
+* - {py:obj}`wait_for_its_sync <chartbook.lock.wait_for_its_sync>`
+  - ```{autodoc2-docstring} chartbook.lock.wait_for_its_sync
+    :summary:
+    ```
 * - {py:obj}`where_to_pin <chartbook.lock.where_to_pin>`
   - ```{autodoc2-docstring} chartbook.lock.where_to_pin
     :summary:
     ```
 * - {py:obj}`whose_trash <chartbook.lock.whose_trash>`
   - ```{autodoc2-docstring} chartbook.lock.whose_trash
+    :summary:
+    ```
+* - {py:obj}`with_hashes_to_review <chartbook.lock.with_hashes_to_review>`
+  - ```{autodoc2-docstring} chartbook.lock.with_hashes_to_review
     :summary:
     ```
 * - {py:obj}`without_rows_said <chartbook.lock.without_rows_said>`
@@ -491,6 +535,10 @@
   - ```{autodoc2-docstring} chartbook.lock.EVERY_ASSET_SCHEMA
     :summary:
     ```
+* - {py:obj}`GONE_FROM_BOTH <chartbook.lock.GONE_FROM_BOTH>`
+  - ```{autodoc2-docstring} chartbook.lock.GONE_FROM_BOTH
+    :summary:
+    ```
 * - {py:obj}`HELD_BACK <chartbook.lock.HELD_BACK>`
   - ```{autodoc2-docstring} chartbook.lock.HELD_BACK
     :summary:
@@ -511,6 +559,10 @@
   - ```{autodoc2-docstring} chartbook.lock.MODES
     :summary:
     ```
+* - {py:obj}`NOT_BUILT_HERE <chartbook.lock.NOT_BUILT_HERE>`
+  - ```{autodoc2-docstring} chartbook.lock.NOT_BUILT_HERE
+    :summary:
+    ```
 * - {py:obj}`NOT_COMMITTED <chartbook.lock.NOT_COMMITTED>`
   - ```{autodoc2-docstring} chartbook.lock.NOT_COMMITTED
     :summary:
@@ -521,6 +573,10 @@
     ```
 * - {py:obj}`NOT_SYNCED_YET <chartbook.lock.NOT_SYNCED_YET>`
   - ```{autodoc2-docstring} chartbook.lock.NOT_SYNCED_YET
+    :summary:
+    ```
+* - {py:obj}`OTHER_BYTES <chartbook.lock.OTHER_BYTES>`
+  - ```{autodoc2-docstring} chartbook.lock.OTHER_BYTES
     :summary:
     ```
 * - {py:obj}`OutputCheck <chartbook.lock.OutputCheck>`
@@ -1046,6 +1102,16 @@
 ````
 
 `````
+
+````{py:data} GONE_FROM_BOTH
+:canonical: chartbook.lock.GONE_FROM_BOTH
+:value: >
+   'the other pipeline no longer has those bytes'
+
+```{autodoc2-docstring} chartbook.lock.GONE_FROM_BOTH
+```
+
+````
 
 `````{py:class} GcDone
 :canonical: chartbook.lock.GcDone
@@ -1730,6 +1796,16 @@ Bases: {py:obj}`Exception`
 
 ````
 
+````{py:data} NOT_BUILT_HERE
+:canonical: chartbook.lock.NOT_BUILT_HERE
+:value: >
+   'not built on this computer yet'
+
+```{autodoc2-docstring} chartbook.lock.NOT_BUILT_HERE
+```
+
+````
+
 ````{py:data} NOT_COMMITTED
 :canonical: chartbook.lock.NOT_COMMITTED
 :value: >
@@ -1753,7 +1829,7 @@ Bases: {py:obj}`Exception`
 ````{py:data} NOT_SYNCED_YET
 :canonical: chartbook.lock.NOT_SYNCED_YET
 :value: >
-   'In a store that machines share through a synced folder, the likeliest cause is a sync that has not f...'
+   'If the store is shared, its sync may not be done: wait for it, and try again'
 
 ```{autodoc2-docstring} chartbook.lock.NOT_SYNCED_YET
 ```
@@ -1843,6 +1919,16 @@ Bases: {py:obj}`Exception`
 ````
 
 `````
+
+````{py:data} OTHER_BYTES
+:canonical: chartbook.lock.OTHER_BYTES
+:value: >
+   'what its repository gives here has other bytes than the pinned ones'
+
+```{autodoc2-docstring} chartbook.lock.OTHER_BYTES
+```
+
+````
 
 ````{py:data} OutputCheck
 :canonical: chartbook.lock.OutputCheck
@@ -2159,6 +2245,17 @@ Bases: {py:obj}`chartbook.lock.LockError`
 
 ````
 
+````{py:attribute} misspelled
+:canonical: chartbook.lock.OutputVerifyReport.misspelled
+:type: dict[str, str]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.lock.OutputVerifyReport.misspelled
+```
+
+````
+
 ````{py:property} ok
 :canonical: chartbook.lock.OutputVerifyReport.ok
 :type: bool
@@ -2342,6 +2439,17 @@ Bases: {py:obj}`chartbook.lock.LockError`
 ```{autodoc2-docstring} chartbook.lock.PinReport
 ```
 
+````{py:attribute} absent_said
+:canonical: chartbook.lock.PinReport.absent_said
+:type: dict
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.lock.PinReport.absent_said
+```
+
+````
+
 ````{py:attribute} companions_now
 :canonical: chartbook.lock.PinReport.companions_now
 :type: list
@@ -2475,6 +2583,17 @@ Bases: {py:obj}`chartbook.lock.LockError`
    None
 
 ```{autodoc2-docstring} chartbook.lock.PinReport.lockfile
+```
+
+````
+
+````{py:attribute} moved_on
+:canonical: chartbook.lock.PinReport.moved_on
+:type: set
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.lock.PinReport.moved_on
 ```
 
 ````
@@ -2684,13 +2803,13 @@ Bases: {py:obj}`str`
 ```{autodoc2-docstring} chartbook.lock.Unseen.__init__
 ```
 
-````{py:attribute} lockfile
-:canonical: chartbook.lock.Unseen.lockfile
-:type: pathlib.Path
+````{py:attribute} project
+:canonical: chartbook.lock.Unseen.project
+:type: str
 :value: >
    None
 
-```{autodoc2-docstring} chartbook.lock.Unseen.lockfile
+```{autodoc2-docstring} chartbook.lock.Unseen.project
 ```
 
 ````
@@ -2706,19 +2825,23 @@ Bases: {py:obj}`str`
 
 ````
 
+````{py:attribute} stores
+:canonical: chartbook.lock.Unseen.stores
+:type: tuple
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.lock.Unseen.stores
+```
+
+````
+
 `````
 
 ````{py:function} as_0_8_0_listed_it(store: chartbook.store.Store, record: dict, entry: typing.Optional[dict]) -> dict
 :canonical: chartbook.lock.as_0_8_0_listed_it
 
 ```{autodoc2-docstring} chartbook.lock.as_0_8_0_listed_it
-```
-````
-
-````{py:function} build_it_said(entry: typing.Optional[dict], folder: typing.Optional[typing.Union[str, pathlib.Path]] = None) -> str
-:canonical: chartbook.lock.build_it_said
-
-```{autodoc2-docstring} chartbook.lock.build_it_said
 ```
 ````
 
@@ -2764,6 +2887,13 @@ Bases: {py:obj}`str`
 ```
 ````
 
+````{py:function} committed(project_dir: typing.Union[str, pathlib.Path]) -> typing.Optional[chartbook.lock.Lock]
+:canonical: chartbook.lock.committed
+
+```{autodoc2-docstring} chartbook.lock.committed
+```
+````
+
 ````{py:function} companion_gone_said(gone: chartbook.lock.CompanionGone, store: chartbook.store.Store) -> str
 :canonical: chartbook.lock.companion_gone_said
 
@@ -2789,6 +2919,13 @@ Bases: {py:obj}`str`
 :canonical: chartbook.lock.companions_recorded_now
 
 ```{autodoc2-docstring} chartbook.lock.companions_recorded_now
+```
+````
+
+````{py:function} date_col_said(now: typing.Optional[str], then: typing.Optional[str]) -> str
+:canonical: chartbook.lock.date_col_said
+
+```{autodoc2-docstring} chartbook.lock.date_col_said
 ```
 ````
 
@@ -2841,7 +2978,7 @@ Bases: {py:obj}`str`
 ```
 ````
 
-````{py:function} floor_of(manifest_file: typing.Union[str, pathlib.Path]) -> typing.Optional[tuple[str, str, str]]
+````{py:function} floor_of(manifest_file: typing.Union[str, pathlib.Path], since: str = SINCE) -> typing.Optional[tuple[str, str, str]]
 :canonical: chartbook.lock.floor_of
 
 ```{autodoc2-docstring} chartbook.lock.floor_of
@@ -2894,6 +3031,13 @@ Bases: {py:obj}`str`
 :canonical: chartbook.lock.from_a_snapshot
 
 ```{autodoc2-docstring} chartbook.lock.from_a_snapshot
+```
+````
+
+````{py:function} git_begins(project_dir: typing.Union[str, pathlib.Path]) -> str
+:canonical: chartbook.lock.git_begins
+
+```{autodoc2-docstring} chartbook.lock.git_begins
 ```
 ````
 
@@ -3100,6 +3244,13 @@ Bases: {py:obj}`str`
 ```
 ````
 
+````{py:function} once_it_is_there(away: list, command: str) -> list
+:canonical: chartbook.lock.once_it_is_there
+
+```{autodoc2-docstring} chartbook.lock.once_it_is_there
+```
+````
+
 ````{py:function} one_to_move_to(entry: dict, folder: typing.Optional[typing.Union[str, pathlib.Path]], store: chartbook.store.Store, snapshots: typing.Callable[[], list]) -> bool
 :canonical: chartbook.lock.one_to_move_to
 
@@ -3167,6 +3318,13 @@ Bases: {py:obj}`str`
 :canonical: chartbook.lock.plan_gc
 
 ```{autodoc2-docstring} chartbook.lock.plan_gc
+```
+````
+
+````{py:function} raise_the_floor_to(project_dir: typing.Union[str, pathlib.Path], since: str) -> typing.Optional[chartbook.lock.Floor]
+:canonical: chartbook.lock.raise_the_floor_to
+
+```{autodoc2-docstring} chartbook.lock.raise_the_floor_to
 ```
 ````
 
@@ -3275,6 +3433,20 @@ Bases: {py:obj}`str`
 ```
 ````
 
+````{py:function} slips_said(report: chartbook.lock.OutputVerifyReport) -> str
+:canonical: chartbook.lock.slips_said
+
+```{autodoc2-docstring} chartbook.lock.slips_said
+```
+````
+
+````{py:function} snapshot_at_hand(project_dir: typing.Union[str, pathlib.Path], entry: dict) -> bool
+:canonical: chartbook.lock.snapshot_at_hand
+
+```{autodoc2-docstring} chartbook.lock.snapshot_at_hand
+```
+````
+
 ````{py:function} still_pinned(earlier: dict, entry: typing.Optional[dict], store: chartbook.store.Store, snapshots: typing.Callable[[], list], folder: typing.Optional[typing.Union[str, pathlib.Path]] = None) -> dict
 :canonical: chartbook.lock.still_pinned
 
@@ -3303,6 +3475,27 @@ Bases: {py:obj}`str`
 ```
 ````
 
+````{py:function} to_have_it_again(report: chartbook.lock.PinReport, key: str) -> list[str]
+:canonical: chartbook.lock.to_have_it_again
+
+```{autodoc2-docstring} chartbook.lock.to_have_it_again
+```
+````
+
+````{py:function} to_pin_a_table(key: str, entry: typing.Optional[dict], there: str = '') -> str
+:canonical: chartbook.lock.to_pin_a_table
+
+```{autodoc2-docstring} chartbook.lock.to_pin_a_table
+```
+````
+
+````{py:function} under_its_line(said: list) -> str
+:canonical: chartbook.lock.under_its_line
+
+```{autodoc2-docstring} chartbook.lock.under_its_line
+```
+````
+
 ````{py:function} update(project_dir: typing.Union[str, pathlib.Path] = '.', dependencies: typing.Iterable[str] = (), store: typing.Optional[chartbook.store.Store] = None, git_cache: typing.Optional[chartbook.gitcache.GitCache] = None, raise_floor: bool = False) -> chartbook.lock.PinReport
 :canonical: chartbook.lock.update
 
@@ -3324,6 +3517,13 @@ Bases: {py:obj}`str`
 ```
 ````
 
+````{py:function} wait_for_its_sync(one: bool, commit: str) -> list
+:canonical: chartbook.lock.wait_for_its_sync
+
+```{autodoc2-docstring} chartbook.lock.wait_for_its_sync
+```
+````
+
 ````{py:function} where_to_pin(floor: chartbook.lock.Floor) -> str
 :canonical: chartbook.lock.where_to_pin
 
@@ -3335,6 +3535,13 @@ Bases: {py:obj}`str`
 :canonical: chartbook.lock.whose_trash
 
 ```{autodoc2-docstring} chartbook.lock.whose_trash
+```
+````
+
+````{py:function} with_hashes_to_review(project_dir: typing.Union[str, pathlib.Path], assets: typing.Mapping[str, dict], wanted: typing.Iterable[str], store: typing.Optional[chartbook.store.Store] = None) -> dict[str, dict]
+:canonical: chartbook.lock.with_hashes_to_review
+
+```{autodoc2-docstring} chartbook.lock.with_hashes_to_review
 ```
 ````
 

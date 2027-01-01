@@ -29,7 +29,7 @@
     <link rel="stylesheet" type="text/css" href="_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="_static/sphinx-design.min.css?v=95c83b7e" />
-    <link rel="stylesheet" type="text/css" href="_static/custom.css?v=1f5d58e1" />
+    <link rel="stylesheet" type="text/css" href="_static/custom.css?v=a67e0a27" />
 
 
   <link rel="icon" href="_static/logo.png" />
@@ -355,27 +355,27 @@ audit every result.</p>
 </div>
 <div class="cb-hero-bar">
 <a class="cb-btn-primary" href="getting-started.html">Quickstart: 5 Minutes</a>
-<a class="cb-btn-secondary" href="tutorials/explore-a-catalog.html">Explore a Catalog</a>
+<a class="cb-btn-secondary" href="tutorials/explore-a-catalog.html">Tutorial: 15 Minutes</a>
 </div>
 <div class="cb-showcase" id="cb-hero-showcase">
   <div class="cb-showcase-tabs" role="tablist" aria-label="ChartBook demo views">
-    <button type="button" class="cb-showcase-tab" role="tab" aria-selected="true" data-slide="0">Agent CLI &amp; Python</button>
-    <button type="button" class="cb-showcase-tab" role="tab" aria-selected="false" data-slide="1">Team Catalog Site</button>
+    <button type="button" class="cb-showcase-tab" role="tab" aria-selected="true" data-slide="0">Team Catalog Site</button>
+    <button type="button" class="cb-showcase-tab" role="tab" aria-selected="false" data-slide="1">Agent CLI &amp; Python</button>
     <button type="button" class="cb-showcase-tab" role="tab" aria-selected="false" data-slide="2">Verified Lineage</button>
     <button type="button" class="cb-showcase-tab" role="tab" aria-selected="false" data-slide="3">Verified PDF Report</button>
   </div>
 
   <div class="cb-showcase-stage">
     <div class="cb-showcase-slide is-active" data-slide="0">
-      <video autoplay loop muted playsinline controls aria-label="Terminal recording: chartbook ls dataframes, chartbook search, chartbook get-docs, and Python data.load">
-        <source src="_static/tapes/catalog.webm" type="video/webm">
-        <source src="_static/tapes/catalog.mp4" type="video/mp4">
-      </video>
+      <img src="_static/screenshots/tutorial-catalog-home-light.png" alt="ChartBook catalog home page showing cards for charts, dataframes, models, pipelines, and lineage" class="only-light">
+      <img src="_static/screenshots/tutorial-catalog-home-dark.png" alt="ChartBook catalog home page showing cards for charts, dataframes, models, pipelines, and lineage" class="only-dark">
     </div>
 
     <div class="cb-showcase-slide" data-slide="1">
-      <img src="_static/screenshots/tutorial-catalog-home-light.png" alt="ChartBook catalog home page showing cards for charts, dataframes, models, pipelines, and lineage" class="only-light">
-      <img src="_static/screenshots/tutorial-catalog-home-dark.png" alt="ChartBook catalog home page showing cards for charts, dataframes, models, pipelines, and lineage" class="only-dark">
+      <video loop muted playsinline controls preload="none" aria-label="Terminal recording: chartbook ls dataframes, chartbook search, chartbook get-docs, and Python data.load">
+        <source src="_static/tapes/catalog.webm" type="video/webm">
+        <source src="_static/tapes/catalog.mp4" type="video/mp4">
+      </video>
     </div>
 
     <div class="cb-showcase-slide" data-slide="2">
@@ -384,13 +384,13 @@ audit every result.</p>
     </div>
 
     <div class="cb-showcase-slide" data-slide="3">
-      <img src="_static/screenshots/report-pdf-spread-light.png" alt="Institutional Outlook PDF report showing cover and verified two-column prose with orange catalog-linked numbers" class="only-light">
-      <img src="_static/screenshots/report-pdf-spread-dark.png" alt="Institutional Outlook PDF report showing cover and verified two-column prose with orange catalog-linked numbers" class="only-dark">
+      <img src="_static/screenshots/report-pdf-spread-light.png" alt="Institutional Outlook PDF report showing cover and verified two-column prose with underlined numbers that link to the catalog" class="only-light">
+      <img src="_static/screenshots/report-pdf-spread-dark.png" alt="Institutional Outlook PDF report showing cover and verified two-column prose with underlined numbers that link to the catalog" class="only-dark">
     </div>
   </div>
 
   <p class="cb-showcase-caption" id="cb-showcase-caption">
-    Your agents query the catalog from the terminal (<code>chartbook ls</code>, <code>get-docs</code>, <code>path</code>) and load pinned data directly in Python with <code>data.load()</code>.
+    One searchable site covers every snapshot in your stores: charts, datasets, models, tables, claims and versions, with no server.
   </p>
 </div>
 
@@ -402,10 +402,10 @@ audit every result.</p>
   const slides = [...root.querySelectorAll(".cb-showcase-slide")];
   const caption = document.getElementById("cb-showcase-caption");
   const captions = [
+    'One searchable site covers every snapshot in your stores: charts, datasets, models, tables, claims and versions, with no server.',
     'Your agents query the catalog from the terminal (<code>chartbook ls</code>, <code>get-docs</code>, <code>path</code>) and load pinned data directly in Python with <code>data.load()</code>.',
-    'One searchable, static site covers every snapshot in your stores—charts, datasets, models, tables, claims, and versions, with no server.',
     'Click any pipeline, dataset, chart, or claim to trace its exact upstream dependencies, commits, and content hashes across projects.',
-    'Build publication-ready PDF reports where every orange number is checked against upstream pipelines and links directly into the catalog.'
+    'Each underlined number in this paper is checked against the data, and links to its page in the catalog. <a href="https://backofficedev.github.io/chartbook/_static/examples/us-rates-outlook.pdf">Open the PDF</a> and click one.'
   ];
   let idx = 0;
 
@@ -415,15 +415,17 @@ audit every result.</p>
     slides.forEach((s, i) => s.classList.toggle("is-active", i === idx));
     caption.innerHTML = captions[idx];
 
-    const vid = slides[0].querySelector("video");
-    if (vid) {
-      if (idx === 0) {
+    // A recording plays while its own tab is shown
+    slides.forEach((s, i) => {
+      const vid = s.querySelector("video");
+      if (!vid) return;
+      if (i === idx) {
         vid.currentTime = 0;
         vid.play().catch(() => {});
       } else {
         vid.pause();
       }
-    }
+    });
   }
 
   tabs.forEach((t) => {
@@ -432,15 +434,17 @@ audit every result.</p>
 })();
 </script><section id="what-are-you-trying-to-do">
 <h2>What are you trying to do?<a class="headerlink" href="#what-are-you-trying-to-do" title="Link to this heading">¶</a></h2>
-<p>Each guide below follows one continuous, runnable demo (<code class="docutils literal notranslate"><span class="pre">us-macro-indicators</span></code> &amp; <code class="docutils literal notranslate"><span class="pre">us-treasury-curve</span></code> → local catalog → <code class="docutils literal notranslate"><span class="pre">treasury-rate-forecasts</span></code> → <code class="docutils literal notranslate"><span class="pre">us-rates-outlook</span></code>)—jump straight to what you need, or read in order from a folder of notebooks to a verified PDF report:</p>
+<p>Pick the line that sounds like you. Each guide has a few commands, what each one prints, and why you would type it:</p>
 <ul class="simple">
-<li><p><a class="reference internal" href="guide/notes-and-notebooks.html"><span class="doc">“I have a folder of Jupyter notebooks and Markdown notes and want to turn them into one clean HTML site.”</span></a></p></li>
+<li><p><a class="reference internal" href="guide/convert-a-project.html"><span class="doc">“My project works already. I want it in a catalog without rewriting it.”</span></a></p></li>
+<li><p><a class="reference internal" href="guide/starting-a-project.html"><span class="doc">“I am starting a project, and my coding agent should set it up the right way.”</span></a></p></li>
 <li><p><a class="reference internal" href="guide/find-your-work.html"><span class="doc">“My charts and tables live in scripts nobody can find, me included.”</span></a></p></li>
-<li><p><a class="reference internal" href="guide/catalogs-and-data.html"><span class="doc">“My team should see and reuse the same results, without a server.”</span></a></p></li>
 <li><p><a class="reference internal" href="guide/depending-on-pipelines.html"><span class="doc">“Another project needs my cleaned data, at a version that won’t change under it.”</span></a></p></li>
-<li><p><a class="reference internal" href="guide/agents.html"><span class="doc">“My coding agent guesses paths and rebuilds data we already have.”</span></a></p></li>
+<li><p><a class="reference internal" href="guide/catalogs-and-data.html"><span class="doc">“A co-author shared a folder of results with me. I can read it and cannot write to it.”</span></a></p></li>
 <li><p><a class="reference internal" href="guide/numbers-in-a-paper.html"><span class="doc">“The numbers in my paper or report must match the code, after every data refresh.”</span></a></p></li>
 <li><p><a class="reference internal" href="guide/audit-a-result.html"><span class="doc">“Before this goes out, what does this number rest on, and who checked it?”</span></a></p></li>
+<li><p><a class="reference internal" href="guide/agents.html"><span class="doc">“My coding agent guesses paths and rebuilds data we already have.”</span></a></p></li>
+<li><p><a class="reference internal" href="guide/notes-and-notebooks.html"><span class="doc">“I have a folder of Jupyter notebooks and Markdown notes and want to turn them into one clean HTML site.”</span></a></p></li>
 <li><p><a class="reference internal" href="guide/keeping-costly-outputs.html"><span class="doc">“This output cost money or GPU hours. Nobody may remake it by accident.”</span></a></p></li>
 </ul>
 </section>
@@ -484,7 +488,7 @@ audit every result.</p>
 <svg version="1.1" width="1.5em" height="1.5em" class="sd-octicon sd-octicon-search" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.25 2a8.25 8.25 0 0 1 6.34 13.53l5.69 5.69a.749.749 0 0 1-.326 1.275.749.749 0 0 1-.734-.215l-5.69-5.69A8.25 8.25 0 1 1 10.25 2ZM3.5 10.25a6.75 6.75 0 1 0 13.5 0 6.75 6.75 0 0 0-13.5 0Z"></path></svg> Find</div>
 <p class="sd-card-text">One catalog covers every project, asset and version in your stores, with schemas and docs. Keep a store on Google Drive, Dropbox or a shared drive and your team reads the same snapshots, with no server.</p>
 </div>
-<a class="sd-stretched-link sd-hide-link-text reference internal" href="guide/catalogs-and-data.html"><span class="doc">Share With Your Team</span></a></div>
+<a class="sd-stretched-link sd-hide-link-text reference internal" href="guide/catalogs-and-data.html"><span class="doc">Share With Your Co-authors</span></a></div>
 </div>
 <div class="sd-col sd-d-flex-row docutils">
 <div class="sd-card sd-sphinx-override sd-w-100 sd-shadow-sm sd-card-hover docutils">
@@ -509,7 +513,8 @@ audit every result.</p>
 </section>
 <section id="the-everyday-commands">
 <h2>The everyday commands<a class="headerlink" href="#the-everyday-commands" title="Link to this heading">¶</a></h2>
-<p class="cb-section-lead">You don't need to learn a sprawling framework. Seven commands handle starting a project, building, locking inputs and outputs, snapshotting, browsing your catalog, and teaching your coding agent.</p>
+<p class="cb-section-lead">Three commands for every day, and three for now and then.</p>
+<div class="cb-commands docutils">
 <table class="docutils align-default">
 <thead>
 <tr class="row-odd"><th class="head"><p>You type</p></th>
@@ -517,33 +522,32 @@ audit every result.</p>
 </tr>
 </thead>
 <tbody>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">init</span></code></p></td>
-<td><p>Once: starts a project from the template, in a new folder</p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code></p></td>
+<td><p>Builds this project with your own build command, and checks that it made everything you declared</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code></p></td>
-<td><p>Builds this pipeline: locks inputs and outputs, runs its build script, and checks declared assets</p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span></code></p></td>
+<td><p>After a commit: keeps a copy of what was built, where your other projects and the catalog find it</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">inputs</span></code></p></td>
-<td><p>Locks unlocked upstream dependencies in <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code> (<code class="docutils literal notranslate"><span class="pre">--update</span></code> moves existing locks forward)</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">outputs</span></code></p></td>
-<td><p>Updates or clears this pipeline’s own output data hashes in <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code></p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span></code></p></td>
-<td><p>Puts that build in your store, labelled with its commit, where other pipelines read it and the catalog shows it. Commit first</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">catalog</span> <span class="pre">open</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">catalog</span> <span class="pre">open</span></code></p></td>
 <td><p>Opens the catalog in your browser: every snapshot in your stores</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">install</span> <span class="pre">agents</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">init</span></code></p></td>
+<td><p>Once: starts a project from the template, in a new folder</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">inputs</span> <span class="pre">--update</span></code></p></td>
+<td><p>Moves this project to newer data of the projects it reads</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">install</span> <span class="pre">agents</span></code></p></td>
 <td><p>Once per project: teaches your coding agent ChartBook</p></td>
 </tr>
 </tbody>
 </table>
+</div>
 </section>
 <section id="one-catalog-for-your-team-and-your-agents">
 <h2>One catalog for your team and your agents<a class="headerlink" href="#one-catalog-for-your-team-and-your-agents" title="Link to this heading">¶</a></h2>
-<p class="cb-section-lead">Humans browse the catalog website; coding agents query the exact same metadata through a lightweight, token-efficient CLI and <code>llms.txt</code>.</p>
+<p class="cb-section-lead">You look in the browser. Your coding agents read the same facts in the terminal, in a form made for them.</p>
+<div class="cb-commands cb-two-ways docutils">
 <table class="docutils align-default">
 <thead>
 <tr class="row-odd"><th class="head"><p>Question</p></th>
@@ -565,15 +569,16 @@ audit every result.</p>
 <td><p><code class="docutils literal notranslate"><span class="pre">data.load(&quot;us_treasury_curve:repo_public&quot;)</span></code> or <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">path</span></code></p></td>
 </tr>
 <tr class="row-odd"><td><p><strong>Can I trust it?</strong></p></td>
-<td><p>Provenance table &amp; Versions page</p></td>
+<td><p>Provenance table &amp; Snapshots tab</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lineage</span> <span class="pre">--json</span></code> &amp; <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code></p></td>
 </tr>
 </tbody>
 </table>
+</div>
 </section>
-<section id="minimal-by-designworks-with-any-stack">
-<h2>Minimal by design—works with any stack<a class="headerlink" href="#minimal-by-designworks-with-any-stack" title="Link to this heading">¶</a></h2>
-<p class="cb-section-lead">ChartBook never locks you into a workflow engine. Keep your existing Python scripts, R, Stata, SQL, or Makefiles—just describe what the folder produces in <code>chartbook.toml</code>.</p>
+<section id="works-with-the-tools-you-have">
+<h2>Works with the tools you have<a class="headerlink" href="#works-with-the-tools-you-have" title="Link to this heading">¶</a></h2>
+<p class="cb-section-lead">Keep your scripts, in Python, R, Stata or SQL, and your Makefile. One file beside them, <code>chartbook.toml</code>, says what the folder makes.</p>
 <div class="sd-tab-set docutils">
 <input checked="checked" id="sd-tab-item-0" name="sd-tab-set-0" type="radio">
 <label class="sd-tab-label" for="sd-tab-item-0">
@@ -646,54 +651,14 @@ Terminal</label><div class="sd-tab-content docutils">
 </div>
 </div>
 </div>
-<p>Once snapshotted, any other pipeline—or any coding agent—can load that dataset by name, pinned to those exact bytes:</p>
+<p>Then any other project, or a coding agent, loads that dataset by name, pinned to those exact bytes:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">data</span>
 
-<span class="n">walks</span> <span class="o">=</span> <span class="n">data</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="s2">"my_pipeline:walks"</span><span class="p">)</span><span class="o">.</span><span class="n">collect</span><span class="p">()</span>  <span class="c1"># a polars DataFrame; add .to_pandas() for pandas</span>
+<span class="c1"># a polars DataFrame; add .to_pandas() for pandas</span>
+<span class="n">walks</span> <span class="o">=</span> <span class="n">data</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="s2">"my_pipeline:walks"</span><span class="p">)</span><span class="o">.</span><span class="n">collect</span><span class="p">()</span>
 </pre></div>
 </div>
-</section>
-<section id="where-to-go-next">
-<h2>Where to go next<a class="headerlink" href="#where-to-go-next" title="Link to this heading">¶</a></h2>
-<div class="sd-container-fluid sd-sphinx-override sd-mb-4 docutils">
-<div class="sd-row sd-row-cols-1 sd-row-cols-xs-1 sd-row-cols-sm-2 sd-row-cols-md-2 sd-row-cols-lg-2 sd-g-3 sd-g-xs-3 sd-g-sm-3 sd-g-md-3 sd-g-lg-3 docutils">
-<div class="sd-col sd-d-flex-row docutils">
-<div class="sd-card sd-sphinx-override sd-w-100 sd-shadow-sm sd-card-hover docutils">
-<div class="sd-card-body docutils">
-<div class="sd-card-title sd-font-weight-bold docutils">
-<svg version="1.1" width="1.4em" height="1.4em" class="sd-octicon sd-octicon-rocket" viewBox="0 0 16 16" aria-hidden="true"><path d="M14.064 0h.186C15.216 0 16 .784 16 1.75v.186a8.752 8.752 0 0 1-2.564 6.186l-.458.459c-.314.314-.641.616-.979.904v3.207c0 .608-.315 1.172-.833 1.49l-2.774 1.707a.749.749 0 0 1-1.11-.418l-.954-3.102a1.214 1.214 0 0 1-.145-.125L3.754 9.816a1.218 1.218 0 0 1-.124-.145L.528 8.717a.749.749 0 0 1-.418-1.11l1.71-2.774A1.748 1.748 0 0 1 3.31 4h3.204c.288-.338.59-.665.904-.979l.459-.458A8.749 8.749 0 0 1 14.064 0ZM8.938 3.623h-.002l-.458.458c-.76.76-1.437 1.598-2.02 2.5l-1.5 2.317 2.143 2.143 2.317-1.5c.902-.583 1.74-1.26 2.499-2.02l.459-.458a7.25 7.25 0 0 0 2.123-5.127V1.75a.25.25 0 0 0-.25-.25h-.186a7.249 7.249 0 0 0-5.125 2.123ZM3.56 14.56c-.732.732-2.334 1.045-3.005 1.148a.234.234 0 0 1-.201-.064.234.234 0 0 1-.064-.201c.103-.671.416-2.273 1.15-3.003a1.502 1.502 0 1 1 2.12 2.12Zm6.94-3.935c-.088.06-.177.118-.266.175l-2.35 1.521.548 1.783 1.949-1.2a.25.25 0 0 0 .119-.213ZM3.678 8.116 5.2 5.766c.058-.09.117-.178.176-.266H3.309a.25.25 0 0 0-.213.119l-1.2 1.95ZM12 5a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z"></path></svg> Quickstart (5 min)</div>
-<p class="sd-card-text">Build your first minimal pipeline, take a snapshot, and open your catalog.</p>
-</div>
-<a class="sd-stretched-link sd-hide-link-text reference internal" href="getting-started.html"><span class="doc">Quickstart</span></a></div>
-</div>
-<div class="sd-col sd-d-flex-row docutils">
-<div class="sd-card sd-sphinx-override sd-w-100 sd-shadow-sm sd-card-hover docutils">
-<div class="sd-card-body docutils">
-<div class="sd-card-title sd-font-weight-bold docutils">
-<svg version="1.1" width="1.4em" height="1.4em" class="sd-octicon sd-octicon-hubot" viewBox="0 0 16 16" aria-hidden="true"><path d="M0 8a8 8 0 0 1 16 0v5.25a.75.75 0 0 1-1.5 0V8a6.5 6.5 0 1 0-13 0v5.25a.75.75 0 0 1-1.5 0Zm3-1.25C3 5.784 3.784 5 4.75 5h6.5c.966 0 1.75.784 1.75 1.75v1.5A1.75 1.75 0 0 1 11.25 10h-6.5A1.75 1.75 0 0 1 3 8.25Zm1.47-.53a.75.75 0 0 0 0 1.06l1.5 1.5a.75.75 0 0 0 1.06 0L8 7.81l.97.97a.75.75 0 0 0 1.06 0l1.5-1.5a.749.749 0 0 0-.326-1.275.749.749 0 0 0-.734.215l-.97.97-.97-.97a.75.75 0 0 0-1.06 0l-.97.97-.97-.97a.75.75 0 0 0-1.06 0Zm1.03 6.03a.75.75 0 0 1 .75-.75h3.5a.75.75 0 0 1 0 1.5h-3.5a.75.75 0 0 1-.75-.75Z"></path></svg> Let Your Agent Use It</div>
-<p class="sd-card-text">Turn your catalog into a skills layer for Claude Code, Cursor, and other agents.</p>
-</div>
-<a class="sd-stretched-link sd-hide-link-text reference internal" href="guide/agents.html"><span class="doc">Let Your Agent Use It</span></a></div>
-</div>
-<div class="sd-col sd-d-flex-row docutils">
-<div class="sd-card sd-sphinx-override sd-w-100 sd-shadow-sm sd-card-hover docutils">
-<div class="sd-card-body docutils">
-<div class="sd-card-title sd-font-weight-bold docutils">
-<svg version="1.1" width="1.4em" height="1.4em" class="sd-octicon sd-octicon-check-circle" viewBox="0 0 16 16" aria-hidden="true"><path d="M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm1.5 0a6.5 6.5 0 1 0 13 0 6.5 6.5 0 0 0-13 0Zm10.28-1.72-4.5 4.5a.75.75 0 0 1-1.06 0l-2-2a.751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018l1.47 1.47 3.97-3.97a.751.751 0 0 1 1.042.018.751.751 0 0 1 .018 1.042Z"></path></svg> Keep Numbers True in a Paper</div>
-<p class="sd-card-text">Tie claims, tables, and numbers in LaTeX directly to your build.</p>
-</div>
-<a class="sd-stretched-link sd-hide-link-text reference internal" href="guide/numbers-in-a-paper.html"><span class="doc">Keep the Numbers in Your Paper True</span></a></div>
-</div>
-<div class="sd-col sd-d-flex-row docutils">
-<div class="sd-card sd-sphinx-override sd-w-100 sd-shadow-sm sd-card-hover docutils">
-<div class="sd-card-body docutils">
-<div class="sd-card-title sd-font-weight-bold docutils">
-<svg version="1.1" width="1.4em" height="1.4em" class="sd-octicon sd-octicon-book" viewBox="0 0 16 16" aria-hidden="true"><path d="M0 1.75A.75.75 0 0 1 .75 1h4.253c1.227 0 2.317.59 3 1.501A3.743 3.743 0 0 1 11.006 1h4.245a.75.75 0 0 1 .75.75v10.5a.75.75 0 0 1-.75.75h-4.507a2.25 2.25 0 0 0-1.591.659l-.622.621a.75.75 0 0 1-1.06 0l-.622-.621A2.25 2.25 0 0 0 5.258 13H.75a.75.75 0 0 1-.75-.75Zm7.251 10.324.004-5.073-.002-2.253A2.25 2.25 0 0 0 5.003 2.5H1.5v9h3.757a3.75 3.75 0 0 1 1.994.574ZM8.755 4.75l-.004 7.322a3.752 3.752 0 0 1 1.992-.572H14.5v-9h-3.495a2.25 2.25 0 0 0-2.25 2.25Z"></path></svg> Explore a Catalog</div>
-<p class="sd-card-text">Hands-on tutorial: run the four example pipelines and audit a paper back to its source.</p>
-</div>
-<a class="sd-stretched-link sd-hide-link-text reference internal" href="tutorials/explore-a-catalog.html"><span class="doc">Explore a Catalog</span></a></div>
-</div>
-</div>
+<div class="toctree-wrapper compound">
 </div>
 <div class="toctree-wrapper compound">
 </div>
@@ -753,7 +718,7 @@ Terminal</label><div class="sd-tab-content docutils">
   >
         
 <a
-    href="https://github.com/backofficedev/chartbook/edit/main/docs_src/{path}"
+    href="https://github.com/backofficedev/chartbook/edit/main/docs_src/index.md"
     rel="nofollow"
     class="edit-page-source"
     >Edit on GitHub</a
@@ -775,19 +740,25 @@ Terminal</label><div class="sd-tab-content docutils">
   <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="getting-started.html">Quickstart</a></li>
-<li class="toctree-l1"><a class="reference internal" href="tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tutorials/explore-a-catalog.html">Tutorial: Three Projects, One Catalog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Everyday Work</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide/convert-a-project.html">Bring a Project You Already Have</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide/starting-a-project.html">Start a New Project From the Template</a></li>
 <li class="toctree-l1"><a class="reference internal" href="guide/find-your-work.html">Find Your Work Again</a></li>
-<li class="toctree-l1"><a class="reference internal" href="guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide/catalogs-and-data.html">Share With Your Co-authors</a></li>
 <li class="toctree-l1"><a class="reference internal" href="guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
-<li class="toctree-l1"><a class="reference internal" href="guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Papers and Audits</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide/a-whole-paper.html">Check a Whole Paper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
@@ -802,9 +773,7 @@ Terminal</label><div class="sd-tab-content docutils">
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="upgrading.html">Upgrading</a></li>
 <li class="toctree-l1"><a class="reference internal" href="changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="contributing.html">Contributing</a></li>
@@ -830,8 +799,7 @@ Terminal</label><div class="sd-tab-content docutils">
 <li><a class="reference internal" href="#why-chartbook">Why ChartBook</a></li>
 <li><a class="reference internal" href="#the-everyday-commands">The everyday commands</a></li>
 <li><a class="reference internal" href="#one-catalog-for-your-team-and-your-agents">One catalog for your team and your agents</a></li>
-<li><a class="reference internal" href="#minimal-by-designworks-with-any-stack">Minimal by design—works with any stack</a></li>
-<li><a class="reference internal" href="#where-to-go-next">Where to go next</a><ul>
+<li><a class="reference internal" href="#works-with-the-tools-you-have">Works with the tools you have</a><ul>
 </ul>
 </li>
 </ul>
@@ -948,8 +916,7 @@ Terminal</label><div class="sd-tab-content docutils">
 <li><a class="reference internal" href="#why-chartbook">Why ChartBook</a></li>
 <li><a class="reference internal" href="#the-everyday-commands">The everyday commands</a></li>
 <li><a class="reference internal" href="#one-catalog-for-your-team-and-your-agents">One catalog for your team and your agents</a></li>
-<li><a class="reference internal" href="#minimal-by-designworks-with-any-stack">Minimal by design—works with any stack</a></li>
-<li><a class="reference internal" href="#where-to-go-next">Where to go next</a><ul>
+<li><a class="reference internal" href="#works-with-the-tools-you-have">Works with the tools you have</a><ul>
 </ul>
 </li>
 </ul>
@@ -985,19 +952,25 @@ Terminal</label><div class="sd-tab-content docutils">
   <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="getting-started.html">Quickstart</a></li>
-<li class="toctree-l1"><a class="reference internal" href="tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tutorials/explore-a-catalog.html">Tutorial: Three Projects, One Catalog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Everyday Work</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide/convert-a-project.html">Bring a Project You Already Have</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide/starting-a-project.html">Start a New Project From the Template</a></li>
 <li class="toctree-l1"><a class="reference internal" href="guide/find-your-work.html">Find Your Work Again</a></li>
-<li class="toctree-l1"><a class="reference internal" href="guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide/catalogs-and-data.html">Share With Your Co-authors</a></li>
 <li class="toctree-l1"><a class="reference internal" href="guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
-<li class="toctree-l1"><a class="reference internal" href="guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Papers and Audits</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide/a-whole-paper.html">Check a Whole Paper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
@@ -1012,9 +985,7 @@ Terminal</label><div class="sd-tab-content docutils">
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="upgrading.html">Upgrading</a></li>
 <li class="toctree-l1"><a class="reference internal" href="changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="contributing.html">Contributing</a></li>
@@ -1042,11 +1013,11 @@ Terminal</label><div class="sd-tab-content docutils">
 
 
 
-  <script src="_static/documentation_options.js?v=997b7ba1"></script>
+  <script src="_static/documentation_options.js?v=0b04a54a"></script>
   <script src="_static/doctools.js?v=c73fddf3"></script>
   <script src="_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="_static/clipboard.min.js?v=a7894cd8"></script>
-  <script src="_static/copybutton.js?v=f281be69"></script>
+  <script src="_static/copybutton.js?v=790d379a"></script>
   <script src="_static/design-tabs.js?v=f930bc37"></script>
     </body>
 </html>

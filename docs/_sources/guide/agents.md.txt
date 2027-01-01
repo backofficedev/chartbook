@@ -6,7 +6,7 @@ One command teaches your coding agent how to discover and reuse your catalog ins
 
 ```{raw} html
 <div class="cb-video-wrap">
-  <video autoplay loop muted playsinline controls aria-label="Terminal recording: an agent querying chartbook ls --json, get-docs, add, and lineage">
+  <video loop muted playsinline controls preload="none" poster="../_static/tapes/agent-poster.png" aria-label="Terminal recording: an agent querying chartbook ls --json, get-docs, add, and lineage">
     <source src="../_static/tapes/agent.webm" type="video/webm">
     <source src="../_static/tapes/agent.mp4" type="video/mp4">
   </video>
@@ -85,5 +85,7 @@ Coding agents can run `chartbook add`, `chartbook run`, `chartbook run --check`,
 If a source can only be pulled elsewhere, such as at a Bloomberg Terminal, your agent builds from the files of the last pull and tells you how old they are and what is left to pull ({ref}`more <cannot-pull-here>`).
 
 The same goes for `chartbook lock outputs`. It accepts changed data, so look at what changed first.
+
+After new data, ask your agent to bring the text up to date. It types the new numbers, reads each sentence around them, and tells you which words no longer fit. You can ask it for a first review too. It signs with its own name and is marked `ai`, and the reviews that a rule asks of a person stay yours ({ref}`a first read by an agent <agent-first-read>`).
 
 An agent that sees `Upgrade: ` and a command gives you that line, and does not run it unasked: it changes the ChartBook of every project on your computer, or the version that this project pins ({ref}`more <update-notice>`).

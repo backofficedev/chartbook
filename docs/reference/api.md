@@ -25,6 +25,8 @@ chartbook
 ../apidocs/chartbook/chartbook.unlinked
 ../apidocs/chartbook/chartbook.reviews
 ../apidocs/chartbook/chartbook.reviewed
+../apidocs/chartbook/chartbook.to_review
+../apidocs/chartbook/chartbook.code
 ../apidocs/chartbook/chartbook.older
 ../apidocs/chartbook/chartbook.audit
 ../apidocs/chartbook/chartbook.env
@@ -47,6 +49,7 @@ chartbook
 ../apidocs/chartbook/chartbook.hashing
 ../apidocs/chartbook/chartbook.rowhash
 ../apidocs/chartbook/chartbook.standins
+../apidocs/chartbook/chartbook.cited
 ../apidocs/chartbook/chartbook.store
 ../apidocs/chartbook/chartbook.stores
 ../apidocs/chartbook/chartbook.stores.s3
@@ -65,7 +68,6 @@ chartbook
 ../apidocs/chartbook/chartbook.tomlfile
 ../apidocs/chartbook/chartbook.run
 ../apidocs/chartbook/chartbook.built
-../apidocs/chartbook/chartbook.older
 ../apidocs/chartbook/chartbook.build_docs
 ../apidocs/chartbook/chartbook.check
 ../apidocs/chartbook/chartbook.diagnostics

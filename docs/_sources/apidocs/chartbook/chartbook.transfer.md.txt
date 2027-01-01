@@ -9,6 +9,22 @@
 
 ## Module Contents
 
+### Classes
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`LeftIn <chartbook.transfer.LeftIn>`
+  - ```{autodoc2-docstring} chartbook.transfer.LeftIn
+    :summary:
+    ```
+* - {py:obj}`Moved <chartbook.transfer.Moved>`
+  - ```{autodoc2-docstring} chartbook.transfer.Moved
+    :summary:
+    ```
+````
+
 ### Functions
 
 ````{list-table}
@@ -30,6 +46,92 @@
 ````
 
 ### API
+
+`````{py:class} LeftIn
+:canonical: chartbook.transfer.LeftIn
+
+Bases: {py:obj}`typing.NamedTuple`
+
+```{autodoc2-docstring} chartbook.transfer.LeftIn
+```
+
+````{py:attribute} snapshot_count
+:canonical: chartbook.transfer.LeftIn.snapshot_count
+:type: int
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.transfer.LeftIn.snapshot_count
+```
+
+````
+
+````{py:attribute} store
+:canonical: chartbook.transfer.LeftIn.store
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.transfer.LeftIn.store
+```
+
+````
+
+````{py:attribute} whose
+:canonical: chartbook.transfer.LeftIn.whose
+:type: str
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.transfer.LeftIn.whose
+```
+
+````
+
+`````
+
+`````{py:class} Moved
+:canonical: chartbook.transfer.Moved
+
+Bases: {py:obj}`typing.NamedTuple`
+
+```{autodoc2-docstring} chartbook.transfer.Moved
+```
+
+````{py:attribute} left
+:canonical: chartbook.transfer.Moved.left
+:type: tuple[chartbook.transfer.LeftIn, ...]
+:value: >
+   ()
+
+```{autodoc2-docstring} chartbook.transfer.Moved.left
+```
+
+````
+
+````{py:attribute} size_bytes
+:canonical: chartbook.transfer.Moved.size_bytes
+:type: int
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.transfer.Moved.size_bytes
+```
+
+````
+
+````{py:attribute} snapshot_count
+:canonical: chartbook.transfer.Moved.snapshot_count
+:type: int
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.transfer.Moved.snapshot_count
+```
+
+````
+
+`````
 
 ````{py:exception} NotWholeThere(taken, store, record, problems: list)
 :canonical: chartbook.transfer.NotWholeThere
@@ -54,7 +156,7 @@ Bases: {py:obj}`chartbook.store.StoreError`
 ```
 ````
 
-````{py:function} move(pipeline, stores, to, *, keep=False, dry_run=False, route=True)
+````{py:function} move(pipeline, stores, to, *, keep=False, dry_run=False, route=True) -> chartbook.transfer.Moved
 :canonical: chartbook.transfer.move
 
 ```{autodoc2-docstring} chartbook.transfer.move

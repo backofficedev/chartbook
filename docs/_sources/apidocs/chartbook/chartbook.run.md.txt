@@ -59,10 +59,6 @@
   - ```{autodoc2-docstring} chartbook.run.lfs_pointers
     :summary:
     ```
-* - {py:obj}`only_read_said <chartbook.run.only_read_said>`
-  - ```{autodoc2-docstring} chartbook.run.only_read_said
-    :summary:
-    ```
 * - {py:obj}`plan <chartbook.run.plan>`
   - ```{autodoc2-docstring} chartbook.run.plan
     :summary:
@@ -77,10 +73,6 @@
     ```
 * - {py:obj}`unwritten <chartbook.run.unwritten>`
   - ```{autodoc2-docstring} chartbook.run.unwritten
-    :summary:
-    ```
-* - {py:obj}`way_out_said <chartbook.run.way_out_said>`
-  - ```{autodoc2-docstring} chartbook.run.way_out_said
     :summary:
     ```
 * - {py:obj}`what_a_build_writes <chartbook.run.what_a_build_writes>`
@@ -171,6 +163,22 @@ Bases: {py:obj}`chartbook.run.RunError`
 
 ````
 
+````{py:exception} NoStoreToWriteError()
+:canonical: chartbook.run.NoStoreToWriteError
+
+Bases: {py:obj}`chartbook.run.RunError`
+
+```{autodoc2-docstring} chartbook.run.NoStoreToWriteError
+```
+
+```{rubric} Initialization
+```
+
+```{autodoc2-docstring} chartbook.run.NoStoreToWriteError.__init__
+```
+
+````
+
 ````{py:exception} NotTrustedError()
 :canonical: chartbook.run.NotTrustedError
 
@@ -239,6 +247,17 @@ Bases: {py:obj}`Exception`
 ```{autodoc2-docstring} chartbook.run.RunReport
 ```
 
+````{py:attribute} build_again
+:canonical: chartbook.run.RunReport.build_again
+:type: list[str]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.run.RunReport.build_again
+```
+
+````
+
 ````{py:attribute} exit_code
 :canonical: chartbook.run.RunReport.exit_code
 :type: int
@@ -290,6 +309,17 @@ Bases: {py:obj}`Exception`
    'field(...)'
 
 ```{autodoc2-docstring} chartbook.run.RunReport.manifests
+```
+
+````
+
+````{py:attribute} misspelled
+:canonical: chartbook.run.RunReport.misspelled
+:type: list[str]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.run.RunReport.misspelled
 ```
 
 ````
@@ -488,6 +518,17 @@ Bases: {py:obj}`Exception`
 ```{autodoc2-docstring} chartbook.run.Step
 ```
 
+````{py:attribute} asked_by
+:canonical: chartbook.run.Step.asked_by
+:type: typing.Optional[pathlib.Path]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.run.Step.asked_by
+```
+
+````
+
 ````{py:attribute} built
 :canonical: chartbook.run.Step.built
 :type: bool
@@ -591,7 +632,7 @@ Bases: {py:obj}`Exception`
 ```
 ````
 
-````{py:function} execute(script: str, directory: pathlib.Path, name: typing.Optional[str] = None, foreign: bool = False, undeclared: typing.Optional[list] = None) -> int
+````{py:function} execute(script: str, directory: pathlib.Path, name: typing.Optional[str] = None, foreign: bool = False, undeclared: typing.Optional[list] = None, asked_by: typing.Optional[pathlib.Path] = None) -> int
 :canonical: chartbook.run.execute
 
 ```{autodoc2-docstring} chartbook.run.execute
@@ -626,13 +667,6 @@ Bases: {py:obj}`Exception`
 ```
 ````
 
-````{py:function} only_read_said(error: Exception, store: typing.Optional[chartbook.store.Store], pipeline: str) -> str
-:canonical: chartbook.run.only_read_said
-
-```{autodoc2-docstring} chartbook.run.only_read_said
-```
-````
-
 ````{py:function} plan(project_dir: typing.Union[str, pathlib.Path] = '.', git_cache: typing.Optional[chartbook.gitcache.GitCache] = None, git: bool = True, force: bool = False, store: typing.Optional[chartbook.store.Store] = None, upstream: bool = False) -> list[chartbook.run.Step]
 :canonical: chartbook.run.plan
 
@@ -658,13 +692,6 @@ Bases: {py:obj}`Exception`
 :canonical: chartbook.run.unwritten
 
 ```{autodoc2-docstring} chartbook.run.unwritten
-```
-````
-
-````{py:function} way_out_said(store: typing.Optional[chartbook.store.Store], pipeline: str) -> str
-:canonical: chartbook.run.way_out_said
-
-```{autodoc2-docstring} chartbook.run.way_out_said
 ```
 ````
 

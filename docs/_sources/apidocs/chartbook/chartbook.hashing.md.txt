@@ -43,8 +43,16 @@
   - ```{autodoc2-docstring} chartbook.hashing.arriving_parts
     :summary:
     ```
+* - {py:obj}`as_text <chartbook.hashing.as_text>`
+  - ```{autodoc2-docstring} chartbook.hashing.as_text
+    :summary:
+    ```
 * - {py:obj}`asset_spec_dict <chartbook.hashing.asset_spec_dict>`
   - ```{autodoc2-docstring} chartbook.hashing.asset_spec_dict
+    :summary:
+    ```
+* - {py:obj}`beside_its_bundle <chartbook.hashing.beside_its_bundle>`
+  - ```{autodoc2-docstring} chartbook.hashing.beside_its_bundle
     :summary:
     ```
 * - {py:obj}`claim_bundle_files <chartbook.hashing.claim_bundle_files>`
@@ -63,12 +71,20 @@
   - ```{autodoc2-docstring} chartbook.hashing.claim_definition_dict
     :summary:
     ```
+* - {py:obj}`claim_hashes <chartbook.hashing.claim_hashes>`
+  - ```{autodoc2-docstring} chartbook.hashing.claim_hashes
+    :summary:
+    ```
 * - {py:obj}`cut_short <chartbook.hashing.cut_short>`
   - ```{autodoc2-docstring} chartbook.hashing.cut_short
     :summary:
     ```
 * - {py:obj}`declared_among <chartbook.hashing.declared_among>`
   - ```{autodoc2-docstring} chartbook.hashing.declared_among
+    :summary:
+    ```
+* - {py:obj}`definition_hashes <chartbook.hashing.definition_hashes>`
+  - ```{autodoc2-docstring} chartbook.hashing.definition_hashes
     :summary:
     ```
 * - {py:obj}`definition_now <chartbook.hashing.definition_now>`
@@ -155,12 +171,40 @@
   - ```{autodoc2-docstring} chartbook.hashing.lfs_pointer
     :summary:
     ```
+* - {py:obj}`listing_as_text <chartbook.hashing.listing_as_text>`
+  - ```{autodoc2-docstring} chartbook.hashing.listing_as_text
+    :summary:
+    ```
+* - {py:obj}`method_hash <chartbook.hashing.method_hash>`
+  - ```{autodoc2-docstring} chartbook.hashing.method_hash
+    :summary:
+    ```
+* - {py:obj}`method_hash_of <chartbook.hashing.method_hash_of>`
+  - ```{autodoc2-docstring} chartbook.hashing.method_hash_of
+    :summary:
+    ```
+* - {py:obj}`method_in <chartbook.hashing.method_in>`
+  - ```{autodoc2-docstring} chartbook.hashing.method_in
+    :summary:
+    ```
+* - {py:obj}`method_of_a_table <chartbook.hashing.method_of_a_table>`
+  - ```{autodoc2-docstring} chartbook.hashing.method_of_a_table
+    :summary:
+    ```
 * - {py:obj}`not_there <chartbook.hashing.not_there>`
   - ```{autodoc2-docstring} chartbook.hashing.not_there
     :summary:
     ```
+* - {py:obj}`of_its_bundle <chartbook.hashing.of_its_bundle>`
+  - ```{autodoc2-docstring} chartbook.hashing.of_its_bundle
+    :summary:
+    ```
 * - {py:obj}`parts_below <chartbook.hashing.parts_below>`
   - ```{autodoc2-docstring} chartbook.hashing.parts_below
+    :summary:
+    ```
+* - {py:obj}`path_as_text <chartbook.hashing.path_as_text>`
+  - ```{autodoc2-docstring} chartbook.hashing.path_as_text
     :summary:
     ```
 * - {py:obj}`reads_markdown <chartbook.hashing.reads_markdown>`
@@ -169,10 +213,6 @@
     ```
 * - {py:obj}`real_path <chartbook.hashing.real_path>`
   - ```{autodoc2-docstring} chartbook.hashing.real_path
-    :summary:
-    ```
-* - {py:obj}`spec_hash_as_typed <chartbook.hashing.spec_hash_as_typed>`
-  - ```{autodoc2-docstring} chartbook.hashing.spec_hash_as_typed
     :summary:
     ```
 * - {py:obj}`spec_hash_of_definition <chartbook.hashing.spec_hash_of_definition>`
@@ -215,8 +255,16 @@
   - ```{autodoc2-docstring} chartbook.hashing.table_is_structured
     :summary:
     ```
+* - {py:obj}`text_hash <chartbook.hashing.text_hash>`
+  - ```{autodoc2-docstring} chartbook.hashing.text_hash
+    :summary:
+    ```
 * - {py:obj}`under_arriving <chartbook.hashing.under_arriving>`
   - ```{autodoc2-docstring} chartbook.hashing.under_arriving
+    :summary:
+    ```
+* - {py:obj}`write_up_file <chartbook.hashing.write_up_file>`
+  - ```{autodoc2-docstring} chartbook.hashing.write_up_file
     :summary:
     ```
 ````
@@ -257,6 +305,22 @@
     ```
 * - {py:obj}`LFS_SAID <chartbook.hashing.LFS_SAID>`
   - ```{autodoc2-docstring} chartbook.hashing.LFS_SAID
+    :summary:
+    ```
+* - {py:obj}`METHOD_FIELDS <chartbook.hashing.METHOD_FIELDS>`
+  - ```{autodoc2-docstring} chartbook.hashing.METHOD_FIELDS
+    :summary:
+    ```
+* - {py:obj}`NO_PART_OF_A_METHOD <chartbook.hashing.NO_PART_OF_A_METHOD>`
+  - ```{autodoc2-docstring} chartbook.hashing.NO_PART_OF_A_METHOD
+    :summary:
+    ```
+* - {py:obj}`ONLY_DESCRIBES <chartbook.hashing.ONLY_DESCRIBES>`
+  - ```{autodoc2-docstring} chartbook.hashing.ONLY_DESCRIBES
+    :summary:
+    ```
+* - {py:obj}`ONLY_DESCRIBES_A_COLUMN <chartbook.hashing.ONLY_DESCRIBES_A_COLUMN>`
+  - ```{autodoc2-docstring} chartbook.hashing.ONLY_DESCRIBES_A_COLUMN
     :summary:
     ```
 * - {py:obj}`TABLE_BUNDLE_DATA_FILES <chartbook.hashing.TABLE_BUNDLE_DATA_FILES>`
@@ -475,6 +539,46 @@ Bases: {py:obj}`FileNotFoundError`
 
 ````
 
+````{py:data} METHOD_FIELDS
+:canonical: chartbook.hashing.METHOD_FIELDS
+:value: >
+   'frozenset(...)'
+
+```{autodoc2-docstring} chartbook.hashing.METHOD_FIELDS
+```
+
+````
+
+````{py:data} NO_PART_OF_A_METHOD
+:canonical: chartbook.hashing.NO_PART_OF_A_METHOD
+:value: >
+   'frozenset(...)'
+
+```{autodoc2-docstring} chartbook.hashing.NO_PART_OF_A_METHOD
+```
+
+````
+
+````{py:data} ONLY_DESCRIBES
+:canonical: chartbook.hashing.ONLY_DESCRIBES
+:value: >
+   'frozenset(...)'
+
+```{autodoc2-docstring} chartbook.hashing.ONLY_DESCRIBES
+```
+
+````
+
+````{py:data} ONLY_DESCRIBES_A_COLUMN
+:canonical: chartbook.hashing.ONLY_DESCRIBES_A_COLUMN
+:value: >
+   'frozenset(...)'
+
+```{autodoc2-docstring} chartbook.hashing.ONLY_DESCRIBES_A_COLUMN
+```
+
+````
+
 `````{py:class} PathFiles
 :canonical: chartbook.hashing.PathFiles
 
@@ -533,10 +637,24 @@ Bases: {py:obj}`FileNotFoundError`
 ```
 ````
 
+````{py:function} as_text(chunks: typing.Iterable[bytes]) -> typing.Optional[tuple[str, str]]
+:canonical: chartbook.hashing.as_text
+
+```{autodoc2-docstring} chartbook.hashing.as_text
+```
+````
+
 ````{py:function} asset_spec_dict(kind: str, entry: dict, base_dir: typing.Optional[typing.Union[str, pathlib.Path]] = None, *, body_text: typing.Optional[str] = None, docs_text: typing.Optional[str] = None, inputs: typing.Optional[typing.Iterable[str]] = None) -> dict
 :canonical: chartbook.hashing.asset_spec_dict
 
 ```{autodoc2-docstring} chartbook.hashing.asset_spec_dict
+```
+````
+
+````{py:function} beside_its_bundle(entry: typing.Mapping[str, typing.Any]) -> dict
+:canonical: chartbook.hashing.beside_its_bundle
+
+```{autodoc2-docstring} chartbook.hashing.beside_its_bundle
 ```
 ````
 
@@ -568,6 +686,13 @@ Bases: {py:obj}`FileNotFoundError`
 ```
 ````
 
+````{py:function} claim_hashes(definition: bytes, entry: typing.Mapping[str, typing.Any]) -> dict[str, str]
+:canonical: chartbook.hashing.claim_hashes
+
+```{autodoc2-docstring} chartbook.hashing.claim_hashes
+```
+````
+
 ````{py:function} cut_short(path: typing.Union[str, pathlib.Path]) -> typing.Optional[pathlib.Path]
 :canonical: chartbook.hashing.cut_short
 
@@ -579,6 +704,13 @@ Bases: {py:obj}`FileNotFoundError`
 :canonical: chartbook.hashing.declared_among
 
 ```{autodoc2-docstring} chartbook.hashing.declared_among
+```
+````
+
+````{py:function} definition_hashes(kind: str, entry: dict, base_dir: typing.Optional[typing.Union[str, pathlib.Path]] = None, *, docs_text: typing.Optional[str] = None) -> tuple[str, str]
+:canonical: chartbook.hashing.definition_hashes
+
+```{autodoc2-docstring} chartbook.hashing.definition_hashes
 ```
 ````
 
@@ -645,7 +777,7 @@ Bases: {py:obj}`FileNotFoundError`
 ```
 ````
 
-````{py:function} hash_asset_spec(kind: str, entry: dict, base_dir: typing.Optional[typing.Union[str, pathlib.Path]] = None, *, body_text: typing.Optional[str] = None, docs_text: typing.Optional[str] = None, inputs: typing.Optional[typing.Iterable[str]] = None) -> str
+````{py:function} hash_asset_spec(kind: str, entry: dict, base_dir: typing.Optional[typing.Union[str, pathlib.Path]] = None) -> str
 :canonical: chartbook.hashing.hash_asset_spec
 
 ```{autodoc2-docstring} chartbook.hashing.hash_asset_spec
@@ -729,6 +861,41 @@ Bases: {py:obj}`FileNotFoundError`
 ```
 ````
 
+````{py:function} listing_as_text(files: typing.Mapping[str, typing.Callable[[], typing.Iterable[bytes]]]) -> tuple[str, ...]
+:canonical: chartbook.hashing.listing_as_text
+
+```{autodoc2-docstring} chartbook.hashing.listing_as_text
+```
+````
+
+````{py:function} method_hash(kind: str, entry: dict, base_dir: typing.Optional[typing.Union[str, pathlib.Path]] = None, *, docs_text: typing.Optional[str] = None) -> str
+:canonical: chartbook.hashing.method_hash
+
+```{autodoc2-docstring} chartbook.hashing.method_hash
+```
+````
+
+````{py:function} method_hash_of(covered: typing.Mapping[str, typing.Any]) -> str
+:canonical: chartbook.hashing.method_hash_of
+
+```{autodoc2-docstring} chartbook.hashing.method_hash_of
+```
+````
+
+````{py:function} method_in(definition: typing.Mapping[str, typing.Any]) -> dict
+:canonical: chartbook.hashing.method_in
+
+```{autodoc2-docstring} chartbook.hashing.method_in
+```
+````
+
+````{py:function} method_of_a_table(spec_hash: str, entry: typing.Mapping[str, typing.Any]) -> str
+:canonical: chartbook.hashing.method_of_a_table
+
+```{autodoc2-docstring} chartbook.hashing.method_of_a_table
+```
+````
+
 ````{py:function} not_there(path: typing.Union[str, pathlib.Path], error: OSError) -> OSError
 :canonical: chartbook.hashing.not_there
 
@@ -736,10 +903,24 @@ Bases: {py:obj}`FileNotFoundError`
 ```
 ````
 
+````{py:function} of_its_bundle(definition: typing.Mapping[str, typing.Any]) -> dict
+:canonical: chartbook.hashing.of_its_bundle
+
+```{autodoc2-docstring} chartbook.hashing.of_its_bundle
+```
+````
+
 ````{py:function} parts_below(path: typing.Union[str, pathlib.PurePath], folder: typing.Union[str, pathlib.PurePath]) -> typing.Optional[tuple[str, ...]]
 :canonical: chartbook.hashing.parts_below
 
 ```{autodoc2-docstring} chartbook.hashing.parts_below
+```
+````
+
+````{py:function} path_as_text(path: typing.Union[str, pathlib.Path]) -> tuple[str, ...]
+:canonical: chartbook.hashing.path_as_text
+
+```{autodoc2-docstring} chartbook.hashing.path_as_text
 ```
 ````
 
@@ -754,13 +935,6 @@ Bases: {py:obj}`FileNotFoundError`
 :canonical: chartbook.hashing.real_path
 
 ```{autodoc2-docstring} chartbook.hashing.real_path
-```
-````
-
-````{py:function} spec_hash_as_typed(kind: str, entry: dict, base_dir: typing.Optional[typing.Union[str, pathlib.Path]] = None) -> typing.Optional[str]
-:canonical: chartbook.hashing.spec_hash_as_typed
-
-```{autodoc2-docstring} chartbook.hashing.spec_hash_as_typed
 ```
 ````
 
@@ -834,9 +1008,23 @@ Bases: {py:obj}`FileNotFoundError`
 ```
 ````
 
+````{py:function} text_hash(text: str) -> str
+:canonical: chartbook.hashing.text_hash
+
+```{autodoc2-docstring} chartbook.hashing.text_hash
+```
+````
+
 ````{py:function} under_arriving(path: typing.Union[str, pathlib.Path], root: typing.Union[str, pathlib.Path, None] = None) -> bool
 :canonical: chartbook.hashing.under_arriving
 
 ```{autodoc2-docstring} chartbook.hashing.under_arriving
+```
+````
+
+````{py:function} write_up_file(kind: str, entry: dict) -> typing.Optional[str]
+:canonical: chartbook.hashing.write_up_file
+
+```{autodoc2-docstring} chartbook.hashing.write_up_file
 ```
 ````

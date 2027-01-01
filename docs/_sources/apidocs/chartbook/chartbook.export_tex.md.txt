@@ -75,6 +75,22 @@
 
 ### API
 
+````{py:exception} CatalogAddressError(said: str, *, folder: str = '', whole: str = '')
+:canonical: chartbook.export_tex.CatalogAddressError
+
+Bases: {py:obj}`ValueError`
+
+```{autodoc2-docstring} chartbook.export_tex.CatalogAddressError
+```
+
+```{rubric} Initialization
+```
+
+```{autodoc2-docstring} chartbook.export_tex.CatalogAddressError.__init__
+```
+
+````
+
 ````{py:data} DATA_SUFFIXES
 :canonical: chartbook.export_tex.DATA_SUFFIXES
 :value: >

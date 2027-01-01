@@ -472,6 +472,15 @@
 
 ````
 
+````{py:method} unit_kept_in(part: str) -> typing.Optional[tuple[str, str]]
+:canonical: chartbook.claims.ClaimData.unit_kept_in
+
+```{autodoc2-docstring} chartbook.claims.ClaimData.unit_kept_in
+:parser: rst
+```
+
+````
+
 ````{py:method} values_for_index() -> typing.Optional[dict[str, typing.Any]]
 :canonical: chartbook.claims.ClaimData.values_for_index
 

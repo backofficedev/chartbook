@@ -32,7 +32,7 @@ Type a command in the project's folder or in any folder inside it. In one inside
 | `chartbook docs` | Build or open this pipeline's documentation site (catalogs use `chartbook catalog build` / `open`). |
 | `chartbook export` | Export a pipeline's values and exhibits (e.g., `export tex` for LaTeX papers). |
 | `chartbook get-docs` | Print the page of a cataloged asset, which begins with its name, ID and snapshot, or a pipeline's README, without loading data. |
-| `chartbook index` | Query or read the `index.json` written beside the built site. |
+| `chartbook index` | Say what changed between two builds of a site, from the `index.json` each writes (`index diff`). |
 | `chartbook init` | Scaffold a new project from the cookiecutter template. |
 | `chartbook install` | Install coding-agent skills and instructions (`install agents`, `install claude-skill`). |
 | `chartbook lineage` | Show every upstream snapshot and commit this pipeline depends on. |
@@ -42,9 +42,9 @@ Type a command in the project's folder or in any folder inside it. In one inside
 | `chartbook path` | Print the on-disk path of an asset in this pipeline or a pinned dependency. |
 | `chartbook publish` | Stage a pipeline's publishable files into an output directory. |
 | `chartbook restore` | Put missing `keep = true` outputs, the files that a kept folder has lost, or the outputs you name, back on disk from this pipeline's snapshots: the newest version that passes `chartbook.lock`, else the newest. |
-| `chartbook review` | Record append-only, hash-bound reviews on any asset (`review add ASSET --verdict approved`), and list how the reviews of each asset stand (`review ls`). |
+| `chartbook review` | List what is left to review (`review ls`), record a review of how an asset is made or of what is written (`review add ASSET --scope method --verdict approved`), and go through the list one at a time (`review add`). |
 | `chartbook run` | Lock inputs and outputs, run the build script, and fail where a declared output is not there or a dataframe cannot be read (add `--check` for strict checks). |
-| `chartbook search` | Fuzzy-search assets, write-ups, and pipelines across your stores with type, pipeline, and tag filters. |
+| `chartbook search` | Search the assets, write-ups and pipelines of your catalog, by type, pipeline and tag too. Words are found in any order, each from its beginning. |
 | `chartbook snapshot` | Freeze a committed build in your store for downstream pipelines and the catalog. |
 | `chartbook store` | Add, list, inspect, take (`store own`), or clean up (`store gc`, `store forget`) stores, move a pipeline from one to another (`store move`), or send its snapshots to someone (`store export`, `store import`). |
 | `chartbook tables` | Inspect, read, or write structured data for declared tables. |

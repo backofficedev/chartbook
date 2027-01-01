@@ -75,6 +75,10 @@ orphan: true
   - ```{autodoc2-docstring} chartbook._surroundings.project_python
     :summary:
     ```
+* - {py:obj}`python_to_type <chartbook._surroundings.python_to_type>`
+  - ```{autodoc2-docstring} chartbook._surroundings.python_to_type
+    :summary:
+    ```
 * - {py:obj}`tool_command <chartbook._surroundings.tool_command>`
   - ```{autodoc2-docstring} chartbook._surroundings.tool_command
     :summary:
@@ -204,6 +208,13 @@ orphan: true
 :canonical: chartbook._surroundings.project_python
 
 ```{autodoc2-docstring} chartbook._surroundings.project_python
+```
+````
+
+````{py:function} python_to_type() -> str
+:canonical: chartbook._surroundings.python_to_type
+
+```{autodoc2-docstring} chartbook._surroundings.python_to_type
 ```
 ````
 

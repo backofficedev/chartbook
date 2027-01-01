@@ -29,7 +29,7 @@
     <link rel="stylesheet" type="text/css" href="../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../_static/sphinx-design.min.css?v=95c83b7e" />
-    <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=1f5d58e1" />
+    <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=a67e0a27" />
 
 
   <link rel="icon" href="../_static/logo.png" />
@@ -347,7 +347,7 @@
 <blockquote>
 <div><p>“An LLM run over ten years of filings cost $400. An agent cleaned the folder and started it again.”</p>
 </div></blockquote>
-<p>Some outputs—LLM extraction runs, long simulations, GPU training—are too expensive to rebuild by accident. Mark them with <code class="docutils literal notranslate"><span class="pre">keep</span> <span class="pre">=</span> <span class="pre">true</span></code> in <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code>.</p>
+<p>Some outputs are too expensive to make again by accident: a paid LLM run, a long simulation, a trained model. Mark one with <code class="docutils literal notranslate"><span class="pre">keep</span> <span class="pre">=</span> <span class="pre">true</span></code>, and ChartBook keeps every version of it and stops before a build would make it again.</p>
 <section id="mark-the-asset-keep-true">
 <h2>1. Mark the asset <code class="docutils literal notranslate"><span class="pre">keep</span> <span class="pre">=</span> <span class="pre">true</span></code><a class="headerlink" href="#mark-the-asset-keep-true" title="Link to this heading">¶</a></h2>
 <div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[dataframes.filings_extracted]</span>
@@ -356,11 +356,9 @@
 <span class="n">keep</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
 </pre></div>
 </div>
-<p>When <code class="docutils literal notranslate"><span class="pre">keep</span> <span class="pre">=</span> <span class="pre">true</span></code> is set:</p>
-<ol class="arabic simple">
-<li><p><strong>Every version stays in your store</strong> across snapshots, also after you rename the asset or take it out of <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code>. To let old versions go, take <code class="docutils literal notranslate"><span class="pre">keep</span></code> out of the entry and make a snapshot; <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">gc</span></code> then clears them. A branch that still has the mark in its <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code> holds the versions that its own snapshots made, while that branch is there, in your clone or on a remote: <code class="docutils literal notranslate"><span class="pre">main</span></code>’s versions stay when an experiment that comes after it takes the mark out, and a branch’s stay after it is rebased, and after it is merged. So merge the mark before you delete a branch that alone has it. To let versions go for good, take the mark out on each branch that has it, or delete the branch: <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">gc</span> <span class="pre">--verbose</span></code> names the branch that holds a version. Branches are read in your clone. Someone who clears a shared store on a computer with no clone of your repository goes by the newest snapshot alone.</p></li>
-<li><p><strong>If the output is missing on disk</strong> (for example, after someone cleaned <code class="docutils literal notranslate"><span class="pre">_data/</span></code> or cloned fresh) while a snapshot exists in the store, <strong><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code> stops before running the build script</strong> and prompts you to restore it instead of remaking it:</p></li>
-</ol>
+<p>Two things follow.</p>
+<p><strong>Every version stays in your store.</strong> <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">gc</span></code> never clears one, also after you rename the asset or take it out of <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code>. To let old versions go, take <code class="docutils literal notranslate"><span class="pre">keep</span></code> out of its entry, commit, and make a snapshot.</p>
+<p><strong>A run stops where the output is missing.</strong> Say that someone cleaned <code class="docutils literal notranslate"><span class="pre">_data/</span></code>, or cloned the project fresh. Nothing is made again until you choose:</p>
 <div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>chartbook<span class="w"> </span>run
 <span class="go">Error: acme/filings: filings_extracted is kept, and is not on disk (./_data/filings_extracted.parquet).</span>
 <span class="go">The store has its version from 630dfac, made 2026-12-13 16:38 UTC.</span>
@@ -370,29 +368,15 @@
 <span class="go">  chartbook run --remake</span>
 </pre></div>
 </div>
-<p>An output that is a folder, or a glob, and has lost some of its files stops the run the same way, and the message names them: <code class="docutils literal notranslate"><span class="pre">1</span> <span class="pre">of</span> <span class="pre">its</span> <span class="pre">3</span> <span class="pre">files</span> <span class="pre">is</span> <span class="pre">not</span> <span class="pre">on</span> <span class="pre">disk</span> <span class="pre">(./_data/filings:</span> <span class="pre">year=2024/part.parquet)</span></code>. <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">restore</span></code> puts them back beside the others. It has lost files where it has fewer than the last build here left, or than the version in your store, and none of another name: a folder that something wrote again under other names is a new version.</p>
-<p>After you rename the output, the store has it under its old name until your next snapshot. The run stops for it all the same, and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">restore</span></code> finds it, by its path or by the bytes that <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code> has for it.</p>
-<p>The run also stops where the store is away, since nobody can say then whether it has the output. Connect the store and try again. A folder that <code class="docutils literal notranslate"><span class="pre">CHARTBOOK_STORE</span></code>, your settings or the first store of your catalog names, and that is not there, is such a store, also on a computer that never saw it: a drive that is not mounted looks the same as a new store. So is a catalog that your settings name and that is not there. To start a new one there, make the folder, and then build: the message has the line that makes it, and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span> <span class="pre">--remake</span></code>, which builds without the store’s answer, each on a line of its own:</p>
-<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>chartbook<span class="w"> </span>run
-<span class="go">Error: acme/filings: filings_extracted is kept, and is not on disk.</span>
-<span class="go">Whether a snapshot holds it cannot be told. No store is at `/Volumes/team/store`, which CHARTBOOK_STORE names: its drive may not be mounted, or the name may have a slip in it.</span>
-<span class="go">Nothing was built. If a new store is to be there, make its folder first:</span>
-<span class="go">  mkdir -p /Volumes/team/store</span>
-<span class="go">To build without the store's answer:</span>
-<span class="go">  chartbook run --remake</span>
-</pre></div>
-</div>
-<p>An empty folder that this computer never saw a store in is taken for a new store. This computer notes a store that your catalog or your settings name. Of a store that only <code class="docutils literal notranslate"><span class="pre">CHARTBOOK_STORE</span></code> names it notes, for each project folder, that a snapshot of it went there. So a folder that is there and empty, as the place a drive is mounted at can be while the drive is away, stops the run of a project whose snapshots went there, and the message says <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span> <span class="pre">--remake</span></code>. It stops no other project: a new, empty store builds at once. The note is in ChartBook’s cache: where that was cleared, or in a new clone, the empty folder is taken for a new store. Another store of your catalog, which this computer never saw and which does not list this pipeline, stops nothing: a warning says that it is away.</p>
-<p>If a <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span></code> is killed before it ends, type it again: on the same computer <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">restore</span></code> and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code> pass over what it left, and say so. On another computer that shares the store they wait for it, a day at most, since from there it looks like a snapshot that is still being made. All of that is where another snapshot has the output, which then comes back from that one.</p>
-<p>Where the only snapshot that may hold a kept output has no record, nothing is passed over, on the same computer or after a day. Its record may still be arriving in a sync, or its maker’s computer stopped before it wrote it. <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code> stops and names the snapshot’s folder, and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">restore</span></code> exits 1 with the same reason, until the record comes or the store’s owner clears the folder with <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">gc</span></code>. Wait for the sync, or make the snapshot again on the computer that still has the output. To make the output again, type the line the message ends with, <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span> <span class="pre">--remake</span></code>.</p>
-<p>In a shallow clone, as most CI services make, git lacks the older commits, and their snapshots are not found by them. The run stops where the store has the output from such a commit. <code class="docutils literal notranslate"><span class="pre">git</span> <span class="pre">fetch</span> <span class="pre">--unshallow</span></code> gets the history, and then <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">restore</span></code> finds it. In GitHub Actions, give <code class="docutils literal notranslate"><span class="pre">actions/checkout</span></code> the option <code class="docutils literal notranslate"><span class="pre">fetch-depth:</span> <span class="pre">0</span></code>.</p>
+<p>A folder that has lost some of its files stops the run the same way, and the message names them. So does a store that is away (a drive that is not mounted, say), since nobody can tell then whether it has the output: connect it and try again (<a class="reference internal" href="../reference/configuration.html#store-away"><span class="std std-ref">When a store is away</span></a>).</p>
+<p>On GitHub Actions, give <code class="docutils literal notranslate"><span class="pre">actions/checkout</span></code> the option <code class="docutils literal notranslate"><span class="pre">fetch-depth:</span> <span class="pre">0</span></code>. A shallow clone lacks the older commits, and so cannot find their snapshots.</p>
 </section>
 <section id="restore-on-a-fresh-clone">
 <h2>2. Restore on a fresh clone<a class="headerlink" href="#restore-on-a-fresh-clone" title="Link to this heading">¶</a></h2>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>chartbook<span class="w"> </span>restore
 </pre></div>
 </div>
-<p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">restore</span></code> puts your pipeline’s missing <code class="docutils literal notranslate"><span class="pre">keep</span> <span class="pre">=</span> <span class="pre">true</span></code> outputs back on disk from your store. It takes the newest version that passes <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code>: the locked rows, or the locked rows with newer dates after them, in the format the manifest gives now. A file whose <code class="docutils literal notranslate"><span class="pre">path</span></code> you have changed since is put back at the new one. Where the file of a newer one is missing or damaged in the store, it takes an older one that passes, and says so. Where none passes, it takes the newest and says so. An output that <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code> does not lock, such as a model, comes back in the version made on your branch, with its scores file. After a rebase that is still your branch’s version, in a colleague’s clone too, as long as the clone has the commit the snapshot was made at: a clone made after the rebase does not, and gets the version of the branch you rebased on, so make a snapshot of the branch again after a rebase that others will clone. With several stores, no such output comes back while the one your catalog sends the pipeline to is away, since it may have a newer version. Where the catalog sends it to none, the newest at hand comes back, and the command says that a store that is away may have a newer one. A scores file that is there already is not written over: the command says so if it is of another version. A folder that lost some of its files gets them back where the files that are there are the ones of the version that comes back; beside the files of another version none is put, and the command says to move the folder away first, or to build. A table’s picture is put back only from a snapshot of the data that is on disk; where there is none, a build draws it. Pass <code class="docutils literal notranslate"><span class="pre">--remake</span></code> to <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code> only when you genuinely intend to recompute them.</p>
+<p>This puts each missing <code class="docutils literal notranslate"><span class="pre">keep</span> <span class="pre">=</span> <span class="pre">true</span></code> output back on disk from your store, in the newest version that passes <code class="docutils literal notranslate"><span class="pre">chartbook.lock</span></code>. An output that the lockfile does not lock, such as a model, comes back in the version made on your branch. It writes over nothing that is there (<a class="reference internal" href="../reference/configuration.html#config-keep"><span class="std std-ref">what it picks, case by case</span></a>).</p>
 <img alt="Snapshots tab showing the snapshots in the store ready to restore by commit" class="align-center only-light cb-screenshot" src="../_images/tutorial-versions-light.png" />
 <img alt="Snapshots tab showing the snapshots in the store ready to restore by commit" class="align-center only-dark cb-screenshot" src="../_images/tutorial-versions-dark.png" />
 </section>
@@ -406,7 +390,8 @@
 <span class="go">  chartbook restore</span>
 </pre></div>
 </div>
-<p>If the model’s scores file is the other branch’s too, it is named beside the model: delete both. Where only the scores are, that file alone is named, and nothing is refused for it. Until the model is this branch’s, <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span></code> makes no snapshot, since it would say that this branch made the other one’s model. Where the model is meant to be this branch’s too, <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span> <span class="pre">--as-is</span></code> takes it. A model that came with its branch’s work is taken with nothing said: after you merge or squash the branch, or cherry-pick the commit. It goes the other way too: go from <code class="docutils literal notranslate"><span class="pre">main</span></code> to a branch that is ahead, and <code class="docutils literal notranslate"><span class="pre">main</span></code>’s older model is said to be there. A branch that renamed the output is told the same, since the other branch’s model is at the same path. ChartBook can only tell where both branches have a snapshot of theirs, so make one before you switch.</p>
+<p>Until you do, <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span></code> makes no snapshot, since it would say that this branch made the other one’s model. Where the model is meant to be this branch’s too, <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span> <span class="pre">--as-is</span></code> takes it. A model that came with its branch’s work, by a merge or a cherry-pick, is taken with nothing said.</p>
+<p>ChartBook can only tell where both branches have a snapshot of theirs, so make one before you switch.</p>
 </section>
 <section id="tell-your-build-tool">
 <h2>4. Tell your build tool<a class="headerlink" href="#tell-your-build-tool" title="Link to this heading">¶</a></h2>
@@ -420,7 +405,7 @@
 </pre></div>
 </div>
 <p>So nothing makes it again when its inputs change. If the asset names them in <code class="docutils literal notranslate"><span class="pre">depends_on</span></code>, <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">lock</span> <span class="pre">outputs</span></code> and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">snapshot</span></code> tell you when one changed and the kept output did not. To make it again, delete its file and run <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span> <span class="pre">--remake</span></code>.</p>
-<p>For everything else about <code class="docutils literal notranslate"><span class="pre">keep</span></code>, see <a class="reference internal" href="../reference/configuration.html"><span class="doc">Configuration Guide</span></a>.</p>
+<p>For every case of <code class="docutils literal notranslate"><span class="pre">keep</span></code> and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">restore</span></code>, see <a class="reference internal" href="../reference/configuration.html#config-keep"><span class="std std-ref">keep = true and chartbook restore, case by case</span></a>.</p>
 </section>
 </section>
 
@@ -438,9 +423,9 @@
         </span>
         <a
           class="hover:text-accent-content pl-1 text-sm underline"
-          href="audit-a-result.html"
+          href="notes-and-notebooks.html"
           title="Previous article"
-          >Audit What a Result Rests On</a
+          >Turn Notes and Notebooks Into One Site</a
         >
       
     </li>
@@ -452,9 +437,9 @@
         </span>
         <a
           class="hover:text-accent-content pr-1 text-sm underline"
-          href="../reference/cli.html"
+          href="numbers-in-a-paper.html"
           title="Next article"
-          >CLI Reference</a
+          >Keep the Numbers in Your Paper True</a
         >
       
     </li>
@@ -482,7 +467,7 @@
   >
         
 <a
-    href="https://github.com/backofficedev/chartbook/edit/main/docs_src/{path}"
+    href="https://github.com/backofficedev/chartbook/edit/main/docs_src/guide/keeping-costly-outputs.md"
     rel="nofollow"
     class="edit-page-source"
     >Edit on GitHub</a
@@ -504,19 +489,25 @@
   <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../getting-started.html">Quickstart</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../tutorials/explore-a-catalog.html">Tutorial: Three Projects, One Catalog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Everyday Work</span></p>
 <ul class="current">
-<li class="toctree-l1"><a class="reference internal" href="notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="convert-a-project.html">Bring a Project You Already Have</a></li>
+<li class="toctree-l1"><a class="reference internal" href="starting-a-project.html">Start a New Project From the Template</a></li>
 <li class="toctree-l1"><a class="reference internal" href="find-your-work.html">Find Your Work Again</a></li>
-<li class="toctree-l1"><a class="reference internal" href="catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="catalogs-and-data.html">Share With Your Co-authors</a></li>
 <li class="toctree-l1"><a class="reference internal" href="agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
-<li class="toctree-l1"><a class="reference internal" href="audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Protect Costly Outputs</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Papers and Audits</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="a-whole-paper.html">Check a Whole Paper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="audit-a-result.html">Audit What a Result Rests On</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
@@ -531,9 +522,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../upgrading.html">Upgrading</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../contributing.html">Contributing</a></li>
@@ -706,19 +695,25 @@
   <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../getting-started.html">Quickstart</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../tutorials/explore-a-catalog.html">Tutorial: Three Projects, One Catalog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Everyday Work</span></p>
 <ul class="current">
-<li class="toctree-l1"><a class="reference internal" href="notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="convert-a-project.html">Bring a Project You Already Have</a></li>
+<li class="toctree-l1"><a class="reference internal" href="starting-a-project.html">Start a New Project From the Template</a></li>
 <li class="toctree-l1"><a class="reference internal" href="find-your-work.html">Find Your Work Again</a></li>
-<li class="toctree-l1"><a class="reference internal" href="catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="catalogs-and-data.html">Share With Your Co-authors</a></li>
 <li class="toctree-l1"><a class="reference internal" href="agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
-<li class="toctree-l1"><a class="reference internal" href="audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Protect Costly Outputs</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Papers and Audits</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="a-whole-paper.html">Check a Whole Paper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="audit-a-result.html">Audit What a Result Rests On</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
@@ -733,9 +728,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../upgrading.html">Upgrading</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../contributing.html">Contributing</a></li>
@@ -763,11 +756,11 @@
 
 
 
-  <script src="../_static/documentation_options.js?v=997b7ba1"></script>
+  <script src="../_static/documentation_options.js?v=0b04a54a"></script>
   <script src="../_static/doctools.js?v=c73fddf3"></script>
   <script src="../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
-  <script src="../_static/copybutton.js?v=f281be69"></script>
+  <script src="../_static/copybutton.js?v=790d379a"></script>
   <script src="../_static/design-tabs.js?v=f930bc37"></script>
     </body>
 </html>

@@ -1798,6 +1798,22 @@ Bases: {py:obj}`chartbook.store.Store`
 
 ````
 
+````{py:exception} NoWritableStoreError(why: str, way: str = '', offered=None)
+:canonical: chartbook.store.NoWritableStoreError
+
+Bases: {py:obj}`chartbook.store.ReadOnlyStoreError`
+
+```{autodoc2-docstring} chartbook.store.NoWritableStoreError
+```
+
+```{rubric} Initialization
+```
+
+```{autodoc2-docstring} chartbook.store.NoWritableStoreError.__init__
+```
+
+````
+
 ````{py:data} OBJECTS_DIR
 :canonical: chartbook.store.OBJECTS_DIR
 :value: >

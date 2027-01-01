@@ -14,29 +14,29 @@ uv tool install chartbook-cli
 
 <div class="cb-hero-bar">
 <a class="cb-btn-primary" href="getting-started.html">Quickstart: 5 Minutes</a>
-<a class="cb-btn-secondary" href="tutorials/explore-a-catalog.html">Explore a Catalog</a>
+<a class="cb-btn-secondary" href="tutorials/explore-a-catalog.html">Tutorial: 15 Minutes</a>
 </div>
 
 ```{raw} html
 <div class="cb-showcase" id="cb-hero-showcase">
   <div class="cb-showcase-tabs" role="tablist" aria-label="ChartBook demo views">
-    <button type="button" class="cb-showcase-tab" role="tab" aria-selected="true" data-slide="0">Agent CLI &amp; Python</button>
-    <button type="button" class="cb-showcase-tab" role="tab" aria-selected="false" data-slide="1">Team Catalog Site</button>
+    <button type="button" class="cb-showcase-tab" role="tab" aria-selected="true" data-slide="0">Team Catalog Site</button>
+    <button type="button" class="cb-showcase-tab" role="tab" aria-selected="false" data-slide="1">Agent CLI &amp; Python</button>
     <button type="button" class="cb-showcase-tab" role="tab" aria-selected="false" data-slide="2">Verified Lineage</button>
     <button type="button" class="cb-showcase-tab" role="tab" aria-selected="false" data-slide="3">Verified PDF Report</button>
   </div>
 
   <div class="cb-showcase-stage">
     <div class="cb-showcase-slide is-active" data-slide="0">
-      <video autoplay loop muted playsinline controls aria-label="Terminal recording: chartbook ls dataframes, chartbook search, chartbook get-docs, and Python data.load">
-        <source src="_static/tapes/catalog.webm" type="video/webm">
-        <source src="_static/tapes/catalog.mp4" type="video/mp4">
-      </video>
+      <img src="_static/screenshots/tutorial-catalog-home-light.png" alt="ChartBook catalog home page showing cards for charts, dataframes, models, pipelines, and lineage" class="only-light">
+      <img src="_static/screenshots/tutorial-catalog-home-dark.png" alt="ChartBook catalog home page showing cards for charts, dataframes, models, pipelines, and lineage" class="only-dark">
     </div>
 
     <div class="cb-showcase-slide" data-slide="1">
-      <img src="_static/screenshots/tutorial-catalog-home-light.png" alt="ChartBook catalog home page showing cards for charts, dataframes, models, pipelines, and lineage" class="only-light">
-      <img src="_static/screenshots/tutorial-catalog-home-dark.png" alt="ChartBook catalog home page showing cards for charts, dataframes, models, pipelines, and lineage" class="only-dark">
+      <video loop muted playsinline controls preload="none" aria-label="Terminal recording: chartbook ls dataframes, chartbook search, chartbook get-docs, and Python data.load">
+        <source src="_static/tapes/catalog.webm" type="video/webm">
+        <source src="_static/tapes/catalog.mp4" type="video/mp4">
+      </video>
     </div>
 
     <div class="cb-showcase-slide" data-slide="2">
@@ -45,13 +45,13 @@ uv tool install chartbook-cli
     </div>
 
     <div class="cb-showcase-slide" data-slide="3">
-      <img src="_static/screenshots/report-pdf-spread-light.png" alt="Institutional Outlook PDF report showing cover and verified two-column prose with orange catalog-linked numbers" class="only-light">
-      <img src="_static/screenshots/report-pdf-spread-dark.png" alt="Institutional Outlook PDF report showing cover and verified two-column prose with orange catalog-linked numbers" class="only-dark">
+      <img src="_static/screenshots/report-pdf-spread-light.png" alt="Institutional Outlook PDF report showing cover and verified two-column prose with underlined numbers that link to the catalog" class="only-light">
+      <img src="_static/screenshots/report-pdf-spread-dark.png" alt="Institutional Outlook PDF report showing cover and verified two-column prose with underlined numbers that link to the catalog" class="only-dark">
     </div>
   </div>
 
   <p class="cb-showcase-caption" id="cb-showcase-caption">
-    Your agents query the catalog from the terminal (<code>chartbook ls</code>, <code>get-docs</code>, <code>path</code>) and load pinned data directly in Python with <code>data.load()</code>.
+    One searchable site covers every snapshot in your stores: charts, datasets, models, tables, claims and versions, with no server.
   </p>
 </div>
 
@@ -63,10 +63,10 @@ uv tool install chartbook-cli
   const slides = [...root.querySelectorAll(".cb-showcase-slide")];
   const caption = document.getElementById("cb-showcase-caption");
   const captions = [
+    'One searchable site covers every snapshot in your stores: charts, datasets, models, tables, claims and versions, with no server.',
     'Your agents query the catalog from the terminal (<code>chartbook ls</code>, <code>get-docs</code>, <code>path</code>) and load pinned data directly in Python with <code>data.load()</code>.',
-    'One searchable, static site covers every snapshot in your stores—charts, datasets, models, tables, claims, and versions, with no server.',
     'Click any pipeline, dataset, chart, or claim to trace its exact upstream dependencies, commits, and content hashes across projects.',
-    'Build publication-ready PDF reports where every orange number is checked against upstream pipelines and links directly into the catalog.'
+    'Each underlined number in this paper is checked against the data, and links to its page in the catalog. <a href="https://backofficedev.github.io/chartbook/_static/examples/us-rates-outlook.pdf">Open the PDF</a> and click one.'
   ];
   let idx = 0;
 
@@ -76,15 +76,17 @@ uv tool install chartbook-cli
     slides.forEach((s, i) => s.classList.toggle("is-active", i === idx));
     caption.innerHTML = captions[idx];
 
-    const vid = slides[0].querySelector("video");
-    if (vid) {
-      if (idx === 0) {
+    // A recording plays while its own tab is shown
+    slides.forEach((s, i) => {
+      const vid = s.querySelector("video");
+      if (!vid) return;
+      if (i === idx) {
         vid.currentTime = 0;
         vid.play().catch(() => {});
       } else {
         vid.pause();
       }
-    }
+    });
   }
 
   tabs.forEach((t) => {
@@ -96,15 +98,17 @@ uv tool install chartbook-cli
 
 ## What are you trying to do?
 
-Each guide below follows one continuous, runnable demo (`us-macro-indicators` & `us-treasury-curve` → local catalog → `treasury-rate-forecasts` → `us-rates-outlook`)—jump straight to what you need, or read in order from a folder of notebooks to a verified PDF report:
+Pick the line that sounds like you. Each guide has a few commands, what each one prints, and why you would type it:
 
-- {doc}`"I have a folder of Jupyter notebooks and Markdown notes and want to turn them into one clean HTML site." <guide/notes-and-notebooks>`
+- {doc}`"My project works already. I want it in a catalog without rewriting it." <guide/convert-a-project>`
+- {doc}`"I am starting a project, and my coding agent should set it up the right way." <guide/starting-a-project>`
 - {doc}`"My charts and tables live in scripts nobody can find, me included." <guide/find-your-work>`
-- {doc}`"My team should see and reuse the same results, without a server." <guide/catalogs-and-data>`
 - {doc}`"Another project needs my cleaned data, at a version that won't change under it." <guide/depending-on-pipelines>`
-- {doc}`"My coding agent guesses paths and rebuilds data we already have." <guide/agents>`
+- {doc}`"A co-author shared a folder of results with me. I can read it and cannot write to it." <guide/catalogs-and-data>`
 - {doc}`"The numbers in my paper or report must match the code, after every data refresh." <guide/numbers-in-a-paper>`
 - {doc}`"Before this goes out, what does this number rest on, and who checked it?" <guide/audit-a-result>`
+- {doc}`"My coding agent guesses paths and rebuilds data we already have." <guide/agents>`
+- {doc}`"I have a folder of Jupyter notebooks and Markdown notes and want to turn them into one clean HTML site." <guide/notes-and-notebooks>`
 - {doc}`"This output cost money or GPU hours. Nobody may remake it by accident." <guide/keeping-costly-outputs>`
 
 ## Why ChartBook
@@ -156,32 +160,35 @@ Every project uses the same small manifest and looks the same in the catalog. Th
 
 ## The everyday commands
 
-<p class="cb-section-lead">You don't need to learn a sprawling framework. Seven commands handle starting a project, building, locking inputs and outputs, snapshotting, browsing your catalog, and teaching your coding agent.</p>
+<p class="cb-section-lead">Three commands for every day, and three for now and then.</p>
 
+:::{div} cb-commands
 | You type | It does |
 |---|---|
-| `chartbook init` | Once: starts a project from the template, in a new folder |
-| `chartbook run` | Builds this pipeline: locks inputs and outputs, runs its build script, and checks declared assets |
-| `chartbook lock inputs` | Locks unlocked upstream dependencies in `chartbook.lock` (`--update` moves existing locks forward) |
-| `chartbook lock outputs` | Updates or clears this pipeline's own output data hashes in `chartbook.lock` |
-| `chartbook snapshot` | Puts that build in your store, labelled with its commit, where other pipelines read it and the catalog shows it. Commit first |
+| `chartbook run` | Builds this project with your own build command, and checks that it made everything you declared |
+| `chartbook snapshot` | After a commit: keeps a copy of what was built, where your other projects and the catalog find it |
 | `chartbook catalog open` | Opens the catalog in your browser: every snapshot in your stores |
+| `chartbook init` | Once: starts a project from the template, in a new folder |
+| `chartbook lock inputs --update` | Moves this project to newer data of the projects it reads |
 | `chartbook install agents` | Once per project: teaches your coding agent ChartBook |
+:::
 
 ## One catalog for your team and your agents
 
-<p class="cb-section-lead">Humans browse the catalog website; coding agents query the exact same metadata through a lightweight, token-efficient CLI and <code>llms.txt</code>.</p>
+<p class="cb-section-lead">You look in the browser. Your coding agents read the same facts in the terminal, in a form made for them.</p>
 
+:::{div} cb-commands cb-two-ways
 | Question | Your team, in the browser | Your agents, in the terminal |
 |---|---|---|
 | **What exists?** | Catalog home page & search | `chartbook ls --json` or `llms.txt` |
 | **What is this dataset?** | Dataset page, schema & glimpse | `chartbook get-docs us_treasury_curve:repo_public` |
 | **How do I use it?** | Copy-paste snippet on the page | `data.load("us_treasury_curve:repo_public")` or `chartbook path` |
-| **Can I trust it?** | Provenance table & Versions page | `chartbook lineage --json` & `chartbook.lock` |
+| **Can I trust it?** | Provenance table & Snapshots tab | `chartbook lineage --json` & `chartbook.lock` |
+:::
 
-## Minimal by design—works with any stack
+## Works with the tools you have
 
-<p class="cb-section-lead">ChartBook never locks you into a workflow engine. Keep your existing Python scripts, R, Stata, SQL, or Makefiles—just describe what the folder produces in <code>chartbook.toml</code>.</p>
+<p class="cb-section-lead">Keep your scripts, in Python, R, Stata or SQL, and your Makefile. One file beside them, <code>chartbook.toml</code>, says what the folder makes.</p>
 
 ::::{tab-set}
 
@@ -254,44 +261,14 @@ $ chartbook catalog open
 
 ::::
 
-Once snapshotted, any other pipeline—or any coding agent—can load that dataset by name, pinned to those exact bytes:
+Then any other project, or a coding agent, loads that dataset by name, pinned to those exact bytes:
 
 ```python
 from chartbook import data
 
-walks = data.load("my_pipeline:walks").collect()  # a polars DataFrame; add .to_pandas() for pandas
+# a polars DataFrame; add .to_pandas() for pandas
+walks = data.load("my_pipeline:walks").collect()
 ```
-
-## Where to go next
-
-::::{grid} 1 2 2 2
-:gutter: 3
-
-:::{grid-item-card} {octicon}`rocket;1.4em` Quickstart (5 min)
-:link: getting-started
-:link-type: doc
-Build your first minimal pipeline, take a snapshot, and open your catalog.
-:::
-
-:::{grid-item-card} {octicon}`hubot;1.4em` Let Your Agent Use It
-:link: guide/agents
-:link-type: doc
-Turn your catalog into a skills layer for Claude Code, Cursor, and other agents.
-:::
-
-:::{grid-item-card} {octicon}`check-circle;1.4em` Keep Numbers True in a Paper
-:link: guide/numbers-in-a-paper
-:link-type: doc
-Tie claims, tables, and numbers in LaTeX directly to your build.
-:::
-
-:::{grid-item-card} {octicon}`book;1.4em` Explore a Catalog
-:link: tutorials/explore-a-catalog
-:link-type: doc
-Hands-on tutorial: run the four example pipelines and audit a paper back to its source.
-:::
-
-::::
 
 ```{toctree}
 :hidden:
@@ -304,16 +281,25 @@ guide/concepts
 
 ```{toctree}
 :hidden:
-:caption: Use Cases
+:caption: Everyday Work
 
-guide/notes-and-notebooks
+guide/convert-a-project
+guide/starting-a-project
 guide/find-your-work
-guide/catalogs-and-data
 guide/depending-on-pipelines
+guide/catalogs-and-data
 guide/agents
-guide/numbers-in-a-paper
-guide/audit-a-result
+guide/notes-and-notebooks
 guide/keeping-costly-outputs
+```
+
+```{toctree}
+:hidden:
+:caption: Papers and Audits
+
+guide/numbers-in-a-paper
+guide/a-whole-paper
+guide/audit-a-result
 ```
 
 ```{toctree}
@@ -334,9 +320,7 @@ reference/stability
 :hidden:
 :caption: Project
 
-upgrading-to-0.9.0
-upgrading-to-0.8.0
-upgrading-to-0.7.0
+upgrading
 changelog
 roadmap
 contributing

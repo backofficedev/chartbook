@@ -29,7 +29,7 @@
     <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
-    <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
+    <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=a67e0a27" />
 
 
   <link rel="icon" href="../../_static/logo.png" />
@@ -407,10 +407,13 @@ itself starts a Python for the project, for a test that backs a claim, it asks</
 <tr class="row-even"><td><p><a class="reference internal" href="#chartbook._surroundings.project_python" title="chartbook._surroundings.project_python"><code class="xref py py-obj docutils literal notranslate"><span class="pre">project_python</span></code></a></p></td>
 <td><p>The Python to run <em>module</em> in, for the project in <em>directory</em>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook._surroundings.tool_command" title="chartbook._surroundings.tool_command"><code class="xref py py-obj docutils literal notranslate"><span class="pre">tool_command</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook._surroundings.python_to_type" title="chartbook._surroundings.python_to_type"><code class="xref py py-obj docutils literal notranslate"><span class="pre">python_to_type</span></code></a></p></td>
+<td><p>The Python to name in a line for a person to type, for a module of Python’s own library (<code class="docutils literal notranslate"><span class="pre">http.server</span></code>).</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook._surroundings.tool_command" title="chartbook._surroundings.tool_command"><code class="xref py py-obj docutils literal notranslate"><span class="pre">tool_command</span></code></a></p></td>
 <td><p>The <code class="docutils literal notranslate"><span class="pre">chartbook</span></code> command of the environment that is running, or None where it has none (a source checkout run by module).</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#chartbook._surroundings.without_python" title="chartbook._surroundings.without_python"><code class="xref py py-obj docutils literal notranslate"><span class="pre">without_python</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook._surroundings.without_python" title="chartbook._surroundings.without_python"><code class="xref py py-obj docutils literal notranslate"><span class="pre">without_python</span></code></a></p></td>
 <td><p>The project’s <code class="docutils literal notranslate"><span class="pre">.venv</span></code> where it has no Python any more, as after the one it was made from was removed; else None.</p></td>
 </tr>
 </tbody>
@@ -569,6 +572,16 @@ is uv.</p>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="chartbook._surroundings.python_to_type">
+<span class="sig-prename descclassname"><span class="pre">chartbook._surroundings.</span></span><span class="sig-name descname"><span class="pre">python_to_type</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/_surroundings.html#python_to_type"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook._surroundings.python_to_type" title="Link to this definition">¶</a></dt>
+<dd><p>The Python to name in a line for a person to type, for a module of Python’s own library (<code class="docutils literal notranslate"><span class="pre">http.server</span></code>).</p>
+<p><code class="docutils literal notranslate"><span class="pre">python</span></code> is not there on many Macs and Linux machines, or is Python 2,
+and on Windows it may be one that only opens the Microsoft Store. Where
+no name on the <code class="docutils literal notranslate"><span class="pre">PATH</span></code> is a Python 3, uv has one if it is there, and
+this ChartBook has its own.</p>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="chartbook._surroundings.tool_command">
 <span class="sig-prename descclassname"><span class="pre">chartbook._surroundings.</span></span><span class="sig-name descname"><span class="pre">tool_command</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/_surroundings.html#tool_command"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook._surroundings.tool_command" title="Link to this definition">¶</a></dt>
 <dd><p>The <code class="docutils literal notranslate"><span class="pre">chartbook</span></code> command of the environment that is running, or None where it has none (a source checkout run by module).</p>
@@ -620,7 +633,7 @@ is uv.</p>
   >
         
 <a
-    href="https://github.com/backofficedev/chartbook/edit/main/docs_src/{path}"
+    href="https://github.com/backofficedev/chartbook/edit/main/docs_src/apidocs/chartbook/chartbook._surroundings.md"
     rel="nofollow"
     class="edit-page-source"
     >Edit on GitHub</a
@@ -642,19 +655,25 @@ is uv.</p>
   <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Tutorial: Three Projects, One Catalog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Everyday Work</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/convert-a-project.html">Bring a Project You Already Have</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start a New Project From the Template</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Co-authors</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Papers and Audits</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/a-whole-paper.html">Check a Whole Paper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
@@ -669,9 +688,7 @@ is uv.</p>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading.html">Upgrading</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
@@ -712,6 +729,7 @@ is uv.</p>
 <li><a class="reference internal" href="#chartbook._surroundings.no_client_said"><code class="docutils literal notranslate"><span class="pre">no_client_said()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook._surroundings.passed_over"><code class="docutils literal notranslate"><span class="pre">passed_over()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook._surroundings.project_python"><code class="docutils literal notranslate"><span class="pre">project_python()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook._surroundings.python_to_type"><code class="docutils literal notranslate"><span class="pre">python_to_type()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook._surroundings.tool_command"><code class="docutils literal notranslate"><span class="pre">tool_command()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook._surroundings.without_python"><code class="docutils literal notranslate"><span class="pre">without_python()</span></code></a></li>
 </ul>
@@ -847,6 +865,7 @@ is uv.</p>
 <li><a class="reference internal" href="#chartbook._surroundings.no_client_said"><code class="docutils literal notranslate"><span class="pre">no_client_said()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook._surroundings.passed_over"><code class="docutils literal notranslate"><span class="pre">passed_over()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook._surroundings.project_python"><code class="docutils literal notranslate"><span class="pre">project_python()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook._surroundings.python_to_type"><code class="docutils literal notranslate"><span class="pre">python_to_type()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook._surroundings.tool_command"><code class="docutils literal notranslate"><span class="pre">tool_command()</span></code></a></li>
 <li><a class="reference internal" href="#chartbook._surroundings.without_python"><code class="docutils literal notranslate"><span class="pre">without_python()</span></code></a></li>
 </ul>
@@ -886,19 +905,25 @@ is uv.</p>
   <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Tutorial: Three Projects, One Catalog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Everyday Work</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/convert-a-project.html">Bring a Project You Already Have</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start a New Project From the Template</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Co-authors</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Papers and Audits</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/a-whole-paper.html">Check a Whole Paper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
@@ -913,9 +938,7 @@ is uv.</p>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading.html">Upgrading</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
@@ -943,11 +966,11 @@ is uv.</p>
 
 
 
-  <script src="../../_static/documentation_options.js?v=997b7ba1"></script>
+  <script src="../../_static/documentation_options.js?v=0b04a54a"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
-  <script src="../../_static/copybutton.js?v=f281be69"></script>
+  <script src="../../_static/copybutton.js?v=790d379a"></script>
   <script src="../../_static/design-tabs.js?v=f930bc37"></script>
     </body>
 </html>

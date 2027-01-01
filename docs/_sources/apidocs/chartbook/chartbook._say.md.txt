@@ -63,6 +63,10 @@ orphan: true
   - ```{autodoc2-docstring} chartbook._say.dim
     :summary:
     ```
+* - {py:obj}`ended <chartbook._say.ended>`
+  - ```{autodoc2-docstring} chartbook._say.ended
+    :summary:
+    ```
 * - {py:obj}`error <chartbook._say.error>`
   - ```{autodoc2-docstring} chartbook._say.error
     :summary:
@@ -89,6 +93,10 @@ orphan: true
     ```
 * - {py:obj}`near <chartbook._say.near>`
   - ```{autodoc2-docstring} chartbook._say.near
+    :summary:
+    ```
+* - {py:obj}`nearest <chartbook._say.nearest>`
+  - ```{autodoc2-docstring} chartbook._say.nearest
     :summary:
     ```
 * - {py:obj}`note <chartbook._say.note>`
@@ -131,6 +139,10 @@ orphan: true
   - ```{autodoc2-docstring} chartbook._say.to_type
     :summary:
     ```
+* - {py:obj}`warned <chartbook._say.warned>`
+  - ```{autodoc2-docstring} chartbook._say.warned
+    :summary:
+    ```
 * - {py:obj}`warning <chartbook._say.warning>`
   - ```{autodoc2-docstring} chartbook._say.warning
     :summary:
@@ -147,6 +159,10 @@ orphan: true
 :class: autosummary longtable
 :align: left
 
+* - {py:obj}`WARNED_ENV_VAR <chartbook._say.WARNED_ENV_VAR>`
+  - ```{autodoc2-docstring} chartbook._say.WARNED_ENV_VAR
+    :summary:
+    ```
 * - {py:obj}`WIDEST <chartbook._say.WIDEST>`
   - ```{autodoc2-docstring} chartbook._say.WIDEST
     :summary:
@@ -181,6 +197,16 @@ Bases: {py:obj}`str`
 ````
 
 `````
+
+````{py:data} WARNED_ENV_VAR
+:canonical: chartbook._say.WARNED_ENV_VAR
+:value: >
+   'CHARTBOOK_WARNED'
+
+```{autodoc2-docstring} chartbook._say.WARNED_ENV_VAR
+```
+
+````
 
 ````{py:data} WIDEST
 :canonical: chartbook._say.WIDEST
@@ -248,6 +274,13 @@ Bases: {py:obj}`str`
 ```
 ````
 
+````{py:function} ended(said: str) -> str
+:canonical: chartbook._say.ended
+
+```{autodoc2-docstring} chartbook._say.ended
+```
+````
+
 ````{py:function} error(said: str) -> None
 :canonical: chartbook._say.error
 
@@ -294,6 +327,13 @@ Bases: {py:obj}`str`
 :canonical: chartbook._say.near
 
 ```{autodoc2-docstring} chartbook._say.near
+```
+````
+
+````{py:function} nearest(wanted: str, names: typing.Iterable, what: str) -> str
+:canonical: chartbook._say.nearest
+
+```{autodoc2-docstring} chartbook._say.nearest
 ```
 ````
 
@@ -367,7 +407,14 @@ Bases: {py:obj}`str`
 ```
 ````
 
-````{py:function} warning(said: str) -> None
+````{py:function} warned() -> set
+:canonical: chartbook._say.warned
+
+```{autodoc2-docstring} chartbook._say.warned
+```
+````
+
+````{py:function} warning(said: str, same: typing.Optional[str] = None) -> None
 :canonical: chartbook._say.warning
 
 ```{autodoc2-docstring} chartbook._say.warning

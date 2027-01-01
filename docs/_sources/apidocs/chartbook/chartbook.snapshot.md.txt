@@ -207,6 +207,14 @@
   - ```{autodoc2-docstring} chartbook.snapshot.gone_said
     :summary:
     ```
+* - {py:obj}`hashes_to_review <chartbook.snapshot.hashes_to_review>`
+  - ```{autodoc2-docstring} chartbook.snapshot.hashes_to_review
+    :summary:
+    ```
+* - {py:obj}`hashes_words_alone <chartbook.snapshot.hashes_words_alone>`
+  - ```{autodoc2-docstring} chartbook.snapshot.hashes_words_alone
+    :summary:
+    ```
 * - {py:obj}`history <chartbook.snapshot.history>`
   - ```{autodoc2-docstring} chartbook.snapshot.history
     :summary:
@@ -363,8 +371,16 @@
   - ```{autodoc2-docstring} chartbook.snapshot.not_whole
     :summary:
     ```
+* - {py:obj}`on_a_branch <chartbook.snapshot.on_a_branch>`
+  - ```{autodoc2-docstring} chartbook.snapshot.on_a_branch
+    :summary:
+    ```
 * - {py:obj}`origins <chartbook.snapshot.origins>`
   - ```{autodoc2-docstring} chartbook.snapshot.origins
+    :summary:
+    ```
+* - {py:obj}`own_scores_of <chartbook.snapshot.own_scores_of>`
+  - ```{autodoc2-docstring} chartbook.snapshot.own_scores_of
     :summary:
     ```
 * - {py:obj}`pipeline_in <chartbook.snapshot.pipeline_in>`
@@ -405,6 +421,10 @@
     ```
 * - {py:obj}`refuse_another_branchs <chartbook.snapshot.refuse_another_branchs>`
   - ```{autodoc2-docstring} chartbook.snapshot.refuse_another_branchs
+    :summary:
+    ```
+* - {py:obj}`rehashed_definitions <chartbook.snapshot.rehashed_definitions>`
+  - ```{autodoc2-docstring} chartbook.snapshot.rehashed_definitions
     :summary:
     ```
 * - {py:obj}`remove <chartbook.snapshot.remove>`
@@ -563,6 +583,10 @@
   - ```{autodoc2-docstring} chartbook.snapshot.versions_of_pipeline
     :summary:
     ```
+* - {py:obj}`with_hashes_to_review <chartbook.snapshot.with_hashes_to_review>`
+  - ```{autodoc2-docstring} chartbook.snapshot.with_hashes_to_review
+    :summary:
+    ```
 * - {py:obj}`with_work_brought <chartbook.snapshot.with_work_brought>`
   - ```{autodoc2-docstring} chartbook.snapshot.with_work_brought
     :summary:
@@ -609,6 +633,10 @@
     ```
 * - {py:obj}`IN_ANOTHERS_FOLDER <chartbook.snapshot.IN_ANOTHERS_FOLDER>`
   - ```{autodoc2-docstring} chartbook.snapshot.IN_ANOTHERS_FOLDER
+    :summary:
+    ```
+* - {py:obj}`ITS_OWN_SCORES <chartbook.snapshot.ITS_OWN_SCORES>`
+  - ```{autodoc2-docstring} chartbook.snapshot.ITS_OWN_SCORES
     :summary:
     ```
 * - {py:obj}`KEEP_DAYS <chartbook.snapshot.KEEP_DAYS>`
@@ -920,6 +948,16 @@ Bases: {py:obj}`str`
    'and is in the folder of another'
 
 ```{autodoc2-docstring} chartbook.snapshot.IN_ANOTHERS_FOLDER
+```
+
+````
+
+````{py:data} ITS_OWN_SCORES
+:canonical: chartbook.snapshot.ITS_OWN_SCORES
+:value: >
+   "The snapshot has the scores of this branch's version, and not those."
+
+```{autodoc2-docstring} chartbook.snapshot.ITS_OWN_SCORES
 ```
 
 ````
@@ -2090,6 +2128,15 @@ Bases: {py:obj}`Exception`
 
 ````
 
+````{py:property} is_a_first
+:canonical: chartbook.snapshot.SnapshotReport.is_a_first
+:type: bool
+
+```{autodoc2-docstring} chartbook.snapshot.SnapshotReport.is_a_first
+```
+
+````
+
 ````{py:attribute} kept
 :canonical: chartbook.snapshot.SnapshotReport.kept
 :type: typing.Optional[Kept]
@@ -2209,6 +2256,17 @@ Bases: {py:obj}`Exception`
 
 ````
 
+````{py:attribute} passed_over
+:canonical: chartbook.snapshot.SnapshotReport.passed_over
+:type: list[str]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.snapshot.SnapshotReport.passed_over
+```
+
+````
+
 ````{py:attribute} repositories
 :canonical: chartbook.snapshot.SnapshotReport.repositories
 :type: list
@@ -2216,6 +2274,17 @@ Bases: {py:obj}`Exception`
    'field(...)'
 
 ```{autodoc2-docstring} chartbook.snapshot.SnapshotReport.repositories
+```
+
+````
+
+````{py:attribute} reviews_first
+:canonical: chartbook.snapshot.SnapshotReport.reviews_first
+:type: list[str]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.snapshot.SnapshotReport.reviews_first
 ```
 
 ````
@@ -2271,6 +2340,17 @@ Bases: {py:obj}`Exception`
    False
 
 ```{autodoc2-docstring} chartbook.snapshot.SnapshotReport.several
+```
+
+````
+
+````{py:attribute} shared_in
+:canonical: chartbook.snapshot.SnapshotReport.shared_in
+:type: list[str]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.snapshot.SnapshotReport.shared_in
 ```
 
 ````
@@ -2531,7 +2611,7 @@ Bases: {py:obj}`chartbook.snapshot.SnapshotError`
 ```
 ````
 
-````{py:function} claim_record(ref: chartbook.refs.AssetRef, pipeline: str, entry: dict, spec_hash: typing.Optional[str], content, keep: bool = False, locked: bool = False) -> dict
+````{py:function} claim_record(ref: chartbook.refs.AssetRef, pipeline: str, entry: dict, hashes: typing.Optional[typing.Mapping[str, str]], content, keep: bool = False, locked: bool = False) -> dict
 :canonical: chartbook.snapshot.claim_record
 
 ```{autodoc2-docstring} chartbook.snapshot.claim_record
@@ -2654,6 +2734,20 @@ Bases: {py:obj}`chartbook.snapshot.SnapshotError`
 :canonical: chartbook.snapshot.gone_said
 
 ```{autodoc2-docstring} chartbook.snapshot.gone_said
+```
+````
+
+````{py:function} hashes_to_review(taken: chartbook.snapshot.Snapshot, store: chartbook.store.Store, names: typing.Iterable[str]) -> dict[str, dict[str, str]]
+:canonical: chartbook.snapshot.hashes_to_review
+
+```{autodoc2-docstring} chartbook.snapshot.hashes_to_review
+```
+````
+
+````{py:function} hashes_words_alone(taken: chartbook.snapshot.Snapshot) -> bool
+:canonical: chartbook.snapshot.hashes_words_alone
+
+```{autodoc2-docstring} chartbook.snapshot.hashes_words_alone
 ```
 ````
 
@@ -2825,7 +2919,7 @@ Bases: {py:obj}`chartbook.snapshot.SnapshotError`
 ```
 ````
 
-````{py:function} make(project_dir: typing.Union[str, pathlib.Path] = '.', store: typing.Optional[chartbook.store.Store] = None, made_at: typing.Optional[str] = None, built_by_run: bool = False, ignoring: tuple = (), deep: bool = False, store_names: typing.Optional[list[str]] = None, ask: bool = True, complete: bool = False, let_through: tuple = ()) -> chartbook.snapshot.SnapshotReport
+````{py:function} make(project_dir: typing.Union[str, pathlib.Path] = '.', store: typing.Optional[chartbook.store.Store] = None, made_at: typing.Optional[str] = None, built_by_run: bool = False, ignoring: tuple = (), deep: bool = False, store_names: typing.Optional[list[str]] = None, ask: bool = True, complete: bool = False, let_through: tuple = (), own_scores: typing.Optional[typing.Mapping[str, dict]] = None) -> chartbook.snapshot.SnapshotReport
 :canonical: chartbook.snapshot.make
 
 ```{autodoc2-docstring} chartbook.snapshot.make
@@ -2930,10 +3024,24 @@ Bases: {py:obj}`chartbook.snapshot.SnapshotError`
 ```
 ````
 
+````{py:function} on_a_branch(directory: typing.Union[str, pathlib.Path]) -> bool
+:canonical: chartbook.snapshot.on_a_branch
+
+```{autodoc2-docstring} chartbook.snapshot.on_a_branch
+```
+````
+
 ````{py:function} origins(store: chartbook.store.Store, taken: chartbook.snapshot.Snapshot) -> list[pathlib.Path]
 :canonical: chartbook.snapshot.origins
 
 ```{autodoc2-docstring} chartbook.snapshot.origins
+```
+````
+
+````{py:function} own_scores_of(mixed: typing.Iterable[chartbook.snapshot.KeptOtherwise]) -> dict[str, dict]
+:canonical: chartbook.snapshot.own_scores_of
+
+```{autodoc2-docstring} chartbook.snapshot.own_scores_of
 ```
 ````
 
@@ -3004,6 +3112,13 @@ Bases: {py:obj}`chartbook.snapshot.SnapshotError`
 :canonical: chartbook.snapshot.refuse_another_branchs
 
 ```{autodoc2-docstring} chartbook.snapshot.refuse_another_branchs
+```
+````
+
+````{py:function} rehashed_definitions(taken: chartbook.snapshot.Snapshot, store: chartbook.store.Store, records: typing.Mapping, kept: typing.Optional[dict] = None) -> dict[str, tuple[str, str]]
+:canonical: chartbook.snapshot.rehashed_definitions
+
+```{autodoc2-docstring} chartbook.snapshot.rehashed_definitions
 ```
 ````
 
@@ -3277,6 +3392,13 @@ Bases: {py:obj}`chartbook.snapshot.SnapshotError`
 :canonical: chartbook.snapshot.versions_of_pipeline
 
 ```{autodoc2-docstring} chartbook.snapshot.versions_of_pipeline
+```
+````
+
+````{py:function} with_hashes_to_review(record: dict, hashes: typing.Optional[typing.Mapping[str, str]]) -> dict
+:canonical: chartbook.snapshot.with_hashes_to_review
+
+```{autodoc2-docstring} chartbook.snapshot.with_hashes_to_review
 ```
 ````
 

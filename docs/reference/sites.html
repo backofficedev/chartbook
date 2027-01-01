@@ -29,7 +29,7 @@
     <link rel="stylesheet" type="text/css" href="../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../_static/sphinx-design.min.css?v=95c83b7e" />
-    <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=1f5d58e1" />
+    <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=a67e0a27" />
 
 
   <link rel="icon" href="../_static/logo.png" />
@@ -352,8 +352,12 @@ can look at, which is what you want when a build fails or a page looks wrong.</p
 <span class="gp">$ </span>open<span class="w"> </span>docs/index.html<span class="w">                                  </span><span class="c1"># 3. the site</span>
 </pre></div>
 </div>
-<img alt="repository, resolved into an index, written into pages, built into a site" class="align-center only-light" src="../_images/chain-light.svg" />
-<img alt="repository, resolved into an index, written into pages, built into a site" class="align-center only-dark" src="../_images/chain-dark.svg" />
+<div class="cb-diagram docutils">
+<img alt="repository, resolved into an index, written into pages, built into a site" class="only-light cb-wide" src="../_images/chain-light.svg" />
+<img alt="repository, resolved into an index, written into pages, built into a site" class="only-light cb-tall" src="../_images/chain-tall-light.svg" />
+<img alt="repository, resolved into an index, written into pages, built into a site" class="only-dark cb-wide" src="../_images/chain-dark.svg" />
+<img alt="repository, resolved into an index, written into pages, built into a site" class="only-dark cb-tall" src="../_images/chain-tall-dark.svg" />
+</div>
 <ol class="arabic simple">
 <li><p><strong>Resolve.</strong> Read <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code> and the files it names, and write the <strong>index</strong>: one record
 for every pipeline, every asset and every column.</p></li>
@@ -361,7 +365,7 @@ for every pipeline, every asset and every column.</p></li>
 index and the write-ups the index names, and nothing else.</p></li>
 <li><p><strong>Build.</strong> The site tool turns the pages into HTML: the React shell by default, or Sphinx or MkDocs when the settings name one. The published index is
 written beside the site. It is your own site, so it also has the assets marked <code class="docutils literal notranslate"><span class="pre">publish</span> <span class="pre">=</span> <span class="pre">false</span></code>;
-<a class="reference internal" href="../guide/catalogs-and-data.html"><span class="doc">Share With Your Team</span></a> says how to make one without them.</p></li>
+<a class="reference internal" href="#publish-stops"><span class="std std-ref">A site without some of the assets: chartbook publish</span></a> says how to make one without them.</p></li>
 </ol>
 <p>The site shows what is on disk. Where the last <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code> failed or was stopped, or left an output
 older than its data (<a class="reference internal" href="../guide/depending-on-pipelines.html#older-than-its-data"><span class="std std-ref">more</span></a>), or the pins moved and nothing was built since, a warning after <code class="docutils literal notranslate"><span class="pre">Built</span> <span class="pre">the</span> <span class="pre">site</span></code> says so.</p>
@@ -409,12 +413,18 @@ the notes, write-ups and tables whose text links to it or checks a number agains
 The line under a chart names the <code class="docutils literal notranslate"><span class="pre">sources</span></code> of everything it is made from, through models and tables
 too, each once; on a pipeline’s own site, data of another pipeline is named by that pipeline.
 Under the title of a claim, table, model, chart or dataframe a badge says how its reviews stand:
-<code class="docutils literal notranslate"><span class="pre">Reviewed</span></code>, <code class="docutils literal notranslate"><span class="pre">Review</span> <span class="pre">out</span> <span class="pre">of</span> <span class="pre">date</span></code>, <code class="docutils literal notranslate"><span class="pre">Not</span> <span class="pre">approved</span></code> or <code class="docutils literal notranslate"><span class="pre">Not</span> <span class="pre">reviewed</span></code>. The writer decides which, by the
+<code class="docutils literal notranslate"><span class="pre">Reviewed:</span> <span class="pre">method,</span> <span class="pre">text</span></code>, <code class="docutils literal notranslate"><span class="pre">Out</span> <span class="pre">of</span> <span class="pre">date:</span> <span class="pre">text</span></code>, <code class="docutils literal notranslate"><span class="pre">Not</span> <span class="pre">approved:</span> <span class="pre">text</span></code> or <code class="docutils literal notranslate"><span class="pre">Not</span> <span class="pre">reviewed</span></code>. It is green only
+where every kind of review that the asset takes is there: a claim with <code class="docutils literal notranslate"><span class="pre">Reviewed:</span> <span class="pre">method</span></code> is grey.
+A kind that no person approved has the <code class="docutils literal notranslate"><span class="pre">reviewer_type</span></code> of those who did behind it: <code class="docutils literal notranslate"><span class="pre">Reviewed:</span> <span class="pre">method,</span> <span class="pre">text</span> <span class="pre">(ai)</span></code>.
+It is grey too where a <code class="docutils literal notranslate"><span class="pre">[[policy.reviews]]</span></code> rule asks for more, with what is still to review: <code class="docutils literal notranslate"><span class="pre">Reviewed:</span> <span class="pre">method;</span> <span class="pre">to</span> <span class="pre">review:</span> <span class="pre">text</span></code>.
+Where a person’s approval is out of date and no person has approved what is there now, it is <code class="docutils literal notranslate"><span class="pre">Out</span> <span class="pre">of</span> <span class="pre">date:</span> <span class="pre">text</span></code>, whatever an AI approved since. The writer decides which, by the
 rule that marks a line of <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">audit</span></code> (<code class="docutils literal notranslate"><span class="pre">✓</span></code>, <code class="docutils literal notranslate"><span class="pre">!</span></code>, <code class="docutils literal notranslate"><span class="pre">!</span></code>, <code class="docutils literal notranslate"><span class="pre">·</span></code>), and writes it into the page’s data
 as <code class="docutils literal notranslate"><span class="pre">review</span></code>; the shell only shows it. A review that a later one by the same reviewer replaced is
 listed under “Earlier” and is not counted. A note’s page counts the numbers it cites by how the
 reviews of their claims and tables stand, in one line under its title that leads to the list of
-them; a number of a pipeline that records no review is counted, and said as that. A pipeline’s page counts its claims and tables the same way. There is no badge where <code class="docutils literal notranslate"><span class="pre">show_reviews</span> <span class="pre">=</span> <span class="pre">false</span></code>, nor on
+them; a number that another pipeline made and that this project pins counts by the reviews this project
+has of it, and one with none is said as that. A pipeline’s page counts its claims and tables the same way, and a click on a count
+leaves only those in its lists, with <code class="docutils literal notranslate"><span class="pre">Show</span> <span class="pre">all</span></code> beside them. There is no badge where <code class="docutils literal notranslate"><span class="pre">show_reviews</span> <span class="pre">=</span> <span class="pre">false</span></code>, nor on
 the pages of a pipeline that records no review of anything; in a catalog that is decided pipeline by
 pipeline. For Sphinx and MkDocs there is one page per record:</p>
 <table class="docutils align-default">
@@ -476,6 +486,18 @@ earlier, and a site of another project. <code class="docutils literal notranslat
 anything but a ChartBook site is refused, and nothing in it changes. <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">catalog</span> <span class="pre">build</span></code> never
 asks. <code class="docutils literal notranslate"><span class="pre">.git</span></code>, <code class="docutils literal notranslate"><span class="pre">.gitkeep</span></code>, <code class="docutils literal notranslate"><span class="pre">.gitignore</span></code>, <code class="docutils literal notranslate"><span class="pre">.gitattributes</span></code> and <code class="docutils literal notranslate"><span class="pre">CNAME</span></code> at the top of the
 site’s folder are yours, and every build leaves them there.</p>
+</section>
+<section id="a-site-without-some-of-the-assets-chartbook-publish">
+<span id="publish-stops"></span><h2>A site without some of the assets: <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">publish</span></code><a class="headerlink" href="#a-site-without-some-of-the-assets-chartbook-publish" title="Link to this heading">¶</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">publish</span></code> copies the declared files, the README and the manifest into a folder of their own, without the
+assets marked <code class="docutils literal notranslate"><span class="pre">publish</span> <span class="pre">=</span> <span class="pre">false</span></code>, and <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">docs</span> <span class="pre">build</span></code> makes a site there (<a class="reference internal" href="../guide/catalogs-and-data.html"><span class="doc">Share With Your Co-authors</span></a>).
+It stops, and stages nothing, where the site would have a hole in it:</p>
+<ul class="simple">
+<li><p><strong>A declared file is not there.</strong> Run <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">run</span></code> first, then publish.</p></li>
+<li><p><strong>A published page links to an asset with <code class="docutils literal notranslate"><span class="pre">publish</span> <span class="pre">=</span> <span class="pre">false</span></code>.</strong> Take the link out, or publish the asset.
+<code class="docutils literal notranslate"><span class="pre">--allow-unpublished-links</span></code> stages the page with the link’s words and no link. A page that embeds such an asset is
+refused all the same.</p></li>
+</ul>
 </section>
 <section id="incremental-builds-and-watch-mode">
 <h2>Incremental builds and watch mode<a class="headerlink" href="#incremental-builds-and-watch-mode" title="Link to this heading">¶</a></h2>
@@ -567,7 +589,7 @@ should change, under the template’s own name.</p></li>
   >
         
 <a
-    href="https://github.com/backofficedev/chartbook/edit/main/docs_src/{path}"
+    href="https://github.com/backofficedev/chartbook/edit/main/docs_src/reference/sites.md"
     rel="nofollow"
     class="edit-page-source"
     >Edit on GitHub</a
@@ -589,19 +611,25 @@ should change, under the template’s own name.</p></li>
   <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../getting-started.html">Quickstart</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../tutorials/explore-a-catalog.html">Tutorial: Three Projects, One Catalog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Everyday Work</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide/convert-a-project.html">Bring a Project You Already Have</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide/starting-a-project.html">Start a New Project From the Template</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../guide/find-your-work.html">Find Your Work Again</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide/catalogs-and-data.html">Share With Your Co-authors</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Papers and Audits</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide/a-whole-paper.html">Check a Whole Paper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
@@ -616,9 +644,7 @@ should change, under the template’s own name.</p></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../upgrading.html">Upgrading</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../contributing.html">Contributing</a></li>
@@ -643,6 +669,7 @@ should change, under the template’s own name.</p></li>
 <li><a class="reference internal" href="#resolve-the-index">1. Resolve: the index</a></li>
 <li><a class="reference internal" href="#write-the-writer">2. Write: the writer</a></li>
 <li><a class="reference internal" href="#build-react-sphinx-or-mkdocs">3. Build: React, Sphinx, or MkDocs</a></li>
+<li><a class="reference internal" href="#a-site-without-some-of-the-assets-chartbook-publish">A site without some of the assets: <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">publish</span></code></a></li>
 <li><a class="reference internal" href="#incremental-builds-and-watch-mode">Incremental builds and watch mode</a></li>
 <li><a class="reference internal" href="#debugging">Debugging</a></li>
 </ul>
@@ -758,6 +785,7 @@ should change, under the template’s own name.</p></li>
 <li><a class="reference internal" href="#resolve-the-index">1. Resolve: the index</a></li>
 <li><a class="reference internal" href="#write-the-writer">2. Write: the writer</a></li>
 <li><a class="reference internal" href="#build-react-sphinx-or-mkdocs">3. Build: React, Sphinx, or MkDocs</a></li>
+<li><a class="reference internal" href="#a-site-without-some-of-the-assets-chartbook-publish">A site without some of the assets: <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">publish</span></code></a></li>
 <li><a class="reference internal" href="#incremental-builds-and-watch-mode">Incremental builds and watch mode</a></li>
 <li><a class="reference internal" href="#debugging">Debugging</a></li>
 </ul>
@@ -793,19 +821,25 @@ should change, under the template’s own name.</p></li>
   <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../getting-started.html">Quickstart</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../tutorials/explore-a-catalog.html">Tutorial: Three Projects, One Catalog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Everyday Work</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide/convert-a-project.html">Bring a Project You Already Have</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide/starting-a-project.html">Start a New Project From the Template</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../guide/find-your-work.html">Find Your Work Again</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide/catalogs-and-data.html">Share With Your Co-authors</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Papers and Audits</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide/a-whole-paper.html">Check a Whole Paper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="current">
@@ -820,9 +854,7 @@ should change, under the template’s own name.</p></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../upgrading.html">Upgrading</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../contributing.html">Contributing</a></li>
@@ -850,11 +882,11 @@ should change, under the template’s own name.</p></li>
 
 
 
-  <script src="../_static/documentation_options.js?v=997b7ba1"></script>
+  <script src="../_static/documentation_options.js?v=0b04a54a"></script>
   <script src="../_static/doctools.js?v=c73fddf3"></script>
   <script src="../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
-  <script src="../_static/copybutton.js?v=f281be69"></script>
+  <script src="../_static/copybutton.js?v=790d379a"></script>
   <script src="../_static/design-tabs.js?v=f930bc37"></script>
     </body>
 </html>

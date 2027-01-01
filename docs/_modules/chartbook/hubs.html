@@ -28,7 +28,7 @@
     <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
     <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
-    <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
+    <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=a67e0a27" />
 
 
   <link rel="icon" href="../../_static/logo.png" />
@@ -359,12 +359,13 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Optional</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">reviewed</span><span class="p">,</span> <span class="n">snapshot</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.identity</span><span class="w"> </span><span class="kn">import</span> <span class="n">plain_line</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.refs</span><span class="w"> </span><span class="kn">import</span> <span class="n">parse_asset_ref</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.reviews</span><span class="w"> </span><span class="kn">import</span> <span class="n">PIPELINE_SCOPE</span><span class="p">,</span> <span class="n">why_in_short</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.reviews</span><span class="w"> </span><span class="kn">import</span> <span class="n">PIPELINE_SCOPE</span><span class="p">,</span> <span class="n">REVIEW_SCOPES</span><span class="p">,</span> <span class="n">definitions_named</span><span class="p">,</span> <span class="n">why_in_short</span>
 
 <span class="c1">#: How much of a stored record a catalog's page is given: whoever can write to the store chose its size</span>
 <span class="n">STORED_TEXT</span> <span class="o">=</span> <span class="mi">20_000</span>
@@ -466,12 +467,13 @@
 
 <div class="viewcode-block" id="enrich">
 <a class="viewcode-back" href="../../apidocs/chartbook/chartbook.hubs.html#chartbook.hubs.enrich">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">enrich</span><span class="p">(</span><span class="n">records</span><span class="p">,</span> <span class="n">stores</span><span class="p">,</span> <span class="n">notes</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">unpublished_out</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">enrich</span><span class="p">(</span><span class="n">records</span><span class="p">,</span> <span class="n">stores</span><span class="p">,</span> <span class="n">notes</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">unpublished_out</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">policies_out</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
     <span class="n">found</span><span class="p">,</span> <span class="n">unreadable</span> <span class="o">=</span> <span class="n">snapshot</span><span class="o">.</span><span class="n">readable_snapshots</span><span class="p">(</span><span class="n">stores</span><span class="p">)</span>
     <span class="n">whole</span> <span class="o">=</span> <span class="n">read_whole</span><span class="p">(</span><span class="n">stores</span><span class="p">,</span> <span class="n">unreadable</span><span class="p">)</span>
     <span class="n">pipelines</span> <span class="o">=</span> <span class="p">[</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">records</span> <span class="k">if</span> <span class="n">r</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"kind"</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"Pipeline"</span><span class="p">]</span>
     <span class="n">pins</span> <span class="o">=</span> <span class="n">_pins</span><span class="p">(</span><span class="n">pipelines</span><span class="p">)</span>
     <span class="n">documents</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="p">{}</span>  <span class="c1"># where each snapshot keeps its documents, asked once for all its assets</span>
+    <span class="n">shown_of</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="p">{}</span>  <span class="c1"># the assets listed here of each snapshot, by its path: the snapshot, and each asset's record</span>
     <span class="k">for</span> <span class="n">pipeline</span> <span class="ow">in</span> <span class="n">pipelines</span><span class="p">:</span>
         <span class="n">versions</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">selected_snapshots</span><span class="p">(</span><span class="n">found</span><span class="p">,</span> <span class="n">pipeline</span><span class="p">[</span><span class="s2">"id"</span><span class="p">],</span> <span class="o">**</span><span class="n">said_which</span><span class="p">((</span><span class="n">notes</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">pipeline</span><span class="p">[</span><span class="s2">"id"</span><span class="p">])),</span> <span class="n">complete</span><span class="o">=</span><span class="n">whole</span><span class="p">),</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">t</span><span class="p">:</span> <span class="n">t</span><span class="o">.</span><span class="n">made_at</span><span class="p">,</span> <span class="n">reverse</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">versions</span><span class="p">:</span>
@@ -495,7 +497,7 @@
             <span class="k">for</span> <span class="n">taken</span><span class="p">,</span> <span class="n">listed</span> <span class="ow">in</span> <span class="n">indexes</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">listed</span>
             <span class="k">for</span> <span class="n">why</span> <span class="ow">in</span> <span class="p">[</span><span class="n">snapshot</span><span class="o">.</span><span class="n">stored_index</span><span class="p">(</span><span class="n">taken</span><span class="p">,</span> <span class="n">stores</span><span class="p">)[</span><span class="mi">1</span><span class="p">]]</span> <span class="k">if</span> <span class="n">why</span>
         <span class="p">}</span>
-        <span class="n">held</span> <span class="o">=</span> <span class="p">[{</span><span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"id"</span><span class="p">)</span> <span class="k">for</span> <span class="n">record</span> <span class="ow">in</span> <span class="n">_own_records</span><span class="p">(</span><span class="n">taken</span><span class="p">)}</span> <span class="k">for</span> <span class="n">taken</span> <span class="ow">in</span> <span class="n">versions</span><span class="p">]</span>
+        <span class="n">held</span> <span class="o">=</span> <span class="p">[{</span><span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"id"</span><span class="p">):</span> <span class="n">record</span> <span class="k">for</span> <span class="n">record</span> <span class="ow">in</span> <span class="n">_own_records</span><span class="p">(</span><span class="n">taken</span><span class="p">)}</span> <span class="k">for</span> <span class="n">taken</span> <span class="ow">in</span> <span class="n">versions</span><span class="p">]</span>
         <span class="c1"># What each snapshot's index says of an asset, found once for all the assets</span>
         <span class="n">by_id</span> <span class="o">=</span> <span class="p">[</span><span class="n">_by_id</span><span class="p">(</span><span class="n">listed</span><span class="p">)</span> <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">listed</span> <span class="ow">in</span> <span class="n">indexes</span><span class="p">]</span>
         <span class="n">columns</span> <span class="o">=</span> <span class="p">{</span><span class="nb">id</span><span class="p">(</span><span class="n">listed</span><span class="p">):</span> <span class="n">_columns_of</span><span class="p">(</span><span class="n">listed</span><span class="p">)</span> <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">listed</span> <span class="ow">in</span> <span class="n">indexes</span><span class="p">}</span>
@@ -572,8 +574,7 @@
                     <span class="n">entry</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">_facts</span><span class="p">(</span><span class="n">own</span><span class="p">))</span>
                 <span class="k">elif</span> <span class="n">entry</span><span class="p">[</span><span class="s2">"present"</span><span class="p">]:</span>
                     <span class="c1"># Held, by the snapshot's own record, and described by no index: its hash and size are in that record</span>
-                    <span class="n">kept</span> <span class="o">=</span> <span class="nb">next</span><span class="p">((</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">_own_records</span><span class="p">(</span><span class="n">taken</span><span class="p">)</span> <span class="k">if</span> <span class="n">r</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"id"</span><span class="p">)</span> <span class="o">==</span> <span class="n">asset_id</span><span class="p">),</span> <span class="p">{})</span>
-                    <span class="n">entry</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">_facts</span><span class="p">(</span><span class="n">kept</span><span class="p">))</span>
+                    <span class="n">entry</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">_facts</span><span class="p">(</span><span class="n">held</span><span class="p">[</span><span class="n">i</span><span class="p">][</span><span class="n">asset_id</span><span class="p">]))</span>
                     <span class="k">if</span> <span class="p">(</span><span class="n">taken</span><span class="o">.</span><span class="n">commit</span><span class="p">,</span> <span class="n">taken</span><span class="o">.</span><span class="n">made_at</span><span class="p">)</span> <span class="ow">in</span> <span class="n">no_index</span><span class="p">:</span>
                         <span class="n">entry</span><span class="p">[</span><span class="s2">"no_index"</span><span class="p">]</span> <span class="o">=</span> <span class="n">no_index</span><span class="p">[(</span><span class="n">taken</span><span class="o">.</span><span class="n">commit</span><span class="p">,</span> <span class="n">taken</span><span class="o">.</span><span class="n">made_at</span><span class="p">)]</span>
                 <span class="k">if</span> <span class="n">own</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">i</span> <span class="o">+</span> <span class="mi">1</span> <span class="o">&lt;</span> <span class="nb">len</span><span class="p">(</span><span class="n">indexes</span><span class="p">)</span> <span class="ow">and</span> <span class="n">_records_of</span><span class="p">(</span><span class="n">indexes</span><span class="p">[</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">][</span><span class="mi">1</span><span class="p">]):</span>
@@ -650,12 +651,13 @@
                 <span class="k">if</span> <span class="n">asset_id</span> <span class="ow">in</span> <span class="n">charted</span><span class="p">:</span>
                     <span class="n">present</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="s2">"linked_charts"</span><span class="p">)</span>
                 <span class="n">hub</span><span class="p">[</span><span class="s2">"metadata_present"</span><span class="p">]</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">present</span><span class="p">)</span>
-            <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.index</span><span class="w"> </span><span class="kn">import</span> <span class="n">stored_modified_at</span>
+            <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.index</span><span class="w"> </span><span class="kn">import</span> <span class="n">_well_formed</span><span class="p">,</span> <span class="n">stored_modified_at</span>
 
             <span class="n">modified</span> <span class="o">=</span> <span class="n">stored_modified_at</span><span class="p">(</span><span class="n">latest</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">modified</span><span class="p">:</span>
                 <span class="n">hub</span><span class="p">[</span><span class="s2">"location"</span><span class="p">][</span><span class="s2">"modified_at"</span><span class="p">]</span> <span class="o">=</span> <span class="n">modified</span>
-            <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"license"</span><span class="p">,</span> <span class="s2">"source"</span><span class="p">,</span> <span class="s2">"sources"</span><span class="p">,</span> <span class="s2">"tags"</span><span class="p">,</span> <span class="s2">"columns"</span><span class="p">,</span> <span class="s2">"row_count"</span><span class="p">,</span> <span class="s2">"content_hash"</span><span class="p">,</span> <span class="s2">"spec_hash"</span><span class="p">,</span> <span class="s2">"size_bytes"</span><span class="p">,</span>
+            <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"license"</span><span class="p">,</span> <span class="s2">"source"</span><span class="p">,</span> <span class="s2">"sources"</span><span class="p">,</span> <span class="s2">"tags"</span><span class="p">,</span> <span class="s2">"columns"</span><span class="p">,</span> <span class="s2">"row_count"</span><span class="p">,</span> <span class="s2">"content_hash"</span><span class="p">,</span> <span class="s2">"spec_hash"</span><span class="p">,</span> <span class="s2">"method_hash"</span><span class="p">,</span> <span class="s2">"code_hash"</span><span class="p">,</span> <span class="s2">"not_as_stored"</span><span class="p">,</span> <span class="n">reviewed</span><span class="o">.</span><span class="n">SAME_TEXT</span><span class="p">,</span> <span class="s2">"review_rules_not_met"</span><span class="p">,</span>
+                        <span class="s2">"size_bytes"</span><span class="p">,</span>
                         <span class="s2">"inputs"</span><span class="p">,</span> <span class="s2">"pinned_inputs"</span><span class="p">,</span> <span class="s2">"trained_with"</span><span class="p">,</span> <span class="s2">"trained_from"</span><span class="p">,</span> <span class="s2">"inputs_now"</span><span class="p">,</span> <span class="s2">"stale_inputs"</span><span class="p">,</span> <span class="s2">"metrics"</span><span class="p">,</span> <span class="s2">"date_range"</span><span class="p">,</span>
                         <span class="s2">"frequency"</span><span class="p">,</span> <span class="s2">"units"</span><span class="p">,</span> <span class="s2">"category"</span><span class="p">,</span> <span class="s2">"provider"</span><span class="p">,</span> <span class="s2">"license_expiration"</span><span class="p">,</span> <span class="s2">"maintainer"</span><span class="p">,</span> <span class="s2">"links_out"</span><span class="p">,</span> <span class="s2">"cited_by"</span><span class="p">,</span>
                         <span class="s2">"body"</span><span class="p">,</span> <span class="s2">"values"</span><span class="p">,</span> <span class="s2">"table"</span><span class="p">,</span> <span class="s2">"key_col"</span><span class="p">,</span> <span class="s2">"bounds"</span><span class="p">,</span> <span class="s2">"verified_by"</span><span class="p">,</span> <span class="s2">"provenance"</span><span class="p">,</span> <span class="s2">"format"</span><span class="p">,</span> <span class="s2">"collection"</span><span class="p">,</span> <span class="s2">"lead"</span><span class="p">,</span> <span class="s2">"order"</span><span class="p">):</span>
@@ -695,8 +697,12 @@
                     <span class="k">del</span> <span class="n">hub</span><span class="p">[</span><span class="n">field</span><span class="p">]</span>
             <span class="k">if</span> <span class="s2">"content_hash"</span> <span class="ow">in</span> <span class="n">hub</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">hub</span><span class="p">[</span><span class="s2">"content_hash"</span><span class="p">],</span> <span class="nb">str</span><span class="p">):</span>
                 <span class="k">del</span> <span class="n">hub</span><span class="p">[</span><span class="s2">"content_hash"</span><span class="p">]</span>
-            <span class="k">if</span> <span class="s2">"spec_hash"</span> <span class="ow">in</span> <span class="n">hub</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">hub</span><span class="p">[</span><span class="s2">"spec_hash"</span><span class="p">],</span> <span class="nb">str</span><span class="p">):</span>
-                <span class="k">del</span> <span class="n">hub</span><span class="p">[</span><span class="s2">"spec_hash"</span><span class="p">]</span>
+            <span class="k">for</span> <span class="n">field</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"spec_hash"</span><span class="p">,</span> <span class="s2">"method_hash"</span><span class="p">,</span> <span class="s2">"code_hash"</span><span class="p">):</span>
+                <span class="k">if</span> <span class="n">field</span> <span class="ow">in</span> <span class="n">hub</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">hub</span><span class="p">[</span><span class="n">field</span><span class="p">],</span> <span class="nb">str</span><span class="p">):</span>
+                    <span class="k">del</span> <span class="n">hub</span><span class="p">[</span><span class="n">field</span><span class="p">]</span>
+            <span class="k">for</span> <span class="n">field</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"not_as_stored"</span><span class="p">,</span> <span class="n">reviewed</span><span class="o">.</span><span class="n">SAME_TEXT</span><span class="p">,</span> <span class="s2">"review_rules_not_met"</span><span class="p">):</span>
+                <span class="k">if</span> <span class="n">field</span> <span class="ow">in</span> <span class="n">hub</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">_well_formed</span><span class="p">(</span><span class="n">field</span><span class="p">,</span> <span class="n">hub</span><span class="p">[</span><span class="n">field</span><span class="p">]):</span>
+                    <span class="k">del</span> <span class="n">hub</span><span class="p">[</span><span class="n">field</span><span class="p">]</span>
             <span class="k">for</span> <span class="n">field</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"inputs"</span><span class="p">,</span> <span class="s2">"stale_inputs"</span><span class="p">,</span> <span class="s2">"links_out"</span><span class="p">,</span> <span class="s2">"cited_by"</span><span class="p">):</span>
                 <span class="n">value</span> <span class="o">=</span> <span class="n">hub</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">field</span><span class="p">)</span>
                 <span class="k">if</span> <span class="n">value</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
@@ -711,11 +717,15 @@
             <span class="k">if</span> <span class="n">hub</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"links_out"</span><span class="p">):</span>
                 <span class="c1"># A link is written by the dependency's key too (`cb:r:claim/band#low`): the part after # is not of the name</span>
                 <span class="n">hub</span><span class="p">[</span><span class="s2">"links_out"</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span><span class="n">canonical</span><span class="p">(</span><span class="n">whole</span><span class="p">)</span> <span class="o">+</span> <span class="n">mark</span> <span class="o">+</span> <span class="n">part</span> <span class="k">for</span> <span class="n">whole</span><span class="p">,</span> <span class="n">mark</span><span class="p">,</span> <span class="n">part</span> <span class="ow">in</span> <span class="p">(</span><span class="n">v</span><span class="o">.</span><span class="n">partition</span><span class="p">(</span><span class="s2">"#"</span><span class="p">)</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">hub</span><span class="p">[</span><span class="s2">"links_out"</span><span class="p">])]</span>
+            <span class="n">shown_of</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">history</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">path</span><span class="p">),</span> <span class="p">(</span><span class="n">history</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">0</span><span class="p">],</span> <span class="p">{}))[</span><span class="mi">1</span><span class="p">][</span><span class="n">asset_id</span><span class="p">]</span> <span class="o">=</span> <span class="n">hub</span>
             <span class="n">hub</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"trained_from"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>  <span class="c1"># computed from verified snapshot identities below</span>
             <span class="n">records</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">hub</span><span class="p">)</span>
 
         <span class="c1"># Propagate sanitized Review records from this pipeline's newest indexed snapshot</span>
-        <span class="n">newest_indexed</span> <span class="o">=</span> <span class="nb">next</span><span class="p">((</span><span class="n">listed</span> <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">listed</span> <span class="ow">in</span> <span class="n">indexes</span> <span class="k">if</span> <span class="n">listed</span><span class="p">),</span> <span class="p">[])</span>
+        <span class="n">shown</span><span class="p">,</span> <span class="n">newest_indexed</span> <span class="o">=</span> <span class="nb">next</span><span class="p">(((</span><span class="n">taken</span><span class="p">,</span> <span class="n">listed</span><span class="p">)</span> <span class="k">for</span> <span class="n">taken</span><span class="p">,</span> <span class="n">listed</span> <span class="ow">in</span> <span class="n">indexes</span> <span class="k">if</span> <span class="n">listed</span><span class="p">),</span> <span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="p">[]))</span>
+        <span class="c1"># An index from before 0.9.2 does not say which rules for reviews are not met, and none says it of a catalog's rules</span>
+        <span class="k">if</span> <span class="n">policies_out</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="nb">any</span><span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="ow">and</span> <span class="n">r</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"kind"</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"Review"</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">newest_indexed</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">any</span><span class="p">(</span><span class="s2">"review_rules_not_met"</span> <span class="ow">in</span> <span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">newest_indexed</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)):</span>
+            <span class="n">policies_out</span><span class="p">[</span><span class="n">pipeline</span><span class="p">[</span><span class="s2">"id"</span><span class="p">]]</span> <span class="o">=</span> <span class="n">_own_policy</span><span class="p">(</span><span class="n">shown</span><span class="p">,</span> <span class="n">stores</span><span class="p">,</span> <span class="n">documents</span><span class="p">)</span>
         <span class="n">seen_review_ids</span> <span class="o">=</span> <span class="p">{</span><span class="n">r</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"id"</span><span class="p">)</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">records</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="ow">and</span> <span class="n">r</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"kind"</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"Review"</span><span class="p">}</span>
         <span class="c1"># A pipeline's index names a dependency's asset by its key in [dependencies], as its lock</span>
         <span class="c1"># does; the catalog names it by the dependency's ID, as its page is named</span>
@@ -739,7 +749,7 @@
                 <span class="ow">or</span> <span class="n">rid</span><span class="o">.</span><span class="n">count</span><span class="p">(</span><span class="s2">":"</span><span class="p">)</span> <span class="o">!=</span> <span class="mi">1</span>
                 <span class="ow">or</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">asset</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span>
                 <span class="ow">or</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">target_hash</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span>
-                <span class="ow">or</span> <span class="n">scope</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"value"</span><span class="p">,</span> <span class="s2">"definition"</span><span class="p">,</span> <span class="n">PIPELINE_SCOPE</span><span class="p">)</span>
+                <span class="ow">or</span> <span class="n">scope</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="o">*</span><span class="n">REVIEW_SCOPES</span><span class="p">,</span> <span class="n">PIPELINE_SCOPE</span><span class="p">)</span>
                 <span class="ow">or</span> <span class="p">(</span><span class="n">scope</span> <span class="o">==</span> <span class="n">PIPELINE_SCOPE</span> <span class="ow">and</span> <span class="n">in_the_catalog</span><span class="p">(</span><span class="n">asset</span><span class="p">)</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">named_as</span><span class="o">.</span><span class="n">values</span><span class="p">())</span>
             <span class="p">):</span>
                 <span class="k">continue</span>
@@ -775,9 +785,16 @@
             <span class="n">why</span> <span class="o">=</span> <span class="n">_why_out_of_date</span><span class="p">(</span><span class="n">raw_rec</span><span class="p">,</span> <span class="p">[</span><span class="n">record</span> <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">record</span><span class="p">,</span> <span class="n">_</span> <span class="ow">in</span> <span class="n">assets</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">resolved_asset</span><span class="p">,</span> <span class="p">())])</span>
             <span class="k">if</span> <span class="n">why</span><span class="p">:</span>
                 <span class="n">review</span><span class="p">[</span><span class="s2">"why"</span><span class="p">]</span> <span class="o">=</span> <span class="n">plain_line</span><span class="p">(</span><span class="n">why</span><span class="p">,</span> <span class="mi">600</span><span class="p">)</span>
-                <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">raw_rec</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"hashed_before"</span><span class="p">),</span> <span class="nb">str</span><span class="p">):</span>
-                    <span class="n">review</span><span class="p">[</span><span class="s2">"hashed_before"</span><span class="p">]</span> <span class="o">=</span> <span class="n">plain_line</span><span class="p">(</span><span class="n">raw_rec</span><span class="p">[</span><span class="s2">"hashed_before"</span><span class="p">],</span> <span class="mi">20</span><span class="p">)</span>
             <span class="n">records</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">review</span><span class="p">)</span>
+    <span class="c1"># Each review is judged by the assets as they are listed here, whichever snapshot it is from: those need both hashes of a definition</span>
+    <span class="n">given</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="k">for</span> <span class="n">review</span> <span class="ow">in</span> <span class="n">records</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">review</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"kind"</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"Review"</span><span class="p">:</span>
+            <span class="n">given</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="n">review</span><span class="p">[</span><span class="s2">"asset"</span><span class="p">],</span> <span class="p">[])</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">review</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">taken</span><span class="p">,</span> <span class="n">hubs</span> <span class="ow">in</span> <span class="n">shown_of</span><span class="o">.</span><span class="n">values</span><span class="p">():</span>
+        <span class="n">of_these</span> <span class="o">=</span> <span class="p">[</span><span class="n">review</span> <span class="k">for</span> <span class="n">asset_id</span> <span class="ow">in</span> <span class="n">hubs</span> <span class="k">for</span> <span class="n">review</span> <span class="ow">in</span> <span class="n">given</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">asset_id</span><span class="p">,</span> <span class="p">())]</span>
+        <span class="k">for</span> <span class="n">asset_id</span><span class="p">,</span> <span class="n">found</span> <span class="ow">in</span> <span class="n">definitions_named</span><span class="p">(</span><span class="n">of_these</span><span class="p">,</span> <span class="n">hubs</span><span class="p">,</span> <span class="n">taken</span><span class="p">,</span> <span class="n">stores</span><span class="p">,</span> <span class="n">documents</span><span class="p">)</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+            <span class="n">hubs</span><span class="p">[</span><span class="n">asset_id</span><span class="p">]</span><span class="o">.</span><span class="n">update</span><span class="p">({</span><span class="n">key</span><span class="p">:</span> <span class="n">found</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"spec_hash"</span><span class="p">,</span> <span class="n">reviewed</span><span class="o">.</span><span class="n">OTHER_HASH</span><span class="p">)})</span>
     <span class="n">result</span> <span class="o">=</span> <span class="p">[]</span>
     <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="n">stores</span><span class="o">.</span><span class="n">entries</span><span class="p">:</span>
         <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">StoreUnreachableError</span>
@@ -795,6 +812,25 @@
                        <span class="s2">"newest"</span><span class="p">:</span> <span class="n">held</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">made_at</span> <span class="k">if</span> <span class="n">held</span> <span class="k">else</span> <span class="kc">None</span><span class="p">,</span> <span class="s2">"unreadable"</span><span class="p">:</span> <span class="nb">len</span><span class="p">(</span><span class="n">unreadable</span><span class="p">)})</span>
     <span class="k">return</span> <span class="n">result</span></div>
 
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_own_policy</span><span class="p">(</span><span class="n">taken</span><span class="p">,</span> <span class="n">stores</span><span class="p">,</span> <span class="n">documents</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">dict</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The ``[policy]`` of the pipeline as the snapshot *taken* holds it; None where it has none, and an empty one where that cannot be told."""</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">tomlfile</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.manifest</span><span class="w"> </span><span class="kn">import</span> <span class="n">_resolve_policy</span>
+
+    <span class="n">text</span> <span class="o">=</span> <span class="n">snapshot</span><span class="o">.</span><span class="n">stored_document</span><span class="p">(</span><span class="n">taken</span><span class="p">,</span> <span class="n">stores</span><span class="p">,</span> <span class="s2">"chartbook.toml"</span><span class="p">,</span> <span class="n">kept</span><span class="o">=</span><span class="n">documents</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">text</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">{}</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">raw</span> <span class="o">=</span> <span class="n">tomlfile</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">text</span><span class="p">)</span>
+        <span class="k">if</span> <span class="s2">"policy"</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">raw</span><span class="p">:</span>
+            <span class="k">return</span> <span class="kc">None</span>
+        <span class="k">with</span> <span class="n">warnings</span><span class="o">.</span><span class="n">catch_warnings</span><span class="p">():</span>
+            <span class="n">warnings</span><span class="o">.</span><span class="n">simplefilter</span><span class="p">(</span><span class="s2">"ignore"</span><span class="p">)</span>  <span class="c1"># its owner is told of an old word</span>
+            <span class="k">return</span> <span class="n">_resolve_policy</span><span class="p">(</span><span class="n">raw</span><span class="p">,</span> <span class="s2">"chartbook.toml"</span><span class="p">)</span>
+    <span class="k">except</span> <span class="p">(</span><span class="ne">ValueError</span><span class="p">,</span> <span class="ne">TypeError</span><span class="p">,</span> <span class="ne">AttributeError</span><span class="p">):</span>
+        <span class="k">return</span> <span class="p">{}</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_why_out_of_date</span><span class="p">(</span><span class="n">review</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">history</span><span class="p">:</span> <span class="nb">list</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
@@ -1146,19 +1182,25 @@
   <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Tutorial: Three Projects, One Catalog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Everyday Work</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/convert-a-project.html">Bring a Project You Already Have</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start a New Project From the Template</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Co-authors</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Papers and Audits</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/a-whole-paper.html">Check a Whole Paper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
@@ -1173,9 +1215,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading.html">Upgrading</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
@@ -1316,19 +1356,25 @@
   <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Tutorial: Three Projects, One Catalog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Use Cases</span></p>
+<p class="caption" role="heading"><span class="caption-text">Everyday Work</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/convert-a-project.html">Bring a Project You Already Have</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start a New Project From the Template</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/find-your-work.html">Find Your Work Again</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Team</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Use Another Project’s Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Share With Your Co-authors</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use It</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/notes-and-notebooks.html">Turn Notes and Notebooks Into One Site</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protect Costly Outputs</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Papers and Audits</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/numbers-in-a-paper.html">Keep the Numbers in Your Paper True</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/a-whole-paper.html">Check a Whole Paper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-a-result.html">Audit What a Result Rests On</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul>
@@ -1343,9 +1389,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.9.0.html">Upgrading to 0.9.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.8.0.html">Upgrading to 0.8.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../upgrading-to-0.7.0.html">Upgrading to 0.7.0</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../upgrading.html">Upgrading</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
@@ -1373,11 +1417,11 @@
 
 
 
-  <script src="../../_static/documentation_options.js?v=997b7ba1"></script>
+  <script src="../../_static/documentation_options.js?v=0b04a54a"></script>
   <script src="../../_static/doctools.js?v=c73fddf3"></script>
   <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
   <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
-  <script src="../../_static/copybutton.js?v=f281be69"></script>
+  <script src="../../_static/copybutton.js?v=790d379a"></script>
   <script src="../../_static/design-tabs.js?v=f930bc37"></script>
     </body>
 </html>
