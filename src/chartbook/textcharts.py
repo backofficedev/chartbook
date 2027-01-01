@@ -95,6 +95,9 @@ class Spec:
     type: str = "line"
     log: bool = False
     shade: Optional[str] = None
+    #: Of a table with a row for each firm or country: the rows that each name stands for, and the column their numbers are in
+    pick: Optional[Mapping[str, Mapping[str, Any]]] = None
+    value: Optional[str] = None
 
 
 @dataclass
@@ -118,6 +121,8 @@ _ITS_LIMITS = "A chart is drawn whole, and a claim or a note shows a part of it:
 _A_LABEL = 'A label belongs to a line: y.dgs10 = { label = "10-year" }.'
 _ITS_AXIS = 'An axis says the unit of its series, which the dataframe declares: series.dgs10 = { name = "10-year", unit = "pct" }.'
 _A_LOOK = "Charts written as text have one look. For another, draw the chart with a script."
+_PICKED = 'pick.italy = { country = "Italy" }'
+_A_PICK = f"Of a table with a row for each country or firm, name the rows of each: {_PICKED}."
 _A_SHADE = 'What is shaded is a column that is 1 there and 0 elsewhere: shade = "usrec".'
 _ROWS = "A chart is drawn of every row. Make a dataframe of the rows you want in the build, and name that one."
 _NOT_READ = {
@@ -134,6 +139,7 @@ _NOT_READ = {
     "unit": _ITS_AXIS, "xlabel": _ITS_AXIS, "ylabel": _ITS_AXIS, "x_label": _ITS_AXIS, "y_label": _ITS_AXIS, "y2_label": _ITS_AXIS,
     "color": _A_LOOK, "colors": _A_LOOK, "style": _A_LOOK, "width": _A_LOOK, "height": _A_LOOK,
     "filter": _ROWS, "where": _ROWS, "query": _ROWS,
+    "lines": _A_PICK, "group": _A_PICK, "group_by": _A_PICK, "picks": _A_PICK, "entity": _A_PICK, "values": "The column of the numbers is `value`, beside `pick`.",
 }
 
 
@@ -220,7 +226,27 @@ def read_spec(name: str, entry: Mapping[str, Any]) -> Spec:
             raise TextChartError(f"`{key}` is not read. {why}")
     for key in ("caption", "sources_line"):
         check_text(key, entry.get(key))
-    return Spec(data=data, lines=tuple(lines), x=x, type=drawn_as, log=scale == "log", shade=shade)
+    return Spec(data=data, lines=tuple(lines), x=x, type=drawn_as, log=scale == "log", shade=shade, **_read_picks(entry))
+
+
+def _read_picks(entry: Mapping[str, Any]) -> dict[str, Any]:
+    """The rows that ``pick`` names, and the column of ``value``."""
+    pick, value = entry.get("pick"), entry.get("value")
+    if pick is None and value is None:
+        return {}
+    if pick is None:
+        raise TextChartError(f'`value` is the column of the numbers that `pick` picks, and there is no `pick`. Write {_PICKED}, or remove `value`.')
+    if not isinstance(pick, Mapping) or not pick or not all(isinstance(one, Mapping) and one for one in pick.values()):
+        raise TextChartError(f"`pick` names the rows of each series by their columns, such as {_PICKED}.")
+    if not isinstance(value, str) or not value.strip():
+        raise TextChartError('`pick` says which rows, and `value`, the column that their numbers are in, is missing: value = "y".')
+    for name, rows in pick.items():
+        if not re.fullmatch(r"[^\W\d]\w*", str(name)):
+            raise TextChartError(f"pick.{name}: a formula has this name, so it takes letters, digits and '_', and begins with a letter.")
+        for column, one in rows.items():
+            if not isinstance(one, (str, int, float, date)):
+                raise TextChartError(f"pick.{name}: {column} is one text, number or date, such as {_PICKED}.")
+    return {"pick": pick, "value": value}
 
 
 def check_text(key: str, value: object) -> None:
@@ -453,13 +479,17 @@ def make_figure(name: str, entry: Mapping[str, Any], frame, dataframe: Mapping[s
     if not x_name:
         raise TextChartError(f'{spec.data} names no date_col. Give it one, such as date_col = "date", or give the chart `x`, the column along its axis.')
 
+    wanted = {line.key: formulas.names(formulas.parse(line.formula)) if line.formula else [line.column] for line in spec.lines}
+    if spec.pick is not None:
+        frame, series = _picked(spec, frame, series, x_name, list(dict.fromkeys(one for named in wanted.values() for one in named)))
+        schema = frame.collect_schema()
+
     def column_of(said: str) -> tuple[str, Mapping[str, Any]]:
         table = series.get(said)
         if isinstance(table, Mapping):
             return str(table.get("column", said)), table
         return said, next((one for one in series.values() if isinstance(one, Mapping) and one.get("column") == said), {})
 
-    wanted = {line.key: formulas.names(formulas.parse(line.formula)) if line.formula else [line.column] for line in spec.lines}
     found = {said: column_of(said) for said in dict.fromkeys(one for named in wanted.values() for one in named)}
     for said, column in ((x_name, x_name), *((said, column) for said, (column, _) in found.items())):
         if column not in schema:
@@ -575,6 +605,65 @@ def make_figure(name: str, entry: Mapping[str, Any], frame, dataframe: Mapping[s
             "meta": {"chartbook": "text"},
         },
     }
+
+
+def _picked(spec: Spec, frame, series: Mapping[str, Any], x_name: str, wanted: list[str]) -> tuple[Any, dict]:
+    """A table with a row for each country or firm as one with a column for each that the chart names, and what those columns are called and are in."""
+    import difflib
+
+    import polars as pl
+
+    from chartbook.formats import _this_column
+
+    assert spec.pick is not None and spec.value is not None
+    schema, columns = frame.collect_schema(), list(frame.collect_schema())
+    declared = series.get(spec.value)
+    about = declared if isinstance(declared, Mapping) else next((one for one in series.values() if isinstance(one, Mapping) and one.get("column") == spec.value), {})
+    value = str(about.get("column", spec.value)) if isinstance(declared, Mapping) else spec.value
+    unpicked = next((one for one in wanted if one not in spec.pick), None)
+    if unpicked is not None:
+        near = difflib.get_close_matches(unpicked, list(spec.pick), n=1)
+        raise TextChartError(f"{unpicked!r} is none of the chart's picks, which are what it can draw: {', '.join(spec.pick)}." + (f" Did you mean {near[0]!r}?" if near else f" Pick its rows: pick.{unpicked} = {{ ... }}."))
+    shade = None if spec.shade is None else str(series[spec.shade].get("column", spec.shade)) if isinstance(series.get(spec.shade), Mapping) else spec.shade
+    keys = list(dict.fromkeys(column for name in wanted for column in spec.pick[name]))
+    for where, column in (("its `x`", x_name), ("`value`", value), *(("`pick`", one) for one in keys), *([("`shade`", shade)] if shade else [])):
+        if column not in schema:
+            near = difflib.get_close_matches(column, columns, n=1)
+            raise TextChartError(f"{where}: {spec.data} has no column {column!r}." + (f" Did you mean {near[0]!r}?" if near else "") + f" Its columns: {', '.join(columns[:12])}" + (", ..." if len(columns) > 12 else "."))
+    rows = frame.select(list(dict.fromkeys([x_name, value, *keys, *([shade] if shade else [])]))).collect().drop_nulls(x_name)
+    table, named = None, {}
+    for name in wanted:
+        mine = rows
+        for column, one in spec.pick[name].items():
+            held = mine[column]
+            if isinstance(held.dtype, (pl.Categorical, pl.Enum)):
+                held = held.cast(pl.String)
+            if (held.dtype == pl.String) != isinstance(one, str) or isinstance(one, bool) != (held.dtype == pl.Boolean) or isinstance(one, date) != held.dtype.is_temporal():
+                shown = held.drop_nulls().head(1).to_list()
+                raise TextChartError(f"pick.{name}: {column!r} of {spec.data} is {held.dtype}" + (f", such as {json.dumps(shown[0], default=str)}" if shown else "") + f", and {json.dumps(one, default=str)} is not.")
+            found = mine.filter(held == one)
+            if found.is_empty():
+                near = difflib.get_close_matches(str(one), [str(other) for other in held.unique().drop_nulls().to_list()], n=1, cutoff=0.5)
+                raise TextChartError(f"pick.{name}: {spec.data} has no row where {column} is {json.dumps(one, default=str)}" + (" and the others are as it says" if mine is not rows else "") + "." + (f" Did you mean {near[0]!r}?" if near else ""))
+            mine = found
+        twice = mine.filter(mine[x_name].is_duplicated())
+        if not twice.is_empty():
+            differs = [column for column in columns if column not in (x_name, value, *spec.pick[name]) and frame.select(pl.col(column).n_unique()).collect().item() > 1]
+            more = f" More columns tell its rows apart: name one of them too, of {', '.join(differs[:8])}." if differs else ""
+            raise TextChartError(f"pick.{name} has more than one row where {x_name} is {twice[x_name][0]}, and a {spec.type} has one value there.{more}")
+        mine = mine.select(_this_column(x_name), _this_column(value).alias(name))
+        table = mine if table is None else table.join(mine, on=x_name, how="full", coalesce=True, maintain_order="left_right")
+        label = ", ".join(str(one) for one in spec.pick[name].values())
+        named[name] = {"name": label, **({"unit": about["unit"]} if "unit" in about else {})}
+    assert table is not None
+    if shade:
+        behind = rows.select(x_name, shade).drop_nulls().unique()
+        if behind[x_name].is_duplicated().any():
+            raise TextChartError(f"`shade`: {shade!r} of {spec.data} is 1 in one row and 0 in another of the same {x_name}, and a chart is shaded for all of its lines.")
+        as_it_is = series.get(spec.shade)
+        table = table.join(behind.rename({shade: f"{shade} (shade)"}), on=x_name, how="left", maintain_order="left")
+        named[str(spec.shade)] = {"name": shade, **(as_it_is if isinstance(as_it_is, Mapping) else {}), "column": f"{shade} (shade)"}
+    return table.lazy(), named
 
 
 def _shaded(spec: Spec, shade: tuple[str, Mapping[str, Any]], column, x: list, days: Optional[list[date]], named: bool, ends: list) -> list[dict]:
@@ -810,7 +899,7 @@ def _refuse_two_rows_at_one_place(spec: Spec, column, x_name: str, x: list, name
     if twice is not None:
         raise TextChartError(
             f"{spec.data} has more than one row where {x_name} is {twice}, and a {spec.type} has one value there. "
-            f"If it has a row for each series or firm, write a dataframe with a column for each, and name that one."
+            + (f"Name more columns in `pick`, until each name has one row for each {x_name}." if spec.pick else f"If it has a row for each country or firm, pick the rows of each: {_PICKED} and value = \"{spec.lines[0].column}\", and y = [\"italy\"].")
         )
     places: dict = {}
     for at in x if named else ():
