@@ -233,7 +233,7 @@ Each line starts with a mark:
 | `✓` | Its checks pass, and its reviews hold. |
 | `!` | Its checks pass, and a review of it is out of date, or is not an approval. |
 | `·` | Its checks pass, and nobody has reviewed it. |
-| `✗` | A check failed, or a policy asks more of it. Its line says what in a few words, and the rest is under it or in a list below all the lines: a number in the text, a license, a pin, something it is made from. |
+| `✗` | A check failed, or a policy asks more of it. Its line says what in a few words, and the rest is under it or in a list below all the lines: a number in the text, a license, a pin, something it is made from. Where a policy asks for another review, the badge on its page is not green either: `Reviewed: method; to review: text`. |
 
 It counts every `\cbcheck` in the paper: those of this project's claims and tables, and those of other pipelines' that the paper cites. Below the lines it says what there is to do, each thing once. Every value written in the paper, a note or a page that is not the stored one is in one list, by its file and line, with what to write. A cause that explains many lines is said once, above them all: with no `chartbook.lock`, the audit says so first, with the line that pins. The findings of a policy are listed last, a line for each rule for reviews. A finding about another pipeline's asset ends with the line that reviews it here.
 
@@ -288,8 +288,6 @@ A note's page, the document with the numbers, has one line under its title: of t
 :class: only-dark cb-screenshot
 :align: center
 ```
-
-The badge is grey, too, where a rule of your policy asks for more than the reviews it has: `Reviewed: method; to review: text`. So it is never green where the audit has a `✗` for the reviews.
 
 ## 7. Check what a change would touch (`--impact`)
 
