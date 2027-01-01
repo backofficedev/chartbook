@@ -59,6 +59,13 @@ function stepsOf([low, high]: [number, number]): number | null {
 /** How many ticks Plotly is asked for on such an axis, to have them where a paper has them: one more than its steps. */
 export const ticksOf = (ends: [number, number]): number => (stepsOf(ends) ?? 5) + 1;
 
+/** What Plotly is told for a vertical axis to go from *low* to *high*: its ticks, the line at 0, and the grid's line at the top, which is a shape (`line_at_the_top` in chartbook.textcharts). */
+export function upright(axis: "yaxis" | "yaxis2", ends: [number, number]): Record<string, unknown> {
+  const range = { [`${axis}.range`]: [...ends], [`${axis}.nticks`]: ticksOf(ends) }; // copied: Plotly writes a zoom into the list it is given
+  if (axis === "yaxis2") return range;
+  return { ...range, "yaxis.zeroline": ends[0] < 0 && ends[1] > 0, "shapes[0].y0": ends[1], "shapes[0].y1": ends[1], "shapes[0].visible": stepsOf(ends) !== null };
+}
+
 export type AxisRanges = Partial<Record<"xaxis" | "yaxis" | "yaxis2", [string | number, string | number]>>;
 
 /** The figure with its axes where a claim that shows it has them (chartbook.shown); its points are all in it still. */
@@ -72,7 +79,6 @@ export function withAxes(fig: PlotFigure, axes: AxisRanges | undefined): PlotFig
     if (ends) layout[axis] = { ...layout[axis], range: ends, ...(axis !== "xaxis" && { nticks: ticksOf(ends as [number, number]) }), ...(axis === "yaxis" && { zeroline: Number(ends[0]) < 0 && Number(ends[1]) > 0 }) };
   }
   const ends = axes.yaxis as [number, number] | undefined;
-  // The grid's line at the top tick, which Plotly leaves out, is a shape
-  if (ends) layout.shapes = stepsOf(ends) === null ? [] : layout.shapes?.map((s: any) => ({ ...s, y0: ends[1], y1: ends[1] }));
+  if (ends) layout.shapes = layout.shapes?.map((s: any) => ({ ...s, y0: ends[1], y1: ends[1], visible: stepsOf(ends) !== null })); // the grid's line at the top
   return { ...fig, layout };
 }

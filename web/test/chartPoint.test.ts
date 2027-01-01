@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addressOf, findPoint, ticksOf, withAxes, withPoint } from "../src/chartPoint.ts";
+import { addressOf, findPoint, ticksOf, upright, withAxes, withPoint } from "../src/chartPoint.ts";
 import { themeFigure } from "../src/plotTheme.ts";
 
 const fig = () => ({
@@ -64,5 +64,22 @@ test("an axis is asked for the ticks that a paper has, and a claim's own limits 
   const shown = withAxes(whole, { xaxis: ["2026-12-30", "2026-12-31"], yaxis: [-1, 4] });
   assert.deepEqual([shown.layout.yaxis.range, shown.layout.yaxis.nticks, shown.layout.yaxis.zeroline, shown.layout.shapes[0].y0], [[-1, 4], 6, true, 4]);
   assert.deepEqual(shown.layout.meta.whole.yaxis, [0, 7]);
-  assert.deepEqual(withAxes(whole, { yaxis: [0, 6.53] }).layout.shapes, []);
+  assert.equal(withAxes(whole, { yaxis: [0, 6.53] }).layout.shapes[0].visible, false); // ends that are on no tick
+  assert.deepEqual(upright("yaxis", [-1, 4]), { "yaxis.range": [-1, 4], "yaxis.nticks": 6, "yaxis.zeroline": true, "shapes[0].y0": 4, "shapes[0].y1": 4, "shapes[0].visible": true });
+});
+
+test("a zoom that Plotly writes into the axis it was given does not change the chart's own", () => {
+  const own = { ...fig(), layout: { ...fig().layout, yaxis: { range: [0, 7] }, yaxis2: { range: [0, 14] } } };
+  const given = themeFigure(own, false, { ink: "#000000", ink2: "#333333", ink3: "#666666", line: "#dddddd", lineStrong: "#aaaaaa", surface: "#ffffff", series: Array(8).fill("#123456") });
+  for (const axis of ["yaxis", "yaxis2"]) given.layout[axis].range[0] = 3;
+  const told = upright("yaxis", own.layout.yaxis.range as [number, number]);
+  (told["yaxis.range"] as number[])[0] = 3;
+  assert.deepEqual([own.layout.yaxis.range, own.layout.yaxis2.range], [[0, 7], [0, 14]]);
+});
+
+test("the unit over an axis has room where no legend makes it", () => {
+  const unit = { annotations: [{ name: "unit of yaxis", text: "Percent" }] };
+  const palette = { ink: "#000000", ink2: "#333333", ink3: "#666666", line: "#dddddd", lineStrong: "#aaaaaa", surface: "#ffffff", series: Array(8).fill("#123456") };
+  const room = (showlegend: boolean) => themeFigure({ ...fig(), layout: { ...fig().layout, ...unit, showlegend } }, false, palette).layout.margin.t;
+  assert.deepEqual([room(false), room(true)], [28, 8]);
 });

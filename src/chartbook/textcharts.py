@@ -476,6 +476,7 @@ def make_figure(name: str, entry: Mapping[str, Any], frame, dataframe: Mapping[s
             "type": "scatter", "mode": "lines+markers" if lone else "lines" if len(kept_y) > 1 else "markers", "name": label, "x": kept_x, "y": kept_y,
             "line": {"color": chartstyle.DEFAULT.colors[number], "width": 2},
             **({"marker": {"size": [6 if i in lone else 0 for i in range(len(kept_y))]}} if lone else {}),
+            **({"cliponaxis": False} if lone or len(kept_y) == 1 else {}),  # a dot at the top of an axis is seen whole
             "meta": meta, **period, **({"hovertemplate": "%{x}: %{y}"} if bars else {}), **({"yaxis": "y2"} if line.right else {}),
         })
     title = entry.get("name")
@@ -486,7 +487,7 @@ def make_figure(name: str, entry: Mapping[str, Any], frame, dataframe: Mapping[s
     upright = {
         # As many decimals on each of its numbers, and under the pointer as many as the value has
         "tickformatstops": [
-            {"dtickrange": [None, 0.00099], "value": ",.6~f"}, *({"dtickrange": [0.001 * 10**i, 0.0051 * 10**i], "value": f",.{3 - i}f"} for i in range(3)), {"dtickrange": [0.99, None], "value": ",.0f"},
+            *({"dtickrange": [float(f"0.99e-{places}"), float(f"5.1e-{places}")], "value": f",.{places}f"} for places in range(12, 0, -1)), {"dtickrange": [0.99, None], "value": ",.0f"},
         ],
         "hoverformat": ",.10~r",
     }
@@ -559,7 +560,13 @@ def even_axes(sides: list[tuple[list, bool]]) -> list[list]:
             return sum(steps * on_ticks(low, high, steps)[0] / (high - low) for low, high in spans)
 
         steps = min(range(FEWEST_STEPS, MOST_STEPS + 1), key=wasted)
-        found = [(step, first, first + steps) for step, first, _ in (on_ticks(low, high, steps) for low, high in spans)]
+        found = []
+        for (low, high), (_, bars) in zip(spans, sides):
+            step, first, last = on_ticks(low, high, steps)
+            # The steps it has to spare are half above and half below it, and not past 0, which its values do not pass
+            spare = steps - (last - first)
+            first -= spare if last <= 0 else min(spare // 2, first) if first >= 0 else spare // 2
+            found.append((step, first, first + steps))
     return [[float(f"{first * step:.12g}"), float(f"{last * step:.12g}")] for step, first, last in found]
 
 
@@ -587,11 +594,9 @@ def vertical(ends: list) -> dict:
 
 
 def line_at_the_top(ends: list) -> list[dict]:
-    """The grid's line at the top tick of the left axis, as a shape: Plotly leaves out the one at an axis' very end, and its number would stand beside nothing."""
-    if not steps_of(ends):
-        return []
+    """The grid's line at the top tick of the left axis, as a shape: Plotly leaves out the one at an axis' very end, and its number would stand beside nothing. Not seen where no number stands there."""
     # Twice as wide as the others: the half of it that is over the chart is cut off
-    return [{"name": "top", "type": "line", "xref": "paper", "x0": 0, "x1": 1, "yref": "y", "y0": ends[1], "y1": ends[1], "layer": "below", "line": {"color": _RULE, "width": 2}}]
+    return [{"name": "top", "type": "line", "xref": "paper", "x0": 0, "x1": 1, "yref": "y", "y0": ends[1], "y1": ends[1], "visible": steps_of(ends) is not None, "layer": "below", "line": {"color": _RULE if ends[1] else "#6b7280", "width": 2}}]
 
 
 def unit_over(layout: Mapping[str, Any], axis: str) -> str:
@@ -829,6 +834,7 @@ def _pdf_of(figure: Mapping[str, Any]) -> bytes:
         from matplotlib.dates import YEARLY, AutoDateLocator, ConciseDateFormatter
         from matplotlib.figure import Figure
         from matplotlib.font_manager import fontManager
+        from matplotlib.ticker import MaxNLocator
         from matplotlib.transforms import Bbox, TransformedBbox
     except ModuleNotFoundError as error:
         raise ModuleNotFoundError(
@@ -887,8 +893,12 @@ def _pdf_of(figure: Mapping[str, Any]) -> bytes:
             steps = steps_of([low, high])
             if steps:
                 count, step = steps
-                places_after = max(0, -math.floor(math.log10(step) + 1e-9))
-                side.set_yticks([low + step * i for i in range(count + 1)], [f"{float(f'{low + step * i:.12g}') + 0.0:,.{places_after}f}".replace("-", "\u2212") for i in range(count + 1)])
+                ticks = [low + step * i for i in range(count + 1)]
+            else:  # ends that somebody chose, which are on no ticks
+                ticks = [one for one in MaxNLocator(nbins=6, steps=[1, 2, 5, 10]).tick_values(low, high) if low <= one <= high]
+                step = ticks[1] - ticks[0] if len(ticks) > 1 else high - low
+            places_after = max(0, -math.floor(math.log10(step) + 1e-9))
+            side.set_yticks(ticks, [f"{float(f'{one:.12g}') + 0.0:,.{places_after}f}".replace("-", "\u2212") for one in ticks])
             # Bars that hang below stand on a line at zero, and the chart's foot has none
             over_zero = side is axes and low < 0 and (high > 0 or bool(bars))
             if over_zero:
@@ -904,6 +914,9 @@ def _pdf_of(figure: Mapping[str, Any]) -> bytes:
             at, labels = _names_of_periods(sorted({one for trace in traces for one in trace["x"]}), period, lambda one: ends[0] <= along([one])[0] <= ends[1])
             axes.set_xticks(along(at), labels)
             axes.tick_params(axis="x", length=0)
+        elif kind == "date" and len(days := {one for trace in traces for one in trace["x"]}) == 1:
+            (day,) = days  # with an axis of its own it would stand among hours, or years
+            axes.set_xticks(along([day]), [f"{calendar.month_abbr[int(day[5:7])]} {int(day[8:10])}, {day[:4]}"])
         elif kind == "date":
             locator = AutoDateLocator(minticks=3, maxticks=9)
             locator.intervald[YEARLY] = [1, 2, 5, 10, 20, 50, 100, 200, 500]  # and not 4, which looks like elections
@@ -957,7 +970,7 @@ def _gap(places: int, named: bool) -> float:
 
 def _in_rows(names: list[str], size: float) -> tuple[list[int], int]:
     """The legend of a PDF: in which order matplotlib is to have its entries, and in how many columns, so that they fill one row, or as few as they need, from left to right."""
-    room, wide = 6.4 * 72 / size, [1.9 + sum(1.0 if letter > "\u2e80" else 0.7 if letter.isupper() else 0.56 for letter in name) for name in names]  # in letters of this size: the sign and the gap after it, and the name
+    room, wide = 6.4 * 72 / size, [1.9 + sum(1.0 if letter > "\u2e80" else 0.7 if letter.isupper() else 0.52 for letter in name) for name in names]  # in letters of this size: the sign and the gap after it, and the name
     columns = next((n for n in range(len(names), 1, -1) if sum(max(wide[i::n]) + 1.4 for i in range(n)) <= room), 1)
     # It fills one column after another, the first of them with one more where they are not even
     return [i for first in range(columns) for i in range(first, len(names), columns)], columns
@@ -969,12 +982,12 @@ _INK, _PALE, _RULE = "#2b2f36", "#5c636e", "#dfe3e8"
 _INTER = Path(__file__).parent / "fonts" / "Inter-Regular.ttf"
 
 #: What lets a page that frames the chart show a part of it, where a claim has limits of its own (:mod:`chartbook.shown`):
-#: ``yields.html#axes={"xaxis": ["2024-01-01", "2026-12-31"]}``
+#: ``yields.html#axes={"xaxis.range": ["2024-01-01", "2026-12-31"]}``
 _AXES_ASKED = """<script>(function () {
   var asked = /^#axes=(.+)$/.exec(window.location.hash), axes, to = {}, tries = 0;
   if (!asked) { return; }
   try { axes = JSON.parse(decodeURIComponent(asked[1])); } catch (error) { return; }
-  ['xaxis', 'yaxis', 'yaxis2'].forEach(function (axis) { if (axes && Array.isArray(axes[axis])) { to[axis + '.range'] = axes[axis]; } });
+  Object.keys(axes || {}).forEach(function (key) { if (/^(xaxis|yaxis2?)[.](range|nticks|zeroline)$|^shapes[[]0][.](y0|y1|visible)$/.test(key)) { to[key] = axes[key]; } });
   var waiting = setInterval(function () {
     var chart = document.getElementById('ELEMENT');
     if (window.Plotly && chart && chart._fullLayout) { clearInterval(waiting); window.Plotly.relayout(chart, to); }

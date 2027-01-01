@@ -1,5 +1,6 @@
 """A claim that shows a chart with limits of its own (`shown_by`): in its text, on its page, in a paper, and in its reviews."""
 
+import json
 import re
 import subprocess
 import warnings
@@ -281,7 +282,7 @@ def test_the_claims_page_shows_it_with_its_limits_and_the_charts_page_whole(tmp_
         assert '"limits":"2024-01 to 2024-12"' in site.replace('": "', '":"') and "2024-12-31T00:00:00" in site
     else:
         page = next(text for path, text in pages.items() if "upward" in path.name and path.suffix == ".html")
-        assert "slope.html#axes=%7B%22xaxis%22" in page and "(2024-01 to 2024-12)" in page and ">The slope &amp; the 10-year</a>" in page
+        assert "slope.html#axes=%7B%22xaxis.range%22" in page and "(2024-01 to 2024-12)" in page and ">The slope &amp; the 10-year</a>" in page
         assert "<br>Sources: FRED, Authors&#x27; analysis</figcaption>" in page
 
 
@@ -412,3 +413,20 @@ def test_it_compiles(tmp_path):
     export_tex(folder, folder / "values.tex")
     done = subprocess.run(["pdflatex", "-interaction=nonstopmode", "-halt-on-error", "main.tex"], cwd=folder, capture_output=True, text=True, encoding="utf-8", errors="replace")
     assert done.returncode == 0, done.stdout[-1500:]
+
+
+def test_a_limit_at_the_largest_value_leaves_no_height_and_says_so():
+    """The export said "math domain error" and left the figure out."""
+    lines = {"data": [{"type": "scatter", "x": ["2024-01-01", "2024-02-01"], "y": [1, 4]}], "layout": {"meta": {"chartbook": "text"}, "xaxis": {"type": "date"}, "yaxis": {}}}
+    with pytest.raises(shown.ShownError, match="leaves the axis no height: the values it shows go from 1 to 4. Say both ends."):
+        shown.ranges(lines, {"y_range": "4.."})
+
+
+def test_a_page_that_frames_a_chart_hands_it_the_ticks_and_lines_of_its_limits():
+    from urllib.parse import unquote
+
+    asked = json.loads(unquote(shown.in_address({"xaxis": ["2024-01-01", "2024-12-31"], "yaxis": [-4, 3], "yaxis2": [0, 7]})).partition("=")[2])
+    assert asked == {
+        "xaxis.range": ["2024-01-01", "2024-12-31"], "yaxis.range": [-4, 3], "yaxis.nticks": 8, "yaxis.zeroline": True, "shapes[0].y0": 3, "shapes[0].y1": 3, "shapes[0].visible": True,
+        "yaxis2.range": [0, 7], "yaxis2.nticks": 8,
+    }

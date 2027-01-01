@@ -211,6 +211,7 @@ export function themeFigure(fig: PlotFigure, compact: boolean, palette: PlotPale
 
   const axis = (a: any = {}, isX: boolean) => ({
     ...a,
+    ...(Array.isArray(a.range) && { range: [...a.range] }), // Plotly writes a zoom into the list it is given, and the page keeps this one
     title:
       typeof a.title === "string"
         ? { text: a.title, font: { size: 12, color: ink3 }, standoff: 8 }
@@ -272,8 +273,10 @@ export function themeFigure(fig: PlotFigure, compact: boolean, palette: PlotPale
   // As Plotly decides: the author's word, or more than one entry; a pie's slices are named nowhere else
   layout.showlegend =
     fig.layout?.showlegend ?? (data.filter((t) => t.showlegend !== false).length > 1 || data.some((t) => t.showlegend === true || (t.type === "pie" && t.showlegend !== false)));
+  // The unit of an axis stands over it, where a legend would else make the room
+  if (text && !layout.showlegend && fig.layout?.annotations?.length) layout.margin.t = 28;
   layout.shapes = (fig.layout?.shapes ?? []).map((s: any) =>
-    text ? { ...s, line: { ...s.line, color: line } } :
+    text ? { ...s, line: { ...s.line, color: s.y1 === 0 ? ink3 : line } } :
     s.type === "rect" && !s.fillcolor && !oneColor(s.line?.color)
       ? { ...s, fillcolor: ink3, opacity: 0.09, line: { width: 0 } } // recession shading and the like
       : s.fillcolor || oneColor(s.line?.color)

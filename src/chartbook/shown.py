@@ -277,7 +277,10 @@ def _vertical(key: str, said: str, values: list, bars: bool) -> list:
     from chartbook.textcharts import even_axes
 
     fitted = even_axes([(values, bars)])[0] if values else [0.0, 1.0]
-    return [fitted[0] if begins is None else begins, fitted[1] if ends is None else ends]
+    low, high = fitted[0] if begins is None else begins, fitted[1] if ends is None else ends
+    if low >= high:  # the limit is the highest or the lowest value there is
+        raise ShownError(f"{key}={said} leaves the axis no height: the values it shows go from {min(values)} to {max(values)}. Say both ends.")
+    return [low, high]
 
 
 def _half_a_bar(places: list, traces: list):
@@ -335,8 +338,17 @@ def said_of(query: Mapping[str, str]) -> str:
 
 
 def in_address(axes: Mapping[str, list]) -> str:
-    """The axes as the chart's own page reads them from its address (``textcharts._AXES_ASKED``)."""
-    return f"#axes={quote(jsonfile.dumps(dict(axes)), safe='')}"
+    """The axes as the chart's own page reads them from its address (``textcharts._AXES_ASKED``), with the ticks and the lines that go with them."""
+    from chartbook import textcharts
+
+    asked: dict[str, Any] = {}
+    for axis, ends in axes.items():
+        about = {"range": ends} if axis == "xaxis" else textcharts.vertical(ends)
+        asked.update({f"{axis}.{key}": value for key, value in about.items() if (axis, key) != ("yaxis2", "zeroline")})
+        if axis == "yaxis":
+            (top,) = textcharts.line_at_the_top(ends)
+            asked.update({f"shapes[0].{key}": top[key] for key in ("y0", "y1", "visible")})
+    return f"#axes={quote(jsonfile.dumps(asked), safe='')}"
 
 
 def figure_of(asset: str, base: Path, manifest: Mapping[str, Any]) -> Optional[dict]:

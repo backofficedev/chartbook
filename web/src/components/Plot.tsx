@@ -1,6 +1,6 @@
 import { Download, Maximize2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { addressOf, findPoint, hasPoints, ticksOf, withAxes, withPoint, type AxisRanges } from "../chartPoint";
+import { addressOf, findPoint, hasPoints, upright, withAxes, withPoint, type AxisRanges } from "../chartPoint";
 import { loadData, loadPlotly } from "../data";
 import { themeFigure, type PlotFigure as Figure } from "../plotTheme";
 import { token, useTheme } from "../theme";
@@ -45,8 +45,16 @@ function lastX(fig: Figure): Date | null {
 function fitted(fig: Figure): Record<string, unknown> {
   const { yaxis, yaxis2, meta } = fig.layout ?? {};
   const whole = hasPoints(fig) ? (meta.whole ?? { yaxis: yaxis?.range, yaxis2: yaxis2?.range }) : {};
-  const back = (axis: string, ends: unknown) => (Array.isArray(ends) ? { [`${axis}.range`]: ends, [`${axis}.nticks`]: ticksOf(ends as [number, number]) } : { [`${axis}.autorange`]: true });
+  const back = (axis: "yaxis" | "yaxis2", ends: unknown) => (Array.isArray(ends) ? upright(axis, ends as [number, number]) : { [`${axis}.autorange`]: true });
   return { ...back("yaxis", whole.yaxis), ...(yaxis2 && back("yaxis2", whole.yaxis2)) };
+}
+
+/** How many rows its legend has on this screen beyond two, which the chart's height has room for. */
+function moreRows(fig: Figure): number {
+  const names = fig.data.map((t) => String(t.name ?? "").length);
+  const room = Math.min(window.innerWidth - 80, 900);
+  const columns = Math.max(1, Math.floor(room / (45 + 6.6 * Math.max(...names, 1))));
+  return Math.max(0, Math.ceil(names.length / columns) - 2);
 }
 
 /** The ranges that a drawn chart's axes have now, but for those that Plotly fits to the data. */
@@ -149,14 +157,17 @@ export function Plot({
       if (!live) return;
       const plain = themed(fig, compact);
       // Its legend stands over the units of its axes, by pixels: Plotly measures it in parts of the chart's height
-      if (hasPoints(fig)) plain.layout.legend = { ...plain.layout.legend, y: 1 + 25 / Math.max(node.clientHeight - 90, 120) };
+      if (hasPoints(fig)) plain.layout.legend = { ...plain.layout.legend, y: 1 + 25 / Math.max(node.clientHeight - 90 - 19 * moreRows(fig), 120) };
       const t = marked ? withPoint(plain, marked, token("surface")) : plain;
+      // A double click goes back to what was drawn at first; Plotly's own way fits the axes to the data, off their ticks.
       // showSendToCloud: Plotly's own button would upload the chart, with its data, to Plotly's servers
-      const config = { displaylogo: false, showSendToCloud: false, responsive: true, displayModeBar: window.matchMedia("(hover: none)").matches ? false : "hover", modeBarButtonsToRemove: ["lasso2d", "select2d", "autoScale2d"] };
+      const config = { displaylogo: false, showSendToCloud: false, responsive: true, ...(hasPoints(fig) && { doubleClick: "reset" }), displayModeBar: window.matchMedia("(hover: none)").matches ? false : "hover", modeBarButtonsToRemove: ["lasso2d", "select2d", "autoScale2d"] };
       await Plotly.react(node, { data: t.data, layout: { ...t.layout, uirevision: chartKey ?? "chart" }, frames: t.frames, config });
       if (!live) return;
       if (seen.current.of !== fig) seen.current = { of: fig, view: {} };
-      const before = seen.current.view;
+      const all = fitted(fig);
+      // With the lines and the ticks that go with the whole of a chart, where a claim shows a part of it and that was left
+      const before = String(seen.current.view["yaxis.range"]) === String(all["yaxis.range"]) ? { ...seen.current.view, ...all } : seen.current.view;
       if (Object.keys(before).length && String(Object.values(before)) !== String(Object.values(viewOf(node)))) await Plotly.relayout(node, before);
       if (!live) return;
       // A link to a point of a line that was hidden, or outside what is shown, has it seen
@@ -179,6 +190,13 @@ export function Plot({
         const to = hit && addressOf(fig, hit.curveNumber, hit.pointIndex);
         if (to) told.current?.(to);
       });
+      // Back from the whole of a chart to the part that a claim shows, its lines come back with its axes
+      (node as any).removeAllListeners?.("plotly_doubleclick");
+      if (hasPoints(fig) && Array.isArray(fig.layout.yaxis?.range)) (node as any).on?.("plotly_doubleclick", () => setTimeout(() => {
+        if (!live) return;
+        Plotly.relayout(node, upright("yaxis", fig.layout.yaxis.range));
+        setRange(axes?.xaxis ? "" : "All");
+      }));
       // Zoomed by hand, no button says what is seen
       (node as any).removeAllListeners?.("plotly_relayout");
       (node as any).on?.("plotly_relayout", (change: any) => {
@@ -247,7 +265,7 @@ export function Plot({
           </div>
         </div>
       )}
-      <div className="relative bg-surface" style={{ height: hasPoints(fig) ? `clamp(240px, 62vw, ${height}px)` : height }}>
+      <div className="relative bg-surface" style={{ height: fig && hasPoints(fig) ? `calc(clamp(240px, 62vw, ${height}px) + ${19 * moreRows(fig)}px)` : height }}>
         {!fig && !err && <div className="absolute inset-0 animate-pulse rounded-lg bg-surface-2" />}
         {err && <div className="grid h-full place-items-center text-[13px] text-ink-3">{err}</div>}
         <div ref={el} className="h-full w-full" />

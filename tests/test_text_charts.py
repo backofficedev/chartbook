@@ -1018,7 +1018,24 @@ def test_an_axis_past_zero_has_a_line_there_and_its_top_line_is_drawn():
     assert textcharts.vertical([0, 7]) == {"range": [0, 7], "nticks": 8, "zeroline": False}
     (top,) = textcharts.line_at_the_top([0, 7])
     assert (top["y0"], top["y1"], top["layer"]) == (7, 7, "below")
-    assert textcharts.steps_of([0, 6.53]) is None and textcharts.line_at_the_top([0, 6.53]) == []  # somebody's own limits
+    assert textcharts.steps_of([0, 6.53]) is None and textcharts.line_at_the_top([0, 6.53])[0]["visible"] is False  # somebody's own limits
+
+
+def test_the_steps_an_axis_has_to_spare_are_on_both_its_sides_and_never_past_zero():
+    """Bars that hang from 0 had an empty band over it, and a line at 0 was low."""
+    assert textcharts.even_axes([([-3, -1], True), ([0, 6], False)])[0][1] == 0
+    for values in ([0.2, 1.9], [0, 0.9]):
+        assert textcharts.even_axes([(values, False), ([0, 6.9], False)])[0][0] == 0
+    low, high = textcharts.even_axes([([2.991, 3.008], False), ([0, 7], False)])[0]
+    assert low <= 2.991 and high >= 3.008
+
+
+@pytest.mark.parametrize("step, said", [(1e-7, 7), (0.0005, 4), (0.00002, 5), (0.01, 2), (0.5, 1), (1, 0), (200, 0)])
+def test_every_number_of_an_axis_on_the_site_has_the_decimals_of_its_step(tmp_path, step, said):
+    """The ticks of a tiny rate were all 0, and those of 0.0305 had three decimals or four."""
+    stops = _draw(_project(tmp_path))["layout"]["yaxis"]["tickformatstops"]
+    (found,) = [one["value"] for one in stops if (one["dtickrange"][0] or 0) <= step <= (one["dtickrange"][1] or math.inf)]
+    assert found == f",.{said}f"
 
 
 def test_a_legend_fills_its_rows_from_left_to_right():
