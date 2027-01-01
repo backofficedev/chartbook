@@ -90,7 +90,7 @@ def test_a_lockfile_that_git_tracks_is_one_to_commit_whatever_gitignore_says(tmp
 
 
 #: Where the sentence rests on something else: the message it was read from, and git's own list of what is not committed
-ELSEWHERE = {"cli.py:_echo_frozen_report", "cli.py:_parted_from_its_command", "cli.py:snapshot", "run.py:run"}
+ELSEWHERE = {"cli.py:_problems_said", "cli.py:_parted_from_its_command", "cli.py:snapshot", "run.py:run"}
 
 
 def test_every_sentence_that_says_to_commit_the_lockfile_asks_whether_git_ignores_it():
