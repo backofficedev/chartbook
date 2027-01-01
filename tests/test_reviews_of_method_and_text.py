@@ -373,13 +373,14 @@ def test_a_rule_asks_for_a_review_of_the_method_or_of_the_text(outlook):
 @pytest.mark.parametrize(("kinds", "scope", "read_as"), [('"claim", "table"', "definition", "method"), ('"claim", "note"', "value", "text"), ('"note"', "", "text")])
 def test_a_rule_in_the_words_from_before_is_read_with_the_line_to_write(outlook, kinds, scope, read_as):
     _policy(outlook, kinds, f'scope = "{scope}"' if scope else "")
-    with pytest.warns(UserWarning, match=f'read as `scope = "{read_as}"`. Write that.'):
+    with pytest.warns(UserWarning, match=f'read as `scope = "{read_as}"`. Write that, and `requires_chartbook = '):
         assert load_manifest(outlook)["policy"]["reviews"][0]["scope"] == read_as
 
 
-@pytest.mark.parametrize(("kinds", "scope"), [('"table"', "value"), ('"claim", "dataframe"', "value"), ('"table"', "text"), ('"model"', "")])
-def test_a_rule_that_no_review_could_meet_is_refused(outlook, kinds, scope):
-    _policy(outlook, kinds, f'scope = "{scope}"' if scope else "")
+@pytest.mark.parametrize("kinds", ['"table"', '"claim", "dataframe"'])
+def test_a_rule_that_no_review_could_meet_is_refused(outlook, kinds):
+    """In the words of now: an old one is read for each kind (:mod:`tests.test_files_of_earlier_releases`)."""
+    _policy(outlook, kinds, 'scope = "text"')
     ran = _run(outlook, "audit", ok=False)
     assert ran.exit_code == 1 and 'takes a method review: write `scope = "method"`' in ran.output, ran.output
 

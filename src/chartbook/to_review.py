@@ -126,7 +126,7 @@ def _role_in(revs: Sequence[Mapping[str, Any]]) -> Optional[str]:
 
 
 def _approved_otherwise(revs: Sequence[Mapping[str, Any]], rule: Mapping[str, Any]) -> Optional[str]:
-    """That a review approves and is not the one a rule asks for, since it names no role, or is no person's: ``approved by lee, not as lead``."""
+    """That a review approves and is not the one a rule asks for, since it names no role, or does not say it was a person's: ``approved by lee, not as lead``."""
     role, match = role_asked(rule), rule.get("match") or {}
     for review in revs:
         fields = review.get("fields") or {}
@@ -135,6 +135,8 @@ def _approved_otherwise(revs: Sequence[Mapping[str, Any]], rule: Mapping[str, An
         if role and not fields.get("role"):
             return f"approved by {_reviewer(review)}, not as {role}"
         if match.get("reviewer_type") == "human" and fields.get("reviewer_type") != "human" and fields.get("role") == role:
+            if not fields.get("reviewer_type"):  # as a review from before 0.9.2, which a person may have given
+                return f"approved by {_reviewer(review)}, in a review that does not say it was by a person: one typed at a terminal says it"
             return f"approved by {_reviewer(review)}, not by a person"
     return None
 
