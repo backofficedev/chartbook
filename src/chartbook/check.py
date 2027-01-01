@@ -547,8 +547,8 @@ def check_required_fields(
     """Report every field the active policy requires that is missing or empty, and warn of recommended ones.
 
     The policy is the manifest's resolved ``policy``, or ChartBook's default
-    (:func:`chartbook.diagnostics.get_active_policy`), which requires nothing
-    and recommends ChartBook's fields. A field ``[policy.required]`` lists is
+    (:func:`chartbook.diagnostics.get_active_policy`), which requires that a
+    chart names its dataframes and recommends ChartBook's other fields. A field ``[policy.required]`` lists is
     a problem; one ``[policy.recommended]`` lists (or ChartBook recommends,
     for a kind the policy leaves out) is a warning. A missing write-up is a
     problem whatever the policy: the format requires one for each dataframe

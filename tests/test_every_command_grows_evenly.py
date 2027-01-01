@@ -105,6 +105,8 @@ NOT_HERE = {
     **dict.fromkeys(("catalog disable", "catalog enable", "catalog init", "catalog migrate"), "of the catalog, which lists pipelines"),
     **dict.fromkeys(("catalog open", "docs open"), "opens a page"),
     "push": "is refused",
+    "charts draw": "draws each chart by itself, from its own columns",
+    "charts get": "reads one chart, as `claims get` does one claim",
     "tables write": "writes one table, as `claims write` does one claim",
     **dict.fromkeys(("init", "install agents", "install claude-skill"), "writes files of ChartBook's own"),
     **dict.fromkeys(("data get-path", "data get-docs", "data get-docs-path"), "of another project's one dataframe, as `get-docs` reads"),

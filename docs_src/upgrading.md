@@ -28,6 +28,20 @@ chartbook install agents
 
 A project that installs with pip: `pip install --upgrade chartbook`. The second line is for a project that has ChartBook's files for agents already. Commit what the two changed. Snapshots, stores and pins stay as they are.
 
+### If a chart does not name its data
+
+`chartbook run --check` now fails on a chart with no `depends_on`. Name the dataframes it is drawn from, or say that there are none:
+
+```toml
+[charts.curve]
+depends_on = ["dataframe/yields"]
+
+[charts.diagram]
+depends_on = []
+```
+
+To ask nothing of charts, as before, write `charts = []` under `[policy.required]`.
+
 ### If you have reviews
 
 A review is now of one of two things ({doc}`guide/audit-a-result`): of the **method**, how an asset is made, or of the **text**, what is written. The reviews you have are read as they were given, so there is nothing to record again:

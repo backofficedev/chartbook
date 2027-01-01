@@ -398,14 +398,16 @@ The v2 format makes everything optional. One rule: **a write-up is `docs_path`
 each dataframe one; ChartBook recommends it. Anything required comes from a `[policy]` section, the catalog's or a lone pipeline's
 own, not the format. `[policy.required]` lists fail `chartbook run --check`;
 `[policy.recommended]` lists (ChartBook's recommended fields for a kind it leaves
-out) are warnings. A policy requires nothing it does not write; `[policy] mode`
-is no longer read.
+out) are warnings. `[policy] mode` is no longer read. One thing is required with no
+policy: a chart names its dataframes in `depends_on` (`depends_on = []` for one drawn
+from no data; `charts = []` under `[policy.required]` asks nothing).
 
 Practical notes:
 
 - A dataframe needs `path` (its parquet file) for `data.load` and the data
   glimpse tooling to work.
-- A chart needs `path` (its HTML file) to render on the site.
+- A chart needs `path` (its HTML file) to render on the site, or `data` and `y`:
+  then ChartBook draws it.
 
 **Minimal dataframe example:**
 
@@ -427,6 +429,20 @@ depends_on = ["dataframe/my_data"]
 path = "./_output/my_chart.html"
 docs_path = "./docs_src/charts/my_chart.md"
 ```
+
+**A chart written as text, which ChartBook draws:**
+
+```toml
+[charts.yields]
+name = "Treasury yields"
+caption = "Daily, constant maturity."
+data = "dataframe/treasury_yields"
+y = ["dgs10", "dgs2"]
+```
+
+`x` is the dataframe's `date_col` unless written. `y` is at most 8 columns of one
+unit, or a row each: `y.two = { column = "dgs2", label = "2-year" }`.
+`sources_line = "..."` replaces the line of sources.
 
 ### Notebooks
 

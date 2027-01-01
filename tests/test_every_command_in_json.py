@@ -157,6 +157,8 @@ LINES = [
     does("lineage"), does("lineage --check"), refused("lineage", 2, "empty"),
     does("claims show claim/slope"), refused("claims show claim/nothing"),
     does("claims get claim/slope#slope"), refused("claims get claim/slope#nothing"),
+    does("charts draw", "third"), refused("charts draw nothing", folder="third"),
+    does("charts get chart/few#b/1", "third"), refused("charts get chart/few#b/3", folder="third"),
     does("tables show table/fit"), refused("tables show table/nothing"),
     does("tables get table/fit#ols/beta"), refused("tables get table/fit#nothing"),
     does("claims check-tex paper.tex"), refused("claims check-tex nothing.tex", 2),
@@ -241,7 +243,9 @@ def _computer(root: Path) -> World:
     world = _world(root, 2)
     (root / "empty").mkdir()
     (root / "second").mkdir()
-    _write(root / "third" / "chartbook.toml", '[project]\nid = "acme/third"\nname = "Third"\n')
+    _write(root / "third" / "chartbook.toml", '[project]\nid = "acme/third"\nname = "Third"\n'
+           '[dataframes.few]\npath = "few.csv"\n[charts.few]\ndata = "dataframe/few"\nx = "a"\ny = ["b"]\n')
+    _write(root / "third" / "few.csv", "a,b\n1,2\n")
     _write(root / "old-catalog" / "chartbook.toml", '[catalog]\nname = "Old"\n[pipelines.study]\npath = "../study"\n')
     _write(root / "wrong" / "chartbook.toml", "this is = = no TOML\n")
     for name, rows in (("old", 1), ("new", 2)):

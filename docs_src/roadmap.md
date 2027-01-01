@@ -201,6 +201,16 @@ decided or found out first. They are roughly in order of how soon they could sta
   in already: the note `chartbook run` leaves of what it built is plain hashes in ChartBook's own
   folder, and asks git only which files are source.
 
+## Charts written as text: what comes next
+
+A chart can be a few lines of `chartbook.toml` ({ref}`config-text-charts`). What it cannot do yet, in this order:
+
+- Formulas (`y.slope = "dgs10 - dgs2"`), a second axis, and bars.
+- A claim that shows a chart with limits of its own, so that the reader sees the part the sentence is about.
+- Points of the Plotly charts that scripts draw, more than one dataframe in a chart, and the formatting rules of a journal or an office.
+
+Filters, joins and styling stay out: they are for the build, or for a chart drawn by a script.
+
 ## Checks to add
 
 These would find more of the bugs ChartBook has had, before a person does. {doc}`contributing` lists the

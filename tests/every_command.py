@@ -78,6 +78,8 @@ COMMANDS: dict[str, tuple[Line, ...]] = {
     "catalog init": (Line("catalog init --title Mine"),),
     "catalog migrate": (Line("catalog migrate", code=1),),
     "catalog open": (Line("catalog open", code=1),),
+    "charts draw": (Line("charts draw", "lone", where="lone"),),
+    "charts get": (Line("charts get chart/few#b/1", where="lone"),),
     "claims audit": (Line("claims audit"),),
     "claims check-tex": (Line("claims check-tex paper.tex"),),
     "claims get": (Line("claims get claim/slope#slope"),),
@@ -371,6 +373,11 @@ keep = true
 [dataframes.few]
 name = "Few"
 path = "few.csv"
+[charts.few]
+name = "Few"
+data = "dataframe/few"
+x = "a"
+y = ["b"]
 """
 BUILD_UP = """import shutil
 from pathlib import Path
@@ -822,7 +829,7 @@ def new_computer(root: Path) -> Computer:
             computer.git(folder, "init", "-q", "-b", "main")
         typed("up", "store add team {here}/team", "trust")
         typed("study", "trust")
-        typed("lone", "trust")
+        typed("lone", "trust", "charts draw")
         computer.commit(computer.lone)
         typed("lone", "snapshot --as-is --store default", "trust --forget", "store export acme/lone --latest --to {here}/bundle")
         (computer.lone / "_data" / "big.bin").unlink()  # for `restore` to put back

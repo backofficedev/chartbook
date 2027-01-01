@@ -356,6 +356,8 @@ BUDGETS = [
 
 #: The commands with no budget, each with why
 WITHOUT = {
+    "charts draw": "draws a picture for each chart written as text, and the project here has none",
+    "charts get": "reads one drawn chart, as `tables get` reads one table",
     "add": "asks what to add, and is measured by the `lock inputs` it ends with",
     "catalog disable": "writes one setting",
     "catalog enable": "writes one setting",

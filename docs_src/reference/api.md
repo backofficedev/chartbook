@@ -17,6 +17,9 @@ chartbook
 ../apidocs/chartbook/chartbook.files
 ../apidocs/chartbook/chartbook.claims
 ../apidocs/chartbook/chartbook.tables
+../apidocs/chartbook/chartbook.charts
+../apidocs/chartbook/chartbook.textcharts
+../apidocs/chartbook/chartbook.sourcing
 ../apidocs/chartbook/chartbook.texir
 ../apidocs/chartbook/chartbook.export_tex
 ../apidocs/chartbook/chartbook.factcheck_xlsx

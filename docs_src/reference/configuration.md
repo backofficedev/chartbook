@@ -71,6 +71,7 @@ Every field is optional. Types and defaults:
 | `includes` | list of paths or globs: more files of asset tables, of any kind (`[claims.*]`, `[tables.*]`, `[charts.*]`, …). Paths inside them are relative to the pipeline's folder. An included file holds asset tables only (no `[project]`, no `[[review]]`, no `includes` of its own), and a name may not be declared twice. `claims = [...]`, its name before 0.7.0, is refused with a message to rename it | `[]` |
 | `reviews` | list of paths or globs: the review files to read ({doc}`../guide/audit-a-result`) | `["./reviews/*.toml"]` when that folder exists |
 | `code` | a path, a folder or a glob, or a list of them: code that every asset of this project is made by, added to what each names of its own ({ref}`config-code`) | `[]` |
+| `sources_last` | string: what ends the line of sources under every chart, such as `"Authors' analysis"` ({ref}`config-chart-sources`) | `""` |
 | `tex_files` | list of paths or globs: LaTeX files whose `\cbcheck` citations `chartbook run --check` checks, in this order, with the files they read in. A `.tex` file that git tracks, is not reached from here and has a citation that no file read has too fails the check ({doc}`../guide/numbers-in-a-paper`) | `[]` |
 
 Each field has the one type the table gives, and a value of another type is refused by `chartbook run --check` and `chartbook docs build` (a `catalog build` leaves that version's site out, with a warning): the error names the file, the table and the key, says what the value is, and shows the form to write. Nothing is guessed. `chartbook run` builds such a pipeline and then fails, saying its checks were not run and why (an upstream that `--upstream` builds on the way gets a `warning:` line instead); a read does not check it; and a snapshot of such a manifest is made with its bytes and documents but records no index, and says so (`index not recorded: …`); what this page says "does not load" below is refused in the same places. A list is written in brackets even with one item: `contributors = "Alice Smith"` is refused, not read as a list of one (it would otherwise be read letter by letter); write `contributors = ["Alice Smith"]`. The same holds in every table below: `path`, every `*_path` and `docs` are strings, and `tags`, `sources`, `providers` and `provider_links` are lists of strings.
@@ -207,10 +208,14 @@ models     = ["name", "depends_on", "docs"]
 charts     = ["units", "frequency"]
 ```
 
-What a policy writes is all it asks. Nothing is required that a `[policy.required]` list does not
-name. A kind left out of `[policy.recommended]` keeps ChartBook's recommended fields
+**One thing is required with no policy: a chart names the dataframes it is drawn from,** in
+`depends_on`, or in `data` for {ref}`a chart written as text <config-text-charts>`. Write
+`depends_on = []` for a chart that is drawn from no data, such as a diagram. A policy with a
+`charts` list of its own replaces this, and `charts = []` under `[policy.required]` asks nothing.
+
+Nothing else is required that a `[policy.required]` list does not name. A kind left out of `[policy.recommended]` keeps ChartBook's recommended fields
 (`maintainer`, `sources`, `units` and so on); `charts = []` turns them off for charts. Without a
-`[policy]` section nothing is required and ChartBook's recommended fields are warnings.
+`[policy]` section, ChartBook's other recommended fields are warnings.
 
 Each list is a list of field names, in brackets; `project = "description"` is refused, not read as
 one name (nor as its letters), and the error shows the form to write. In a list, `docs` means "a
@@ -318,6 +323,8 @@ code = ["src/payrolls.py", "src/pull_*.py"]    # a file, a folder ("./src") or a
 
 ## `[charts]` — Chart Definitions
 
+There are two kinds of chart. {ref}`One written as text <config-text-charts>` is a few lines here, and ChartBook draws it. One that your script draws is a file, and its table says where it is:
+
 ```toml
 [charts.revenue_trend]
 name = "Revenue Trend Analysis"
@@ -358,6 +365,61 @@ A chart's `path` can be an interactive `.html` file (Plotly, Altair, Bokeh, etc.
 | `.png`, `.jpg`, `.webp`, `.pdf` | Shown |
 
 **A report with files beside it.** Quarto and R Markdown write an `.html` report and a folder of its pictures and styles, `report_files/`. Declare the `.html` alone, as a chart. The project's own site and `chartbook publish` take the files beside it too, and a catalog has only the file that is declared. To have the report whole in both, write it as one file: `embed-resources: true` in Quarto, `self_contained: true` in R Markdown. `chartbook run --check` names a report that needs it, and any file that the report shows and that is not there.
+
+(config-text-charts)=
+### A chart written as text
+
+Name a dataframe and the columns to draw. `chartbook run` draws the chart after the build:
+
+```toml
+[charts.yields]
+name = "Treasury yields"
+caption = "Daily, constant maturity."
+data = "dataframe/treasury_yields"
+y = ["dgs10", "dgs2"]
+```
+
+| Key | Required | Meaning |
+|---|---|---|
+| `data` | yes | The dataframe, of this project or of one in `[dependencies]`: `"acme/rates:dataframe/treasury_yields"`. It is the chart's `depends_on` too, so you do not write that |
+| `y` | yes | The columns to draw, one line each, 8 at most |
+| `x` | no | The column along the bottom: dates or numbers. Left out, it is the dataframe's `date_col` |
+| `name` | no | The title on the site, and the caption of the figure in a paper |
+| `caption` | no | A note under the chart. It is printed as `Note: …` |
+| `sources_line` | no | The whole line of sources, in place of the one that ChartBook writes |
+
+The other keys of a chart work as above, but for `path` and `preview_path`. ChartBook writes `_output/charts/yields.html` for the site and `_output/charts/yields.pdf` for a paper.
+
+**The name and the unit of a line** are those of the column, {ref}`where the dataframe is declared <config-series>`: `series.dgs10 = { name = "10-year Treasury yield", unit = "pct" }`. A column with no name there is shown by its own. For another name in this chart alone, write a row for each line:
+
+```toml
+y.dgs10 = { label = "10-year" }
+y.two = { column = "dgs2", label = "2-year" }   # `two` is its name in an address
+```
+
+**A point has an address:** the chart, the line and the date. `cb:chart/yields#dgs10/2026-12-31` is checked wherever a claim's value is ({doc}`claims-and-tables`). Click a point on the site to copy its address.
+
+**What is refused,** with what to do: lines in two units, two rows for one date, a column that is not numbers, and a column that is not there. A missing value is a gap in its line. A monthly series in a daily table is drawn from point to point.
+
+**Not there yet:** formulas (`dgs10 - dgs2`), a second axis, bars, and filters. Make the column in your build, or draw the chart with a script.
+
+(config-chart-sources)=
+### The line of sources
+
+Every chart has a line under it, on the site and in `\cbfigure` and `\cbnotes`:
+
+```text
+Sources: Bloomberg, FRED, Authors' analysis
+```
+
+ChartBook writes it from the `sources` of each dataframe the chart depends on, each once and in alphabetical order. For a dataframe with no `sources`, it looks at what that one depends on, also in another project. The end is `sources_last` under `[project]`:
+
+```toml
+[project]
+sources_last = "Authors' analysis"
+```
+
+It begins with `Sources:` also where there is one. To write the line yourself, put `sources_line = "Source: Refinitiv"` on the chart: it is printed as you typed it. Where a chart written as text has no source to name, `chartbook run --check` warns.
 
 Where a chart is not drawn, its page says why. Give it a `preview_path` that is a `.png`, and that picture is shown in its place, on its page and on its card.
 
@@ -538,6 +600,7 @@ Give columns code-friendly names: letters, digits and underscores, starting with
 
 A name for people to read, such as "10Y-2Y Spread", is metadata. Put it in a series table (next section), not in the data. A column called `10Y 2Y Spread` still loads and is still listed, but it has no address of its own until a series table gives it one.
 
+(config-series)=
 ### Documenting a column: `[dataframes.<id>.series.<key>]`
 
 A dataframe with a date column and several value columns holds several time series. To give one of them a name, units and a write-up of its own, add a series table under the dataframe:
@@ -565,7 +628,7 @@ unit = "pp"
 
 The column a table names may be spelled any way at all, which is how one called `10Y 2Y Spread` gets an address when the data cannot be changed. Every field is optional, and you may add fields of your own.
 
-You do not have to declare a series for it to exist. Every column except the `date_col` is listed in the build's `index.json` whether or not it has a table; a table only documents one. The dataframe's page shows each column's `unit` and `description` in its Columns tab. Its `name` is in `index.json`, and is not on the site yet.
+You do not have to declare a series for it to exist. Every column except the `date_col` is listed in the build's `index.json` whether or not it has a table; a table only documents one. The dataframe's page shows each column's `unit` and `description` in its Columns tab. Its `name` is the name of its line in {ref}`a chart written as text <config-text-charts>`, and is in `index.json`.
 
 **A series address is for documentation, not for loading.** `treasury_rates#dgs10` names the column so that a name, units and a write-up can be attached to it. It does not load it: `data.load("treasury_rates#dgs10")` is refused, on purpose. ChartBook says where a dataframe is and which copy you get; picking columns and rows is for polars or SQL.
 

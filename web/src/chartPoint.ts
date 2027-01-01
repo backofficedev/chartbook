@@ -32,7 +32,7 @@ export function findPoint(fig: PlotFigure, address: string): ChartPoint | null {
 
 /** The figure as it is drawn, with a dot on one of its points. */
 export function withPoint(drawn: PlotFigure, point: ChartPoint, surface: string): PlotFigure {
-  const color = drawn.data[point.trace]?.line?.color;
+  const color = drawn.data.at(point.trace)?.line?.color;
   const dot = { type: "scatter", mode: "markers", x: [point.x], y: [point.y], marker: { size: 12, color, line: { color: surface, width: 2 } }, showlegend: false, hoverinfo: "skip", cliponaxis: false };
   return { ...drawn, data: [...drawn.data, dot] };
 }

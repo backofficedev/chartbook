@@ -18,8 +18,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`chartbook review ls` is the list of what is left to review (breaking for a script that read its lines):** what changed since it was approved, and what a rule asks for and nobody gave. How each asset's reviews stand is in `chartbook audit`, and in `assets` with `--json`.
 - **A review needs a name when nobody is at a terminal (breaking for a script).** `chartbook review add` took the name that git has, which for an agent is that of the person it works for. It now asks for `--set reviewer=NAME`, refuses that person's name and `reviewer_type=human` there, and marks the review `reviewer_type = "ai"` unless you give another word. What is typed at a terminal is marked `human`.
 
+- **A chart has to name its dataframes (breaking).** `chartbook run --check` fails on a chart with no `depends_on`, where no policy says otherwise. Write `depends_on = []` for one that is drawn from no data. ({doc}`upgrading`)
+
+### Added
+
+- **Write a chart as a few lines of `chartbook.toml`:** `data = "dataframe/treasury_yields"` and `y = ["dgs10", "dgs2"]`. `chartbook run` draws it for the site, and as a PDF for a paper. The names and the unit of its lines come from the dataframe. ({ref}`config-text-charts`)
+- **Cite a point of such a chart by its line and date,** in a claim, a note or a paper: `[4.18%](cb:chart/yields#dgs10/2026-12-31)`, `\cbcheck{4.18}{chart/yields\#dgs10/2026-12-31}`. It is checked as a claim's value is. Click a point on the site to copy its address; the link opens the chart with the point marked.
+- **A whole figure in a paper with one macro:** `\cbfigure{yields}` prints the caption, the chart, its note and its sources. `\cbnotes{yields}` is the note and the sources alone. Both take a chart that a script drew too. ({ref}`paper-figure-macros`)
+- **The line of sources under a chart is written from its data:** each source once, in alphabetical order, then `sources_last` of `[project]`, such as `Authors' analysis`. `sources_line` on a chart replaces it. ({ref}`config-chart-sources`)
+- `chartbook charts draw` draws the charts again without a build, and `chartbook charts get` prints a point. In Python: `chartbook.charts.get`.
+
 ### Changed
 
+- The line under a chart begins with `Sources:`, and no longer with `Source(s):`.
 - **Name the code that makes an asset, and its method review ends when that code changes:** `code = "src/payrolls.py"` under the asset, or a list, with files, folders and globs; or under `[project]`, for every asset. It is optional. ({ref}`config-code`)
 - **`chartbook review add`, with no asset, goes through that list.** It shows each text, or what made the asset and what changed, and you type approve, reject, skip or quit. A method that was rejected is offered again to the person who rejected it. What a rule asks of a role is left out until you say that the role is yours, `--set role=signoff`.
 - **Rules for reviews that are not met are one line each** in `chartbook audit` and `chartbook run --check`, by the rule's `label`: `A person read every claim: claim/payrolls needs a text review`. `chartbook audit` and `chartbook run` name `chartbook review ls`, which lists them.
