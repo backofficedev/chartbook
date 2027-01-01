@@ -330,6 +330,16 @@ def test_the_catalog_and_a_project_that_pins_it_show_the_limits_too(tmp_path, mo
     run("docs", "build")
     site = next(path for path in (tmp_path / "catalog").rglob("site.js") if "versions" not in path.parts).read_text(encoding="utf-8").replace('": "', '":"')
     assert site.count('"limits":"2024-01 to 2024-12"') == 2 and site.count("2024-12-31T00:00:00") == 2
+    # A newer snapshot of the chart's project: the claim that pins the older one still shows that one's chart
+    pl.DataFrame({"date": [date(2024, month, 1) for month in range(1, 13)], "dgs10": [9.0] * 12, "dgs2": [1.0] * 12}).write_parquet(rates / "rates.parquet")
+    textcharts.draw(rates)
+    sites.commit(rates)
+    run("snapshot", "--as-is", "--project-dir", str(rates))
+    run("docs", "build")
+    built = next(path for path in (tmp_path / "catalog").rglob("site.js") if "versions" not in path.parts)
+    (older,) = (built.parent / "data/charts").glob("of-acme--rates--chart--slope-*.js")
+    assert f'"chart":"{older.stem}"' in built.read_text(encoding="utf-8").replace('": "', '":"')
+    assert "8.0" not in older.read_text(encoding="utf-8").split('"layout"')[0]
 
 
 # --- in a paper ------------------------------------------------------------------------------

@@ -82,6 +82,17 @@ class TestReadingFiles:
         (line,) = thumbnail({"data": [{"type": "scatter", "x": [1, 2], "y": [90, 100]}]})
         assert "base" not in line and [y for _, y in line["pts"]] == [0, 1]
 
+    def test_two_vertical_axes_have_a_scale_each_and_grouped_bars_stand_side_by_side(self):
+        """A line in basis points on the right axis flattened the one in percent to the foot of the card."""
+        left, right = {"x": [1, 2, 3], "y": [1, 2, 3]}, {"x": [1, 2, 3], "y": [100, 300, 200], "yaxis": "y2"}
+        one, two = thumbnail({"data": [left, right], "layout": {"yaxis2": {"overlaying": "y", "side": "right"}}})
+        assert [y for _, y in one["pts"]] == [0, 0.5, 1] and [y for _, y in two["pts"]] == [0, 1, 0.5]
+        one, two = thumbnail({"data": [left, right], "layout": {"yaxis2": {"domain": [0.5, 1]}}})  # two panels: as before
+        assert max(y for _, y in one["pts"]) < 0.02
+        bars = [{"type": "bar", "x": ["a", "b"], "y": [1, 2]}, {"type": "bar", "x": ["a", "b"], "y": [2, 4]}]
+        assert [line.get("beside") for line in thumbnail({"data": bars, "layout": {"barmode": "group"}})] == [[0, 2], [1, 2]]
+        assert [line.get("beside") for line in thumbnail({"data": bars, "layout": {"barmode": "stack"}})] == [None, None]
+
     def test_an_animation_keeps_its_frames(self):
         """Its slider moved, named another year, and left the first year's points."""
         text = """Plotly.newPlot("a", [{"y": [1]}], {"sliders": []}, {"responsive": true}).then(function(){

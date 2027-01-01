@@ -44,6 +44,13 @@ function lastX(fig: Figure): Date | null {
 /** Each vertical axis fitted to its data, the one on the right too, which a claim's own limits may have set. */
 const fitted = (fig: Figure) => ({ "yaxis.autorange": true, ...(fig.layout?.yaxis2 ? { "yaxis2.autorange": true } : {}) });
 
+/** The ranges that a drawn chart's axes have now, but for those that Plotly fits to the data. */
+function viewOf(node: HTMLElement): Record<string, unknown> {
+  const { xaxis, yaxis, yaxis2 } = (node as any)._fullLayout ?? {};
+  const held = Object.entries({ xaxis, yaxis, yaxis2 }).filter(([, axis]) => axis?.range && !axis.autorange);
+  return Object.fromEntries(held.map(([name, axis]) => [`${name}.range`, [...axis.range]]));
+}
+
 /** What a chart is told to show the whole of itself. */
 function whole(fig: Figure): Record<string, unknown> {
   const ends = withEnds({ ...fig, layout: { ...fig.layout, xaxis: { ...fig.layout?.xaxis, range: undefined } } }).layout?.xaxis?.range;
@@ -126,6 +133,8 @@ export function Plot({
   const marked = useMemo(() => (fig && point ? findPoint(fig, point) : null), [fig, point]);
   const told = useRef(onPoint);
   told.current = onPoint;
+  // What is seen of the chart, by a button or by hand: Plotly draws anew for a chosen point and for the dark, and forgets a range that a button set
+  const seen = useRef<{ of: Figure | null; view: Record<string, unknown> }>({ of: null, view: {} });
 
   useEffect(() => {
     if (!fig || !el.current) return;
@@ -139,12 +148,19 @@ export function Plot({
       const config = { displaylogo: false, showSendToCloud: false, responsive: true, displayModeBar: window.matchMedia("(hover: none)").matches ? false : "hover", modeBarButtonsToRemove: ["lasso2d", "select2d", "autoScale2d"] };
       await Plotly.react(node, { data: t.data, layout: { ...t.layout, uirevision: chartKey ?? "chart" }, frames: t.frames, config });
       if (!live) return;
+      if (seen.current.of !== fig) seen.current = { of: fig, view: {} };
+      const before = seen.current.view;
+      if (Object.keys(before).length && String(Object.values(before)) !== String(Object.values(viewOf(node)))) await Plotly.relayout(node, before);
+      if (!live) return;
       // A link to a point of a line that was hidden, or outside what is shown, has it seen
       if (marked && (node as any)._fullData?.at(marked.trace)?.visible === "legendonly") await Plotly.restyle(node, { visible: true }, [marked.trace]);
       const along = marked && (node as any)._fullLayout?.xaxis;
       if (along?.range && along.type !== "category") {
         const [at, from, to] = [along.d2l(marked!.x), ...along.range.map((one: unknown) => along.r2l(one))];
-        if (at < Math.min(from, to) || at > Math.max(from, to)) await Plotly.relayout(node, whole(fig));
+        if (at < Math.min(from, to) || at > Math.max(from, to)) {
+          await Plotly.relayout(node, whole(fig));
+          if (live) setRange("All");
+        }
       }
       if (!live) return;
       scalable(node);
@@ -159,8 +175,11 @@ export function Plot({
       // Zoomed by hand, no button says what is seen
       (node as any).removeAllListeners?.("plotly_relayout");
       (node as any).on?.("plotly_relayout", (change: any) => {
-        if (change && "xaxis.range[0]" in change) setRange("");
-        else if (change?.["xaxis.autorange"] === true) setRange("All");
+        const ends = whole(fig)["xaxis.range"] as unknown[] | undefined;
+        seen.current = { of: fig, view: viewOf(node) };
+        const along = seen.current.view["xaxis.range"];
+        if (change?.["xaxis.autorange"] === true || (ends && along && String(along) === String(ends))) setRange("All");
+        else if (change && "xaxis.range[0]" in change) setRange("");
       });
     }).catch((e) => {
       // Its file is its author's: one with a value no chart can have says so here, where it left an empty box
