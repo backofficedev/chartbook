@@ -73,7 +73,7 @@ When a command stops, its message says what is wrong and what to type next. Show
 
 ### Build, and add an output
 
-1. Declare the output in `chartbook.toml` first: `[dataframes.NAME]` with `path` and `docs`, or `[charts.NAME]`, `[tables.NAME]`, `[claims.NAME]`, `[notes.NAME]`, `[notebooks.NAME]`, `[models.NAME]`, `[files.NAME]`. Name what it is made from: `depends_on = ["dataframe/yields"]`. A chart is an `.html`, `.png`, `.jpg`, `.svg` or `.pdf`. `_data/` and `_output/` stay out of git.
+1. Declare the output in `chartbook.toml` first: `[dataframes.NAME]` with `path` and `docs`, or `[charts.NAME]`, `[tables.NAME]`, `[claims.NAME]`, `[notes.NAME]`, `[notebooks.NAME]`, `[models.NAME]`, `[files.NAME]`. Name what it is made from: `depends_on = ["dataframe/yields"]`. For a chart of lines or bars from one dataframe, write `data` and `y` and no script: ChartBook draws it (below). Any other chart is an `.html`, `.png`, `.jpg`, `.svg` or `.pdf` at a `path`. `_data/` and `_output/` stay out of git.
 2. Have the build write that path. In Python: `data.path("NAME")` for a dataframe, `assets.path("chart/NAME")` for any other.
 3. `chartbook run`, not the script by itself. It pins what has no pin, runs `[scripts] build`, and fails where a declared output was not written, a dataframe cannot be read, or a linked number in the text is not the stored one.
 4. `chartbook run --check`. It builds nothing, and lists every problem: missing metadata, broken paths and links, wrong numbers, licenses about to end.
@@ -329,7 +329,7 @@ y2.policy_rate = "effr"                 # read on a second axis, on the right
 - A lag, a filter, a join or an average by group is made in the build, as a column. A style of its own needs a script.
 - Cite a point by its line and its place along the axis: `[4.18%](cb:chart/yields#dgs10/2026-12-31)`, `\cbcheck{4.18}{chart/yields\#dgs10/2026-12-31}`. Read one with `chartbook charts get "chart/yields#dgs10/2026-12-31"`.
 - A claim shows the chart with limits of its own: `shown_by = [{ asset = "chart/yields", x_range = ["2024-01", "2026-12"] }]` (`y_range`, `y2_range`, `caption`). In a note or a README: `![](cb:chart/yields?x_range=2024-01..2026-12)`. New limits reopen the review of the claim's text. Ask the person before you choose limits that change what the eye sees.
-- In LaTeX, `\cbfigure{yields}` is the whole figure, `\cbchart{yields}` the picture, `\cbnotes{yields}` its note and sources. `\cbfigure{claim/NAME}` prints the chart as that claim shows it.
+- In LaTeX, `\cbfigure{yields}` is the whole figure, `\cbchart{yields}` the picture, `\cbnotes{yields}` its note and sources. `\cbfigure{claim/NAME}` prints the chart as that claim shows it. The paper needs `\usepackage{graphicx}`, and the build runs `chartbook export tex` before LaTeX. Another project's chart is printed through a claim of this project that shows it.
 - After the data change, `chartbook run` or `chartbook charts draw` draws it again. Until then `chartbook run --check` fails.
 
 Every chart names its dataframes: `depends_on = ["dataframe/x"]` (`data` does it for a chart written as text), or `depends_on = []` for one drawn from no data. `chartbook run --check` fails without it.

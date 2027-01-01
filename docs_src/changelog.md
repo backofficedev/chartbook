@@ -28,7 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The line of sources under a chart is written from its data:** each source once, in alphabetical order, then `sources_last` of `[project]`, such as `Authors' analysis`. `sources_line` on a chart replaces it. ({ref}`config-chart-sources`)
 - **Formulas, a second axis and bars in such a chart:** `y.slope = "dgs10 - dgs2"`, `y2.policy_rate = "effr"`, `type = "bar"`. ChartBook works out that the difference of two series in percent is in percentage points, and asks for the unit where it does not follow.
 - **A claim shows a chart with limits of its own:** `shown_by = [{ asset = "chart/yields", x_range = ["2024-01", "2026-12"] }]`. Its page draws that part, and `\cbfigure{claim/NAME}` prints it in a paper. New limits reopen the review of the claim's text, and not that of the chart. ({ref}`claims-shown-by`)
-- The line of sources stands under a chart that is drawn in a claim, a note or a README too.
+- The line of sources, and the chart's note, stand under a chart that is drawn in a claim, a note or a README too. A chart of another project that you pin is drawn there, and in a catalog as the pinned snapshot had it.
+- `chartbook docs build` draws such charts first, if their data or their entries changed.
 - `chartbook charts draw` draws the charts again without a build, and `chartbook charts get` prints a point. In Python: `chartbook.charts.get`.
 
 - **A chart drawn before its data changed fails `chartbook run --check`,** and a number that cites it is held to the data as they are now.
@@ -38,6 +39,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In a name, a caption or a value that `chartbook export tex` writes, `<`, `>`, `|` and `"` are printed as they are. With LaTeX's default fonts `<` came out as `¡`. `≥`, `≤`, `−` and Greek letters no longer stop pdfLaTeX.
 - A link in a write-up to a chart of a pinned project, `cb:acme/rates:chart/yields`, is checked against its snapshot. It was called broken unless that project locked the chart.
 - The line under a chart begins with `Sources:`, and no longer with `Source(s):`.
+- On a chart's page, what you zoomed to stays when you choose a point or go between light and dark. A link to a point outside of it, or of a hidden line, shows that point.
+- The small picture of a chart with two vertical axes gives each its own scale, and bars that stand side by side do so there.
 - **Name the code that makes an asset, and its method review ends when that code changes:** `code = "src/payrolls.py"` under the asset, or a list, with files, folders and globs; or under `[project]`, for every asset. It is optional. ({ref}`config-code`)
 - **`chartbook review add`, with no asset, goes through that list.** It shows each text, or what made the asset and what changed, and you type approve, reject, skip or quit. A method that was rejected is offered again to the person who rejected it. What a rule asks of a role is left out until you say that the role is yours, `--set role=signoff`.
 - **Rules for reviews that are not met are one line each** in `chartbook audit` and `chartbook run --check`, by the rule's `label`: `A person read every claim: claim/payrolls needs a text review`. `chartbook audit` and `chartbook run` name `chartbook review ls`, which lists them.

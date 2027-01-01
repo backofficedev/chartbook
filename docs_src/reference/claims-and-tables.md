@@ -45,7 +45,9 @@ shown_by = [{ asset = "chart/yields", x_range = ["2024-01", "2026-12"] }]
 | `y_range`, `y2_range` | The same of the axis on the left, and of the one on the right: `[-1, 1]`. Left out, they fit what is seen |
 | `caption` | The words under the chart, in place of its name |
 
-`shown_by = ["chart/yields"]` shows it whole. The claim's page says the limits, and links to the whole chart. Limits need {ref}`a chart written as text <config-text-charts>`.
+`shown_by = ["chart/yields"]` shows it whole. The claim's page says the limits, and links to the whole chart. Limits need {ref}`a chart written as text <config-text-charts>`. On a site built with Sphinx, another project's chart is a link with the limits beside it.
+
+In a catalog, a claim that pins an older snapshot of another project shows the chart as that snapshot had it.
 
 - **The chart is part of what the claim says.** New limits reopen the review of its text, and not the review of how the chart is made.
 - **It is short for a picture at the end of the text:** `![](cb:chart/yields?x_range=2024-01..2026-12)`. Type that yourself to have the chart in another place, in a claim whose text is a file (`body_path`), or in a note or a README.
@@ -305,11 +307,14 @@ FAIL paper.tex:2: \cbchek{7.5\%}{claim/inflation_now\#peak}: \cbchek is no macro
 | `\cbnotes{yields}` | The note and the line of sources, to go under a picture in a figure of your own |
 | `\cbfigure[width=3in]{yields}` | The whole figure: the chart's `name` as its caption, the label `fig:yields`, the picture, the note and the sources. As wide as the text, if you give no width |
 
-The note is the chart's `caption`, and the sources are {ref}`the same line as on the site <config-chart-sources>`. All three take a chart that a script drew too, where it has a picture that LaTeX can read.
+The note is the chart's `caption`, printed as you typed it, and the sources are {ref}`the same line as on the site <config-chart-sources>`. All three take a chart that a script drew too, where it has a picture that LaTeX can read.
 
 - **As a claim shows it:** each of the three takes `claim/NAME` too, and prints the chart with {ref}`the limits of that claim <claims-shown-by>`: `\cbfigure{claim/slope}`, with the label `fig:claim/slope`. Of a claim that shows several charts, `claim/slope/2` is the second.
 - **A figure across two columns** is one of your own, `\begin{figure*}`, with `\cbchart` and `\cbnotes` in it. `\cbfigure` is a whole figure and goes in no other.
 - **After a change of a name, a caption or a source,** export again. Until then `chartbook run --check` says that the paper's file has the old words.
+- **The paper needs `\usepackage{graphicx}`.** Without it LaTeX stops and says so.
+- **Put `chartbook export tex` in your build,** before LaTeX runs, so that the paper has the charts of the data it was built from.
+- **Another project's chart** is printed through a claim of yours that shows it: `shown_by = ["acme/rates:chart/yields"]`, then `\cbfigure{claim/NAME}`.
 - **A chart that cannot be drawn** of its data is left out of the file, and LaTeX stops where the paper has it.
 
 ## Reading claims, tables and charts from Python or CLI

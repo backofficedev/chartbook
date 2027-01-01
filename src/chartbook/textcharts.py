@@ -28,9 +28,11 @@ from __future__ import annotations
 import calendar
 import io
 import json
+import logging
 import math
 import re
 import textwrap
+import warnings
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime
@@ -726,6 +728,8 @@ def pdf_of(figure: Mapping[str, Any]) -> bytes:
 
     :raises ModuleNotFoundError: Where this ChartBook has no matplotlib, which the tool (``chartbook-cli``) brings.
     """
+    # On a new computer matplotlib lists the computer's fonts once, and says so on the terminal, in a build that has nothing to do with them
+    logging.getLogger("matplotlib.font_manager").setLevel(logging.ERROR)
     try:
         import matplotlib
         from matplotlib.backends.backend_pdf import FigureCanvasPdf
@@ -792,7 +796,13 @@ def pdf_of(figure: Mapping[str, Any]) -> bytes:
             axes.xaxis.set_major_formatter(ConciseDateFormatter(locator))
         elif kind == "category":
             long = sum(map(len, named)) + 2 * len(named) > 95  # what fits in one row of the width
-            axes.set_xticks(range(len(named)), named, **({"rotation": 35, "ha": "right", "rotation_mode": "anchor"} if long else {}))
+            steep = len(named) > 26  # and how many fit aslant; upright, 40
+            every = math.ceil(len(named) / 40)
+            in_rows = [textwrap.wrap(one, max(90 // len(named), 1)) for one in named] if long and len(named) <= 7 else []
+            if in_rows and max(map(len, in_rows)) <= 4:  # a few long names: each in rows under its own place
+                long, named = False, ["\n".join(one) for one in in_rows]
+            words = [one if not long or len(one) <= 36 else one[:35].rstrip() + "…" for one in named]
+            axes.set_xticks(range(0, len(named), every), words[::every], **({"rotation": 90 if steep else 35, "ha": "right", "va": "center" if steep else "baseline", "rotation_mode": "anchor"} if long else {}))
             axes.tick_params(axis="x", length=0)
         else:
             axes.set_xlabel(layout["xaxis"]["title"]["text"])
@@ -806,10 +816,17 @@ def pdf_of(figure: Mapping[str, Any]) -> bytes:
             axes.set_xlim(*_places(kind, named)(layout["xaxis"]["range"]))
         if layout.get("showlegend"):
             names = [trace["name"] for trace in traces]
-            drawn.legend(shown, names, loc="outside upper left", ncols=2 if max(map(len, names)) > 28 else 3, frameon=False, handlelength=1.6, columnspacing=1.6)
+            widest = max(map(len, names))
+            drawn.legend(shown, names, loc="outside upper left", ncols=1 if widest > 48 else 2 if widest > 28 else 3, frameon=False, handlelength=1.6, columnspacing=1.6)
         held = io.BytesIO()
         # No time and no version in it: drawn again from the same data, it is the same file
-        drawn.savefig(held, format="pdf", metadata={"Creator": "ChartBook", "Producer": None, "CreationDate": None})
+        with warnings.catch_warnings(record=True) as told:
+            warnings.simplefilter("always")
+            drawn.savefig(held, format="pdf", metadata={"Creator": "ChartBook", "Producer": None, "CreationDate": None})
+    lacking = sorted({chr(int(number)) for one in told for number in re.findall(r"^Glyph (\d+) ", str(one.message))})
+    if lacking:
+        title = (layout.get("title") or {}).get("text") or "A chart"
+        warnings.warn(f"{title}: its PDF has an empty box for {', '.join(lacking[:8])}{' and others' if len(lacking) > 8 else ''}, which the PDF's fonts do not have. Its page shows {'it' if len(lacking) == 1 else 'them'}. For a paper, write them in other letters: a series in its `label`, a name along the axis in the data.", stacklevel=2)
     return held.getvalue()
 
 

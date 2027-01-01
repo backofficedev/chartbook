@@ -93,6 +93,7 @@ date_col = "date"
 sources = ["FRED"]
 series.dgs10 = { name = "10-year Treasury yield", unit = "pct" }
 series.dgs2 = { name = "2-year Treasury yield", unit = "pct" }
+series.effr = { name = "Federal funds rate", unit = "pct" }
 
 [charts.yields]
 name = "Treasury yields"
@@ -109,7 +110,7 @@ Yields rose through the year (Figure~\ref{fig:yields}).
 \cbfigure{yields}
 ```
 
-It prints the caption "Treasury yields", the chart, and two lines under it: `Note: Daily, constant maturity.` and `Sources: FRED, Authors' analysis`. ChartBook writes the sources from the data, and `chartbook run --check` says so when the paper has old ones. For a figure laid out your own way, `\cbchart{yields}` is the picture and `\cbnotes{yields}` the two lines.
+`\cbfigure` needs `\usepackage{graphicx}` in the preamble. It prints the caption "Treasury yields", the chart, and two lines under it: `Note: Daily, constant maturity.` and `Sources: FRED, Authors' analysis`. ChartBook writes the sources from the data, and `chartbook run --check` says so when the paper has old ones. For a figure laid out your own way, `\cbchart{yields}` is the picture and `\cbnotes{yields}` the two lines.
 
 You can cite any point of the chart, by its line and its date:
 

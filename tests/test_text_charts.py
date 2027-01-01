@@ -1,5 +1,7 @@
 """A chart written as a few lines of ``chartbook.toml``: read, drawn for the site and for a paper, and cited by its points."""
 
+import logging
+import math
 import shutil
 import subprocess
 import warnings
@@ -930,3 +932,49 @@ def test_the_commands_draw_and_give_a_point(tmp_path):
     assert CliRunner().invoke(main, ["charts", "get", "chart/yields#dgs10/2026-12-31", "--as", "bps", *there]).output == "418.0\n"
     wrong = CliRunner().invoke(main, ["charts", "draw", "yeilds", *there])
     assert wrong.exit_code == 1 and "writes no chart 'yeilds'" in wrong.output
+
+
+def _of_names(names: list[str]) -> dict:
+    bars = {"type": "bar", "name": "a", "x": names, "y": [1.0] * len(names), "marker": {"color": "#123456"}}
+    return {"data": [bars], "layout": {"title": {"text": "Holders"}, "xaxis": {"type": "category", "categoryarray": names}, "yaxis": {"title": {"text": "Percent"}}}}
+
+
+@pytest.mark.parametrize("names", [
+    ["Money market funds and other short-term investment vehicles", "Households", "Foreign official institutions, central banks"],
+    [f"A country of a long name, number {i}" for i in range(12)], [f"Country number {i}" for i in range(30)], [f"Fund number {i}" for i in range(90)],
+])
+def test_no_name_under_the_bars_of_a_paper_is_written_over_another(monkeypatch, names):
+    from matplotlib.figure import Figure
+
+    kept = []
+    monkeypatch.setattr(Figure, "savefig", lambda self, *a, _was=Figure.savefig, **k: (_was(self, *a, **k), kept.append(self))[0])
+    textcharts.pdf_of(_of_names(names))
+    (axes,) = kept[0].axes
+    ticks = axes.get_xticklabels()
+    apart = axes.transData.transform([(axes.get_xticks()[1], 0)])[0][0] - axes.transData.transform([(axes.get_xticks()[0], 0)])[0][0]
+    turned = ticks[0].get_rotation()
+    thick = ticks[0].get_fontsize() * kept[0].dpi / 72
+    if turned:
+        assert apart * math.sin(math.radians(turned)) >= thick * 0.95
+    else:
+        assert all(one.get_window_extent().width <= apart for one in ticks)
+    assert max(len(one.get_text()) for one in ticks) <= 64
+
+
+def test_letters_that_the_pdf_has_no_face_for_are_named_once():
+    with pytest.warns(UserWarning) as told:
+        textcharts.pdf_of(_of_names(["\u4e2d\u56fd", "\u4e2d"]))
+    (one,) = told
+    assert str(one.message).startswith("Holders: its PDF has an empty box for \u4e2d, \u56fd, which the PDF's fonts do not have. Its page shows them.")
+
+
+def test_the_page_says_the_whole_day_and_the_whole_name_and_a_long_title_in_rows(tmp_path):
+    layout = _draw(_project(tmp_path, CHART.replace('name = "', 'name = "' + "A title of many words " * 6)))["layout"]
+    assert layout["hoverlabel"] == {"namelength": -1} and layout["xaxis"]["hoverformat"] == "%b %-d, %Y"
+    assert layout["title"]["text"].count("<br>") >= 1 and layout["margin"]["t"] > 90 and layout["xaxis"]["automargin"] is True
+
+
+def test_matplotlibs_own_words_are_not_in_a_build():
+    """Its first drawing on a computer said "Matplotlib is building the font cache" over the lines of the build."""
+    textcharts.pdf_of(_of_names(["Banks"]))
+    assert not logging.getLogger("matplotlib.font_manager").isEnabledFor(logging.WARNING)

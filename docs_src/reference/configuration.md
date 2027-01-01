@@ -390,7 +390,9 @@ y = ["dgs10", "dgs2"]
 | `caption` | no | A note under the chart. It is printed as `Note: …` |
 | `sources_line` | no | The whole line of sources, in place of the one that ChartBook writes |
 
-The other keys of a chart work as above, but for `path` and `preview_path`. ChartBook writes `_output/charts/yields.html` for the site and `_output/charts/yields.pdf` for a paper.
+The other keys of a chart work as above, but for `path` and `preview_path`. ChartBook writes `_output/charts/yields.html` for the site and `_output/charts/yields.pdf` for a paper. `chartbook docs build` draws the chart too, if its data or its entry changed.
+
+A chart shows all of its dates. To show a part of it, give the limits in the claim that is about that part ({ref}`claims-shown-by`).
 
 **The name and the unit of a line** are those of the column, {ref}`where the dataframe is declared <config-series>`: `series.dgs10 = { name = "10-year Treasury yield", unit = "pct" }`. A column with no name there is shown by its own. For another name in this chart alone, write a row for each line:
 
@@ -399,7 +401,7 @@ y.dgs10 = { label = "10-year" }
 y.two = { column = "dgs2", label = "2-year" }   # `two` is its name in an address
 ```
 
-**A point has an address:** the chart, the line and the date. `cb:chart/yields#dgs10/2026-12-31` is checked wherever a claim's value is ({doc}`claims-and-tables`). Click a point on the site to see its address, with a button that copies it. Along an axis of numbers it is `#rate/2.5`.
+**A point has an address:** the chart, the line and the date. `cb:chart/yields#dgs10/2026-12-31` is checked wherever a claim's value is ({doc}`claims-and-tables`). Click a point on the site to see its address, with a button that copies it. A site built with Sphinx shows the chart and no addresses. Along an axis of numbers it is `#rate/2.5`.
 
 **What is refused,** with what to do: lines in two units on one axis, a line with no unit beside one that has one, two rows for one date, a column that is not numbers, and a column that is not there. A missing value is a gap in its line, and a value with a gap on both sides is a dot. A monthly series in a daily table is drawn from point to point.
 
@@ -413,7 +415,7 @@ y2.policy_rate = "effr"                 # on the right; the legend says so
 
 `y.slope = "dgs10 - dgs2"` is the short form, and the line is then called `slope`. ChartBook knows that the difference of two series in `pct` is in `pp`, and draws both on one axis. Where a formula multiplies or divides, it asks for the unit: `{ formula = "100 * (dgs10 - dgs2)", unit = "bps" }`. A date on which one of the series has no value has none for the formula.
 
-**Bars** stand over dates, or over names in the order of the rows:
+**Bars** stand over dates, or over names in the order of the rows. Over dates that are one a month, a quarter or a year, each bar stands over its whole month, quarter or year, whichever day of it the data has:
 
 ```toml
 [charts.holders]
@@ -424,7 +426,7 @@ x = "holder"
 y = ["y2025", "y2026"]
 ```
 
-In the address of a bar over a name, a dash stands for each space or sign: `cb:chart/holders#y2026/Non-bank-dealers`.
+In the address of a bar over a name, one dash stands for whatever is not a plain letter, a digit, a dot, `_` or `-`: `cb:chart/holders#y2026/Non-bank-dealers`. A name with no plain letter or digit in it, as one in Chinese, has no address, and the PDF has no letters for it: `chartbook run` names those.
 
 **Filters, lags, joins and styles** are not for here. Make the column in your build, or draw the chart with a script.
 
