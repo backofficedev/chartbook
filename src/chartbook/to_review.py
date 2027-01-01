@@ -195,6 +195,7 @@ def shown(item: ToReview, root: str, what: Any, summaries: Mapping[str, Any]) ->
     from chartbook import reviewed
     from chartbook.audit import _by_reviewer, _here
     from chartbook.indexdiff import _leaves
+    from chartbook.missing import _quoted
 
     record, definition, files = what
     said: list[str] = []
@@ -211,7 +212,7 @@ def shown(item: ToReview, root: str, what: Any, summaries: Mapping[str, Any]) ->
         where = record.get("location") if isinstance(record.get("location"), Mapping) else {}
         said.append(f"To read: {where.get('path') or _here(item.asset, root)}")
     elif definition is None:
-        said.append(f"To read it: chartbook get-docs {item.asset}")
+        said.append(f"To read it: chartbook get-docs {_quoted(item.asset)}")
     else:
         method = {name: one for name, one in (reviewed.method_in(definition, record) or {}).items() if name not in ("kind", "depends_on", "data_format")}
         said += [f"{_CALLED.get(name, name.replace('_', ' ').capitalize())}: {_short(one)}" for name, one in method.items() if one not in (None, "", [], {})]

@@ -505,7 +505,7 @@ def test_a_later_review_of_another_verdict_supersedes_an_old_one(tmp_path, by_0_
         old = tomli.loads(path.read_text(encoding="utf-8"))["review"]
         _write(path, {"review": [*old, {**old[0], "verdict": "rejected", "reviewed_at": "2026-12-20T00:00:00Z"}]})
     else:
-        reviews.add_review(paper, "claim/curve_slope", scope="definition", extra_fields={**PERSON, "verdict": "rejected"})
+        reviews.add_review(paper, "claim/curve_slope", scope="method", extra_fields={**PERSON, "verdict": "rejected"})
         assert len(tomli.loads(path.read_text(encoding="utf-8"))["review"]) == 3  # written beside the old ones, which stay
     refused = _check(paper)
     assert refused.exit_code != 0 and "found 0. Not counted: ann (rejected)." in refused.output, refused.output

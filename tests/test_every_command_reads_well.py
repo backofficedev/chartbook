@@ -49,14 +49,14 @@ REFUSED = (
     *(Line(args, where="out", code=1) for args in (
         "run", "run --check", "lock inputs", "lock outputs", "lock --check", "snapshot", "add acme/up", "audit", "docs build", "docs open",
         "restore", "publish", "link acme/up ../up", "claims get claim/slope#slope", "tables get table/fit#ols/beta", "export tex out.tex",
-        "create-data-glimpses", "review add claim/slope --verdict approved", "path dataframe/copy",
+        "create-data-glimpses", "review add claim/slope --scope text --verdict approved", "path dataframe/copy",
     )),
     Line("lineage", where="out", code=2), Line("trust", where="out"),
     # A name that is nothing here
     *(Line(args, code=1) for args in (
         "path dataframe/cpy", "path acme/up:dataframe/return", "path acme/nobody:dataframe/x", "path nonsense", "get-docs acme/nobody", "get-docs acme/up:dataframe/return",
         "add acme/nobody", "claims get claim/slope#other", "claims get claim/none#slope", "claims show claim/none", "tables get table/fit#ols/gamma", "tables show table/none",
-        "claims write claim/none --set a=1", "audit claim/none", "review add claim/none --verdict approved", "restore file/none", "run nothing",
+        "claims write claim/none --set a=1", "audit claim/none", "review add claim/none --scope text --verdict approved", "restore file/none", "run nothing",
         "data get-path --pipeline acme/up --dataframe none", "data get-path --pipeline acme/nobody --dataframe x", 
         "store own nowhere", "store remove nowhere", "store ls --store nowhere", "store move acme/nobody --to team",
         "store move acme/up --to nowhere", "store forget nobody@example.edu", "store export acme/nobody --latest --to {here}/sent", "store import {here}/study",

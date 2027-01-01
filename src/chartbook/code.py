@@ -58,7 +58,7 @@ def file_hash(data: bytes) -> str:
 
 def hash_of(files: Mapping[str, str]) -> str:
     """One hash for the files of code of an asset, each with its own."""
-    return hashing.format_hash(hashlib.sha256(json.dumps(dict(sorted(files.items())), ensure_ascii=False).encode("utf-8")).hexdigest())
+    return hashing.format_hash(hashlib.sha256(json.dumps(dict(sorted(files.items())), ensure_ascii=False, allow_nan=True).encode("utf-8")).hexdigest())
 
 
 def entries_of(manifest: Mapping[str, Any]) -> dict[str, Mapping[str, Any]]:

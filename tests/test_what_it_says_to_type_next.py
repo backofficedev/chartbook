@@ -51,7 +51,7 @@ class TestFromAnotherFolder:
         assert self._named(computer, "link acme/lone {here}/lone") == ["chartbook add acme/lone"]
 
     def test_a_review_of_what_is_not_pinned(self, computer):
-        assert self._named(computer, "review add acme/lone:dataframe/few --verdict approved") == ["chartbook lock inputs"]
+        assert self._named(computer, "review add acme/lone:dataframe/few --verdict approved --set reviewer=Maya") == ["chartbook lock inputs"]
 
     def test_a_pipeline_that_is_not_declared(self, computer):
         manifest = computer.study / "chartbook.toml"
@@ -63,7 +63,7 @@ class TestFromAnotherFolder:
 class TestItIsTrue:
     def test_a_review_of_a_pipeline_says_the_commit_it_is_at(self, computer):
         pinned = re.search(r"acme/up at (\w{7})", _typed(computer, "lineage"))[1]
-        assert f"Added a review of all of acme/up, at commit {pinned}: " in _typed(computer, "review add acme/up --verdict approved")
+        assert f"Added a review of all of acme/up, at commit {pinned}: " in _typed(computer, "review add acme/up --verdict approved --set reviewer=Maya")
 
     def test_a_lockfile_that_is_gone_is_to_be_committed_when_it_is_made_again(self, computer):
         (computer.study / "chartbook.lock").unlink()

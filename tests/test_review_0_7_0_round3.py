@@ -168,7 +168,7 @@ def test_a_path_dependency_is_reviewed_by_its_id(isolated_env):
     _init_git(report)
     assert not lock.pin(report, store=store).problems
 
-    entry = reviews.add_review(report, "acme/rates:claim/peak", scope="definition", extra_fields=_APPROVED)
+    entry = reviews.add_review(report, "acme/rates:claim/peak", scope="method", extra_fields=_APPROVED)
     assert entry.asset == "rates:claim/peak" and entry.current
     whole = reviews.add_review(report, "acme/rates", extra_fields=_APPROVED)
     assert whole.scope == reviews.PIPELINE_SCOPE and whole.target_hash.startswith(f"commit:{first}")

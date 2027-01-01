@@ -47,7 +47,7 @@ def paper(tmp_path, monkeypatch):
     )
     assert _run(folder, "lock", "inputs").exit_code == 0
     for asset in ("claim/slope", "up:claim/level"):
-        assert _run(folder, "review", "add", asset, "--verdict", "approved", "--set", "reviewer=bob").exit_code == 0
+        assert _run(folder, "review", "add", asset, "--scope", "text", "--verdict", "approved", "--set", "reviewer=bob").exit_code == 0
     return folder
 
 

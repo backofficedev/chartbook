@@ -1644,7 +1644,7 @@ class TestReviewsOfDependencies:
         assert said.startswith("requires >= 1 current definition review")
 
         # A review here of the pinned claim meets it
-        reviews.add_review(report, "rates:claim/peak", scope="definition", extra_fields=_APPROVED)
+        reviews.add_review(report, "rates:claim/peak", scope="method", extra_fields=_APPROVED)
         assert _violations(report, store) == []
 
     def test_a_paper_cloned_with_its_lockfile_is_told_to_fetch_and_not_to_move_its_pins(self, isolated_env, monkeypatch):
@@ -1681,7 +1681,7 @@ class TestReviewsOfDependencies:
     def test_adopt_counts_the_reviews_a_dependency_commits_and_own_does_not(self, isolated_env):
         root, store = isolated_env["root"], isolated_env["store"]
         rates = _upstream_with_a_claim(root)
-        reviews.add_review(rates, "claim/peak", scope="definition", extra_fields=_APPROVED)
+        reviews.add_review(rates, "claim/peak", scope="method", extra_fields=_APPROVED)
         _init_git(rates)
         report = _report_on(root, {"git": str(rates), "mode": "results"}, {})
         assert not lock.pin(report, store=store).problems
@@ -1704,7 +1704,7 @@ class TestReviewsOfDependencies:
     def test_adopt_reads_a_path_dependency_at_its_pinned_commit(self, isolated_env):
         root, store = isolated_env["root"], isolated_env["store"]
         rates = _upstream_with_a_claim(root)
-        reviews.add_review(rates, "claim/peak", scope="definition", extra_fields=_APPROVED)
+        reviews.add_review(rates, "claim/peak", scope="method", extra_fields=_APPROVED)
         _init_git(rates)
         report = _report_on(root, {"path": "../rates", "mode": "results"}, {"dependencies": {"reviews": "adopt"}})
         assert not lock.pin(report, store=store).problems
@@ -1714,7 +1714,7 @@ class TestReviewsOfDependencies:
         """A store dependency whose name here is not its ID: the snapshot's reviews are of the same assets."""
         root, store = isolated_env["root"], isolated_env["store"]
         rates = _upstream_with_a_claim(root)
-        reviews.add_review(rates, "claim/peak", scope="definition", extra_fields=_APPROVED)
+        reviews.add_review(rates, "claim/peak", scope="method", extra_fields=_APPROVED)
         _init_git(rates)
         snapshot.make(rates, store=store)
         report = _report_on(root, {"id": "acme/rates"}, {"dependencies": {"reviews": "adopt"}})

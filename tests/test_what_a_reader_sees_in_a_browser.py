@@ -32,7 +32,7 @@ def catalog(tmp_path_factory):
     root = tmp_path_factory.mktemp("read").resolve()
     with kept_out_of_home(root / "home"):
         commits = history(root)
-        assert cli("review", "add", "claim/now", "--verdict", "approved", "--set", "reviewer=ann", folder=root / "rates").exit_code == 0
+        assert cli("review", "add", "claim/now", "--scope", "text", "--verdict", "approved", "--set", "reviewer=ann", folder=root / "rates").exit_code == 0
         snapshot(root / "rates", "Reviewed")
         commits["acme/rates"].append(_git(root / "rates", "rev-parse", "HEAD").strip()[:7])
         chartbook(root, "catalog build")

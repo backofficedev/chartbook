@@ -91,7 +91,7 @@ def _run(folder, *arguments):
 
 
 def _review(folder, claim, verdict, reviewer="bob"):
-    assert _run(folder, "review", "add", f"claim/{claim}", "--verdict", verdict, "--set", f"reviewer={reviewer}").exit_code == 0
+    assert _run(folder, "review", "add", f"claim/{claim}", "--scope", "text", "--verdict", verdict, "--set", f"reviewer={reviewer}").exit_code == 0
 
 
 SAID = [

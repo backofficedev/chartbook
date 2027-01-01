@@ -1,7 +1,7 @@
 """``chartbook review add`` says a wrong asset name before it asks for a verdict.
 
 ``chartbook review add claim/slop`` answered that the review has no verdict,
-with the line to type: ``chartbook review add claim/slop --verdict approved``.
+with the line to type: ``chartbook review add claim/slop --scope text --verdict approved``.
 Typed, that line then said that ``claim/slop`` is no asset.
 """
 
@@ -57,8 +57,8 @@ def test_a_name_with_no_kind_is_said_before_the_verdict(paper):
 
 
 def test_a_right_name_is_asked_for_its_verdict_and_then_for_its_reviewer(paper):
-    said = _run(paper, "claim/slope")
+    said = _run(paper, "claim/slope", "--scope", "text")
     assert said.exit_code == 1 and "this one has no verdict" in said.output and "  chartbook review add claim/slope " in said.output, said.output
-    said = _run(paper, "claim/slope", "--verdict", "approved")
+    said = _run(paper, "claim/slope", "--scope", "text", "--verdict", "approved")
     assert said.exit_code == 1 and "git has no name for you here" in said.output, said.output
-    assert _run(paper, "claim/slope", "--verdict", "approved", "--set", "reviewer=bob").exit_code == 0
+    assert _run(paper, "claim/slope", "--scope", "text", "--verdict", "approved", "--set", "reviewer=bob").exit_code == 0

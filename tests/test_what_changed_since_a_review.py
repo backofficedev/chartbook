@@ -158,7 +158,7 @@ data = {{ mid = {{ value = 2.0609, unit = "pct" }} }}
 ''')
 
     written("2.07")
-    assert cli("review", "add", "claim/ahead", "--verdict", "approved", "--set", "reviewer=ann", folder=folder).exit_code == 0
+    assert cli("review", "add", "claim/ahead", "--scope", "text", "--verdict", "approved", "--set", "reviewer=ann", folder=folder).exit_code == 0
     assert _reasons(_index(folder)) == {("claim/ahead", "value"): None}
     written("1.95")
     assert _reasons(_index(folder))[("claim/ahead", "value")] == "its numbers changed since: the cited ten_year was 2.07% and is 1.95%"

@@ -240,12 +240,13 @@ def what_changed(
     """
     kept = read(review)
     if review.get("scope") in ("method", "definition"):
-        now_is = definition if review.get("scope") == "definition" else method_in(definition, target)
+        old = review.get("scope") == "definition"  # of a claim's sentence too, so its method may be as it was
+        it, now_is = ("its definition", definition) if old else ("its method", method_in(definition, target))
         of_code = code_changes(review, target, code)
         if is_of_definition(review.get("target_hash"), target):
             return Change(_few(of_code), of_code != ["its code changed since"])
         said = _definition_changes(kept[DEFINITION], now_is) if DEFINITION in kept and now_is is not None else []
-        return Change(_few([f"{_sentence('its method', said).why}", *of_code]), bool(said)) if of_code else _sentence("its method", said)
+        return Change(_few([f"{_sentence(it, said).why}", *of_code]), bool(said)) if of_code else _sentence(it, said)
     if review.get("scope") == "text":
         return _text_is_another(kept, target)
     seen = review.get("spec_hash") or review.get("definition_hash")

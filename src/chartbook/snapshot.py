@@ -863,7 +863,7 @@ def materialize_claims(
         with _staged(staging, f"claims/{name}", store, prefix=f"chartbook-claim-{name}-") as scratch:
             bundle_dir = Path(scratch)
             hashing.stage_claim_bundle(entry, directory, bundle_dir)
-            hashes = hashing.claim_hashes((bundle_dir / "definition.json").read_bytes())
+            hashes = hashing.claim_hashes(hashing.claim_definition_bytes(entry, directory))
             if isinstance(store, PendingSnapshot):
                 stored = store.put(bundle_dir, place=f"{CLAIMS_DIR}/{name}", links=LINKS)
             else:

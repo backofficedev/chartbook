@@ -1634,7 +1634,9 @@ class WhichScope(ValueError):
 
     def __init__(self, asset: str, words: Sequence[str]) -> None:
         self.words = list(words)
-        lines = "\n".join(f"  chartbook review add {asset} --scope {word} --verdict approved" for word in words)
+        from chartbook.missing import _quoted
+
+        lines = "\n".join(f"  chartbook review add {_quoted(asset)} --scope {_quoted(word)} --verdict approved" for word in words)
         super().__init__(f"{which_scope(asset)}\n{lines}")
 
 

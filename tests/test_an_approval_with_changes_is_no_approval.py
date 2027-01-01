@@ -73,7 +73,7 @@ def _run(folder, *arguments):
 
 @pytest.mark.parametrize("verdict", ["accepted with changes", "approved with minor changes", "passed with conditions"])
 def test_a_rule_is_not_met_by_an_approval_with_changes(paper, verdict):
-    assert _run(paper, "review", "add", "claim/slope", "--verdict", verdict, "--set", "reviewer=bob").exit_code == 0
+    assert _run(paper, "review", "add", "claim/slope", "--scope", "text", "--verdict", verdict, "--set", "reviewer=bob").exit_code == 0
     checked = _run(paper, "run", "--check")
     assert checked.exit_code == 1 and f"Not counted: bob ({verdict})" in checked.output, checked.output
     audited = _run(paper, "audit")
@@ -81,7 +81,7 @@ def test_a_rule_is_not_met_by_an_approval_with_changes(paper, verdict):
 
 
 def test_a_rule_is_met_by_an_approval_with_a_full_stop(paper):
-    assert _run(paper, "review", "add", "claim/slope", "--verdict", "Approved.", "--set", "reviewer=bob").exit_code == 0
+    assert _run(paper, "review", "add", "claim/slope", "--scope", "text", "--verdict", "Approved.", "--set", "reviewer=bob").exit_code == 0
     checked = _run(paper, "run", "--check")
     assert checked.exit_code == 0, checked.output
     audited = _run(paper, "audit")

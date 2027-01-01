@@ -11468,7 +11468,7 @@ def review_add(asset_ref, scope, file_path, set_strings, set_toml, verdict, proj
         """What *error* says; of a claim with no --scope, the line as it was typed, once with each."""
         if not isinstance(error, reviews_mod.WhichScope):
             return click.ClickException(_said(error))
-        found = [] if "verdict" in extra and verdict is None else ["--verdict", verdict or "approved"]
+        found = [*([] if "verdict" in extra and verdict is None else ["--verdict", verdict or "approved"]), *who]
         return click.ClickException("\n".join([reviews_mod.which_scope(asset_ref), *(to_type(*found, scope=word) for word in error.words)]))
 
     def asked_for(what: str) -> click.ClickException:
@@ -11481,6 +11481,10 @@ def review_add(asset_ref, scope, file_path, set_strings, set_toml, verdict, proj
         return click.ClickException(what)
 
     a_person = _can_ask()
+    named = isinstance(extra.get("reviewer"), str) and extra["reviewer"].strip()
+    name = None if named else config.get_person_name(base)
+    # What a line to type has too where nobody says who reviews: every refusal below prints a line that is accepted
+    who = [] if named or (name and a_person) else ["--set", "reviewer=NAME", *([] if a_person or "reviewer_type" in extra else ["--set", "reviewer_type=ai"])]
     if asset_ref is None:
         if verdict is not None or "verdict" in extra:
             raise click.UsageError("A verdict is of one asset. Name it, or leave out the verdict to be asked for each: `chartbook review add`.")
@@ -11494,24 +11498,15 @@ def review_add(asset_ref, scope, file_path, set_strings, set_toml, verdict, proj
     if asset_ref is not None and not (isinstance(extra.get("verdict"), str) and extra["verdict"].strip()):
         raise asked_for(
             "A review says what its reviewer found, and this one has no verdict. Give one:\n"
-            + to_type("--verdict", "approved")
+            + to_type("--verdict", "approved", *who)
             + "\n`--verdict rejected`, or a word of your own, says otherwise."
         )
-    named = [("--verdict", extra["verdict"])] if verdict is not None else []
     if not a_person and str(extra.get("reviewer_type")).strip().casefold() == "human":
         raise asked_for("A person's review is typed at a terminal, and nobody is at one here. Say who reviews: `--set reviewer_type=ai`.")
-    if not (isinstance(extra.get("reviewer"), str) and extra["reviewer"].strip()):
-        name = config.get_person_name(base)
-        if name and not a_person:
-            raise asked_for(
-                "Git's name here is a person's, and nobody is at a terminal. Name the reviewer:\n"
-                + to_type(*(word for pair in named for word in pair), "--set", "reviewer=NAME", *(() if "reviewer_type" in extra else ("--set", "reviewer_type=ai")))
-            )
-        if not name:
-            raise asked_for(
-                "A review says who it is by, and git has no name for you here (`git config user.name`). Name the reviewer:\n"
-                + to_type(*(word for pair in named for word in pair), "--set", "reviewer=NAME")
-            )
+    if who:
+        why = "Git's name here is a person's, and nobody is at a terminal." if name else "A review says who it is by, and git has no name for you here (`git config user.name`)."
+        raise asked_for(f"{why} Name the reviewer:\n" + to_type(*(["--verdict", extra["verdict"]] if verdict is not None else []), *who))
+    if not named:
         extra["reviewer"] = name
         extra.setdefault("reviewer_type", "human")  # in git's name, and typed by hand
     first = [key for key in ("reviewer", "reviewer_type", "role", "verdict") if key in extra]

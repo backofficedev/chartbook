@@ -1304,11 +1304,6 @@ def evaluate_review_policies(
                     and reviews_mod.match_review_rule({**r, "current": True}, rule)
                 ]
                 match_desc = ", ".join(f"{k}={v!r}" for k, v in sorted((rule.get("match") or {}).items()))
-                # Or of a model, were its scores the ones it was given for: said, with which changed
-                rescored = [
-                    r for r in reviews_mod.newest_first(reviews_by_asset.get(aid, ()))
-                    if _of_other_scores(r) and reviews_mod.match_review_rule({**r, "current": True}, rule)
-                ]
                 to_review = ["chartbook", "review", "add", _shown(aid), "--scope", scope, "--verdict", "approved"]
                 # Reviews the rule would count but for their verdict: said, with how a rule counts a word of one's own
                 no_approval = [
@@ -1336,7 +1331,6 @@ def evaluate_review_policies(
                                 if no_approval else ""
                             )
                             + "".join(f" {said[0].upper()}{said[1:]}" for said in _stale_pipeline_said(stale_whole[:1]))
-                            + "".join(f" The review by {_format_review_tags([r])} is out of date: {r['why']}." for r in rescored[:1])
                             + (
                                 # Another pipeline's asset is reviewed here, and nothing else said how
                                 f" To review it here:\n  {' '.join(_quoted(word) for word in to_review)}{there}"
@@ -2804,11 +2798,6 @@ def _stale_pipeline_said(revs: Sequence[Mapping[str, Any]]) -> list[str]:
         why = str(r.get("why") or "the pin is not what it reviewed.")
         said.append(f"the review of the whole dependency by {_format_review_tags([r])} is out of date: {why}")
     return said
-
-
-def _of_other_scores(review: Mapping[str, Any]) -> bool:
-    """Whether a review of a model is out of date for its scores, which are others than the ones it was given for: its ``why`` says which."""
-    return bool(review.get("scores_hash") and review.get("why") and not review.get("current"))
 
 
 def _reviews_said(of: AssetReviewSummary) -> str:

@@ -43,7 +43,7 @@ def sites(tmp_path_factory):
         folder.mkdir()
         _pipeline(folder)
         _chartbook(folder, "docs build")
-        _chartbook(folder, "review add claim/peak --set reviewer=<b>z</b> --set verdict=approved")
+        _chartbook(folder, "review add claim/peak --scope text --set reviewer=<b>z</b> --set verdict=approved")
         _commit(folder, "reviewed")
         _chartbook(folder, "run --snapshot")
         manifest = folder / "chartbook.toml"
@@ -241,7 +241,7 @@ def found(tmp_path_factory):
             '[charts.pie]\npath = "./pie.html"\ndepends_on = ["table/summary"]\n[tables.picture]\npath = "./pic.png"\n[notes.front]\npath = "./front.md"\n[notebooks.bar]\npath = "./bar.ipynb"\n', encoding="utf-8")
         subprocess.run(["git", "init", "-q"], cwd=folder, check=True)
         _commit(folder, "first")
-        _chartbook(folder, "review add claim/forecast_band --set reviewer=ann --set verdict=approved")
+        _chartbook(folder, "review add claim/forecast_band --scope text --set reviewer=ann --set verdict=approved")
         _commit(folder, "reviewed")
         _chartbook(folder, "docs build")
         _chartbook(folder, "run --snapshot")

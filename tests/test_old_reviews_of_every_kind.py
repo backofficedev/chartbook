@@ -218,7 +218,7 @@ def test_a_review_of_now_counts_beside_a_snapshot_that_0_8_0_made(tmp_path, monk
     """The catalog said that it holds, and the site of that very version that the dataframe's definition changed: its index has the hash 0.8.0 gave."""
     folder = _project(tmp_path / "rates")
     for asset in BY_0_8_0:
-        reviews.add_review(folder, asset, scope="definition", extra_fields={"verdict": "approved", "reviewer": "ann"})
+        reviews.add_review(folder, asset, scope="method", extra_fields={"verdict": "approved", "reviewer": "ann"})
     _git(folder, "add", "-A")
     _git(folder, "commit", "-qm", "Reviews")
     with monkeypatch.context() as as_it_was:
@@ -234,7 +234,7 @@ def test_a_review_of_now_stands_through_a_number_and_not_through_a_word(tmp_path
     folder = _project(tmp_path / "rates")
     assets = [asset for asset in BY_0_8_0 if asset not in NOT_CHECKED]
     for asset in assets:
-        added = reviews.add_review(folder, asset, scope="definition", extra_fields={"verdict": "approved", "reviewer": "ann"})
+        added = reviews.add_review(folder, asset, scope="method", extra_fields={"verdict": "approved", "reviewer": "ann"})
         assert "[](" in json.dumps(added.kept[reviewed.DEFINITION]), asset
     _with(folder, *CHANGES["a number"])
     assert set(_counts(folder).values()) == {True}
@@ -320,7 +320,7 @@ def test_nothing_is_laid_out_for_a_review_of_now_that_is_out_of_date(tmp_path, m
     """It keeps the definition it is of, and names the hash that every index since 0.9.0 has: another there is another definition."""
     folder = _project(tmp_path / "rates")
     for asset in BY_0_8_0:
-        reviews.add_review(folder, asset, scope="definition", extra_fields={"verdict": "approved", "reviewer": "ann"})
+        reviews.add_review(folder, asset, scope="method", extra_fields={"verdict": "approved", "reviewer": "ann"})
     _with(folder, *CHANGES["a word"])
     _git(folder, "add", "-A")
     _git(folder, "commit", "-qm", "Reviews")

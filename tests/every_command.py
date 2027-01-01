@@ -111,7 +111,7 @@ COMMANDS: dict[str, tuple[Line, ...]] = {
     "publish": (Line("publish", "project"),),
     "push": (Line("push", code=1),),
     "restore": (Line("restore", "lone", where="lone"),),
-    "review add": (Line("review add claim/slope --verdict approved", "project"),),
+    "review add": (Line("review add claim/slope --scope text --verdict approved --set reviewer=Maya", "project"),),
     "review ls": (Line("review ls"), Line("review ls --json")),
     "run": (
         Line("run", "project default team"), Line("run --frozen", "project"), Line("run --remake", "up", where="up"), Line("run --check"),
@@ -843,7 +843,7 @@ def new_computer(root: Path) -> Computer:
         upstream(1, "team")
         typed("up", "store gc --yes --keep-days 0")  # the first is in the trash, for `store gc --undo`; the second goes with the next gc
         upstream(2, "default")
-        typed("study", "review add claim/slope --set reviewer=Maya --set verdict=approved")
+        typed("study", "review add claim/slope --scope text --set reviewer=Maya --set verdict=approved")
         for state, store in ((3, "default"), (4, "team")):
             upstream(state, "team")
             if state == 4:

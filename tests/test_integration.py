@@ -336,10 +336,10 @@ data_path = "./claims/headline.toml"
 
 [[policy.reviews]]
 kinds = ["claim"]
-scope = "definition"
+scope = "method"
 min_count = 1
-match = {{ reviewer_type = "human" }}
-label = "A person approved how the claim is defined"
+match = {{ reviewer_type = "ai" }}
+label = "An agent approved how the claim is made"
 """,
             encoding="utf-8",
         )
@@ -482,9 +482,9 @@ c.write_text("<html><body>gdp</body></html>\\n", encoding="utf-8")
         assert self._run_cli(paper, env, "claims", "check-tex").returncode == 1
         tex.write_text(orig_tex, encoding="utf-8")
 
-        # Add required human definition reviews and verify the audit passes
-        assert self._run_cli(paper, env, "review", "add", "us_treasury_curve:claim/curve_at_end", "--scope", "definition", "--set", "reviewer=alice", "--set", "reviewer_type=human", "--set", "verdict=approved").returncode == 0
-        assert self._run_cli(paper, env, "review", "add", "claim/headline", "--scope", "definition", "--set", "reviewer=alice", "--set", "reviewer_type=human", "--set", "verdict=approved").returncode == 0
+        # Add required method reviews and verify the audit passes
+        assert self._run_cli(paper, env, "review", "add", "us_treasury_curve:claim/curve_at_end", "--scope", "method", "--set", "reviewer=checker", "--set", "reviewer_type=ai", "--set", "verdict=approved").returncode == 0
+        assert self._run_cli(paper, env, "review", "add", "claim/headline", "--scope", "method", "--set", "reviewer=checker", "--set", "reviewer_type=ai", "--set", "verdict=approved").returncode == 0
         from tests.test_model_versions import _git
         _git(paper, "add", "-A")
         _git(paper, "commit", "--quiet", "-m", "Add reviews")

@@ -38,7 +38,7 @@ def _run(folder, *arguments):
 
 
 def _add(folder, *more):
-    return _run(folder, "review", "add", "claim/slope", "--set", "reviewer=bob", *more)
+    return _run(folder, "review", "add", "claim/slope", "--scope", "text", "--set", "reviewer=bob", *more)
 
 
 @pytest.mark.parametrize("date", [
@@ -62,7 +62,7 @@ def test_a_review_with_no_date_in_its_date_is_not_written(paper):
         said = _add(paper, *more, "--set", "reviewed_at=yesterday")
         assert said.exit_code == 1 and f"{SAID} Left out, it is the time now." in " ".join(said.output.split()) and "no verdict" not in said.output, said.output
     assert not (paper / "reviews").exists()
-    answer = json.loads(_run(paper, "review", "add", "claim/slope", "--verdict", "approved", "--set", "reviewed_at=yesterday", "--json").stdout)
+    answer = json.loads(_run(paper, "review", "add", "claim/slope", "--scope", "text", "--verdict", "approved", "--set", "reviewed_at=yesterday", "--json").stdout)
     assert not answer["ok"] and SAID in f"{answer['error']['message']} {answer['error']['hint']}"
     for given in (["--set", "reviewed_at=2026-12-01"], ["--set-toml", "reviewed_at=2026-12-02"], ["--set-toml", "reviewed_at=2026-12-03T10:00:00Z"]):
         assert _add(paper, "--verdict", "approved", *given).exit_code == 0
@@ -73,7 +73,7 @@ def test_a_review_file_with_no_date_in_a_date_is_refused_by_every_reader(paper):
     assert _add(paper, "--verdict", "approved", "--set", "reviewed_at=2026-12-01").exit_code == 0
     file = paper / "reviews" / "slope.toml"
     file.write_text(file.read_text(encoding="utf-8").replace('"2026-12-01"', '"yesterday"'), encoding="utf-8", newline="\n")
-    for command in (["audit"], ["review", "ls"], ["run", "--check"], ["review", "add", "claim/slope", "--verdict", "approved", "--set", "reviewer=cy"]):
+    for command in (["audit"], ["review", "ls"], ["run", "--check"], ["review", "add", "claim/slope", "--scope", "text", "--verdict", "approved", "--set", "reviewer=cy"]):
         said = _run(paper, *command)
         words = " ".join(said.output.split())
         assert said.exit_code == 1 and "slope.toml: review[0]" in words and SAID in words, (command, said.output)

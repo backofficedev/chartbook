@@ -158,15 +158,14 @@ class TestC5ScratchStoresArePerCheck:
 # C6 --------------------------------------------------------------------------------------------
 
 
-def test_c6_an_adopted_review_from_before_070_names_its_owner():
+def test_c6_an_adopted_review_from_before_070_says_why():
     from chartbook import reviews
 
     record = {"content_hash": "sha256:" + "c" * 64, "spec_hash": "sha256:" + "d" * 64}
     reader = reviews._ReviewReader("acme/rates", {}, {"acme/rates:claim/peak": record}, commits={}, adopted=True)
     old = {"asset": "claim/peak", "target_hash": "sha256:" + "a" * 64, "scope": "value", "definition_hash": "sha256:" + "b" * 64}
     (entry,) = reader.entries({"review": [old]}, "r.toml", "reviews/r.toml", "reviews/r.toml")
-    assert "its owner, acme/rates, records it again (`chartbook review add claim/peak` there)" in entry.why
-    assert "record it again, `chartbook" not in entry.why, "the line is its owner's to type, in the owner's folder"
+    assert not entry.current and "recorded before ChartBook 0.7.0" in entry.why
 
 
 # C7 --------------------------------------------------------------------------------------------
@@ -292,7 +291,7 @@ def test_c10_commands_find_the_project_from_a_subfolder(work, store, monkeypatch
         ["ls", "tables"],
         ["ls", "claims"],
         ["export", "tex", "out.tex"],
-        ["review", "add", "claim/fitc", "--verdict", "approved", "--set", "reviewer=ann"],
+        ["review", "add", "claim/fitc", "--scope", "text", "--verdict", "approved", "--set", "reviewer=ann"],
     ):
         result = _cli(*args)
         assert result.exit_code == 0, (args, result.output)
@@ -324,7 +323,7 @@ def test_c13_files_written_are_named_from_here_and_quoted(work, store, monkeypat
     elsewhere = work / "elsewhere"
     elsewhere.mkdir()
     monkeypatch.chdir(elsewhere)
-    result = _cli("review", "add", "claim/fitc", "--verdict", "approved", "--set", "reviewer=ann", "--project-dir", str(folder))
+    result = _cli("review", "add", "claim/fitc", "--scope", "text", "--verdict", "approved", "--set", "reviewer=ann", "--project-dir", str(folder))
     assert result.exit_code == 0, result.output
     assert f": '{folder / 'reviews' / 'fitc.toml'}'" in result.output or f': "{folder / "reviews" / "fitc.toml"}"' in result.output
     monkeypatch.chdir(folder)
@@ -389,12 +388,12 @@ def test_c15_json_keys(work, store):
 
 def test_c16_the_same_review_again_is_not_written_twice(work, store):
     folder = _paper(work)
-    args = ("review", "add", "claim/fitc", "--verdict", "approved", "--set", "reviewer=ann", "--project-dir", str(folder))
+    args = ("review", "add", "claim/fitc", "--scope", "text", "--verdict", "approved", "--set", "reviewer=ann", "--project-dir", str(folder))
     assert _cli(*args).exit_code == 0
     again = _cli(*args)
     assert again.exit_code == 0 and "already. Nothing was written." in again.output
     assert (folder / "reviews" / "fitc.toml").read_text(encoding="utf-8").count("[[review]]") == 1
-    other = _cli("review", "add", "claim/fitc", "--verdict", "approved", "--set", "reviewer=bob", "--project-dir", str(folder))
+    other = _cli("review", "add", "claim/fitc", "--scope", "text", "--verdict", "approved", "--set", "reviewer=bob", "--project-dir", str(folder))
     assert "Added" in other.output
     # Two entries by one reviewer, written by hand: the audit names and counts her once
     path = folder / "reviews" / "fitc.toml"
@@ -511,7 +510,7 @@ def test_f3_project_dir_is_the_folder_given_and_the_walk_up_says_where(work, sto
     monkeypatch.chdir(work)
     result = CliRunner().invoke(main, ["audit", "--project-dir", str(empty)])
     assert result.exit_code == 1 and "No chartbook.toml in " in result.output, result.output
-    for args in (["claims", "check-tex"], ["ls", "claims"], ["review", "add", "claim/fitc", "--verdict", "approved", "--set", "reviewer=ann"]):
+    for args in (["claims", "check-tex"], ["ls", "claims"], ["review", "add", "claim/fitc", "--scope", "text", "--verdict", "approved", "--set", "reviewer=ann"]):
         refused = CliRunner().invoke(main, [*args, "--project-dir", str(empty)])
         assert refused.exit_code != 0 and "No chartbook.toml in " in refused.output, (args, refused.output)
     monkeypatch.chdir(empty)
@@ -549,19 +548,19 @@ def test_f4_review_add_file_is_named_from_the_current_folder(work, store, monkey
     sub = folder / "reviews"
     sub.mkdir()
     monkeypatch.chdir(sub)
-    result = _cli("review", "add", "claim/fitc", "--verdict", "approved", "--set", "reviewer=ann", "--file", "my.toml")
+    result = _cli("review", "add", "claim/fitc", "--scope", "text", "--verdict", "approved", "--set", "reviewer=ann", "--file", "my.toml")
     assert result.exit_code == 0, result.output
     assert (sub / "my.toml").is_file() and not (folder / "my.toml").exists()
     # Named from here, it is refused as here names it
     other = folder / "notes_here"
     other.mkdir()
     monkeypatch.chdir(other)
-    result = _cli("review", "add", "claim/fitc", "--verdict", "approved", "--set", "reviewer=ann", "--file", "my.toml")
+    result = _cli("review", "add", "claim/fitc", "--scope", "text", "--verdict", "approved", "--set", "reviewer=ann", "--file", "my.toml")
     assert result.exit_code == 1 and "notes_here/my.toml is not a file" in result.output, result.output
     elsewhere = work / "elsewhere"
     elsewhere.mkdir()
     monkeypatch.chdir(elsewhere)
-    result = _cli("review", "add", "claim/fitc", "--verdict", "approved", "--set", "reviewer=ann", "--file", "../paper/reviews/mine.toml", "--project-dir", str(folder))
+    result = _cli("review", "add", "claim/fitc", "--scope", "text", "--verdict", "approved", "--set", "reviewer=ann", "--file", "../paper/reviews/mine.toml", "--project-dir", str(folder))
     assert result.exit_code == 0, result.output
     assert (folder / "reviews" / "mine.toml").is_file()
 
