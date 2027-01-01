@@ -63,7 +63,7 @@ def test_each_pick_is_a_series_to_draw_or_to_reckon_with(tmp_path):
     assert textcharts.unit_over(figure["layout"], "yaxis") == "Basis points"
     spread = _draw(_project(tmp_path, PICKS + 'y.spread = "italy - spain"\n'))["data"]
     assert [(one["name"], one["y"]) for one in spread] == [("spread", [60.0, 61.0, 70.0])]
-    assert charts.get("chart/cds#spread/2026-03-01", project_dir=tmp_path) == 61.0
+    assert charts.get("chart/cds#spread/2026-03-01", project_dir=tmp_path).value == 61.0
 
 
 def test_a_lag_stays_within_its_own_rows(tmp_path):

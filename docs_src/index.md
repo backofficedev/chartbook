@@ -265,6 +265,7 @@ guide/audit-a-result
 reference/cli
 reference/json
 reference/configuration
+reference/chart-formulas
 reference/claims-and-tables
 reference/sites
 reference/vocabulary

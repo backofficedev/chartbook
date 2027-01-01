@@ -1,0 +1,98 @@
+# Lags, changes and logs in a chart
+
+A line of {ref}`a chart written as text <config-text-charts>` can be worked out from the columns of its dataframe:
+
+```toml
+[charts.inflation]
+name = "Inflation"
+data = "dataframe/macro"
+y.year = "cpi.pct_change('1y')"                       # percent change from a year earlier
+y.quarter = "cpi.pct_change('3mo').annualized()"      # over three months, at an annual rate
+y.smooth = "cpi.pct_change('1y').rolling_mean('6mo')" # its six-month average
+shade = "usrec"                                       # grey where this column is 1
+```
+
+The words are those of [polars](https://docs.pola.rs), so most of them are known to you. One thing differs, on purpose: **a length of time goes by the calendar, and not by rows.** `'1y'` before March 2026 is March 2025, also where a month is missing in between. ChartBook works the numbers out itself. A formula is not Python, and does not run in polars.
+
+## A length of time
+
+| Written | Is |
+|---|---|
+| `'1y'`, `'5y'` | years |
+| `'1q'` | quarters |
+| `'3mo'`, `'12mo'` | months |
+| `'4w'` | weeks |
+| `'30d'` | days |
+
+How often a series has a value is read from its dates, for each column on its own.
+
+- **Monthly, quarterly, yearly:** the month, quarter or year that long before, on whichever day of it the value is dated. `'1mo'` of quarterly data is refused.
+- **Weekly:** weeks are counted, and `'1y'` is 52 of them. `'1mo'` is refused: write `'4w'`.
+- **Daily:** the same date that long before, or the last day with a value in the six days before it. So a date that fell on a weekend takes the Friday.
+- **With nothing in the brackets,** `.diff()` is from one period earlier: the month before, or for daily data the value before.
+- **A number** in the brackets, as in `.rolling_mean(200)`, counts values: 200 trading days. It is read for daily data only. For monthly data `12` would be wrong as soon as a month is missing, so ChartBook asks for `'12mo'`.
+
+## The methods
+
+| Method | Gives | In |
+|---|---|---|
+| `x.shift('1y')` | its value a year earlier | the unit of `x` |
+| `x.diff('1y')` | the change from a year earlier | the unit of `x`; of percent, percentage points |
+| `x.pct_change('1y')` | the percent change from a year earlier | percent |
+| `x.pct_change('3mo').annualized()` | the same as an annual rate, compounded | percent |
+| `x.log()` | the natural log | natural log |
+| `x.log().diff('1y')` | the log change; `.annualized()` may follow | percent |
+| `x.exp()`, `x.abs()` | the exponential, the absolute value | of `exp`, what you say; of `abs`, the unit of `x` |
+| `x.rolling_mean('12mo')` | the average of the last 12 months. Also `rolling_sum`, `rolling_min`, `rolling_max`, `rolling_median`, `rolling_std` | the unit of `x` |
+| `x.monthly('mean')` | one value a month: `'mean'`, `'last'`, `'first'`, `'sum'`, `'min'`, `'max'` or `'product'`. Also `weekly`, `quarterly`, `yearly` | the unit of `x` |
+| `100 * x / x.at('2019-12')` | an index that is 100 in December 2019 | Index, 2019-12 = 100 |
+| `x.cum_sum()` | the running total | the unit of `x` |
+| `(1 + r).cum_prod()` | what 1 has grown to, of returns `r` in decimals | Growth of 1 |
+
+They follow one another, and stand in a formula with `+ - * / **` and brackets: `cpi.pct_change('1y') - wages.pct_change('1y')`.
+
+## Percent
+
+**A percent change is a fraction inside a formula, and percent on the chart.** `cpi.pct_change('1y')` is 0.032 to the formula, as in polars, so `1 + cpi.pct_change('1y')` means what it says. It is drawn, and cited, as 3.2. `100 * cpi.pct_change('1y')` draws the same line.
+
+To put it together with a series that is in percent already, write `100 *` before it:
+
+```toml
+y.real = "dgs10 - 100 * cpi.pct_change('1y')"
+```
+
+Without the `100 *` this is refused, and not drawn a hundred times too small.
+
+**The change of a rate is `.diff()`.** A percent change of something in percent is refused, as readers take "up 10 percent" for 10 points. If you mean it, write `dgs10 / dgs10.shift('1y') - 1`, and say its unit.
+
+## Two frequencies in one formula
+
+Refused, until they are the same. Say how the finer one becomes the coarser:
+
+```toml
+y.spread = "dgs10.monthly('mean') - fedfunds"
+```
+
+A month that has not ended has no value yet.
+
+## A value that is missing
+
+A missing month is a gap in the line, and so is all that needs it. A percent change from zero or below, and a log of it, is a gap too, and `chartbook run` says how many there are. An average over a year needs each of its months. `rolling_mean('12mo', min_samples=10)` is content with ten.
+
+`cum_sum` and `cum_prod` go on over a hole, as if nothing had happened in it, and ChartBook warns of it.
+
+## What the line is called
+
+ChartBook writes it: "CPI, percent change from a year earlier". For words of your own, or a formula of several series, write a `label`:
+
+```toml
+y.real = { formula = "dgs10 - 100 * cpi.pct_change('1y')", label = "Real 10-year yield" }
+```
+
+## Beside FRED
+
+For monthly and quarterly data, these are the numbers of FRED's graphs: change, change from a year ago, percent change, compounded annual rate of change and natural log. Two things differ. For daily data, `'1y'` goes to the same date a year before, or the last one with a value. And where a percent change would divide by a number that is zero or below, FRED draws one, and ChartBook leaves a gap.
+
+## What is left to your build
+
+Seasonal adjustment, filling gaps, joining tables, a lead, and all that needs times of day. A column that your script makes can be tested there.

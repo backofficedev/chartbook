@@ -387,6 +387,9 @@ y = ["dgs10", "dgs2"]
 | `y` | yes | The columns to draw, one line each |
 | `y2` | no | The same, read on a second axis, on the right. `y` and `y2` have 8 lines at most together |
 | `type` | no | `"bar"` draws `y` as bars. `y2` is always lines |
+| `y_scale` | no | `"log"` for a log axis, in a chart of lines with no `y2`. The numbers on it stay those of the data |
+| `shade` | no | A column that is 1 where the chart is to be grey, such as in recessions, and 0 elsewhere. Its name is in the legend |
+| `pick`, `value` | no | For a table with a row for each country or firm: {ref}`below <config-text-charts-pick>` |
 | `x` | no | The column along the bottom: dates or numbers, and for bars names too. Left out, it is the dataframe's `date_col` |
 | `name` | no | The title on the site, and the caption of the figure in a paper |
 | `caption` | no | A note under the chart. It is printed as `Note: …` |
@@ -405,9 +408,9 @@ y.two = { column = "dgs2", label = "2-year" }   # `two` is its name in an addres
 
 **A point has an address:** the chart, the line and the date. `cb:chart/yields#dgs10/2026-12-31` is checked wherever a claim's value is ({doc}`claims-and-tables`). Click a point on the site to see its address, with a button that copies it. A site built with Sphinx shows the chart and no addresses. Along an axis of numbers it is `#rate/2.5`.
 
-**What is refused,** with what to do: lines in two units on one axis, a line with no unit beside one that has one, two rows for one date, a column that is not numbers, and a column that is not there. A missing value is a gap in its line, and a value with a gap on both sides is a dot. A monthly series in a daily table is drawn from point to point.
+**What is refused,** with what to do: lines in two units on one axis, a line with no unit beside one that has one, two rows for one date, a column that is not numbers, and a column that is not there. A missing value is a gap in its line, and a value with a gap on both sides is a dot. A holiday is no gap: a daily line goes on over up to six days. A monthly series in a daily table is drawn from month to month.
 
-**A formula** has series of the dataframe, numbers, `+ - * /` and brackets. Its key is the line's name in an address:
+**A formula** has series of the dataframe, numbers, `+ - * / **` and brackets, and lags, changes, percent changes, averages and logs, such as `cpi.pct_change('1y')`. {doc}`chart-formulas` has them all. Its key is the line's name in an address:
 
 ```toml
 y.dgs10 = { label = "10-year" }
@@ -430,7 +433,22 @@ y = ["y2025", "y2026"]
 
 In the address of a bar over a name, one dash stands for whatever is not a plain letter, a digit, a dot, `_` or `-`: `cb:chart/holders#y2026/Non-bank-dealers`. A name with no plain letter or digit in it, as one in Chinese, has no address, and the PDF has no letters for it: `chartbook run` names those.
 
-**Filters, lags and joins** are not for here: make the column in your build. Colours and letters are the same for all the charts of a project ({ref}`config-chart-style`). For one that looks like no other, use a script.
+(config-text-charts-pick)=
+**A table with a row for each country or firm** has many rows for one date. Name the rows of each line by their columns, and the column of the numbers:
+
+```toml
+[charts.cds]
+name = "Sovereign CDS"
+data = "dataframe/cds"
+pick.italy = { country = "Italy", tenor = "5Y" }
+pick.spain = { country = "Spain", tenor = "5Y" }
+value = "spread"
+y = ["italy", "spain"]
+```
+
+A pick is then a series like any other. It can stand in a formula without being drawn, `y.gap = "italy - spain"`, and a lag stays within its rows. Each pick needs one row for each date. Its unit is that of the `value` column.
+
+**Other filters, and joins,** are not for here: make the column in your build. Colours and letters are the same for all the charts of a project ({ref}`config-chart-style`). For one that looks like no other, use a script.
 
 **If you share the project,** write `requires_chartbook = ">=0.9.3"` under `[project]` with the first such chart, so that an older ChartBook says to upgrade. `chartbook review add` writes it too.
 

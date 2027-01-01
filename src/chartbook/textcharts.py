@@ -518,7 +518,7 @@ def make_figure(name: str, entry: Mapping[str, Any], frame, dataframe: Mapping[s
     days = _days(x)
     traces, unit_of = [], {}
     for number, line in enumerate(spec.lines):
-        y = _computed(line, numbers_of, days, stored) if line.formula else numbers_of[line.column]
+        y = _computed(name, line, numbers_of, days, stored) if line.formula else numbers_of[line.column]
         what = f"{line.key!r}, {line.formula}, of {spec.data}" if line.formula else f"{found[line.column][0]!r} of {spec.data}"
         endless = next((at for at, one in zip(x, y) if isinstance(one, float) and math.isinf(one)), None)
         if endless is not None:
@@ -526,7 +526,7 @@ def make_figure(name: str, entry: Mapping[str, Any], frame, dataframe: Mapping[s
             raise TextChartError(f"{what} {why} where {x_name} is {endless}, which cannot be drawn." + (" Leave that row empty in the script that writes the dataframe." if line.formula else ""))
         as_bars = bars and not line.right
         if spec.log and (below := sum(one is not None and one <= 0 for one in y)):
-            warnings.warn(f"{line.key!r} has no place on a log axis where it is zero or below: {below} gap{'s' if below > 1 else ''} in the line.", stacklevel=2)
+            warnings.warn(f"chart/{name}: {line.key!r} has no place on a log axis where it is zero or below: {below} gap{'s' if below > 1 else ''} in the line.", stacklevel=2)
             y = [None if one is None or one <= 0 else one for one in y]
         kept_x, kept_y = [list(one) for one in zip(*((at, one) for at, one in zip(x, y) if one is not None))] or [[], []] if as_bars else _line_through(x, y, days)
         if not kept_y:
@@ -918,7 +918,7 @@ def _days(x: list) -> Optional[list[date]]:
     return None
 
 
-def _computed(line: Line, numbers_of: Mapping[str, list], days: Optional[list[date]], stored: Mapping[str, Optional[str]]) -> list:
+def _computed(name: str, line: Line, numbers_of: Mapping[str, list], days: Optional[list[date]], stored: Mapping[str, Optional[str]]) -> list:
     """A formula's numbers, in the unit that the line is drawn in: none where one of its series has none."""
     assert line.formula is not None
     tree = formulas.parse(line.formula)
@@ -933,7 +933,7 @@ def _computed(line: Line, numbers_of: Mapping[str, list], days: Optional[list[da
     except formulas.FormulaError as error:
         raise TextChartError(f'{line.key} = "{line.formula}": {error}') from None
     for why, count in left_out.items():
-        warnings.warn(f'{line.key} = "{line.formula}" {why}' + (f": {count} gap{'s' if count > 1 else ''} in the line." if why.startswith("has no") else "."), stacklevel=2)
+        warnings.warn(f'chart/{name}: {line.key} = "{line.formula}" {why}' + (f": {count} gap{'s' if count > 1 else ''} in the line." if why.startswith("has no") else "."), stacklevel=2)
     # Without the noise of binary arithmetic: 4.18 - 3.47 is 0.71, and not 0.7099999999999995. And 0/0 is no gap in the data
     return [None if one is None else math.inf if not math.isfinite(one) else units._without_noise(one * times) for one in result.values]
 
@@ -1333,7 +1333,9 @@ def figure_now(project_dir: Union[str, Path], name: str, manifest: Mapping[str, 
     :raises TextChartError: Where the data are here, and the chart cannot be drawn of them.
     """
     try:
-        return _figure_now(name, manifest, Path(project_dir).resolve())
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")  # of the gaps in a line, which are said as it is drawn
+            return _figure_now(name, manifest, Path(project_dir).resolve())
     except DataNotThereError:
         return None
 

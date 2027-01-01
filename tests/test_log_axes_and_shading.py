@@ -8,6 +8,7 @@ import polars as pl
 import pytest
 
 from chartbook import shown, textcharts
+from chartbook.writers.react import thumbnail
 
 HEAD = """\
 [project]
@@ -81,7 +82,7 @@ def test_every_log_axis_holds_its_values_with_a_few_ticks():
 
 
 def test_zero_has_no_place_on_a_log_axis_and_a_warning_says_so(tmp_path):
-    with pytest.warns(UserWarning, match="'gdp' has no place on a log axis where it is zero or below: 2 gaps in the line"):
+    with pytest.warns(UserWarning, match="chart/gdp: 'gdp' has no place on a log axis where it is zero or below: 2 gaps in the line"):
         figure = _figure(tmp_path, LOG, gdp=[1.0, 0.0, -3.0, 4.0, 5.0, 6.0])
     assert figure["data"][0]["y"] == [1.0, None, 4.0, 5.0, 6.0]
     with pytest.warns(UserWarning), pytest.raises(ValueError, match="A log axis has no place for a value that is zero or below"):
@@ -163,3 +164,8 @@ def test_bars_made_monthly_of_days_stand_over_their_months(tmp_path):
 
 def test_the_same_places_for_plotly_and_for_the_pdf():
     assert math.isclose(textcharts.ends_of({"type": "log", "range": [math.log10(3), math.log10(300)]})[0], 3)
+
+
+def test_the_small_picture_of_a_log_axis_is_one_too(tmp_path):
+    (line,) = thumbnail(_figure(tmp_path, LOG, gdp=[1.0, 10.0, 100.0, 1000.0, 1e4, 1e5])) or []
+    assert [round(y, 2) for _, y in line["pts"]] == [0, 0.2, 0.4, 0.6, 0.8, 1]

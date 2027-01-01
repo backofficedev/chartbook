@@ -1,6 +1,8 @@
 """The formulas of a chart's lines: their numbers beside FRED's, what each is in, and what is refused (:mod:`chartbook.formulas`)."""
 
+import re
 from datetime import date, timedelta
+from pathlib import Path
 
 import pytest
 
@@ -169,3 +171,43 @@ def test_formulas_that_need_steps_in_an_order():
     unit, found, _ = _of("unrate.rolling_mean('3mo') - unrate.rolling_mean('3mo').shift('1mo').rolling_min('12mo')", columns, {"unrate": "pct"})
     assert unit == "pp" and found[35] == 0 and found[36] == pytest.approx(1 / 3) and found[-1] == pytest.approx(1)
     assert _of("spx - spx.rolling_mean(200)", DAILY)[1][-1] == pytest.approx(99.5)
+
+
+# --- the page that teaches them ---------------------------------------------------------------
+
+PAGE = (Path(__file__).parents[1] / "docs_src/reference/chart-formulas.md").read_text(encoding="utf-8")
+#: What the series on the page are in
+UNITS = {"x": "index", "cpi": "index", "wages": "index", "dgs10": "pct", "fedfunds": "pct", "r": "decimal"}
+
+
+def _taught() -> list:
+    """Each formula of the page: those of its TOML, and those of its table, with one of each kind it lists beside them."""
+    in_toml = re.findall(r'^y\.\w+ = (?:\{ formula = )?"([^"]+)"', PAGE, re.M)
+    table = PAGE.partition("## The methods")[2].partition("They follow one another")[0]
+    in_table = [one for row in re.findall(r"^\| (.+?) \| ", table, re.M) for one in re.findall(r"`([^`]+)`", row)]
+    assert len(in_toml) >= 6 and len(in_table) >= 12
+    return list(dict.fromkeys([*in_toml, *in_table, "dgs10 / dgs10.shift('1y') - 1", "x.rolling_mean('12mo', min_samples=10)"]))
+
+
+@pytest.mark.parametrize("formula", _taught())
+def test_every_formula_of_the_page_is_read_and_has_numbers(formula):
+    tree = formulas.parse(formula)
+    formulas.unit_of(tree, UNITS)
+    months = [date(year, month, 1) for year in range(2017, 2024) for month in range(1, 13)]
+    days = [date(2019, 1, 1) + timedelta(days=at) for at in range(900)]
+    daily = "monthly(" in formula
+
+    def series(name: str) -> Series:
+        over = days if daily and name != "fedfunds" else months
+        return Series.of(over, [0.01 if name == "r" else 1.0 + 0.001 * at for at in range(len(over))])
+
+    if daily and "fedfunds" in formula:  # of one table, where a monthly column is empty on most days
+        monthly = Series.of(days, [1.0 if day.day == 1 else None for day in days])
+        result = formulas.value(tree, lambda name: monthly if name == "fedfunds" else series(name))
+    else:
+        result = formulas.value(tree, series)
+    assert any(one is not None for one in result.values), formula
+
+
+def test_the_page_names_every_method():
+    assert [one for one in formulas.METHODS if one not in PAGE] == []

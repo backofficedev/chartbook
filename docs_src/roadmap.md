@@ -206,6 +206,7 @@ decided or found out first. They are roughly in order of how soon they could sta
 A chart can be a few lines of `chartbook.toml` ({ref}`config-text-charts`). What it cannot do yet:
 
 - Points of the Plotly charts that scripts draw, more than one dataframe in a chart, and the formatting rules of a journal or an office.
+- A line at a level, such as a target of 2 percent, a lead, and picks in different units out of one table ({doc}`reference/chart-formulas`).
 
 Known, and left for now:
 
@@ -213,7 +214,7 @@ Known, and left for now:
 - For a project of such charts alone, `chartbook run --upstream` without trust asks for trust to run its script, and `chartbook run` there says that its `build` script was not run. It has no script.
 - Once a project has such a chart, a review of any asset there asks for 0.9.3, and the message gives the review as the reason. The reason is the charts.
 
-Filters and joins stay out: they are for the build. So is the style of a single chart: a project has one for all of them ({ref}`config-chart-style`).
+Joins, and filters other than `pick`, stay out: they are for the build. So is the style of a single chart: a project has one for all of them ({ref}`config-chart-style`).
 
 ## Checks to add
 
