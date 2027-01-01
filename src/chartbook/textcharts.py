@@ -39,6 +39,8 @@ DRAWN_IN = "./_output/charts"
 MOST_LINES = 8
 #: The colours of the lines, in order: the site's own (``web/src/index.css``, ``--s1`` to ``--s8``)
 COLORS = ("#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948")
+#: What a line's key is made of: what an address takes (:mod:`chartbook.refs`)
+_KEY = re.compile(r"[A-Za-z0-9._-]+")
 #: What a line's table may say
 _LINE_KEYS = ("label", "column")
 #: Fields that only a chart written as text has
@@ -117,7 +119,6 @@ def expand(raw_manifest: dict) -> None:
 
 def read_spec(name: str, entry: Mapping[str, Any]) -> Spec:
     """What a chart's entry says to draw. :raises TextChartError: Naming the field that is wrong, and what to write."""
-    from chartbook.claims import validate_part
     from chartbook.refs import parse_asset_ref
 
     example = 'data = "dataframe/treasury_yields"\ny = ["dgs10", "dgs2"]'
@@ -155,14 +156,11 @@ def read_spec(name: str, entry: Mapping[str, Any]) -> Spec:
     if len(lines) > MOST_LINES:
         raise TextChartError(f"`y` names {len(lines)} lines, and a chart has at most {MOST_LINES}, whose colours can be told apart. Make two charts.")
     for line in lines:
-        try:
-            if len(validate_part(line.key)) != 1:
-                raise ValueError
-        except ValueError:
+        if not _KEY.fullmatch(line.key) or line.key in (".", ".."):
             raise TextChartError(
-                f"{line.key!r} cannot be part of an address (#{line.key}/2026-12-31): it has a space or a slash. "
+                f"{line.key!r} cannot be part of an address (#{line.key}/2026-12-31), which takes letters, digits, '.', '_' and '-'. "
                 f'Give the line a short key: y.short_key = {{ column = "{line.column}" }}'
-            ) from None
+            )
     x = entry.get("x")
     if x is not None and (not isinstance(x, str) or not x.strip()):
         raise TextChartError('`x` is the name of one column, such as x = "date".')
@@ -273,8 +271,8 @@ def _x_values(column, name: str, data: str) -> list:
     import polars as pl
 
     if column.dtype == pl.String:
-        for kind in (pl.Date, pl.Datetime):
-            read = column.str.strptime(kind, strict=False) if kind == pl.Datetime else column.str.to_date("%Y-%m-%d", strict=False)
+        for pattern in ("%Y-%m-%d", "%Y-%m-%dT%H:%M:%S%.f", "%Y-%m-%d %H:%M:%S%.f"):
+            read = column.str.strptime(pl.Date if pattern == "%Y-%m-%d" else pl.Datetime, pattern, strict=False)
             if read.null_count() == 0:
                 column = read
                 break
@@ -407,6 +405,11 @@ def make_figure(name: str, entry: Mapping[str, Any], frame, dataframe: Mapping[s
     }
 
 
+def as_address(at: object) -> str:
+    """A place along the axis as an address has it: ``2026-12-31``, and of a time ``2026-12-31T09-30-00``, since an address takes no colon (``web/src/chartPoint.ts`` too)."""
+    return at.replace(":", "-") if isinstance(at, str) else units.as_stored(at)
+
+
 def points(figure: Mapping[str, Any]) -> dict:
     """The points of a figure ChartBook drew: each line by its key, a labelled vector of its values by date. Empty for a chart that a script drew.
 
@@ -424,7 +427,7 @@ def points(figure: Mapping[str, Any]) -> dict:
         if not isinstance(about, Mapping) or not isinstance(about.get("series"), str) or not isinstance(x, list) or not isinstance(y, list):
             continue
         unit = about.get("unit") if isinstance(about.get("unit"), str) else None
-        found[about["series"]] = ClaimVector({units.as_stored(at): one for at, one in zip(x, y) if type(one) in (int, float)}, unit=unit)
+        found[about["series"]] = ClaimVector({as_address(at): one for at, one in zip(x, y) if type(one) in (int, float)}, unit=unit)
     return found
 
 

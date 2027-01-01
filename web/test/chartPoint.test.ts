@@ -17,6 +17,12 @@ test("an address names one point, and a point gives its address back", () => {
   assert.equal(addressOf(fig(), point.trace, point.index), "dgs10/2026-12-31");
 });
 
+test("a time has no colon in an address, which takes none", () => {
+  const timed = { data: [{ x: ["2026-12-31T09:30:00"], y: [1], meta: { series: "a" } }], layout: { meta: { chartbook: "text" } } };
+  assert.equal(addressOf(timed, 0, 0), "a/2026-12-31T09-30-00");
+  assert.equal(findPoint(timed, "a/2026-12-31T09-30-00")?.y, 1);
+});
+
 test("nothing is found where the chart has no value, no such line, or was drawn by a script", () => {
   for (const address of ["dgs2/2026-12-30", "dgs10/2020-01-01", "dgs30/2026-12-31", "dgs10", ""]) assert.equal(findPoint(fig(), address), null, address);
   assert.equal(addressOf(fig(), 1, 0), undefined);

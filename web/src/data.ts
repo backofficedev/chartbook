@@ -174,6 +174,8 @@ export interface Rec {
   page_cb_links?: Record<string, Record<string, CbLink>>;
   /** Assets or site pages linking to this record via cb: links */
   cited_by?: string[];
+  /** Of a chart that ChartBook drew (chartbook.textcharts): its points have addresses, chartPoint.ts */
+  points?: boolean;
   /** Of a chart: the note under it */
   caption?: string;
   /** Of a chart: the line that says where its data are from, whole, or "" (chartbook.provenance.sources_line) */
@@ -294,6 +296,7 @@ export const tables = ofKind("Table");
  */
 export function useNativePlot(r: Rec): boolean {
   if (!r.figure) return false;
+  if (r.points) return true; // its points are marked and linked here, which a frame's are not
   if (r.loads === "missing" || (r.loads === "beside" && location.protocol === "file:")) return true;
   return Boolean(r.external_script && (site.untrusted || r.from_store));
 }

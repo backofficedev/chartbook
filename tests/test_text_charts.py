@@ -1,0 +1,450 @@
+"""A chart written as a few lines of ``chartbook.toml``: read, drawn for the site and for a paper, and cited by its points."""
+
+import shutil
+import subprocess
+import warnings
+from datetime import date, datetime
+from pathlib import Path
+
+import polars as pl
+import pytest
+from click.testing import CliRunner
+
+from chartbook import charts, textcharts
+from chartbook.check import run_checks
+from chartbook.cli import main
+from chartbook.resolve import UnsupportedReferenceError
+from chartbook.export_tex import export_tex
+from chartbook.manifest import load_manifest
+from chartbook.sourcing import sources_line
+
+HEAD = """\
+[project]
+id = "acme/rates"
+name = "Rates"
+sources_last = "Authors' analysis"
+tex_files = ["paper/main.tex"]
+
+[dataframes.treasury_yields]
+path = "./_data/yields.parquet"
+date_col = "date"
+sources = ["FRED"]
+docs = "Yields."
+series.dgs10 = { name = "10-year Treasury yield", unit = "pct" }
+series.two = { column = "dgs2", name = "2-year Treasury yield", unit = "pct" }
+"""
+CHART = """
+[charts.yields]
+name = "Treasury yields & more"
+caption = "Daily, 100% constant maturity."
+docs = "Yields."
+data = "dataframe/treasury_yields"
+y = ["dgs10", "two"]
+"""
+DATES = [date(2026, 12, 28), date(2026, 12, 29), date(2026, 12, 31)]
+
+
+def _project(folder: Path, chart: str = CHART, head: str = HEAD, **columns) -> Path:
+    for sub in ("_data", "paper"):
+        (folder / sub).mkdir(parents=True, exist_ok=True)
+    (folder / "chartbook.toml").write_text(head + chart, encoding="utf-8", newline="\n")
+    (folder / "README.md").write_text("# Rates\n", encoding="utf-8", newline="\n")
+    (folder / "paper" / "main.tex").write_text("Nothing cited.\n", encoding="utf-8", newline="\n")
+    frame = {"date": DATES, "dgs10": [4.1, 4.12, 4.18], "dgs2": [3.5, None, 3.52], **columns}
+    pl.DataFrame(frame, strict=False).write_parquet(folder / "_data" / "yields.parquet")
+    return folder
+
+
+def _draw(folder: Path) -> dict:
+    """The chart's figure, drawn and read back from its page."""
+    textcharts.draw(folder)
+    return textcharts.figure_from_html((folder / "_output/charts/yields.html").read_text(encoding="utf-8"))
+
+
+def _refused(folder: Path) -> str:
+    with pytest.raises(ValueError) as error:
+        textcharts.draw(folder)
+    return str(error.value)
+
+
+# --- what is written -------------------------------------------------------------------------
+
+
+def test_it_is_a_chart_like_any_other_to_whatever_reads_the_manifest(tmp_path):
+    entry = load_manifest(_project(tmp_path))["charts"]["yields"]
+    assert entry["path"] == "./_output/charts/yields.html"
+    assert entry["preview_path"] == "./_output/charts/yields.pdf"
+    assert entry["depends_on"] == ["dataframe/treasury_yields"]
+
+
+def test_what_depends_on_says_already_stays(tmp_path):
+    chart = CHART + 'depends_on = ["claim/x", "dataframe/treasury_yields"]\n\n[claims.x]\nbody = "x"\n'
+    assert load_manifest(_project(tmp_path, chart))["charts"]["yields"]["depends_on"] == ["claim/x", "dataframe/treasury_yields"]
+
+
+@pytest.mark.parametrize(
+    ("written", "said"),
+    [
+        ('data = "dataframe/treasury_yields"', "`y`, what to draw of it, is missing"),
+        ('y = ["dgs10"]', "`data` of which dataframe is missing"),
+        ('data = "treasury_yields"\ny = ["dgs10"]', "must include an explicit asset kind"),
+        ('data = "claim/x"\ny = ["dgs10"]', "is not a dataframe"),
+        ('data = "dataframe/treasury_yields"\ny = "dgs10"', 'Write y = ["dgs10"]'),
+        ('data = "dataframe/treasury_yields"\ny = []', "`y` is empty"),
+        ('data = "dataframe/treasury_yields"\ny = ["dgs10", "dgs10"]', "names 'dgs10' twice"),
+        ('data = "dataframe/treasury_yields"\ny = ["a b"]', "cannot be part of an address"),
+        ('data = "dataframe/treasury_yields"\ny = ["a", "b", "c", "d", "e", "f", "g", "h", "i"]', "at most 8"),
+        ('data = "dataframe/treasury_yields"\ny.slope = "dgs10 - dgs2"', "is a formula, and ChartBook draws no formulas yet"),
+        ('data = "dataframe/treasury_yields"\ny.dgs10 = { lable = "10" }', "has 'lable', which is not read"),
+        ('data = "dataframe/treasury_yields"\ny = ["dgs10"]\npath = "./x.html"', "Remove `path`; or, if a script draws the chart"),
+        ('data = "dataframe/treasury_yields"\ny = ["dgs10"]\nsources_line = " "', "`sources_line` is empty"),
+        ('data = "dataframe/treasury_yields"\ny = ["dgs10"]\ncaption = 3', "`caption` is text"),
+    ],
+)
+def test_what_is_written_wrong_is_refused_as_the_manifest_is_read(tmp_path, written, said):
+    with pytest.raises(ValueError) as error:
+        load_manifest(_project(tmp_path, f"\n[charts.yields]\nname = \"Y\"\n{written}\n"))
+    assert said in str(error.value)
+    assert "[charts.yields]" in str(error.value)
+
+
+# --- what is drawn ---------------------------------------------------------------------------
+
+
+def test_lines_take_their_names_and_unit_from_the_dataframe(tmp_path):
+    figure = _draw(_project(tmp_path))
+    assert [t["name"] for t in figure["data"]] == ["10-year Treasury yield", "2-year Treasury yield"]
+    assert [t["meta"] for t in figure["data"]] == [{"series": "dgs10", "unit": "pct"}, {"series": "two", "unit": "pct"}]
+    assert figure["layout"]["yaxis"]["title"]["text"] == "Percent"
+
+
+def test_a_label_takes_the_place_of_the_name(tmp_path):
+    chart = CHART.replace('y = ["dgs10", "two"]', 'y.dgs10 = { label = "10-year" }\ny.short = { column = "dgs2" }')
+    figure = _draw(_project(tmp_path, chart))
+    assert [(t["name"], t["meta"]["series"]) for t in figure["data"]] == [("10-year", "dgs10"), ("2-year Treasury yield", "short")]
+
+
+def test_a_gap_stays_a_gap(tmp_path):
+    frame = {"date": [date(2026, 1, day) for day in range(1, 7)], "dgs10": [1.0] * 6, "dgs2": [None, 1.0, 2.0, None, 3.0, None]}
+    line = _draw(_project(tmp_path, **frame))["data"][1]
+    assert (line["x"][0], line["y"]) == ("2026-01-02", [1.0, 2.0, None, 3.0])
+
+
+def test_a_monthly_series_in_a_daily_frame_is_a_line_and_not_nothing(tmp_path):
+    frame = {"date": [date(2026, 1, day) for day in range(1, 8)], "dgs10": [1.0] * 7, "dgs2": [1.0, None, None, 2.0, None, None, 3.0]}
+    figure = _draw(_project(tmp_path, **frame))
+    assert figure["data"][1]["y"] == [1.0, 2.0, 3.0]
+    assert figure["data"][1]["x"] == ["2026-01-01", "2026-01-04", "2026-01-07"]
+
+
+def test_rows_are_put_in_order_and_a_32_bit_number_has_no_noise(tmp_path):
+    folder = _project(tmp_path)
+    pl.DataFrame({"date": DATES[::-1], "dgs10": [4.18, 4.12, 4.1], "dgs2": [1, 2, 3]}, schema_overrides={"dgs10": pl.Float32}).write_parquet(folder / "_data/yields.parquet")
+    figure = _draw(folder)
+    assert figure["data"][0]["x"] == [str(one) for one in DATES]
+    assert figure["data"][0]["y"] == [4.1, 4.12, 4.18]
+
+
+@pytest.mark.parametrize(
+    ("column", "first"),
+    [
+        ([datetime(2026, 1, 1), datetime(2026, 1, 2), datetime(2026, 1, 3)], "2026-01-01"),
+        ([datetime(2026, 1, 1, 9, 30), datetime(2026, 1, 2), datetime(2026, 1, 3)], "2026-01-01T09:30:00"),
+        (["2026-01-01", "2026-01-02", "2026-01-03"], "2026-01-01"),
+        ([2019, 2020, 2021], 2019),
+        ([0.25, 0.5, 1.0], 0.25),
+    ],
+)
+def test_the_axis_is_dates_or_numbers(tmp_path, column, first):
+    folder = _project(tmp_path, date=column)
+    assert _draw(folder)["data"][0]["x"][0] == first
+    assert charts.get(f"chart/yields#dgs10/{str(first).replace(':', '-')}", project_dir=folder).value == 4.1
+
+
+@pytest.mark.parametrize(
+    ("columns", "said"),
+    [
+        ({"date": [DATES[0], DATES[0], DATES[2]]}, "more than one row where date is 2026-12-28"),
+        ({"date": ["a", "b", "c"]}, "'date' of dataframe/treasury_yields is text"),
+        ({"dgs10": ["a", "b", "c"]}, "a line is drawn of numbers"),
+        ({"dgs10": [1.0, float("inf"), 2.0]}, "is infinite where date is 2026-12-29"),
+        ({"dgs10": [None, None, None]}, "a line is drawn of numbers"),
+    ],
+)
+def test_data_that_cannot_be_drawn_is_said_by_the_charts_name(tmp_path, columns, said):
+    message = _refused(_project(tmp_path, **columns))
+    assert message.startswith("chart/yields is not drawn: ")
+    assert said in message
+
+
+def test_a_column_that_is_not_there_is_named_with_the_one_meant(tmp_path):
+    assert "has no column 'dgs01'. Did you mean 'dgs10'?" in _refused(_project(tmp_path, CHART.replace('"dgs10"', '"dgs01"')))
+
+
+def test_lines_of_two_units_are_not_put_on_one_axis(tmp_path):
+    head = HEAD.replace('name = "2-year Treasury yield", unit = "pct"', 'name = "2-year", unit = "bps"')
+    assert "'two' is in bps and 'dgs10' in pct" in _refused(_project(tmp_path, head=head))
+
+
+def test_data_not_built_yet_is_said_so(tmp_path):
+    folder = _project(tmp_path)
+    (folder / "_data/yields.parquet").unlink()
+    assert "chart/yields is not drawn: " in _refused(folder)
+
+
+def test_drawn_again_from_the_same_data_the_files_are_the_same_and_left_alone(tmp_path):
+    folder = _project(tmp_path)
+    (first,) = textcharts.draw(folder)
+    assert [path.name for path in first.written] == ["yields.html", "yields.pdf"]
+    kept = {path: path.read_bytes() for path in first.written}
+    assert textcharts.draw(folder)[0].written == []
+    for path in kept:
+        path.unlink()
+    textcharts.draw(folder)
+    assert {path: path.read_bytes() for path in kept} == kept
+
+
+def test_the_pdf_has_its_fonts_in_it_and_no_time(tmp_path):
+    textcharts.draw(_project(tmp_path))
+    pdf = (tmp_path / "_output/charts/yields.pdf").read_bytes()
+    assert b"/FontFile2" in pdf and b"/Type3" not in pdf
+    assert b"CreationDate" not in pdf
+
+
+@pytest.mark.parametrize(
+    ("unit", "words"),
+    [("pct", "Percent"), ("bps", "Basis points"), ("USD:B", "Billions of USD"), ("USD", "USD"), ("pct/yr", "Percent per year"), ("index", "index"), (None, ""), ("count", "")],
+)
+def test_a_unit_is_written_in_words_on_the_axis(unit, words):
+    assert textcharts.unit_words(unit) == words
+
+
+# --- points ----------------------------------------------------------------------------------
+
+
+def test_a_point_is_read_by_its_address(tmp_path):
+    folder = _project(tmp_path)
+    textcharts.draw(folder)
+    point = charts.get("chart/yields#dgs10/2026-12-31", project_dir=folder)
+    assert (point.value, point.unit) == (4.18, "pct")
+    assert charts.get("chart/yields#dgs10/2026-12-31", as_unit="bps", project_dir=folder) == pytest.approx(418)
+    assert list(charts.load("chart/yields", project_dir=folder)["two"].values) == ["2026-12-28", "2026-12-31"]
+
+
+@pytest.mark.parametrize(
+    ("part", "said"),
+    [
+        ("dgs10/2026-12-30", "no point at 2026-12-30. The nearest are 2026-12-29 and 2026-12-31."),
+        ("two/2026-12-29", "The nearest are 2026-12-28 and 2026-12-31."),  # a gap has no value to cite
+        ("dgs10/2027-01-05", "The nearest is 2026-12-31."),
+        ("dgs1/2026-12-31", "has no line 'dgs1'. Did you mean 'dgs10'?"),
+        ("dgs10", "a point has its date too, such as #dgs10/2026-12-31"),
+        ("dgs10/2026-12-31/x", "more than a line and a date"),
+    ],
+)
+def test_an_address_that_is_no_point_says_which_is(tmp_path, part, said):
+    folder = _project(tmp_path)
+    textcharts.draw(folder)
+    with pytest.raises(KeyError) as error:
+        charts.get(f"chart/yields#{part}", project_dir=folder)
+    assert said in error.value.args[0]
+
+
+def test_a_chart_not_drawn_yet_and_one_a_script_drew_say_so(tmp_path):
+    folder = _project(tmp_path, CHART + '\n[charts.scripted]\nname = "S"\npath = "./s.html"\ndepends_on = []\ndocs = "S."\n')
+    with pytest.raises(FileNotFoundError, match="is not drawn yet"):
+        charts.get("chart/yields#dgs10/2026-12-31", project_dir=folder)
+    (folder / "s.html").write_text("<script>Plotly.newPlot('a', [{\"x\": [1], \"y\": [2]}], {})</script>", encoding="utf-8")
+    with pytest.raises(TypeError, match="drawn by a script"):
+        charts.load("chart/scripted", project_dir=folder)
+
+
+def test_a_point_is_not_a_path(tmp_path):
+    from chartbook import assets
+
+    with pytest.raises(UnsupportedReferenceError, match=r"chartbook\.charts\.get"):
+        assets.path("chart/yields#dgs10/2026-12-31", project_dir=_project(tmp_path))
+
+
+def test_a_figure_from_a_store_is_read_whatever_is_in_it():
+    for layout in ({}, {"meta": 3}, {"meta": {"chartbook": "text"}}):
+        for trace in ({}, {"meta": {"series": 3}}, {"meta": {"series": "a"}, "x": 3, "y": [1]}):
+            assert textcharts.points({"data": [trace], "layout": layout}) == {}
+
+
+# --- numbers in the text and in the paper are held to the chart -----------------------------
+
+
+def _problems(folder: Path) -> list[str]:
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return [f"{one.field}: {one.message}" for one in run_checks(load_manifest(folder), folder, allow_untracked=True)]
+
+
+def test_a_number_in_a_write_up_is_checked_against_the_point(tmp_path):
+    right = CHART.replace('docs = "Yields."', 'docs = "It was [4.18%](cb:chart/yields#dgs10/2026-12-31)."')
+    folder = _project(tmp_path, right)
+    textcharts.draw(folder)
+    assert _problems(folder) == []
+    _project(tmp_path, right.replace("4.18", "4.28"))
+    (said,) = _problems(folder)
+    assert "the text says '4.28%', the data says '4.18%'" in said
+    _project(tmp_path, right.replace("2026-12-31)", "2026-12-30)"))
+    (said,) = _problems(folder)
+    assert "no point at 2026-12-30" in said
+
+
+def test_a_claim_cites_a_point_of_the_chart(tmp_path):
+    claim = '\n[claims.high]\nbody = "Yields ended the year at [4.18%](cb:chart/yields#dgs10/2026-12-31)."\ndepends_on = ["chart/yields"]\n'
+    folder = _project(tmp_path, CHART + claim)
+    textcharts.draw(folder)
+    assert _problems(folder) == []
+    _project(tmp_path, CHART + claim, dgs10=[4.1, 4.12, 4.25])  # the data are revised, and the chart drawn again
+    textcharts.draw(folder)
+    (said,) = _problems(folder)
+    assert "the data says '4.25%'" in said
+
+
+def test_the_papers_citations_and_macros_are_checked(tmp_path):
+    folder = _project(tmp_path)
+    textcharts.draw(folder)
+    paper = folder / "paper" / "main.tex"
+    paper.write_text(
+        "\\cbcheck{4.18}{chart/yields#dgs10/2026-12-31} \\cbval{chart/yields}{dgs10/2026-12-28}\n\\cbfigure{yields}\\cbnotes{yields}\n", encoding="utf-8"
+    )
+    assert _problems(folder) == []
+    paper.write_text(
+        "\\cbcheck{4.81}{chart/yields#dgs10/2026-12-31}\n\\cbval{chart/yields}{dgs10/2026-12-30}\n\\cbfigure{yeilds}\n\\cbnotes{yeilds}\n", encoding="utf-8"
+    )
+    said = "\n".join(_problems(folder))
+    assert "the text says '4.81', the data says '4.18'" in said
+    assert "has no value at 'dgs10/2026-12-30'" in said
+    assert said.count("declares no chart named 'yeilds'; did you mean 'yields'?") == 2
+
+
+# --- the line of sources ---------------------------------------------------------------------
+
+
+def _line(folder: Path) -> str:
+    return sources_line("chart", "yields", load_manifest(folder), folder)
+
+
+def test_the_sources_are_sorted_once_each_with_the_projects_ending_last(tmp_path):
+    head = HEAD.replace('sources = ["FRED"]', 'sources = ["FRED", "bloomberg", "He, Kelly, and Manela (2017)", "FRED"]')
+    assert _line(_project(tmp_path, head=head)) == "Sources: bloomberg, FRED, He, Kelly, and Manela (2017), Authors' analysis"
+
+
+def test_one_source_is_sources_too(tmp_path):
+    assert _line(_project(tmp_path, head=HEAD.replace("sources_last = \"Authors' analysis\"\n", ""))) == "Sources: FRED"
+
+
+def test_a_chart_may_write_the_whole_line(tmp_path):
+    assert _line(_project(tmp_path, CHART + 'sources_line = "Source: Refinitiv Datastream"\n')) == "Source: Refinitiv Datastream"
+
+
+def test_a_dataframe_with_no_source_is_followed_back_to_those_it_is_made_from(tmp_path):
+    raw = '\n[dataframes.raw]\npath = "./_data/raw.parquet"\nsources = ["CRSP"]\ndocs = "Raw."\n'
+    head = HEAD.replace('sources = ["FRED"]', 'depends_on = ["dataframe/raw"]')
+    assert _line(_project(tmp_path, CHART + raw, head)) == "Sources: CRSP, Authors' analysis"
+
+
+def test_the_authors_own_data_have_the_ending_alone(tmp_path):
+    assert _line(_project(tmp_path, head=HEAD.replace('["FRED"]', '["Authors\' analysis"]'))) == "Sources: Authors' analysis"
+
+
+def test_a_chart_with_no_source_has_no_line_and_the_check_says_so(tmp_path):
+    folder = _project(tmp_path, head=HEAD.replace('sources = ["FRED"]\n', ""))
+    assert _line(folder) is None
+    textcharts.draw(folder)
+    with pytest.warns(UserWarning, match="nothing says where its data are from"):
+        run_checks(load_manifest(folder), folder, allow_untracked=True)
+
+
+# --- the default policy ----------------------------------------------------------------------
+
+
+def test_a_chart_names_its_dataframes_unless_a_policy_says_otherwise(tmp_path):
+    scripted = '\n[charts.scripted]\nname = "S"\npath = "./s.html"\ndocs = "S."\n'
+    (tmp_path / "s.html").write_text("<p></p>", encoding="utf-8")
+    folder = _project(tmp_path, scripted)
+    (said,) = _problems(folder)
+    assert said.startswith("depends_on: a chart names the dataframes it is drawn from")
+    _project(tmp_path, scripted + "depends_on = []\n")  # drawn from no data, and says so
+    assert _problems(folder) == []
+    _project(tmp_path, scripted + "\n[policy.required]\ncharts = []\n")
+    assert _problems(folder) == []
+
+
+# --- the paper -------------------------------------------------------------------------------
+
+
+def test_the_export_draws_the_charts_and_holds_only_the_points_cited(tmp_path):
+    folder = _project(tmp_path)
+    (folder / "paper/main.tex").write_text("\\cbval{chart/yields}{dgs10/2026-12-31}\\cbcheck{3.5}{chart/yields\\#two/2026-12-28}\n", encoding="utf-8")
+    report = export_tex(folder, folder / "paper/values.tex")
+    assert (report.values, report.exhibits, report.warnings) == (2, 1, [])
+    assert (folder / "_output/charts/yields.pdf").is_file()
+    text = (folder / "paper/values.tex").read_text(encoding="utf-8")
+    assert "{dgs10/2026-12-31}\\endcsname{4.18}" in text
+    assert "2026-12-29" not in text
+    assert "\\caption{Treasury yields \\& more}\\label{fig:yields}\\includegraphics[#1]{../_output/charts/yields.pdf}" in text
+    assert "Note: Daily, 100\\% constant maturity.\\par Sources: FRED, Authors' analysis\\par" in text
+
+
+def test_a_chart_whose_data_are_not_built_is_said_and_the_rest_exported(tmp_path):
+    folder = _project(tmp_path)
+    (folder / "_data/yields.parquet").unlink()
+    report = export_tex(folder, folder / "paper/values.tex")
+    assert any("chart/yields is not drawn" in one for one in report.warnings)
+    assert report.exhibits == 1
+
+
+@pytest.mark.skipif(shutil.which("pdflatex") is None, reason="needs pdflatex")
+def test_a_paper_compiles_with_the_whole_figure(tmp_path):
+    folder = _project(tmp_path)
+    (folder / "paper/main.tex").write_text(
+        "\\documentclass{article}\\usepackage{graphicx}\n\\input{values}\n\\begin{document}\n"
+        "Figure~\\ref{fig:yields}: \\cbval{chart/yields}{dgs10/2026-12-31} and \\cbcheck{4.10}{chart/yields\\#dgs10/2026-12-28}.\n"
+        "\\listoffigures\n\\cbfigure{yields}\n\\begin{figure}\\caption{Mine}\\cbchart[width=3in]{yields}\\cbnotes{yields}\\end{figure}\n\\end{document}\n",
+        encoding="utf-8",
+    )
+    assert export_tex(folder, folder / "paper/values.tex").warnings == []
+    for _ in range(2):  # the second time with the list of figures, whose captions were written to a file
+        run = subprocess.run(["pdflatex", "-interaction=nonstopmode", "-halt-on-error", "main.tex"], cwd=folder / "paper", capture_output=True)
+        assert run.returncode == 0, run.stdout.decode(errors="replace")[-2000:]
+    log = (folder / "paper/main.log").read_text(encoding="utf-8", errors="replace")
+    assert "undefined" not in log
+    assert "yields.pdf" in log
+
+
+# --- the commands ----------------------------------------------------------------------------
+
+
+def test_a_run_draws_what_the_build_has_just_written(tmp_path, monkeypatch):
+    monkeypatch.setenv("CHARTBOOK_TRUST", "all")
+    folder = _project(tmp_path / "p")
+    shutil.move(folder / "_data/yields.parquet", tmp_path / "made.parquet")
+    (folder / "make.py").write_text(
+        f"import shutil; shutil.copy({str(tmp_path / 'made.parquet')!r}, '_data/yields.parquet')\n", encoding="utf-8", newline="\n"
+    )
+    toml = folder / "chartbook.toml"
+    toml.write_text('[scripts]\nbuild = "python make.py"\n\n' + toml.read_text(encoding="utf-8"), encoding="utf-8", newline="\n")
+    done = CliRunner().invoke(main, ["run", "--project-dir", str(folder)])
+    assert done.exit_code == 0, done.output
+    assert charts.get("chart/yields#dgs10/2026-12-31", project_dir=folder).value == 4.18
+    toml.write_text(toml.read_text(encoding="utf-8").replace('"two"]', '"three"]'), encoding="utf-8", newline="\n")
+    done = CliRunner().invoke(main, ["run", "--project-dir", str(folder)])
+    assert done.exit_code == 1
+    assert "chart/yields is not drawn: dataframe/treasury_yields has no column 'three'" in " ".join(done.output.split())
+
+
+def test_the_commands_draw_and_give_a_point(tmp_path):
+    folder = _project(tmp_path)
+    there = ["--project-dir", str(folder)]
+    drawn = CliRunner().invoke(main, ["charts", "draw", "yields", *there])
+    assert drawn.exit_code == 0 and drawn.output.startswith("Drew chart/yields: "), drawn.output
+    assert CliRunner().invoke(main, ["charts", "draw", *there]).output.startswith("Unchanged: chart/yields: ")
+    assert CliRunner().invoke(main, ["charts", "get", "chart/yields#dgs10/2026-12-31", *there]).output == "4.18\n"
+    assert CliRunner().invoke(main, ["charts", "get", "chart/yields#dgs10/2026-12-31", "--as", "bps", *there]).output == "418.0\n"
+    wrong = CliRunner().invoke(main, ["charts", "draw", "yeilds", *there])
+    assert wrong.exit_code == 1 and "writes no chart 'yeilds'" in wrong.output

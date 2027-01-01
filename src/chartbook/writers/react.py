@@ -2609,7 +2609,7 @@ class ReactWriter(SphinxWriter):
                 if kind == "html" and size <= MAX_DATA_BYTES:
                     key = view["key"]
                     data_file = html_dir / "data" / "charts" / f"{key}.js"
-                    sources = [_stamp(path), key, 5]
+                    sources = [_stamp(path), key, 6]
                     shown = self._memo("chart", sources, lambda: self._read_chart(path, data_file, key))
                     if shown.get("figure") and _stamp(data_file) is None:  # the data file is gone since: read again
                         shown = jsonfile.loads(json.dumps(self._read_chart(path, data_file, key), default=_jsonable, allow_nan=True))
@@ -2792,6 +2792,8 @@ class ReactWriter(SphinxWriter):
         shown["figure"] = True
         if _loads_scripts(html):
             shown["external_script"] = True
+        if (figure["layout"].get("meta") or {}) == {"chartbook": "text"}:
+            shown["points"] = True  # ChartBook drew it, so the figure is all there is, and its points have addresses
         shown["size"] = size
         return shown
 
