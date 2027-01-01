@@ -3007,7 +3007,7 @@ def check_tex_macros(
         file's. It is often git-ignored, so a ``git pull`` brings the new
         claim and not the file. A paper that reads in no such file yet has none.
     """
-    from chartbook import export_tex
+    from chartbook import export_tex, shown
     from chartbook.texir import unescape_ref
 
     base_dir = Path(project_dir).resolve()
@@ -3093,6 +3093,18 @@ def check_tex_macros(
                     cited.add(_exhibit_key(found))
                 kind, name = _exhibit_kind(found), found.group(2).strip()
                 macro, named = f"cb{found.group(1)}", f"{kind}/{name}"
+                if kind == "chart" and shown.named_in_a_paper(name):
+                    try:
+                        said = shown.problem_in_a_paper(name, manifest, base_dir)
+                        if said is None and exported and macro in ("cbfigure", "cbnotes"):
+                            old = _old_words_in_the_export(name, macro, exported, manifest, base_dir)
+                            if old:
+                                stale.append(TexMacroProblem(path, number, found.group(0), old, macro, name))
+                    except shown.ShownError as error:
+                        said = str(error)
+                    if said:
+                        problems.append(TexMacroProblem(path, number, found.group(0), said, macro, name))
+                    continue
                 section = f"{kind}s"
                 entry = (manifest.get(section) or {}).get(name)
                 if not isinstance(entry, Mapping):
@@ -3332,7 +3344,8 @@ def _old_words_in_the_export(name: str, macro: str, exported: Mapping[Path, list
     except ValueError:
         shown = str(path)
     what = "title, note and sources" if macro == "cbfigure" else "note and sources"
-    return f"{shown} does not have the {what} that chart/{name} has now. The build, or `chartbook export tex`, writes that file again"
+    whose = name if "/" in name else f"chart/{name}"
+    return f"{shown} does not have the {what} that {whose} has now. The build, or `chartbook export tex`, writes that file again"
 
 
 def _cbval_problem(ref_text: str, part: str, base_dir: Path, loaded: dict) -> Optional[str]:

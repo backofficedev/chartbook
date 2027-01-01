@@ -21,6 +21,8 @@ const SRC = join(import.meta.dirname, "../src");
  * kind, a tone), or an object with no name of the data in it. What is read at a place of a list is told by its index.
  */
 const NOT_THE_DATAS = new Set([
+  "chartPoint.ts: axes[axis]",
+  "chartPoint.ts: layout[axis]",
   "data.ts: SEGMENT[r.kind]",
   "glimpse.ts: ESCAPES[next]",
   "myst.ts: MADE_HERE[opens]",

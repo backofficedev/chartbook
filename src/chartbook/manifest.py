@@ -797,11 +797,13 @@ def with_normal_paths(raw_manifest: dict) -> dict:
     as it is written, and refused where a path outside is; so is one written with backslashes, and a glob with a
     pattern before its ``..``, which no text alone says the meaning of.
 
-    And a chart written as text (:mod:`chartbook.textcharts`) as the chart it is: with the files it is drawn in, and its dataframe in ``depends_on``.
+    And a chart written as text (:mod:`chartbook.textcharts`) as the chart it is: with the files it is drawn in, and its dataframe in ``depends_on``; and the charts
+    that a claim's ``shown_by`` names as pictures at the end of its text (:mod:`chartbook.shown`).
     """
-    from chartbook import textcharts
+    from chartbook import shown, textcharts
 
     textcharts.expand(raw_manifest)
+    shown.expand(raw_manifest)
     for _, holder, key, value, rest in _paths_named_in(raw_manifest):
         if not isinstance(value, str) or ".." not in value.split("/") or "\\" in value or posixpath.isabs(value) or PureWindowsPath(value).drive:
             continue
@@ -1939,7 +1941,7 @@ _ASSET_KEYS = (
     "dataframe", "key_col", "key_cols", "units", "bounds", "frequency", "observation_period", "release_lag", "release_timing",
     "seasonal_adjustment", "mnemonic", "publications", "pull_method", "license", "license_expiration", "restrictions",
     "access_types", "contact_required", "pre_approved", "collection", "lead", "order", "aliases", "trained_on", "derived_from",
-    "start_date", "end_date", "order_by", "tier", "values", "unit", "code", "x", "y", "y2", "type", "caption", "sources_line",
+    "start_date", "end_date", "order_by", "tier", "values", "unit", "code", "x", "y", "y2", "type", "caption", "sources_line", "shown_by",
 )
 
 
@@ -3638,6 +3640,7 @@ def validate_claims(
     - Inline ``data`` parsed & validated (with gentle non-blocking tip when long)
     """
     from chartbook import claims as claims_mod
+    from chartbook import shown
 
     claims_table = manifest.get("claims")
     if not claims_table:
@@ -3675,6 +3678,11 @@ def validate_claims(
             if not entry["body_path"].strip():
                 raise ValueError(f"{where}: 'body_path' cannot be empty.")
             entry["_resolved_body_path"] = Path(os.path.normpath(base / entry["body_path"]))
+
+        try:
+            shown.check_entry(entry)
+        except shown.ShownError as error:
+            raise ValueError(f"{where}: {error}") from None
 
         # Optional docs vs docs_path
         if entry.get("docs") and entry.get("docs_path"):

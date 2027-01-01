@@ -1,0 +1,295 @@
+"""A claim that shows a chart with limits of its own (`shown_by`): in its text, on its page, in a paper, and in its reviews."""
+
+import re
+import subprocess
+import warnings
+from datetime import date
+from pathlib import Path
+
+import polars as pl
+import pytest
+
+from chartbook import hashing, shown, textcharts
+from chartbook.check import run_checks
+from chartbook.export_tex import export_tex
+from chartbook.manifest import load_manifest
+
+PROJECT = """\
+[project]
+id = "acme/rates"
+name = "Rates"
+sources_last = "Authors' analysis"
+tex_files = ["main.tex"]
+
+[dataframes.rates]
+path = "rates.parquet"
+date_col = "date"
+sources = ["FRED"]
+docs = "Rates."
+series.dgs10 = { name = "10-year", unit = "pct" }
+series.dgs2 = { name = "2-year", unit = "pct" }
+
+[charts.slope]
+name = "The slope & the 10-year"
+caption = "Monthly."
+docs = "The slope."
+data = "dataframe/rates"
+y.slope = "dgs10 - dgs2"
+y2 = ["dgs10"]
+
+[charts.drawn]
+name = "By a script"
+path = "drawn.html"
+docs = "Drawn."
+depends_on = ["dataframe/rates"]
+
+[claims.upward]
+docs = "Seen on the chart."
+body = "The curve has sloped upward since 2024."
+"""
+SHOWN = 'shown_by = [{ asset = "chart/slope", x_range = ["2024-01", "2024-12"] }]\n'
+IN_THE_TEXT = "![](cb:chart/slope?x_range=2024-01..2024-12)"
+
+
+def _project(folder: Path, claim: str = SHOWN, *, tex: str = "", project: str = PROJECT) -> Path:
+    folder.mkdir(parents=True, exist_ok=True)
+    months = [date(year, month, 1) for year in (2023, 2024, 2025) for month in range(1, 13)]
+    pl.DataFrame({"date": months, "dgs10": [4.0 + i / 100 for i in range(36)], "dgs2": [5.0 - i / 10 for i in range(36)]}).write_parquet(folder / "rates.parquet")
+    (folder / "chartbook.toml").write_text(project + claim, encoding="utf-8", newline="\n")
+    (folder / "README.md").write_text("# Rates\n", encoding="utf-8", newline="\n")
+    (folder / "drawn.html").write_text("<p>drawn</p>", encoding="utf-8", newline="\n")
+    (folder / "main.tex").write_text(tex + "\n", encoding="utf-8", newline="\n")
+    textcharts.draw(folder)
+    return folder
+
+
+def _problems(folder: Path) -> list[str]:
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return [f"{one.field}: {one.message}" for one in run_checks(load_manifest(folder), folder, allow_untracked=True)]
+
+
+def _hashes(folder: Path) -> dict:
+    entry = load_manifest(folder)["claims"]["upward"]
+    return hashing.claim_hashes(hashing.claim_definition_bytes(entry, folder))
+
+
+# --- what is written -------------------------------------------------------------------------
+
+
+def test_the_chart_is_a_part_of_what_the_claim_says(tmp_path):
+    folder = _project(tmp_path)
+    entry = load_manifest(folder)["claims"]["upward"]
+    assert entry["body"] == f"The curve has sloped upward since 2024.\n\n{IN_THE_TEXT}"
+    assert _problems(folder) == []
+    shown.expand({"claims": {"upward": entry}})  # read again, as out of a snapshot: once is enough
+    assert entry["body"].count("![") == 1
+
+
+def test_written_by_hand_it_is_the_same_claim(tmp_path):
+    by_hand = _project(tmp_path / "a", "", project=PROJECT.replace('since 2024."', f'since 2024.\\n\\n{IN_THE_TEXT}"'))
+    assert _hashes(by_hand) == _hashes(_project(tmp_path / "b"))
+
+
+def test_new_limits_reopen_the_review_of_the_text_and_of_nothing_else(tmp_path):
+    one, other = _hashes(_project(tmp_path / "a")), _hashes(_project(tmp_path / "b", SHOWN.replace("2024-12", "2025-06")))
+    assert one["text_hash"] != other["text_hash"]
+    assert one["method_hash"] == other["method_hash"]
+    charts = {hashing.definition_hashes("chart", load_manifest(tmp_path / at)["charts"]["slope"], tmp_path / at)[0] for at in "ab"}
+    assert len(charts) == 1
+
+
+def test_another_name_of_the_chart_does_not_change_what_the_claim_says(tmp_path):
+    assert _hashes(_project(tmp_path / "a")) == _hashes(_project(tmp_path / "b", project=PROJECT.replace("The slope & the 10-year", "Slope")))
+
+
+@pytest.mark.parametrize(
+    ("written", "text"),
+    [
+        ('["chart/slope"]', "![](cb:chart/slope)"),
+        ('[{ asset = "chart/slope", caption = "Since [2024] & on" }]', r"![Since \[2024\] \& on](cb:chart/slope)"),
+        ('[{ asset = "chart/slope", x_range = [2024-01-01] }]', "![](cb:chart/slope?x_range=2024-01-01..)"),
+        ('[{ asset = "chart/slope", y_range = [-1, 1.5], y2_range = ["", 5] }]', "![](cb:chart/slope?y_range=-1..1.5&y2_range=..5)"),
+        ('["chart/slope", "chart/drawn"]', "![](cb:chart/slope)\n\n![](cb:chart/drawn)"),
+    ],
+)
+def test_what_may_be_written(tmp_path, written, text):
+    folder = _project(tmp_path, f"shown_by = {written}\n")
+    assert load_manifest(folder)["claims"]["upward"]["body"].partition("\n\n")[2] == text
+    assert _problems(folder) == []
+
+
+@pytest.mark.parametrize(
+    ("written", "said"),
+    [
+        ('"chart/slope"', "`shown_by` is a list of charts"),
+        ("[]", "`shown_by` is a list of charts"),
+        ('[{ chart = "slope" }]', "names each chart by its `asset`"),
+        ('["slope"]', "must include an explicit asset kind"),
+        ('["dataframe/rates"]', "is neither a chart nor a table"),
+        ('[{ asset = "chart/slope", xrange = ["2024"] }]', "'xrange', which is not read. It takes: asset, caption, x_range"),
+        ('[{ asset = "chart/slope", x_range = "2024" }]', "`x_range` is where the axis begins and ends"),
+        ('[{ asset = "chart/slope", y_range = [1, 2, 3] }]', "such as y_range = [-1, 1]."),
+        ('[{ asset = "table/t", x_range = ["2024"] }]', "is a limit of a chart, and table/t is a table"),
+    ],
+)
+def test_what_is_written_wrong_is_refused_as_the_manifest_is_read(tmp_path, written, said):
+    (tmp_path / "chartbook.toml").write_text(PROJECT + f"shown_by = {written}\n", encoding="utf-8", newline="\n")
+    with pytest.raises(ValueError) as error:
+        load_manifest(tmp_path)
+    assert said in str(error.value) and "[claims.upward]" in str(error.value)
+
+
+def test_a_text_in_a_file_has_the_picture_in_the_file(tmp_path):
+    (tmp_path / "upward.md").write_text("It slopes.\n", encoding="utf-8", newline="\n")
+    (tmp_path / "chartbook.toml").write_text(re.sub(r'\nbody = .*', '\nbody_path = "upward.md"', PROJECT) + SHOWN, encoding="utf-8", newline="\n")
+    with pytest.raises(ValueError, match=re.escape(f"this text is in upward.md. Write the picture there, where it is to stand: {IN_THE_TEXT}")):
+        load_manifest(tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("limits", "said"),
+    [
+        ('x_range = ["2030"]', "the chart has no point in x_range=2030... Its points go from 2023-01-01 to 2025-12-01"),
+        ('x_range = ["2025", "2024"]', "ends before it begins"),
+        ('x_range = ["spring"]', "'spring' is no date. Write 2024, 2024-01 or 2024-01-31"),
+        ('x_range = ["2024-13"]', "'2024-13' is no date"),
+        ('y_range = ["low", 2]', "'low' is no number"),
+        ('y_range = [2, 1]', "ends before it begins"),
+    ],
+)
+def test_limits_that_do_not_fit_the_chart_fail_the_check(tmp_path, limits, said):
+    folder = _project(tmp_path, f'shown_by = [{{ asset = "chart/slope", {limits} }}]\n')
+    (found,) = _problems(folder)
+    assert said in found and found.startswith("body: ")
+
+
+def test_a_limit_of_what_has_none_fails_the_check(tmp_path):
+    (found,) = _problems(_project(tmp_path / "a", SHOWN.replace("chart/slope", "chart/drawn")))
+    assert "a script drew this chart" in found
+    (found,) = _problems(_project(tmp_path / "b", project=PROJECT.replace('y2 = ["dgs10"]\n', ""), claim='shown_by = [{ asset = "chart/slope", y2_range = [1, 2] }]\n'))
+    assert "no axis on the right" in found
+    (found,) = _problems(_project(tmp_path / "c", "", project=PROJECT.replace("since 2024.", "[since 2024](cb:chart/slope?x_range=2024..).")))
+    assert "A link opens the whole chart: leave it out" in found
+    (found,) = _problems(_project(tmp_path / "d", SHOWN.replace("chart/slope", "chart/slop")))
+    assert "chart 'slop' is not declared" in found
+
+
+# --- what is drawn ---------------------------------------------------------------------------
+
+
+def _figure(folder: Path) -> dict:
+    return textcharts.figure_now(folder, "slope", load_manifest(folder))
+
+
+def test_the_vertical_axes_fit_what_is_left_to_see(tmp_path):
+    figure = _figure(_project(tmp_path))
+    found = shown.ranges(figure, {"x_range": "2024..2024"})
+    assert found["xaxis"] == ["2024-01-01T00:00:00", "2024-12-31T00:00:00"]
+    seen = [y for x, y in zip(figure["data"][0]["x"], figure["data"][0]["y"]) if x.startswith("2024")]
+    assert found["yaxis"][0] < min(seen) and max(seen) < found["yaxis"][1] < max(figure["data"][0]["y"])
+    assert set(found) == {"xaxis", "yaxis", "yaxis2"}
+    assert shown.ranges(figure, {"y_range": "-2..2"}) == {"yaxis": [-2.0, 2.0]}
+    assert shown.ranges(figure, {"x_range": "..2023-06"})["xaxis"] == ["2023-01-01T00:00:00", "2023-06-30T00:00:00"]
+    assert shown.limited(figure, {"x_range": "2024.."})["data"] == figure["data"]
+
+
+def test_bars_are_whole_at_the_ends_and_stand_on_zero(tmp_path):
+    figure = _figure(_project(tmp_path, project=PROJECT.replace('y.slope', 'type = "bar"\ny.slope').replace('"dgs10 - dgs2"', '"dgs10"').replace('y2 = ["dgs10"]\n', "")))
+    found = shown.ranges(figure, {"x_range": "2024-02..2024-06"})
+    assert found["xaxis"][0] < "2024-02-01T00:00:00" and found["xaxis"][1] > "2024-06-30T00:00:00"
+    assert found["yaxis"][0] == 0
+
+
+def test_numbers_along_the_axis_have_limits_and_names_have_none():
+    layout = {"meta": {"chartbook": "text"}, "xaxis": {"type": "linear"}, "yaxis": {}}
+    figure = {"data": [{"type": "scatter", "x": [1, 2, 3], "y": [5, None, 7]}], "layout": layout}
+    assert shown.ranges(figure, {"x_range": "1..2"})["xaxis"] == [1.0, 2.0]
+    with pytest.raises(shown.ShownError, match="no point in x_range=2..2.5"):
+        shown.ranges(figure, {"x_range": "2..2.5"})
+    with pytest.raises(shown.ShownError, match="stand over names"):
+        shown.ranges({**figure, "layout": {**layout, "xaxis": {"type": "category"}}}, {"x_range": "1..2"})
+    with pytest.raises(shown.ShownError, match="a script drew this chart"):
+        shown.ranges({}, {"x_range": "1..2"})
+
+
+def test_limits_in_words():
+    assert shown.in_words({"x_range": "2024-01..2024-12"}) == "2024-01 to 2024-12"
+    assert shown.in_words({"y2_range": "..5", "x_range": "2024..", "y_range": "-1..1"}) == "from 2024, vertical axis -1 to 1, right axis to 5"
+
+
+@pytest.mark.parametrize("framework", ["react", "sphinx"])
+def test_the_claims_page_shows_it_with_its_limits_and_the_charts_page_whole(tmp_path, framework):
+    from tests import sites
+
+    folder = _project(tmp_path / "rates")
+    sites.commit(folder)
+    sites.chartbook(folder, "docs build", framework)
+    pages = {path: path.read_text(encoding="utf-8", errors="replace") for path in (folder / "docs").rglob("*") if path.suffix in (".html", ".js", ".json")}
+    if framework == "react":
+        site = next(text for path, text in pages.items() if path.name == "site.js")
+        assert '"limits":"2024-01 to 2024-12"' in site.replace('": "', '":"') and "2024-12-31T00:00:00" in site
+    else:
+        page = next(text for path, text in pages.items() if "upward" in path.name and path.suffix == ".html")
+        assert "slope.html#axes=%7B%22xaxis%22" in page and "(2024-01 to 2024-12)" in page and ">The slope &amp; the 10-year</a>" in page
+
+
+# --- in a paper ------------------------------------------------------------------------------
+
+
+def test_a_paper_prints_the_chart_as_the_claim_shows_it(tmp_path):
+    folder = _project(tmp_path, tex="\\cbfigure{claim/upward} and \\cbfigure{slope}")
+    report = export_tex(folder, folder / "values.tex")
+    assert report.warnings == [] or not any("claim/" in one for one in report.warnings)
+    text = (folder / "values.tex").read_text(encoding="utf-8")
+    line = next(one for one in text.splitlines() if r"cb@figure@\detokenize{claim/upward}" in one)
+    assert r"\caption{The slope \& the 10-year}\label{fig:claim/upward}" in line
+    assert "_output/charts/claims/upward/1.pdf" in line and "Note: Monthly." in line and "Sources: FRED, Authors" in line
+    assert line.endswith("% chart/slope x_range=2024-01..2024-12")
+    limited, whole = folder / "_output/charts/claims/upward/1.pdf", folder / "_output/charts/slope.pdf"
+    assert limited.read_bytes().startswith(b"%PDF") and limited.read_bytes() != whole.read_bytes()
+    assert _problems(folder) == []
+
+
+def test_other_limits_make_the_export_out_of_date(tmp_path):
+    tex = "\\input{values}\n\\cbfigure{claim/upward}"
+    folder = _project(tmp_path, tex=tex)
+    export_tex(folder, folder / "values.tex")
+    assert _problems(folder) == []
+    _project(tmp_path, SHOWN.replace("2024-12", "2025-06"), tex=tex)
+    (found,) = _problems(folder)
+    assert "values.tex does not have the title, note and sources that claim/upward has now" in found
+
+
+def test_the_second_chart_of_a_claim_and_a_caption_of_its_own(tmp_path):
+    both = 'shown_by = ["chart/slope", { asset = "chart/slope", caption = "Since [2024]", y_range = [0, 3] }]\n'
+    folder = _project(tmp_path, both, tex="\\cbfigure{claim/upward/2}")
+    export_tex(folder, folder / "values.tex")
+    assert r"\caption{Since [2024]}\label{fig:claim/upward/2}" in (folder / "values.tex").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("claim", "cited", "said"),
+    [
+        (SHOWN, "claim/upwards", "declares no claim named 'upwards'"),
+        ("", "claim/upward", "claim/upward shows no chart. Give it one, such as shown_by"),
+        (SHOWN, "claim/upward/2", "claim/upward shows 1 chart, and claim/upward/2 is its number 2"),
+        ('shown_by = ["chart/drawn"]\n', "claim/upward", r"a paper takes that from the chart: \cbfigure{drawn}"),
+    ],
+)
+def test_what_a_paper_cannot_print_is_said_by_the_check_and_by_the_export(tmp_path, claim, cited, said):
+    folder = _project(tmp_path, claim, tex=f"\\cbfigure{{{cited}}}")
+    (found,) = _problems(folder)
+    assert said in found
+    assert any(one.startswith(f"{cited}: ") for one in export_tex(folder, folder / "values.tex").warnings)
+
+
+def test_it_compiles(tmp_path):
+    import shutil
+
+    if not shutil.which("pdflatex"):
+        pytest.skip("no LaTeX here")
+    folder = _project(tmp_path, tex="\\documentclass{article}\\usepackage{graphicx}\\input{values}\\begin{document}\\cbfigure{claim/upward}Figure~\\ref{fig:claim/upward}.\\end{document}")
+    export_tex(folder, folder / "values.tex")
+    done = subprocess.run(["pdflatex", "-interaction=nonstopmode", "-halt-on-error", "main.tex"], cwd=folder, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    assert done.returncode == 0, done.stdout[-1500:]

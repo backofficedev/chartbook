@@ -27,7 +27,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Iterable, Optional, Union
 
-from chartbook import _say, looking, tomlfile
+from chartbook import _say, looking, shown, tomlfile
 from chartbook.conf_validation import OUTPUT_FILE_TYPES, built_nothing, validate_source_files
 from chartbook.diagnostics import build_diagnostics
 from chartbook.errors import DECLARED_FILES
@@ -3096,12 +3096,20 @@ def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
                 problems.append(_at(Problem, source_file, table, field, link, str(link.error)))
                 continue
             _validate_target(link.ref, link.raw_href, link.line, is_embed=False)
+            if (limits := [key for key in shown.LIMITS if key in link.query]) and not crosslinks.names_a_value(link):
+                problems.append(_at(Problem, source_file, table, field, link, f"[...]({link.raw_href}): {limits[0]} is a limit of a chart that is drawn in the text, ![...]({link.raw_href}). A link opens the whole chart: leave it out."))
 
         for emb in crosslinks.extract_embeds(text, require_kind=True):
             if emb.error or emb.ref is None:
                 problems.append(_at(Problem, source_file, table, field, emb, str(emb.error)))
                 continue
+            before = len(problems)
             _validate_target(emb.ref, emb.raw_href, emb.line, is_embed=True)
+            limits = [key for key in shown.LIMITS if key in emb.query]
+            if limits and len(problems) == before:
+                wrong = f"{limits[0]} is a limit of a chart, and this is a {emb.ref.kind}." if emb.ref.kind != "chart" else shown.problem(emb.ref_text, emb.query, pipeline_dirs[pipeline_id], get_pipeline_manifest(manifest, pipeline_id))
+                if wrong:
+                    problems.append(_at(Problem, source_file, table, field, emb, f"![...]({emb.raw_href}): {wrong}"))
 
     for pipeline_id, pipeline_dir in pipeline_dirs.items():
         for page in crosslinks.prose_of(get_pipeline_manifest(manifest, pipeline_id), pipeline_dir):
@@ -3194,6 +3202,7 @@ def check_claims(
     :param built: Whether a run's build has just ended: a file that the paper reads in and that is not there
         was not written by it, and the run is no line to type for it.
     """
+    from chartbook.shown import LIMITS
     from chartbook import claims as claims_mod
     from chartbook import crosslinks, units as units_mod
     from chartbook.errors import AssetNotDeclaredError, AssetNotPinnedError
@@ -3484,11 +3493,12 @@ def check_claims(
                     said = _no_key_said(link, ref, whole, pipeline_dir) if whole is not None else None
                     if said is not None:
                         problems.append(_at(WrongNumber, source_file, table, field, link, f"{written}: {said}", ref=str(whole), cited=link.label, fault="link"))
-                if link.query:
-                    given = ", ".join(f"?{key}" for key in link.query)
+                asked = [key for key in link.query if key not in LIMITS]  # a limit is said where links are checked
+                if asked:
+                    given = ", ".join(f"?{key}" for key in asked)
                     problems.append(
                         _at(Problem, source_file, table, field, link, f"{written}: {given} "
-                            + ("check" if len(link.query) > 1 else "checks")
+                            + ("check" if len(asked) > 1 else "checks")
                             + " a claim's, a table's or a chart's value against its label, so it belongs on a link to one value "
                             "(cb:claim/<name>#<key>, cb:table/<name>#<row>/<column> or cb:chart/<name>#<line>/<date>); on this link it would check nothing.",
                         )

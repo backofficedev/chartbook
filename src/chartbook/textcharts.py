@@ -173,7 +173,7 @@ def read_spec(name: str, entry: Mapping[str, Any]) -> Spec:
         raise TextChartError(f"`y` and `y2` both have {twice!r}, and a line is on one axis.")
     drawn_as = entry.get("type", "line")
     if drawn_as not in TYPES:
-        raise TextChartError(f"type = {json.dumps(drawn_as, default=str)} is not one that ChartBook draws. It is one of: {', '.join(TYPES)}. For another, draw the chart with a script.")
+        raise TextChartError(f"type = {drawn_as if not isinstance(drawn_as, str) else chr(34) + drawn_as + chr(34)} is not one that ChartBook draws. It is one of: {', '.join(TYPES)}. For another, draw the chart with a script.")
     x = entry.get("x")
     if x is not None and (not isinstance(x, str) or not x.strip()):
         raise TextChartError('`x` is the name of one column, such as x = "date".')
@@ -712,6 +712,10 @@ def pdf_of(figure: Mapping[str, Any]) -> bytes:
             axes.set_xlabel(layout["xaxis"]["title"]["text"])
         for axis, side in zip(("yaxis", "yaxis2"), sides.values()):
             side.set_ylabel(layout[axis]["title"]["text"])
+            if layout[axis].get("range"):
+                side.set_ylim(*layout[axis]["range"])
+        if layout["xaxis"].get("range"):  # a claim's own limits (chartbook.shown)
+            axes.set_xlim(*along(layout["xaxis"]["range"]))
         if len(traces) > 1:
             names = [trace["name"] for trace in traces]
             drawn.legend(shown, names, loc="outside upper left", ncols=2 if max(map(len, names)) > 28 else 3, frameon=False, handlelength=1.6, columnspacing=1.6)
@@ -719,6 +723,22 @@ def pdf_of(figure: Mapping[str, Any]) -> bytes:
         # No time and no version in it: drawn again from the same data, it is the same file
         drawn.savefig(held, format="pdf", metadata={"Creator": "ChartBook", "Producer": None, "CreationDate": None})
     return held.getvalue()
+
+
+#: What lets a page that frames the chart show a part of it, where a claim has limits of its own (:mod:`chartbook.shown`):
+#: ``yields.html#axes={"xaxis": ["2024-01-01", "2026-12-31"]}``
+_AXES_ASKED = """<script>(function () {
+  var asked = /^#axes=(.+)$/.exec(window.location.hash), axes, to = {}, tries = 0;
+  if (!asked) { return; }
+  try { axes = JSON.parse(decodeURIComponent(asked[1])); } catch (error) { return; }
+  ['xaxis', 'yaxis', 'yaxis2'].forEach(function (axis) { if (axes && Array.isArray(axes[axis])) { to[axis + '.range'] = axes[axis]; } });
+  var waiting = setInterval(function () {
+    var chart = document.getElementById('ELEMENT');
+    if (window.Plotly && chart && chart._fullLayout) { clearInterval(waiting); window.Plotly.relayout(chart, to); }
+    if (++tries > 400) { clearInterval(waiting); }
+  }, 50);
+})();</script>
+"""
 
 
 def _write(path: Path, content: bytes) -> bool:
@@ -842,7 +862,8 @@ def draw(project_dir: Union[str, Path], names: Optional[list[str]] = None, *, ma
         try:
             html, pdf = (base / one for one in paths_of(name))
             one = Drawn(name, html, pdf)
-            page = plotly_html(figure, f"chartbook-{re.sub(r'[^A-Za-z0-9_-]', '-', name)}")
+            element = f"chartbook-{re.sub(r'[^A-Za-z0-9_-]', '-', name)}"
+            page = plotly_html(figure, element) + _AXES_ASKED.replace("ELEMENT", element)
             for path, content in ((html, page.encode("utf-8")), (pdf, pdf_of(figure))):
                 if _write(path, content):
                     one.written.append(path)

@@ -1,6 +1,6 @@
 import { Download, Maximize2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { addressOf, findPoint, hasPoints, withPoint } from "../chartPoint";
+import { addressOf, findPoint, hasPoints, withAxes, withPoint, type AxisRanges } from "../chartPoint";
 import { loadData, loadPlotly } from "../data";
 import { themeFigure, type PlotFigure as Figure } from "../plotTheme";
 import { token, useTheme } from "../theme";
@@ -63,12 +63,13 @@ function clicked(event: any, node: HTMLElement): { curveNumber: number; pointInd
 /**
  * @param point the address of a point (`dgs10/2026-12-31`), which is marked
  * @param onPoint told the address of a point that is clicked
+ * @param axes where its axes begin and end, where a claim shows it with limits of its own
  * @param address the chart's own (`cb:chart/yields`), by which the marked point is cited
  */
 export function Plot({
-  chartKey, figure: given, height = 460, compact = false, toolbar = true, point, onPoint, address,
+  chartKey, figure: given, height = 460, compact = false, toolbar = true, point, onPoint, address, axes,
 }: {
-  chartKey?: string; figure?: Figure; height?: number; compact?: boolean; toolbar?: boolean; point?: string; onPoint?: (address: string) => void; address?: string;
+  chartKey?: string; figure?: Figure; height?: number; compact?: boolean; toolbar?: boolean; point?: string; onPoint?: (address: string) => void; address?: string; axes?: AxisRanges;
 }) {
   const el = useRef<HTMLDivElement>(null);
   const [fig, setFig] = useState<Figure | null>(given ?? null);
@@ -90,8 +91,9 @@ export function Plot({
     }
     let live = true;
     loadData<Figure>("chart", chartKey).then(
-      (f) => {
+      (whole) => {
         if (!live) return;
+        const f = withAxes(whole, axes);
         setFig(f);
         setRange(opensAt(f));
       },
@@ -100,7 +102,8 @@ export function Plot({
     return () => {
       live = false;
     };
-  }, [chartKey, given]);
+    // `axes` is a part of the record, which does not change while its page is open
+  }, [chartKey, given, axes]);
 
   const dated = useMemo(() => (fig ? isDateAxis(fig) : false), [fig]);
   const marked = useMemo(() => (fig && point ? findPoint(fig, point) : null), [fig, point]);

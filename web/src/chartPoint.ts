@@ -42,3 +42,13 @@ export function withPoint(drawn: PlotFigure, point: ChartPoint, surface: string)
   const dot = { type: "scatter", mode: "markers", x: [point.x], y: [point.y], marker: { size: 12, color, line: { color: surface, width: 2 } }, showlegend: false, hoverinfo: "skip", cliponaxis: false, ...(trace?.yaxis && { yaxis: trace.yaxis }) };
   return { ...drawn, data: [...drawn.data, dot] };
 }
+
+export type AxisRanges = Partial<Record<"xaxis" | "yaxis" | "yaxis2", [string | number, string | number]>>;
+
+/** The figure with its axes where a claim that shows it has them (chartbook.shown); its points are all in it still. */
+export function withAxes(fig: PlotFigure, axes: AxisRanges | undefined): PlotFigure {
+  if (!axes) return fig;
+  const layout = { ...fig.layout };
+  for (const axis of ["xaxis", "yaxis", "yaxis2"] as const) if (axes[axis]) layout[axis] = { ...layout[axis], range: axes[axis] };
+  return { ...fig, layout };
+}

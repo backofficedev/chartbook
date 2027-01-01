@@ -955,7 +955,7 @@ class SphinxWriter:
 
         from chartbook import crosslinks
 
-        caption = embed.caption.strip()
+        caption = embed.caption.strip() or self._name_of_embedded(embed, pipeline_id)
         link = crosslinks.ProseLink(
             label=caption, raw_href=embed.raw_href, ref_text=embed.ref_text, ref=embed.ref, query=embed.query,
             line=embed.line, start=0, end=0, href_start=0, href_end=0,
@@ -974,8 +974,30 @@ class SphinxWriter:
             return _one_html_line(f'<a href="{_html_line(page_href)}"{title}>{shown_caption}</a>')
         return _one_html_line(
             f'<figure class="cb-embed">{drawn}<figcaption><a href="{_html_line(page_href)}">'
-            f"{shown_caption}</a></figcaption></figure>"
+            f"{shown_caption}</a>{self._limits_said(embed, pipeline_id)}</figcaption></figure>"
         )
+
+    def _embedded(self, embed, pipeline_id: str) -> Optional[dict]:
+        """The record of what an embed draws; None for one this site does not have."""
+        from chartbook import crosslinks
+
+        if embed.ref is None:
+            return None
+        deps = {d["id"]: d for d in ((self.records.get(pipeline_id) or {}).get("dependencies") or []) if isinstance(d, dict) and d.get("id")}
+        qref, err = crosslinks.qualify_ref(embed.ref, pipeline_id, deps, self.pipeline_ids)
+        return None if err or qref is None else self.records.get(str(qref).split("#", 1)[0])
+
+    def _name_of_embedded(self, embed, pipeline_id: str) -> str:
+        name = (self._embedded(embed, pipeline_id) or {}).get("name")
+        return name.strip() if isinstance(name, str) else ""
+
+    def _limits_said(self, embed, pipeline_id: str) -> str:
+        """That a part of a chart is shown, and which: the link beside it has the whole."""
+        from chartbook.shown import limits_of
+
+        record = self._embedded(embed, pipeline_id)
+        limits = limits_of(embed.query, record) if record is not None and record.get("kind") == "Chart" else None
+        return f" ({_html_line(limits[1])})" if limits else ""
 
     def _embed_block(self, embed, from_page: str, pipeline_id: str) -> Optional[str]:
         """The HTML of an asset drawn in place (:meth:`_embed`); None when it has nothing to draw here.
@@ -984,17 +1006,15 @@ class SphinxWriter:
         a line end from the data, then a blank line, would end the HTML block
         and let the rest be read as Markdown and directives (:func:`_one_html_line`).
         """
-        from chartbook import crosslinks
+        from chartbook.shown import in_address, limits_of
 
-        pipe_rec = self.records.get(pipeline_id) or {}
-        deps = {d["id"]: d for d in (pipe_rec.get("dependencies") or []) if isinstance(d, dict) and d.get("id")}
-        qref, err = crosslinks.qualify_ref(embed.ref, pipeline_id, deps, self.pipeline_ids)
-        if err or qref is None:
-            return None
-        record = self.records.get(str(qref).split("#", 1)[0])
+        record = self._embedded(embed, pipeline_id)
         if record is None:
             return None
         drawn = self.drawn_html(record, posixpath.dirname(from_page) or ".")
+        limits = limits_of(embed.query, record) if record.get("kind") == "Chart" else None
+        if drawn is not None and limits:  # the chart's own page reads them (textcharts._AXES_ASKED)
+            drawn = drawn.replace('.html"', f'.html{in_address(limits[0])}"', 1)
         return None if drawn is None else _one_html_line(drawn)
 
     def drawn_html(self, record: dict, from_dir: str, *, structured: bool = True) -> Optional[str]:

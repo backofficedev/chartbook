@@ -29,6 +29,9 @@ export interface CbEmbed extends CbLink {
   drawable?: boolean;
   /** Of a claim cited at an earlier snapshot (`pinned`): what it said there, which is what is drawn */
   held?: { body?: string; values?: Record<string, any>; table?: Rec["table"] };
+  /** Of a chart shown with limits (chartbook.shown): where each axis begins and ends, and the limits in words */
+  axes?: Partial<Record<"xaxis" | "yaxis" | "yaxis2", [string | number, string | number]>>;
+  limits?: string;
   /** For one picture: whether the page draws it in place (embedBudget.ts reads the tree; the writer never says) */
   block?: boolean;
 }

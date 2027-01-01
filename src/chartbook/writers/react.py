@@ -41,6 +41,7 @@ from urllib.parse import quote, unquote
 
 from chartbook import jsonfile
 from chartbook.models import scores_said
+from chartbook.shown import limits_of
 from chartbook.snapshot import let_through_said
 from chartbook.textcharts import NEW_PLOT as _NEW_PLOT
 from chartbook.textcharts import figure_from_html, points
@@ -1373,6 +1374,8 @@ class ReactWriter(SphinxWriter):
 
                 body = inert_markdown(held["body"], as_written=True) if _is_text(held.get("body")) else ""
                 payload["held"] = {"body": body, **{k: held[k] for k in ("values", "table") if isinstance(held.get(k), dict)}}
+        if target["kind"] == "Chart" and (limits := limits_of(link.query, target)):
+            payload["axes"], payload["limits"] = limits
         return {**payload, "id": whole, "kind": target["kind"]}
 
     def _stored_cb(self, href: str, record: dict) -> Optional[str]:

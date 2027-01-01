@@ -251,11 +251,11 @@ export function tableDisplay(r: Rec, height: number): ReactNode {
 }
 
 /** What a record draws in an embed; null when it has nothing to draw, and the embed is its caption, a link. */
-function drawn(r: Rec): ReactNode {
+function drawn(r: Rec, axes?: CbEmbed["axes"]): ReactNode {
   if (r.kind === "Chart") {
     if (r.file && (r.file_kind === "image" || r.file_kind === "pdf")) return <ExhibitFile r={r} height={380} />;
     if (r.file && !useNativePlot(r)) return <iframe src={r.file} title={r.name} sandbox="allow-scripts" className="cb-chart-frame h-[420px] w-full rounded-lg" />;
-    if (r.figure) return <Plot chartKey={r.key} height={380} />;
+    if (r.figure) return <Plot chartKey={r.key} height={380} axes={axes} />;
     if (r.preview_file) return <ExhibitFile r={r} height={380} preview />;
     return r.withheld ? <p className="text-[13px] text-ink-3">{withheldWords(r)}</p> : null;
   }
@@ -297,13 +297,14 @@ export function CbEmbedView({ embed, alt, inline = false }: { embed: CbEmbed; al
   const newest = byId.get(embed.id);
   // a claim cited at an earlier snapshot says what it said there; its links lead to what it says now, so they are left out
   const r = newest && embed.held ? { ...newest, body: undefined, values: undefined, table: undefined, body_cb_links: undefined, ...embed.held } : newest;
-  const body = !inline && embed.block && r ? drawn(r) : null;
+  const body = !inline && embed.block && r ? drawn(r, embed.axes) : null;
   if (!body) return <Caption embed={embed} alt={alt} r={r} />;
   return (
     <figure className="not-prose my-6 rounded-xl border border-line bg-surface p-4 shadow-card">
       {body}
       <figcaption className="mt-3 text-[13px] text-ink-2">
         <Caption embed={embed} alt={alt} r={r} />
+        {embed.limits && <span className="text-ink-3"> ({embed.limits})</span>}
         {embed.pinned && (
           <span className="mt-0.5 block text-[12px] text-ink-3">
             {embed.held ? `As pinned at ${embed.pinned}. The newest snapshot differs.` : `Drawn as the newest snapshot has it; this pipeline pins ${embed.pinned}.`}

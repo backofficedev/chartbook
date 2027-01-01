@@ -24,7 +24,9 @@ The file written defines these commands:
   caption, ``\\label{fig:name}``, the picture, and under it ``\\cbnotes{name}``:
   its ``caption`` as a note, and the line of its sources
   (:mod:`chartbook.sourcing`). In a figure of the paper's own,
-  ``\\cbchart`` and ``\\cbnotes`` are those two parts.
+  ``\\cbchart`` and ``\\cbnotes`` are those two parts. Each takes
+  ``claim/<name>`` too: the chart that a claim is shown by, with the limits
+  that the claim gives it (:mod:`chartbook.shown`).
 
 Values: every claim and structured table of the pipeline, under
 ``claim/<name>`` and ``table/<name>``, and every one of another pipeline that
@@ -48,14 +50,14 @@ import re
 import urllib.parse
 import urllib.request
 import uuid
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Iterator, Optional, Union
 
-from chartbook import _say, units
+from chartbook import _say, shown, units
 from chartbook.errors import DependencyNotDeclaredError
 from chartbook.replacing import replace_when_let
 
@@ -67,6 +69,7 @@ _UNSAFE_PATH = re.compile(r"[%#{}\\~^&$\s]")
 _CBVAL_RE = re.compile(r"\\cbval(?:link)?\s*\{([^{}]*)\}\s*\{([^{}]*)\}")
 _CBTABLE_RE = re.compile(r"\\cbtable\s*(?:\[[^\[\]{}]*\])?\s*\{([^{}]*)\}")
 _WITH_NOTES_RE = re.compile(r"\\cb(?:figure|notes)\s*(?:\[[^\[\]{}]*\])?\s*\{([^{}]*)\}")
+_CHART_RE = re.compile(r"\\cb(?:chart|figure|notes)\s*(?:\[[^\[\]{}]*\])?\s*\{([^{}]*)\}")
 #: A table whose own file is one of these is data alone: ``\\cbtable`` has nothing to include for it
 DATA_SUFFIXES = (".csv", ".toml")
 
@@ -289,17 +292,28 @@ def _title_of(name: str, manifest: Mapping[str, Any]) -> str:
     return said if isinstance(said, str) and said.strip() else name
 
 
-def _figure_begins(name: str, manifest: Mapping[str, Any]) -> str:
-    return r"\expandafter\def" + _csname("cb@figure@", name) + r"#1{\begin{figure}\centering\caption{" + _latex_text(_title_of(name, manifest)) + r"}\label{fig:" + name + "}"
+def _figure_begins(name: str, title: str) -> str:
+    return r"\expandafter\def" + _csname("cb@figure@", name) + r"#1{\begin{figure}\centering\caption{" + _latex_text(title) + r"}\label{fig:" + name + "}"
 
 
 def words_of(name: str, macro: str, manifest: Mapping[str, Any], base: Path) -> tuple[str, str]:
-    """How the line of a chart's ``cbfigure`` or ``cbnotes`` begins and ends in an export of today: all its words, and not where its picture is."""
-    under = _notes_of(name, manifest, base)[0]
+    """How the line of a chart's ``cbfigure`` or ``cbnotes`` begins and ends in an export of today: all its words, and not where its picture is.
+
+    Of a chart as a claim shows it, the limits are in it too: as a comment, since its picture is drawn by the export.
+    """
+    if shown.named_in_a_paper(name):
+        title, note, sources = shown.words_in_a_paper(name, manifest, base)
+        under, ending = _under(note, sources), _limits_noted(shown.chart_in_a_paper(name, manifest, base))
+    else:
+        title, under, ending = _title_of(name, manifest), _notes_of(name, manifest, base)[0], ""
     if macro == "cbnotes":
         whole = r"\expandafter\def" + _csname("cb@notes@", name) + "{" + under + "}"
         return whole, whole
-    return _figure_begins(name, manifest), under + "\\end{figure}}"
+    return _figure_begins(name, title), under + "\\end{figure}}" + ending
+
+
+def _limits_noted(one: "shown.Shown") -> str:
+    return f"% {one.asset}" + "".join(f" {key}={said}" for key, said in one.limits.items())
 
 
 def _notes_of(name: str, manifest: Mapping[str, Any], base: Path) -> tuple[str, Optional[str]]:
@@ -308,10 +322,32 @@ def _notes_of(name: str, manifest: Mapping[str, Any], base: Path) -> tuple[str, 
 
     caption = manifest["charts"][name].get("caption")
     sources = sources_line("chart", name, manifest, base)
+    return _under(caption, sources), sources
+
+
+def _under(caption: object, sources: Optional[str]) -> str:
     lines = [*([f"Note: {caption.strip()}"] if isinstance(caption, str) and caption.strip() else []), *([sources] if sources else [])]
-    if not lines:
-        return "", sources
-    return r"{\par\smallskip\footnotesize\raggedright " + r"\par ".join(map(_latex_text, lines)) + r"\par}", sources
+    return r"{\par\smallskip\footnotesize\raggedright " + r"\par ".join(map(_latex_text, lines)) + r"\par}" if lines else ""
+
+
+def _shown_by_claims(names: Iterable[str], manifest: Mapping[str, Any], base: Path, rel_dir: Path, warnings: list[str]) -> Iterator[str]:
+    """The lines of the export for each chart that the paper prints as a claim shows it (``\\cbfigure{claim/slope}``), which is drawn here."""
+    for name in names:
+        try:
+            title, note, sources = shown.words_in_a_paper(name, manifest, base)
+            path, absolute = _written_path(shown.draw_for_a_paper(name, manifest, base), rel_dir)
+        except (ValueError, OSError, ModuleNotFoundError) as error:
+            warnings.append(f"{name}: {error}")
+            continue  # LaTeX stops at it, as at any name that is not in the export
+        if absolute:
+            warnings.append(f"{name}: no relative path leads to {path}, so it is written absolute")
+        if sources is None:
+            warnings.append(f"{name}: nothing says the sources of its chart: give its dataframe `sources`, or the chart a `sources_line`")
+        body = r"\if\relax\detokenize{#1}\relax\includegraphics[width=\linewidth]{" + path + r"}\else\includegraphics[#1]{" + path + r"}\fi"
+        under = _under(note, sources)
+        yield r"\expandafter\def" + _csname("cb@chart@", name) + "#1{" + body + "}\n"
+        yield r"\expandafter\def" + _csname("cb@notes@", name) + "{" + under + "}\n"
+        yield _figure_begins(name, title) + body + under + "\\end{figure}}" + _limits_noted(shown.chart_in_a_paper(name, manifest, base)) + "\n"
 
 
 def _written_path(target: Path, relative_to: Path) -> tuple[str, bool]:
@@ -709,8 +745,12 @@ def export_tex(
                 if sources is None and name in noted:
                     warnings.append(f"chart/{name}: nothing says its sources: give its dataframe `sources`, or the chart a `sources_line`")
                 lines.append(r"\expandafter\def" + _csname("cb@notes@", name) + "{" + under + "}\n")
-                lines.append(_figure_begins(name, manifest) + body + under + "\\end{figure}}\n")
+                lines.append(_figure_begins(name, _title_of(name, manifest)) + body + under + "\\end{figure}}\n")
             report.exhibits += how is not None
+    of_claims = sorted({name for text in _paper_text(scanned) for m in _CHART_RE.finditer(text) if shown.named_in_a_paper(name := m.group(1).strip())})
+    written = list(_shown_by_claims(of_claims, manifest, base, rel_dir, warnings))
+    lines += written
+    report.exhibits += len(written) // 3
 
     lines.append(
         MACROS.format(

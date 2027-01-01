@@ -28,8 +28,8 @@ from chartbook.refs import AssetRef, parse_asset_ref
 #: Mandatory URI scheme prefix for cross-asset Markdown links.
 CB_SCHEME = "cb:"
 
-#: Allowed query parameters on a ``cb:`` or local claim ``#key`` link.
-ALLOWED_QUERY_KEYS = frozenset({"as", "tol", "scale"})
+#: Allowed query parameters on a ``cb:`` or local claim ``#key`` link: three of a number, and the limits of a chart drawn in place (:data:`chartbook.shown.LIMITS`).
+ALLOWED_QUERY_KEYS = frozenset({"as", "tol", "scale", "x_range", "y_range", "y2_range"})
 
 #: MyST fenced directives whose body is code or math (never scanned for links).
 _SKIP_DIRECTIVES = frozenset({
