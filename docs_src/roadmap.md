@@ -238,6 +238,7 @@ Found while 0.9.2 was made:
   listed in `[project] includes` names code that is not there, the message names `chartbook.toml`. A chart or a notebook of a
   dependency that is read from a folder or a store is not in `chartbook.lock`, so it is reviewed in its own project and adopted,
   and cannot be reviewed from here.
+- A `[files.x]` paper in `tex_files` keeps its sign-off when a number in it, a `\cbcheck`, goes wrong. The audit still fails on the number.
 - A claim could point at a view of a chart, a table or a dataset, as it points at a number.
 - `chartbook run --snapshot` can build first and only then say that a store of your own is away, where it is listed after one
   that is read-only. It could say so before.
