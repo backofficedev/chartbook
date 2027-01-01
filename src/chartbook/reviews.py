@@ -2084,23 +2084,21 @@ def add_review(
         # index.json holds: the last one with what this call wrote, which no other `review add` follows yet
         entries = reader.entries(tomlfile.read(target_file), str(target_file), rel_posix, f"./{rel_posix}")
     written = _entry_written(entries, head_said, normalized_fields) or entries[-1]
-    raised = lock.raise_the_floor_to(base, _reads_this(base)) if written.scope in WORDS else None
+    raised = lock.raise_the_floor_to(base, _reads_this(manifest)) if written.scope in WORDS else None
     return dataclasses.replace(written, current=True, status="fresh", why=None, raised=raised)
 
 
-def _reads_this(base: Optional[Path] = None) -> str:
-    """The first ChartBook that reads ``method`` and ``text``, and the charts of this project: :data:`SINCE`, or :data:`SINCE_TEXT_CHARTS`; or the one that runs, a development version of it."""
+def _reads_this(manifest: Optional[Mapping[str, Any]] = None) -> str:
+    """The first ChartBook that reads ``method`` and ``text``, and the charts of a project of this (loaded) *manifest*: :data:`SINCE`, or :data:`SINCE_TEXT_CHARTS`; or the one that runs, a development version of it."""
     from packaging.version import Version
 
     from chartbook import textcharts
     from chartbook.__about__ import __version__
 
     since = SINCE
-    with contextlib.suppress(OSError, ValueError):
-        raw = tomlfile.read(Path(base) / "chartbook.toml") if base is not None else {}
-        claims = raw.get("claims")
-        if textcharts.names_in(raw) or any(isinstance(one, dict) and "shown_by" in one for one in (claims.values() if isinstance(claims, dict) else ())):
-            since = SINCE_TEXT_CHARTS  # an earlier one reads another definition of them, and would say that the review is out of date
+    claims = ((manifest or {}).get("claims") or {}).values()
+    if textcharts.names_in(manifest or {}) or any(isinstance(one, Mapping) and "shown_by" in one for one in claims):
+        since = SINCE_TEXT_CHARTS  # an earlier one reads another definition of them, and would say that the review is out of date
     return __version__ if Version(__version__) < Version(since) else since
 
 

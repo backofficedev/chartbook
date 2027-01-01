@@ -1129,7 +1129,13 @@ def test_a_chart_of_a_script_with_a_field_that_is_now_read_says_which(tmp_path):
 
 
 def test_a_review_asks_for_a_chartbook_that_reads_the_charts(tmp_path):
+    """Also where the only thing that an earlier one misreads is a claim's `shown_by`, in a file of its own."""
     folder = _project(tmp_path)
-    assert reviews._reads_this(folder).startswith("0.9.3")
+    assert reviews._reads_this(load_manifest(folder)).startswith("0.9.3")
     (folder / "chartbook.toml").write_text(HEAD, encoding="utf-8", newline="\n")
-    assert reviews._reads_this(folder) == "0.9.2"
+    assert reviews._reads_this(load_manifest(folder)) == "0.9.2"
+    (folder / "chartbook.toml").write_text(HEAD.replace("[project]\n", '[project]\nincludes = ["./claims/*.toml"]\n', 1), encoding="utf-8", newline="\n")
+    (folder / "claims").mkdir(exist_ok=True)
+    (folder / "claims/up.toml").write_text('[claims.up]\ntitle = "Up"\nbody = "Yields rose."\nshown_by = ["chart/theirs"]\n', encoding="utf-8", newline="\n")
+    assert load_manifest(folder)["claims"]["up"]["shown_by"]
+    assert reviews._reads_this(load_manifest(folder)).startswith("0.9.3")
