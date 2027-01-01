@@ -100,6 +100,7 @@ The review goes into `reviews/payrolls.toml`. Commit it: the history of that fil
 
 A reviewer has one review of each kind for an asset, and a later one takes the place of the earlier. In another `role` they speak of something else, and both stand.
 
+(agent-first-read)=
 ### A first read by an agent
 
 An AI agent can read every sentence before a person does. It names itself:

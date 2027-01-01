@@ -57,9 +57,9 @@ When a command stops, its message says what is wrong and what to type next. Show
 
 ### Build, and add an output
 
-1. Declare the output in `chartbook.toml` first: `[dataframes.NAME]` with `path` and `docs`, or `[charts.NAME]`, `[tables.NAME]`, `[claims.NAME]`, `[notes.NAME]`, `[notebooks.NAME]`, `[models.NAME]`, `[files.NAME]`. Name what it is made from: `depends_on = ["dataframe/yields"]`.
+1. Declare the output in `chartbook.toml` first: `[dataframes.NAME]` with `path` and `docs`, or `[charts.NAME]`, `[tables.NAME]`, `[claims.NAME]`, `[notes.NAME]`, `[notebooks.NAME]`, `[models.NAME]`, `[files.NAME]`. Name what it is made from: `depends_on = ["dataframe/yields"]`. A chart is an `.html`, `.png`, `.jpg`, `.svg` or `.pdf`. `_data/` and `_output/` stay out of git.
 2. Have the build write that path. In Python: `data.path("NAME")` for a dataframe, `assets.path("chart/NAME")` for any other.
-3. `chartbook run`, not the script by itself. It pins what has no pin, runs `[scripts] build`, and fails where a declared output was not written or a dataframe cannot be read.
+3. `chartbook run`, not the script by itself. It pins what has no pin, runs `[scripts] build`, and fails where a declared output was not written, a dataframe cannot be read, or a linked number in the text is not the stored one.
 4. `chartbook run --check`. It builds nothing, and lists every problem: missing metadata, broken paths and links, wrong numbers, licenses about to end.
 5. Commit, `chartbook.lock` too. Then tell the person that `chartbook snapshot` puts the build where other projects and the catalog find it. A run does not.
 
@@ -71,13 +71,15 @@ When a command stops, its message says what is wrong and what to type next. Show
 
 ChartBook finds wrong numbers and rewrites none, since the sentence around a number may be wrong too.
 
-1. `chartbook run`, if the data or the pins moved. Until then the stored numbers are the old ones.
+1. `chartbook run`, if the data, the script or the pins moved. It stores the new values, and then stops with exit 1 at each number in the text that is not the stored one. That is expected.
 2. `chartbook run --check --json`. Each of `result.problems` with a `fault` has `file`, `line`, `position`, `cited` (the text as it is) and `expected` (the stored value, written the same way: `61 bps`, `4.37\%`, `March 31, 2026`).
 3. Put `expected` in place of `cited`, from the right on a line. Where `expected` is null, no number would be right: `message` says why. With `missing_unit`, read in the script whether the value is a share or a percent, and store the unit with it.
 4. **Read every sentence you changed.** "A strong month" may no longer be one, and a slope that changed sign needs other words. Change the words, and tell the person which.
 5. `chartbook claims unlinked` lists the numbers typed with no link beside a cited value: a title or a caption that no check reads. Read those that `differ`.
-6. `chartbook run --check` again.
-7. Say which reviews ended: `chartbook review ls`. Typing a number again is not a review. Record none for it.
+6. `chartbook run`, then `chartbook run --check`. No number is left. What may be left is the person's: a review that a rule asks for, and `chartbook.lock`, which still has the data of before.
+7. Commit the text and the data, and tell the person what is theirs, in this order: read what `chartbook review ls` lists (`chartbook review add`, at a terminal), accept the changed data (`chartbook lock outputs --update`), commit `reviews/` and `chartbook.lock`, and then `chartbook snapshot`.
+
+Typing a number again is not a review. Record none for it.
 
 Never change the stored value, a bound or a test to make the text pass.
 
@@ -113,8 +115,12 @@ chartbook review add table/NAME --scope method --verdict rejected --set reviewer
 
 - **Never sign as a person**: not with the name git has, not with `reviewer_type=human`, not by writing in `reviews/*.toml`.
 - Do not type `chartbook review add` with no asset. It asks a person, one at a time.
-- A rule for `human`, or for a role (`signoff`, `lead`), is the person's to meet. Show them `chartbook review ls`, whose last lines say what to type.
-- A rejected text is changed first and then read again. Change it only where you are asked to. Do not approve your own change.
+- A rule for `human`, or for a role (`signoff`, `lead`), is the person's to meet. They type `chartbook review add` at a terminal, and it takes them through the list.
+- A rejected text is changed first and then read again. Change it only where you are asked to.
+- Record no review of a text you wrote or changed yourself: say that it is for the person to read.
+- A claim you read has a method too. Say which of the two nobody has reviewed.
+- Where a script and its write-up disagree (the unit, the series, seasonal adjustment), reject the method, or tell the person, and change neither.
+- An asset with no `code` keeps its method review when its script changes. Propose `code = ["src/NAME.py"]` to the person. It is optional.
 - An approval is a plain `approved`. `approved in principle` counts as none.
 - Reviews from before 0.9.2 (`definition`, `value`) are still read. Record none again for the upgrade.
 
@@ -187,7 +193,7 @@ chartbook lineage             # Every snapshot upstream, by commit and hash (--c
 chartbook ls                  # Every pipeline and its assets. One kind: chartbook ls dataframes, chartbook ls charts, chartbook ls tables, chartbook ls claims,
                               # chartbook ls notes, chartbook ls notebooks, chartbook ls models, chartbook ls files. Also: chartbook ls pipelines, chartbook ls versions, chartbook ls stores
 chartbook search WORDS        # --type, --pipeline, --tag
-chartbook get-docs ID         # An asset's page (`acme/rates:yields`, `acme/rates:chart/curve`), or a pipeline's README (`acme/rates`)
+chartbook get-docs ID         # A snapshotted asset's page (`acme/rates:yields`, `acme/rates:chart/curve`), or a pipeline's README (`acme/rates`)
 chartbook path KIND/NAME      # Where an asset is on disk; `PIPELINE:KIND/NAME` is the pinned copy, `model/NAME@champion` a version; --files lists a folder's
 chartbook data get-path --pipeline ID --dataframe NAME   # The same by option, as chartbook data get-docs and chartbook data get-docs-path
 chartbook create-data-glimpses     # A summary of each dataframe
