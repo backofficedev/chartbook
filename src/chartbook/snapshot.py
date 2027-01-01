@@ -863,7 +863,7 @@ def materialize_claims(
         with _staged(staging, f"claims/{name}", store, prefix=f"chartbook-claim-{name}-") as scratch:
             bundle_dir = Path(scratch)
             hashing.stage_claim_bundle(entry, directory, bundle_dir)
-            hashes = hashing.claim_hashes(hashing.claim_definition_bytes(entry, directory))
+            hashes = hashing.claim_hashes(hashing.claim_definition_bytes(entry, directory), entry)
             if isinstance(store, PendingSnapshot):
                 stored = store.put(bundle_dir, place=f"{CLAIMS_DIR}/{name}", links=LINKS)
             else:
@@ -917,6 +917,9 @@ def table_record(
     record.update(table_presentation(entry))
     if spec_hash:
         record["spec_hash"] = spec_hash
+        method = hashing.method_of_a_table(spec_hash, entry)
+        if method != spec_hash:
+            record["method_hash"] = method
     if entry.get("code_hash"):
         record["code_hash"] = entry["code_hash"]
     if keep:

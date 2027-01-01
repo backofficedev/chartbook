@@ -94,6 +94,8 @@ Each answer is recorded when it is given, so stop where you like. A review that 
 
 The review goes into `reviews/payrolls.toml`. Commit it: the history of that file is who approved what, and when. Of the two kinds only one fits a table or a note, so there `--scope` may be left out.
 
+If several people review the same claims, pull before you begin and push when you are done. Where git still stops at a file in `reviews/`, keep both entries whole, each from its `[[review]]` line.
+
 - **Who.** The reviewer is the name git has for you, and what you type at a terminal is marked `reviewer_type = "human"`.
 - **In what role.** `--set role=signoff`, `role=factcheck`, `role=legal`: a word of your own, which a rule can ask for. Any other field is yours to add.
 - **What they found.** `--verdict approved`, `rejected`, or a word of your own. An approval with a condition (`approved pending the fix`) is no approval ({ref}`which verdicts are <review-policies>`).
@@ -229,6 +231,7 @@ Any change counts, a comment too. Name the files that decide the numbers and lea
 ## What a review does not see
 
 - **New numbers in a table or a chart that a document draws.** A sign-off is of the document's text. The table's numbers are made by its method, which has a review of its own.
+- **A new sentence in a claim that a document draws.** Whoever reads that claim is called back, and whoever signed the document is not.
 - **A claim's title**, and how a printed table is laid out.
 - **Bad data that comes in.** Put a bound or a test on it: both are part of the method.
 
@@ -241,7 +244,7 @@ Each line starts with a mark:
 | `✓` | Its checks pass, and its reviews hold. |
 | `!` | Its checks pass, and a review of it is out of date, or is not an approval. |
 | `·` | Its checks pass, and nobody has reviewed it. |
-| `✗` | A check failed, or a policy asks more of it. Its line says what in a few words, and the rest is under it or in a list below all the lines: a number in the text, a license, a pin, something it is made from. |
+| `✗` | A check failed, or a policy asks more of it. Its line says what in a few words, and the rest is under it or in a list below all the lines: a number in the text, a license, a pin, something it is made from. Where a policy asks for another review, the badge on its page is not green either: `Reviewed: method; to review: text`. |
 
 Below the lines it says what there is to do, each thing once: every number in the paper, a note or a page that is not the stored one, by its file and line, and last each rule that is not met.
 

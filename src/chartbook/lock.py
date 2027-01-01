@@ -6904,7 +6904,7 @@ def _pin_claims_from_tree(
             payload_bytes=payload_bytes,
             reviewed=False,
         )
-        hashes = hashing.claim_hashes(hashing.claim_definition_bytes(c_entry, None, body_text=body_text, docs_text=docs_text))
+        hashes = hashing.claim_hashes(hashing.claim_definition_bytes(c_entry, None, body_text=body_text, docs_text=docs_text), c_entry)
 
         def _stage_and_put() -> StoredObject:
             safe_key = hashlib.sha256(key.encode("utf-8")).hexdigest()[:12]
@@ -7073,7 +7073,7 @@ def _pin_table_from_tree(
         # What a review of its method is held to, as a pin of its whole project has it
         if entry.get("code_hash"):
             code._before_its_content(record, "code_hash", entry["code_hash"])
-        code._before_its_content(record, "method_hash", hashing.definition_hashes("table", entry, docs_text=docs_text)[0])
+        code._before_its_content(record, "method_hash", hashing.method_hash("table", entry, docs_text=docs_text))
         return record
 
     if old is None or may_move:
@@ -7893,7 +7893,7 @@ def _sync_dependency(
                 continue
 
             _, current = hashing.hash_claim(c_entry, Path(directory), reviewed=False)
-            hashes = hashing.claim_hashes(hashing.claim_definition_bytes(c_entry, Path(directory)))
+            hashes = hashing.claim_hashes(hashing.claim_definition_bytes(c_entry, Path(directory)), c_entry)
 
             def _stage_dir_claim() -> StoredObject:
                 safe_key = hashlib.sha256(key.encode("utf-8")).hexdigest()[:12]

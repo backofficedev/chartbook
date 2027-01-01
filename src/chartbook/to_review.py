@@ -46,16 +46,32 @@ class ToReview:
     role: Optional[str] = None
     #: The reviews that are out of date, or that do not approve, the newest first
     earlier: list[Mapping[str, Any]] = field(default_factory=list)
+    #: The reviews that hold, of who has said what they have to say already: each reviewer's latest. And those of them that a rule counts
+    given: list[Mapping[str, Any]] = field(default_factory=list)
+    counted: list[Mapping[str, Any]] = field(default_factory=list)
 
     @property
     def waits(self) -> bool:
         """Whether the author has something to do before anyone can review it."""
         return self.state == WRONG or (self.state == REFUSED and self.scope == "text")
 
-    def is_for(self, reviewer: str) -> bool:
-        """Whether *reviewer* can review it now: a method that was not approved is for who said so, since each has a word of their own."""
-        names = [str((one.get("fields") or {}).get("reviewer") or "").strip().casefold() for one in self.earlier]
-        return not self.waits and (self.state != REFUSED or not all(names) or reviewer.strip().casefold() in names)
+    def is_for(self, fields: Mapping[str, Any]) -> bool:
+        """Whether who reviews with these *fields* can review it now: a method that was not approved is for who said so, since each has a word of their own, and what one has approved already waits for somebody else."""
+        names = [reviews_mod.reviewer_of(one.get("fields")) for one in self.earlier]
+        return not self.waits and not self.approved_by(fields) and (self.state != REFUSED or None in names or reviews_mod.reviewer_of(fields) in names)
+
+    def approved_by(self, fields: Mapping[str, Any]) -> bool:
+        """Whether who reviews with these *fields* approved it as it is now: a rule counts that, or the review would be the one that is written already."""
+        who = reviews_mod.reviewer_of(fields)
+        if who is None or self.state == REFUSED:
+            return False
+        if any(reviews_mod.reviewer_of(one.get("fields")) == who for one in self.counted):
+            return True
+        typed = {**({"role": self.role} if self.role else {}), **{key: value for key, value in fields.items() if key not in ("reviewer", "verdict", "reviewed_at")}}
+        return any(
+            reviews_mod.reviewer_of(said := one.get("fields") or {}) == who and reviews_mod.approves(said.get("verdict")) and typed.items() <= said.items()
+            for one in self.given
+        )
 
     @property
     def group(self) -> str:
@@ -63,8 +79,8 @@ class ToReview:
             return GROUPS["", self.state]
         return GROUPS["signoff" if self.scope == "text" and self.kind != "claim" else self.scope, self.state]
 
-    def to_type(self, root: str, there: str = "") -> str:
-        """The line that records it; of a number to type, the one that says where it is, or that pins a dependency's text once it is mended there."""
+    def to_type(self, root: str, there: str = "", who: Sequence[str] = ()) -> str:
+        """The line that records it, with *who* as what it says of the reviewer; of a number to type, the one that says where it is, or that pins a dependency's text once it is mended there."""
         from chartbook.audit import _here
         from chartbook.missing import _quoted
 
@@ -72,7 +88,11 @@ class ToReview:
             whose = _here(self.asset, root).rpartition(":")[0]
             return f"chartbook lock inputs --update {_quoted(whose)}{there}" if whose else f"chartbook run --check{there}"
         words = ["chartbook", "review", "add", _here(self.asset, root), "--scope", self.scope, "--verdict", "approved"]
-        return " ".join(_quoted(word) for word in [*words, *(["--set", f"role={self.role}"] if self.role else [])]) + there
+        return " ".join(_quoted(word) for word in [*words, *(["--set", f"role={self.role}"] if self.role else []), *who]) + there
+
+
+#: What a line to type has for who reviews, where it is read by a program: one that names nobody is refused away from a terminal
+NAME_YOURSELF = ("--set", "reviewer=NAME", "--set", "reviewer_type=ai")
 
 
 def role_asked(rule: Mapping[str, Any]) -> Optional[str]:
@@ -84,23 +104,25 @@ def role_asked(rule: Mapping[str, Any]) -> Optional[str]:
 
 def since(review: Mapping[str, Any], dated: bool = False) -> str:
     """What became of what a review was given for: ``since sam approved: it said “175,000” and says “142,000”``."""
-    from chartbook.audit import _by_reviewer
-
-    fields = _by_reviewer([review])[0].get("fields") or {}
-    who = fields.get("reviewer") if isinstance(fields.get("reviewer"), str) and fields["reviewer"].strip() else "someone unnamed"
+    fields = review.get("fields") or {}
     on = f" ({str(fields.get('reviewed_at'))[:10]})" if dated and fields.get("reviewed_at") else ""
     why = re.sub(r" (changed|named) since", r" \1", str(review.get("why") or "it changed")).rstrip(".")
     found = "approved" if reviews_mod.approves(fields.get("verdict")) else "rejected it" if is_a_rejection(fields.get("verdict")) else "reviewed it"
-    return f"since {who} {found}{on}: {why}"
+    return f"since {_reviewer(review)} {found}{on}: {why}"
 
 
 def _reviewer(review: Mapping[str, Any]) -> str:
-    name = (review.get("fields") or {}).get("reviewer")
-    return name if isinstance(name, str) and name.strip() else "someone unnamed"
+    return reviews_mod.named(review.get("fields"))
 
 
 def is_a_rejection(verdict: Any) -> bool:
     return " ".join(str(verdict or "").split()).casefold() in ("rejected", "reject")
+
+
+def _is_to_change_first(review: Mapping[str, Any]) -> bool:
+    """Whether what a review did not approve is changed before anyone looks again: a rejection, or any such word of a person. A program's other words (``needs a person``) leave it to be reviewed."""
+    fields = review.get("fields") or {}
+    return is_a_rejection(fields.get("verdict")) or reviews_mod.is_a_persons(fields)
 
 
 def _not_approved_said(revs: Sequence[Mapping[str, Any]]) -> str:
@@ -110,7 +132,7 @@ def _not_approved_said(revs: Sequence[Mapping[str, Any]]) -> str:
         fields = review.get("fields") or {}
         verdict = " ".join(str(fields.get("verdict") or "").split())
         found = "rejected it" if is_a_rejection(verdict) else f"says “{_say.printable(verdict)}”" if verdict else "gave no verdict"
-        why = next((fields[key] for key in ("notes", "note", "reason", "comment") if isinstance(fields.get(key), str) and fields[key].strip()), "")
+        why = reviews_mod.reason_of(fields)
         said.append(f"{_reviewer(review)} {found}" + (f": “{_short(why, 200)}”" if why else ""))
     return "; ".join(said)
 
@@ -146,7 +168,7 @@ def to_review(summaries: Iterable[Any], violations: Iterable[Any]) -> list[ToRev
     :param violations: What the policy finds; those of a rule for reviews are used.
     """
     from chartbook import reviewed
-    from chartbook.audit import _by_reviewer, _counts_but_for_its_verdict, _guess_kind, _stale_pipeline_said
+    from chartbook.audit import _by_reviewer, _counts_but_for_its_verdict, _guess_kind, _reviewer_of, _stale_pipeline_said
 
     violations = [one for one in violations if one.review_rule is not None]
     of_each = {of.asset_id: of for of in summaries}
@@ -164,21 +186,26 @@ def to_review(summaries: Iterable[Any], violations: Iterable[Any]) -> list[ToRev
         rule = one.review_rule
         of, scope, role = of_each.get(one.asset), rule["scope"], role_asked(rule)
         key = (one.asset, scope, role)
+        now = _by_reviewer(of.current[scope]) if of is not None else []
+        counted = [r for r in now if reviews_mod.match_review_rule(r, rule)]
         if key in found:
             found[key].rules.append(one.rule)
+            found[key].counted = [r for r in found[key].counted if r in counted]  # of each rule that is not met
             continue
-        item = found[key] = ToReview(one.asset, str(of.kind if of is not None else _guess_kind(one.asset)).lower(), scope, rules=[one.rule], role=role)
+        item = found[key] = ToReview(one.asset, str(of.kind if of is not None else _guess_kind(one.asset)).lower(), scope, rules=[one.rule], role=role, given=now, counted=counted)
         if of is None:
             continue
-        said = [r for r in _by_reviewer(of.current[scope]) if _counts_but_for_its_verdict(r, rule)]
-        before = [r for r in of.stale[scope] if reviews_mod.match_review_rule({**r, "current": True}, rule) or _counts_but_for_its_verdict({**r, "current": True}, rule)]
+        said = [r for r in now if _counts_but_for_its_verdict(r, rule)]
+        since_said = {_reviewer_of(r) for r in now}  # what they said before is not what the list waits for
+        before = [r for r in of.stale[scope] if _reviewer_of(r) not in since_said and (reviews_mod.match_review_rule({**r, "current": True}, rule) or _counts_but_for_its_verdict({**r, "current": True}, rule))]
         if said:
             refused(item, said)
         elif before:
             again(item, before)
         else:
             whole = [r for r in of.stale_pipeline if reviews_mod.match_review_rule({**r, "current": True}, rule)]
-            item.why = _approved_otherwise(_by_reviewer(of.current[scope]), rule) or next(iter(_stale_pipeline_said(whole[:1])), None)
+            by = f"approved by {_say.a_few([_reviewer(r) for r in counted])}, and the rule asks for {int(rule.get('min_count', 1))}" if counted else None
+            item.why = by or _approved_otherwise(now, rule) or next(iter(_stale_pipeline_said(whole[:1])), None)
     # A rule that names no role is met by a review that another rule asks for in one
     for (asset, scope, role), item in list(found.items()):
         others = [key for key in found if key[:2] == (asset, scope) and key[2] is not None]
@@ -195,9 +222,20 @@ def to_review(summaries: Iterable[Any], violations: Iterable[Any]) -> list[ToRev
             role = _role_in(reviews_mod.newest_first(of.stale[word]))
             again(there[0] if there else found.setdefault((of.asset_id, scope, role), ToReview(of.asset_id, of.kind.lower(), scope, role=role)), of.stale[word])
         for word in of.not_approved:
-            if not any(key[:2] == (of.asset_id, word) and item.state == REFUSED for key, item in found.items()):
-                said = [r for r in _by_reviewer(of.current[word]) if not reviews_mod.approves((r.get("fields") or {}).get("verdict"))]
-                refused(found.setdefault((of.asset_id, word, REFUSED), ToReview(of.asset_id, of.kind.lower(), word, role=_role_in(said))), said)
+            there = {key: item for key, item in found.items() if key[:2] == (of.asset_id, word)}
+            said = [r for r in _by_reviewer(of.current[word]) if not reviews_mod.approves((r.get("fields") or {}).get("verdict"))]
+            if there and not any(item.state == REFUSED for item in there.values()) and not any(_is_to_change_first(r) for r in said):
+                for item in there.values():  # it is to be reviewed all the same, and who does is told the word of who looked
+                    item.why = "; ".join(filter(None, (item.why, _not_approved_said(said))))
+                continue
+            kept = next((item for item in there.values() if item.state == REFUSED), None)
+            if kept is None:
+                refused(kept := ToReview(of.asset_id, of.kind.lower(), word, role=_role_in(said)), said)
+            # One line for it, where it was asked for in two roles too: what was rejected is changed first
+            kept.rules = list(dict.fromkeys([*kept.rules, *(rule for item in there.values() for rule in item.rules)]))
+            for key in there:
+                del found[key]
+            found[of.asset_id, word, kept.role] = kept
         if of.not_as_stored:  # nobody can review the text before its number is typed again
             for key in [key for key in found if key[:2] == (of.asset_id, "text")]:
                 del found[key]
@@ -215,8 +253,8 @@ def holding(summaries: Iterable[Any], todo: Sequence[ToReview]) -> str:
     return ", ".join(_say.count(number, what, many) for number, what, many in counts if number)
 
 
-def lines(root: str, summaries: Sequence[Any], todo: Sequence[ToReview], there: str = "") -> list:
-    """The list as ``chartbook review ls`` prints it, each line with how far the rest of a folded one is set in."""
+def lines(root: str, summaries: Sequence[Any], todo: Sequence[ToReview], there: str = "", who: Sequence[str] = ()) -> list:
+    """The list as ``chartbook review ls`` prints it, each line with how far the rest of a folded one is set in; *who* as :meth:`ToReview.to_type` takes it."""
     from chartbook.audit import _here
 
     holds = holding(summaries, todo)
@@ -245,7 +283,7 @@ def lines(root: str, summaries: Sequence[Any], todo: Sequence[ToReview], there: 
                 said.append(("  Whoever writes it changes it, and then it is reviewed again.", 2))
             if mended:
                 said.append((f"  Once {'the method is' if len(mended) == 1 else 'a method is'} changed, {_who_refused(mended)} {'reviews it' if len(mended) == 1 else 'review theirs'} again:", 2))
-                said += [(f"    {item.to_type(root, there)}", None) for item in mended[:3]]
+                said += [(f"    {item.to_type(root, there, who)}", None) for item in mended[:3]]
     if holds:
         said.append((f"Holding: {holds}.", 0))
     return said
@@ -265,21 +303,28 @@ def _typed_again_said(these: Sequence[ToReview], root: str, there: str, own_firs
     return said
 
 
-def waiting_said(todo: Sequence[ToReview], root: str, there: str = "") -> list[str]:
-    """What the walk leaves out, a line for each thing it waits for, with what to type: a role that nobody said they have, and a number to type again."""
+def waiting_said(todo: Sequence[ToReview], root: str, there: str, reviewer: Mapping[str, Any]) -> list[str]:
+    """What the walk of *reviewer*, by the fields of their reviews, leaves out: a line for each thing it waits for, with what to type.
+
+    Somebody else, who rejected it or has yet to approve it too; a role that
+    nobody said they have; and a number to type again.
+    """
+    from chartbook.audit import _here
     from chartbook.missing import _quoted
 
     roles: dict[str, int] = {}
     for item in todo:
-        if item.role and not item.waits:
+        if item.role and item.is_for(reviewer):
             roles[item.role] = roles.get(item.role, 0) + 1
     said = []
     if roles:
         said.append(f"Left for a role: {', '.join(f'{count:,} as {role}' for role, count in roles.items())}. If that is you:")
         said += [f"  chartbook review add --set {_quoted(f'role={role}')}{there}" for role in roles]
-    refused = [item for item in todo if item.state == REFUSED and not item.waits and not item.role]
-    if refused:
-        said.append(f"Left for {_who_refused(refused)}, who did not approve {'it' if len(refused) == 1 else 'them'}: {_say.count(len(refused), 'method')}.")
+    yours = [item for item in todo if item.approved_by(reviewer)]
+    if yours:
+        said.append(f"{len(yours):,} that you approved already wait{'s' if len(yours) == 1 else ''} for someone else: {_say.a_few([_here(item.asset, root) for item in yours])}.")
+    refused = [item for item in todo if item.state == REFUSED and not item.waits and not item.is_for(reviewer)]
+    said += _say.first([f"{_here(item.asset, root)}: {item.why}, and it waits for {_who_refused([item])}." for item in refused], 3)
     wrong = [item for item in todo if item.state == WRONG]
     if wrong:
         said.append(f"Left until {'its number is' if len(wrong) == 1 else 'their numbers are'} typed again: {_say.count(len(wrong), 'text')}.")
@@ -290,12 +335,12 @@ def waiting_said(todo: Sequence[ToReview], root: str, there: str = "") -> list[s
     return said
 
 
-def to_begin(root: str, summaries: Sequence[Any], there: str = "") -> list:
+def to_begin(root: str, summaries: Sequence[Any], there: str = "", who: Sequence[str] = ()) -> list:
     """What is said where nothing is reviewed and no rule asks for a review: the line that records the first, of a claim's text where there is a claim."""
     first = next((of for of in summaries if of.kind == "Claim"), summaries[0])
     return [
         (f"{root}: nothing is reviewed, and no rule asks for a review. To begin with one:", 0),
-        (f"  {ToReview(first.asset_id, first.kind.lower(), reviews_mod.scopes_of(first.kind.lower())[-1]).to_type(root, there)}", None),
+        (f"  {ToReview(first.asset_id, first.kind.lower(), reviews_mod.scopes_of(first.kind.lower())[-1]).to_type(root, there, who)}", None),
     ]
 
 
@@ -366,7 +411,7 @@ def shown(item: ToReview, root: str, what: Any, summaries: Mapping[str, Any], ba
     elif definition is None:
         said.append(f"To read it: chartbook get-docs {_quoted(item.asset)}")
     else:
-        method = {name: one for name, one in (reviewed.method_in(definition, record) or {}).items() if name not in ("kind", "depends_on", "data_format")}
+        method = {name: one for name, one in (reviewed.method_in(definition) or {}).items() if name not in ("kind", "depends_on", "data_format")}
         said += [f"{_CALLED.get(name, name.replace('_', ' ').capitalize())}: {_short(one)}" for name, one in method.items() if one not in (None, "", [], {})]
     if item.state == REFUSED:
         said.append(f"{item.why}.")

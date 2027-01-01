@@ -729,6 +729,8 @@ class AuditReport:
     not_pinned: frozenset = frozenset()
     #: Why no review was counted, where a review file cannot be read; it is among ``problems`` too
     reviews_not_read: str = ""
+    #: How many assets that are not there have reviews, each a line of ``problems``
+    reviewed_and_gone: int = 0
     #: ``warnings`` with the files a paper reads in that are not written yet said once (:func:`chartbook.claims.notes_said`);
     #: None where it is ``warnings`` as they are
     warnings_said: Optional[list] = None
@@ -1189,10 +1191,10 @@ def _check_cone_licenses(
 
 
 def _reviewer_of(review: Mapping[str, Any]) -> str:
-    """Who wrote a review, by its ``reviewer`` field (case and spaces at the ends aside); its own ID where it has none."""
-    who = (review.get("fields") or {}).get("reviewer")
-    if isinstance(who, str) and who.strip():
-        return "reviewer:" + who.strip().casefold()
+    """Who wrote a review (:func:`chartbook.reviews.reviewer_of`); its own ID where it names nobody."""
+    who = reviews_mod.reviewer_of(review.get("fields"))
+    if who is not None:
+        return f"{'person' if who[1] else 'program'}:{who[0]}"
     return "review:" + str(review.get("id") or id(review))
 
 
@@ -2430,6 +2432,7 @@ def _audit(
         pins_kept_here_only=lock.kept_here_only(base) if no_lockfile else "",
         not_pinned=not_pinned,
         reviews_not_read=next((said for whole, said in review_problems if whole), ""),
+        reviewed_and_gone=sum(1 for whole, _ in review_problems if not whole and target is None),
     )
 
 
@@ -2476,17 +2479,18 @@ def review_state(of: AssetReviewSummary, scope: str) -> str:
     return "current" if of.current[scope] else "out of date" if of.stale[scope] else "none"
 
 
-def format_reviews(root: str, assets: Sequence[AssetReviewSummary], todo: Sequence[Any], problems: Sequence[str] = (), there: str = "", wide: Optional[int] = None, how: bool = True) -> str:
+def format_reviews(root: str, assets: Sequence[AssetReviewSummary], todo: Sequence[Any], problems: Sequence[str] = (), there: str = "", wide: Optional[int] = None, how: bool = True, who: Sequence[str] = ()) -> str:
     """What ``chartbook review ls`` prints: what is left to review (:mod:`chartbook.to_review`), or that nothing is reviewed yet.
 
     :param there: `` --project-dir FOLDER``, for a command to type from another folder.
     :param wide: The width of the terminal, where it is printed at one.
+    :param who: What a line to type says of the reviewer, where nobody is at a terminal (:data:`chartbook.to_review.NAME_YOURSELF`).
     """
     if not assets:
         return f"{root} declares no asset to review."
     lines: list = []
     if todo or any(of.holds for of in assets):
-        lines += to_review_mod.lines(root, assets, todo, there)
+        lines += to_review_mod.lines(root, assets, todo, there, who)
         roles = {item.role for item in todo if not item.waits}
         if how and roles:  # the walk leaves out what is asked of a role that nobody said is theirs
             from chartbook.missing import _quoted
@@ -2500,10 +2504,10 @@ def format_reviews(root: str, assets: Sequence[AssetReviewSummary], todo: Sequen
             lines.append((f"Reviews of {root}: {_say.count(len(assets), 'asset')}", None))
         lines += [(f"  · {_here(of.asset_id, root).ljust(widest)}   {_reviews_said(of)}", widest + 7) for of in waiting]
     elif not lines:
-        lines += to_review_mod.to_begin(root, assets, there)
+        lines += to_review_mod.to_begin(root, assets, there, who)
     lines += _not_counted_said(assets)
     if problems:
-        lines.append((f"{_say.count(len(problems), 'review')} of an asset that is not there:", 0))
+        lines.append((f"Reviews of {_say.count(len(problems), 'asset')} that {'is' if len(problems) == 1 else 'are'} not there:", 0))
         lines += [(f"  ! {said}", 4) for said in problems]
     return _folded(lines, wide)
 
@@ -2536,8 +2540,8 @@ def _review_file_problems(manifest: Mapping[str, Any], base: Path, root_id: str,
         except ValueError as err:
             said = str(err).replace(f"{base}{os.sep}", "").replace(f"{base.as_posix()}/", "")
             found.append((True, f"{said.rstrip('.')}. No review of {root_id} is counted until it can be read."))
-    for rec, said in reviews_mod.of_no_asset(read, root_id, listed, manifest.get("dependencies") or {}, base):
-        found.append((False, f"{str(rec.get('source_path') or '').removeprefix('./')}: {said}"))
+    for file, said in reviews_mod.of_no_asset(read, root_id, listed, manifest.get("dependencies") or {}, base):
+        found.append((False, f"{file}: {said}"))
     return found
 
 
@@ -2837,8 +2841,8 @@ def _format_review_tags(revs: Sequence[Mapping[str, Any]]) -> str:
         # A file written by hand may name nobody: said as that, never by a word that reads as a name
         who = f.get("reviewer") if isinstance(f.get("reviewer"), str) and f["reviewer"].strip() else "someone unnamed"
         # What they concluded, or "Bob" would read as an approval where Bob rejected it, or said nothing
-        agent = ["ai"] if str(f.get("reviewer_type")).casefold() == "ai" else []
-        more = [*([str(f["role"])] if f.get("role") else []), *agent, str(f["verdict"]) if f.get("verdict") else "no verdict"]
+        kind = reviews_mod.type_shown(f)
+        more = [*([str(f["role"])] if f.get("role") else []), *([kind] if kind else []), str(f["verdict"]) if f.get("verdict") else "no verdict"]
         parts.append(f"{who} ({', '.join(more)})" if more else str(who))
     return ", ".join(parts)
 
@@ -3129,6 +3133,32 @@ def in_force(revs: Sequence[Mapping[str, Any]]) -> list:
     return kept
 
 
+#: On the record of an asset of the pipeline's own: each rule of its policy for reviews that is not met for it, as the
+#: ``scope`` it asks a review of and the ``rule`` by its label. An audit prints a cross for that asset
+RULES_NOT_MET = "review_rules_not_met"
+
+
+def note_the_rules_not_met(records: Sequence[dict], revs: Sequence[Mapping[str, Any]], policy: Optional[Mapping[str, Any]], root: str) -> None:
+    """Note on each of a pipeline's own *records* the rules for reviews that are not met for it (:data:`RULES_NOT_MET`), as its index is made: a site, a catalog too, has the record and not the policy."""
+    rules = (policy or {}).get("reviews")
+    if not rules:
+        return
+    unmet = _rules_by_asset(evaluate_review_policies([*records, *revs], {"reviews": rules}, root=root))
+    for record in records:
+        if record.get("id") in unmet:
+            record[RULES_NOT_MET] = unmet[record["id"]]
+
+
+def _rules_by_asset(violations: Iterable[PolicyViolation]) -> dict[str, list[dict[str, str]]]:
+    from chartbook.identity import plain_line
+
+    found: dict[str, list[dict[str, str]]] = {}
+    for one in violations:
+        if one.review_rule is not None and len(found.setdefault(one.asset, [])) < 20:
+            found[one.asset].append({"scope": str(one.review_rule["scope"]), "rule": plain_line(one.rule, 200)})
+    return found
+
+
 def reviews_on_a_page(record: Mapping[str, Any], revs: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     """What a site's page of *record* says of its own reviews *revs*, and a list's row of it: how they stand.
 
@@ -3140,18 +3170,80 @@ def reviews_on_a_page(record: Mapping[str, Any], revs: Sequence[Mapping[str, Any
     of: a claim whose method alone was approved was not read by anyone.
     A review of a whole dependency is on the page of the pipeline that
     recorded it, and is not among an asset's own.
+
+    A kind that a rule of the policy still asks for (:data:`RULES_NOT_MET`)
+    is among those it lacks, whoever reviewed it: the audit prints a cross
+    for the asset, and its badge is not green. What is reviewed otherwise is
+    then ``to_review``, or ``out_of_date`` where a person's approval of that
+    kind is out of date and no person has approved it as it is now.
     """
     asset_id = str(record.get("id") or "")
     of = _summarize_reviews(asset_id, record, {asset_id: [r for r in revs if r.get("scope") != reviews_mod.PIPELINE_SCOPE]})
     held = in_force(revs)
+    asks = record.get(RULES_NOT_MET) or []
+    lacking = [word for word in reviews_mod.WORDS if any(one["scope"] == word for one in asks)]
+    holds = [word for word, those in of.current.items() if those and word not in of.not_approved and word not in lacking]
+    state, words, title = standing(of), badge(of), _reviews_said(of)
+    if lacking and state == "reviewed":
+        called = {word: reviews_mod.called(word, of.kind.lower()) for word in reviews_mod.WORDS}
+        behind = [word for word in lacking if _a_persons_is_out_of_date(of, word)]
+        state = "out_of_date" if behind else "to_review"
+        if behind:
+            words = f"Out of date: {', '.join(called[word] for word in behind)}"
+        else:
+            still = ", ".join(called[word] for word in lacking)
+            words = f"Reviewed: {', '.join(called[word] for word in holds)}; to review: {still}" if holds else f"To review: {still}"
+    if lacking:
+        rules = list(dict.fromkeys(one["rule"] for one in asks))
+        title += f". The policy asks more of it: {_say.a_few(rules, 3)}"
     return {
-        "state": standing(of),
-        "words": badge(of),
-        "title": _reviews_said(of),
+        "state": state,
+        "words": words,
+        "title": title,
         "in_force": len(held),
         "current": sum(1 for r in held if r.get("current")),
-        "holds": (holds := [word for word, those in of.current.items() if those and word not in of.not_approved]),
+        "holds": holds,
         "lacks": [word for word in reviews_mod.scopes_of(of.kind.lower()) if word not in holds],
+    }
+
+
+def _a_persons_is_out_of_date(of: AssetReviewSummary, word: str) -> bool:
+    """Whether a person approved this kind of it as it was, and no person has as it is: what a program said since does not take that place."""
+
+    def by_a_person(revs: Iterable[Mapping[str, Any]]) -> bool:
+        return any(reviews_mod.is_a_persons(f := r.get("fields") or {}) and reviews_mod.approves(f.get("verdict")) for r in revs)
+
+    before = [*of.stale[word], *(of.stale["numbers"] if word == "method" else ())]
+    return by_a_person(before) and not by_a_person(of.current[word])
+
+
+def reviews_of_pins(manifest: Mapping[str, Any], records: Sequence[Mapping[str, Any]], asked: Iterable[str]) -> dict[str, dict[str, Any]]:
+    """Of each of *asked*, the assets of dependencies that a text of this project cites, what a page says of this project's own reviews of it; of one with none here, nothing.
+
+    As :func:`reviews_on_a_page` says it, by the reviews and the policy of
+    the project whose site it is: a site has no record of an asset that is
+    only pinned.
+    """
+    from chartbook.config import stored_version_build
+
+    dependencies = manifest.get("dependencies")
+    here: dict[str, list] = {}
+    for rec in records:
+        if rec.get("kind") == "Review" and isinstance(rec.get("asset"), str) and rec.get("scope") != reviews_mod.PIPELINE_SCOPE:
+            here.setdefault(reviews_mod.as_the_lock_names_it(rec["asset"], dependencies), []).append(rec)
+    named = {one: reviews_mod.as_the_lock_names_it(one, dependencies) for one in asked}
+    if not any(name in here for name in named.values()):
+        return {}
+    policy = dict(manifest.get("policy") or {})
+    if stored_version_build():
+        policy.pop("dependencies", None)  # a site made from a store reads no other repository
+    unmet: dict = {}
+    if policy.get("reviews"):
+        with contextlib.suppress(OSError, ValueError):
+            unmet = _rules_by_asset(policy_violations(manifest, manifest["base_dir"], records, policy))
+    return {
+        one: reviews_on_a_page({"id": name, "kind": _guess_kind(name), RULES_NOT_MET: unmet.get(name)}, here[name])
+        for one, name in named.items() if name in here
     }
 
 

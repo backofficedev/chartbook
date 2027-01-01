@@ -123,6 +123,25 @@
       "pattern": "^[a-z0-9]+:[0-9a-f]+$",
       "description": "SHA-256 of the canonical definition.json specification."
     },
+    "review_rules_not_met": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string"
+          },
+          "rule": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "scope",
+          "rule"
+        ]
+      },
+      "description": "Each rule of `[[policy.reviews]]` that is not met for the asset: the kind of review it asks for, and its label. `chartbook audit` fails for it."
+    },
     "method_hash": {
       "type": "string",
       "pattern": "^[a-z0-9]+:[0-9a-f]+$",

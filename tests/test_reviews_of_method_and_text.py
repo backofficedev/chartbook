@@ -161,7 +161,7 @@ def everywhere(folder: Path) -> dict[str, dict[str, str]]:
             "get-docs": {
                 word: "out of date" if "out of date" in rest else "current"
                 # The newest first: of two by one reviewer it is the one that counts
-                for word, rest in reversed(re.findall(r"^- \w+: .*\((\w+)(.*)\)$", CliRunner().invoke(main, ["get-docs", f"acme/outlook:{ref}"]).output, re.M))
+                for word, rest in reversed(re.findall(r"^- \w+(?: \([\w, ]+\))?: .*\((\w+)(.*)\)$", CliRunner().invoke(main, ["get-docs", f"acme/outlook:{ref}"]).output, re.M))
             },
         }
         assert len({json.dumps(one, sort_keys=True) for one in said.values()}) == 1, f"{ref}: {json.dumps(said, indent=1)}"
@@ -468,9 +468,10 @@ def test_each_line_of_the_list_can_be_typed_and_then_nothing_is_left(outlook):
 
 
 def test_what_nobody_reviewed_and_no_rule_asks_for_is_not_left_to_do(outlook):
-    begin = f"chartbook review add claim/payrolls --scope text --verdict approved --project-dir {_quoted(outlook)}"
+    named = f"--set {_quoted('reviewer=NAME')} --set {_quoted('reviewer_type=ai')}"  # nobody is at a terminal here
+    begin = f"chartbook review add claim/payrolls --scope text --verdict approved {named} --project-dir {_quoted(outlook)}"
     assert _list(outlook) == f"acme/outlook: nothing is reviewed, and no rule asks for a review. To begin with one:\n  {begin}\n"
-    _run(outlook, *shlex.split(begin)[1:-2], "--set", "reviewer=lee")
+    assert _run(outlook, *shlex.split(begin)[1:-2], ok=False).exit_code == 0
     assert _list(outlook) == "Nothing to review: 1 text holds.\n"
 
 
@@ -633,10 +634,101 @@ def test_a_method_that_was_rejected_is_offered_again_to_who_rejected_it(outlook,
     assert f"! table/payrolls   lee rejected it: “The wrong source”\n  Once the method is changed, lee reviews it again:\n    {line}\n" in said
     assert "Whoever writes it" not in said
     _run(outlook, "review", "add", CLAIM, "--scope", "text", "--verdict", "rejected", "--set", "reviewer=sam")
-    assert _walk(outlook, "") == "Left for lee, who did not approve it: 1 method.\n"
+    assert _walk(outlook, "") == "table/payrolls: lee rejected it: “The wrong source”, and it waits for lee.\n"
     said = _walk(outlook, "a\n", "--set", "reviewer=Lee")
     assert said.startswith("[1 of 1] table/payrolls: method\n") and "  lee rejected it: “The wrong source”.\n" in said and "1 approved." in said, said
     assert "table/payrolls" not in _list(outlook) and "claim/payrolls   sam rejected it" in _list(outlook)
+
+
+def test_what_somebody_else_rejected_in_a_role_is_said_and_not_the_line_that_was_typed(outlook, at_a_terminal):
+    """It said `Left for a role: 1 as validation. If that is you:` and the command that was just typed, and so on for ever."""
+    _run(outlook, "review", "add", TABLE, "--scope", "method", "--verdict", "rejected", "--set", "reviewer=Ada", "--set", "role=validation", "--set", "notes=Too short")
+    assert _walk(outlook, "", "--set", "role=validation") == "table/payrolls: Ada rejected it: “Too short”, and it waits for Ada.\n"
+    assert "[1 of 1] table/payrolls: method, as validation\n" in _walk(outlook, "s\n", "--set", "role=validation", "--set", "reviewer=ada")
+
+
+def test_who_approved_it_is_not_asked_again_where_a_rule_asks_for_two(outlook, at_a_terminal):
+    """The walk took a second approval from the same person and wrote nothing, and the list said `since Cleo approved: it said 162`, of a Cleo who had approved 156 since."""
+    _policy(outlook, '"claim"', 'scope = "text"\nmin_count = 2')
+    assert "1 approved." in _walk(outlook, "a\n", "--set", "reviewer=Cleo")
+    _data(outlook, 142000)
+    _replace(outlook / "chartbook.toml", "175,000", "142,000")
+    assert "since Cleo approved: it said “175,000” and says “142,000”" in _list(outlook)
+    assert "1 approved." in _walk(outlook, "a\n", "--set", "reviewer=Cleo")
+    before = _recorded(outlook)
+    assert "approved by Cleo, and the rule asks for 2" in _list(outlook) and "175,000" not in _list(outlook)
+    assert _walk(outlook, "a\n", "--set", "reviewer=cleo") == "1 that you approved already waits for someone else: claim/payrolls.\n"
+    assert _recorded(outlook) == before
+    assert "1 approved." in _walk(outlook, "a\n") and "Nothing to review" in _list(outlook)
+
+
+def test_one_asset_and_kind_of_review_is_in_one_place_of_the_list(outlook, at_a_terminal):
+    """A claim whose text changed since a person approved it, and of which an agent then said `needs a person`, was under `to read again` and under `to change first`."""
+    _policy(outlook, '"claim"', 'scope = "text"\nmatch = { reviewer_type = "human" }')
+    _run(outlook, "review", "add", CLAIM, "--scope", "text", "--verdict", "approved")
+    _replace(outlook / "chartbook.toml", "a strong month", "a fair month")
+    _run(outlook, "review", "add", CLAIM, "--scope", "text", "--verdict", "needs a person", "--set", "reviewer=codex", "--set", "reviewer_type=ai")
+    (one,) = _result(_run(outlook, "review", "ls", "--json"))["todo"]
+    assert one["state"] == "out of date" and "Sam approved" in one["why"] and "codex (ai) says “needs a person”" in one["why"]
+    assert _list(outlook).count("claim/payrolls") == 1 and "Text, to read again: 1\n" in _list(outlook)
+    # What was rejected is changed first, whoever rejected it
+    _run(outlook, "review", "add", CLAIM, "--scope", "text", "--verdict", "rejected", "--set", "reviewer=codex", "--set", "reviewer_type=ai")
+    (one,) = _result(_run(outlook, "review", "ls", "--json"))["todo"]
+    assert one["to_type"] is None and _list(outlook).count("claim/payrolls") == 1 and "Not approved, to change first: 1\n" in _list(outlook)
+
+
+def test_a_line_for_a_program_has_a_place_for_its_name_and_none_approves_what_was_rejected(outlook, monkeypatch):
+    """`to_type` named no reviewer, so an agent that typed it was refused; and of a rejected table it was the line that approves it as it stands."""
+    monkeypatch.setattr(cli, "_can_ask", lambda: False)
+    monkeypatch.setattr(config, "get_person_name", lambda folder=None: "Sam")
+    _bank(outlook)
+    _run(outlook, "review", "add", TABLE, "--scope", "method", "--verdict", "rejected", "--set", "reviewer=codex")
+    todo = _result(_run(outlook, "review", "ls", "--json"))["todo"]
+    assert [one["id"].partition(":")[2] for one in todo if one["to_type"] is None] == [TABLE] and len(todo) == 5
+    for line in filter(None, [one["to_type"] for one in todo]):
+        typed = shlex.split(line)
+        assert typed[-4:] == ["--set", "reviewer=NAME", "--set", "reviewer_type=ai"], line
+        _run(outlook, *typed[1:])
+    # As text it is the same, once the method is changed
+    assert f"--set {_quoted('reviewer=NAME')} --set {_quoted('reviewer_type=ai')}" in _list(outlook)
+
+
+def test_a_person_who_reviews_here_is_no_name_for_a_program(outlook, monkeypatch):
+    """Git has Sam's name on this computer. Ada reviews in this project too, and an agent could record a review as Ada."""
+    _run(outlook, "review", "add", TABLE, "--scope", "method", "--verdict", "rejected", "--set", "reviewer=Ada Quill")
+    monkeypatch.setattr(cli, "_can_ask", lambda: False)
+    monkeypatch.setattr(config, "get_person_name", lambda folder=None: "Sam")
+    typed = ("review", "add", TABLE, "--scope", "method", "--verdict", "approved", "--set", "reviewer_type=ai")
+    ran = _run(outlook, *typed, "--set", "reviewer=ada  quill", ok=False)
+    assert ran.exit_code == 1 and "ada  quill is a person who reviews here, and a person's review is typed at a terminal. Name who reviews:" in " ".join(ran.output.split("\n")), ran.output
+    line = ran.output.splitlines()[-1].strip()
+    assert len(_recorded(outlook)) == 1 and f"--set {_quoted('reviewer=NAME')}" in line and CliRunner().invoke(main, shlex.split(line)[1:]).exit_code == 0
+    # A name that only a program reviewed by is the program's
+    _run(outlook, *typed, "--set", "reviewer=codex")
+    _run(outlook, *typed, "--set", "reviewer=codex", "--set", "notes=Once more")
+
+
+def test_a_site_counts_a_pinned_number_by_the_reviews_it_has_here(tmp_path, monkeypatch):
+    """Under a note's title it said `1 of a pipeline that records no reviews` of a number that two people had reviewed in this very project."""
+    monkeypatch.setenv(config.STORE_ENV_VAR, str(tmp_path / "store"))
+    up = tmp_path / "up"
+    _write(up / "chartbook.toml", '[project]\nid = "acme/rates"\nname = "Rates"\n[claims.ten]\nname = "Ten"\nbody = "It is [4.2 pct](#v)."\ndata = { v = { value = 4.2, unit = "pct" } }\n'
+           '[claims.two]\nname = "Two"\nbody = "It is [3.9 pct](#v)."\ndata = { v = { value = 3.9, unit = "pct" } }\n')
+    _write(up / "README.md", "# Rates\n")
+    _commit(up)
+    here = tmp_path / "here"
+    _write(here / "chartbook.toml", '[project]\nid = "acme/outlook"\nname = "Outlook"\n[dependencies]\n"acme/rates" = { path = "../up", mode = "results" }\n[notes.outlook]\nname = "Outlook"\npath = "outlook.md"\n')
+    _write(here / "README.md", "# Outlook\n")
+    _write(here / "outlook.md", "It is [4.2 pct](cb:acme/rates:claim/ten#v) and [3.9 pct](cb:acme/rates:claim/two#v).\n")
+    _commit(here)
+    _run(here, "lock", "inputs")
+    for scope in ("method", "text"):
+        _run(here, "review", "add", "acme/rates:claim/ten", "--scope", scope, "--verdict", "approved", "--set", "reviewer=Sam")
+    use_site(writer="react")
+    _run(here, "docs", "build")
+    records = json.loads((here / "docs" / "site.js").read_text(encoding="utf-8").partition("=")[2].rstrip().rstrip(";"))["records"]
+    (note,) = [one for one in records if one["kind"] == "Note"]
+    assert {asset: (one["state"], one["words"]) for asset, one in note["cited_reviews"].items()} == {"acme/rates:claim/ten": ("reviewed", "Reviewed: method, text")}
 
 
 def test_a_review_given_in_a_role_is_offered_again_to_that_role_alone(reviewed, at_a_terminal):

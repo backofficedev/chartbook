@@ -372,9 +372,8 @@ def diff(before: dict, after: dict, *, snapshots: bool = False) -> IndexDiff:
         if key[0] == "Pipeline":
             # Which file is another is the reviews' to say; each asset whose code it is says that its code changed
             a, b = ({name: value for name, value in one.items() if name != "code_files"} for one in (a, b))
-        if key[0] == "Claim":
-            # Of the same fields as its spec_hash, which says that they changed
-            a, b = ({name: value for name, value in one.items() if name != "method_hash"} for one in (a, b))
+        # Of the same fields as its spec_hash, which says that they changed; and two that follow from its reviews
+        a, b = ({name: value for name, value in one.items() if name not in ("method_hash", "same_text", "review_rules_not_met")} for one in (a, b))
         if key[0] == "Review":
             # Why it is out of date is no news of its own: `status` says that it became so, and each ChartBook says why in its words
             a, b = ({name: value for name, value in one.items() if name not in ("why", "hashed_before")} for one in (a, b))

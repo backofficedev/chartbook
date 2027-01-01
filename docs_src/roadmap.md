@@ -233,11 +233,17 @@ Found while 0.9.2 was made:
   role nobody has is a typo; a rule for the assets with a tag; the list of what is left for one document alone; and a sign-off
   that says which lines of the document changed. A sign-off does not notice new numbers in a table or chart that the document
   draws, which their method makes.
-- Of reviews, smaller: on macOS, a path of code in another letter case than the file's is found there and not on Linux. A note that git
-  checks out with other line endings (CRLF) loses its sign-off, since a note's hash is of its bytes; a claim's text does not. Where a file
+- Of reviews, smaller: on macOS, a path of code in another letter case than the file's is found there and not on Linux. Where a file
   listed in `[project] includes` names code that is not there, the message names `chartbook.toml`. A chart or a notebook of a
   dependency that is read from a folder or a store is not in `chartbook.lock`, so it is reviewed in its own project and adopted,
   and cannot be reviewed from here.
+- Two people who review the same claims in two clones always get a conflict in git, since both add at the end of one file. One file
+  per reviewer, or another layout, should be weighed.
+- An agent in a real terminal is recorded as a person. Variables such as `CLAUDECODE` could be looked at.
+- A model that is trained again and comes out with the same bytes is called out of date for ever.
+- A dependency's claim that changed says "its text changed", and not what was what.
+- `chartbook review ls` shows ten of a group, and only `--json` has the rest.
+- In the JSON of `chartbook review ls`, `todo` and `assets` name a dataframe in two ways.
 - A `[files.x]` paper in `tex_files` keeps its sign-off when a number in it, a `\cbcheck`, goes wrong. The audit still fails on the number.
 - A claim could point at a view of a chart, a table or a dataset, as it points at a number.
 - `chartbook run --snapshot` can build first and only then say that a store of your own is away, where it is listed after one

@@ -153,7 +153,10 @@ export function latestVerdict(reviews: Reviewed[] | undefined) {
     return typeof v === "string" && v.trim() ? v : undefined;
   };
   const last = (reviews ?? []).find((r) => r.scope !== "pipeline" && said(r, "verdict"));
-  return last && { verdict: said(last, "verdict")!, tone: verdictTone(said(last, "verdict")), reviewer: said(last, "reviewer"), at: said(last, "reviewed_at"), current: Boolean(last.current) };
+  if (!last) return undefined;
+  const sort = said(last, "reviewer_type")?.trim(); // of one that is no person, so that no name reads as a person's
+  const reviewer = said(last, "reviewer") && `${said(last, "reviewer")}${sort && sort.toLowerCase() !== "human" ? ` (${sort})` : ""}`;
+  return { verdict: said(last, "verdict")!, tone: verdictTone(said(last, "verdict")), reviewer, at: said(last, "reviewed_at"), current: Boolean(last.current) };
 }
 
 /** The commit a review of a whole dependency is of: its target is "commit:<hash>@<the snapshot's time>". */
@@ -166,7 +169,7 @@ export function reviewedCommit(targetHash: string | undefined): string | undefin
  * `chartbook audit` marks its lines by). Nothing here judges a review: a badge only says what the writer said.
  */
 export type ReviewStanding = {
-  /** reviewed: they hold and approve; out_of_date: one is of an earlier version with none current in its place; not_approved: a current reviewer's last word is no approval; none */
+  /** reviewed: they hold and approve; out_of_date: one is of an earlier version with none current in its place; not_approved: a current reviewer's last word is no approval; to_review: a rule of the policy still asks for one; none */
   state: string;
   /** What the badge says, the kinds of review with it: "Reviewed: method, text", "Out of date: text" (chartbook.audit.badge) */
   words?: string;
@@ -181,12 +184,13 @@ export type ReviewStanding = {
   lacks?: string[];
 };
 
-const TONES: Record<string, "good" | "warn" | "neutral"> = { reviewed: "good", out_of_date: "warn", not_approved: "warn", none: "neutral" };
+const TONES: Record<string, "good" | "warn" | "neutral"> = { reviewed: "good", out_of_date: "warn", not_approved: "warn", to_review: "neutral", none: "neutral" };
 
 /**
  * The words and the colour of a review badge, the same beside a title and on a list's row; nothing for a state this does
  * not know. Green is for what was reviewed in every way that it is reviewed: a claim whose method alone was has the
- * words and no colour, since at a glance green says that somebody read it.
+ * words and no colour, since at a glance green says that somebody read it. Nor has one of which the policy still asks
+ * for a review, whoever gave another: the audit prints a cross for it.
  */
 export function reviewWords(s: ReviewStanding | undefined): { state: string; words: string; tone: "good" | "warn" | "neutral" } | undefined {
   const tone = s && own(TONES, s.state);
@@ -204,6 +208,7 @@ export const STANDING_COUNTED: [string, string][] = [
   ["reviewed", "reviewed"],
   ["out_of_date", "with a review out of date"],
   ["not_approved", "not approved"],
+  ["to_review", "to review"],
   ["none", "not reviewed"],
 ];
 
@@ -236,7 +241,7 @@ export function standingCounts(standings: (ReviewStanding | undefined)[]): { sta
     const counts = new Map<string, number>();
     for (const s of standings) {
       if (s?.state !== state) continue;
-      const words = state === "reviewed" && s.words ? `${s.words.charAt(0).toLowerCase()}${s.words.slice(1)}` : said;
+      const words = (state === "reviewed" || state === "to_review") && s.words ? `${s.words.charAt(0).toLowerCase()}${s.words.slice(1)}` : said;
       counts.set(words, (counts.get(words) ?? 0) + 1);
     }
     return [...counts].sort(([a], [b]) => b.length - a.length).map(([words, count]) => ({ state, said: words, count }));
