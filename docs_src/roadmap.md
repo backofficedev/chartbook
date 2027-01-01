@@ -252,6 +252,8 @@ Found while 0.9.2 was made:
   page wider than a phone.
 - On a React site, Back from a claim opens the first page of a long list, and a page that is opened by a link is not announced to a
   screen reader.
+- An interactive chart with a legend beside it is squeezed on a phone: the plot gets a strip of the width. The page could put the legend
+  below where the window is narrow.
 - A list of claims that a count opened (`3 not approved`) is whole again after Back from one of them: the filter is not in the address.
 - A name of a table that code puts together (`"rates:" + name`) is not seen by `chartbook lock --check`, which says OK of a table with
   no pin. The build stops at it.
