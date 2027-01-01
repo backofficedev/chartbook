@@ -27,9 +27,9 @@ The words are those of [polars](https://docs.pola.rs), so most of them are known
 How often a series has a value is read from its dates, for each column on its own.
 
 - **Monthly, quarterly, yearly:** the month, quarter or year that long before, on whichever day of it the value is dated. `'1mo'` of quarterly data is refused.
-- **Weekly:** weeks are counted, and `'1y'` is 52 of them. `'1mo'` is refused: write `'4w'`.
+- **Weekly:** a week is Monday to Sunday. Weeks are counted, and `'1y'` is 52 of them. `'1mo'` is refused: write `'4w'`.
 - **Daily:** the same date that long before, or the last day with a value in the six days before it. So a date that fell on a weekend takes the Friday.
-- **With nothing in the brackets,** `.diff()` is from one period earlier: the month before, or for daily data the value before.
+- **With nothing in the brackets,** `.diff()` is from one period earlier: the month before, or for daily data the value before, if it is at most ten days back.
 - **A number** in the brackets, as in `.rolling_mean(200)`, counts values: 200 trading days. It is read for daily data, and for data at no regular step. For monthly data `12` would be wrong as soon as a month is missing, so ChartBook asks for `'12mo'`.
 
 ## The methods
@@ -48,6 +48,7 @@ How often a series has a value is read from its dates, for each column on its ow
 | `100 * x / x.at('2019-12')` | an index that is 100 in December 2019 | Index, 2019-12 = 100 |
 | `x.cum_sum()` | the running total | the unit of `x` |
 | `(1 + r).cum_prod()` | what 1 has grown to, of returns `r` declared with `unit = "decimal"` | Growth of 1 |
+| `(1 + r).monthly('product') - 1` | the return of each month, of daily returns | percent |
 
 They follow one another, and stand in a formula with `+ - * / **` and brackets: `cpi.pct_change('1y') - wages.pct_change('1y')`.
 
@@ -67,6 +68,8 @@ A change that is written out is known as one too: `cpi / cpi.shift('1y') - 1`, a
 
 **`unit` on any other formula** says what its numbers are in as they come out. It does not change them: `{ formula = "100 * (dgs10 - dgs2)", unit = "bps" }`.
 
+**Millions and billions.** A series in `USD:M` is not added to one in `USD:B`, nor divided by it: the result would be 1,000 times off. ChartBook refuses, and says what to write: `100 * (reserves / 1000) / assets`.
+
 **The change of a rate is `.diff()`.** A percent change of something in percent is refused, as readers take "up 10 percent" for 10 points. If you mean it, write `dgs10 / dgs10.shift('1y') - 1`.
 
 ## Two frequencies in one formula
@@ -77,7 +80,9 @@ Refused, until they are the same. Say how the finer one becomes the coarser:
 y.spread = "dgs10.monthly('mean') - fedfunds"
 ```
 
-A month that has not ended has no value yet, and neither has one in which more than ten days in a row are missing.
+A month that has not ended has no value yet, and neither has one in which more than ten days in a row are missing. A series that begins in the middle of a month or a week has no average of it. `'last'` needs only the end.
+
+**Weeks.** `.weekly('mean')` is of Monday to Sunday, and beside a series that is dated on Wednesdays it is the average of the week that the Wednesday is in, with the days after it. An average of the week up to each Wednesday, as in the Fed's H.4.1 release, is a column for your script.
 
 **Its date.** A month made of days stands on the last day that has a value. Where a monthly column is in the same chart, it stands where that one has its months, so that the two line up. A quarter made of months that are dated on the first stands on the first day of the quarter, as in FRED.
 

@@ -175,7 +175,7 @@ class Series:
         if self.known is not None:
             return self.known
         if self.days is None:
-            raise SpanError("the chart is not over dates, so there is no length of time to go back. Write a number of values, such as 1.")
+            raise SpanError("the chart is not over dates, so there is no length of time to go back. Dates that have a time of day are made dates in the script that writes the dataframe. Over anything else, write a number of values, such as 1.")
         few = sum(one is not None for one in self.values) < 2
         why = "it has fewer than two values" if few else "its dates are at no one step, such as one a day, a week, a month, a quarter or a year"
         raise SpanError(f"how often the series has a value cannot be told, so no length of time can be gone back in it: {why}.")
@@ -296,13 +296,18 @@ class Series:
         return values, {number: row for number, row in rows.items() if number in values or number not in several}
 
     def shift(self, span: Span) -> Series:
-        """The series as it was that long before. Daily: on that date, or the last day with a value in the :data:`REACH` before it."""
+        """The series as it was that long before. Daily: on that date, or the last day with a value in the :data:`REACH` before it.
+
+        A daily one has it on the days that have a value, and after its last
+        on those of the week that it had: none on a Saturday of a market's.
+        """
         every = self.every()
         assert self.days is not None
         if every == "day":
             held = [(day, one) for day, one in zip(self.days, self.values) if one is not None]
             days = [day for day, _ in held]
-            return Series(self.days, [_last_by(span.before(day), days, held) for day in self.days], every)
+            open_on, on = {day.weekday() for day in days}, set(days)
+            return Series(self.days, [_last_by(span.before(day), days, held) if day in on or day > days[-1] and day.weekday() in open_on else None for day in self.days], every)
         back = periods_in(span, every)
         values, rows = self._by_period(every)
         result: list[Optional[float]] = [None] * len(self.days)
@@ -358,7 +363,9 @@ class Series:
         names = "day" if found["day"] else "month" if found["month"] else "quarter" if found["quarter"] else "year"
         order = [name for name, *_ in _APART]
         if order.index(names) > order.index("day" if every == "week" else every):
-            raise SpanError(f"{said!r} is a {names}, and the series has one value a {every}. Name the {'day' if every in ('day', 'week') else every}: {_last_in(day, names, every)!r}.")
+            held_in = [one for one, value in zip(self.days, self.values) if value is not None and period_of(one, names) == period_of(day, names)]
+            there = held_in[-1].isoformat() if held_in and every in ("day", "week") else _last_in(day, names, every)
+            raise SpanError(f"{said!r} is a {names}, and the series has one value a {every}. Name the {'day' if every in ('day', 'week') else every}: {there!r}.")
         held = [(one, value) for one, value in zip(self.days, self.values) if value is not None]
         if every == "day":
             value = dict(held).get(day)

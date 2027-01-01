@@ -1,7 +1,7 @@
 """The axis of a chart written as text that goes by powers, and what is shaded behind its lines."""
 
 import math
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import polars as pl
@@ -163,7 +163,7 @@ def test_another_shading_or_scale_makes_the_drawn_chart_out_of_date(tmp_path):
 def test_bars_made_monthly_of_days_stand_over_their_months(tmp_path):
     days = pl.date_range(date(2020, 1, 1), date(2020, 4, 30), eager=True).to_list()
     chart = 'type = "bar"\ny.month = "gdp.monthly(\'mean\')"\n'
-    bars = _figure(tmp_path, chart, date=days, gdp=[float(day.month) for day in days], usrec=[0] * len(days))["data"][0]
+    bars = _figure(tmp_path, chart, date=days, gdp=[float(day.month) for day in days], ususrec=[0] * len(days))["data"][0]
     assert (bars["xperiod"], bars["y"]) == ("M1", [1.0, 2.0, 3.0, 4.0])
 
 
@@ -225,3 +225,19 @@ def test_bars_over_years_and_days_are_shaded_whole(tmp_path):
 def test_a_growth_may_have_a_unit_of_its_own(tmp_path):
     figure = _figure(tmp_path, 'y.a = { formula = "(1 + gdp).cum_prod()", unit = "USD" }\n', gdp=[0.01] * 6)
     assert textcharts.unit_over(figure["layout"], "yaxis") == "USD"
+
+
+def test_a_series_that_was_monthly_before_it_was_daily_is_one_line(tmp_path):
+    """Currency in circulation until 1999 was a band of dots."""
+    monthly = [date(1997 + at // 12, at % 12 + 1, 1) for at in range(36)]
+    missing = monthly.pop(20)
+    daily = [date(2000, 1, 1) + timedelta(days=at) for at in range(200)]
+    days = [*monthly, *daily]
+    lines = _figure(tmp_path, 'y = ["gdp"]\n', date=days, gdp=[100.0 + at for at in range(len(days))], usrec=[0] * len(days))["data"]
+    assert lines[0]["mode"] == "lines" and lines[0]["y"].count(None) == 1  # where the month is missing
+    at = lines[0]["y"].index(None)
+    assert lines[0]["x"][at - 1] < missing.isoformat() < lines[0]["x"][at + 1]
+
+
+def test_a_fraction_has_a_word_on_its_axis():
+    assert textcharts.unit_words("decimal") == "Fraction (0.01 = 1 percent)"

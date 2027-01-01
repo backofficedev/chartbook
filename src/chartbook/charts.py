@@ -77,6 +77,9 @@ def _near(asked: str, known: list) -> str:
         alike = difflib.get_close_matches(asked.casefold(), [one.casefold() for one in known], n=1)
         meant = next((one for one in known if alike and one.casefold() == alike[0]), None)
         return (f"Did you mean {meant!r}? " if meant else "") + f"Its points: {_say.a_few(known, 10)}."
+    inside = [one for one in known if one.startswith(f"{asked}-")]
+    if len(inside) == 1:  # a month or a year, of one value a month or a year
+        return f"Its one point in {asked} is dated {inside[0]}: write that."
     if "-" in asked[1:]:  # dates, which are in order as they are written
         before = max((one for one in known if one < asked), default=None)
         after = min((one for one in known if one > asked), default=None)

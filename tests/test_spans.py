@@ -57,10 +57,19 @@ def test_daily_data_go_to_the_date_or_the_last_day_before_it_with_a_value():
 
 def test_daily_data_reach_no_further_than_over_a_weekend_with_holidays():
     days = [date(2024, 1, 1) + timedelta(days=at) for at in range(60)]
-    closed = range(20, 40)
-    values = [None if at in closed else float(at) for at in range(60)]
-    found = _shifted(days, values, "1d")
-    assert found[20 + REACH] == 19.0 and found[21 + REACH] is None and found[40] is None
+    for closed, last in ((REACH, 19.0), (REACH + 1, None)):
+        found = _shifted(days, [None if 20 <= at < 20 + closed else float(at) for at in range(60)], "1d")
+        assert found[20 + closed] == last and found[20:20 + closed] == [None] * closed
+
+
+def test_what_a_market_was_is_on_its_own_days_and_goes_on_after_its_last():
+    """DGS10.shift('5y') of a table with every day had a value on Saturdays and holidays."""
+    days = [date(2023, 1, 2) + timedelta(days=at) for at in range(900)]
+    holiday = date(2024, 7, 4)
+    values = [float(at) if day.weekday() < 5 and day != holiday and at < 700 else None for at, day in enumerate(days)]
+    found = dict(zip(days, _shifted(days, values, "1y")))
+    assert found[date(2024, 7, 5)] is not None and found[holiday] is None and found[date(2024, 7, 6)] is None
+    assert found[date(2025, 1, 3)] is not None and found[date(2025, 1, 4)] is None  # its last value is of December 2024
 
 
 def test_a_year_of_weeks_is_52_of_them_and_a_moved_weekday_is_the_same_week():

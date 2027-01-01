@@ -140,3 +140,35 @@ def test_a_pick_may_be_named_as_a_column_is_and_a_number_out_of_reach_is_in_no_r
         folder = _project(tmp_path, 'pick.a = { tenor = -5 }\nvalue = "y"\ny = ["a"]\n')
         pl.DataFrame(ROWS, schema_overrides={"tenor": pl.UInt8}).write_parquet(folder / "_data/cds.parquet")
         _draw(folder)
+
+
+def test_picks_may_have_their_numbers_in_columns_of_their_own(tmp_path):
+    """Ours beside a paper's: two columns of the same rows."""
+    chart = 'pick.ours = { unique_id = "ITALY 5Y" }\npick.paper = { unique_id = "ITALY 5Y", value = "y_paper" }\nvalue = "y"\ny = ["ours"]\ny2.paper = { unit = "pct" }\n'
+    figure = _draw(_project(tmp_path, chart, y_paper=[one + 1 for one in ROWS["y"]]))
+    ours, paper = figure["data"]
+    assert (ours["y"], paper["y"]) == ([100, 110, 121, 150], [101, 111, 122, 151])
+    assert (ours["name"], paper["name"]) == ("ITALY 5Y, CDS spread", "ITALY 5Y, y_paper (right axis)")
+    assert (ours["meta"]["unit"], paper["meta"]["unit"]) == ("bps", "pct")
+
+
+def test_a_line_says_what_its_own_rows_are_in_and_a_formula_of_it_knows(tmp_path):
+    """Rates and volumes in one column, of which each was drawn in percent."""
+    chart = 'pick.rate = { unique_id = "ITALY 5Y" }\npick.volume = { unique_id = "ITALY 10Y" }\nvalue = "y"\n'
+    figure = _draw(_project(tmp_path, chart + 'y = ["rate"]\ny2.volume = { unit = "USD" }\n'))
+    assert [one["meta"]["unit"] for one in figure["data"]] == ["bps", "USD"]
+    figure = _draw(_project(tmp_path, chart + 'y.volume = { unit = "USD" }\ny2.growth = "volume.pct_change()"\n'))
+    assert figure["data"][1]["meta"]["unit"] == "pct" and figure["data"][1]["y"][0] == 100
+
+
+@pytest.mark.parametrize("chart, said", [
+    ('pick.a = { value = "y" }\ny = ["a"]\n', "pick.a names a `value` and no rows"),
+    ('pick.a = { unique_id = "ITALY 5Y", value = "yy" }\ny = ["a"]\n', "`value`: dataframe/cds has no column 'yy'"),
+    ('pick.a = { unique_id = "ITALY 5Y" }\ny = ["a"]\n', "each pick has its own"),
+    ('pick.a = { country = "XX" }\nvalue = "y"\ny = ["a"]\n', "It has Italy, Spain."),
+    ('pick.a = { country = "Italy" }\nvalue = "y"\ny = ["a"]\n', "where ds is 2026-01-01, and"),
+])
+def test_what_is_wrong_with_a_pick_is_said_with_what_is_there(tmp_path, chart, said):
+    with pytest.raises(ValueError) as error:
+        _draw(_project(tmp_path, chart, ds=[datetime(one.year, one.month, one.day) for one in ROWS["ds"]], measured=[at / 7 for at in range(11)], __index_level_0__=list(range(11))))
+    assert said in str(error.value) and "measured" not in str(error.value).partition("tell its rows apart")[2] and "__index" not in str(error.value).partition("tell its rows apart")[2]

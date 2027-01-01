@@ -31,9 +31,10 @@ import json
 import logging
 import math
 import re
+import statistics
 import textwrap
 import warnings
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -60,13 +61,15 @@ SCALES = ("linear", "log")
 #: What a legend says after the name of a line that is read on the right
 ON_THE_RIGHT = " (right axis)"
 
-_UNIT_WORDS = {"pct": "Percent", "pp": "Percentage points", "bps": "Basis points", "decimal": "", "count": "", "yr": "Years", "mo": "Months", "wk": "Weeks", "day": "Days"}
+_UNIT_WORDS = {"pct": "Percent", "pp": "Percentage points", "bps": "Basis points", "decimal": "Fraction (0.01 = 1 percent)", "count": "", "yr": "Years", "mo": "Months", "wk": "Weeks", "day": "Days"}
 _SCALE_WORDS = {"k": "Thousands", "M": "Millions", "B": "Billions", "T": "Trillions"}
 _PERIOD_WORDS = {"yr": "year", "qtr": "quarter", "mo": "month", "wk": "week", "day": "day"}
 
 
 class TextChartError(ValueError):
-    """What is wrong with a chart written as text, or with the data it names."""
+    """What is wrong with a chart written as text, or with the data it names. Of several charts, *drawn* are those that were drawn all the same."""
+
+    drawn: Sequence[Drawn] = ()
 
 
 class DataNotThereError(TextChartError):
@@ -95,9 +98,9 @@ class Spec:
     type: str = "line"
     log: bool = False
     shade: Optional[str] = None
-    #: Of a table with a row for each firm or country: the rows that each name stands for, and the column their numbers are in
+    #: Of a table with a row for each firm or country: the rows that each name stands for, and the column that the numbers of each are in
     pick: Optional[Mapping[str, Mapping[str, Any]]] = None
-    value: Optional[str] = None
+    values: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -229,7 +232,11 @@ def read_spec(name: str, entry: Mapping[str, Any]) -> Spec:
             raise TextChartError(f"`{key}` is not read. {why}")
     for key in ("caption", "sources_line"):
         check_text(key, entry.get(key))
-    return Spec(data=data, lines=tuple(lines), x=x, type=drawn_as, log=scale == "log", shade=shade, **_read_picks(entry))
+    picks = _read_picks(entry)
+    for line in lines:
+        if line.unit and not line.formula and not picks:
+            raise TextChartError(f"{'y2' if line.right else 'y'}.{line.key} has a `unit`, which is for a formula, or for a `pick`. What a series is in is said where the dataframe is declared: series.{line.column}.unit")
+    return Spec(data=data, lines=tuple(lines), x=x, type=drawn_as, log=scale == "log", shade=shade, **picks)
 
 
 def _read_picks(entry: Mapping[str, Any]) -> dict[str, Any]:
@@ -241,15 +248,20 @@ def _read_picks(entry: Mapping[str, Any]) -> dict[str, Any]:
         raise TextChartError(f'`value` is the column of the numbers that `pick` picks, and there is no `pick`. Write {_PICKED}, or remove `value`.')
     if not isinstance(pick, Mapping) or not pick or not all(isinstance(one, Mapping) and one for one in pick.values()):
         raise TextChartError(f"`pick` names the rows of each series by their columns, such as {_PICKED}.")
-    if not isinstance(value, str) or not value.strip():
-        raise TextChartError('`pick` says which rows, and `value`, the column that their numbers are in, is missing: value = "y".')
+    # The column of a pick's numbers, where its own are in another than the others'
+    values = {name: rows.get("value", value) for name, rows in pick.items()}
+    if not all(isinstance(one, str) and one.strip() for one in values.values()):
+        raise TextChartError('`pick` says which rows, and `value`, the column that their numbers are in, is missing: value = "y". Where they are in several columns, each pick has its own: pick.ours = { country = "Italy", value = "spread" }.')
+    pick = {name: {column: one for column, one in rows.items() if column != "value"} for name, rows in pick.items()}
     for name, rows in pick.items():
+        if not rows:
+            raise TextChartError(f"pick.{name} names a `value` and no rows, such as {_PICKED}.")
         if not re.fullmatch(r"[^\W\d]\w*", str(name)):
             raise TextChartError(f"pick.{name}: a formula has this name, so it takes letters, digits and '_', and begins with a letter.")
         for column, one in rows.items():
             if not isinstance(one, (str, int, float, date)):
                 raise TextChartError(f"pick.{name}: {column} is one text, number or date, such as {_PICKED}.")
-    return {"pick": pick, "value": value}
+    return {"pick": pick, "values": values}
 
 
 def check_text(key: str, value: object) -> None:
@@ -305,9 +317,7 @@ def _read_line(axis: str, key: str, said: object) -> Line:
             raise TextChartError(f"{at}: `{one}` is text, in quotes.")
     formula = said.get("formula")
     if formula is None:
-        if "unit" in said:
-            raise TextChartError(f"{at} has a `unit`, which is for a formula. What a series is in is said where the dataframe is declared: series.{said.get('column', key)}.unit")
-        return Line(key, said.get("column", key), said.get("label"))
+        return Line(key, said.get("column", key), said.get("label"), unit=said.get("unit"))
     if "column" in said:
         raise TextChartError(f"{at} has a `column` and a `formula`, and a line is one of the two.")
     try:
@@ -450,8 +460,9 @@ def _line_through(x: list, y: list, days: Optional[list[date]]) -> tuple[list, l
             return [x[i] for i in held], [y[i] for i in held]
         return x[held[0]:held[-1] + 1], y[held[0]:held[-1] + 1]
     kept_x, kept_y = [x[held[0]]], [y[held[0]]]
-    for a, b in zip(held, held[1:]):
-        whole = (days[b] - days[a]).days <= AWAY if every == "day" else period_of(days[b], every) - period_of(days[a], every) <= 1
+    slower = _slower([(days[b] - days[a]).days for a, b in zip(held, held[1:])]) if every == "day" else set()
+    for at, (a, b) in enumerate(zip(held, held[1:])):
+        whole = (days[b] - days[a]).days <= AWAY or at in slower if every == "day" else period_of(days[b], every) - period_of(days[a], every) <= 1
         if not whole:  # one empty place is enough to break it
             between = days[a] + timedelta(days=1) if every == "day" else first_day(period_of(days[a], every) + 1, every)
             kept_x.append(x[a + 1] if b - a > 1 else between.isoformat() if isinstance(x[a], str) else between.year)
@@ -459,6 +470,21 @@ def _line_through(x: list, y: list, days: Optional[list[date]]) -> tuple[list, l
         kept_x.append(x[b])
         kept_y.append(y[b])
     return kept_x, kept_y
+
+
+def _slower(apart: list[int]) -> set[int]:
+    """Which steps of a daily series are of a part with fewer values, and no holes in it: one a month until 1999, say. Six in a row at least, each about as long as the others."""
+    found: set[int] = set()
+    begun = 0
+    for at in range(len(apart) + 1):
+        if at < len(apart) and apart[at] > AWAY:
+            continue
+        part = apart[begun:at]
+        if len(part) >= 6:
+            usual = statistics.median(part)
+            found |= {begun + i for i, one in enumerate(part) if one <= 1.5 * usual}
+        begun = at + 1
+    return found
 
 
 def _few_decimals(line: Line, y: list) -> dict:
@@ -639,28 +665,36 @@ def _picked(spec: Spec, frame, series: Mapping[str, Any], x_name: str, wanted: l
 
     from chartbook.formats import _this_column
 
-    assert spec.pick is not None and spec.value is not None
+    assert spec.pick is not None
     schema, columns = frame.collect_schema(), list(frame.collect_schema())
-    declared = series.get(spec.value)
-    about = declared if isinstance(declared, Mapping) else next((one for one in series.values() if isinstance(one, Mapping) and one.get("column") == spec.value), {})
-    value = str(about.get("column", spec.value)) if isinstance(declared, Mapping) else spec.value
+
+    def value_of(name: str) -> tuple[str, Mapping[str, Any]]:
+        """The column of a pick's numbers, and what its dataframe says of it."""
+        said = spec.values[name]
+        declared = series.get(said)
+        if isinstance(declared, Mapping):
+            return str(declared.get("column", said)), declared
+        return said, next((one for one in series.values() if isinstance(one, Mapping) and one.get("column") == said), {})
+
     unpicked = next((one for one in wanted if one not in spec.pick), None)
     if unpicked is not None:
         near = difflib.get_close_matches(unpicked, list(spec.pick), n=1)
         raise TextChartError(f"{unpicked!r} is none of the chart's picks, which are what it can draw: {', '.join(spec.pick)}." + (f" Did you mean {near[0]!r}?" if near else f" Pick its rows: pick.{unpicked} = {{ ... }}."))
     shade = None if spec.shade is None else str(series[spec.shade].get("column", spec.shade)) if isinstance(series.get(spec.shade), Mapping) else spec.shade
     keys = list(dict.fromkeys(column for name in wanted for column in spec.pick[name]))
-    for where, column in (("its `x`", x_name), ("`value`", value), *(("`pick`", one) for one in keys), *([("`shade`", shade)] if shade else [])):
+    values = list(dict.fromkeys(value_of(name)[0] for name in wanted))
+    for where, column in (("its `x`", x_name), *(("`value`", one) for one in values), *(("`pick`", one) for one in keys), *([("`shade`", shade)] if shade else [])):
         if column not in schema:
             near = difflib.get_close_matches(column, columns, n=1)
             raise TextChartError(f"{where}: {spec.data} has no column {column!r}." + (f" Did you mean {near[0]!r}?" if near else "") + f" Its columns: {', '.join(columns[:12])}" + (", ..." if len(columns) > 12 else "."))
-    rows = frame.select(list(dict.fromkeys([x_name, value, *keys, *([shade] if shade else [])]))).collect().drop_nulls(x_name)
+    rows = frame.select(list(dict.fromkeys([x_name, *values, *keys, *([shade] if shade else [])]))).collect().drop_nulls(x_name)
     table, named = None, {}
     along = series.get(x_name) if isinstance(series.get(x_name), Mapping) else next((one for one in series.values() if isinstance(one, Mapping) and one.get("column") == x_name), None)
     if along is not None and x_name not in spec.pick:
         named[x_name] = {**along, "column": x_name}
     for name in wanted:
         mine = rows
+        value, about = value_of(name)
         for column, one in spec.pick[name].items():
             held = mine[column]
             if isinstance(held.dtype, (pl.Categorical, pl.Enum)):
@@ -675,18 +709,24 @@ def _picked(spec: Spec, frame, series: Mapping[str, Any], x_name: str, wanted: l
             except Exception:  # noqa: BLE001 - a number that the column's type cannot hold is in none of its rows
                 found = mine.clear()
             if found.is_empty():
-                near = difflib.get_close_matches(str(one), [str(other) for other in held.unique().drop_nulls().to_list()], n=1, cutoff=0.5)
-                raise TextChartError(f"pick.{name}: {spec.data} has no row where {column} is {_as_typed(one)}" + (" and the others are as it says" if mine is not rows else "") + "." + (f" Did you mean {near[0]!r}?" if near else ""))
+                others = sorted(str(other) for other in held.unique().drop_nulls().to_list())
+                near = difflib.get_close_matches(str(one), others, n=1, cutoff=0.5)
+                raise TextChartError(f"pick.{name}: {spec.data} has no row where {column} is {_as_typed(one)}" + (" and the others are as it says" if mine is not rows else "") + "." + (f" Did you mean {near[0]!r}?" if near else f" It has {', '.join(others)}." if len(others) <= 8 else ""))
             mine = found
         twice = mine.filter(mine[x_name].is_duplicated())
         if not twice.is_empty():
-            differs = [column for column in columns if column not in (x_name, value, *spec.pick[name]) and frame.select(_this_column(column).n_unique()).collect().item() > 1]
+            # Of what tells rows apart: no number that is measured, and no index that pandas kept
+            differs = [column for column in columns if column not in (x_name, *values, *spec.pick[name]) and not schema[column].is_float() and not column.startswith("__index_level_") and frame.select(_this_column(column).n_unique()).collect().item() > 1]
             more = f" More columns tell its rows apart: name one of them too, of {', '.join(differs[:8])}." if differs else ""
-            raise TextChartError(f"pick.{name} has more than one row where {x_name} is {twice[x_name][0]}, and a {spec.type} has one value there.{more}")
+            raise TextChartError(f"pick.{name} has more than one row where {x_name} is {str(twice[x_name][0]).removesuffix(' 00:00:00')}, and a {spec.type} has one value there.{more}")
         mine = mine.select(_this_column(x_name), _this_column(value).alias(f"{name} (pick)"))
         table = mine if table is None else table.join(mine, on=x_name, how="full", coalesce=True, maintain_order="left_right")
         label = ", ".join(str(one) for one in spec.pick[name].values())
-        named[name] = {"name": label, "column": f"{name} (pick)", **({"unit": about["unit"]} if "unit" in about else {})}
+        if len(values) > 1:  # two columns of the same rows: each with its own name
+            label += f", {about.get('name') or value}"
+        # Rows of one table may be rates and volumes: then the line says what its own are in
+        unit = next((line.unit for line in spec.lines if line.unit and not line.formula and line.column == name), about.get("unit"))
+        named[name] = {"name": label, "column": f"{name} (pick)", **({"unit": unit} if unit else {})}
     assert table is not None
     if shade:
         behind = rows.select(_this_column(x_name), _this_column(shade)).drop_nulls().unique()
@@ -938,7 +978,11 @@ def _no_such_column(spec: Spec, said: str, column: str, columns: list, series: M
     whole = next((line for line in spec.lines if line.formula in columns and said in wanted[line.key]), None)
     if whole is not None:  # a column named "a-b", which reads as a formula
         return f'{whole.formula!r} is a column of {spec.data}, and is read as a formula. Write {"y2" if whole.right else "y"}.{whole.key} = {{ column = "{whole.formula}" }}'
-    near = difflib.get_close_matches(said, [*columns, *map(str, series)], n=1)
+    formula = next((line.formula for line in spec.lines if line.formula and said in wanted[line.key]), None)
+    signs = next((one for one in columns if formula and not re.fullmatch(r"\w+", one) and said in one and one in formula), None)
+    if signs is not None:
+        return f"{signs!r} is a column of {spec.data}, and a formula reads the signs in it as its own. Give it a short name where the dataframe is declared, series.short = {{ column = \"{signs}\" }}, and write that name in the formula."
+    near = [one for one in (*columns, *map(str, series)) if one.casefold() == said.casefold()] or difflib.get_close_matches(said, [*columns, *map(str, series)], n=1)
     shown = ", ".join(columns[:12]) + (", ..." if len(columns) > 12 else "")
     return f"{spec.data} has no column {column!r}." + (f" Did you mean {near[0]!r}?" if near else "") + f" Its columns: {shown}."
 
@@ -1035,10 +1079,9 @@ def _unit_of(line: Line, stored: Mapping[str, Optional[str]]) -> tuple[Optional[
         return unit, times
     said = _canonical(line.unit)
     if said is None and follows == formulas.UNKNOWN:
-        its = "ratio" if "/" in line.formula else "bps"
         bare = [one for one in formulas.names(formulas.parse(line.formula)) if stored.get(one) is None]
         why = f" {' and '.join(map(repr, bare))} {'has' if len(bare) == 1 else 'have'} no unit, which is declared with the dataframe: series.{bare[0]} = {{ unit = \"pct\" }}." if bare else ""
-        raise TextChartError(f'What {at} = "{line.formula}" is in does not follow from its series.{why} {"Or say" if why else "Say"} it: {at} = {{ formula = "{line.formula}", unit = "{its}" }}, with what the numbers of the formula are in, as they come out')
+        raise TextChartError(f'What {at} = "{line.formula}" is in does not follow from its series.{why} {"Or say" if why else "Say"} it: {at} = {{ formula = "{line.formula}", unit = "..." }}, with what its numbers are in as they come out, such as "pct", "bps", "ratio" or "USD:B".')
     if said is not None and follows is not None and re.match("Growth of |Index, ", follows):
         return said, 1  # 1 dollar that grows is in dollars, and an index may be called by a name of its own
     if said is not None and follows not in (None, formulas.UNKNOWN) and formulas.family(said) != formulas.family(follows):
@@ -1052,6 +1095,8 @@ def _axis_title(lines: list[Line], unit_of: Mapping[str, Optional[str]], found: 
     said = [line for unit, line in first.items() if unit is not None]
     if len(said) > 1:
         a, b = sorted(said, key=lines.index)[:2]
+        if str(unit_of[a.key]).startswith("Index, ") and str(unit_of[b.key]).startswith("Index, "):
+            raise TextChartError(f"{a.key!r} is in {unit_of[a.key]} and {b.key!r} in {unit_of[b.key]}, and one axis has one base. Write the same date in both .at(): a month, such as '2019-12', is read of a monthly series and of a quarterly one.")
         other = "Make two charts" if one_more else f'Draw one of them by the axis on the right, y2 = ["{b.key}"]'
         raise TextChartError(f"{a.key!r} is in {unit_of[a.key]} and {b.key!r} in {unit_of[b.key]}, and one axis has one unit. {other}, or write both in one unit.")
     bare = first.get(None)
@@ -1120,6 +1165,7 @@ def points(figure: Mapping[str, Any]) -> dict:
 
 def _places(kind: str, named: Optional[list], period: Optional[str] = None):
     """Where along the axis of the PDF each place is, as numbers: days of a date, or of the middle of its month (:func:`middle_of`), and the order of a name."""
+    import numpy
     from matplotlib.dates import date2num
 
     if kind == "category":
@@ -1128,7 +1174,7 @@ def _places(kind: str, named: Optional[list], period: Optional[str] = None):
     if kind == "date" and period:
         return lambda x: [float(date2num(middle_of(date.fromisoformat(one), period))) for one in x]
     if kind == "date":
-        return lambda x: [float(date2num(datetime.fromisoformat(one) if "T" in one else date.fromisoformat(one))) for one in x]
+        return lambda x: date2num(numpy.array(x, dtype="datetime64[us]")).tolist()  # all at once: one by one, daily data of fifty years take a second
     return lambda x: x
 
 
@@ -1514,8 +1560,8 @@ def draw(project_dir: Union[str, Path], names: Optional[list[str]] = None, *, ma
         except Exception as error:  # noqa: BLE001 - whatever stops the drawing is said by the chart's name
             raise TextChartError(f"chart/{name} is not drawn: {error}") from error
         drawn.append(one)
-    if len(wrong) == 1:
-        raise wrong[0]
     if wrong:
-        raise (DataNotThereError if all(isinstance(one, DataNotThereError) for one in wrong) else TextChartError)("\n".join(map(str, wrong)))
+        error = wrong[0] if len(wrong) == 1 else (DataNotThereError if all(isinstance(one, DataNotThereError) for one in wrong) else TextChartError)("\n".join(map(str, wrong)))
+        error.drawn = tuple(drawn)
+        raise error
     return drawn

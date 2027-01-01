@@ -277,3 +277,45 @@ def test_what_cannot_be_meant_is_refused_in_words(text, why):
     with pytest.raises(formulas.FormulaError) as error:
         formulas.parse(text)
     assert why in str(error.value)
+
+
+# --- what ten real pipelines met, 2027-01-01 ----------------------------------------------------
+
+MONEY = {"small": "USD:M", "large": "USD:B", "year": "USD:B/yr", "rate": "pct", "points": "bps", "r": "decimal", "other": "EUR:M", "cpi": "index"}
+
+
+@pytest.mark.parametrize("formula, said", [
+    ("100 * small / large", "1,000 times too large"), ("large / small", "1,000 times too small"), ("small.monthly('mean') / year", "1,000 times too large"), ("points / rate", "100 times too large"),
+    ("small + large", "small / 1000, in brackets"), ("large - small", "large * 1000, in brackets"),
+])
+def test_two_scales_of_one_thing_are_not_put_together(formula, said):
+    """Reserves in millions over assets in billions were drawn as 12,608 percent."""
+    with pytest.raises(formulas.FormulaError, match=re.escape(said)):
+        formulas.unit_of(formulas.parse(formula), MONEY)
+
+
+@pytest.mark.parametrize("formula", ["100 * (small / 1000) / large", "small / other", "small / small.shift('1y') - 1", "large / year", "small / cpi", "small * large"])
+def test_and_what_is_in_one_scale_or_of_two_things_is(formula):
+    formulas.unit_of(formulas.parse(formula), MONEY)
+
+
+@pytest.mark.parametrize("formula, unit", [
+    ("(1 + r).monthly('product') - 1", "change:pct"), ("(1 + r).yearly('product') - 1", "change:pct"), ("(1 + r).cum_prod() - 1", "change:pct"), ("(1 + rate / 100).monthly('product') - 1", "change:pct"),
+    ("(1 + r).monthly('product')", formulas.GROWTH), ("(1 + cpi.pct_change()).yearly('product')", formulas.GROWTH), ("(1 + r).log()", "change:pct"), ("r.cum_sum()", "decimal"),
+])
+def test_what_returns_are_compounded_to_is_known(formula, unit):
+    assert formulas.unit_of(formulas.parse(formula), MONEY) == unit
+
+
+@pytest.mark.parametrize("formula, said", [
+    ("r.pct_change('1y')", "in decimal already"), ("r.log()", "(1 + series).log()"), ("points.log()", "(1 + series / 10000).log()"), ("points.pct_change('1y')", "which is in basis points"), ("rate.pct_change('1y')", "which is in percentage points"),
+])
+def test_a_return_is_no_price(formula, said):
+    """A percent change of a return was drawn, as -13,813 percent."""
+    with pytest.raises(formulas.FormulaError, match=re.escape(said)):
+        formulas.unit_of(formulas.parse(formula), MONEY)
+
+
+def test_a_month_of_daily_data_is_answered_with_its_last_day_that_has_a_value():
+    days = [day for day in (date(2009, 12, 1) + timedelta(days=at) for at in range(120)) if day.weekday() < 5]
+    assert "'2010-01-29'" in _refused("100 * x / x.at('2010-01')", {"x": (days, [1.0 + at for at in range(len(days))])})  # the 31st was a Sunday

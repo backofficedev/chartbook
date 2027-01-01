@@ -700,7 +700,7 @@ def test_two_units_are_not_added(tmp_path):
 
 def test_a_unit_that_does_not_follow_is_asked_for_and_one_that_is_wrong_refused(tmp_path):
     said = _refused(_project(tmp_path, _with('y.it = "100 * (dgs10 - two)"')))
-    assert 'Say it: y.it = { formula = "100 * (dgs10 - two)", unit = "bps" }' in said
+    assert 'Say it: y.it = { formula = "100 * (dgs10 - two)", unit = "..." }' in said and 'such as "pct", "bps"' in said
     figure = _draw(_project(tmp_path, _with('y.it = { formula = "100 * (dgs10 - two)", unit = "bps", label = "Slope" }')))
     assert (figure["data"][0]["y"], figure["data"][0]["name"], textcharts.unit_over(figure["layout"], "yaxis")) == ([60, 66], "Slope", "Basis points")
     assert "is in pp, and the chart says bps" in _refused(_project(tmp_path, _with('y.it = { formula = "dgs10 - two", unit = "bps" }')))
@@ -1235,3 +1235,42 @@ def test_rows_that_are_not_there_break_a_line_as_empty_ones_do(tmp_path):
     assert textcharts.points(_draw(tmp_path))["two"].to_dict()["values"].keys() == {str(one) for one in months}
     line = _second_line(tmp_path, [2001, 2002, 2003, 2007, 2008], [1.0, 2.0, 3.0, 7.0, 8.0])
     assert (line["x"], line["y"]) == ([2001, 2002, 2003, 2004, 2007, 2008], [1.0, 2.0, 3.0, None, 7.0, 8.0])
+
+
+def test_a_column_with_a_sign_in_its_name_is_given_a_short_one(tmp_path):
+    """The names of the Office of Financial Research: REPO-TRI_AR_OO-P."""
+    name = "REPO-TRI_AR_OO-P"
+    there = {name: [4.0, 4.1, 4.2]}
+    said = _refused(_project(tmp_path, _with(f'y.gap = "{name} - dgs10"'), **there))
+    assert f'series.short = {{ column = "{name}" }}' in said
+    head = HEAD.replace("series.two", f'series.repo = {{ column = "{name}", unit = "pct" }}\nseries.two', 1)
+    assert _draw(_project(tmp_path, _with('y.gap = "repo - dgs10"'), head, **there))["data"][0]["y"] == [-0.1, -0.02, 0.02]
+
+
+def test_a_name_in_other_capitals_is_meant(tmp_path):
+    assert "Did you mean 'dgs10'?" in _refused(_project(tmp_path, _with('y = ["DGS10"]')))
+
+
+def test_charts_that_were_drawn_are_told_where_another_fails(tmp_path, monkeypatch):
+    folder = _project(tmp_path, CHART + CHART.replace("charts.yields", "charts.broken").replace('"dgs10"', '"nothing"'))
+    monkeypatch.chdir(folder)
+    done = CliRunner().invoke(main, ["charts", "draw"])
+    assert done.exit_code == 1 and "Drew chart/yields: " in done.output and "chart/broken is not drawn" in done.output
+
+
+def test_a_month_in_an_address_is_answered_with_the_point_of_that_month(tmp_path):
+    days = [date(2026, 1, 30), date(2026, 2, 27), date(2026, 3, 31)]
+    folder = _project(tmp_path, date=days)
+    textcharts.draw(folder)
+    with pytest.raises(KeyError, match="Its one point in 2026-02 is dated 2026-02-27: write that"):
+        charts.get("chart/yields#dgs10/2026-02", project_dir=folder)
+
+
+def test_dates_with_a_time_of_day_are_said_to_be_the_reason(tmp_path):
+    hours = [datetime(2026, 1, day, 17) for day in (5, 6, 7)]
+    assert "Dates that have a time of day are made dates in the script" in _refused(_project(tmp_path, _with("y.it = \"dgs10.diff('1y')\""), date=hours))
+
+
+def test_two_bases_of_an_index_are_answered_with_one(tmp_path):
+    said = _refused(_project(tmp_path, _with("y.a = \"100 * dgs10 / dgs10.at('2026-12-28')\"\ny.b = \"100 * two / two.at('2026-12-31')\"")))
+    assert "one axis has one base" in said

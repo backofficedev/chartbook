@@ -446,7 +446,10 @@ value = "spread"
 y = ["italy", "spain"]
 ```
 
-A pick is then a series like any other. It can stand in a formula without being drawn, `y.gap = "italy - spain"`, and a lag stays within its rows. Each pick needs one row for each date. Its unit is that of the `value` column.
+A pick is then a series like any other. It can stand in a formula without being drawn, `y.gap = "italy - spain"`, and a lag stays within its rows. Each pick needs one row for each date.
+
+- **Numbers in several columns:** a pick may have a `value` of its own, `pick.paper = { currency = "JPY", value = "spread_paper" }`.
+- **Its unit** is that of the `value` column. Where the rows are rates and volumes in one column, declare no unit for that column, and say it on the line: `y2.volume = { unit = "USD" }`.
 
 **Other filters, and joins,** are not for here: make the column in your build. Colours and letters are the same for all the charts of a project ({ref}`config-chart-style`). For one that looks like no other, use a script.
 

@@ -88,7 +88,7 @@ def parse(text: str) -> ast.expr:
         taken = next((word for word in re.findall(r"\w+", text) if keyword.iskeyword(word)), None)
         if taken is not None:
             raise FormulaError(f"{taken!r} has a meaning of its own there, and cannot name a column. Give the column another name on its dataframe, such as series.{taken}_ = {{ column = \"{taken}\" }}, and write {taken}_ here.") from None
-        raise FormulaError(f"it cannot be read. {_TAKES}.") from None
+        raise FormulaError(f"it cannot be read. {_TAKES}. A column whose name has more in it than letters, digits and '_' has a short one on its dataframe: series.short = {{ column = \"its name\" }}.") from None
     for node in ast.walk(tree):
         if isinstance(node, ast.Name):  # as it is typed: Python makes one letter of two that look alike, the micro sign and mu
             node.id = ast.get_source_segment(text, node) or node.id
@@ -418,6 +418,11 @@ def _unit(tree: ast.expr, of: Mapping[str, Optional[str]]) -> tuple[Optional[str
     if isinstance(tree.op, ast.Div) and _over_itself_before(tree):
         return CHANGE, 1, 0  # x / x.shift('1y') is 1 and the change, whatever x is in
     if isinstance(tree.op, (ast.Mult, ast.Div)):
+        over = _but_for_a_hundred(tree.left)  # 100 * a / b is a hundred times a, over b
+        its = left if over is tree.left else _unit(over, of)[0]
+        apart = None if isinstance(tree.op, ast.Mult) else _times_apart(its, right)
+        if apart is not None:
+            raise FormulaError(f"it divides numbers in {its} by numbers in {right}, which would come out {_plainly(max(apart, 1 / apart))} times too {'large' if apart < 1 else 'small'}. {_bring(over, apart)}")
         number = next((one.value for one in (tree.left, tree.right) if isinstance(one, ast.Constant)), None)
         if GROWTH in (left, right) and number is not None and isinstance(tree.op, ast.Mult):
             return f"Growth of {number:,g}", 1, 0
@@ -449,10 +454,47 @@ def _unit(tree: ast.expr, of: Mapping[str, Optional[str]]) -> tuple[Optional[str
         return UNKNOWN, 1, 0
     if left != right:
         done = "adds" if isinstance(tree.op, ast.Add) else "subtracts"
-        raise FormulaError(f"it {done} numbers in two units, {left} and {right}. Bring one into the unit of the other first, such as `series / 100`.")
+        apart = _times_apart(left, right)
+        raise FormulaError(f"it {done} numbers in two units, {left} and {right}. " + (_bring(tree.left, apart) if apart is not None else "One of them has to be brought into the unit of the other first."))
     if left == LOG:
         return CHANGE, 1, 0
     return left, up + down, a + b
+
+
+#: How many of the smallest of its kind a unit is: thousands, millions; and a hundredth of a percent
+_SCALES = {"k": 1e3, "M": 1e6, "B": 1e9, "T": 1e12}
+_PARTS = {"bps": 1.0, "pct": 100.0}
+
+
+def _times_apart(left: Optional[str], right: Optional[str]) -> Optional[float]:
+    """What the numbers of one unit are multiplied by to be in another of the same thing: 0.001 of ``USD:M`` beside ``USD:B``. None of one unit, and of two things."""
+    def read(unit: Optional[str]) -> tuple[Optional[str], float]:
+        whole = (unit or "").partition("/")[0]  # a year's GDP, USD:B/yr, is in billions of dollars too
+        thing, _, scale = whole.partition(":")
+        return ("a share", _PARTS[whole]) if whole in _PARTS else (thing, _SCALES.get(scale, 1.0)) if not scale or scale in _SCALES else (None, 1.0)
+
+    (one, of), (other, by) = read(left), read(right)
+    return of / by if one and one == other and of != by else None
+
+
+def _but_for_a_hundred(node: ast.expr) -> ast.expr:
+    """What is multiplied by 100 or 10000, which is how a share is written in percent or in basis points."""
+    while isinstance(node, ast.BinOp) and isinstance(node.op, ast.Mult):
+        rest = [one for one in (node.left, node.right) if not (isinstance(one, ast.Constant) and one.value in (100, 10000))]
+        if len(rest) != 1:
+            break
+        node = rest[0]
+    return node
+
+
+def _plainly(number: float) -> str:
+    return f"{number:,.0f}"
+
+
+def _bring(node: ast.expr, times: float) -> str:
+    """How the series on the left is brought into the unit of the other."""
+    said = node.id if isinstance(node, ast.Name) else "the first"
+    return f"Bring one into the unit of the other first: {said} {'*' if times > 1 else '/'} {max(times, 1 / times):.0f}, in brackets."
 
 
 def _times_a_change(tree: ast.BinOp, left: Optional[str], right: Optional[str], level: int) -> tuple[Optional[str], int, int]:
@@ -479,11 +521,15 @@ def _over_itself_before(tree: ast.BinOp) -> bool:
 def _unit_of_a_method(tree: ast.expr, of: Mapping[str, Optional[str]]) -> tuple[Optional[str], int, int]:
     name = _method(tree)
     unit, level, numbers = _unit(_of(tree), of)
+    # A return that is declared as a fraction is a rate too, and 1 + it is none
+    fraction = unit == "decimal" and not _has_a_one(_of(tree))
     rate = unit is not None and re.match(r"(pct|bps)(?=/|$)", unit) is not None
+    by = {"pct": " / 100", "bps": " / 10000"}.get((unit or "").partition("/")[0], "")
     if name == "pct_change":
-        if rate or unit == CHANGE:
+        if rate or fraction or unit == CHANGE:
             was = "a percent change" if unit == CHANGE else f"in {unit}"
-            raise FormulaError(f"`.pct_change()` is of something that is {was} already, and readers take a percent of a percent for points. Write .diff(), which is in percentage points" + ("; or x / x.shift('1y') - 1, if a percent of it is meant." if rate else "."))
+            points = {"pct": ", which is in percentage points", "bps": ", which is in basis points"}.get((unit or "").partition("/")[0], "")
+            raise FormulaError(f"`.pct_change()` is of something that is {was} already, and readers take a percent of a percent for points. Write .diff(){points or (', which is in percentage points' if unit == CHANGE else '')}" + ("." if unit == CHANGE else "; or x / x.shift('1y') - 1, if a percent of it is meant."))
         if unit == LOG:
             raise FormulaError("`.pct_change()` is of a log. Write .diff(): the change of a log is near the percent change.")
         return CHANGE, 1, 0
@@ -494,21 +540,19 @@ def _unit_of_a_method(tree: ast.expr, of: Mapping[str, Optional[str]]) -> tuple[
     if name == "log":
         if unit == LOG:
             raise FormulaError("`.log()` is of a log already.")
-        if rate:
-            raise FormulaError(f"`.log()` is of something in {unit}, and the log of a rate says nothing to a reader. For a log return, write (1 + series / 100).log().")
-        return (CHANGE if unit == CHANGE else LOG), 1, 0
+        if rate or fraction:
+            raise FormulaError(f"`.log()` is of something in {unit}, and the log of a rate says nothing to a reader. For a log return, write (1 + series{by}).log().")
+        return (CHANGE if unit in (CHANGE, "decimal") else LOG), 1, 0  # the log of 1 + a return is one
     if name == "exp":
         return (None if unit is None else UNKNOWN), 1, 0
     if name == "rolling_std":
         return unit, 0, 0
     if name == "cum_prod" or name in _LESS_OFTEN and _given(tree) == "product":
         if rate:
-            raise FormulaError(f"`.{name}()` multiplies what is in {unit}. Write 1 + series / 100 in brackets before it, which is how much 1 becomes.")
+            raise FormulaError(f"`.{name}()` multiplies what is in {unit}. Write 1 + series{by} in brackets before it, which is how much 1 becomes.")
         if (unit == CHANGE and _method(_of(tree)) is not None and not _has_a_one(_of(tree))) or unit == "decimal" and isinstance(_of(tree), ast.Name):
             raise FormulaError(f"`.{name}()` multiplies changes such as 0.02, which soon makes 0. What 1 has grown to is (1 + change).{name}({'' if name == 'cum_prod' else repr('product')}).")
-        if name == "cum_prod":
-            return (None if unit is None else GROWTH if unit in (CHANGE, UNKNOWN, "decimal") else UNKNOWN), 1, 0
-        return (unit if unit in (None, CHANGE) else UNKNOWN), 1, 0
+        return (None if unit is None else GROWTH if unit in (CHANGE, UNKNOWN, "decimal") else UNKNOWN), 1, 0
     if name in ("rolling_sum", "cum_sum") or name in _LESS_OFTEN and _given(tree) == "sum":
         if rate or unit == LOG:
             raise FormulaError(f"`.{name}()` adds up what is {'a log' if unit == LOG else f'in {unit}'}, and a sum of rates is no rate. " + ("Write .rolling_mean()." if name == "rolling_sum" else "Write 'mean' or 'last'." if name in _LESS_OFTEN else "Leave it out."))
