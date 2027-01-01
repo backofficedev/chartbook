@@ -535,8 +535,8 @@ class AssetReviewSummary:
 
     @property
     def not_here(self) -> bool:
-        """Whether it has reviews, and neither a build nor a pin to hold them to."""
-        return bool(self.unbuilt) and not self.content_hash
+        """Whether it has reviews, and no build to hold them to, nor a pin that says what they are of: one from before 0.9.2 does not say a method."""
+        return bool(self.unbuilt) and (not self.content_hash or not (self.holds or any(self.stale.values())))
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -1304,8 +1304,9 @@ def evaluate_review_policies(
                 if reviews_mod.match_review_rule(r, rule)
             ]
             # min_count counts people: two reviews by one reviewer are one (a review with no
-            # `reviewer` field counts on its own)
-            reviewers = {_reviewer_of(r) for r in matched}
+            # `reviewer` field counts on its own). By the name alone: a review from before 0.9.2 does not
+            # say that a program gave it, and was counted beside the one that the program gave since
+            reviewers = {_reviewer_of(r).partition(":")[2] for r in matched}
             if len(reviewers) < min_count:
                 # A review of the whole dependency the rule would count, were it current: said with why it is not
                 stale_whole = [
@@ -3148,6 +3149,12 @@ def note_the_rules_not_met(records: Sequence[dict], revs: Sequence[Mapping[str, 
     for record in records:
         if record.get("id") in unmet:
             record[RULES_NOT_MET] = unmet[record["id"]]
+
+
+def note_the_rules_of(records: Sequence[dict], policy: Optional[Mapping[str, Any]], root: str) -> None:
+    """:func:`note_the_rules_not_met` of the pipeline *root*, whose own records and reviews are among the *records* of an index."""
+    own = [r for r in records if r.get("pipeline") == root]
+    note_the_rules_not_met([r for r in own if r.get("kind") != "Review"], [r for r in own if r.get("kind") == "Review"], policy, root)
 
 
 def _rules_by_asset(violations: Iterable[PolicyViolation]) -> dict[str, list[dict[str, str]]]:

@@ -1169,3 +1169,85 @@ def test_a_finding_about_a_dependencys_asset_says_how_to_review_it_here(scope, t
 def test_run_check_counts_the_notes(paper):
     ran = _run(paper, "run", "--check")
     assert ran.exit_code == 0 and "1 notebook, 1 note, 1 model, " in ran.output, ran.output
+
+
+def _typed_at_a_program(folder: Path, *args: str) -> None:
+    ran = _run(folder, "review", "add", *args)
+    assert ran.exit_code == 0, ran.output
+
+
+def test_one_name_is_one_reviewer_of_the_two_that_a_rule_asks_for(paper):
+    """What 0.9.1 recorded of a program does not say so, and the same program's review of today was counted beside it: `min_count = 2` held with one."""
+    shutil.rmtree(paper / "reviews")
+    _write(paper / "chartbook.toml", MANIFEST + '\n[[policy.reviews]]\nkinds = ["claim"]\nscope = "text"\nlabel = "two read it"\nmin_count = 2\n')
+    old_reviews.add(paper, "claim/headline", reviewer="codex")
+    _typed_at_a_program(paper, "claim/headline", "--scope", "text", "--verdict", "approved", "--set", "reviewer=codex", "--set", "reviewer_type=ai")
+    (lacking,) = _result(_run(paper, "audit", "--json"))["violations"]
+    assert "found 1" in lacking["message"]
+    _typed_at_a_program(paper, "claim/headline", "--scope", "text", "--verdict", "approved", "--set", "reviewer=maya", "--set", "reviewer_type=ai")
+    assert _result(_run(paper, "audit", "--json"))["violations"] == []
+
+
+def test_a_program_that_takes_back_what_0_9_1_wrote_for_it_is_told_how(paper):
+    """Its rejection does not say that it was a program's, and its approval of today changed nothing: the list printed the same line for ever."""
+    shutil.rmtree(paper / "reviews")
+    old_reviews.add(paper, "table/fit", "definition", reviewer="codex", verdict="rejected")
+    assert "codex rejected it" in _run(paper, "review", "ls").output
+    _typed_at_a_program(paper, "table/fit", "--scope", "method", "--verdict", "approved", "--set", "reviewer=codex", "--set", "reviewer_type=ai")
+    said = " ".join(_run(paper, "review", "ls").output.split())
+    assert 'If it was, write reviewer_type = "ai" in it, in reviews/fit.toml' in said
+    _replace(paper / "reviews" / "fit.toml", 'verdict = "rejected"', 'verdict = "rejected"\nreviewer_type = "ai"')
+    assert "table/fit" not in _run(paper, "review", "ls").output and "rejected" not in _run(paper, "audit", "table/fit").output
+
+
+def _badges(site: Path) -> dict[str, str]:
+    pages = json.loads((site / "site.js").read_text(encoding="utf-8").partition("=")[2].rstrip().rstrip(";"))["records"]
+    return {ref: page["review"]["state"] for ref in ASSETS for page in pages if _same(page.get("id", ""), ref) and "review" in page}
+
+
+@pytest.mark.parametrize("whose", ["the project's", "the catalog's"])
+def test_no_badge_is_green_where_the_audit_says_a_rule_is_not_met(paper, tmp_path, monkeypatch, whose):
+    """A catalog's own page of a claim was green of a snapshot that 0.9.1 made, whose index names no rule that is not met; and every page was of a rule in the catalog."""
+    rule = '[[policy.reviews]]\nkinds = ["claim", "table"]\nlabel = "a person"\nscope = "method"\nmatch = { reviewer_type = "human" }\n'
+    monkeypatch.setenv(config.STORE_ENV_VAR, str(tmp_path / "store"))
+    catalog = Path.home() / ".chartbook" / "catalog.toml"
+    _write(catalog, f'[project]\nname = "C"\n[stores]\nmine = {json.dumps(str(tmp_path / "store"))}\n' + (rule if whose == "the catalog's" else ""))
+    if whose == "the project's":
+        _write(paper / "chartbook.toml", MANIFEST + "\n" + rule)
+    _git(paper, "add", "-A")
+    _git(paper, "commit", "--quiet", "--allow-empty", "-m", "A rule")
+    crosses = {(one["id"].rpartition(":")[2]) for one in _result(_run(paper, "audit", "--json"))["violations"]}
+    assert crosses == {"claim/headline", "table/fit"}  # approved, and by no person
+
+    assert _run(paper, "docs", "build", "-f", str(tmp_path / "site")).exit_code == 0
+    with monkeypatch.context() as as_0_9_1:
+        as_0_9_1.setattr(audit, "note_the_rules_not_met", lambda *args, **kwargs: None)
+        ran = _run(paper, "snapshot", "--as-is")
+        assert ran.exit_code == 0, ran.output
+    ran = CliRunner().invoke(main, ["catalog", "build", "-f"])
+    assert ran.exit_code == 0, ran.output
+    for site in (tmp_path / "site", catalog.parent / "docs"):
+        found = _badges(site)
+        assert {ref for ref, state in found.items() if state == "to_review"} == crosses, (site, found)
+        assert found["dataframe/rates"] == "reviewed"
+
+
+def test_a_rejection_of_what_a_pin_does_not_say_is_still_said(paper, tmp_path, monkeypatch):
+    """With the store away and a lockfile of 0.9.1, which has no hash of a method, `review ls` said that nothing was reviewed."""
+    monkeypatch.setenv(config.STORE_ENV_VAR, str(tmp_path / "store"))
+    assert _run(paper, "snapshot", "--as-is").exit_code == 0
+    reader = tmp_path / "reader"
+    _write(reader / "chartbook.toml", tomli_w.dumps({
+        "project": {"id": "acme/reader", "name": "R"}, "dependencies": {PIPELINE: {}},
+        "claims": {"k": {"name": "K", "body": "Words.", "depends_on": [f"{PIPELINE}:table/fit"]}},
+    }))
+    _git(reader, "init", "--quiet", "-b", "main")
+    assert _run(reader, "lock", "inputs").exit_code == 0
+    _typed_at_a_program(reader, f"{PIPELINE}:table/fit", "--scope", "method", "--verdict", "rejected", "--set", "reviewer=maya")
+    assert "maya" in _run(reader, "review", "ls").output
+    pins = (reader / "chartbook.lock").read_text(encoding="utf-8")
+    _write(reader / "chartbook.lock", "".join(line for line in pins.splitlines(keepends=True) if "method_hash" not in line))
+    monkeypatch.setenv(config.STORE_ENV_VAR, str(tmp_path / "nothing"))
+    for command in ("review", "ls"), ("audit",):
+        said = _run(reader, *command).output
+        assert "maya" in said and "rejected" in said and "nothing is reviewed" not in said, said

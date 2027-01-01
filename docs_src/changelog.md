@@ -56,6 +56,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **The skill, AGENTS.md and the guide look for copies of an old number first.** They ran `chartbook claims unlinked` after the linked numbers were corrected, when it finds nothing: a title kept the old number, and every check said OK. Renew your copy of the skill with `chartbook install claude-skill`.
+- **No badge is green where the audit says a rule is not met.** It was on a catalog's own page of a snapshot that 0.9.1 made, and on every page where the rule is in the catalog.
 - **A site shows the later of two reviews of one day.** Where a person approved a table and rejected it the same day, with only the day written, the audit said `rejected` and the site `Reviewed: method`.
 - **A site made with Sphinx builds again in a new installation.** A new version of a library that it uses (linkify-it-py 3.0.0, of 2026-12-30) stopped every build with `chartbook-cli[sphinx]`. With 0.9.1: `uv tool install "chartbook-cli[sphinx]" --with "linkify-it-py<3"`.
 - **A review of a note or a file holds on every system.** Git ends the lines of a text its own way on Windows, and a review was of the bytes. So a rejection given there was lost on a Mac, and the approval before it counted again. Reviews you have count as they are.

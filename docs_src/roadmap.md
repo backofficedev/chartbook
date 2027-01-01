@@ -246,7 +246,7 @@ Found while 0.9.2 was made:
 - A `[files.x]` paper in `tex_files` keeps its sign-off when a number in it, a `\cbcheck`, goes wrong. The audit still fails on the number.
 - A git pin that moves while its content is the same does not say `moved to`.
 - A review of a whole dependency that is out of date is not in `chartbook review ls`.
-- A badge on a site follows the project's own rules for reviews, and not those of a catalog, which `chartbook audit` holds the project to where it has none.
+- On the pages of one snapshot, a badge follows the rules for reviews that the project had at that commit, and not those of a catalog.
 - On a catalog made with Sphinx, a claim's page can link to a table's cell that the table's page does not have.
 - `chartbook store export ID --latest` in the sharing guide needs `--store` for a project in two stores.
 - "The commit is not pushed" is said of a commit that came from the remote.

@@ -13,6 +13,7 @@ their word back.
 from __future__ import annotations
 
 import contextlib
+import json
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -65,7 +66,7 @@ class ToReview:
         who = reviews_mod.reviewer_of(fields)
         if who is None or self.state == REFUSED:
             return False
-        if any(reviews_mod.reviewer_of(one.get("fields")) == who for one in self.counted):
+        if any((reviews_mod.reviewer_of(one.get("fields")) or ("",))[0] == who[0] for one in self.counted):  # min_count counts a name once
             return True
         typed = {**({"role": self.role} if self.role else {}), **{key: value for key, value in fields.items() if key not in ("reviewer", "verdict", "reviewed_at")}}
         return any(
@@ -137,6 +138,28 @@ def _not_approved_said(revs: Sequence[Mapping[str, Any]]) -> str:
     return "; ".join(said)
 
 
+def _whose_is_it(refused: Sequence[Mapping[str, Any]], revs: Sequence[Mapping[str, Any]]) -> str:
+    """What ends it where a review that does not say who gave it, a program or a person, refuses what a program of that name has approved.
+
+    ``chartbook review add`` of ChartBook 0.9.1 asked for no ``reviewer_type``.
+    Such a review is taken for a person's, whose word no program takes back:
+    only who knows that it was the program can say so, in the file.
+    """
+    for review in refused:
+        fields = review.get("fields") or {}
+        who = reviews_mod.reviewer_of(fields)
+        if who is None or fields.get("reviewer_type"):
+            continue
+        for other in revs:
+            said = other.get("fields") or {}
+            if reviews_mod.reviewer_of(said) == (who[0], False) and reviews_mod.approves(said.get("verdict")):
+                return (
+                    f". {reviews_mod.named(said)} approved it, and the earlier review does not say that it was a program's. "
+                    f"If it was, write reviewer_type = {json.dumps(str(said['reviewer_type']), ensure_ascii=False)} in it, in {_say.printable(str(review.get('source_path') or 'its file').removeprefix('./'))}"
+                )
+    return ""
+
+
 def _who_refused(these: Sequence[ToReview]) -> str:
     return _say.a_few(dict.fromkeys(_reviewer(one) for item in these for one in item.earlier))
 
@@ -176,9 +199,9 @@ def to_review(summaries: Iterable[Any], violations: Iterable[Any]) -> list[ToRev
     of_each = {of.asset_id: of for of in summaries}
     found: dict[tuple, ToReview] = {}
 
-    def refused(item: ToReview, revs: Sequence[Mapping[str, Any]]) -> None:
+    def refused(item: ToReview, revs: Sequence[Mapping[str, Any]], among: Sequence[Mapping[str, Any]]) -> None:
         item.state, item.earlier = REFUSED, [r for r in revs if not reviews_mod.approves((r.get("fields") or {}).get("verdict"))] or list(revs)
-        item.why = _not_approved_said(item.earlier)
+        item.why = _not_approved_said(item.earlier) + _whose_is_it(item.earlier, among)
 
     def again(item: ToReview, revs: Sequence[Mapping[str, Any]]) -> None:
         item.earlier = reviews_mod.newest_first(revs)
@@ -201,7 +224,7 @@ def to_review(summaries: Iterable[Any], violations: Iterable[Any]) -> list[ToRev
         since_said = {_reviewer_of(r) for r in now}  # what they said before is not what the list waits for
         before = [r for r in of.stale[scope] if _reviewer_of(r) not in since_said and (reviews_mod.match_review_rule({**r, "current": True}, rule) or _counts_but_for_its_verdict({**r, "current": True}, rule))]
         if said:
-            refused(item, said)
+            refused(item, said, now)
         elif before:
             again(item, before)
         else:
@@ -232,7 +255,7 @@ def to_review(summaries: Iterable[Any], violations: Iterable[Any]) -> list[ToRev
                 continue
             kept = next((item for item in there.values() if item.state == REFUSED), None)
             if kept is None:
-                refused(kept := ToReview(of.asset_id, of.kind.lower(), word, role=_role_in(said)), said)
+                refused(kept := ToReview(of.asset_id, of.kind.lower(), word, role=_role_in(said)), said, of.current[word])
             # One line for it, where it was asked for in two roles too: what was rejected is changed first
             kept.rules = list(dict.fromkeys([*kept.rules, *(rule for item in there.values() for rule in item.rules)]))
             for key in there:

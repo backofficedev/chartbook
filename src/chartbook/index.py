@@ -33,6 +33,7 @@ The index schema is singular by design: there is one writer, this one.
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import json
 import os
@@ -1975,10 +1976,11 @@ def build_index(
                     record["links"] = linked
     stores_info = None
     unpublished_ids: set[str] = set()
+    policies: dict[str, Optional[dict]] = {}  # of each pipeline whose snapshot does not say which rules for reviews are not met
     if project["type"] == "catalog" and manifest.get("stores") is not None:
         from chartbook.hubs import enrich
         with manifest["stores"].reading():  # it asks the stores for each asset of each snapshot
-            stores_info = enrich(records, manifest["stores"], manifest.get("pipeline_notes"), unpublished_out=unpublished_ids)
+            stores_info = enrich(records, manifest["stores"], manifest.get("pipeline_notes"), unpublished_out=unpublished_ids, policies_out=policies)
         from chartbook import snapshot as snapshots
         found, _ = snapshots.readable_snapshots(manifest["stores"])
         by_pipeline = {}
@@ -2013,6 +2015,11 @@ def build_index(
                     rec["why"] = now["why"]
                 else:
                     rec.pop("why", None)
+    if policies:
+        from chartbook import audit
+
+        for pipeline_id, policy in policies.items():
+            audit.note_the_rules_of(records, manifest.get("policy") if policy is None else policy, pipeline_id)
 
     crosslinks.populate_backlinks(records, unpublished_ids=unpublished_ids if published_only else None)
     moment = generated_at or datetime.now(timezone.utc)
@@ -2031,9 +2038,18 @@ def build_index(
 
 def build_site_index(manifest: dict, **options) -> dict:
     """:func:`build_index` as a site shows it: without the reviews the site is not to show (:func:`chartbook.reviews.shown_on_sites`)."""
+    from chartbook.config import stored_version_build
     from chartbook.reviews import hide_from_site
 
-    return hide_from_site(build_index(manifest, **options), manifest)
+    index = build_index(manifest, **options)
+    if manifest["project"]["type"] != "catalog" and not manifest["_policy_declared"] and not stored_version_build():
+        from chartbook import audit
+        from chartbook.check import active_policy
+
+        # The rules of this machine's catalog hold for it, and the audit goes by them: a badge is not green where it fails
+        with contextlib.suppress(OSError, ValueError):  # the audit says what is wrong with that catalog
+            audit.note_the_rules_of(index["records"], active_policy(manifest)[0], manifest["project"]["id"])
+    return hide_from_site(index, manifest)
 
 
 def _apply_published_only_projection(
