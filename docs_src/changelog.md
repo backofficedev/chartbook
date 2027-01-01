@@ -101,6 +101,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `chartbook run --check` is about a fifth faster in a project whose rules ask for reviews.
 - `chartbook audit` reads what a dependency's chart is made from where your project has its own name for that dependency. It said that the chart's dataframe could not be read.
 - `chartbook index diff` of two catalogs says `names of its assets changed`. It said `asset_names`.
+- **`chartbook.lock` no longer changes at every run where a git dependency declares a table or a query in a source.** The table went in and out of it, and every second time `chartbook run --frozen` and `chartbook lock --check` failed, though nothing read the table. They now fail only where your project names it, with the lines that do, and say how to read it: from a snapshot, by the pipeline's ID.
+- **In a fresh clone, `chartbook run --frozen` says to type `chartbook run` where a git dependency is not built on this computer.** It named `chartbook lock inputs`, which failed and said that the other pipeline no longer had the data.
+- `chartbook run --frozen --json` says why it stopped: `not_in_store`, with `to_build` and what to type, where a pin is in no store, and each problem otherwise. It said `failed`, and nothing else.
+- **A snapshot of a `keep = true` model no longer takes the scores of another branch's version,** where that one's scores file is beside it on disk. `chartbook snapshot` warned, recorded them all the same, and a later `chartbook restore` put them back. The snapshot now has the version's own scores, and `chartbook restore` passes over such a snapshot made before.
 
 ## [0.9.1] - 2026-12-30
 

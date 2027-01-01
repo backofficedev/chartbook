@@ -629,10 +629,13 @@ class TestNotPinnedAcrossPipelines:
         )
         report = lock.pin(downstream)
         said = [e for e in report.events if e.status == "not_built" and e.asset == "rates:curve"]
-        assert said and "is not taken from a repository; `chartbook snapshot` there writes it out" in said[0].detail
-        assert any("has no pinned copy: a pin from a repository" in p.message for p in lock.verify(downstream).problems)
+        assert said and "is read from a snapshot, and not from a repository" in said[0].detail
+        assert not lock.verify(downstream).problems  # nothing here reads it
+        (downstream / "read.py").write_text('data.load("rates:curve")\n', encoding="utf-8")
+        (problem,) = lock.verify(downstream).problems
+        assert problem.asset == "rates:curve" and "is used in read.py:1" in problem.message and '`"rates" = { id = "acme/rates" }`' in problem.message
         assert isinstance(resolve("rates:rates", start_dirs=[downstream]), FileLocation)
-        with pytest.raises(AssetNotPinnedError, match="is a table in a source of the pipeline 'rates' and has no pinned copy: a pin from a repository takes no table") as e:
+        with pytest.raises(AssetNotPinnedError, match="is a table in a source of the pipeline 'rates' and has no pinned copy. Only a snapshot has one") as e:
             resolve("rates:curve", start_dirs=[downstream])
         assert e.value.reason == "not_built"
         with pytest.raises(AssetNotPinnedError, match="is a query in a source"):
