@@ -1,6 +1,6 @@
 import { Download, Maximize2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { addressOf, findPoint, hasPoints, upright, withAxes, withPoint, type AxisRanges } from "../chartPoint";
+import { addressOf, findPoint, hasPoints, inRows, upright, withAxes, withPoint, type AxisRanges } from "../chartPoint";
 import { loadData, loadPlotly } from "../data";
 import { themeFigure, type PlotFigure as Figure } from "../plotTheme";
 import { token, useTheme } from "../theme";
@@ -44,18 +44,22 @@ function lastX(fig: Figure): Date | null {
 /** Each vertical axis fitted to its data, the one on the right too, which a claim's own limits may have set. */
 function fitted(fig: Figure): Record<string, unknown> {
   const { yaxis, yaxis2, meta } = fig.layout ?? {};
-  const whole = hasPoints(fig) ? (meta.whole ?? { yaxis: yaxis?.range, yaxis2: yaxis2?.range }) : {};
-  const back = (axis: "yaxis" | "yaxis2", ends: unknown) => (Array.isArray(ends) ? upright(axis, ends as [number, number]) : { [`${axis}.autorange`]: true });
+  const whole = hasPoints(fig) ? (meta.whole ?? { yaxis: yaxis?.range, yaxis2: yaxis2?.range, yticks: yaxis?.tickvals }) : {};
+  const back = (axis: "yaxis" | "yaxis2", ends: unknown) => (Array.isArray(ends) ? upright(axis, ends as [number, number], axis === "yaxis" ? whole.yticks : undefined) : { [`${axis}.autorange`]: true });
   return { ...back("yaxis", whole.yaxis), ...(yaxis2 && back("yaxis2", whole.yaxis2)) };
 }
 
 /** How many rows its legend has on this screen beyond two, which the chart's height has room for. */
 function moreRows(fig: Figure): number {
-  const names = fig.data.map((t) => String(t.name ?? "").length);
+  const names = [...fig.data.map((t) => String(t.name ?? "")), ...(fig.layout?.shapes ?? []).filter((s: any) => s.showlegend).map((s: any) => String(s.name ?? ""))];
   const room = Math.min(window.innerWidth - 80, 900);
-  const columns = Math.max(1, Math.floor(room / (45 + 6.6 * Math.max(...names, 1))));
+  const columns = Math.max(1, Math.floor(room / (45 + 6.6 * Math.max(...names.map((n) => n.length), 1))));
+  if (columns === 1 && hasPoints(fig)) return Math.max(0, names.reduce((rows, n) => rows + inRows(n, letters()).length, 0) - 2);
   return Math.max(0, Math.ceil(names.length / columns) - 2);
 }
+
+/** How many letters of a name the legend has room for on this screen, beside its sign. */
+const letters = (): number => Math.floor((Math.min(window.innerWidth - 80, 900) - 50) / 6.6);
 
 /** The height that the names under bars take where there is no room for them side by side, and they stand aslant; else 0. */
 function slantedNames(fig: Figure): number {
@@ -79,7 +83,9 @@ function viewOf(node: HTMLElement): Record<string, unknown> {
 /** What a chart is told to show the whole of itself. */
 function whole(fig: Figure): Record<string, unknown> {
   const ends = withEnds({ ...fig, layout: { ...fig.layout, xaxis: { ...fig.layout?.xaxis, range: undefined } } }).layout?.xaxis?.range;
-  return { ...(ends ? { "xaxis.range": ends } : { "xaxis.autorange": true }), ...fitted(fig) };
+  const saved = fig.layout?.meta?.whole;
+  const restored = saved?.shapes ? { shapes: themed({ ...fig, layout: { ...fig.layout, shapes: saved.shapes } }, false).layout.shapes, ...(typeof saved.showlegend === "boolean" ? { showlegend: saved.showlegend } : {}) } : {};
+  return { ...(ends ? { "xaxis.range": ends } : { "xaxis.autorange": true }), ...restored, ...fitted(fig) };
 }
 
 function themed(fig: Figure, compact: boolean): Figure {
@@ -91,6 +97,7 @@ function themed(fig: Figure, compact: boolean): Figure {
     lineStrong: token("line-strong"),
     surface: token("surface"),
     series: Array.from({ length: 8 }, (_, i) => token(`c${i + 1}`)),
+    shades: [token("shade-1"), token("shade-2")],
   });
 }
 
@@ -105,7 +112,7 @@ function scalable(node: HTMLElement) {
 /** Of the points under the pointer, one for each line where the hover is unified, the one that was clicked: the nearest up or down. */
 function clicked(event: any, node: HTMLElement): { curveNumber: number; pointIndex: number } | undefined {
   const at = (event.event?.clientY ?? 0) - node.getBoundingClientRect().top;
-  const away = (p: any) => Math.abs((p.yaxis?._offset ?? 0) + (p.yaxis?.l2p?.(p.y) ?? 0) - at);
+  const away = (p: any) => Math.abs((p.yaxis?._offset ?? 0) + (p.yaxis?.d2p?.(p.y) ?? 0) - at);
   return [...(event.points ?? [])].sort((a, b) => away(a) - away(b))[0];
 }
 
@@ -168,6 +175,8 @@ export function Plot({
     loadPlotly().then(async (Plotly) => {
       if (!live) return;
       const plain = themed(fig, compact);
+      // On a phone a long name goes on in a second row: what it ends with is what tells it from the next
+      if (hasPoints(fig)) plain.data = plain.data.map((t) => ({ ...t, name: inRows(String(t.name ?? ""), letters()).join("<br>") }));
       // Its legend stands over the units of its axes, by pixels: Plotly measures it in parts of the chart's height
       if (hasPoints(fig)) plain.layout.legend = { ...plain.layout.legend, y: 1 + 25 / Math.max(node.clientHeight - 90 - taller(fig), 120) };
       // Down to the left: as Plotly slants them, the last one leaves a band free at the right of the chart
@@ -208,7 +217,8 @@ export function Plot({
       (node as any).removeAllListeners?.("plotly_doubleclick");
       if (hasPoints(fig) && Array.isArray(fig.layout.yaxis?.range)) (node as any).on?.("plotly_doubleclick", () => setTimeout(() => {
         if (!live) return;
-        Plotly.relayout(node, upright("yaxis", fig.layout.yaxis.range));
+        const backShapes = fig.layout.shapes ? { shapes: themed(fig, compact).layout.shapes, showlegend: fig.layout.showlegend } : {};
+        Plotly.relayout(node, { ...backShapes, ...upright("yaxis", fig.layout.yaxis.range, fig.layout.yaxis.tickvals) });
         setRange(axes?.xaxis ? "" : "All");
       }));
       // Zoomed by hand, no button says what is seen

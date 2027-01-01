@@ -35,6 +35,8 @@
   --s6: #4f9a4a;
   --s7: #b23a6f;
   --s8: #5b8fd6;
+  --shade-1: #94a3b8;
+  --shade-2: #d4a373;
   --shadow: 0 1px 2px rgb(20 20 19 / 0.04), 0 1px 1px rgb(20 20 19 / 0.03);
   --shadow-lg: 0 24px 48px -12px rgb(20 20 19 / 0.18), 0 2px 6px rgb(20 20 19 / 0.06);
 }
@@ -69,6 +71,8 @@
     --s6: #66b05a;
     --s7: #c44c7c;
     --s8: #6b9cec;
+    --shade-1: #94a3b8;
+    --shade-2: #d4a373;
     --shadow: 0 1px 2px rgb(0 0 0 / 0.3);
     --shadow-lg: 0 24px 48px -12px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.04);
   }
@@ -101,6 +105,8 @@
   --s6: #66b05a;
   --s7: #c44c7c;
   --s8: #6b9cec;
+  --shade-1: #94a3b8;
+  --shade-2: #d4a373;
   --shadow: 0 1px 2px rgb(0 0 0 / 0.3);
   --shadow-lg: 0 24px 48px -12px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.04);
 }
@@ -593,6 +599,11 @@ body {
   .animate-in {
     animation: none;
   }
+}
+
+/* The line under the pointer without the white edge that plotly gives it on a page it takes for white */
+.js-plotly-plot line.spikeline[stroke="rgb(255, 255, 255)"] {
+  display: none;
 }
 
 /* plotly's modebar, in the site's ink */

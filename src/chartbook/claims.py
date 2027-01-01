@@ -3340,7 +3340,7 @@ def _points_of(ref_text: str, location: object, base_dir: Path):
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")  # said by what reads the manifest next
             manifest = load_manifest(base_dir)
-        if textcharts.is_text((manifest.get("charts") or {}).get(ref.name)):
+        if textcharts.is_text((manifest.get("charts") or {}).get(ref.name), ref.name):
             now = textcharts.figure_now(base_dir, ref.name, manifest)
     return charts.load_from_location(ref_text, location, now)
 

@@ -1428,7 +1428,7 @@ def _require_trust_to_run(steps: list, script: str, here: Path) -> None:
 
     refused = []
     for step in steps:
-        if step.source not in ("asked", "upstream") or step.directory is None or script not in step.scripts:
+        if step.source not in ("asked", "upstream") or step.directory is None or not step.scripts.get(script, "").strip():
             continue
         level = trust_of(step.directory)
         if level != "run":
@@ -2486,42 +2486,46 @@ def run(
                 except (OSError, ValueError):
                     noted = None  # a manifest that cannot be read is said by what reads it next
 
-            used = None if step.source == "git" else _surroundings.in_use(step.directory, os.environ)
-            try:
-                # Which one a project's own environment has is the project's choice, and nothing is said of it but where
-                # it is not one that the project asks for: its code would stop at the first read, half-way
-                require_client(_read_manifest(step.directory), used, str(step.directory / MANIFEST_NAME), command)
-            except RequiresChartbookError as error:
-                report.failed, report.exit_code = step, 1
-                report.reason = str(RequiresChartbookError.of(step.id, error.needs))
-                break
-            above = None
-            if used is None and _surroundings.is_apart(step.directory) and _surroundings.needs_a_python(command):
-                above = _surroundings.passed_over(step.directory)
-            if above is not None:
-                echo(
-                    f"Note: the environment in {above} is not used, since that folder is not trusted to run. "
-                    f"If you trust it, run `chartbook trust` there."
-                )
-            unused = None
-            if step.source != "git" and _surroundings.needs_a_python(command) and not (
-                _surroundings.makes_its_own(command) or _surroundings.names_its_python(command)
-            ):
-                unused = _surroundings.left_unused(step.directory, os.environ)
-            if unused is not None:
-                echo(
-                    f"Note: python is {unused[1]} here, not that of this project's {unused[0].name}.\n"
-                    f"      Activate the project's first, or install ChartBook with `uv tool install chartbook-cli`, which finds it."
-                )
-            where = "" if step.directory == here else f"    in {step.directory}"
-            if own is not None and chosen is None:
-                where += f"{',' if where else '   '} with the project's .venv"
-            elif own is not None and not _surroundings.names_its_python(command):
-                echo(
-                    f"Note: the script runs in the active environment, {chosen}, not in this project's {own.name}.\n"
-                    f"      To use the project's, deactivate that one first."
-                )
-            echo(f"{step.id}: {script}{where}")
+            if command.strip():
+                used = None if step.source == "git" else _surroundings.in_use(step.directory, os.environ)
+                try:
+                    # Which one a project's own environment has is the project's choice, and nothing is said of it but where
+                    # it is not one that the project asks for: its code would stop at the first read, half-way
+                    require_client(_read_manifest(step.directory), used, str(step.directory / MANIFEST_NAME), command)
+                except RequiresChartbookError as error:
+                    report.failed, report.exit_code = step, 1
+                    report.reason = str(RequiresChartbookError.of(step.id, error.needs))
+                    break
+                above = None
+                if used is None and _surroundings.is_apart(step.directory) and _surroundings.needs_a_python(command):
+                    above = _surroundings.passed_over(step.directory)
+                if above is not None:
+                    echo(
+                        f"Note: the environment in {above} is not used, since that folder is not trusted to run. "
+                        f"If you trust it, run `chartbook trust` there."
+                    )
+                unused = None
+                if step.source != "git" and _surroundings.needs_a_python(command) and not (
+                    _surroundings.makes_its_own(command) or _surroundings.names_its_python(command)
+                ):
+                    unused = _surroundings.left_unused(step.directory, os.environ)
+                if unused is not None:
+                    echo(
+                        f"Note: python is {unused[1]} here, not that of this project's {unused[0].name}.\n"
+                        f"      Activate the project's first, or install ChartBook with `uv tool install chartbook-cli`, which finds it."
+                    )
+                where = "" if step.directory == here else f"    in {step.directory}"
+                if own is not None and chosen is None:
+                    where += f"{',' if where else '   '} with the project's .venv"
+                elif own is not None and not _surroundings.names_its_python(command):
+                    echo(
+                        f"Note: the script runs in the active environment, {chosen}, not in this project's {own.name}.\n"
+                        f"      To use the project's, deactivate that one first."
+                    )
+                echo(f"{step.id}: {script}{where}")
+            else:
+                where = "" if step.directory == here else f"    in {step.directory}"
+                echo(f"{step.id}: charts{where}")
             refused: list = []
             if building and step.source != "asked":
                 _does_not_load(step.directory)  # for its warnings; what is wrong in it is said after its build

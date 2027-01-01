@@ -283,3 +283,84 @@ class TestTheCodeOnAnEarlierSnapshotsPage:
         _open(page, old, "/p/acme--again/data/daily?tab=use")
         said = page.locator("main").inner_text()
         assert "the code below reads a later one" in said and "[dependencies]" not in said
+
+
+def test_a_log_chart_with_interval_shading_and_pivot_renders_and_clips_on_zoom(tmp_path, page):
+    """A log-scaled, pivoted chart with interval shading draws its ticks and rects in a real browser, and shown_by zoom clips out-of-range shading."""
+    from datetime import date
+
+    import polars as pl
+
+    from tests.fixtures import kept_out_of_home
+
+    with kept_out_of_home(tmp_path / "home"):
+        folder = tmp_path / "vis"
+        (folder / "_data").mkdir(parents=True)
+        pl.DataFrame({
+            "date": [date(2020, m, 1) for m in range(1, 13) for _ in range(2)],
+            "country": ["Italy", "Spain"] * 12,
+            "spread": [float(10 * m) if i == 0 else float(20 * m) for m in range(1, 13) for i in range(2)],
+        }).write_parquet(folder / "_data/cds.parquet")
+        _text(
+            folder / "chartbook.toml",
+            """
+[project]
+id = "acme/vis"
+name = "Vis"
+
+[dataframes.cds]
+path = "./_data/cds.parquet"
+date_col = "date"
+series.spread = { name = "CDS spread", unit = "bps" }
+
+[charts.cds_log]
+name = "CDS spreads (log)"
+data = "dataframe/cds"
+pivot = { on = "country", values = "spread" }
+y = ["Italy", "Spain"]
+y_scale = "log"
+shade = [
+  { label = "Recession", x = ["2020-02", "2020-04"] },
+  { label = "High zone", y = [50, 150] },
+]
+
+[claims.late_year]
+body = "Spreads rose in the second half."
+shown_by = [{ asset = "chart/cds_log", x_range = ["2020-07", "2020-12"] }]
+""".strip()
+            + "\n",
+        )
+        _text(folder / "README.md", "# Vis\n")
+        _text(folder / ".gitignore", "docs/\n_docs*/\n")
+        _git(folder, "init", "--quiet", "-b", "main")
+        assert cli("charts", "draw", folder=folder).exit_code == 0
+        _commit(folder, "Init")
+        assert cli("docs", "build", folder=folder).exit_code == 0
+
+        site = folder / "docs"
+        # Full chart page: log axis + 2 shaded rects (Recession + High zone)
+        _open(page, site, "/p/acme--vis/chart/cds_log")
+        page.wait_for_function("document.querySelector('.js-plotly-plot') && document.querySelector('.js-plotly-plot')._fullLayout", timeout=20_000)
+        full = page.evaluate("""() => {
+            const gd = document.querySelector('.js-plotly-plot');
+            return {
+                ytype: gd._fullLayout.yaxis.type,
+                rects: (gd.layout.shapes || []).filter((s) => s.type === 'rect').map((s) => [s.name, s.showlegend]),
+            };
+        }""")
+        assert full["ytype"] == "log"
+        assert ["Recession", True] in full["rects"] and ["High zone", True] in full["rects"]
+
+        # Claim page zoomed to H2 2020: Recession rect is clipped out (no ghost legend!), High zone remains
+        _open(page, site, "/p/acme--vis/claim/late_year")
+        page.wait_for_function("document.querySelector('.js-plotly-plot') && document.querySelector('.js-plotly-plot')._fullLayout", timeout=20_000)
+        zoomed = page.evaluate("""() => {
+            const gd = document.querySelector('.js-plotly-plot');
+            return {
+                ytype: gd._fullLayout.yaxis.type,
+                rects: (gd.layout.shapes || []).filter((s) => s.type === 'rect').map((s) => [s.name, s.showlegend]),
+            };
+        }""")
+        assert zoomed["ytype"] == "log"
+        assert all(name != "Recession" for name, _ in zoomed["rects"])
+        assert ["High zone", True] in zoomed["rects"]

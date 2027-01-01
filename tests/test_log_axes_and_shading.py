@@ -1,0 +1,308 @@
+"""Tests for ``y_scale = "log"`` (strict positivity) and explicit interval ``shade = [...]``."""
+
+from __future__ import annotations
+
+import math
+from datetime import date, datetime
+from pathlib import Path
+
+import polars as pl
+import pytest
+
+from chartbook import manifest as manifest_mod
+from chartbook import shown, textcharts
+from chartbook.writers import react
+
+
+def _mk(name: str, entry: dict, df: pl.DataFrame, meta: dict, *, shade_frames: dict | None = None) -> dict:
+    raw = {"charts": {name: dict(entry)}}
+    textcharts.expand(raw)
+    return textcharts.make_figure(name, raw["charts"][name], df, meta, shade_frames=shade_frames)
+
+
+class TestLogScale:
+    def test_log_axis_html_pdf_points_and_thumbnail(self):
+        df = pl.DataFrame({
+            "date": [date(2020, 1, 1), date(2021, 1, 1), date(2022, 1, 1), date(2023, 1, 1)],
+            "gdp": [10.0, 25.0, 100.0, 400.0],
+        })
+        meta = {"date_col": "date", "series": {"gdp": {"name": "Real GDP", "unit": "USD:B"}}}
+        fig = _mk("gdp", {"name": "Real GDP", "data": "dataframe/macro", "y": ["gdp"], "y_scale": "log"}, df, meta)
+        assert fig["layout"]["yaxis"]["type"] == "log"
+        assert fig["layout"]["yaxis"]["tickmode"] == "array"
+        assert fig["layout"]["yaxis"]["range"] == pytest.approx([math.log10(10), math.log10(500)])
+        assert fig["layout"]["shapes"][0]["name"] == "top"
+        # Points stay in original linear data values
+        pts = textcharts.points(fig)
+        assert pts["gdp"].values["2022-01-01"] == 100.0
+        assert pts["gdp"].unit == "USD:B"
+        # Deterministic PDF renders cleanly
+        pdf1 = textcharts.pdf_of(fig)
+        pdf2 = textcharts.pdf_of(fig)
+        assert pdf1.startswith(b"%PDF") and pdf1 == pdf2
+        # React card thumbnail uses log10 scaling
+        thumb = react.thumbnail(fig)
+        assert thumb is not None and len(thumb) == 1
+        ys = [pt[1] for pt in thumb[0]["pts"]]
+        # log10(100) is ~0.625 of [log10(10), log10(400)], whereas linear 100 would be ~0.23
+        assert ys[2] > 0.55
+
+    @pytest.mark.parametrize("bad_val", [0.0, -5.0])
+    def test_log_axis_strictly_refuses_non_positive_values(self, bad_val):
+        df = pl.DataFrame({
+            "date": [date(2020, 1, 1), date(2021, 1, 1), date(2022, 1, 1)],
+            "val": [10.0, bad_val, 50.0],
+        })
+        with pytest.raises(textcharts.TextChartError, match="positive values alone"):
+            _mk("c", {"data": "dataframe/d", "y": ["val"], "y_scale": "log"}, df, {"date_col": "date"})
+
+    def test_log_axis_refused_with_bars_or_y2_or_invalid_value(self):
+        for bad, match in [
+            ({"data": "dataframe/d", "y": ["a"], "type": "bar", "y_scale": "log"}, "bar"),
+            ({"data": "dataframe/d", "y": ["a"], "y2": ["b"], "y_scale": "log"}, "y2"),
+            ({"data": "dataframe/d", "y": ["a"], "y_scale": "sqrt"}, "neither"),
+        ]:
+            raw = {"charts": {"c": dict(bad)}}
+            textcharts.expand(raw)
+            with pytest.raises(textcharts.TextChartError, match=match):
+                textcharts.read_spec("c", raw["charts"]["c"])
+
+    def test_log_axis_shown_by_limits_and_address(self):
+        df = pl.DataFrame({
+            "date": [date(2020, m, 1) for m in range(1, 13)],
+            "val": [10.0, 15.0, 20.0, 30.0, 50.0, 80.0, 120.0, 180.0, 250.0, 300.0, 350.0, 400.0],
+        })
+        fig = _mk("c", {"data": "dataframe/d", "y": ["val"], "y_scale": "log"}, df, {"date_col": "date"})
+        r = shown.ranges(fig, {"x_range": "2020-02..2020-08"})
+        assert "yticks" in r and len(r["yticks"]) >= 3
+        with pytest.raises(shown.ShownError, match="zero or below"):
+            shown.ranges(fig, {"y_range": "0..200"})
+        lim = shown.limited(fig, {"x_range": "2020-02..2020-08"})
+        assert textcharts.pdf_of(lim).startswith(b"%PDF")
+        addr = shown.in_address(r)
+        assert "yaxis.tickvals" in addr
+        assert "tickvals" in textcharts._AXES_ASKED
+
+
+class TestIntervalShade:
+    def test_bare_string_shade_refused_with_guidance(self):
+        raw = {"charts": {"c": {"data": "dataframe/d", "y": ["a"], "shade": "usrec"}}}
+        textcharts.expand(raw)
+        with pytest.raises(textcharts.TextChartError, match="explicit intervals"):
+            textcharts.read_spec("c", raw["charts"]["c"])
+
+    def test_more_than_two_shade_entries_refused(self):
+        raw = {"charts": {"c": {"data": "dataframe/d", "y": ["a"], "shade": [{"x": ["2020-01", "2020-02"]}, {"x": ["2020-03", "2020-04"]}, {"y": [1, 2]}]}}}
+        textcharts.expand(raw)
+        with pytest.raises(textcharts.TextChartError, match="at most 2"):
+            textcharts.read_spec("c", raw["charts"]["c"])
+
+    def test_inline_x_and_y_bands_on_dates_and_log(self):
+        df = pl.DataFrame({
+            "date": [date(2020, m, 1) for m in range(1, 13)],
+            "val": [10.0, 12.0, 15.0, 20.0, 25.0, 30.0, 40.0, 50.0, 60.0, 70.0, 80.0, 90.0],
+        })
+        fig = _mk(
+            "c",
+            {
+                "data": "dataframe/d",
+                "y": ["val"],
+                "y_scale": "log",
+                "shade": [
+                    {"label": "Recession", "x": [["2019-01", "2019-06"], ["2020-02", "2020-04"]]},
+                    {"label": "Target band", "y": [20, 50]},
+                ],
+            },
+            df,
+            {"date_col": "date"},
+        )
+        shapes = fig["layout"]["shapes"]
+        assert shapes[0]["name"] == "top" and shapes[0]["type"] == "line"
+        rects = [s for s in shapes if s.get("type") == "rect"]
+        assert len(rects) == 2
+        # 2019 band is outside [2020-01-01, 2020-12-01] and dropped; 2020 band keeps showlegend=True
+        assert rects[0]["xref"] == "x" and rects[0]["x0"] == "2020-02-01" and rects[0]["x1"] == "2020-04-30"
+        assert rects[0]["showlegend"] is True and rects[0]["meta"]["shade"] == 0
+        # Horizontal y band has distinct warm color and showlegend=True
+        assert rects[1]["yref"] == "y" and rects[1]["y0"] == 20 and rects[1]["y1"] == 50
+        assert rects[1]["showlegend"] is True and rects[1]["meta"]["shade"] == 1
+        assert rects[0]["fillcolor"] != rects[1]["fillcolor"]
+        # Single-line chart with labeled shade shows legend
+        assert fig["layout"]["showlegend"] is True
+        assert textcharts.pdf_of(fig).startswith(b"%PDF")
+
+    def test_inline_y_band_on_log_refuses_non_positive_and_works_on_category_bars(self):
+        raw = {"charts": {"c": {"data": "dataframe/d", "y": ["a"], "y_scale": "log", "shade": [{"y": [0, 10]}]}}}
+        textcharts.expand(raw)
+        with pytest.raises(textcharts.TextChartError, match="zero or below"):
+            textcharts.read_spec("c", raw["charts"]["c"])
+
+        df = pl.DataFrame({"sector": ["Banks", "Funds", "Ins"], "v": [10.0, 25.0, 15.0]})
+        # Vertical x band refused on categorical bar chart
+        with pytest.raises(textcharts.TextChartError, match="names along its x-axis"):
+            _mk("c", {"data": "dataframe/d", "x": "sector", "y": ["v"], "type": "bar", "shade": [{"x": [0, 1]}]}, df, {})
+        # Horizontal y band works on categorical bar chart
+        fig = _mk("c", {"data": "dataframe/d", "x": "sector", "y": ["v"], "type": "bar", "shade": [{"label": "Range", "y": [10, 20]}]}, df, {})
+        rects = [s for s in fig["layout"]["shapes"] if s.get("type") == "rect"]
+        assert len(rects) == 1 and rects[0]["y0"] == 10 and rects[0]["y1"] == 20
+        assert textcharts.pdf_of(fig).startswith(b"%PDF")
+
+    def test_open_ended_numeric_and_date_bands(self):
+        df_num = pl.DataFrame({"epoch": [1, 2, 3, 4, 5], "loss": [1.0, 0.8, 0.6, 0.5, 0.4]})
+        fig = _mk("c", {"data": "dataframe/d", "x": "epoch", "y": ["loss"], "shade": [{"label": "Fine-tune", "x": [3, ""]}]}, df_num, {})
+        rects = [s for s in fig["layout"]["shapes"] if s.get("type") == "rect"]
+        assert len(rects) == 1 and rects[0]["x0"] == 3 and rects[0]["x1"] == 5
+
+    def test_periodic_bar_chart_clipping_keeps_full_first_and_last_month(self):
+        df = pl.DataFrame({
+            "date": [date(2020, 1, 1), date(2020, 2, 1), date(2020, 3, 1), date(2020, 4, 1)],
+            "v": [1.0, 2.0, 3.0, 4.0],
+        })
+        fig = _mk("c", {"data": "dataframe/d", "y": ["v"], "type": "bar", "shade": [{"label": "All", "x": ["2019-01-01", "2021-01-01"]}]}, df, {"date_col": "date"})
+        rects = [s for s in fig["layout"]["shapes"] if s.get("type") == "rect"]
+        # Clipped to [2020-01-01, 2020-05-01] (full Jan through end of Apr, not cut off at Apr 1!)
+        assert rects[0]["x0"] == "2020-01-01" and rects[0]["x1"] == "2020-05-01"
+        assert textcharts.pdf_of(fig).startswith(b"%PDF")
+
+    def test_data_backed_interval_dataframe_ongoing_null_sources_and_errors(self, tmp_path: Path):
+        data_dir = tmp_path / "_data"
+        data_dir.mkdir()
+        pl.DataFrame({
+            "date": [date(2020, m, 1) for m in range(1, 13)],
+            "unrate": [3.5, 3.5, 4.4, 14.7, 13.2, 11.0, 10.2, 8.4, 7.9, 6.9, 6.7, 6.7],
+        }).write_parquet(data_dir / "macro.parquet")
+        pl.DataFrame({
+            "peak": [date(2007, 12, 1), date(2020, 2, 1), date(2020, 10, 1)],
+            "trough": [date(2009, 6, 30), date(2020, 4, 30), None],  # ongoing!
+        }).write_parquet(data_dir / "nber.parquet")
+        (tmp_path / "chartbook.toml").write_text(
+            """
+[project]
+id = "acme/macro"
+name = "Macro"
+sources_last = "Authors' analysis"
+
+[dataframes.macro]
+path = "./_data/macro.parquet"
+date_col = "date"
+sources = ["BLS"]
+series.unrate = { name = "Unemployment", unit = "pct" }
+
+[dataframes.nber]
+path = "./_data/nber.parquet"
+sources = ["NBER"]
+
+[charts.u]
+name = "Unemployment rate"
+data = "dataframe/macro"
+y = ["unrate"]
+shade = [
+  { label = "NBER recessions", data = "dataframe/nber", start = "peak", end = "trough" },
+]
+""".strip()
+            + "\n",
+            encoding="utf-8",
+        )
+        m = manifest_mod.load_manifest(tmp_path)
+        assert "dataframe/nber" in m["charts"]["u"]["depends_on"]
+        from chartbook.sourcing import sources_line
+
+        assert "NBER" in (sources_line("chart", "u", m, tmp_path) or "")
+        assert "BLS" in (sources_line("chart", "u", m, tmp_path) or "")
+
+        drawn = textcharts.draw(tmp_path, manifest=m)
+        assert len(drawn) == 1
+        fig = textcharts.figure_from_html(drawn[0].html.read_text(encoding="utf-8"))
+        assert fig is not None
+        rects = [s for s in fig["layout"]["shapes"] if s.get("type") == "rect"]
+        assert len(rects) == 2  # 2007-2009 dropped; 2020-02..04 and ongoing 2020-10..2020-12 kept
+        assert rects[0]["x0"] == "2020-02-01" and rects[0]["x1"] == "2020-04-30" and rects[0]["showlegend"] is True
+        assert rects[1]["x0"] == "2020-10-01" and rects[1]["x1"] == "2020-12-01" and rects[1]["showlegend"] is False
+
+        # Updating the recession table triggers not_as_drawn with "its data have changed"
+        pl.DataFrame({"peak": [date(2020, 2, 1)], "trough": [date(2020, 5, 31)]}).write_parquet(data_dir / "nber.parquet")
+        stale = textcharts.not_as_drawn(tmp_path, m)
+        assert stale == {"u": "its data have changed since it was drawn."}
+
+        # Missing shade parquet names dataframe/nber (not dataframe/macro!)
+        (data_dir / "nber.parquet").unlink()
+        with pytest.raises(textcharts.DataNotThereError, match="dataframe/nber"):
+            textcharts.draw(tmp_path, manifest=m)
+
+    def test_data_backed_shade_errors_on_null_start_or_inverted_or_undeclared(self, tmp_path: Path):
+        df = pl.DataFrame({"date": [date(2020, 1, 1), date(2020, 6, 1)], "v": [1.0, 2.0]})
+        # Single ongoing recession where end column has dtype Null works cleanly
+        ongoing_only = pl.DataFrame({"peak": [date(2020, 2, 1)], "trough": [None]})
+        fig_on = _mk("c", {"data": "dataframe/d", "y": ["v"], "shade": [{"label": "Ongoing", "data": "dataframe/r", "start": "peak", "end": "trough"}]}, df, {"date_col": "date"}, shade_frames={"dataframe/r": (ongoing_only, {})})
+        rects_on = [s for s in fig_on["layout"]["shapes"] if s.get("type") == "rect"]
+        assert len(rects_on) == 1 and rects_on[0]["x0"] == "2020-02-01" and rects_on[0]["x1"] == "2020-06-01"
+        bad_null = pl.DataFrame({"peak": [None], "trough": [date(2020, 3, 1)]})
+        with pytest.raises(textcharts.TextChartError, match="null"):
+            _mk("c", {"data": "dataframe/d", "y": ["v"], "shade": [{"data": "dataframe/r", "start": "peak", "end": "trough"}]}, df, {"date_col": "date"}, shade_frames={"dataframe/r": (bad_null, {})})
+        bad_inv = pl.DataFrame({"peak": [date(2020, 5, 1)], "trough": [date(2020, 2, 1)]})
+        with pytest.raises(textcharts.TextChartError, match="after end"):
+            _mk("c", {"data": "dataframe/d", "y": ["v"], "shade": [{"data": "dataframe/r", "start": "peak", "end": "trough"}]}, df, {"date_col": "date"}, shade_frames={"dataframe/r": (bad_inv, {})})
+
+        # Undeclared local shade dataframe is attributed to `shade` (not `depends_on`)
+        (tmp_path / "_data").mkdir()
+        df.write_parquet(tmp_path / "_data/d.parquet")
+        (tmp_path / "chartbook.toml").write_text(
+            """
+[project]
+id = "acme/p"
+name = "P"
+
+[dataframes.d]
+path = "./_data/d.parquet"
+date_col = "date"
+
+[charts.c]
+name = "C"
+data = "dataframe/d"
+y = ["v"]
+shade = [{ data = "dataframe/missing_rec", start = "peak", end = "trough" }]
+""".strip()
+            + "\n",
+            encoding="utf-8",
+        )
+        with pytest.raises(ValueError, match="shade names 'dataframe/missing_rec'"):
+            manifest_mod.load_manifest(tmp_path)
+
+    def test_date_shade_over_datetime_chart(self):
+        df = pl.DataFrame({
+            "ts": [datetime(2020, 2, 1, 9, 30), datetime(2020, 2, 2, 15, 0), datetime(2020, 2, 5, 16, 0)],
+            "v": [1.0, 2.0, 3.0],
+        })
+        rec = pl.DataFrame({"s": [date(2020, 2, 2)], "e": [date(2020, 2, 3)]})
+        fig = _mk("c", {"data": "dataframe/d", "y": ["v"], "shade": [{"label": "Event", "data": "dataframe/r", "start": "s", "end": "e"}]}, df, {"date_col": "ts"}, shade_frames={"dataframe/r": (rec, {})})
+        rects = [s for s in fig["layout"]["shapes"] if s.get("type") == "rect"]
+        assert len(rects) == 1 and rects[0]["x0"].startswith("2020-02-02T00:00:00") and rects[0]["x1"].startswith("2020-02-03T23:59:59")
+
+    def test_shown_limited_clips_shades_and_suppresses_ghost_legend(self):
+        df = pl.DataFrame({
+            "date": [date(2020, m, 1) for m in range(1, 13)],
+            "v": [float(m) for m in range(1, 13)],
+        })
+        fig = _mk(
+            "c",
+            {
+                "data": "dataframe/d",
+                "y": ["v"],
+                "shade": [{"label": "Recession", "x": ["2020-02", "2020-04"]}],
+            },
+            df,
+            {"date_col": "date"},
+        )
+        assert fig["layout"]["showlegend"] is True
+        # Zoom to second half of 2020 — recession is completely outside!
+        lim = shown.limited(fig, {"x_range": "2020-07..2020-12"})
+        rects = [s for s in lim["layout"]["shapes"] if s.get("type") == "rect"]
+        assert rects == []
+        assert lim["layout"]["showlegend"] is False
+        assert textcharts.pdf_of(lim).startswith(b"%PDF")
+
+        # Zoom overlapping the recession keeps it clipped and keeps legend
+        lim2 = shown.limited(fig, {"x_range": "2020-03..2020-08"})
+        rects2 = [s for s in lim2["layout"]["shapes"] if s.get("type") == "rect"]
+        assert len(rects2) == 1 and rects2[0]["x0"] == "2020-03-01" and rects2[0]["x1"] == "2020-04-30"
+        assert rects2[0]["showlegend"] is True and lim2["layout"]["showlegend"] is True

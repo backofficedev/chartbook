@@ -2105,7 +2105,11 @@ def _reads_this(manifest: Optional[Mapping[str, Any]] = None) -> str:
 def raised_said(raised: Any, shown: str) -> str:
     """What to say of a manifest whose ``requires_chartbook`` a review asks more of (:func:`chartbook.lock.raise_the_floor_to`)."""
     since = SINCE_TEXT_CHARTS if raised.now.startswith(f">={SINCE_TEXT_CHARTS}") else SINCE
-    why = f"since a ChartBook from before {since} cannot read this review"
+    why = (
+        f"since a ChartBook from before {SINCE_TEXT_CHARTS} does not read charts written as text or claims that show them"
+        if since == SINCE_TEXT_CHARTS
+        else f"since a ChartBook from before {since} cannot read this review"
+    )
     if raised.written:
         was = f' (it was "{raised.was}")' if raised.was else ""
         return f'{shown} now has requires_chartbook = "{raised.now}"{was}, {why}. Commit it with the review.'

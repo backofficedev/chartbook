@@ -492,6 +492,9 @@ y.dgs10 = { label = "10-year" }         # a column; without a label, its name on
 y.slope = "dgs10 - dgs2"                # a formula: series, numbers, + - * / and brackets
 y2.policy_rate = "effr"                 # read on a second axis, on the right
 # type = "bar"                          # draws `y` as bars, over dates or names (x = "country")
+# y_scale = "log"                       # log left axis (refuses y <= 0, bars, and y2)
+# pivot = { on = "country", values = "spread" }  # reshape a single-key long table
+# shade = [{ label = "Recession", x = ["2020-02", "2020-04"] }]  # or y = [1.5, 2.5], or { data = "dataframe/nber", start = "peak", end = "trough" }
 ```
 
 - Plain columns are a list: `y = ["dgs10", "dgs2"]`. Names and units come from `series.dgs10 = { name = "...", unit = "pct" }` on the dataframe, and the `Sources:` line from the dataframe's `sources`.

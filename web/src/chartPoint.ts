@@ -10,6 +10,17 @@ export const hasPoints = (fig: PlotFigure | null | undefined): boolean => fig?.l
 /** A place along the axis as an address has it (`as_address` of chartbook.textcharts): letters, digits, `.`, `_` and `-`. A time has dashes for its colons, a name one for what stands between its words, and a number no plus sign. */
 const place = (x: unknown): string => (typeof x === "string" ? x.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") : String(x).replaceAll("+", ""));
 
+/** A name in rows of at most so many letters, broken between its words. */
+export function inRows(name: string, letters: number): string[] {
+  const rows: string[] = [];
+  for (const word of name.split(" ")) {
+    const last = rows.at(-1);
+    if (last !== undefined && last.length + 1 + word.length <= letters) rows[rows.length - 1] = `${last} ${word}`;
+    else rows.push(word);
+  }
+  return rows;
+}
+
 /** The address of one point; undefined where the figure gives it none, or there is no value there. */
 export function addressOf(fig: PlotFigure, trace: number, index: number): string | undefined {
   const t = hasPoints(fig) ? fig.data[trace] : undefined;
@@ -59,26 +70,137 @@ function stepsOf([low, high]: [number, number]): number | null {
 /** How many ticks Plotly is asked for on such an axis, to have them where a paper has them: one more than its steps. */
 export const ticksOf = (ends: [number, number]): number => (stepsOf(ends) ?? 5) + 1;
 
+/** Whether the top of a log axis is at its last tick, where the grid has a line. */
+const endsOnATick = (ends: [number, number], ticks: number[]): boolean => ticks.length > 0 && Math.abs(Math.log10(ticks.at(-1)!) - ends[1]) < 1e-9;
+
 /** What Plotly is told for a vertical axis to go from *low* to *high*: its ticks, the line at 0, and the grid's line at the top, which is a shape (`line_at_the_top` in chartbook.textcharts). */
-export function upright(axis: "yaxis" | "yaxis2", ends: [number, number]): Record<string, unknown> {
+export function upright(axis: "yaxis" | "yaxis2", ends: [number, number], ticks?: number[]): Record<string, unknown> {
+  // Of a log axis the ends are powers of ten, and its ticks are said
+  if (ticks) return { [`${axis}.range`]: [...ends], [`${axis}.tickvals`]: [...ticks], "shapes[0].y0": 10 ** ends[1], "shapes[0].y1": 10 ** ends[1], "shapes[0].visible": endsOnATick(ends, ticks) };
   const range = { [`${axis}.range`]: [...ends], [`${axis}.nticks`]: ticksOf(ends) }; // copied: Plotly writes a zoom into the list it is given
   if (axis === "yaxis2") return range;
   return { ...range, "yaxis.zeroline": ends[0] < 0 && ends[1] > 0, "shapes[0].y0": ends[1], "shapes[0].y1": ends[1], "shapes[0].visible": stepsOf(ends) !== null };
 }
 
-export type AxisRanges = Partial<Record<"xaxis" | "yaxis" | "yaxis2", [string | number, string | number]>>;
+export type AxisRanges = Partial<Record<"xaxis" | "yaxis" | "yaxis2", [string | number, string | number]>> & { yticks?: number[] };
+
+/** Parse an ISO date/datetime string as a UTC timestamp in ms for interval clipping. */
+function isoMs(value: string): number {
+  const s = value.includes("T") ? value : `${value}T00:00:00`;
+  return Date.parse(s.endsWith("Z") ? s : `${s}Z`);
+}
+
+function formatMs(ms: number, timed: boolean): string {
+  const iso = new Date(ms).toISOString().replace(/Z$/, "");
+  return timed ? iso.replace(/\.000$/, "") : iso.slice(0, 10);
+}
+
+/** Clip shaded rect shapes to zoomed x/y bounds (linear y on log axes) and place `showlegend` on the first surviving rect per group. */
+function clipRects(
+  shapes: any[],
+  xEnds: [string | number, string | number] | undefined,
+  yEnds: [number, number] | undefined,
+  xType: string | undefined,
+): any[] {
+  const rects = shapes.filter((s) => s?.type === "rect");
+  if (!rects.length) return [];
+  const hadLegend = new Set<string>(rects.filter((s) => s.showlegend).map((s) => String(s.legendgroup ?? s.name ?? "")));
+  const seen = new Set<string>();
+  const kept: any[] = [];
+  for (const raw of rects) {
+    const s = { ...raw };
+    if (s.xref === "x" && xEnds) {
+      if (xType === "date") {
+        const x0 = isoMs(String(s.x0));
+        const x1 = isoMs(String(s.x1));
+        const lo = isoMs(String(xEnds[0]));
+        const hi = isoMs(String(xEnds[1]));
+        if (x0 >= hi || x1 <= lo) continue;
+        const c0 = Math.max(x0, lo);
+        const c1 = Math.min(x1, hi);
+        if (c0 >= c1) continue;
+        const timed = [s.x0, s.x1, xEnds[0], xEnds[1]].some((v) => String(v).includes("T"));
+        s.x0 = formatMs(c0, timed);
+        s.x1 = formatMs(c1, timed);
+      } else {
+        const x0 = Number(s.x0);
+        const x1 = Number(s.x1);
+        const lo = Number(xEnds[0]);
+        const hi = Number(xEnds[1]);
+        if (x0 >= hi || x1 <= lo) continue;
+        const c0 = Math.max(x0, lo);
+        const c1 = Math.min(x1, hi);
+        if (c0 >= c1) continue;
+        s.x0 = c0;
+        s.x1 = c1;
+      }
+    }
+    if (s.yref === "y" && yEnds) {
+      const y0 = Number(s.y0);
+      const y1 = Number(s.y1);
+      const ylo = Number(yEnds[0]);
+      const yhi = Number(yEnds[1]);
+      if (y0 >= yhi || y1 <= ylo) continue;
+      const cy0 = Math.max(y0, ylo);
+      const cy1 = Math.min(y1, yhi);
+      if (cy0 >= cy1) continue;
+      s.y0 = cy0;
+      s.y1 = cy1;
+    }
+    const group = String(s.legendgroup ?? s.name ?? "");
+    const show = Boolean(s.name) && hadLegend.has(group) && !seen.has(group);
+    s.showlegend = show;
+    if (show) seen.add(group);
+    kept.push(s);
+  }
+  return kept;
+}
 
 /** The figure with its axes where a claim that shows it has them (chartbook.shown); its points are all in it still. */
 export function withAxes(fig: PlotFigure, axes: AxisRanges | undefined): PlotFigure {
   if (!axes) return fig;
   const layout = { ...fig.layout };
+  const origShapes = Array.isArray(fig.layout?.shapes) ? fig.layout.shapes : [];
   // Where they are in the whole chart, which its "All" goes back to
-  layout.meta = { ...layout.meta, whole: { yaxis: layout.yaxis?.range, yaxis2: layout.yaxis2?.range } };
+  layout.meta = {
+    ...layout.meta,
+    whole: {
+      yaxis: layout.yaxis?.range,
+      yaxis2: layout.yaxis2?.range,
+      yticks: layout.yaxis?.tickvals,
+      shapes: origShapes,
+      showlegend: layout.showlegend,
+    },
+  };
+  const isLog = layout.yaxis?.type === "log";
+  const ticks = axes.yticks;
   for (const axis of ["xaxis", "yaxis", "yaxis2"] as const) {
     const ends = axes[axis];
-    if (ends) layout[axis] = { ...layout[axis], range: ends, ...(axis !== "xaxis" && { nticks: ticksOf(ends as [number, number]) }), ...(axis === "yaxis" && { zeroline: Number(ends[0]) < 0 && Number(ends[1]) > 0 }) };
+    if (ends && (ticks || isLog) && axis === "yaxis") {
+      layout[axis] = { ...layout[axis], range: ends.map((one) => Math.log10(Number(one))), ...(ticks ? { tickvals: ticks } : {}) };
+    } else if (ends) {
+      layout[axis] = {
+        ...layout[axis],
+        range: ends,
+        ...(axis !== "xaxis" && { nticks: ticksOf(ends as [number, number]) }),
+        ...(axis === "yaxis" && { zeroline: Number(ends[0]) < 0 && Number(ends[1]) > 0 }),
+      };
+    }
   }
   const ends = axes.yaxis as [number, number] | undefined;
-  if (ends) layout.shapes = layout.shapes?.map((s: any) => ({ ...s, y0: ends[1], y1: ends[1], visible: stepsOf(ends) !== null })); // the grid's line at the top
+  const yLinear: [number, number] | undefined =
+    ends ?? (Array.isArray(layout.yaxis?.range)
+      ? (isLog ? [10 ** Number(layout.yaxis.range[0]), 10 ** Number(layout.yaxis.range[1])] : [Number(layout.yaxis.range[0]), Number(layout.yaxis.range[1])])
+      : undefined);
+  const onATick = ends && (ticks ? endsOnATick([0, Math.log10(ends[1])], ticks) : stepsOf(ends) !== null);
+  const topShapes = origShapes
+    .filter((s: any) => s?.type !== "rect")
+    .map((s: any) => (ends ? { ...s, y0: ends[1], y1: ends[1], visible: onATick } : s));
+  const clippedRects = clipRects(origShapes, axes.xaxis, yLinear, layout.xaxis?.type);
+  if (origShapes.length) layout.shapes = [...topShapes, ...clippedRects];
+  if (origShapes.some((s: any) => s?.type === "rect")) {
+    const traceLegend = Boolean(fig.layout?.meta?.trace_legend ?? fig.data.length > 1);
+    layout.showlegend = traceLegend || clippedRects.some((s: any) => s.showlegend);
+  }
   return { ...fig, layout };
 }

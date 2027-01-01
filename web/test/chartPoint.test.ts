@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addressOf, findPoint, ticksOf, upright, withAxes, withPoint } from "../src/chartPoint.ts";
+import { addressOf, findPoint, inRows, ticksOf, upright, withAxes, withPoint } from "../src/chartPoint.ts";
 import { themeFigure } from "../src/plotTheme.ts";
 
 const fig = () => ({
@@ -82,4 +82,58 @@ test("the unit over an axis has room where no legend makes it", () => {
   const palette = { ink: "#000000", ink2: "#333333", ink3: "#666666", line: "#dddddd", lineStrong: "#aaaaaa", surface: "#ffffff", series: Array(8).fill("#123456") };
   const room = (showlegend: boolean) => themeFigure({ ...fig(), layout: { ...fig().layout, ...unit, showlegend } }, false, palette).layout.margin.t;
   assert.deepEqual([room(false), room(true)], [28, 8]);
+});
+
+test("a log axis keeps its ticks, clips vertical and horizontal shade bands in linear space, and drops ghost legends", () => {
+  const top = { name: "top", type: "line", y0: 1000, y1: 1000, visible: true };
+  const recOut = { name: "Recession", type: "rect", xref: "x", x0: "2019-01-01", x1: "2019-06-01", yref: "paper", y0: 0, y1: 1, showlegend: true, legendgroup: "shade-0", meta: { shade: 0 } };
+  const recIn = { name: "Recession", type: "rect", xref: "x", x0: "2020-02-01", x1: "2020-05-01", yref: "paper", y0: 0, y1: 1, showlegend: false, legendgroup: "shade-0", meta: { shade: 0 } };
+  const target = { name: "Target", type: "rect", xref: "paper", x0: 0, x1: 1, yref: "y", y0: 20, y1: 500, showlegend: true, legendgroup: "shade-1", meta: { shade: 1 } };
+  const log = {
+    data: [{ type: "scatter", name: "GDP", x: ["2019-01-01", "2021-01-01"], y: [10, 500], meta: { series: "gdp" } }],
+    layout: { meta: { chartbook: "text", trace_legend: false }, showlegend: true, xaxis: { type: "date" }, yaxis: { type: "log", range: [0, 3], tickvals: [1, 10, 100, 1000] }, shapes: [top, recOut, recIn, target] },
+  } as any;
+
+  // Zoom overlapping recIn and partially overlapping target (5..200 linear)
+  const part = withAxes(log, { xaxis: ["2020-03-01", "2020-12-01"], yaxis: [5, 200], yticks: [5, 10, 20, 50, 100, 200] }).layout;
+  assert.deepEqual(part.yaxis.range, [Math.log10(5), Math.log10(200)]);
+  assert.deepEqual(part.yaxis.tickvals, [5, 10, 20, 50, 100, 200]);
+  assert.deepEqual([part.shapes[0].y0, part.shapes[0].visible], [200, true]);
+  assert.equal(part.shapes.length, 3); // top + recIn clipped + target clipped
+  assert.deepEqual([part.shapes[1].x0, part.shapes[1].x1, part.shapes[1].showlegend], ["2020-03-01", "2020-05-01", true]);
+  assert.deepEqual([part.shapes[2].y0, part.shapes[2].y1, part.shapes[2].showlegend], [20, 200, true]);
+  assert.equal(part.showlegend, true);
+  assert.deepEqual(part.meta.whole.yticks, [1, 10, 100, 1000]);
+  assert.equal(part.meta.whole.shapes.length, 4);
+
+  // Zoom completely outside all shaded bands suppresses ghost legend on a single-line chart
+  const empty = withAxes(log, { xaxis: ["2020-08-01", "2020-12-01"], yaxis: [1, 10], yticks: [1, 2, 5, 10] }).layout;
+  assert.equal(empty.shapes.length, 1); // only top line
+  assert.equal(empty.showlegend, false);
+
+  assert.deepEqual(upright("yaxis", [0, 3], [1, 10, 100, 1000]), { "yaxis.range": [0, 3], "yaxis.tickvals": [1, 10, 100, 1000], "shapes[0].y0": 1000, "shapes[0].y1": 1000, "shapes[0].visible": true });
+});
+
+test("two distinct shade bands keep distinct colours in light and dark themes", () => {
+  const palette = { ink: "#fff", ink2: "#ccc", ink3: "#999", line: "#333", lineStrong: "#555", surface: "#111110", series: Array(8).fill("#aaa"), shades: ["#94a3b8", "#d4a373"] as [string, string] };
+  const f = {
+    ...fig(),
+    layout: {
+      ...fig().layout,
+      shapes: [
+        { name: "top", type: "line", y0: 5, y1: 5 },
+        { name: "A", type: "rect", meta: { shade: 0 } },
+        { name: "B", type: "rect", meta: { shade: 1 } },
+      ],
+    },
+  };
+  const themed = themeFigure(f, false, palette);
+  assert.equal(themed.layout.shapes[1].fillcolor, "#94a3b8");
+  assert.equal(themed.layout.shapes[2].fillcolor, "#d4a373");
+});
+
+test("a long name goes on in a second row, and no word is cut", () => {
+  assert.deepEqual(inRows("Industrial production, percent change from 3 months earlier", 39), ["Industrial production, percent change", "from 3 months earlier"]);
+  assert.deepEqual(inRows("10-year", 39), ["10-year"]);
+  assert.deepEqual(inRows("Donaudampfschifffahrt", 5), ["Donaudampfschifffahrt"]);
 });

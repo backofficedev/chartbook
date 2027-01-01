@@ -11,6 +11,7 @@ export type PlotPalette = {
   lineStrong: string;
   surface: string;
   series: string[];
+  shades?: [string, string];
 };
 
 /** A colour's red, green and blue: of `#rgb`, `#rrggbb`, `rgb(…)`, black and white. Null for one spelled otherwise. */
@@ -275,13 +276,17 @@ export function themeFigure(fig: PlotFigure, compact: boolean, palette: PlotPale
     fig.layout?.showlegend ?? (data.filter((t) => t.showlegend !== false).length > 1 || data.some((t) => t.showlegend === true || (t.type === "pie" && t.showlegend !== false)));
   // The unit of an axis stands over it, where a legend would else make the room
   if (text && !layout.showlegend && fig.layout?.annotations?.length) layout.margin.t = 28;
+  const [shade0, shade1] = palette.shades ?? [ink3, "#d4a373"];
   layout.shapes = (fig.layout?.shapes ?? []).map((s: any) =>
-    text ? { ...s, line: { ...s.line, color: s.y1 === 0 ? ink3 : line } } :
-    s.type === "rect" && !s.fillcolor && !oneColor(s.line?.color)
-      ? { ...s, fillcolor: ink3, opacity: 0.09, line: { width: 0 } } // recession shading and the like
-      : s.fillcolor || oneColor(s.line?.color)
-        ? { ...s, line: { ...s.line, ...(oneColor(s.line?.color) ? { color: visible(s.line.color) } : { width: 0 }) } } // a colour its author chose
-        : { ...s, line: { ...s.line, color: ink3, width: s.line?.width ?? 1, dash: s.line?.dash ?? "dot" } },
+    text && s.type === "rect"
+      ? { ...s, fillcolor: s.meta?.shade === 1 ? shade1 : shade0, opacity: s.meta?.shade === 1 ? 0.22 : 0.20, line: { width: 0 } }
+      : text
+        ? { ...s, line: { ...s.line, color: s.y1 === 0 ? ink3 : line } }
+        : s.type === "rect" && !s.fillcolor && !oneColor(s.line?.color)
+          ? { ...s, fillcolor: ink3, opacity: 0.09, line: { width: 0 } } // recession shading and the like
+          : s.fillcolor || oneColor(s.line?.color)
+            ? { ...s, line: { ...s.line, ...(oneColor(s.line?.color) ? { color: visible(s.line.color) } : { width: 0 }) } } // a colour its author chose
+            : { ...s, line: { ...s.line, color: ink3, width: s.line?.width ?? 1, dash: s.line?.dash ?? "dot" } },
   );
   layout.annotations = (fig.layout?.annotations ?? []).map((a: any) => text ? { ...a, font: { size: 11.5, color: ink3 } } : ({ ...a, font: { ...a.font, size: a.font?.size ?? 11, color: oneColor(a.font?.color) ? visible(a.font.color) : ink3 }, bgcolor: "rgba(0,0,0,0)" }));
   return frames ? { data, layout, frames } : { data, layout };

@@ -1502,7 +1502,7 @@ METHOD_FIELDS = frozenset({
     # How it is made and checked, in words, in tests and in code
     "docs", "docs_path", "code", "verified_by",
     # What a chart written as text draws, and how
-    "x", "y", "y2", "type", "sources_line",
+    "x", "y", "y2", "y_scale", "shade", "pivot", "type", "sources_line",
 })
 #: These only describe it: what it is called and filed under, who answers for it, and who may use it
 ONLY_DESCRIBES = frozenset({
@@ -1656,8 +1656,11 @@ def asset_spec_dict(
     if resolved_depends:
         spec["depends_on"] = resolved_depends
     if kind_lower == "chart" and isinstance(entry.get("data"), str):
-        # Of the dataframes in `depends_on`, the one that a chart written as text is drawn from
-        spec["drawn_from"] = _canonical_spec_value(entry["data"])
+        from chartbook import textcharts
+
+        if textcharts.is_text(entry):
+            # Of the dataframes in `depends_on`, the one that a chart written as text is drawn from
+            spec["drawn_from"] = _canonical_spec_value(entry["data"])
 
     # Canonical series specifications on Dataframes (units, bounds, range, descriptions)
     if kind_lower == "dataframe" and isinstance(entry.get("series"), dict) and entry["series"]:

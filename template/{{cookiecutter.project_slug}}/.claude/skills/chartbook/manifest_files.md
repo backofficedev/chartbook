@@ -446,6 +446,9 @@ y = ["dgs10", "dgs2"]
   A row may be a formula: `y.slope = "dgs10 - dgs2"`, or `{ formula = "100 * (dgs10 - dgs2)", unit = "bps" }`.
 - `y2` takes the same, and is read on a second axis, on the right. `y` and `y2` have at most 8 lines together.
 - `type = "bar"` draws `y` as bars. `y2` is always lines.
+- `y_scale = "log"` draws a log vertical axis (lines only, no `y2`, refuses values `<= 0`).
+- `pivot = { on = "country", values = "spread" }` reshapes a single-key long table wide before drawing.
+- `shade = [...]` draws explicit vertical (`x`), horizontal (`y`), or `(start, end)` dataframe bands (at most 2 entries).
 - `sources_line = "..."` replaces the line of sources.
 
 **A claim that shows a chart, with limits of its own:**

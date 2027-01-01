@@ -1983,7 +1983,7 @@ _ASSET_KEYS = (
     "dataframe", "key_col", "key_cols", "units", "bounds", "frequency", "observation_period", "release_lag", "release_timing",
     "seasonal_adjustment", "mnemonic", "publications", "pull_method", "license", "license_expiration", "restrictions",
     "access_types", "contact_required", "pre_approved", "collection", "lead", "order", "aliases", "trained_on", "derived_from",
-    "start_date", "end_date", "order_by", "tier", "values", "unit", "code", "x", "y", "y2", "type", "caption", "sources_line", "shown_by",
+    "start_date", "end_date", "order_by", "tier", "values", "unit", "code", "x", "y", "y2", "y_scale", "shade", "pivot", "type", "caption", "sources_line", "shown_by",
 )
 
 
@@ -3083,7 +3083,7 @@ def _load_pipeline_manifest(raw_manifest):
         chart_manifest = manifest["charts"][chart_id]
         src = source_map.get(("charts", chart_id), base_dir / "chartbook.toml")
         try:
-            if textcharts.is_text(chart_manifest):
+            if textcharts.is_text(chart_manifest, chart_id):
                 textcharts.read_spec(chart_id, chart_manifest)
             for key in ("caption", "sources_line"):
                 textcharts.check_text(key, chart_manifest.get(key))
@@ -3881,7 +3881,8 @@ def validate_depends_on(
                         if stored_version:
                             continue  # e.g. a chart omitted by too_long in a historical snapshot
                         declared = ", ".join(sorted(declared_local.get(reference.kind, set()))) or "(none)"
-                        named_by = "data" if kind == "chart" and entry.get("data") == text else "depends_on"  # which textcharts.expand puts in it
+                        shade_datas = [one.get("data") for one in (entry.get("shade") if isinstance(entry.get("shade"), list) else ()) if isinstance(one, Mapping)]
+                        named_by = "data" if kind == "chart" and entry.get("data") == text else "shade" if kind == "chart" and text in shade_datas else "depends_on"  # which textcharts.expand puts in it
                         raise ValueError(
                             f"{where}: {named_by} names {text!r}, which is not declared in "
                             f"[{KIND_TABLES[reference.kind]}] (declared: {declared})."

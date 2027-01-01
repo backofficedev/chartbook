@@ -10812,6 +10812,8 @@ def charts_draw(names, style, project_dir):
         drawn = textcharts.draw(base, list(dict.fromkeys(wanted)) or None, manifest=manifest, style=look)
         as_claims_show = list(shown.draw_again_for_a_paper([one.name for one in drawn], manifest, base, look))
     except Exception as error:  # noqa: BLE001
+        for one in () if _answer or not isinstance(error, textcharts.TextChartError) else error.drawn:
+            click.echo(f"{'Drew' if one.written else 'Unchanged:'} chart/{one.name}: {_file_said(one.html)}, {_file_said(one.pdf)}")
         raise click.ClickException(_said(error)) from None
     if _answer:
         from chartbook._answer_results import asset_id

@@ -739,7 +739,7 @@ def export_tex(
                 body = r"\input{" + path + "}"
             elif how == "graphic":
                 body = r"\includegraphics[#1]{" + path + "}"
-                if section == "charts" and textcharts.is_text(entry):
+                if section == "charts" and textcharts.is_text(entry, name):
                     # Drawn wider than the text of most papers: as wide as the text, unless a size is given
                     body = r"\if\relax\detokenize{#1}\relax\includegraphics[width=\linewidth]{" + path + r"}\else" + body + r"\fi"
             else:
@@ -749,7 +749,7 @@ def export_tex(
             lines.append(r"\expandafter\def" + _csname(prefix, name) + "#1{" + body + "}\n")
             if section == "charts":
                 under, sources = _notes_of(name, manifest, base)
-                if name in noted and textcharts.is_text(entry) and not entry.get("sources_line") and (unknown := sources_behind("chart", name, manifest, base)[1]):
+                if name in noted and textcharts.is_text(entry, name) and not entry.get("sources_line") and (unknown := sources_behind("chart", name, manifest, base)[1]):
                     warnings.append(f"chart/{name}: {' and '.join(unknown)} does not say its sources, and the paper prints: {sources}")
                 if sources is None and name in noted:
                     warnings.append(f"chart/{name}: nothing says its sources: give its dataframe `sources`, or the chart a `sources_line`")

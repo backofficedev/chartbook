@@ -387,6 +387,9 @@ y = ["dgs10", "dgs2"]
 | `y` | yes | The columns to draw, one line each |
 | `y2` | no | The same, read on a second axis, on the right. `y` and `y2` have 8 lines at most together |
 | `type` | no | `"bar"` draws `y` as bars. `y2` is always lines |
+| `y_scale` | no | `"log"` for a log vertical axis, in a chart of lines with no `y2`. Every value must be positive; the numbers and `cb:` points stay those of the data |
+| `shade` | no | Explicit shaded intervals (at most 2 entries): inline `x` bands, inline `y` bands, or a `(start, end)` interval dataframe ({ref}`below <config-text-charts-shade>`) |
+| `pivot` | no | Reshape a single-key long table: `{ on = "country", values = "spread" }` ({ref}`below <config-text-charts-pivot>`) |
 | `x` | no | The column along the bottom: dates or numbers, and for bars names too. Left out, it is the dataframe's `date_col` |
 | `name` | no | The title on the site, and the caption of the figure in a paper |
 | `caption` | no | A note under the chart. It is printed as `Note: …` |
@@ -430,7 +433,38 @@ y = ["y2025", "y2026"]
 
 In the address of a bar over a name, one dash stands for whatever is not a plain letter, a digit, a dot, `_` or `-`: `cb:chart/holders#y2026/Non-bank-dealers`. A name with no plain letter or digit in it, as one in Chinese, has no address, and the PDF has no letters for it: `chartbook run` names those.
 
-**Filters, lags and joins** are not for here: make the column in your build. Colours and letters are the same for all the charts of a project ({ref}`config-chart-style`). For one that looks like no other, use a script.
+(config-text-charts-pivot)=
+**A long (tidy) table** with one entity column (`country`, `unique_id`, `permno`) can be reshaped wide with `pivot`, using Polars' parameter names:
+
+```toml
+[charts.cds]
+name = "5Y Sovereign CDS"
+data = "dataframe/sovereign_cds"
+pivot = { on = "country", values = "spread" }
+y = ["Italy", "Spain"]
+```
+
+Only the requested entities are read from the table, and duplicate `(x, on)` pairs are refused (never aggregated silently). Entity names with spaces or digits take a short key: `y.us = { column = "United States" }`. Where `values` holds mixed units across entities, leave the unit off the dataframe column and declare `unit` on each line (`y.cpi = { column = "CPI", unit = "index" }`).
+
+(config-text-charts-shade)=
+**Shaded bands** highlight explicit vertical (`x`) or horizontal (`y`) intervals, or intervals read from a `(start, end)` dataframe such as NBER recessions:
+
+```toml
+shade = [
+  { label = "Out-of-sample", x = ["2020-01", "2024-12"] },
+  { label = "Target band",   y = [1.5, 2.5] },
+]
+```
+
+Or backed by an interval dataframe (automatically added to `depends_on` and `Sources:`; a `null` end shades through the end of the chart):
+
+```toml
+shade = [
+  { label = "NBER recessions", data = "fred:dataframe/nber_recessions", start = "peak", end = "trough" },
+]
+```
+
+**Filters, lags, rolling transforms and joins** are not for here: make the column in your build script (linked via `code` and `verified_by`). Colours and letters are the same for all the charts of a project ({ref}`config-chart-style`). For one that looks like no other, use a script.
 
 **If you share the project,** write `requires_chartbook = ">=0.9.3"` under `[project]` with the first such chart, so that an older ChartBook says to upgrade. `chartbook review add` writes it too.
 
