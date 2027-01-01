@@ -92,7 +92,7 @@ A number in your paper may come from another project, yours or a co-author's. Yo
 
 ```console
 $ chartbook lock inputs
-backofficedev/us_treasury_curve: fetched https://github.com/backofficedev/us-treasury-curve at 7b18df4
+backofficedev/us_treasury_curve: fetched https://github.com/backofficedev/us-treasury-curve at e661106
 backofficedev/us_treasury_curve: 1 pinned
 Wrote chartbook.lock.
 ```

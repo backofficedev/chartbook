@@ -318,7 +318,7 @@ def depending_tall(p):
 #: The same of the tutorial's first two projects, which are both the reader's own, with the commit its page shows
 TUTORIAL_PIN = [
     ("us-treasury-curve", "store", dict(label="1 · its folder", sub=["work goes on here", "whenever you like"])),
-    ("snapshot", "source", dict(label="in your store", mono="7b18df4", sub=["what you built at that", "commit; it never changes"])),
+    ("snapshot", "source", dict(label="in your store", mono="e661106", sub=["what you built at that", "commit; it never changes"])),
     ("treasury-rate-forecasts", "pipeline", dict(label="2 · its folder", sub=["each run reads the copy", "that it has pinned"])),
 ]
 

@@ -265,9 +265,9 @@ $ chartbook audit claim/forecast_band
 Audit of backofficedev/us_rates_outlook: OK (1 claim, 9 \cbcheck citations)
   ✓ claim/forecast_band   numbers match; method reviewed by lee (approved); text reviewed by sam (approved)
 claim/forecast_band rests on:
-  ├── backofficedev/us_treasury_curve:claim/curve_at_end at 7b18df4              ✓ method reviewed by lee (approved)
-  │   └── backofficedev/us_treasury_curve:dataframe/fed_yield_curve at 7b18df4   · not reviewed here
-  └── backofficedev/treasury_rate_forecasts:table/forecast_eval at 67388ce       · not reviewed here
+  ├── backofficedev/us_treasury_curve:claim/curve_at_end at e661106              ✓ method reviewed by lee (approved)
+  │   └── backofficedev/us_treasury_curve:dataframe/fed_yield_curve at e661106   · not reviewed here
+  └── backofficedev/treasury_rate_forecasts:table/forecast_eval at 61c10ba       · not reviewed here
 ```
 
 A dependency's asset is `not reviewed here` where this project has no review of it. Its owner may have one, which counts where your policy adopts it (`[policy.dependencies]`, {ref}`the rules <review-policies>`).
@@ -324,7 +324,7 @@ $ cd ../us-treasury-curve
 $ chartbook audit --impact claim/curve_at_end
 Nothing in this project depends on claim/curve_at_end: no asset, no citation.
 In the catalog, 7 assets of 1 other pipeline depend on it, by the newest snapshot of each:
-  backofficedev/us_rates_outlook at 8a4c751, made 2026-12-29 04:25 UTC
+  backofficedev/us_rates_outlook at 54763f7, made 2027-01-01 15:20 UTC
     backofficedev/us_rates_outlook:claim/curve_slope
     backofficedev/us_rates_outlook:claim/forecast_band
     backofficedev/us_rates_outlook:note/yield_outlook            by a link
@@ -346,8 +346,8 @@ On the site, an asset's page has the same in two lists: **Used by**, what names 
 ```console
 $ chartbook lineage
 backofficedev/us_rates_outlook (this folder)
-├── backofficedev/treasury_rate_forecasts: pinned from its git clone at 67388ce; not walked further
-└── backofficedev/us_treasury_curve: pinned from its git clone at 7b18df4; not walked further
+├── backofficedev/treasury_rate_forecasts: pinned from its git clone at 61c10ba; not walked further
+└── backofficedev/us_treasury_curve: pinned from its git clone at e661106; not walked further
 No gaps.
 ```
 

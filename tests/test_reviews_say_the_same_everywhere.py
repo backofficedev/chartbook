@@ -575,6 +575,29 @@ def test_the_workbook_says_a_review_that_is_out_of_date(paper, tmp_path):
 CONFLICT = '<<<<<<< HEAD\n[[review]]\nasset = "claim/headline"\n=======\n>>>>>>> theirs\n'
 
 
+@pytest.mark.parametrize("said_at", ["2026-12-31", "2026-12-31T10:00:00Z"])
+@pytest.mark.parametrize("before", [0, 11])
+def test_the_site_knows_the_last_of_two_reviews_of_one_moment(paper, tmp_path, said_at, before):
+    """The site read the reviews newest first, and took the earlier of two of one day for the later: `Reviewed: method` of what the audit says is rejected."""
+    shutil.rmtree(paper / "reviews")
+    for verdict in [*["approved"] * before, "approved", "rejected"]:
+        ran = _run(paper, "review", "add", "table/fit", "--scope", "method", "--verdict", verdict, "--set", "reviewer=maya", "--set", f"reviewed_at={said_at}", "--set", f"notes={verdict}{before}")
+        assert ran.exit_code == 0, ran.output
+    # As a person who reads the same table every day leaves it: one more review each time, and the last a rejection
+    (written,) = (paper / "reviews").rglob("*.toml")
+    first, last = written.read_text(encoding="utf-8").split("[[review]]")[1:]
+    _write(written, "[[review]]" + "[[review]]".join([first] * (before + 1) + [last]))
+
+    assert "rejected" in _line_of(_run(paper, "audit", "table/fit").output, "table/fit")
+    site = tmp_path / "site"
+    assert _run(paper, "docs", "build", "-f", str(site)).exit_code == 0
+    pages = json.loads((site / "site.js").read_text(encoding="utf-8").partition("=")[2].rstrip().rstrip(";"))["records"]
+    (page,) = [page for page in pages if _same(page.get("id", ""), "table/fit")]
+    assert page["review"]["state"] == "not_approved", page["review"]
+    assert [one["fields"]["verdict"] for one in page["reviews"] if one["in_force"]] == ["rejected"]
+    assert page["reviews"][0]["fields"]["verdict"] == "rejected"  # the newest first
+
+
 @pytest.mark.parametrize("where", ["the project", "the catalog", "both, and the project's holds"])
 def test_the_list_asks_the_rules_that_the_audit_asks(paper, where):
     """`review ls` read the project's own rules alone: with a rule in the catalog it said "Nothing to review", and the audit failed."""
