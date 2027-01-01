@@ -10749,7 +10749,7 @@ def charts_draw(names, style, project_dir):
         ])
         return
     if not drawn:
-        click.echo("No chart here is written as text, with `data` and `y`.")
+        click.echo("No chart in chartbook.toml is written as text, with `data` and `y`.")
     for one in drawn:
         click.echo(f"{'Drew' if one.written else 'Unchanged:'} chart/{one.name}: {_file_said(one.html)}, {_file_said(one.pdf)}")
     if look and drawn and look != chartstyle.of_project(manifest, base):

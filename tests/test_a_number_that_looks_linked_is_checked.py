@@ -292,7 +292,7 @@ def test_the_papers_own_files_with_no_citation_yet_pass_and_say_that_nothing_was
 def test_a_paper_of_values_alone_says_what_was_checked(project):
     (project / "vals.tex").write_text("Growth \\cbval{claim/growth}{latest}.\n", encoding="utf-8", newline="\n")
     said = _run("claims", "check-tex", "vals.tex")
-    assert said.exit_code == 0 and said.output.strip() == "vals.tex holds no \\cbcheck citation; its 1 other macro was checked (\\cbval, \\cbtable, \\cbchart).", said.output
+    assert said.exit_code == 0 and said.output.strip() == "vals.tex holds no \\cbcheck citation; its 1 other macro was checked (\\cbval).", said.output
 
 
 def test_a_file_of_text_with_a_citation_is_checked_whatever_its_name(project):

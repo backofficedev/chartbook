@@ -18,6 +18,7 @@ chartbook
 ../apidocs/chartbook/chartbook.claims
 ../apidocs/chartbook/chartbook.tables
 ../apidocs/chartbook/chartbook.charts
+../apidocs/chartbook/chartbook.chartstyle
 ../apidocs/chartbook/chartbook.textcharts
 ../apidocs/chartbook/chartbook.formulas
 ../apidocs/chartbook/chartbook.shown

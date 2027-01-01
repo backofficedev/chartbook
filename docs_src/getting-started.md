@@ -210,7 +210,7 @@ Leave the second line out if the data should not have changed, and find out why 
 
 ## Let ChartBook draw a chart
 
-A chart of lines or bars needs no script. Add this to `chartbook.toml`, and `chartbook run` again:
+A chart of lines or bars needs no script. Add this to `chartbook.toml`, and type `chartbook run` once more:
 
 ```toml
 [charts.both_walks]

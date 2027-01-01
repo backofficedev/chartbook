@@ -39,7 +39,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - In a name, a caption or a value that `chartbook export tex` writes, `<`, `>`, `|` and `"` are printed as they are. With LaTeX's default fonts `<` came out as `¡`. `≥`, `≤`, `−` and Greek letters no longer stop pdfLaTeX.
 - A link in a write-up to a chart of a pinned project, `cb:acme/rates:chart/yields`, is checked against its snapshot. It was called broken unless that project locked the chart.
-- **The charts and the dots of a site have new colours:** deep blue, burnt orange, teal and five more, which are told apart by people who do not see red or green well. `chart_style = "bright"` under `[site]` in your settings brings back the old ones.
+- **The charts and the dots of a site have new colours:** deep blue, burnt orange, teal and five more, which are told apart by people who do not see red or green well. `chart_style = "bright"` under `[site]` in your settings gives the charts the old ones.
+- A catalog with no policy says in Diagnostics which charts do not name their data, and still lists what else each asset could say. The count in the menu is of those charts.
 - The line under a chart begins with `Sources:`, and no longer with `Source(s):`.
 - On a chart's page, what you zoomed to stays when you choose a point or go between light and dark. A link to a point outside of it, or of a hidden line, shows that point.
 - The small picture of a chart with two vertical axes gives each its own scale, and bars that stand side by side do so there.

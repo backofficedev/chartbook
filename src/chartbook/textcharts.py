@@ -469,14 +469,14 @@ def make_figure(name: str, entry: Mapping[str, Any], frame, dataframe: Mapping[s
         label = (line.label or (declared if isinstance(declared, str) else None) or line.column) + (ON_THE_RIGHT if line.right else "")
         meta = {"series": line.key, **({"unit": unit_of[line.key]} if unit_of[line.key] else {})}
         if as_bars:
-            traces.append({"type": "bar", "name": label, "x": kept_x, "y": kept_y, "marker": {"color": chartstyle.DEFAULT.colors[number]}, "meta": meta, **period})
+            traces.append({"type": "bar", "name": label, "x": kept_x, "y": kept_y, "marker": {"color": chartstyle.DEFAULT.colors[number]}, "hovertemplate": "%{x}: %{y}", "meta": meta, **period})
             continue
         lone = _lone(kept_y) if len(kept_y) > 1 else []
         traces.append({
             "type": "scatter", "mode": "lines+markers" if lone else "lines" if len(kept_y) > 1 else "markers", "name": label, "x": kept_x, "y": kept_y,
             "line": {"color": chartstyle.DEFAULT.colors[number], "width": 2},
             **({"marker": {"size": [6 if i in lone else 0 for i in range(len(kept_y))]}} if lone else {}),
-            "meta": meta, **period, **({"yaxis": "y2"} if line.right else {}),
+            "meta": meta, **period, **({"hovertemplate": "%{x}: %{y}"} if bars else {}), **({"yaxis": "y2"} if line.right else {}),
         })
     title = entry.get("name")
     heading = textwrap.wrap(title if isinstance(title, str) else name, 80) or [name]  # Plotly cuts off what is wider than the page
@@ -503,7 +503,7 @@ def make_figure(name: str, entry: Mapping[str, Any], frame, dataframe: Mapping[s
                 **({"ticklabelmode": "period"} if period else {}),
                 **({"tickformatstops": [{"dtickrange": [None, "M11"], "value": "Q%q\n%Y"}, {"dtickrange": ["M12", None], "value": "%Y"}]} if period.get("xperiod") == "M3" else {}),
                 # Of a daily date the whole day, which the axis is too long to have; a lone one has no axis but itself
-                **({"hoverformat": "%b %-d, %Y" + (" %H:%M" if "T" in places[0] else "")} if places and not period else {}),
+                **({"hoverformat": "%b %-d, %Y" + (" %H:%M" if "T" in places[0] else "")} if places and not period else {"hoverformat": {"M1": "%b %Y", "M3": "Q%q %Y", "M12": "%Y"}[period["xperiod"]]} if period else {}),
                 **({"tickmode": "array", "tickvals": places, "ticktext": [places[0].replace("T", " ")]} if len(places) == 1 else {}),
                 **({"tickmode": "array", "tickvals": x, "ticktext": [str(one) for one in x]} if kind == "linear" and _few_whole_numbers(x) else {}),
                 **({"categoryorder": "array", "categoryarray": x} if named else {}),
@@ -897,6 +897,8 @@ def _pdf_of(figure: Mapping[str, Any]) -> bytes:
                 side.spines[edge].set_visible(False)
         axes.grid(axis="y", color=_RULE, linewidth=0.5)
         axes.set_axisbelow(True)
+        for one in axes.get_ygridlines():  # the one at the foot too, which is half outside
+            one.set_clip_on(False)
         if period:
             ends = _places(kind, named)(layout["xaxis"].get("range") or []) or [-math.inf, math.inf]
             at, labels = _names_of_periods(sorted({one for trace in traces for one in trace["x"]}), period, lambda one: ends[0] <= along([one])[0] <= ends[1])

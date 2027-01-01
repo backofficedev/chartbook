@@ -226,7 +226,7 @@ export function themeFigure(fig: PlotFigure, compact: boolean, palette: PlotPale
     ticks: isX ? "outside" : "",
     ticklen: 4,
     automargin: true,
-    showspikes: isX,
+    showspikes: isX && !(text && fig.layout?.hovermode === "closest"), // over bars its edge, of the page's colour, cuts one in two
     spikemode: "across",
     spikethickness: 1,
     spikecolor: lineStrong,

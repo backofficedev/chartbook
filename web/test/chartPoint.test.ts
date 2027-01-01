@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addressOf, findPoint, withPoint } from "../src/chartPoint.ts";
+import { addressOf, findPoint, ticksOf, withAxes, withPoint } from "../src/chartPoint.ts";
 import { themeFigure } from "../src/plotTheme.ts";
 
 const fig = () => ({
@@ -55,4 +55,14 @@ test("the dot of a point that is read on the right stands by that axis", () => {
   const right = { ...fig(), data: [fig().data[0], { ...fig().data[1], yaxis: "y2" }] };
   assert.equal(withPoint(right, findPoint(right, "dgs2/2026-12-31")!, "#fff").data[2].yaxis, "y2");
   assert.equal("yaxis" in withPoint(right, findPoint(right, "dgs10/2026-12-31")!, "#fff").data[2], false);
+});
+
+test("an axis is asked for the ticks that a paper has, and a claim's own limits keep the chart's for its All", () => {
+  // As chartbook.textcharts.vertical counts them (tests/test_text_charts.py)
+  assert.deepEqual([[0, 7], [-1, 4], [0, 25], [-1, 2], [0, 6.53]].map((ends) => ticksOf(ends as [number, number])), [8, 6, 6, 7, 6]);
+  const whole = { ...fig(), layout: { ...fig().layout, yaxis: { range: [0, 7] }, shapes: [{ name: "top", y0: 7, y1: 7 }] } };
+  const shown = withAxes(whole, { xaxis: ["2026-12-30", "2026-12-31"], yaxis: [-1, 4] });
+  assert.deepEqual([shown.layout.yaxis.range, shown.layout.yaxis.nticks, shown.layout.yaxis.zeroline, shown.layout.shapes[0].y0], [[-1, 4], 6, true, 4]);
+  assert.deepEqual(shown.layout.meta.whole.yaxis, [0, 7]);
+  assert.deepEqual(withAxes(whole, { yaxis: [0, 6.53] }).layout.shapes, []);
 });

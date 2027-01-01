@@ -445,25 +445,25 @@ chart_style = { colors = ["#1f3a5f", "#b5542b"], font = "serif" }
 
 | Key | Meaning | Left out |
 |---|---|---|
-| `colors` | The colours of the lines and bars, in order, 8 at most. Where a chart has more lines than you name, it goes on with ChartBook's own | ChartBook's own |
+| `colors` | The colours of the lines and bars, in order, 8 at most. Where a chart has more lines than you name, it goes on with those of ChartBook's own that are least like yours | ChartBook's own |
 | `dark_colors` | The same for a site in the dark | Worked out from `colors` |
-| `font` | The letters in a paper: `"serif"`, or `"sans"`, which is Inter, as on the site | `"DEFAULTFONT"` |
-| `font_size` | Their size in a paper, in points | `DEFAULTSIZE` |
-| `line_width` | The width of a line in a paper, in points | `DEFAULTWIDTH` |
+| `font` | The letters in a paper: `"serif"`, or `"sans"`, which is Inter, as on the site | `"sans"` |
+| `font_size` | Their size in a paper, in points | `8`, and `9` with `"serif"` |
+| `line_width` | The width of a line in a paper, in points | `1.25`, and `1` in a chart of more than 1,000 points |
 
 There are shorter ways to say it:
 
 - **A name:** `chart_style = "outlook"` is the look they have if you say nothing. `"bright"` has stronger colours.
-- **Colours alone:** `chart_style = "#1f3a5f,#b5542b"`.
-- **A file for several projects:** `chart_style = "../house.toml"`, with the same keys in it.
+- **Colours alone:** `chart_style = ["#1f3a5f", "#b5542b"]`, or in one string, `"#1f3a5f,#b5542b"`.
+- **A file for several projects:** `chart_style = "house.toml"`, with the same keys in it. The path is read from the folder of `chartbook.toml`. Whoever clones the project needs the file too, so commit it.
 
-To try a look without keeping it, name it in the command. The next `chartbook run` goes back to the project's own:
+To try a look without keeping it, name it in the command. Colours alone leave the letters as they are. The next `chartbook run` goes back to the project's own:
 
 ```bash
 chartbook charts draw --style bright
 ```
 
-**In a catalog,** every chart that ChartBook drew has the same colours, whatever each project chose for its paper. Choose them with `chart_style` under `[project]` in your `catalog.toml`. For every site you build, put it under `[site]` in {ref}`your settings <config-site>`. A Plotly chart that a script drew with Plotly's own colours takes them too. One whose script chose its colours keeps them. A site built with Sphinx or MkDocs shows each chart as its project drew it.
+**In a catalog,** every chart that ChartBook drew has the same colours, whatever each project chose for its paper. Choose them with `chart_style` under `[project]` in your `catalog.toml`. For every site you build, put it under `[site]` in {ref}`your settings <config-site>`: it gives a site its colours where the project or the catalog names none, and leaves papers as they are. A Plotly chart that a script drew with Plotly's own colours takes them too. One whose script chose its colours keeps them. A site built with Sphinx or MkDocs shows each chart as its project drew it.
 
 The two named looks are told apart by people who do not see red or green well. With colours of your own, print the chart in grey once and see.
 

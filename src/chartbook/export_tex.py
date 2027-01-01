@@ -192,30 +192,33 @@ def _is_an_export(path: Path) -> bool:
         return False
 
 
-def _cited(tex_files: list[Path]) -> list[str]:
-    """The assets the paper's ``\\cbval`` and ``\\cbcheck`` name, as written, in the order first written."""
+def _cited(texts: list[str], hits: list) -> list[str]:
+    """The assets the paper's ``\\cbval`` and ``\\cbcheck`` name, as written, in the order first written.
+
+    :param texts: The paper's files (:func:`_paper_text`).
+    :param hits: Their ``\\cbcheck`` citations, with those of every file they read in.
+    """
     from chartbook import claims as claims_mod
     from chartbook.texir import unescape_ref
 
     written: dict[str, None] = {}
-    for text in _paper_text(tex_files):
+    for text in texts:
         for m in _CBVAL_RE.finditer(text):
             if not claims_mod._TEX_PARAMETER.search(m.group(1)):  # in a macro's definition: it names nothing yet
                 written.setdefault(unescape_ref(m.group(1)), None)
-    for hit in claims_mod.scan_tex_cbchecks(tex_files, follow_inputs=False):  # already with every file they read in
+    for hit in hits:
         if hit.raw_ref:
             written.setdefault(hit.raw_ref.split("#", 1)[0].strip(), None)
     return list(written)
 
 
-def _cited_points(tex_files: list[Path]) -> dict[str, set]:
+def _cited_points(texts: list[str], hits: list) -> dict[str, set]:
     """Each chart whose points the paper cites, as written, with the points: ``{"chart/yields": {"dgs10/2026-12-31"}}``."""
-    from chartbook import claims as claims_mod
     from chartbook.texir import unescape_ref
 
     found: dict[str, set] = {}
-    written = [(unescape_ref(m.group(1)), m.group(2)) for text in _paper_text(tex_files) for m in _CBVAL_RE.finditer(text)]
-    for hit in claims_mod.scan_tex_cbchecks(tex_files, follow_inputs=False):
+    written = [(unescape_ref(m.group(1)), m.group(2)) for text in texts for m in _CBVAL_RE.finditer(text)]
+    for hit in hits:
         if hit.raw_ref and "#" in hit.raw_ref:
             written.append(tuple(hit.raw_ref.split("#", 1)))  # type: ignore[arg-type]
     for asset, part in written:
@@ -224,9 +227,9 @@ def _cited_points(tex_files: list[Path]) -> dict[str, set]:
     return found
 
 
-def _cited_tables(tex_files: list[Path]) -> set[str]:
+def _cited_tables(texts: list[str]) -> set[str]:
     """The names the paper's ``\\cbtable`` gives."""
-    return {m.group(1).strip() for text in _paper_text(tex_files) for m in _CBTABLE_RE.finditer(text)}
+    return {m.group(1).strip() for text in texts for m in _CBTABLE_RE.finditer(text)}
 
 
 def _undeclared_said(undeclared: dict) -> list[str]:
@@ -638,7 +641,8 @@ def export_tex(
 
     undrawn = _draw_its_charts(base, manifest, warnings)
     values: dict[tuple[str, str], str] = {}
-    cited_points = _cited_points(scanned)
+    texts, hits = list(_paper_text(scanned)), claims_mod.scan_tex_cbchecks(scanned, follow_inputs=False)
+    cited_points = _cited_points(texts, hits)
 
     def add(asset: str, data) -> None:
         if asset in cited_points:  # a chart, whose points are many: those the paper cites, each as it is written there
@@ -666,7 +670,7 @@ def export_tex(
         except Exception as err:  # noqa: BLE001
             warnings.append(f"table/{name}: not exported: {err}")
     undeclared: dict = {}  # each pipeline once, however much of it the paper cites
-    for written in _cited(scanned):
+    for written in _cited(texts, hits):
         if any(asset == written for asset, _part in values) or written in {f"chart/{name}" for name in undrawn}:
             continue
         try:
@@ -712,8 +716,8 @@ def export_tex(
             lines.append(r"\expandafter\def" + _csname("cb@url@", key) + "{" + url + "}\n")
     report.values = len(values)
 
-    cited_tables = _cited_tables(scanned)
-    noted = {m.group(1).strip() for text in _paper_text(scanned) for m in _WITH_NOTES_RE.finditer(text)}
+    cited_tables = _cited_tables(texts)
+    noted = {m.group(1).strip() for text in texts for m in _WITH_NOTES_RE.finditer(text)}
     for section, prefix in (("tables", "cb@table@"), ("charts", "cb@chart@")):
         for name, entry in (manifest.get(section) or {}).items():
             notes: list[str] = []
@@ -752,7 +756,7 @@ def export_tex(
                 lines.append(r"\expandafter\def" + _csname("cb@notes@", name) + "{" + under + "}\n")
                 lines.append(_figure_begins(name, _title_of(name, manifest)) + body + under + "\\end{figure}}\n")
             report.exhibits += how is not None
-    of_claims = sorted({name for text in _paper_text(scanned) for m in _CHART_RE.finditer(text) if shown.named_in_a_paper(name := m.group(1).strip())})
+    of_claims = sorted({name for text in texts for m in _CHART_RE.finditer(text) if shown.named_in_a_paper(name := m.group(1).strip())})
     written = list(_shown_by_claims(of_claims, manifest, base, rel_dir, warnings))
     lines += written
     report.exhibits += len(written) // 3

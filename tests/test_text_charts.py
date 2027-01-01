@@ -851,6 +851,8 @@ def test_the_bar_of_a_month_stands_over_that_month(tmp_path, dates, period):
     """One dated the last day stood over the first of the next, and June was read as July."""
     figure = _draw(_project(tmp_path, CHART + 'type = "bar"\n', date=[date.fromisoformat(one) for one in dates]))
     assert {one.get("xperiod") for one in figure["data"]} == {period} and figure["data"][0]["x"] == dates  # a point is cited by its own date
+    said = {"M1": "%b %Y", "M3": "Q%q %Y", "M12": "%Y"}  # under the pointer: "2017" was said of its third quarter
+    assert figure["layout"]["xaxis"]["hoverformat"] == said.get(period, "%b %-d, %Y") and figure["data"][0]["hovertemplate"] == "%{x}: %{y}"
     assert textcharts.middle_of(date(2024, 6, 30), period).month == {"M1": 6, "M3": 5, "M12": 7, None: 6}[period]
 
 
@@ -1030,3 +1032,4 @@ def test_bars_of_whole_years_say_the_year():
     quarters = [f"{year}-{month:02d}-01" for year in range(2010, 2026) for month in (1, 4, 7, 10)]
     _, names = textcharts._names_of_periods(quarters, "M3", lambda one: True)
     assert names and all(re.fullmatch(r"\d{4}", one) for one in names)
+
