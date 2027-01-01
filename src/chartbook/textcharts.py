@@ -426,9 +426,10 @@ def make_figure(name: str, entry: Mapping[str, Any], frame, dataframe: Mapping[s
     if said and bare is not None:
         other = next(key for key, one in unit_of.items() if one is not None)
         column = found[bare][0]
+        plain = _KEY.fullmatch(column) is not None
+        declared = f'series.{column if plain else bare} = {{ ' + ("" if plain else f'column = "{column}", ') + f'unit = "{unit_of[other]}" }}'
         raise TextChartError(
-            f"{other!r} is in {unit_of[other]} and {bare!r} has no unit, and one axis has one unit. Say what it is in, where the dataframe is declared: "
-            f'series.{column if _KEY.fullmatch(column) else bare} = {{ {"" if _KEY.fullmatch(column) else f'column = "{column}", '}unit = "{unit_of[other]}" }}'
+            f"{other!r} is in {unit_of[other]} and {bare!r} has no unit, and one axis has one unit. Say what it is in, where the dataframe is declared: {declared}"
         )
     title = entry.get("name")
     dated = isinstance(x[0], str)

@@ -561,6 +561,67 @@ def test_a_project_of_charts_alone_needs_no_build_script(tmp_path, monkeypatch):
     assert (folder / "_output/charts/yields.pdf").is_file()
 
 
+def _typed(folder: Path, *words: str, code: int = 0) -> str:
+    done = CliRunner().invoke(main, [*words, "--project-dir", str(folder)])
+    assert done.exit_code == code, done.output
+    return done.output
+
+
+def _committed(folder: Path) -> None:
+    subprocess.run(["git", "add", "-A"], cwd=folder, check=True)
+    subprocess.run(["git", "-c", "user.name=x", "-c", "user.email=x@example.com", "commit", "-qm", "x"], cwd=folder, check=True)
+
+
+def test_another_projects_chart_is_cited_drawn_from_and_followed_when_its_data_are_revised(tmp_path, monkeypatch):
+    link = "cb:acme/rates:chart/yields"
+    monkeypatch.setenv("CHARTBOOK_TRUST", "all")
+    monkeypatch.setenv("CHARTBOOK_STORE", str(tmp_path / "store"))
+    rates, study = _project(tmp_path / "rates"), tmp_path / "study"
+    (rates / ".gitignore").write_text("_data/\n_output/\n", encoding="utf-8", newline="\n")
+    study.mkdir()
+    for folder in (rates, study):
+        subprocess.run(["git", "init", "-q"], cwd=folder, check=True)
+    _committed(rates)
+    _typed(rates, "run")
+    _committed(rates)  # the lockfile the first run wrote
+    _typed(rates, "snapshot")  # no build script: what a run drew is taken, and nothing of _output has to be committed
+    manifest = f'''[project]
+id = "acme/study"
+tex_files = ["main.tex"]
+[dependencies]
+"acme/rates" = {{}}
+[charts.again]
+name = "Again"
+data = "acme/rates:dataframe/treasury_yields"
+y = ["dgs10"]
+docs = "See [theirs]({link}), which ended at [4.18%]({link}#dgs10/2026-12-31), as [ours](cb:chart/again)."
+'''
+    (study / "chartbook.toml").write_text(manifest, encoding="utf-8", newline="\n")
+    (study / "README.md").write_text("# Study\n", encoding="utf-8", newline="\n")
+    (study / ".gitignore").write_text("_output/\n", encoding="utf-8", newline="\n")
+    (study / "main.tex").write_text("\\cbcheck{4.18}{chart/again\\#dgs10/2026-12-31}\n", encoding="utf-8", newline="\n")
+    _committed(study)
+    _typed(study, "run")
+    assert _problems(study) == []
+    assert sources_line("chart", "again", load_manifest(study), study) == "Sources: FRED"
+    (study / "chartbook.toml").write_text(manifest.replace("chart/yields)", "chart/yeilds)"), encoding="utf-8", newline="\n")
+    (said,) = _problems(study)
+    assert "has no chart 'yeilds'" in said and "yields" in said
+    (study / "chartbook.toml").write_text(manifest, encoding="utf-8", newline="\n")
+
+    _project(rates, dgs10=[4.1, 4.12, 4.55])
+    (rates / "README.md").write_text("# Rates, revised\n", encoding="utf-8", newline="\n")
+    _committed(rates)
+    _typed(rates, "run")
+    _typed(rates, "lock", "outputs", "--update")  # the revision is meant
+    _committed(rates)
+    _typed(rates, "snapshot")
+    assert _problems(study) == []  # the pin has not moved, and nothing has changed here
+    _typed(study, "lock", "inputs", "--update")
+    said = "\n".join(_problems(study))
+    assert said.count("4.55") == 2 and "its data have changed since it was drawn" in said
+
+
 def test_the_commands_draw_and_give_a_point(tmp_path):
     folder = _project(tmp_path)
     there = ["--project-dir", str(folder)]
