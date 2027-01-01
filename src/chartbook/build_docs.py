@@ -11,7 +11,7 @@ from typing import Optional
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
-from chartbook import _say, hashing, index, jsonfile, sitefiles
+from chartbook import _say, chartstyle, hashing, index, jsonfile, sitefiles
 from chartbook.config import site_look_of
 from chartbook.diagnostics import generate_metadata_diagnostics
 from chartbook.errors import MissingSourceFilesError, ValidationError, handle_validation_error
@@ -857,6 +857,7 @@ def _render_versions(manifest: dict, built: dict, into: tuple = ()) -> Optional[
         into=into,
         all_versions=bool(manifest.get("all_versions")),
         show_reviews=shown_on_sites(manifest),
+        chart_colors=chartstyle.in_words(chartstyle.of_site(manifest)),
         echo=lambda line: _say.warning(line.removeprefix("warning: ")),
         progress=lambda line: click.echo(line, err=True),
     )
@@ -878,6 +879,7 @@ def _add_versions(manifest: dict, built: dict, html_build_dir: Path, rendered: O
         rendered_by_moment=rendered,
         react=site_look_of(manifest)["writer"] == "react",
         show_reviews=shown_on_sites(manifest),
+        chart_colors=chartstyle.in_words(chartstyle.of_site(manifest)),
     )
 
 

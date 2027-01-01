@@ -385,7 +385,7 @@ function cell(v: unknown, dtype: string) {
 }
 
 function DtypeBadge({ t }: { t: string }) {
-  const tone = t.startsWith("f") || t.startsWith("i") || t.startsWith("u") ? "text-[var(--s1)]" : t.startsWith("date") ? "text-[var(--s7)]" : "text-ink-2";
+  const tone = t.startsWith("f") || t.startsWith("i") || t.startsWith("u") ? "text-[var(--s1)]" : t.startsWith("date") ? "text-[var(--s5)]" : "text-ink-2";
   return <span className={cx("rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[11px]", tone)}>{t}</span>;
 }
 

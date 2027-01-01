@@ -33,8 +33,8 @@ type NotebookData = { cells: Cell[]; widgets?: Record<string, unknown>[]; glue?:
 // ---- ANSI colour, as Jupyter writes tracebacks and coloured logs ----------------
 
 const ANSI_FG: Record<number, string> = {
-  30: "var(--ink)", 31: "var(--s8)", 32: "var(--good)", 33: "var(--warn)", 34: "var(--s1)", 35: "var(--s5)", 36: "var(--s3)", 37: "var(--ink-3)",
-  90: "var(--ink-3)", 91: "var(--s8)", 92: "var(--good)", 93: "var(--warn)", 94: "var(--s1)", 95: "var(--s5)", 96: "var(--s3)", 97: "var(--ink)",
+  30: "var(--ink)", 31: "var(--s2)", 32: "var(--good)", 33: "var(--warn)", 34: "var(--s1)", 35: "var(--s7)", 36: "var(--s3)", 37: "var(--ink-3)",
+  90: "var(--ink-3)", 91: "var(--s2)", 92: "var(--good)", 93: "var(--warn)", 94: "var(--s1)", 95: "var(--s7)", 96: "var(--s3)", 97: "var(--ink)",
 };
 
 export function Ansi({ text }: { text: string }) {

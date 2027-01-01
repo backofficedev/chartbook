@@ -40,14 +40,12 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, Optional, Union
 
-from chartbook import formulas, units
+from chartbook import chartstyle, formulas, units
 
 #: Where the charts are drawn, in the pipeline's folder
 DRAWN_IN = "./_output/charts"
 #: The most lines one chart has: the colours that are told apart
-MOST_LINES = 8
-#: The colours of the lines, in order: the site's own (``web/src/index.css``, ``--s1`` to ``--s8``)
-COLORS = ("#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948")
+MOST_LINES = chartstyle.COLORS
 #: What a line's key is made of: what an address takes (:mod:`chartbook.refs`)
 _KEY = re.compile(r"[A-Za-z0-9._-]+")
 #: What a line's table may say
@@ -471,12 +469,12 @@ def make_figure(name: str, entry: Mapping[str, Any], frame, dataframe: Mapping[s
         label = (line.label or (declared if isinstance(declared, str) else None) or line.column) + (ON_THE_RIGHT if line.right else "")
         meta = {"series": line.key, **({"unit": unit_of[line.key]} if unit_of[line.key] else {})}
         if as_bars:
-            traces.append({"type": "bar", "name": label, "x": kept_x, "y": kept_y, "marker": {"color": COLORS[number]}, "meta": meta, **period})
+            traces.append({"type": "bar", "name": label, "x": kept_x, "y": kept_y, "marker": {"color": chartstyle.DEFAULT.colors[number]}, "meta": meta, **period})
             continue
         lone = _lone(kept_y) if len(kept_y) > 1 else []
         traces.append({
             "type": "scatter", "mode": "lines+markers" if lone else "lines" if len(kept_y) > 1 else "markers", "name": label, "x": kept_x, "y": kept_y,
-            "line": {"color": COLORS[number], "width": 2},
+            "line": {"color": chartstyle.DEFAULT.colors[number], "width": 2},
             **({"marker": {"size": [6 if i in lone else 0 for i in range(len(kept_y))]}} if lone else {}),
             "meta": meta, **period, **({"yaxis": "y2"} if line.right else {}),
         })
@@ -729,26 +727,33 @@ def pdf_of(figure: Mapping[str, Any]) -> bytes:
     :raises ModuleNotFoundError: Where this ChartBook has no matplotlib, which the tool (``chartbook-cli``) brings.
     """
     # On a new computer matplotlib lists the computer's fonts once, and says so on the terminal, in a build that has nothing to do with them
-    logging.getLogger("matplotlib.font_manager").setLevel(logging.ERROR)
+    logging.getLogger("matplotlib").setLevel(logging.ERROR)
     try:
         import matplotlib
         from matplotlib.backends.backend_pdf import FigureCanvasPdf
         from matplotlib.dates import AutoDateLocator, ConciseDateFormatter
         from matplotlib.figure import Figure
+        from matplotlib.font_manager import fontManager
     except ModuleNotFoundError as error:
         raise ModuleNotFoundError(
             f"Drawing a chart needs matplotlib, which the chartbook command brings, and this environment has no {error.name}. "
             f"Draw it with the command: chartbook charts draw", name=error.name,
         ) from None
 
-    layout, traces = figure["layout"], figure["data"]
+    layout, traces, style = figure["layout"], figure["data"], chartstyle.letters_of(figure)
+    ink, pale, rule = "#2b2f36", "#5c636e", "#9aa1ab"
     look = {
-        # Faces that matplotlib itself brings, so that a chart is the same on every computer, and written whole into the PDF
-        "font.family": ["STIXGeneral", "DejaVu Sans"], "font.size": 9, "pdf.fonttype": 42, "text.parse_math": False, "text.usetex": False,
-        "axes.linewidth": 0.6, "axes.edgecolor": "#8a8a8a", "text.color": "#222222", "axes.labelcolor": "#222222", "xtick.color": "#8a8a8a",
-        "ytick.color": "#8a8a8a", "xtick.labelcolor": "#222222", "ytick.labelcolor": "#222222", "xtick.major.width": 0.6, "ytick.major.width": 0.6,
+        # Faces that matplotlib itself brings, or ChartBook, so that a chart is the same on every computer, and written whole into the PDF
+        "font.family": [*(["Inter"] if style.font == "sans" else ["STIXGeneral"]), "DejaVu Sans"], "font.size": style.font_size, "pdf.fonttype": 42, "text.parse_math": False, "text.usetex": False,
+        "axes.linewidth": 0.6, "axes.edgecolor": rule, "text.color": ink, "axes.labelcolor": pale, "xtick.color": rule,
+        "ytick.color": rule, "xtick.labelcolor": pale, "ytick.labelcolor": pale, "xtick.major.width": 0.6, "xtick.major.size": 3, "ytick.major.size": 0,
+        "axes.titlecolor": pale, "axes.titlesize": style.font_size, "axes.titlepad": 7,
         "path.simplify": True, "agg.path.chunksize": 0,
     }
+    if style.font == "sans" and not any(one.name == "Inter" and Path(one.fname) == _INTER for one in fontManager.ttflist):
+        # The face of the React site, from ChartBook itself. One of that name on this computer may be another edition
+        fontManager.ttflist[:] = [one for one in fontManager.ttflist if one.name != "Inter"]
+        fontManager.addfont(str(_INTER))
     with matplotlib.rc_context():
         matplotlib.rcdefaults()  # a matplotlibrc of this computer's would draw another chart than a colleague's
         matplotlib.rcParams.update(look)
@@ -762,28 +767,30 @@ def pdf_of(figure: Mapping[str, Any]) -> bytes:
         kind, named, shown = layout["xaxis"]["type"], layout["xaxis"].get("categoryarray"), []
         bars = [trace for trace in traces if trace["type"] == "bar"]
         period = traces[0].get("xperiod")
-        along, width = _places(kind, named, period), 0.0
+        along, width, below = _places(kind, named, period), 0.0, False
         if bars:
             places = sorted({at for trace in bars for at in along(trace["x"])})
-            width = 0.8 * min((b - a for a, b in zip(places, places[1:])), default=1) / len(bars)
-            if any(one < 0 for trace in bars for one in trace["y"]):
-                axes.axhline(0, color="#8a8a8a", linewidth=0.6)
+            # A little white between the groups and between the bars of one; none where there are so many that it would flicker
+            width = (0.76 if len(places) <= 120 else 1.0) * min((b - a for a, b in zip(places, places[1:])), default=1) / len(bars)
+            below = any(one < 0 for trace in bars for one in trace["y"])  # they stand on a line at zero, and the chart's foot has none
+            if below:
+                axes.axhline(0, color=rule, linewidth=0.6)
         for number, trace in enumerate(traces):
             side, x = sides[trace.get("yaxis", "y")], along(trace["x"])
             if trace["type"] == "bar":
-                shown.append(side.bar([at + (number - (len(bars) - 1) / 2) * width for at in x], trace["y"], width, color=trace["marker"]["color"], linewidth=0))
+                shown.append(side.bar([at + (number - (len(bars) - 1) / 2) * width for at in x], trace["y"], width * (0.95 if len(bars) > 1 else 1), color=trace["marker"]["color"], linewidth=0))
                 continue
             y = [float("nan") if one is None else one for one in trace["y"]]
             shown += side.plot(
-                x, y, color=trace["line"]["color"], linewidth=1.3, solid_capstyle="round", solid_joinstyle="round", marker="o" if len(y) == 1 else None, markersize=4,
+                x, y, color=trace["line"]["color"], linewidth=style.line_width, solid_capstyle="round", solid_joinstyle="round", marker="o" if len(y) == 1 else None, markersize=4,
             )
             lone = _lone(trace["y"]) if len(y) > 1 else []
             if lone:
                 side.plot([x[i] for i in lone], [y[i] for i in lone], color=trace["line"]["color"], linestyle="none", marker="o", markersize=2.6)
         for side in sides.values():
-            side.spines["top"].set_visible(False)
-            side.spines["right"].set_visible(len(sides) > 1)
-        axes.grid(axis="y", color="#e3e3e3", linewidth=0.5)
+            for edge in ("top", "left", "right", *(("bottom",) if below else ())):
+                side.spines[edge].set_visible(False)
+        axes.grid(axis="y", color="#dfe3e8", linewidth=0.5)
         axes.set_axisbelow(True)
         if period:
             ends = _places(kind, named)(layout["xaxis"].get("range") or []) or [-math.inf, math.inf]
@@ -809,7 +816,8 @@ def pdf_of(figure: Mapping[str, Any]) -> bytes:
             if "tickvals" in layout["xaxis"]:
                 axes.set_xticks(layout["xaxis"]["tickvals"], layout["xaxis"]["ticktext"])
         for axis, side in zip(("yaxis", "yaxis2"), sides.values()):
-            side.set_ylabel(layout[axis]["title"]["text"])
+            # What each axis is in stands over it, level, where it is read before the numbers are
+            side.set_title(layout[axis]["title"]["text"] or "", loc="left" if axis == "yaxis" else "right")
             if layout[axis].get("range"):
                 side.set_ylim(*layout[axis]["range"])
         if layout["xaxis"].get("range"):  # a claim's own limits (chartbook.shown)
@@ -829,6 +837,9 @@ def pdf_of(figure: Mapping[str, Any]) -> bytes:
         warnings.warn(f"{title}: its PDF has an empty box for {', '.join(lacking[:8])}{' and others' if len(lacking) > 8 else ''}, which the PDF's fonts do not have. Its page shows {'it' if len(lacking) == 1 else 'them'}. For a paper, write them in other letters: a series in its `label`, a name along the axis in the data.", stacklevel=2)
     return held.getvalue()
 
+
+#: The letters of ``font = "sans"``: Inter, which the React site has, under the SIL Open Font License beside it
+_INTER = Path(__file__).parent / "fonts" / "Inter-Regular.ttf"
 
 #: What lets a page that frames the chart show a part of it, where a claim has limits of its own (:mod:`chartbook.shown`):
 #: ``yields.html#axes={"xaxis": ["2024-01-01", "2026-12-31"]}``
@@ -949,9 +960,16 @@ def not_as_drawn(project_dir: Union[str, Path], manifest: Mapping[str, Any]) -> 
     return found
 
 
-def draw(project_dir: Union[str, Path], names: Optional[list[str]] = None, *, manifest: Optional[Mapping[str, Any]] = None) -> list[Drawn]:
+def is_ours(figure: Optional[Mapping[str, Any]]) -> bool:
+    """Whether a figure is one that ChartBook drew of a few lines of text, and not a script."""
+    meta = ((figure or {}).get("layout") or {}).get("meta")
+    return isinstance(meta, Mapping) and meta.get("chartbook") == "text"
+
+
+def draw(project_dir: Union[str, Path], names: Optional[list[str]] = None, *, manifest: Optional[Mapping[str, Any]] = None, style: Optional[chartstyle.Style] = None) -> list[Drawn]:
     """Draw a pipeline's charts that are written as text, or those of *names*: each as its page and its PDF, written where they changed.
 
+    :param style: Their look (:mod:`chartbook.chartstyle`), for this once; else the project's own.
     :raises TextChartError: Naming the chart that cannot be drawn, and why. Those before it are drawn.
     """
     from chartbook.manifest import load_manifest
@@ -960,8 +978,14 @@ def draw(project_dir: Union[str, Path], names: Optional[list[str]] = None, *, ma
     base = Path(project_dir).resolve()
     manifest = manifest if manifest is not None else load_manifest(base)
     drawn = []
-    for name in names_in(manifest) if names is None else names:
-        figure = _figure_now(name, manifest, base)
+    names = names_in(manifest) if names is None else names
+    if names and style is None:
+        try:
+            style = chartstyle.of_project(manifest, base)
+        except chartstyle.ChartStyleError as error:
+            raise TextChartError(str(error)) from None
+    for name in names:
+        figure = chartstyle.styled(_figure_now(name, manifest, base), style or chartstyle.DEFAULT)
         try:
             html, pdf = (base / one for one in paths_of(name))
             one = Drawn(name, html, pdf)

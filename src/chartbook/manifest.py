@@ -84,6 +84,8 @@ PROJECT_DEFAULTS = {
     "lock_outputs": True,
     # What the line of sources under each chart ends with: "Authors' analysis"
     "sources_last": "",
+    # The colours and letters of the charts that ChartBook draws (chartbook.chartstyle): a name, a .toml file or a table
+    "chart_style": "",
     # Which ChartBook the project needs, as a requirement: ">=0.2.0"
     "requires_chartbook": "",
     # Optional relative paths or globs of extra manifest TOML files (any of the 8 asset kinds)
@@ -833,6 +835,21 @@ def _toml_word(value) -> str:
         if isinstance(value, kind):
             return word
     return "a date" if hasattr(value, "year") else type(value).__name__
+
+
+def _require_a_style(value, where: str) -> None:
+    """Refuse a ``chart_style`` that is none, a ``.toml`` file apart, which is read as a chart is drawn (:mod:`chartbook.chartstyle`).
+
+    :raises ValueError: Naming the key, and what is wrong.
+    """
+    from chartbook import chartstyle
+
+    if isinstance(value, str) and value.strip().lower().endswith(".toml"):
+        return
+    try:
+        chartstyle.read_style(value)
+    except chartstyle.ChartStyleError as error:
+        raise ValueError(f"{where} chart_style: {error}") from None
 
 
 def _require_string(value, where: str, key: str, example: str) -> None:
@@ -2019,6 +2036,9 @@ def _resolve_project(raw_manifest: dict, base_dir: Path, project_type: str) -> d
     # list of people is a list. What is not is refused here, by name, and
     # not where a page would read it
     for key, default in PROJECT_DEFAULTS.items():
+        if key == "chart_style":
+            _require_a_style(project_raw.get(key), f"{source}: [project]")
+            continue
         if key not in project_raw or key in ("type", "code"):  # checked by resolve_project_type, and with the assets' own code
             continue
         value = project_raw[key]

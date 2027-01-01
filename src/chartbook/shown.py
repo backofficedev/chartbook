@@ -426,11 +426,13 @@ def chart_in_a_paper(name: str, manifest: Mapping[str, Any], base: Path) -> Show
 
 def problem_in_a_paper(name: str, manifest: Mapping[str, Any], base: Path) -> Optional[str]:
     """What is wrong with ``\\cbfigure{claim/slope}``, as its claim is now; None where nothing is."""
+    from chartbook import textcharts
+
     one = chart_in_a_paper(name, manifest, base)
     figure = figure_of(one.asset, base, manifest)
     if figure is None:
         return None  # said of the chart, or of the link in the claim's text
-    if (figure.get("layout") or {}).get("meta") != {"chartbook": "text"}:
+    if not textcharts.is_ours(figure):
         if ":" in one.asset:
             return f"{one.asset}, which the claim shows, is drawn by a script in another project, and a paper prints only those that ChartBook draws. Draw it here from the data of that project."
         return f"{one.asset}, which the claim shows, is drawn by a script, and a paper takes that from the chart: \\cbfigure{{{one.asset.rpartition('/')[2]}}}"
@@ -439,7 +441,7 @@ def problem_in_a_paper(name: str, manifest: Mapping[str, Any], base: Path) -> Op
 
 def draw_for_a_paper(name: str, manifest: Mapping[str, Any], base: Path) -> Path:
     """Draw the chart as the claim shows it, and give its PDF. :raises ShownError: Where it cannot be drawn."""
-    from chartbook import textcharts
+    from chartbook import chartstyle, textcharts
 
     wrong = problem_in_a_paper(name, manifest, base)
     if wrong:
@@ -448,7 +450,8 @@ def draw_for_a_paper(name: str, manifest: Mapping[str, Any], base: Path) -> Path
     figure = figure_of(one.asset, base, manifest)
     if figure is None:
         raise ShownError(f"{one.asset} is not here to draw: build it first, or see what `chartbook run --check` says of it.")
-    figure = limited(figure, one.limits)
+    # Another project's chart too has the look of this paper's others
+    figure = chartstyle.styled(limited(figure, one.limits), chartstyle.of_project(manifest, base))
     claim, number = named_in_a_paper(name) or ("", 1)
     path = base / DRAWN_IN / claim / f"{number}.pdf"
     textcharts._write(path, textcharts.pdf_of(figure))

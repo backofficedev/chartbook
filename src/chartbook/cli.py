@@ -10712,13 +10712,16 @@ def charts_group():
 
 @charts_group.command("draw", short_help="Draw the charts written in chartbook.toml")
 @click.argument("names", nargs=-1, metavar="[NAME]...")
+@click.option("--style", default=None, metavar="STYLE", help='Their look, for this once: "outlook", "bright", colours such as "#1f3a5f,#b5542b", or a .toml file')
 @click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline")
-def charts_draw(names, project_dir):
+def charts_draw(names, style, project_dir):
     """Draw each chart written with `data` and `y`, or those named, as a page and as a PDF for a paper.
 
     `chartbook run` does it after the build, and `chartbook docs build` and `chartbook export tex` do it before they write.
+
+    Their colours and letters are those of `chart_style` under `[project]`. To try others, name them with --style.
     """
-    from chartbook import textcharts
+    from chartbook import chartstyle, textcharts
     from chartbook.manifest import load_manifest
 
     base = _project_named(project_dir)
@@ -10733,7 +10736,8 @@ def charts_draw(names, project_dir):
                     f"chart/{name} is drawn by a script: it has no `data` and `y` in chartbook.toml." if scripted
                     else f"chartbook.toml writes no chart {name!r}. " + (f"Those it does: {', '.join(known)}." if known else "It writes none as text, with `data` and `y`.")
                 )
-        drawn = textcharts.draw(base, list(dict.fromkeys(wanted)) or None, manifest=manifest)
+        look = chartstyle.read_style(style, Path.cwd()) if style is not None else None
+        drawn = textcharts.draw(base, list(dict.fromkeys(wanted)) or None, manifest=manifest, style=look)
     except Exception as error:  # noqa: BLE001
         raise click.ClickException(_said(error)) from None
     if _answer:

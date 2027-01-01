@@ -39,7 +39,7 @@ from pathlib import Path
 from typing import Optional
 from urllib.parse import quote, unquote
 
-from chartbook import jsonfile
+from chartbook import chartstyle, jsonfile, textcharts
 from chartbook.models import scores_said
 from chartbook.shown import limits_of, said_of
 from chartbook.snapshot import let_through_said
@@ -1407,7 +1407,7 @@ class ReactWriter(SphinxWriter):
             return left
         with reads_only():
             figure = shown.figure_of(link.ref_text, base, self.manifest)
-            if not figure or (figure.get("layout") or {}).get("meta") != {"chartbook": "text"}:
+            if not textcharts.is_ours(figure):
                 return left
             title, note, sources = shown.words_of(link.ref_text, self.manifest, base)
         key = self._put_figure(whole, figure)
@@ -1441,7 +1441,7 @@ class ReactWriter(SphinxWriter):
         if file is None or file.stat().st_size > MAX_DATA_BYTES:
             return {}
         figure = figure_from_html(file.read_text(encoding="utf-8", errors="replace"))
-        if not figure or (figure.get("layout") or {}).get("meta") != {"chartbook": "text"}:
+        if not textcharts.is_ours(figure):
             return {}
         key = self._put_figure(f"{target['id']}-{entry['name']}", figure)
         limits = limits_of(query, file)
@@ -2426,6 +2426,8 @@ class ReactWriter(SphinxWriter):
         They are copied to ``_static/brand/``; one that is not set, or is
         ChartBook's own, is left out, and the shell keeps its own. The accent
         colour is the settings' ``[site] accent_color``, the same for every site.
+        ``series`` are the colours of its charts, where they are not the
+        shell's own (:func:`chartbook.chartstyle.of_site`).
         """
         from chartbook.config import ACCENT_COLOR
         from chartbook.manifest import get_default_branding_path
@@ -2444,6 +2446,9 @@ class ReactWriter(SphinxWriter):
         accent = self._look()["accent_color"]
         if isinstance(accent, str) and ACCENT_COLOR.fullmatch(accent):
             brand["accent"] = accent.lower()
+        style = chartstyle.of_site(manifest)
+        if chartstyle.in_words(style):
+            brand["series"], brand["series_dark"] = list(style.colors), list(style.dark_colors)
         return brand or None
 
     def _brand_file(self, base: Path, written: str, key: str, default: Path, html_dir: Path) -> Optional[str]:
@@ -2864,7 +2869,7 @@ class ReactWriter(SphinxWriter):
         shown["figure"] = True
         if _loads_scripts(html):
             shown["external_script"] = True
-        if (figure["layout"].get("meta") or {}) == {"chartbook": "text"}:
+        if textcharts.is_ours(figure):
             shown["points"] = True  # ChartBook drew it, so the figure is all there is, and its points have addresses
         shown["size"] = size
         return shown

@@ -1926,7 +1926,7 @@ def check_site_look(manifest: dict, base_dir: Path) -> list[Problem]:
     environment or the user's settings that ChartBook cannot use stops every build
     (:func:`chartbook.config.get_site_look`). The check said OK of both, and the build then stopped.
     """
-    from chartbook.config import get_global_settings_path, get_site_look, get_site_show_reviews
+    from chartbook.config import get_global_settings_path, get_site_chart_style, get_site_look, get_site_show_reviews
     from chartbook.manifest import SITE_KEYS, _is_look_table, _read_manifest_file
 
     problems = []
@@ -1955,6 +1955,7 @@ def check_site_look(manifest: dict, base_dir: Path) -> list[Problem]:
     try:
         get_site_look()
         get_site_show_reviews()
+        get_site_chart_style()
     except ValueError as error:
         problems.append(_site_setting_problem(str(error)))
     return problems
