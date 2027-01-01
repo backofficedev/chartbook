@@ -70,6 +70,7 @@ Every field is optional. Types and defaults:
 | `show_reviews` | bool: whether sites show the reviews recorded of this pipeline's assets, its own site and every catalog that has it. In a `catalog.toml`: of every pipeline in that catalog. {ref}`More below <config-site>` | `true` |
 | `includes` | list of paths or globs: more files of asset tables, of any kind (`[claims.*]`, `[tables.*]`, `[charts.*]`, …). Paths inside them are relative to the pipeline's folder. An included file holds asset tables only (no `[project]`, no `[[review]]`, no `includes` of its own), and a name may not be declared twice. `claims = [...]`, its name before 0.7.0, is refused with a message to rename it | `[]` |
 | `reviews` | list of paths or globs: the review files to read ({doc}`../guide/audit-a-result`) | `["./reviews/*.toml"]` when that folder exists |
+| `code` | a path, a folder or a glob, or a list of them: code that every asset of this project is made by, added to what each names of its own ({ref}`config-code`) | `[]` |
 | `tex_files` | list of paths or globs: LaTeX files whose `\cbcheck` citations `chartbook run --check` checks, in this order, with the files they read in. A `.tex` file that git tracks, is not reached from here and has a citation that no file read has too fails the check ({doc}`../guide/numbers-in-a-paper`) | `[]` |
 
 Each field has the one type the table gives, and a value of another type is refused by `chartbook run --check` and `chartbook docs build` (a `catalog build` leaves that version's site out, with a warning): the error names the file, the table and the key, says what the value is, and shows the form to write. Nothing is guessed. `chartbook run` builds such a pipeline and then fails, saying its checks were not run and why (an upstream that `--upstream` builds on the way gets a `warning:` line instead); a read does not check it; and a snapshot of such a manifest is made with its bytes and documents but records no index, and says so (`index not recorded: …`); what this page says "does not load" below is refused in the same places. A list is written in brackets even with one item: `contributors = "Alice Smith"` is refused, not read as a list of one (it would otherwise be read letter by letter); write `contributors = ["Alice Smith"]`. The same holds in every table below: `path`, every `*_path` and `docs` are strings, and `tags`, `sources`, `providers` and `provider_links` are lists of strings.
@@ -231,10 +232,10 @@ on any finding.
 ```toml
 [[policy.reviews]]
 kinds = ["claim", "chart"]        # asset kinds the rule covers
-scope = "value"                   # "value" or "definition"
+scope = "method"                  # "method" (how it is made) or "text" (what is written)
 min_count = 1
 match = { reviewer_type = "human", role = ["ivv", "lead"], verdict = "approved" }
-label = "Human sign-off on the current numbers"
+label = "A person approved how it is made"
 ```
 
 `match` compares the free-form fields of current reviews: equal values, or any entry of a list. A
@@ -245,7 +246,9 @@ qualifies it, in a comment behind a colon, a dash or a comma too: `Approved: all
 `approved in principle`, `checked and wrong` and `Approved: but fix the unit` are none
 (see {doc}`claims-and-tables`). A rule whose `match` has a `verdict` counts the verdicts it names, a word of your
 own included. A
-rule covers the pipeline's own assets and the dependency assets `chartbook.lock` pins.
+rule covers the pipeline's own assets and the dependency assets `chartbook.lock` pins. A kind that takes no
+review of that scope is refused: `method` is of dataframes, tables, charts, models, notebooks and claims, `text` of
+claims, notes and files.
 
 **Reviews of a dependency.** `[policy.dependencies] reviews` says whose reviews count for a
 dependency's assets:
@@ -284,6 +287,7 @@ Every kind of asset, `[dataframes]`, `[charts]`, `[tables]`, `[notebooks]`, `[no
 | `tags` | list of strings | `[]` | For filtering and grouping. Kept as you write them, and capitals count: `GDP` and `Gdp` are two tags |
 | `docs_path` or `docs` | string | left out | The write-up on the asset's page: a Markdown file, or the text itself, not both. Not taken by notebooks and notes |
 | `depends_on` | list of references | `[]` | What the asset was made from. Where a build changes the rows of a dataframe named here and does not write the asset again, `chartbook run` says so, and no snapshot is made of it ({ref}`more <older-than-its-data>`). Each reference names its kind: `"dataframe/yields"`, `"chart/curve"`, `"claim/peak_10y"`, or `"acme/rates:dataframe/yields"` for an asset of a pipeline in {ref}`[dependencies] <dependencies>`. Whole assets only, no `#part`; a local name must be declared, and a cycle is an error |
+| `code` | a path, a folder or a glob, or a list of them | `[]` | The code that makes the asset. Optional: name it, and a review of its method ends when one of those files changes ({ref}`config-code`) |
 | `verified_by` | list of tables | `[]` | Tests that back the asset: `{ tool = "pytest", target = "…" }`, `{ tool = "command", run = "…" }`, `{ tool = "lean", file = "…", theorem = "…" }` ({doc}`claims-and-tables`) |
 | `publish` | `true` or `false` | `true` | `false` leaves the asset out of `chartbook publish` and of a catalog's site. It is still snapshotted, so your own pipelines can read it, and it is on the pipeline's own site. A published page that draws it with `![...](cb:...)` fails `chartbook run --check` |
 | `keep` | `true` | left out | Keep every version in the store ({doc}`../guide/keeping-costly-outputs`) |
@@ -291,6 +295,24 @@ Every kind of asset, `[dataframes]`, `[charts]`, `[tables]`, `[notebooks]`, `[no
 | `lock_output` | `true`, `false`, or `"bytes"` for a dataframe | `true` for a dataframe in a file, `false` for the rest | Whether **this** pipeline's own `chartbook.lock` holds the asset's fingerprint ({ref}`lock_output <lock-output>`). Not taken by claims and tables |
 
 Keys from before 0.7.0 are refused in a working folder, each with the line to write instead: `dataframe` on a chart, `trained_on` on a model, `inputs` on a dataframe and `derived_from` on a claim are all `depends_on` (`dataframe = "yields"` becomes `depends_on = ["dataframe/yields"]`), and a notebook's `publishable` is `publish`. A snapshot made by an earlier ChartBook is still read.
+
+(config-code)=
+### The code that makes an asset
+
+`code` is optional. An asset that names its code gets one more protection: a review of its method covers those files, and ends when one of them changes ({doc}`../guide/audit-a-result`).
+
+```toml
+[project]
+code = "src/settings.py"                       # of every asset
+
+[tables.payrolls]
+code = ["src/payrolls.py", "src/pull_*.py"]    # a file, a folder ("./src") or a glob ("src/**/*.py")
+```
+
+- **Which files.** Those of the project's folder that git tracks, or would add. A path that leaves the folder is refused, and `chartbook run --check`, `chartbook audit` and `chartbook review add` stop at a path, a folder or a glob that matches no file, a built notebook among them: name its `.py`.
+- **What is a change.** Anything in a file but its line endings: a comment and a blank line too. A new file that a folder or a glob takes in is one, and so is a file that is gone.
+- **Naming it later** ends the method reviews an asset has, once: nobody had said that they read its code. It changes no pin and no other review.
+- **To ask for it everywhere,** write `tables = ["code"]` under `[policy.required]`. A `code` under `[project]` meets that too.
 
 ## `[charts]` — Chart Definitions
 

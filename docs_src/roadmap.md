@@ -227,6 +227,11 @@ Found while 0.9.2 was made:
 - A script that is started from another folder (`python ../rates/src/pull.py`, or a scheduled job) gets the `.env` of its own
   project, and `BASE_DIR` and `DATA_DIR` still follow the folder it was started in. They could follow the script too. That
   changes where such a script writes its data, so it needs a decision first.
+- Of reviews, left out of 0.9.2 on purpose: the roles and the reviewers of a project declared in `chartbook.toml`, so that a
+  role nobody has is a typo; a rule for the assets with a tag; the list of what is left for one document alone; and a sign-off
+  that says which lines of the document changed. A sign-off does not notice new numbers in a table or chart that the document
+  draws, which their method makes.
+- A claim could point at a view of a chart, a table or a dataset, as it points at a number.
 - `chartbook run --snapshot` can build first and only then say that a store of your own is away, where it is listed after one
   that is read-only. It could say so before.
 
