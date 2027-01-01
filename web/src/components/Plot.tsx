@@ -1,9 +1,10 @@
 import { Download, Maximize2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { addressOf, findPoint, hasPoints, withPoint } from "../chartPoint";
 import { loadData, loadPlotly } from "../data";
 import { themeFigure, type PlotFigure as Figure } from "../plotTheme";
 import { token, useTheme } from "../theme";
-import { cx } from "./ui";
+import { CopyButton, cx } from "./ui";
 
 const RANGES = [
   { id: "1Y", years: 1 },
@@ -52,7 +53,23 @@ function scalable(node: HTMLElement) {
   }
 }
 
-export function Plot({ chartKey, figure: given, height = 460, compact = false, toolbar = true }: { chartKey?: string; figure?: Figure; height?: number; compact?: boolean; toolbar?: boolean }) {
+/** Of the points under the pointer, one for each line where the hover is unified, the one that was clicked: the nearest up or down. */
+function clicked(event: any, node: HTMLElement): { curveNumber: number; pointIndex: number } | undefined {
+  const at = (event.event?.clientY ?? 0) - node.getBoundingClientRect().top;
+  const away = (p: any) => Math.abs((p.yaxis?._offset ?? 0) + (p.yaxis?.l2p?.(p.y) ?? 0) - at);
+  return [...(event.points ?? [])].sort((a, b) => away(a) - away(b))[0];
+}
+
+/**
+ * @param point the address of a point (`dgs10/2026-12-31`), which is marked
+ * @param onPoint told the address of a point that is clicked
+ * @param address the chart's own (`cb:chart/yields`), by which the marked point is cited
+ */
+export function Plot({
+  chartKey, figure: given, height = 460, compact = false, toolbar = true, point, onPoint, address,
+}: {
+  chartKey?: string; figure?: Figure; height?: number; compact?: boolean; toolbar?: boolean; point?: string; onPoint?: (address: string) => void; address?: string;
+}) {
   const el = useRef<HTMLDivElement>(null);
   const [fig, setFig] = useState<Figure | null>(given ?? null);
   const [err, setErr] = useState<string | null>(null);
@@ -86,6 +103,9 @@ export function Plot({ chartKey, figure: given, height = 460, compact = false, t
   }, [chartKey, given]);
 
   const dated = useMemo(() => (fig ? isDateAxis(fig) : false), [fig]);
+  const marked = useMemo(() => (fig && point ? findPoint(fig, point) : null), [fig, point]);
+  const told = useRef(onPoint);
+  told.current = onPoint;
 
   useEffect(() => {
     if (!fig || !el.current) return;
@@ -93,7 +113,8 @@ export function Plot({ chartKey, figure: given, height = 460, compact = false, t
     const node = el.current;
     loadPlotly().then(async (Plotly) => {
       if (!live) return;
-      const t = themed(fig, compact);
+      const plain = themed(fig, compact);
+      const t = marked ? withPoint(plain, marked, token("surface")) : plain;
       // showSendToCloud: Plotly's own button would upload the chart, with its data, to Plotly's servers
       const config = { displaylogo: false, showSendToCloud: false, responsive: true, displayModeBar: window.matchMedia("(hover: none)").matches ? false : "hover", modeBarButtonsToRemove: ["lasso2d", "select2d", "autoScale2d"] };
       await Plotly.react(node, { data: t.data, layout: t.layout, frames: t.frames, config });
@@ -101,6 +122,12 @@ export function Plot({ chartKey, figure: given, height = 460, compact = false, t
       scalable(node);
       (node as any).removeAllListeners?.("plotly_afterplot");
       (node as any).on?.("plotly_afterplot", () => scalable(node));
+      (node as any).removeAllListeners?.("plotly_click");
+      (node as any).on?.("plotly_click", (event: any) => {
+        const hit = clicked(event, node);
+        const to = hit && addressOf(fig, hit.curveNumber, hit.pointIndex);
+        if (to) told.current?.(to);
+      });
     }).catch((e) => {
       // Its file is its author's: one with a value no chart can have says so here, where it left an empty box
       console.error(e);
@@ -109,7 +136,7 @@ export function Plot({ chartKey, figure: given, height = 460, compact = false, t
     return () => {
       live = false;
     };
-  }, [fig, theme, compact]);
+  }, [fig, theme, compact, marked]);
 
   // The node, kept: React has emptied the ref by the time this runs, and Plotly was never told to let the chart go
   useEffect(() => {
@@ -165,6 +192,24 @@ export function Plot({ chartKey, figure: given, height = 460, compact = false, t
         {err && <div className="grid h-full place-items-center text-[13px] text-ink-3">{err}</div>}
         <div ref={el} className="h-full w-full" />
       </div>
+      {address && fig && hasPoints(fig) && (
+        <p className="tnum mt-3 flex flex-wrap items-center gap-x-2 text-[12.5px] text-ink-3" data-part-hit={marked ? "" : undefined}>
+          {marked ? (
+            <>
+              <span className="text-ink">
+                {marked.name}, {String(marked.x)}: {marked.y}
+                {marked.unit ? ` ${marked.unit}` : ""}
+              </span>
+              <code>{`${address}#${point}`}</code>
+              <CopyButton text={`${address}#${point}`} />
+            </>
+          ) : point?.includes("/") ? (
+            <>This chart has no point at {point}.</>
+          ) : (
+            <>Click a point for the link that cites it.</>
+          )}
+        </p>
+      )}
     </div>
   );
 }

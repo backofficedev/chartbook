@@ -917,6 +917,11 @@ def parse_declared_ref(
                 f"chartbook.tables.get({str(asset)!r}) or "
                 f"chartbook.tables.load({str(without)!r})[{asset.part.split('/', 1)[0]!r}]."
             )
+        if asset.kind == "chart":
+            raise UnsupportedReferenceError(
+                f"Reference {str(asset)!r} is one point of a chart. Use "
+                f"chartbook.charts.get({str(asset)!r}) for its value, or {str(without)!r} for the chart's file."
+            )
         raise UnsupportedReferenceError(
             f"Reference {str(asset)!r} addresses a part of a {asset.kind} with "
             f"'#'. A {asset.kind} has no parts; use {str(without)!r}."

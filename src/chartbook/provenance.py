@@ -109,6 +109,17 @@ def drawn_from(record: dict, records: dict) -> dict:
     return {"sources": list(sources), "pipelines": [one for one in pipelines if one != record.get("pipeline")]}
 
 
+def sources_line(record: dict, records: dict) -> str:
+    """The line under a chart that says where its data are from, whole, or "" where nothing says: the record's own, or for one an earlier ChartBook recorded, made from :func:`drawn_from`."""
+    stored = record.get("stored") if isinstance(record.get("stored"), dict) else {}
+    line = record.get("sources_line") or stored.get("sources_line")
+    if isinstance(line, str) and line.strip():
+        return line.strip()
+    found = drawn_from(record, records)
+    named = sorted([*found["sources"], *(f"data of {pipeline}" for pipeline in found["pipelines"])], key=lambda one: (one.casefold(), one))
+    return f"Sources: {', '.join(named)}" if named else ""
+
+
 def _dependency_for(pipeline: Optional[dict], input_id: str) -> Optional[dict]:
     """The dependency entry of the pipeline that an input of another pipeline came through."""
     for entry in (pipeline or {}).get("dependencies") or []:

@@ -82,6 +82,8 @@ PROJECT_DEFAULTS = {
     "show_reviews": True,
     # Lock this pipeline's own file-backed dataframes in chartbook.lock outputs by default
     "lock_outputs": True,
+    # What the line of sources under each chart ends with: "Authors' analysis"
+    "sources_last": "",
     # Which ChartBook the project needs, as a requirement: ">=0.2.0"
     "requires_chartbook": "",
     # Optional relative paths or globs of extra manifest TOML files (any of the 8 asset kinds)
@@ -794,7 +796,12 @@ def with_normal_paths(raw_manifest: dict) -> dict:
     a snapshot took such a path, and the site of that snapshot, which reads no path with a ``..``, could not be built. One that leaves the folder is left
     as it is written, and refused where a path outside is; so is one written with backslashes, and a glob with a
     pattern before its ``..``, which no text alone says the meaning of.
+
+    And a chart written as text (:mod:`chartbook.textcharts`) as the chart it is: with the files it is drawn in, and its dataframe in ``depends_on``.
     """
+    from chartbook import textcharts
+
+    textcharts.expand(raw_manifest)
     for _, holder, key, value, rest in _paths_named_in(raw_manifest):
         if not isinstance(value, str) or ".." not in value.split("/") or "\\" in value or posixpath.isabs(value) or PureWindowsPath(value).drive:
             continue
@@ -1932,7 +1939,7 @@ _ASSET_KEYS = (
     "dataframe", "key_col", "key_cols", "units", "bounds", "frequency", "observation_period", "release_lag", "release_timing",
     "seasonal_adjustment", "mnemonic", "publications", "pull_method", "license", "license_expiration", "restrictions",
     "access_types", "contact_required", "pre_approved", "collection", "lead", "order", "aliases", "trained_on", "derived_from",
-    "start_date", "end_date", "order_by", "tier", "values", "unit", "code",
+    "start_date", "end_date", "order_by", "tier", "values", "unit", "code", "x", "y", "caption", "sources_line",
 )
 
 
@@ -3018,9 +3025,18 @@ def _load_pipeline_manifest(raw_manifest):
             raise ValueError(f"{src}: {error}") from None
 
     # Process charts (depends_on is optional and validated uniformly below)
+    from chartbook import textcharts
+
     for chart_id in manifest.get("charts", {}):
         chart_manifest = manifest["charts"][chart_id]
         src = source_map.get(("charts", chart_id), base_dir / "chartbook.toml")
+        try:
+            if textcharts.is_text(chart_manifest):
+                textcharts.read_spec(chart_id, chart_manifest)
+            for key in ("caption", "sources_line"):
+                textcharts.check_text(key, chart_manifest.get(key))
+        except textcharts.TextChartError as error:
+            raise ValueError(f"{src}: [charts.{chart_id}]: {error}") from None
         if "tags" in chart_manifest:
             chart_manifest["tags"] = tags_as_written(chart_manifest["tags"])
         if "preview_path" in chart_manifest and chart_manifest["preview_path"] is not None:
@@ -3943,14 +3959,16 @@ def _resolve_policy(raw_manifest: dict, source: str) -> dict:
     What a policy writes is all it asks: ``[policy.required]`` lists fail
     ``chartbook run --check``, ``[policy.recommended]`` lists are warned
     about, and a kind it leaves out of ``recommended`` keeps ChartBook's
-    recommended fields. Nothing is required that a policy does not write.
+    recommended fields. Nothing else is required but what
+    :data:`chartbook.diagnostics.DEFAULT_REQUIRED_FIELDS` has for a kind the
+    policy's ``required`` leaves out: that a chart names its dataframes.
 
     :param raw_manifest: The raw parsed manifest.
     :param source: Label used in error messages.
     :returns: Dict with per-kind ``required`` and ``recommended`` field lists,
         ``dependencies``, and ``reviews`` and ``units`` where written.
     """
-    from chartbook.diagnostics import DEFAULT_RECOMMENDED_FIELDS
+    from chartbook.diagnostics import DEFAULT_RECOMMENDED_FIELDS, DEFAULT_REQUIRED_FIELDS
 
     policy_raw = raw_manifest.get("policy", {})
     if not isinstance(policy_raw, dict):
@@ -3992,7 +4010,7 @@ def _resolve_policy(raw_manifest: dict, source: str) -> dict:
 
     required_raw = field_lists("required")
     recommended_raw = field_lists("recommended")
-    required = {kind: list(required_raw.get(kind, [])) for kind in DEFAULT_RECOMMENDED_FIELDS}
+    required = {kind: list(required_raw.get(kind, DEFAULT_REQUIRED_FIELDS.get(kind, []))) for kind in DEFAULT_RECOMMENDED_FIELDS}
     recommended = {
         kind: [f for f in recommended_raw.get(kind, defaults) if f not in required[kind]]
         for kind, defaults in DEFAULT_RECOMMENDED_FIELDS.items()

@@ -61,6 +61,14 @@
     "description": {
       "type": "string"
     },
+    "caption": {
+      "type": "string",
+      "description": "The note under the chart."
+    },
+    "sources_line": {
+      "type": "string",
+      "description": "The line under the chart that says where its data are from, whole: \"Sources: FRED, Authors' analysis\". Absent where nothing says."
+    },
     "location": {
       "type": "object",
       "description": "Where the asset's content is.",

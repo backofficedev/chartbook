@@ -204,8 +204,9 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
   const named = (r.inputs ?? []).map((i) => ({ id: i, rec: byId.get(i) }));
   const inputs = named.flatMap((i) => (i.rec ? [i.rec] : []));
   const siblings = assetsOf(pipelineOf(r)!).filter((x) => x.kind === "Chart" && x.id !== r.id).slice(0, 3);
-  const from = r.drawn_from ?? { sources: [], pipelines: [] };
-  const sources = [...from.sources, ...from.pipelines.map((p) => `data of ${p}`)];
+  // a link to a point (cb:chart/yields#dgs10/2026-12-31) opens the chart with the point marked
+  const part = paramText((useSearch({ strict: false }) as { part?: unknown })?.part);
+  const navigate = useNavigate();
   return (
     <>
       <AssetCrumbs r={r} />
@@ -220,7 +221,13 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
           // the chart's own file, as the pipeline made it: its scripts apart from this page
           <iframe src={r.file} title={r.name} sandbox="allow-scripts" className="cb-chart-frame h-[560px] w-full rounded-lg" />
         ) : r.figure ? (
-          <Plot chartKey={r.key} height={480} />
+          <Plot
+            chartKey={r.key}
+            height={480}
+            point={part}
+            onPoint={(to) => navigate({ to: ".", search: ((was: Record<string, unknown>) => ({ ...was, part: to })) as never, replace: true, resetScroll: false })}
+            address={`cb:chart/${name}`}
+          />
         ) : r.preview_file ? (
           <ExhibitFile r={r} height={560} preview />
         ) : (
@@ -229,7 +236,10 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
       </Card>
       <p className="mb-12 px-1 text-[12.5px] text-ink-3">
         {r.withheld && r.preview_file && <>{withheldWords(r)} </>}
-        {sources.length > 0 && <>{sources.length === 1 ? "Source" : "Sources"}: {sources.join("; ")}. </>}
+        {r.caption && <>Note: {r.caption} </>}
+        {r.caption && r.sources_line && <br />}
+        {r.sources_line && <>{r.sources_line} </>}
+        {(r.caption || r.sources_line) && <br />}
         {r.units && <>Units: {r.units}. </>}
         {(!r.file || useNativePlot(r)) && r.figure ? "Drawn from the figure the pipeline made, in this site's type and colours." : ""}
         {r.file && !r.from_store && (

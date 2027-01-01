@@ -831,6 +831,30 @@ def unwritten(directory: Union[str, Path]) -> list[tuple[str, str]]:
     return [(shown, declared) for shown, declared, files in what_a_build_writes(directory) if not files or hashing.lfs_pointer(files) is not None]
 
 
+def draw_text_charts(directory: Union[str, Path]) -> Optional[str]:
+    """Draw the charts of a pipeline that are written as text (:mod:`chartbook.textcharts`); why one could not be drawn, or None.
+
+    A manifest that cannot be read or does not load is no matter of a chart: None, and what reads it next says so.
+    """
+    from chartbook import textcharts
+    from chartbook.manifest import load_manifest
+
+    try:
+        raw = _read_manifest(directory)
+        if not textcharts.names_in(raw):
+            return None
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")  # said by what reads it next
+            manifest = load_manifest(directory)
+    except (OSError, ValueError, KeyError):
+        return None
+    try:
+        textcharts.draw(directory, manifest=manifest)
+    except (ValueError, OSError, ModuleNotFoundError) as error:
+        return str(error)
+    return None
+
+
 def lfs_pointers(directory: Union[str, Path]) -> list[tuple[str, str]]:
     """Of what a build is to write, what is on disk as the pointer git leaves in place of a file kept in Git LFS and not fetched: no snapshot can be made of it. As :func:`unwritten` gives them."""
     from chartbook import hashing
@@ -2523,6 +2547,15 @@ def run(
                     )
                 report.undeclared = its_own
                 break
+            if building:
+                # The charts written as text are drawn from what the build has just written. What is wrong
+                # with the manifest itself is said below, as of any build
+                undrawn = draw_text_charts(step.directory)
+                if undrawn:
+                    report.failed, report.exit_code = step, 1
+                    report.undeclared = its_own
+                    report.reason = undrawn
+                    break
             if step.source == "git":
                 mark_built(step.directory)
             report.ran.append(step)

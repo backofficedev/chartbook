@@ -51,6 +51,8 @@ dependencies = [
     "cookiecutter>=2.2",
     # Excel fact-checking workbook export (`chartbook claims check-tex --appendix ...xlsx`)
     "openpyxl>=3.1",
+    # Charts written as a few lines of chartbook.toml, drawn as a PDF for a paper (chartbook.textcharts)
+    "matplotlib>=3.8",
 ]
 
 # An extra of the tool goes where the tool is: `uv tool install "chartbook-cli[sphinx]"`

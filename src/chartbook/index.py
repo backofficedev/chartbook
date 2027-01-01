@@ -1504,6 +1504,7 @@ def pipeline_records(
                     stacklevel=2,
                 )
 
+    _add_the_lines_of_sources(assets, pipeline_manifest, base_dir, stored)
     record: dict = {
         "kind": "Pipeline",
         "version": RECORD_VERSION,
@@ -1574,6 +1575,19 @@ def pipeline_records(
         warnings.warn(f"{base_dir / 'chartbook.toml'}: reviews skipped in index: {err}", stacklevel=2)
 
     return [record, *assets, *review_records]
+
+
+def _add_the_lines_of_sources(assets: list[dict], manifest: dict, base_dir: Path, stored: Mapping[str, dict]) -> None:
+    """Give each chart the line that says where its data are from (:mod:`chartbook.sourcing`), as a paper and its page have it; of a version laid out from the store, as its snapshot's own index says."""
+    from chartbook.sourcing import sources_line
+
+    elsewhere: dict = {}
+    for record in assets:
+        if record["kind"] != "Chart":
+            continue
+        line = (stored.get(record["id"]) or {}).get("sources_line") if stored else sources_line("chart", record["ref"]["name"], manifest, base_dir, elsewhere)
+        if isinstance(line, str) and 0 < len(line) <= 4000:
+            record["sources_line"] = line
 
 
 def _note_the_code(manifest: dict, base_dir: Path, assets: list[dict], stored: Mapping[str, dict], pipeline_id: str) -> dict[str, str]:

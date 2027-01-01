@@ -573,7 +573,13 @@ def check_required_fields(
 
     problems = []
     for toml_file, table, field in missing(("required",)):
-        problems.append(Problem(toml_file, table, field, f"required by {policy_label}, but missing or empty"))
+        said = f"required by {policy_label}, but missing or empty"
+        if table.startswith("charts.") and field == "depends_on":
+            said = (
+                'a chart names the dataframes it is drawn from, and this one names none. Write depends_on = ["dataframe/<name>"], '
+                "or depends_on = [] where it is drawn from no data"
+            )
+        problems.append(Problem(toml_file, table, field, said))
     for toml_file, table, field in missing(("recommended",)):
         warnings.warn(Recommended(shown_file(toml_file, base_dir), table, field), stacklevel=2)
     return problems
@@ -2769,6 +2775,22 @@ def warn_of_picture_files(manifest: dict, base_dir: Path) -> None:
                     )
 
 
+def warn_of_charts_with_no_source(manifest: dict, base_dir: Path) -> None:
+    """Say which charts written as text have no line of sources under them: no dataframe behind them names one."""
+    from chartbook.sourcing import sources_line
+    from chartbook.textcharts import names_in
+
+    for pipeline_id, pipeline_dir in get_pipeline_dirs(manifest).items():
+        pipeline_manifest = get_pipeline_manifest(manifest, pipeline_id)
+        for name in names_in(pipeline_manifest):
+            if sources_line("chart", name, pipeline_manifest, pipeline_dir) is None:
+                data = pipeline_manifest["charts"][name]["data"]
+                warnings.warn(
+                    f"[charts.{name}]: nothing says where its data are from, so it has no line of sources. Give {data} its sources, "
+                    f'such as sources = ["FRED"], or the chart a sources_line.', UserWarning, stacklevel=2,
+                )
+
+
 def warn_of_chart_scripts(manifest: dict, base_dir: Path) -> None:
     """Say which HTML charts and tables load a script, a style or a picture from a file that is not there, and which show files that a catalog does not have."""
     from chartbook.sitefiles import files_beside, scripts_beside
@@ -2950,10 +2972,10 @@ def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
                     )
                 )
                 return
-            if qref.part is not None and qref.kind not in ("dataframe", "claim", "table"):
+            if qref.part is not None and qref.kind not in ("dataframe", "claim", "table", "chart"):
                 problems.append(
                     _at(Problem, source_file, table, field, (line, raw_href), f"broken cross-link '{raw_href}' — a #part names a series of a "
-                        f"dataframe or a value of a claim/table, and a {qref.kind} has neither.",
+                        f"dataframe, a point of a chart or a value of a claim/table, and a {qref.kind} has none of these.",
                     )
                 )
                 return
@@ -3334,11 +3356,13 @@ def check_claims(
     # 3. Verify every inline #part and cb:claim/...#part prose citation across all prose surfaces
     # A table's values, by (pipeline, name): a numbered link to a cell is checked as a claim's is
     loaded_tables: dict[tuple[str, str], Any] = {}
+    #: And a chart's points
+    loaded_charts: dict[tuple[str, str], Any] = {}
     _DISPLAY_ONLY = object()  # a table that is a display file alone
 
     def _load_target_claim(target_pipe: str, claim_name: str, from_dir: Path, ref_raw: AssetRef) -> Optional[Any]:
         kind = ref_raw.kind
-        cache: dict = loaded_tables if kind == "table" else loaded_claims
+        cache: dict = {"table": loaded_tables, "chart": loaded_charts}.get(kind, loaded_claims)
         if (target_pipe, claim_name) in cache:
             return cache[(target_pipe, claim_name)]
         whole = AssetRef(
@@ -3361,6 +3385,9 @@ def check_claims(
                 cache[(target_pipe, claim_name)] = tdata
                 return tdata
             return None
+        if kind == "chart":
+            cache[(target_pipe, claim_name)] = claims_mod._points_of(str(whole), loc)
+            return cache[(target_pipe, claim_name)]
         if isinstance(loc, ClaimLocation):
             cdata = claims_mod.load_from_location(str(whole), loc)
             cache[(target_pipe, claim_name)] = cdata
@@ -3441,8 +3468,8 @@ def check_claims(
                     problems.append(
                         _at(Problem, source_file, table, field, link, f"{written}: {given} "
                             + ("check" if len(link.query) > 1 else "checks")
-                            + " a claim's or a table's value against its label, so it belongs on a link to one value "
-                            "(cb:claim/<name>#<key> or cb:table/<name>#<row>/<column>); on this link it would check nothing.",
+                            + " a claim's, a table's or a chart's value against its label, so it belongs on a link to one value "
+                            "(cb:claim/<name>#<key>, cb:table/<name>#<row>/<column> or cb:chart/<name>#<line>/<date>); on this link it would check nothing.",
                         )
                     )
                 continue
@@ -3947,6 +3974,7 @@ def _run_checks(manifest, base_dir, within_days, today, policy_label, skip_outpu
     warn_of_tags_alike(manifest, base_dir)
     warn_of_files_declared_twice(manifest, base_dir)
     warn_of_chart_scripts(manifest, base_dir)
+    warn_of_charts_with_no_source(manifest, base_dir)
     warn_of_unread_endings(manifest, base_dir)
     problems = [
         *check_links(manifest, base_dir),

@@ -20,11 +20,21 @@ The file written defines these commands:
   those, and a ``\\PackageError`` saying so where neither is. A table of
   data alone (a ``.csv`` or ``.toml`` ``path``) has no ``\\cbtable``: its
   values are what is exported, and it is said only when the paper cites it.
+- ``\\cbfigure[opts]{name}``: a chart as a whole figure: its ``name`` as the
+  caption, ``\\label{fig:name}``, the picture, and under it ``\\cbnotes{name}``:
+  its ``caption`` as a note, and the line of its sources
+  (:mod:`chartbook.sourcing`). In a figure of the paper's own,
+  ``\\cbchart`` and ``\\cbnotes`` are those two parts.
 
 Values: every claim and structured table of the pipeline, under
 ``claim/<name>`` and ``table/<name>``, and every one of another pipeline that
 the paper cites (``\\cbval`` or ``\\cbcheck``) under the name it is cited by,
-read from the lockfile's pins as ``chartbook.claims.load`` reads them.
+read from the lockfile's pins as ``chartbook.claims.load`` reads them. Of a
+chart, which has thousands of points, only those the paper cites.
+
+The charts written as text in ``chartbook.toml`` are drawn first
+(:mod:`chartbook.textcharts`): a paper is often compiled inside the build,
+before ``chartbook run`` would draw them.
 
 The file needs e-TeX (``\\ifcsname``), as every engine in use has. It
 changes ``@``'s catcode while it is read and puts it back as it found it.
@@ -56,6 +66,7 @@ GRAPHIC_SUFFIXES = (".pdf", ".png", ".eps", ".jpg", ".jpeg")
 _UNSAFE_PATH = re.compile(r"[%#{}\\~^&$\s]")
 _CBVAL_RE = re.compile(r"\\cbval(?:link)?\s*\{([^{}]*)\}\s*\{([^{}]*)\}")
 _CBTABLE_RE = re.compile(r"\\cbtable\s*(?:\[[^\[\]{}]*\])?\s*\{([^{}]*)\}")
+_WITH_NOTES_RE = re.compile(r"\\cb(?:figure|notes)\s*(?:\[[^\[\]{}]*\])?\s*\{([^{}]*)\}")
 #: A table whose own file is one of these is data alone: ``\\cbtable`` has nothing to include for it
 DATA_SUFFIXES = (".csv", ".toml")
 
@@ -179,6 +190,22 @@ def _cited(tex_files: list[Path]) -> list[str]:
     return list(written)
 
 
+def _cited_points(tex_files: list[Path]) -> dict[str, set]:
+    """Each chart whose points the paper cites, as written, with the points: ``{"chart/yields": {"dgs10/2026-12-31"}}``."""
+    from chartbook import claims as claims_mod
+    from chartbook.texir import unescape_ref
+
+    found: dict[str, set] = {}
+    written = [(unescape_ref(m.group(1)), m.group(2)) for text in _paper_text(tex_files) for m in _CBVAL_RE.finditer(text)]
+    for hit in claims_mod.scan_tex_cbchecks(tex_files, follow_inputs=False):
+        if hit.raw_ref and "#" in hit.raw_ref:
+            written.append(tuple(hit.raw_ref.split("#", 1)))  # type: ignore[arg-type]
+    for asset, part in written:
+        if "chart/" in asset:
+            found.setdefault(asset.strip(), set()).add(part.strip())
+    return found
+
+
 def _cited_tables(tex_files: list[Path]) -> set[str]:
     """The names the paper's ``\\cbtable`` gives."""
     return {m.group(1).strip() for text in _paper_text(tex_files) for m in _CBTABLE_RE.finditer(text)}
@@ -214,7 +241,34 @@ def _load(ref_text: str, base: Path):
         return tables_mod.load(ref_text, project_dir=base)
     if ref.kind == "claim":
         return claims_mod.load(ref_text, project_dir=base)
-    raise ValueError(f"{ref_text!r} names a {ref.kind}; \\cbval reads claims and tables")
+    if ref.kind == "chart":
+        from chartbook import charts as charts_mod
+
+        return charts_mod.load(ref_text, project_dir=base)
+    raise ValueError(f"{ref_text!r} names a {ref.kind}; \\cbval reads claims, tables and charts")
+
+
+def _draw_its_charts(base: Path, manifest: Mapping[str, Any], warnings: list[str]) -> None:
+    """Draw the charts that are written as text, each by itself: one whose data are not built yet is said, and the others drawn."""
+    from chartbook import textcharts
+
+    for name in textcharts.names_in(manifest):
+        try:
+            textcharts.draw(base, [name], manifest=manifest)
+        except (ValueError, OSError, ModuleNotFoundError) as error:
+            warnings.append(str(error))
+
+
+def _notes_of(name: str, manifest: Mapping[str, Any], base: Path) -> tuple[str, Optional[str]]:
+    """What ``\\cbnotes`` puts under a chart, its caption as a note and then its sources, each on a line; and its line of sources, None where nothing says them."""
+    from chartbook.sourcing import sources_line
+
+    caption = manifest["charts"][name].get("caption")
+    sources = sources_line("chart", name, manifest, base)
+    lines = [*([f"Note: {caption.strip()}"] if isinstance(caption, str) and caption.strip() else []), *([sources] if sources else [])]
+    if not lines:
+        return "", sources
+    return r"{\par\smallskip\footnotesize\raggedright " + r"\par ".join(map(_latex_text, lines)) + r"\par}", sources
 
 
 def _written_path(target: Path, relative_to: Path) -> tuple[str, bool]:
@@ -374,6 +428,8 @@ def _csname(prefix: str, *names: str) -> str:
 HEADER = r"""% Written by `chartbook export tex`: values and exhibits of {pipeline}. Do not edit; export again.
 % \cbval{{claim/<name>}}{{<part>}} gives a value; \cbtable[<opts>]{{<name>}} and \cbchart[<opts>]{{<name>}}
 % an exhibit (\includegraphics needs \usepackage{{graphicx}}). Paths are relative to {relative_to}.
+% \cbfigure[<opts>]{{<name>}} is a chart as a whole figure, with its caption, \label{{fig:<name>}}, note and sources;
+% \cbnotes{{<name>}} is the note and the sources alone, for a figure of your own.
 \edef\cbexportrestoreat{{\catcode64=\the\catcode64\relax}}
 \catcode64=11\relax
 """
@@ -428,6 +484,16 @@ MACROS = r"""\newif\ifcbLinks
     \expandafter\@firstoftwo\else\expandafter\@secondoftwo\fi
   {{\csname cb@chart@\detokenize{{#2}}\endcsname{{#1}}}}%
   {{\PackageError{{chartbook}}{{No chart \detokenize{{#2}} in the export}}{{Export again with chartbook export tex, or check the name.}}}}}}
+\newcommand\cbfigure[2][width=\linewidth]{{%
+  \ifcsname cb@figure@\detokenize{{#2}}\endcsname
+    \expandafter\@firstoftwo\else\expandafter\@secondoftwo\fi
+  {{\csname cb@figure@\detokenize{{#2}}\endcsname{{#1}}}}%
+  {{\PackageError{{chartbook}}{{No chart \detokenize{{#2}} in the export}}{{Export again with chartbook export tex, or check the name.}}}}}}
+\newcommand\cbnotes[1]{{%
+  \ifcsname cb@notes@\detokenize{{#1}}\endcsname
+    \expandafter\@firstoftwo\else\expandafter\@secondoftwo\fi
+  {{\csname cb@notes@\detokenize{{#1}}\endcsname}}%
+  {{\PackageError{{chartbook}}{{No chart \detokenize{{#1}} in the export}}{{Export again with chartbook export tex, or check the name.}}}}}}
 """
 
 
@@ -484,10 +550,14 @@ def export_tex(
         rel_dir = out.parent
     report = ExportReport(output=out, relative_to=rel_dir, warnings=warnings)
 
+    _draw_its_charts(base, manifest, warnings)
     values: dict[tuple[str, str], str] = {}
+    cited_points = _cited_points(scanned)
 
     def add(asset: str, data) -> None:
         for part, value in iter_parts(data):
+            if asset in cited_points and part not in cited_points[asset]:
+                continue
             text = render_value(value)
             if text is not None:
                 values.setdefault((asset, part), text)
@@ -554,6 +624,7 @@ def export_tex(
     report.values = len(values)
 
     cited_tables = _cited_tables(scanned)
+    noted = {m.group(1).strip() for text in _paper_text(scanned) for m in _WITH_NOTES_RE.finditer(text)}
     for section, prefix in (("tables", "cb@table@"), ("charts", "cb@chart@")):
         for name, entry in (manifest.get(section) or {}).items():
             notes: list[str] = []
@@ -577,6 +648,16 @@ def export_tex(
                 warnings.append(f"{noun}/{name}: {why}")
                 body = r"\PackageError{chartbook}{" + _latex_text(f"{noun}/{name}: {why}") + "}{}"
             lines.append(r"\expandafter\def" + _csname(prefix, name) + "#1{" + body + "}\n")
+            if section == "charts":
+                under, sources = _notes_of(name, manifest, base)
+                if sources is None and name in noted:
+                    warnings.append(f"chart/{name}: nothing says its sources: give its dataframe `sources`, or the chart a `sources_line`")
+                title = entry.get("name") if isinstance(entry.get("name"), str) and entry["name"].strip() else name
+                lines.append(r"\expandafter\def" + _csname("cb@notes@", name) + "{" + under + "}\n")
+                lines.append(
+                    r"\expandafter\def" + _csname("cb@figure@", name) + r"#1{\begin{figure}\centering\caption{" + _latex_text(title)
+                    + r"}\label{fig:" + name + "}" + body + under + "\\end{figure}}\n"
+                )
             report.exhibits += how is not None
 
     lines.append(

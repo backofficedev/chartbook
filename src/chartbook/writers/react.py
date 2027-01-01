@@ -33,7 +33,7 @@ import posixpath
 import re
 import shutil
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
 from typing import Optional
@@ -42,6 +42,8 @@ from urllib.parse import quote, unquote
 from chartbook import jsonfile
 from chartbook.models import scores_said
 from chartbook.snapshot import let_through_said
+from chartbook.textcharts import NEW_PLOT as _NEW_PLOT
+from chartbook.textcharts import figure_from_html, points
 from chartbook.writers import react_nav
 from chartbook.writers.sphinx import REACT_SEGMENT, SphinxWriter, _local_name, _slug, react_route
 
@@ -285,11 +287,6 @@ def _decode(values):
     return values if isinstance(values, list) else None
 
 
-#: A call that draws a figure: ``Plotly.newPlot(`` and the id of the element, in quotes. Plotly's own
-#: bundle, which ``write_html`` puts in the file by default, holds ``Plotly.newPlot(`` with no quote after it
-_NEW_PLOT = re.compile(r"Plotly\.newPlot\(\s*[\"']")
-#: The call after it that gives an animation its frames, to where they begin: plotly.py puts this id in single quotes
-_ADD_FRAMES = re.compile(r"""Plotly\.addFrames\(\s*(?:"[^"]*"|'[^']*')\s*,""")
 #: A ``<script src="...">`` tag, whose script is on the web or in a file beside the chart: the frame of a chart from a store
 #: runs neither, so a Plotly chart is drawn from its figure there
 _EXTERNAL_SCRIPT_RE = re.compile(r'<script\b[^>]*(?<![\w-])src\s*=\s*["\']?\s*[^\s"\'>]', re.IGNORECASE)
@@ -341,45 +338,6 @@ def draws_with_blocked_scripts(html: str) -> bool:
         if _EXTERNAL_IMPORT_RE.search(text) and _EXTERNAL_IMPORT_RE.search(_SCRIPT_COMMENT.sub("", text)):
             return True
     return False
-
-
-def figure_from_html(html: str) -> Optional[dict]:
-    """The figure (``data``, ``layout``, and the ``frames`` of an animation) a Plotly HTML file draws; None if there is none, or it cannot be read.
-
-    The file is anyone's who can write to a store, in a catalog: whatever it
-    holds, this returns a figure whose traces are objects, or None.
-    """
-    decoder = json.JSONDecoder()
-
-    def value(i):
-        while html[i].isspace():
-            i += 1
-        found, i = decoder.raw_decode(html, i)
-        while html[i].isspace():
-            i += 1
-        return found, i + 1  # past the comma
-
-    for match in _NEW_PLOT.finditer(html):
-        try:
-            _, i = value(match.end() - 1)  # the element's id
-            data, i = value(i)
-            layout, i = value(i)
-        except (ValueError, IndexError, RecursionError):
-            continue
-        if isinstance(data, list) and isinstance(layout, dict) and all(isinstance(t, dict) for t in data):
-            figure = {"data": data, "layout": layout}
-            added, after = _ADD_FRAMES.search(html, i), _NEW_PLOT.search(html, i)
-            if added is not None and (after is None or added.start() < after.start()):
-                try:
-                    frames, _ = value(added.end())
-                except (ValueError, IndexError, RecursionError):
-                    frames = None
-                if isinstance(frames, list) and frames and all(
-                    isinstance(frame, dict) and isinstance(frame.get("data", []), list) and all(isinstance(t, dict) for t in frame.get("data", [])) for frame in frames
-                ):
-                    figure["frames"] = frames
-            return figure
-    return None
 
 
 def _number(x) -> Optional[float]:
@@ -1018,7 +976,7 @@ def notebook_cells(notebook: dict) -> list:
 # --- what each field may be, on a page ------------------------------------------
 
 #: The fields a page shows as text; a field that is not text is left out.
-_TEXT = ("name", "description", "frequency", "units", "observation_period", "release_lag", "release_timing",
+_TEXT = ("name", "description", "caption", "sources_line", "frequency", "units", "observation_period", "release_lag", "release_timing",
          "pull_method", "maintainer", "glimpse", "date_col", "code_changed_at", "repo_url", "site_url", "collection", "format",
          "seasonal_adjustment", "start_date", "mnemonic", "excel_path", "license", "license_expiration", "restrictions",
          "provider_contact", "date_cleared_by_iv_and_v", "last_legal_clearance_date", "last_cleared_by")
@@ -1226,7 +1184,7 @@ _SEGMENT = REACT_SEGMENT
 _KIND_OF_SEGMENT = {segment: kind for kind, segment in REACT_SEGMENT.items()} | {"dataframe": "Dataframe"}
 #: The fields of a record from the store the pages show, beside those every record has.
 _STORED_FIELDS = (
-    "frequency", "units", "observation_period", "release_lag", "release_timing", "sources", "providers",
+    "caption", "sources_line", "frequency", "units", "observation_period", "release_lag", "release_timing", "sources", "providers",
     "provider_links", "pull_method", "date_col", "glimpse", "metrics", "file_count", "extensions",
     "body", "spec_hash", "values", "table", "key_col", "key_cols", "tier", "data_format", "bounds", "verified_by", "provenance",
     "tex", "format", "collection", "lead", "order",
@@ -1238,7 +1196,7 @@ _STORED_FIELDS = (
 _SHOWN_FIELDS = (
     "kind", "id", "name", "description", "pipeline", "tags", "snapshots", "content_hash", "spec_hash", "size_bytes", "inputs",
     "current", "columns", "column_count", "row_count", "date_range", "date_col", "glimpse", "last_dates",
-    "frequency", "units", "observation_period", "release_lag", "release_timing", "sources", "providers",
+    "caption", "sources_line", "frequency", "units", "observation_period", "release_lag", "release_timing", "sources", "providers",
     "provider_links", "pull_method", "metrics", "stale_inputs", "trained_with", "trained_from", "inputs_now",
     "pinned_inputs", "maintainer", "contributors", "os_compatibility", "repo_url", "site_url", "code_changed_at",
     "scripts", "dependencies", "file_count", "extensions", "files", "series", "links_out", "cited_by",
@@ -1284,6 +1242,8 @@ class ReactWriter(SphinxWriter):
     manifest = None
     #: The folder :meth:`write` lays the site out in, while and after it does: which snapshots' own sites are there
     _html_dir = None
+    #: The points of each chart that a page links to, by its ID (:meth:`_with_its_points`)
+    _points: dict = field(default_factory=dict)
     #: The page of each declared notebook and note, by its file (:meth:`_pages_by_file`)
     _files_with_pages: Optional[dict] = None
 
@@ -1340,9 +1300,9 @@ class ReactWriter(SphinxWriter):
         if view.get("kind") == "Chart":
             # The series it names: a catalog's own record of it counts documented columns, which a chart has none of
             view["series"] = (stored or record).get("series") or []
-            from chartbook.provenance import drawn_from
+            from chartbook.provenance import sources_line
 
-            view["drawn_from"] = drawn_from(record, self.records)
+            view["sources_line"] = sources_line(record, self.records)
         location = record.get("location") or {}
         view["location"] = {
             k: location[k]
@@ -1481,8 +1441,8 @@ class ReactWriter(SphinxWriter):
                 payload["search"] = {"tab": "columns", "part": part}
             else:
                 payload["search"] = {"part": part}
-            if kind in ("Claim", "Table"):
-                tip = self._claim_part_tooltip(target_rec, part)
+            if kind in ("Claim", "Table", "Chart"):
+                tip = self._claim_part_tooltip(target_rec if kind != "Chart" else self._with_its_points(target_rec), part)
                 if tip:
                     payload["tooltip"] = tip
         pinned = self._pinned_entry(target_rec, pipeline_id, deps)
@@ -1585,6 +1545,23 @@ class ReactWriter(SphinxWriter):
             "tooltip": f"{whole} is in the pinned dependency {dep_id}{pinned}, which this site does not show: not drawn here",
             "dependency": dep_id,
         }
+
+    def _with_its_points(self, record: dict) -> dict:
+        """A chart's record with the points it was drawn from as ``values``, as a claim's record has them; as it is, for a chart that a script drew."""
+        if record["id"] not in self._points:
+            location = record.get("location") or {}
+            path = Path(location["resolved_path"]) if location.get("kind") == "file" and location.get("resolved_path") else None
+            if path is None and self._html_dir is not None:
+                path = self._chart_file(record, self._html_dir)
+            values: dict = {}
+            if path is not None and path.suffix.lower() == ".html":
+                try:
+                    figure = figure_from_html(path.read_text(encoding="utf-8", errors="replace"))
+                    values = {key: line.to_dict() for key, line in points(figure).items()} if figure is not None else {}
+                except (OSError, ValueError):  # not built, or written by someone else: no title
+                    values = {}
+            self._points[record["id"]] = values
+        return {**record, "values": self._points[record["id"]]}
 
     @staticmethod
     def _claim_part_tooltip(record: dict, part: str) -> Optional[str]:

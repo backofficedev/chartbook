@@ -2736,11 +2736,11 @@ class TexMacroProblem:
 #: How far after a citation a unit typed for its number is looked for
 _UNIT_IS_WITHIN = 40
 CBVAL_AT = re.compile(r"\\cbval(?:link)?\s*\{([^{}]*)\}\s*\{([^{}]*)\}")
-_EXHIBIT_AT = re.compile(r"\\cb(table|chart)\s*(?:\[[^\[\]{}]*\])?\s*\{([^{}]*)\}")
+_EXHIBIT_AT = re.compile(r"\\cb(table|chart|figure|notes)\s*(?:\[[^\[\]{}]*\])?\s*\{([^{}]*)\}")
 #: A macro's parameter (``#1``): an argument of a definition's body, which names nothing until the macro is used
 _TEX_PARAMETER = re.compile(r"#+\d")
 #: The macros a paper types, each with what it does; the file `chartbook export tex` writes defines them
-CB_MACROS = ("cbcheck", "cbval", "cbvallink", "cbtable", "cbchart", "cbchecklink", "cbclaimsappendix")
+CB_MACROS = ("cbcheck", "cbval", "cbvallink", "cbtable", "cbchart", "cbfigure", "cbnotes", "cbchecklink", "cbclaimsappendix")
 #: What else begins with ``\cb`` and is no mistake: the switches of that file, and macros of LaTeX and of the changebar package
 _OTHER_CB_MACROS = frozenset({"cbLinkstrue", "cbLinksfalse", "cbexportrestoreat", "cbezier", "cbstart", "cbend", "cbdelete", "cbcolor"})
 _CB_MACRO_AT = re.compile(r"\\(cb[A-Za-z]+)(?![A-Za-z@])")
@@ -2816,7 +2816,7 @@ _NOT_PROSE_ARGUMENTS = {
     **dict.fromkeys((
         "label", "ref", "eqref", "pageref", "autoref", "cref", "Cref", "nameref", "vref", "cite", "citep", "citet", "citealp", "citealt",
         "citeauthor", "citeyear", "parencite", "textcite", "autocite", "footcite", "includegraphics", "ensuremath", "linespread", "setstretch",
-        "color", "textcolor", "scalebox", "cbtable", "cbchart",
+        "color", "textcolor", "scalebox", "cbtable", "cbchart", "cbfigure", "cbnotes",
     ), 1),
     **dict.fromkeys(("fontsize", "cbcheck", "cbval", "cbvallink"), 2),
     **dict.fromkeys(("cbchecklink", "definecolor"), 3),
@@ -2949,6 +2949,11 @@ def _value_key(found: "re.Match") -> tuple:
             units.unit_words_after(found.string, found.end(), latex=True))
 
 
+def _exhibit_kind(found: "re.Match") -> str:
+    """What a match of :data:`_EXHIBIT_AT` names: a table, or for ``\\cbchart``, ``\\cbfigure`` and ``\\cbnotes`` a chart."""
+    return "table" if found.group(1) == "table" else "chart"
+
+
 def _exhibit_key(found: "re.Match") -> tuple:
     """What a ``\\cbtable`` or ``\\cbchart`` (a match of :data:`_EXHIBIT_AT`) is checked by: the macro and the name."""
     return (f"cb{found.group(1)}", found.group(2).strip())
@@ -2979,7 +2984,7 @@ def tex_macros(tex_paths: Sequence[Union[str, Path]], project_dir: Union[str, Pa
                     found.append((path, number, value.group(0), unescape_ref(value.group(1)).split("#", 1)[0].strip()))
             for exhibit in _EXHIBIT_AT.finditer(line):
                 if not _TEX_PARAMETER.search(exhibit.group(2)):
-                    found.append((path, number, exhibit.group(0), f"{exhibit.group(1)}/{exhibit.group(2).strip()}"))
+                    found.append((path, number, exhibit.group(0), f"{_exhibit_kind(exhibit)}/{exhibit.group(2).strip()}"))
     return found
 
 
@@ -3086,8 +3091,8 @@ def check_tex_macros(
                     seen.append(found.group(0))
                 if cited is not None:
                     cited.add(_exhibit_key(found))
-                kind, name = found.group(1), found.group(2).strip()
-                macro, named = f"cb{kind}", f"{kind}/{name}"
+                kind, name = _exhibit_kind(found), found.group(2).strip()
+                macro, named = f"cb{found.group(1)}", f"{kind}/{name}"
                 section = f"{kind}s"
                 entry = (manifest.get(section) or {}).get(name)
                 if not isinstance(entry, Mapping):
@@ -3102,6 +3107,8 @@ def check_tex_macros(
                         )
                     )
                     continue
+                if macro == "cbnotes":
+                    continue  # the lines under a chart, whatever its file is
                 how, _path, why = export_tex._exhibit(dict(entry), base_dir, base_dir)
                 if how is None:
                     own = entry.get("path") if isinstance(entry.get("path"), str) else ""
@@ -3284,14 +3291,24 @@ def _old_in_the_export(ref_text: str, part: str, data: Any, exported: Mapping[Pa
     return said
 
 
+def _points_of(ref_text: str, location: object):
+    """The points of a chart, for a citation of one of them."""
+    from chartbook import charts
+    from chartbook.resolve import FileLocation
+
+    if not isinstance(location, FileLocation):
+        raise TypeError(f"{ref_text!r} is not a chart.")
+    return charts.load_from_location(ref_text, location)
+
+
 def _cbval_problem(ref_text: str, part: str, base_dir: Path, loaded: dict) -> Optional[str]:
     """What is wrong with ``\\cbval{ref_text}{part}``; None where it names a value (or cannot be read in a check for want of a pin)."""
     try:
         ref = parse_asset_ref(ref_text, require_kind=True)
     except ValueError as err:
         return str(err)
-    if ref.kind not in ("claim", "table"):
-        return f"{ref_text!r} names a {ref.kind}; \\cbval reads claims and tables"
+    if ref.kind not in ("claim", "table", "chart"):
+        return f"{ref_text!r} names a {ref.kind}; \\cbval reads claims, tables and charts"
     if ref.part is not None:
         return f"{ref_text!r}: \\cbval takes the part as its second argument, \\cbval{{{ref_text.split('#', 1)[0]}}}{{{ref.part}}}"
     try:
@@ -3311,6 +3328,8 @@ def _cbval_problem(ref_text: str, part: str, base_dir: Path, loaded: dict) -> Op
                     loaded[ref_text] = None
                 else:
                     loaded[ref_text] = tables_mod.load_from_location(ref_text, loc)
+            elif ref.kind == "chart":
+                loaded[ref_text] = _points_of(ref_text, loc)
             else:
                 if not isinstance(loc, ClaimLocation):
                     return f"{ref_text!r} is not a claim"
@@ -3404,13 +3423,13 @@ def check_tex_files(
         except ValueError as err:
             results.append(TexCheckResult(index=idx, hit=hit, ok=False, message=str(err), fault="ref"))
             continue
-        if asset.kind not in ("claim", "table"):
+        if asset.kind not in ("claim", "table", "chart"):
             results.append(
                 TexCheckResult(
                     index=idx,
                     hit=hit,
                     ok=False,
-                    message=f"\\cbcheck ref {hit.raw_ref!r} names a {asset.kind}; \\cbcheck only checks claim/... or table/... values.",
+                    message=f"\\cbcheck ref {hit.raw_ref!r} names a {asset.kind}; \\cbcheck only checks claim/..., table/... or chart/... values.",
                     fault="ref",
                 )
             )
@@ -3451,6 +3470,8 @@ def check_tex_files(
                     if not isinstance(loc, TableBundleLocation):
                         raise TypeError(f"{whole_key!r} is not a table.")
                     loaded_cache[whole_key] = tables_mod.load_from_location(whole_key, loc)
+                elif asset.kind == "chart":
+                    loaded_cache[whole_key] = _points_of(whole_key, loc)
                 else:
                     if not isinstance(loc, ClaimLocation):
                         raise TypeError(f"{whole_key!r} is not a claim.")

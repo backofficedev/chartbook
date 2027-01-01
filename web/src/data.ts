@@ -174,8 +174,10 @@ export interface Rec {
   page_cb_links?: Record<string, Record<string, CbLink>>;
   /** Assets or site pages linking to this record via cb: links */
   cited_by?: string[];
-  /** Of a chart: the sources behind it, through models and tables too, and the pipelines whose data this site has nothing of (chartbook.provenance.drawn_from) */
-  drawn_from?: { sources: string[]; pipelines: string[] };
+  /** Of a chart: the note under it */
+  caption?: string;
+  /** Of a chart: the line that says where its data are from, whole, or "" (chartbook.provenance.sources_line) */
+  sources_line?: string;
   links_out?: string[];
   /** Per-column series metadata (description, unit, bounds, range) */
   series_meta?: Record<string, { description?: string; unit?: string; units?: string; bounds?: string; range?: { min?: number; max?: number } }>;

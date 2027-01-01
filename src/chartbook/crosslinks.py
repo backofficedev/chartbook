@@ -918,8 +918,8 @@ def extract_links(
 
 
 def names_a_value(link: ProseLink) -> bool:
-    """Whether *link* is to one value of a claim or a table: ``#key``, ``cb:claim/x#key``, ``cb:table/t#row/column``."""
-    return link.error is None and link.ref is not None and link.ref.kind in ("claim", "table") and link.ref.part is not None
+    """Whether *link* is to one value of a claim, a table or a chart: ``#key``, ``cb:claim/x#key``, ``cb:table/t#row/column``, ``cb:chart/c#line/date``."""
+    return link.error is None and link.ref is not None and link.ref.kind in ("claim", "table", "chart") and link.ref.part is not None
 
 
 def is_its_own_label(link: ProseLink) -> bool:
@@ -1834,7 +1834,7 @@ def _tex_table_links(r, rid, base_dir, pipe_id, deps, pipeline_ids, unpub, outgo
             ref = parse_asset_ref(hit.raw_ref, require_kind=True)
         except ValueError:
             continue
-        if ref.kind not in ("claim", "table"):
+        if ref.kind not in ("claim", "table", "chart"):
             continue
         qref, err = qualify_ref(ref, pipe_id, deps, pipeline_ids)
         if err or qref is None:

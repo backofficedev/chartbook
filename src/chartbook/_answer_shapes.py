@@ -395,6 +395,7 @@ KEYS = {
 
 OBJECTS = {
     "asset": "id kind pipeline? name? description?",
+    "drawn_chart": "id paths changed",
     "listed_asset": "+asset commit? made_at? store? content_hash? folder?",
     "listed_dataframe": "+listed_asset row_count? columns[column]?",
     "column": "column dtype",
@@ -523,6 +524,8 @@ RESULTS = {
     "catalog init": "catalog made",
     "catalog migrate": "catalog without_snapshot[unmoved]",
     "catalog open": "catalog site url opened up_to_date?",
+    "charts draw": "charts[drawn_chart]",
+    "charts get": _VALUE,
     "claims audit": _AUDIT,
     "claims audit --impact": "id assets[impacted_asset] citations[impacted_citation] depth_capped catalog? pipeline_count pipeline?",
     "claims check-tex": "passed citation_count citations[citation] tex_files appendices",

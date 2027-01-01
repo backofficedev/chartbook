@@ -1310,7 +1310,7 @@ class SphinxWriter:
         ]
         depends_on_inputs = self._chart_inputs(record, self.page_path(record))
         from chartbook.config import untrusted_source
-        from chartbook.provenance import drawn_from
+        from chartbook.provenance import drawn_from, sources_line
         from chartbook.sitefiles import TABLE_FILES, not_built, not_built_text
 
         chart_ext = Path(location.get("path", "") or ".html").suffix.lower() or ".html"
@@ -1340,7 +1340,8 @@ class SphinxWriter:
             chart_kind=chart_kind,
             chart_said=chart_said,
             chart_sources=drawn_from(record, self.records)["sources"],
-            sources_said=self._sources_said(record),
+            sources_line=sources_line(record, self.records),
+            caption=record.get("caption") if isinstance(record.get("caption"), str) else None,
             dataframe_id=dataframe_id,
             dataframe_manifest=dataframe_manifest,
             depends_on_inputs=depends_on_inputs,
@@ -3402,13 +3403,6 @@ class SphinxWriter:
             lines += ["", f"And {parts['more']:,} more."]
         return lines + [""]
 
-    def _sources_said(self, record: dict) -> list:
-        """The sources behind a chart, as the line under it names them; those of a pipeline this site has nothing of, by the pipeline."""
-        from chartbook.provenance import drawn_from
-
-        found = drawn_from(record, self.records)
-        return [*found["sources"], *(f"data of {pipeline}" for pipeline in found["pipelines"])]
-
     def _stored_chart_specs(self, record: dict, stored: dict, prefix: str) -> list:
         """The "Chart Specs" table of a chart shown from the store: the fields its record gives, and its file in the newest snapshot's site that has it."""
         rows = [("Chart Name", _as_text(record.get("name")) or _as_text(_local_name(record))), ("Chart ID", f"`{_local_name(record)}`")]
@@ -3420,7 +3414,9 @@ class SphinxWriter:
         ):
             rows.append((label, _as_text(stored.get(key))))
         rows.append(("Data Series", ", ".join(_texts(stored.get("series")))))
-        rows.append(("Sources", ", ".join(_as_text(one) for one in self._sources_said(record))))
+        from chartbook.provenance import sources_line
+
+        rows += [("Note", _as_text(stored.get("caption"))), ("Sources", _as_text(sources_line(record, self.records).removeprefix("Sources: ")))]
         held = next((e for e in record.get("snapshots") or [] if isinstance(e, dict) and e.get("present")), None)
         ext = self._stored_chart_ext(record)
         site = self._site_of(record["pipeline"], held, prefix, f"_static/{_slug(record['pipeline'])}/{_local_name(record)}{ext}") if held and ext != ".svg" else ""
