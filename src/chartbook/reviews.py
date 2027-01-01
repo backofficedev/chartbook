@@ -624,8 +624,19 @@ def _method_holds(review: Mapping[str, Any], target: Mapping[str, Any]) -> str:
 
 
 def _not_said_in(review: Mapping[str, Any], target: Mapping[str, Any]) -> bool:
-    """Whether *review* is of the method of a claim whose pin, from before 0.9.2, does not say it, and whose snapshot is not at hand: nothing is known to have changed."""
-    return target.get("kind") == "Claim" and review.get("scope") == "method" and not target.get("method_hash") and not reviewed.is_of_definition(review.get("target_hash"), target)
+    """Whether *review* is of the method of a claim or a table whose pin, from before 0.9.2, does not say it, and whose snapshot is not at hand: nothing is known to have changed.
+
+    A table's pin says it where its entry has more than its definition
+    (:func:`chartbook.hashing.method_of_a_table`), which the review lists.
+    """
+    from chartbook import hashing
+
+    if review.get("scope") != "method" or target.get("method_hash") or reviewed.is_of_definition(review.get("target_hash"), target):
+        return False
+    seen = review.get(reviewed.DEFINITION)
+    if target.get("kind") == "Table" and isinstance(seen, Mapping) and target.get("spec_hash"):
+        return hashing.method_of_a_table(target["spec_hash"], seen) == review.get("target_hash")
+    return target.get("kind") == "Claim"
 
 
 def _text_holds(review: Mapping[str, Any], target: Mapping[str, Any]) -> str:
