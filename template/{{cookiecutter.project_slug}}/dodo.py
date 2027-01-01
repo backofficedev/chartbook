@@ -255,6 +255,7 @@ def task_summary_stats():
         "./src/settings.py",
 {%- if cookiecutter.include_fred %}
         "./src/pull_fred.py",
+        DATA_DIR / "fred.parquet",
 {%- endif %}
         "./src/example_table.py",
         "./src/pandas_to_latex_demo.py",
@@ -282,6 +283,7 @@ def task_example_plot():
     """Example plots"""
 {%- if cookiecutter.include_fred %}
     file_dep = [Path("./src") / file for file in ["settings.py", "example_plot.py", "pull_fred.py"]]
+    file_dep.append(DATA_DIR / "fred.parquet")
 {%- else %}
     file_dep = [Path("./src") / file for file in ["settings.py", "example_plot.py"]]
 {%- endif %}
@@ -342,7 +344,7 @@ notebook_tasks = {
 {%- if cookiecutter.include_fred %}
     "02_example_with_dependencies.ipynb.py": {
         "path": "./src/02_example_with_dependencies.ipynb.py",
-        "file_dep": ["./src/settings.py", "./src/pull_fred.py"],
+        "file_dep": ["./src/settings.py", "./src/pull_fred.py", DATA_DIR / "fred.parquet"],
         "targets": [OUTPUT_DIR / "GDP_graph.png"],
     },
 {%- endif %}
@@ -354,6 +356,8 @@ notebook_tasks = {
             "./src/pull_fred.py",
             "./src/pull_ofr_api_data.py",
             "./src/pull_public_repo_data.py",
+            DATA_DIR / "fred.parquet",
+            DATA_DIR / "ofr_public_repo_data.parquet",
         ],
         "targets": [
             OUTPUT_DIR / "repo_rate_spikes_and_relative_reserves_levels.png",
@@ -471,6 +475,7 @@ def task_example_r_script():
     file_dep = [
 {%- if cookiecutter.include_fred %}
         "./src/pull_fred.py",
+        DATA_DIR / "fred.parquet",
 {%- endif %}
         "./src/example_r_plot.r"
     ]
@@ -494,7 +499,7 @@ def task_example_r_script():
 rmarkdown_tasks = {
     "04_example_regressions.Rmd": {
 {%- if cookiecutter.include_fred %}
-        "file_dep": ["./src/pull_fred.py"],
+        "file_dep": ["./src/pull_fred.py", DATA_DIR / "fred.parquet"],
 {%- else %}
         "file_dep": [],
 {%- endif %}

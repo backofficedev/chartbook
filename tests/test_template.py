@@ -1300,8 +1300,8 @@ class TestARunWithNothingChangedRunsNothing:
     ], ids=["with_chartbook", "full", "latex", "full_without_fred"])
 
     @variants
-    def test_every_task_lists_the_scripts_it_runs_and_what_they_import(self, template_dir, temp_dir, context):
-        """A change to one of them makes the task run again: `summary_stats` ran a script it did not list."""
+    def test_every_task_lists_the_scripts_it_runs_what_they_import_and_the_data_they_read(self, template_dir, temp_dir, context):
+        """A change to one of them makes the task run again: `summary_stats` ran a script it did not list, and new data of FRED made no new plot."""
         project = Path(generate_project(template_dir, temp_dir, context))
         (project / "listed.py").write_text(
             "import json, runpy\n"
@@ -1309,7 +1309,7 @@ class TestARunWithNothingChangedRunsNothing:
             "    if name.startswith('task_'):\n"
             "        found = creator()\n"
             "        for task in [found] if isinstance(found, dict) else found:\n"
-            "            print('TASK', json.dumps([name + ':' + task.get('name', ''), [str(one) for one in task['actions'] if isinstance(one, str)], [str(one) for one in task.get('file_dep', ())]]))\n",
+            "            print('TASK', json.dumps([name + ':' + task.get('name', ''), [str(one) for one in task['actions'] if isinstance(one, str)], [str(one) for one in task.get('file_dep', ())], [str(one) for one in task.get('targets', ())]]))\n",
             encoding="utf-8", newline="\n",
         )
         result = subprocess.run(
@@ -1326,17 +1326,20 @@ class TestARunWithNothingChangedRunsNothing:
                         with_imports(f"{one}.py", found)
             return found
 
-        missing, ran = {}, set()
-        for task, actions, file_dep in (json.loads(line[5:]) for line in result.stdout.splitlines() if line.startswith("TASK ")):
+        missing, ran, read = {}, set(), set()
+        for task, actions, file_dep, targets in (json.loads(line[5:]) for line in result.stdout.splitlines() if line.startswith("TASK ")):
             needed = set()
             for script in re.findall(r"src/([\w.]+\.(?:py|r|Rmd|do))\b", " ".join(actions)):
                 with_imports(script, needed)
             ran |= needed
-            lacks = needed - {Path(one).name for one in file_dep}
+            # A data file that one of them names, outside a comment, is read by the task or made by it
+            data = {name for script in needed for line in sources[script].splitlines() for name in re.findall(r"([\w-]+\.parquet)\b", line.split("#")[0])}
+            read |= data
+            lacks = (needed | data) - {Path(one).name for one in (*file_dep, *targets)}
             if lacks:
                 missing[task] = sorted(lacks)
         assert not missing
-        assert "settings.py" in ran
+        assert "settings.py" in ran and ("fred.parquet" in read or not (project / "src" / "pull_fred.py").is_file())
 
     @variants
     @pytest.mark.parametrize("latexmk", [True, False], ids=["tex", "no_tex"])
