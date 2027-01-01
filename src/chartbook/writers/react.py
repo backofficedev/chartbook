@@ -1995,7 +1995,7 @@ class ReactWriter(SphinxWriter):
             for r in self.index.get("records", [])
             if isinstance(r, dict) and r.get("kind") == "Pipeline" and r.get("show_reviews") is False
         }
-        of_a_pipeline = bool(self.manifest) and self.manifest["project"]["type"] != "catalog"
+        of_a_pipeline = bool(self.manifest) and self.manifest["project"].get("type") != "catalog"
         cited_of_pins = {} if not of_a_pipeline else audit.reviews_of_pins(self.manifest, records, {
             asset for record in self.records.values() if record.get("kind") == "Note" for link in record.get("links_out") or ()
             if (asset := str(link).partition("#")[0]) not in self.records and kind_in(asset) in ("claim", "table")

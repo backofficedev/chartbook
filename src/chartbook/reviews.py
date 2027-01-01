@@ -854,12 +854,15 @@ def reason_of(fields: Mapping[str, Any]) -> str:
 
 
 def a_person_reviews_as(project_dir: Union[str, Path], name: str) -> bool:
-    """Whether a review in this project's own files is a person's of that *name*; of a file that cannot be read, nothing is known here."""
+    """Whether a review in this project's own files is a person's of that *name*; of a file that cannot be read, nothing is known here, and what records the review says so."""
     from chartbook.manifest import load_manifest
 
     base = Path(project_dir).resolve()
     asked = reviewer_of({"reviewer": name, "reviewer_type": "human"})
-    for review_file in discover_review_files(load_manifest(base), base):
+    files: Sequence[Path] = ()
+    with contextlib.suppress(OSError, ValueError):
+        files = discover_review_files(load_manifest(base), base)
+    for review_file in files:
         with contextlib.suppress(OSError, ValueError):
             listed = _read_review_file(review_file).get("review")
             for item in listed if isinstance(listed, list) else ():
