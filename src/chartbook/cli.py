@@ -4400,6 +4400,8 @@ def _echo_pin_report(report, listed=(), *, only=None, moving=False, asked_next=F
             click.echo("  What was let go is not built in the snapshot this moved to.")
         if dependency in report.git and counts.get("not_built"):
             click.echo("  A git dependency has only what its repository commits.")
+        for line in lock.to_have_it_again(report, dependency):
+            click.echo(f"  {line}")
 
     for line in lock.displays_said((event.asset, event.detail) for event in report.displays_to_say if event.dependency not in listed):
         click.echo(line, err=True)
@@ -4621,6 +4623,15 @@ def _echo_frozen_report(step, report):
             f"{_counted(len(problems), 'display file')} missing from the store. The pipeline still builds: only a read of that file (tables.path) stops."
             if only_displays else f"the pipeline cannot be built from its lockfile alone: {_counted(len(problems), 'problem')}."
         )
+    lines, to_type = _problems_said(report, problems, who, "" if step is not None else "  ")
+    for line in _say.first(lines):
+        _say.line(line, err=True)
+    if to_type:
+        _say.to_type(*to_type, err=True)
+
+
+def _problems_said(report, problems, who: str = "", indent: str = "") -> tuple:
+    """Each problem of a check of the lockfile in its lines, and what puts them right: what the commands are for, and each."""
     said, lines, remedies = set(), [], {}
     for problem in problems:
         once = getattr(report, "not_in_store", {}).get(problem.dependency) if problem.kind == "not_in_store" else None
@@ -4634,11 +4645,33 @@ def _echo_frozen_report(step, report):
         message, remedy, commit = _parted_from_its_command(problem.message)
         if remedy:
             remedies[remedy] = remedies.get(remedy) or commit
-        lines.append(f"{who if step is not None else '  '}{where + ': ' if where else ''}{message}")
-    for line in _say.first(lines):
-        _say.line(line, err=True)
-    if remedies:
-        _say.to_type("To put it right, and then commit the lockfile:" if any(remedies.values()) else "To put it right:", *remedies, err=True)
+        lines.append(f"{indent or who}{where + ': ' if where else ''}{message}")
+    to_type = ("To put it right, and then commit the lockfile:" if any(remedies.values()) else "To put it right:", *remedies) if remedies else ()
+    return lines, to_type
+
+
+def _answer_frozen(report, found) -> None:
+    """With ``--json``, what stopped a frozen run before it built: as the run without ``--frozen`` has it where a pin is in no store, and else each problem."""
+    from chartbook import missing
+    from chartbook.snapshot import SnapshotError
+    from chartbook.store import StoreError
+
+    absent = {one.dependency for one in found.stops if one.kind == "not_in_store"}
+    listing = None
+    if absent & set(found.not_in_store):  # the others are from a repository, which the run without --frozen builds
+        try:
+            listing = missing.find(report.failed.directory, only=absent)
+        except (missing.NoOrder, SnapshotError, StoreError, OSError, ValueError):
+            pass  # each problem is said all the same
+    lines, to_type = _problems_said(found, found.stops)
+    if absent == {one.dependency for one in found.stops} and listing is not None and listing.keys >= absent:
+        said = missing.said(listing, again="chartbook run --frozen")
+    else:
+        said = [f"{report.failed.id}: {report.reason}.", *_say.first(lines), *([_say.then(*to_type)] if to_type else [])]
+    if absent:
+        _answer.not_in_store(said, listing)
+    else:
+        _answer.fail(*said)
 
 
 def _parted_from_its_command(message: str) -> tuple:
@@ -6627,6 +6660,11 @@ def _run_script(
     from chartbook.store import StoreError
 
     pinned: list = []
+    checked: list = []  # what the check before each build of --frozen found
+
+    def show_check(step, found):
+        checked.append(found)
+        _echo_frozen_report(step, found)
 
     def show_pins(step, pins):
         pinned.append((step, pins))
@@ -6664,7 +6702,7 @@ def _run_script(
                 None if step.snapshot_first else _remind_of_gc(no_gc_reminder, pipeline=step.id),
             ),
             frozen=frozen,
-            on_verify=_echo_frozen_report,
+            on_verify=show_check,
             remake=remake,
             remake_command=remake_command,
             upstream=upstream,
@@ -6710,6 +6748,8 @@ def _run_script(
                 _answer.not_in_store(said, report.not_in_store)
             if report.reason == runner.NOT_IN_STORE:
                 raise SystemExit(report.exit_code or 1)  # the list has said it
+        if _answer and checked and checked[-1].stops:
+            _answer_frozen(report, checked[-1])
         if _answer and report.not_as_it_says:
             _answer.check_failed(report, f"chartbook run --check{_in_its_folder(report.failed.directory)}")
         from chartbook.utils import and_also
