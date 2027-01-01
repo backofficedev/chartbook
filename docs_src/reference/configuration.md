@@ -432,6 +432,8 @@ In the address of a bar over a name, one dash stands for whatever is not a plain
 
 **Filters, lags and joins** are not for here: make the column in your build. Colours and letters are the same for all the charts of a project ({ref}`config-chart-style`). For one that looks like no other, use a script.
 
+**If you share the project,** write `requires_chartbook = ">=0.9.3"` under `[project]` with the first such chart, so that an older ChartBook says to upgrade. `chartbook review add` writes it too.
+
 **When the data change,** `chartbook run` draws the chart again. Until then `chartbook run --check` and `chartbook audit` fail on it, and a number that cites it is held to the data as they are now. A build script that reads a point with `chartbook.charts.get` reads the chart of the last run: type `chartbook charts draw` before it in the script.
 
 (config-chart-style)=

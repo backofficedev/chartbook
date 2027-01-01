@@ -16,6 +16,7 @@ from chartbook.check import run_checks
 from chartbook.cli import main
 from chartbook.export_tex import export_tex
 from chartbook.manifest import load_manifest
+from chartbook.sitefiles import plotly_html
 
 PROJECT = """\
 [project]
@@ -326,6 +327,10 @@ def test_the_catalog_and_a_project_that_pins_it_show_the_limits_too(tmp_path, mo
     key = next((paper / "docs/data/charts").glob("of-acme--rates--chart--slope--*.js")).stem
     assert f'"chart":"{key}","name":"The slope & the 10-year","caption":"Monthly.","sources_line":"Sources: FRED' in site
     assert site.count("2024-12-31T00:00:00") == 1 and (paper / f"docs/data/charts/{key}.js").is_file()
+    # And on a Sphinx site, which draws none of another project's: the link, with the limits that it asks for
+    sites.chartbook(paper, f"docs build {tmp_path / 'sphinx'}", "sphinx")
+    (page,) = [one for one in (tmp_path / "sphinx").rglob("theirs.html") if "claims" in one.parts]
+    assert "(2024-01 to 2024-12)" in page.read_text(encoding="utf-8")
     sites.commit(paper)
     run("snapshot", "--as-is", "--project-dir", str(paper))
     (tmp_path / "catalog").mkdir()
@@ -453,3 +458,25 @@ def test_a_chart_that_is_not_there_is_said_of_shown_by(tmp_path):
     folder = _project(tmp_path)
     (folder / "chartbook.toml").write_text((folder / "chartbook.toml").read_text(encoding="utf-8").replace('asset = "chart/slope"', 'asset = "chart/slpe"'), encoding="utf-8", newline="\n")
     assert any(one.startswith("shown_by: ") and "Did you mean 'slope'?" in one for one in _problems(folder))
+
+
+@pytest.mark.parametrize("wrong", [
+    {"data": [{"x": ["2024-01-01", "2024-02-01"], "y": ["a", "b"]}]}, {"data": [{"x": [None], "y": [1]}]}, {"data": []}, {"data": [3]},
+    {"data": [{"x": ["2024-01-01"], "y": [1]}], "layout": {"meta": {"chartbook": "text"}, "xaxis": 3}},
+])
+def test_a_file_that_only_says_it_is_a_chart_of_ours_is_shown_whole(wrong, tmp_path):
+    """Whoever writes to a store can put one there, and one stopped the build of the whole catalog."""
+    figure = {"layout": {"meta": {"chartbook": "text"}, "xaxis": {"type": "date"}, "yaxis": {}}, **wrong}
+    with pytest.raises(shown.ShownError):
+        shown.ranges(figure, {"x_range": "2024-01..2024-12"})
+    page = tmp_path / "c.html"
+    page.write_text(plotly_html(figure, "c"), encoding="utf-8", newline="\n")
+    assert shown.limits_of({"x_range": "2024-01..2024-12"}, page) is None
+
+
+def test_the_line_of_sources_of_another_projects_chart_is_its_owners(monkeypatch, tmp_path):
+    """Its `sources_line` may be what its licence asks for."""
+    theirs = {"chart/licensed": {"id": "acme/rates:chart/licensed", "name": "Licensed", "sources_line": "Source: Refinitiv, used with permission"}}
+    monkeypatch.setattr("chartbook.sourcing._stored_elsewhere", lambda *_: theirs)
+    mine = {"project": {"sources_last": "Authors' analysis"}}
+    assert shown.words_of("acme/rates:chart/licensed", mine, tmp_path) == ("Licensed", None, "Source: Refinitiv, used with permission")

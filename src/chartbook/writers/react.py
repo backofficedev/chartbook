@@ -163,6 +163,10 @@ def relative_target(target: str) -> Optional[tuple]:
     return path, fragment
 
 
+#: How the title of a link ends, where what it names is not on the site
+NOT_SHOWN = ", which this site does not show: not drawn here"
+
+
 def _figure_key(of: str) -> str:
     """A name among the data files for a figure that no page of the site is about, by what it is *of*; its end is a hash, as in :meth:`ReactWriter.key`."""
     digest = hashlib.sha256(of.encode("utf-8")).hexdigest()[:10]
@@ -1376,7 +1380,10 @@ class ReactWriter(SphinxWriter):
         if target is None:
             if payload.get("dependency"):
                 # a pinned dependency's asset the site has no record of: its caption, a link with a title saying why
-                return {**payload, "id": whole, "kind": _KIND_OF_SEGMENT.get(str(qref.kind), str(qref.kind).capitalize()), **self._drawn_of_another(link, whole, pipeline_id)}
+                drawn = self._drawn_of_another(link, whole, pipeline_id)
+                if "chart" in drawn and payload.get("tooltip"):
+                    payload["tooltip"] = payload["tooltip"].removesuffix(NOT_SHOWN)
+                return {**payload, "id": whole, "kind": _KIND_OF_SEGMENT.get(str(qref.kind), str(qref.kind).capitalize()), **drawn}
             return None
         if target.get("kind") not in self._EMBEDDED_KINDS:
             # a record with nothing to draw (a note): its picture is a link to it, never drawn
@@ -1620,7 +1627,7 @@ class ReactWriter(SphinxWriter):
         return {
             "to": "/p/$pipe",
             "params": {"pipe": self.pipeline_key(shown_pipe)},
-            "tooltip": f"{whole} is in the pinned dependency {dep_id}{pinned}, which this site does not show: not drawn here",
+            "tooltip": f"{whole} is in the pinned dependency {dep_id}{pinned}{NOT_SHOWN}",
             "dependency": dep_id,
         }
 

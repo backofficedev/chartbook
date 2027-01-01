@@ -163,6 +163,12 @@ def read_spec(name: str, entry: Mapping[str, Any]) -> Spec:
 
     example = 'data = "dataframe/treasury_yields"\ny = ["dgs10", "dgs2"]'
     data, given = entry.get("data"), entry.get("y")
+    for key, mine in zip(("path", "preview_path"), paths_of(name)):
+        if entry.get(key) != mine:
+            raise TextChartError(
+                f"ChartBook draws this chart, at {mine}, so it has no `{key}` of its own. "
+                f"Remove `{key}`; or, if a script draws the chart, remove `y` and `data`, or give them other names: they are what ChartBook draws a chart from."
+            )
     if isinstance(data, list):
         raise TextChartError('`data` is a list, and a chart is drawn of one dataframe. Write data = "dataframe/<name>".')
     if not isinstance(data, str) or not data.strip():
@@ -179,12 +185,6 @@ def read_spec(name: str, entry: Mapping[str, Any]) -> Spec:
         raise TextChartError(f"`data` names a dataframe by its kind and its name, and {data!r} does not. Write {meant}.") from None
     if ref.kind != "dataframe" or ref.part is not None:
         raise TextChartError(f'data = "{data}" is not a dataframe. Write data = "dataframe/<name>".')
-    for key, mine in zip(("path", "preview_path"), paths_of(name)):
-        if entry.get(key) != mine:
-            raise TextChartError(
-                f"ChartBook draws this chart, at {mine}, so it has no `{key}` of its own. "
-                f"Remove `{key}`; or, if a script draws the chart, remove `y` and `data`."
-            )
     lines = _read_lines("y", given) + ([replace(one, right=True) for one in _read_lines("y2", entry["y2"])] if "y2" in entry else [])
     if len(lines) > MOST_LINES:
         raise TextChartError(f"The chart has {len(lines)} lines, and a chart has at most {MOST_LINES}, whose colours can be told apart. Make two charts.")

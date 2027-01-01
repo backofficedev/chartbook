@@ -14,7 +14,7 @@ import polars as pl
 import pytest
 from click.testing import CliRunner
 
-from chartbook import charts, crosslinks, formulas, hashing, textcharts
+from chartbook import charts, crosslinks, formulas, hashing, reviews, textcharts
 from chartbook.check import run_checks
 from chartbook.cli import main
 from chartbook.resolve import UnsupportedReferenceError
@@ -1092,3 +1092,44 @@ def test_a_point_that_is_read_says_when_the_chart_is_older_than_its_data(tmp_pat
 def test_what_is_wrong_is_said_by_the_key_that_was_typed(tmp_path):
     assert "data names 'dataframe/yeilds'" in _refused(_project(tmp_path, CHART.replace("dataframe/treasury_yields", "dataframe/yeilds")))
     assert "`ys` is not read" in _refused(_project(tmp_path, CHART.replace("\ny = ", "\nys = ")))
+
+
+# --- what the last review found, 2027-01-01 -----------------------------------------------------
+
+
+def test_a_dependency_of_charts_alone_is_built_from_downstream(tmp_path, monkeypatch):
+    """It "needs no `build` script", and only its own `chartbook run` knew that."""
+    monkeypatch.setenv("CHARTBOOK_TRUST", "all")
+    monkeypatch.setenv("CHARTBOOK_STORE", str(tmp_path / "store"))
+    rates, study = _project(tmp_path / "rates"), tmp_path / "study"
+    (rates / ".gitignore").write_text("_output/\n", encoding="utf-8", newline="\n")
+    study.mkdir()
+    (study / "README.md").write_text("# Study\n", encoding="utf-8", newline="\n")
+    (study / "chartbook.toml").write_text(
+        f"[project]\nid = \"acme/study\"\n[dependencies]\n\"acme/rates\" = {{ path = '{rates.as_posix()}' }}\n[charts.again]\ndata = \"acme/rates:dataframe/treasury_yields\"\ny = [\"dgs10\"]\ndocs = \"Again.\"\n",
+        encoding="utf-8", newline="\n",
+    )
+    for folder in (rates, study):
+        subprocess.run(["git", "init", "-q"], cwd=folder, check=True)
+        _committed(folder)
+    _typed(study, "run", "--upstream")
+    assert (rates / "_output/charts/yields.html").is_file() and (study / "_output/charts/again.html").is_file()
+
+
+def test_a_caption_of_a_charts_own_script_stays_a_part_of_its_method():
+    """It was a field of the author's own before 0.9.3, and the upgrade is not to end a review of it."""
+    drawn = {"path": "curve.html", "depends_on": ["dataframe/a"], "caption": "Monthly."}
+    assert hashing.method_hash("chart", drawn) != hashing.method_hash("chart", {**drawn, "caption": "Daily."})
+
+
+def test_a_chart_of_a_script_with_a_field_that_is_now_read_says_which(tmp_path):
+    for field in ('y = "yield"', 'data = "FRED H.15"'):
+        said = _refused(_project(tmp_path, f'\n[charts.curve]\npath = "curve.html"\ndocs = "Curve."\n{field}\n'))
+        assert "if a script draws the chart" in said and "give them other names" in said
+
+
+def test_a_review_asks_for_a_chartbook_that_reads_the_charts(tmp_path):
+    folder = _project(tmp_path)
+    assert reviews._reads_this(folder).startswith("0.9.3")
+    (folder / "chartbook.toml").write_text(HEAD, encoding="utf-8", newline="\n")
+    assert reviews._reads_this(folder) == "0.9.2"

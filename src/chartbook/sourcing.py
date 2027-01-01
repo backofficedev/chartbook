@@ -50,7 +50,7 @@ def _by_address(records: Mapping, ref) -> Optional[dict]:
 
 
 def entry_of(reference: str, manifest: Mapping, base: Path) -> dict:
-    """What is declared of an asset: its entry here, or for another pipeline's what its pinned snapshot's index has (``sources``; a dataframe's ``date_col``, and the name and unit of each series; its ``name``, and a chart's ``caption``)."""
+    """What is declared of an asset: its entry here, or for another pipeline's what its pinned snapshot's index has (``sources``; a dataframe's ``date_col``, and the name and unit of each series; its ``name``, and a chart's ``caption`` and ``sources_line``)."""
     ref = parse_asset_ref(reference, require_kind=True)
     if ref.is_local:
         return (manifest.get(KIND_TABLES[ref.kind]) or {}).get(ref.name) or {}
@@ -64,7 +64,7 @@ def entry_of(reference: str, manifest: Mapping, base: Path) -> dict:
         if record.get("kind") == "Series" and record.get("declared") is True and record.get("dataframe") == found["id"]
         and isinstance(record.get("ref"), dict) and isinstance(record["ref"].get("part"), str)
     }
-    return {**{key: found[key] for key in ("name", "date_col", "sources", "caption") if key in found}, "series": series}
+    return {**{key: found[key] for key in ("name", "date_col", "sources", "caption", "sources_line") if key in found}, "series": series}
 
 
 def sources_behind(kind: str, name: str, manifest: Mapping, base: Path, elsewhere: Optional[dict] = None) -> tuple[list, list]:

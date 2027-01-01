@@ -647,6 +647,7 @@ y2.policy_rate = "effr"                 # read on a second axis, on the right
 - A claim shows the chart with limits of its own: `shown_by = [{ asset = "chart/yields", x_range = ["2024-01", "2026-12"] }]` (`y_range`, `y2_range`, `caption`). In a note or a README: `![](cb:chart/yields?x_range=2024-01..2026-12)`. New limits reopen the review of the claim's text. Ask the person before you choose limits that change what the eye sees.
 - In LaTeX, `\cbfigure{yields}` is the whole figure, `\cbchart{yields}` the picture, `\cbnotes{yields}` its note and sources. `\cbfigure{claim/NAME}` prints the chart as that claim shows it. The paper needs `\usepackage{graphicx}`, and the build runs `chartbook export tex` before LaTeX. Another project's chart is printed through a claim of this project that shows it.
 - After the data change, `chartbook run` or `chartbook charts draw` draws it again. Until then `chartbook run --check` fails.
+- In a shared project, the first such chart comes with `requires_chartbook = ">=0.9.3"` under `[project]`: an older ChartBook misreads it.
 
 Every chart names its dataframes: `depends_on = ["dataframe/x"]` (`data` does it for a chart written as text), or `depends_on = []` for one drawn from no data. `chartbook run --check` fails without it.
 

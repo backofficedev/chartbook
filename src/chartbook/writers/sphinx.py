@@ -979,7 +979,7 @@ class SphinxWriter:
         if drawn is None:
             note = self.dependency_note(embed.ref, pipeline_id)
             title = f' title="{_html_line(note)}"' if note else ""
-            limits = shown.said_of(embed.query) if block else ""
+            limits = shown.said_of(embed.query)
             return _one_html_line(f'<a href="{_html_line(page_href)}"{title}>{shown_caption}</a>' + (f" ({_html_line(limits)})" if limits else ""))
         return _one_html_line(
             f'<figure class="cb-embed">{drawn}<figcaption><a href="{_html_line(page_href)}">'

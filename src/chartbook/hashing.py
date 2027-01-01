@@ -1523,6 +1523,8 @@ ONLY_DESCRIBES_A_COLUMN = frozenset({"name", "title", "tags"})
 def method_in(definition: Mapping[str, Any]) -> dict:
     """How an asset is made, of its *definition*: the fields that a review of its method reads (:data:`METHOD_FIELDS`), and those of the author's own."""
     left_out = ONLY_DESCRIBES | NO_PART_OF_A_METHOD
+    if "drawn_from" not in definition:
+        left_out -= {"caption"}  # of anything but a chart written as text it was a field of the author's own, and reviews from before 0.9.3 cover it
     found = {key: value for key, value in definition.items() if key not in left_out}
     if isinstance(found.get("series"), dict):
         columns = {name: {key: value for key, value in one.items() if key not in ONLY_DESCRIBES_A_COLUMN} for name, one in found.pop("series").items() if isinstance(one, dict)}

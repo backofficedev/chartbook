@@ -1118,6 +1118,11 @@ def plan(
             scripts = read_scripts(raw)
         except ValueError as error:
             raise ValueError(f"{manifest_path}: {error}") from None
+        from chartbook import textcharts
+
+        if BUILD_SCRIPT not in scripts and textcharts.names_in(raw):
+            # Charts written as text, of data that another project builds: there is no script to run, and they are drawn
+            scripts = {**scripts, BUILD_SCRIPT: ""}
         if git and any(entry.get("_store") for entry in dependencies.values()):
             # One named by its ID that pin will get from its repository on the
             # default host (lock.clone_instead, the one decision both make) is
@@ -1211,11 +1216,6 @@ def plan(
             visiting.pop()
 
         done.add(directory)
-        from chartbook import textcharts
-
-        if source == "asked" and BUILD_SCRIPT not in scripts and textcharts.names_in(raw):
-            # Charts written as text, of data that another project builds: there is no script to run, and they are drawn
-            scripts = {**scripts, BUILD_SCRIPT: ""}
         project = raw.get("project") if isinstance(raw.get("project"), dict) else {}
         if source == "git" and not project.get("id"):
             # A working copy's directory is named after a commit, and has no

@@ -213,8 +213,18 @@ def ranges(figure: Mapping[str, Any], limits: Mapping[str, str]) -> dict[str, li
     Where the dates are limited and a vertical axis is not, it is fitted to
     what is left to see.
 
-    :raises ShownError: Where a limit is not one of this figure, or nothing is left to see.
+    :raises ShownError: Where a limit is not one of this figure, or nothing is left to see; and of a file that says it is a chart
+        of ChartBook's and is not made as one, which whoever writes to a store may put there.
     """
+    try:
+        return _ranges(figure, limits)
+    except ShownError:
+        raise
+    except (ArithmeticError, AttributeError, LookupError, TypeError, ValueError) as error:
+        raise ShownError(f"the file of the chart is not made as ChartBook makes one ({type(error).__name__}), so no limits fit it. Draw the chart again, where it is made.") from None
+
+
+def _ranges(figure: Mapping[str, Any], limits: Mapping[str, str]) -> dict[str, list]:
     from chartbook.textcharts import even_axes, middle_of
 
     layout, traces = figure.get("layout") or {}, figure.get("data") or []
@@ -524,8 +534,10 @@ def words_of(asset: str, manifest: Mapping[str, Any], base: Path) -> tuple[str, 
     title, sources = entry.get("name"), None
     if ref.is_local:
         sources = sources_line("chart", ref.name, manifest, base)
+    elif isinstance(entry.get("sources_line"), str) and entry["sources_line"].strip():
+        sources = entry["sources_line"].strip()  # as its owner has it
     else:
-        # As a chart of this project that is made from it alone: its sources are followed the same way
+        # Of a snapshot from before it was recorded: as a chart of this project that is made from it alone
         sources = sources_line("chart", ref.name, {**manifest, "charts": {ref.name: {"depends_on": [asset]}}}, base)
     note = entry.get("caption")
     return title if isinstance(title, str) and title.strip() else ref.name, note if isinstance(note, str) and note.strip() else None, sources
