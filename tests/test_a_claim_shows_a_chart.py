@@ -232,6 +232,7 @@ def test_the_claims_page_shows_it_with_its_limits_and_the_charts_page_whole(tmp_
     else:
         page = next(text for path, text in pages.items() if "upward" in path.name and path.suffix == ".html")
         assert "slope.html#axes=%7B%22xaxis%22" in page and "(2024-01 to 2024-12)" in page and ">The slope &amp; the 10-year</a>" in page
+        assert "<br>Sources: FRED, Authors&#x27; analysis</figcaption>" in page
 
 
 # --- in a paper ------------------------------------------------------------------------------

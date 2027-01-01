@@ -305,6 +305,7 @@ export function CbEmbedView({ embed, alt, inline = false }: { embed: CbEmbed; al
       <figcaption className="mt-3 text-[13px] text-ink-2">
         <Caption embed={embed} alt={alt} r={r} />
         {embed.limits && <span className="text-ink-3"> ({embed.limits})</span>}
+        {r?.kind === "Chart" && r.sources_line && <span className="mt-0.5 block text-[12px] text-ink-3">{r.sources_line}</span>}
         {embed.pinned && (
           <span className="mt-0.5 block text-[12px] text-ink-3">
             {embed.held ? `As pinned at ${embed.pinned}. The newest snapshot differs.` : `Drawn as the newest snapshot has it; this pipeline pins ${embed.pinned}.`}

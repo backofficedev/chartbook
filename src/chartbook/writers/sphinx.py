@@ -974,7 +974,7 @@ class SphinxWriter:
             return _one_html_line(f'<a href="{_html_line(page_href)}"{title}>{shown_caption}</a>')
         return _one_html_line(
             f'<figure class="cb-embed">{drawn}<figcaption><a href="{_html_line(page_href)}">'
-            f"{shown_caption}</a>{self._limits_said(embed, pipeline_id)}</figcaption></figure>"
+            f"{shown_caption}</a>{self._under_an_embed(embed, pipeline_id)}</figcaption></figure>"
         )
 
     def _embedded(self, embed, pipeline_id: str) -> Optional[dict]:
@@ -991,13 +991,16 @@ class SphinxWriter:
         name = (self._embedded(embed, pipeline_id) or {}).get("name")
         return name.strip() if isinstance(name, str) else ""
 
-    def _limits_said(self, embed, pipeline_id: str) -> str:
-        """That a part of a chart is shown, and which: the link beside it has the whole."""
+    def _under_an_embed(self, embed, pipeline_id: str) -> str:
+        """What is said under a chart after its title: which part of it is shown, whose whole the title links to, and where its data are from."""
+        from chartbook.provenance import sources_line
         from chartbook.shown import limits_of
 
         record = self._embedded(embed, pipeline_id)
-        limits = limits_of(embed.query, record) if record is not None and record.get("kind") == "Chart" else None
-        return f" ({_html_line(limits[1])})" if limits else ""
+        if record is None or record.get("kind") != "Chart":
+            return ""
+        limits, sources = limits_of(embed.query, record), sources_line(record, self.records)
+        return (f" ({_html_line(limits[1])})" if limits else "") + (f"<br>{_html_line(sources)}" if sources else "")
 
     def _embed_block(self, embed, from_page: str, pipeline_id: str) -> Optional[str]:
         """The HTML of an asset drawn in place (:meth:`_embed`); None when it has nothing to draw here.
