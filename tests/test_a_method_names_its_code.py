@@ -21,6 +21,7 @@ from click.testing import CliRunner
 from chartbook import index
 from chartbook.cli import main
 from chartbook.manifest import load_manifest
+from chartbook.missing import _quoted
 from tests.test_reviews_of_method_and_text import (  # noqa: F401 - outlook and reviewed are fixtures
     at_their_desks, CLAIM, HOLDS, LEE, MANIFEST, NOTE, SAM, TABLE, _commit, _data, _git, _replace, _result, _run, _write, everywhere, outlook, reviewed,
 )
@@ -68,7 +69,7 @@ def test_the_audit_of_one_asset_gives_the_line_that_shows_the_change(named):
     assert set(review["reviewed_code"]) == {"src/payrolls.py", "src/pull_jobs.py"}
     _write(named / "src/payrolls.py", "RATE = 2\n")
     said = _run(named, "audit", TABLE, ok=False).output
-    line = f"git -C {named} diff {commit[:7]} -- src/payrolls.py"
+    line = f"git -C {_quoted(named, batch=False)} diff {commit[:7]} -- src/payrolls.py"
     assert f"To see the change: {line}" in said
     assert "+RATE = 2" in subprocess.run(shlex.split(line), cwd=named.parent, check=True, capture_output=True, text=True).stdout
 
@@ -391,7 +392,7 @@ def test_a_wrong_number_in_a_dependencys_claim_is_its_owners_to_type(outlook, tm
     letter = _adopting(tmp_path, 'path = "../outlook"' if kind == "snapshot" else f'git = "{outlook.as_uri()}", rev = "main"')
     _write(letter / "chartbook.toml", (letter / "chartbook.toml").read_text(encoding="utf-8") + '[[policy.reviews]]\nkinds = ["claim"]\nscope = "text"\n')
     _run(letter, "lock", "inputs")
-    line = f"chartbook lock inputs --update acme/outlook --project-dir {letter}"
+    line = f"chartbook lock inputs --update acme/outlook --project-dir {_quoted(letter)}"
     said = _run(letter, "review", "ls").output
     assert (
         "Typed numbers that are not the stored ones: 1\n  ! acme/outlook:claim/payrolls   it says “175,000” and the data says “142,000”\n"
@@ -403,5 +404,5 @@ def test_a_wrong_number_in_a_dependencys_claim_is_its_owners_to_type(outlook, tm
     _commit(outlook)
     if kind == "snapshot":
         _run(outlook, "snapshot", "--as-is")
-    _run(letter, *line.split()[1:-2])
+    _run(letter, *shlex.split(line)[1:-2])
     assert "  · acme/outlook:claim/payrolls\n" in _run(letter, "review", "ls").output
