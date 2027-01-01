@@ -435,7 +435,7 @@ data = "dataframe/treasury_yields"      # no depends_on, path or preview_path: C
 y = ["dgs10", "dgs2"]                   # columns; or a row each: y.dgs10 = { label = "10-year" }
 ```
 
-Line names and units come from `series.dgs10 = { name = "...", unit = "pct" }` on the dataframe; the `Sources:` line from the dataframe's `sources`. Cite a point by line and date: `[4.18%](cb:chart/yields#dgs10/2026-12-31)`, `\cbcheck{4.18}{chart/yields\#dgs10/2026-12-31}`. Read one with `chartbook charts get "chart/yields#dgs10/2026-12-31"`. In LaTeX `\cbfigure{yields}` is the whole figure; `\cbchart` the picture, `\cbnotes` its note and sources. No formulas, second axis, bars or filters yet: make the column in the build, or draw with a script.
+Line names and units come from `series.dgs10 = { name = "...", unit = "pct" }` on the dataframe; the `Sources:` line from the dataframe's `sources`. Cite a point by line and date: `[4.18%](cb:chart/yields#dgs10/2026-12-31)`, `\cbcheck{4.18}{chart/yields\#dgs10/2026-12-31}`. Read one with `chartbook charts get "chart/yields#dgs10/2026-12-31"`; `chartbook charts draw` draws the charts without a build. In LaTeX `\cbfigure{yields}` is the whole figure; `\cbchart` the picture, `\cbnotes` its note and sources. After the data change, `chartbook run` or `chartbook charts draw`: until then `run --check` fails. No formulas, second axis, bars or filters yet: make the column in the build, or draw with a script.
 
 Every chart names its dataframes: `depends_on = ["dataframe/x"]` (`data` does it for a chart written as text), or `depends_on = []` for one drawn from no data. `chartbook run --check` fails without it.
 

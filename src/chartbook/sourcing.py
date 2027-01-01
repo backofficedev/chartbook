@@ -40,7 +40,7 @@ def _stored_elsewhere(pipeline: str, manifest: Mapping, base: Path) -> dict:
                     for record in records if isinstance(record, dict) and isinstance(record.get("id"), str) and ":" in record["id"]
                 }
     except (LookupError, OSError, ValueError, StoreError, lock.LockError):
-        pass
+        pass  # a store that is away: the sources are then not known, and the chart's line says whose data they are of
     return {}
 
 
@@ -96,11 +96,8 @@ def sources_behind(kind: str, name: str, manifest: Mapping, base: Path, elsewher
         said = named(of)
         sources.update(dict.fromkeys(said))
         if pipeline is not None:
-            if said:
-                continue
-            if not inputs:
+            if not inputs and not said:
                 unknown[pipeline] = None
-                continue
         for reference in inputs if isinstance(inputs, list) else ():
             try:
                 ref = parse_asset_ref(reference, require_kind=False)
@@ -111,7 +108,8 @@ def sources_behind(kind: str, name: str, manifest: Mapping, base: Path, elsewher
                 # Inside another pipeline: its own assets are in its index, and a third pipeline's are not
                 own = _by_address(elsewhere[pipeline], ref)
                 if own is None or own.get("id") != str(ref):
-                    unknown[owner or pipeline] = None
+                    if not said:
+                        unknown[owner or pipeline] = None
                     continue
                 owner = pipeline
             at = (owner, ref.kind or "dataframe", ref.name)

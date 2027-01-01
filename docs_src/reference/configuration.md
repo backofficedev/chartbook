@@ -369,7 +369,7 @@ A chart's `path` can be an interactive `.html` file (Plotly, Altair, Bokeh, etc.
 (config-text-charts)=
 ### A chart written as text
 
-Name a dataframe and the columns to draw. `chartbook run` draws the chart after the build:
+Name a dataframe and the columns to draw. `chartbook run` draws the chart after the build, and `chartbook charts draw` without one. A project that has only such charts, of another project's data, needs no `build` script:
 
 ```toml
 [charts.yields]
@@ -397,11 +397,13 @@ y.dgs10 = { label = "10-year" }
 y.two = { column = "dgs2", label = "2-year" }   # `two` is its name in an address
 ```
 
-**A point has an address:** the chart, the line and the date. `cb:chart/yields#dgs10/2026-12-31` is checked wherever a claim's value is ({doc}`claims-and-tables`). Click a point on the site to copy its address.
+**A point has an address:** the chart, the line and the date. `cb:chart/yields#dgs10/2026-12-31` is checked wherever a claim's value is ({doc}`claims-and-tables`). Click a point on the site to see its address, with a button that copies it. Along an axis of numbers it is `#rate/2.5`.
 
-**What is refused,** with what to do: lines in two units, two rows for one date, a column that is not numbers, and a column that is not there. A missing value is a gap in its line. A monthly series in a daily table is drawn from point to point.
+**What is refused,** with what to do: lines in two units, a line with no unit beside one that has one, two rows for one date, a column that is not numbers, and a column that is not there. A missing value is a gap in its line, and a value with a gap on both sides is a dot. A monthly series in a daily table is drawn from point to point.
 
 **Not there yet:** formulas (`dgs10 - dgs2`), a second axis, bars, and filters. Make the column in your build, or draw the chart with a script.
+
+**When the data change,** `chartbook run` draws the chart again. Until then `chartbook run --check` and `chartbook audit` fail on it, and a number that cites it is held to the data as they are now. A build script that reads a point with `chartbook.charts.get` reads the chart of the last run: type `chartbook charts draw` before it in the script.
 
 (config-chart-sources)=
 ### The line of sources
@@ -412,14 +414,14 @@ Every chart has a line under it, on the site and in `\cbfigure` and `\cbnotes`:
 Sources: Bloomberg, FRED, Authors' analysis
 ```
 
-ChartBook writes it from the `sources` of each dataframe the chart depends on, each once and in alphabetical order. For a dataframe with no `sources`, it looks at what that one depends on, also in another project. The end is `sources_last` under `[project]`:
+ChartBook writes it from the `sources` of each dataframe the chart depends on, each once and in alphabetical order. It looks at what those dataframes depend on too, also in another project. The end is `sources_last` under `[project]`:
 
 ```toml
 [project]
 sources_last = "Authors' analysis"
 ```
 
-It begins with `Sources:` also where there is one. To write the line yourself, put `sources_line = "Source: Refinitiv"` on the chart: it is printed as you typed it. Where a chart written as text has no source to name, `chartbook run --check` warns.
+It begins with `Sources:` also where there is one. To write the line yourself, put `sources_line = "Source: Refinitiv"` on the chart: it is printed as you typed it. Where a chart written as text has no source to name, `chartbook run --check` warns. It warns too where another project does not say the sources of its data: the line then has `data of acme/rates`.
 
 Where a chart is not drawn, its page says why. Give it a `preview_path` that is a `.png`, and that picture is shown in its place, on its page and on its card.
 

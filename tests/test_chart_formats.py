@@ -56,21 +56,25 @@ name = "Charts Demo"
 description = "Image, SVG, PDF, and HTML+preview charts"
 
 [charts.png_fig]
+depends_on = []
 name = "PNG Figure"
 path = "./_output/fig.png"
 docs = "A PNG figure."
 
 [charts.svg_fig]
+depends_on = []
 name = "SVG Figure"
 path = "./_output/fig.svg"
 docs = "An SVG figure."
 
 [charts.pdf_fig]
+depends_on = []
 name = "PDF Figure"
 path = "./_output/fig.pdf"
 docs = "A PDF figure."
 
 [charts.html_fig]
+depends_on = []
 name = "Interactive Figure"
 path = "./_output/interactive.html"
 preview_path = "./_output/interactive_preview.png"

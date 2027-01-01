@@ -47,13 +47,26 @@ class ChartData(ClaimData):
             raise KeyError(f"{segments[0]!r} is a line of {self.ref}: a point has its date too, such as #{segments[0]}/{known[-1]}.")
         if len(segments) > 2:
             raise KeyError(f"#{part} has more than a line and a date. A point is written #{segments[0]}/{known[-1]}.")
-        if segments[1] not in line.values:
+        at = segments[1]
+        if at not in line.values:
+            at = _as_a_number(at)
+        if at not in line.values:
             raise KeyError(f"{segments[0]!r} of {self.ref} has no point at {segments[1]}. {_near(segments[1], known)}")
-        return line[segments[1]]
+        return line[at]
 
     def unit_kept_in(self, part: str) -> Optional[tuple[str, str]]:
         """That of a point is its series', in ``chartbook.toml``."""
         return "column", part.split("/", 1)[0]
+
+
+def _as_a_number(asked: str) -> str:
+    """A number of the axis as an address writes it, whichever way it was typed: ``1`` for ``1.0``."""
+    from chartbook.textcharts import as_address
+
+    try:
+        return as_address(float(asked))
+    except ValueError:
+        return asked
 
 
 def _near(asked: str, known: list) -> str:
@@ -67,9 +80,10 @@ def _near(asked: str, known: list) -> str:
     return f"Its points go from {known[0]} to {known[-1]}."
 
 
-def load_from_location(ref_text: str, location: FileLocation) -> ChartData:
+def load_from_location(ref_text: str, location: FileLocation, now: Optional[dict] = None) -> ChartData:
     """The points of the chart whose file is at *location*.
 
+    :param now: The figure as the chart's data make it now, whose points are given in place of those drawn.
     :raises FileNotFoundError: If it is not drawn yet.
     :raises TypeError: If a script drew it: its points have no address.
     """
@@ -78,7 +92,7 @@ def load_from_location(ref_text: str, location: FileLocation) -> ChartData:
     path = Path(location.path)
     if not path.is_file():
         raise FileNotFoundError(f"{ref_text} is not drawn yet: no file is at {path}. `chartbook run` draws it, and so does `chartbook charts draw`.")
-    figure = figure_from_html(path.read_text(encoding="utf-8", errors="replace")) if path.suffix.lower() in (".html", ".htm") else None
+    figure = now if now is not None else figure_from_html(path.read_text(encoding="utf-8", errors="replace")) if path.suffix.lower() in (".html", ".htm") else None
     items = points(figure) if figure is not None else {}
     if not items:
         raise TypeError(
@@ -105,7 +119,7 @@ def get(ref: Union[str, AssetRef], *, as_unit: Optional[str] = None, project_dir
     """One point of a chart, by ``chart/x#line/date``; in another unit, a number, with *as_unit*."""
     asset = parse_asset_ref(ref, kind="chart")
     if asset.part is None:
-        raise ValueError(f"charts.get({str(asset)!r}) needs a point, such as '{asset}#dgs10/2026-12-31'. Use charts.load() for the chart.")
+        raise ValueError(f"charts.get({str(asset)!r}) needs a point, such as '{asset}#dgs10/2026-12-31'. A point is a line and a date.")
     whole = AssetRef(registry=asset.registry, scope=asset.scope, pipeline=asset.pipeline, kind="chart", name=asset.name, rev=asset.rev)
     location = resolve(whole, kind="chart", start_dirs=caller_start_dirs(project_dir, sys._getframe(1)))
     if not isinstance(location, FileLocation):

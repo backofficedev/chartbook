@@ -308,7 +308,7 @@ class TestTheSourcesBehindAChart:
         chart = told["records"]["acme/model:chart/path"]
         assert drawn_from(chart, told["records"]) == {"sources": ["Federal Reserve Board, H.15", "Bureau of Labor Statistics"], "pipelines": []}
         for kind in ("Sphinx", "MkDocs"):
-            assert "| Sources | Federal Reserve Board, H.15, Bureau of Labor Statistics |" in html.unescape(_writer(kind, told["index"]).page(chart)), kind
+            assert "| Sources | Bureau of Labor Statistics, Federal Reserve Board, H.15 |" in html.unescape(_writer(kind, told["index"]).page(chart)), kind
 
     def test_a_pipelines_own_site_says_whose_data_it_is_where_it_cannot_name_the_source(self, told):
         from chartbook.provenance import drawn_from

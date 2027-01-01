@@ -84,8 +84,19 @@ class ExportReport:
     unchanged: bool = False
 
 
+#: Characters that LaTeX's first font encoding (OT1) has at another place, or that pdfLaTeX does not know: what gives each in every engine
+_OTHER_IN_LATEX = {
+    "<": r"\textless{}", ">": r"\textgreater{}", "|": r"\textbar{}",
+    **{one: rf"\ensuremath{{{name}}}" for one, name in {
+        "≤": r"\leq", "≥": r"\geq", "≠": r"\neq", "≈": r"\approx", "−": "-", "→": r"\rightarrow", "∞": r"\infty", "∆": r"\Delta", "Δ": r"\Delta",
+        "Σ": r"\Sigma", "Ω": r"\Omega", "α": r"\alpha", "β": r"\beta", "γ": r"\gamma", "δ": r"\delta", "ε": r"\varepsilon", "θ": r"\theta",
+        "λ": r"\lambda", "μ": r"\mu", "π": r"\pi", "ρ": r"\rho", "σ": r"\sigma", "τ": r"\tau", "φ": r"\varphi", "χ": r"\chi", "ω": r"\omega",
+    }.items()},
+}
+
+
 def _latex_text(text: str) -> str:
-    """*text* as LaTeX writes it: each character LaTeX gives a meaning escaped, ``#`` as ``\\#`` inside a macro body."""
+    """*text* as LaTeX writes it: each character LaTeX gives a meaning escaped, ``#`` as ``\\#`` inside a macro body, and straight quotes as a pair."""
     out = []
     # every line or page break and other control character is a space: one would end TeX's line inside a \def
     for ch in "".join(" " if ord(c) < 32 or c in "\x7f\x85\u2028\u2029" else c for c in text.replace("\r\n", " ")):
@@ -97,6 +108,10 @@ def _latex_text(text: str) -> str:
             out.append(r"\textasciitilde{}")
         elif ch == "^":
             out.append(r"\textasciicircum{}")
+        elif ch in _OTHER_IN_LATEX:
+            out.append(_OTHER_IN_LATEX[ch])
+        elif ch == '"':
+            out.append("``" if not out or out[-1][-1:] in (" ", "(", "[") else "''")
         else:
             out.append(ch)
     return "".join(out)
@@ -248,15 +263,43 @@ def _load(ref_text: str, base: Path):
     raise ValueError(f"{ref_text!r} names a {ref.kind}; \\cbval reads claims, tables and charts")
 
 
-def _draw_its_charts(base: Path, manifest: Mapping[str, Any], warnings: list[str]) -> None:
-    """Draw the charts that are written as text, each by itself: one whose data are not built yet is said, and the others drawn."""
+def _draw_its_charts(base: Path, manifest: Mapping[str, Any], warnings: list[str]) -> set[str]:
+    """Draw the charts that are written as text, each by itself, and give those that are left out of the export, each of which is said.
+
+    One that cannot be drawn of its data is left out: its files are of
+    other data, and a paper would print them without a word. Where the
+    data are not on this computer and the chart is, it is taken as it is.
+    """
     from chartbook import textcharts
 
+    left_out = set()
     for name in textcharts.names_in(manifest):
         try:
             textcharts.draw(base, [name], manifest=manifest)
         except (ValueError, OSError, ModuleNotFoundError) as error:
-            warnings.append(str(error))
+            there = isinstance(error, textcharts.DataNotThereError) and all((base / one).is_file() for one in textcharts.paths_of(name))
+            warnings.append(f"{error} The chart is exported as it was drawn before." if there else str(error))
+            if not there:
+                left_out.add(name)
+    return left_out
+
+
+def _title_of(name: str, manifest: Mapping[str, Any]) -> str:
+    said = manifest["charts"][name].get("name")
+    return said if isinstance(said, str) and said.strip() else name
+
+
+def _figure_begins(name: str, manifest: Mapping[str, Any]) -> str:
+    return r"\expandafter\def" + _csname("cb@figure@", name) + r"#1{\begin{figure}\centering\caption{" + _latex_text(_title_of(name, manifest)) + r"}\label{fig:" + name + "}"
+
+
+def words_of(name: str, macro: str, manifest: Mapping[str, Any], base: Path) -> tuple[str, str]:
+    """How the line of a chart's ``cbfigure`` or ``cbnotes`` begins and ends in an export of today: all its words, and not where its picture is."""
+    under = _notes_of(name, manifest, base)[0]
+    if macro == "cbnotes":
+        whole = r"\expandafter\def" + _csname("cb@notes@", name) + "{" + under + "}"
+        return whole, whole
+    return _figure_begins(name, manifest), under + "\\end{figure}}"
 
 
 def _notes_of(name: str, manifest: Mapping[str, Any], base: Path) -> tuple[str, Optional[str]]:
@@ -518,7 +561,9 @@ def export_tex(
     if underline_links and catalog_url is None:
         raise ValueError("--underline-links needs --catalog-url: without it the paper has no link to underline.")
     from chartbook import claims as claims_mod
+    from chartbook import textcharts
     from chartbook.manifest import load_manifest
+    from chartbook.sourcing import sources_behind
 
     base = Path(project_dir).resolve()
     norm_catalog = _validate_catalog_url(catalog_url) if catalog_url is not None else None
@@ -550,14 +595,17 @@ def export_tex(
         rel_dir = out.parent
     report = ExportReport(output=out, relative_to=rel_dir, warnings=warnings)
 
-    _draw_its_charts(base, manifest, warnings)
+    undrawn = _draw_its_charts(base, manifest, warnings)
     values: dict[tuple[str, str], str] = {}
     cited_points = _cited_points(scanned)
 
     def add(asset: str, data) -> None:
+        if asset in cited_points:  # a chart, whose points are many: those the paper cites, each as it is written there
+            for part in sorted(cited_points[asset]):
+                with contextlib.suppress(KeyError, ValueError):  # no such point: the check says so, and LaTeX stops there
+                    values.setdefault((asset, part), str(render_value(data.get_part(part).value)))
+            return
         for part, value in iter_parts(data):
-            if asset in cited_points and part not in cited_points[asset]:
-                continue
             text = render_value(value)
             if text is not None:
                 values.setdefault((asset, part), text)
@@ -578,7 +626,7 @@ def export_tex(
             warnings.append(f"table/{name}: not exported: {err}")
     undeclared: dict = {}  # each pipeline once, however much of it the paper cites
     for written in _cited(scanned):
-        if any(asset == written for asset, _part in values):
+        if any(asset == written for asset, _part in values) or written in {f"chart/{name}" for name in undrawn}:
             continue
         try:
             add(written, _load(written, base))
@@ -630,6 +678,8 @@ def export_tex(
             notes: list[str] = []
             how, path, why = _exhibit(entry, base, rel_dir, notes)
             noun = section[:-1]
+            if section == "charts" and name in undrawn:
+                how, why = None, "it is not drawn: chartbook charts draw says why"
             warnings.extend(f"{noun}/{name}: {note}" for note in notes)
             own = entry.get("path") if isinstance(entry.get("path"), str) else ""
             if how is None and section == "tables" and Path(own).suffix.lower() in DATA_SUFFIXES:
@@ -644,20 +694,22 @@ def export_tex(
                 body = r"\input{" + path + "}"
             elif how == "graphic":
                 body = r"\includegraphics[#1]{" + path + "}"
+                if section == "charts" and textcharts.is_text(entry):
+                    # Drawn wider than the text of most papers: as wide as the text, unless a size is given
+                    body = r"\if\relax\detokenize{#1}\relax\includegraphics[width=\linewidth]{" + path + r"}\else" + body + r"\fi"
             else:
-                warnings.append(f"{noun}/{name}: {why}")
+                if name not in undrawn or section != "charts":
+                    warnings.append(f"{noun}/{name}: {why}")
                 body = r"\PackageError{chartbook}{" + _latex_text(f"{noun}/{name}: {why}") + "}{}"
             lines.append(r"\expandafter\def" + _csname(prefix, name) + "#1{" + body + "}\n")
             if section == "charts":
                 under, sources = _notes_of(name, manifest, base)
+                if name in noted and textcharts.is_text(entry) and not entry.get("sources_line") and (unknown := sources_behind("chart", name, manifest, base)[1]):
+                    warnings.append(f"chart/{name}: {' and '.join(unknown)} does not say its sources, and the paper prints: {sources}")
                 if sources is None and name in noted:
                     warnings.append(f"chart/{name}: nothing says its sources: give its dataframe `sources`, or the chart a `sources_line`")
-                title = entry.get("name") if isinstance(entry.get("name"), str) and entry["name"].strip() else name
                 lines.append(r"\expandafter\def" + _csname("cb@notes@", name) + "{" + under + "}\n")
-                lines.append(
-                    r"\expandafter\def" + _csname("cb@figure@", name) + r"#1{\begin{figure}\centering\caption{" + _latex_text(title)
-                    + r"}\label{fig:" + name + "}" + body + under + "\\end{figure}}\n"
-                )
+                lines.append(_figure_begins(name, manifest) + body + under + "\\end{figure}}\n")
             report.exhibits += how is not None
 
     lines.append(

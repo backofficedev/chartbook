@@ -102,7 +102,7 @@ def test_a_script_beside_a_chart_goes_with_it(tmp_path, writer, build):
     """``include_plotlyjs="directory"`` was an empty box in every site: the chart was copied, and plotly.min.js was not."""
     _pie(tmp_path, "directory")
     (tmp_path / "plotly.min.js").write_text("window.Plotly = 1", encoding="utf-8")
-    folder = _project(tmp_path, '[charts.pie]\npath = "./pie.html"\n[tables.page]\npath = "./pie.html"\n', {})
+    folder = _project(tmp_path, '[charts.pie]\ndepends_on = []\npath = "./pie.html"\n[tables.page]\npath = "./pie.html"\n', {})
     said = _chartbook(folder, "run --check", writer)
     assert "which is not there" not in said
     for content in ("window.Plotly = 1", "window.Plotly = 2"):  # another release of it, written over the first
@@ -126,7 +126,7 @@ def test_a_script_beside_a_chart_goes_with_it(tmp_path, writer, build):
 def test_a_plotly_chart_whose_script_is_not_there_is_drawn_from_its_figure_and_said(tmp_path):
     _pie(tmp_path, "directory")
     (tmp_path / "plotly.min.js").unlink()
-    folder = _project(tmp_path, '[charts.pie]\npath = "./pie.html"\n', {})
+    folder = _project(tmp_path, '[charts.pie]\ndepends_on = []\npath = "./pie.html"\n', {})
     said = _chartbook(folder, "run --check")
     assert "pie.html loads plotly.min.js, which is not there" in said and "include_plotlyjs=True" in said
     _chartbook(folder, "docs build")
@@ -137,7 +137,7 @@ def test_a_plotly_chart_whose_script_is_not_there_is_drawn_from_its_figure_and_s
 def test_a_catalog_draws_a_chart_whose_script_was_beside_it(tmp_path):
     """Its frame runs no script that is not in the file, so the page draws the figure."""
     _pie(tmp_path, "directory")
-    chart = _records(_catalog(_project(tmp_path, '[charts.pie]\npath = "./pie.html"\n', {})))["acme/shown:chart/pie"]
+    chart = _records(_catalog(_project(tmp_path, '[charts.pie]\ndepends_on = []\npath = "./pie.html"\n', {})))["acme/shown:chart/pie"]
     assert chart["external_script"] and chart["figure"]
 
 
@@ -174,7 +174,7 @@ def test_a_script_outside_the_pipelines_folder_is_not_published(tmp_path, writer
         tags += '<script src="linked.js"></script>'
     except OSError:
         pass  # no links here
-    _project(folder, '[charts.c]\npath = "_output/c.html"\n[tables.t]\npath = "_output/c.html"\n', {"_output/c.html": tags, "lib/own.js": "window.OWN = 1"})
+    _project(folder, '[charts.c]\ndepends_on = []\npath = "_output/c.html"\n[tables.t]\npath = "_output/c.html"\n', {"_output/c.html": tags, "lib/own.js": "window.OWN = 1"})
     assert "loads ../../../elsewhere/x.js" in " ".join(_chartbook(folder, "run --check", writer).split())
     _chartbook(folder, "docs build", writer)
     texts = [path.read_text(encoding="utf-8", errors="replace") for path in (folder / "docs").rglob("*") if path.is_file()]
@@ -426,7 +426,7 @@ def test_a_notebook_of_an_old_jupyter_has_its_page(tmp_path, writer):
     """It stopped the whole of an MkDocs build ("AttributeError: cells"), and a React site said that it has no cells."""
     _pie(tmp_path, "directory")
     (tmp_path / "plotly.min.js").write_text("window.Plotly = 1", encoding="utf-8")
-    folder = _project(tmp_path, '[charts.pie]\npath = "./pie.html"\n[notebooks.old]\npath = "./old.ipynb"\n', {"old.ipynb": json.dumps(OLD)})
+    folder = _project(tmp_path, '[charts.pie]\ndepends_on = []\npath = "./pie.html"\n[notebooks.old]\npath = "./old.ipynb"\n', {"old.ipynb": json.dumps(OLD)})
     _chartbook(folder, "docs build", writer)
     site = folder / "docs"
     pages = [path for path in site.rglob("*") if path.suffix in (".html", ".js") and "old" in path.as_posix().replace(folder.as_posix(), "")]
@@ -438,7 +438,7 @@ def test_a_notebook_of_an_old_jupyter_has_its_page(tmp_path, writer):
 @pytest.mark.parametrize("writer", ["sphinx", "mkdocs"])
 def test_an_old_notebook_in_the_site_folder_has_its_page_too(tmp_path, writer):
     """It is copied by another way than one that the manifest names, and still stopped an MkDocs build."""
-    folder = _project(tmp_path, '[charts.pie]\nname = "Pie"\npath = "./pie.html"\n', {
+    folder = _project(tmp_path, '[charts.pie]\ndepends_on = []\nname = "Pie"\npath = "./pie.html"\n', {
         "docs_src/site/index_toc.md": "```{toctree}\nold\n```\n", "docs_src/site/old.ipynb": json.dumps(OLD), "pie.html": "<p>pie</p>",
     })
     _chartbook(folder, "trust", writer)
@@ -501,7 +501,7 @@ def test_publish_stages_the_script_beside_a_chart(tmp_path):
     folder.mkdir()
     _pie(folder, "directory")
     (tmp_path / "outside.js").write_text("secret", encoding="utf-8")
-    _project(folder, '[charts.pie]\npath = "./pie.html"\n[charts.out]\npath = "./out.html"\n', {
+    _project(folder, '[charts.pie]\ndepends_on = []\npath = "./pie.html"\n[charts.out]\npath = "./out.html"\n', {
         "plotly.min.js": "window.Plotly = 1", "out.html": '<script src="../outside.js"></script>',
     })
     _chartbook(folder, f"publish --publish-dir {(tmp_path / 'staged').as_posix()}")
@@ -515,7 +515,7 @@ def test_publish_stages_no_script_that_the_project_keeps_back(tmp_path):
     folder = tmp_path / "pipe"
     folder.mkdir()
     page = '<script src="../inner/data.js"></script><script src="rows.js"></script><script src="draw.js"></script>'
-    _project(folder, '[charts.c]\npath = "./out/c.html"\n[files.inner]\npath = "./inner"\npublish = false\n[files.rows]\npath = "./out/rows.js"\npublish = false\n', {
+    _project(folder, '[charts.c]\ndepends_on = []\npath = "./out/c.html"\n[files.inner]\npath = "./inner"\npublish = false\n[files.rows]\npath = "./out/rows.js"\npublish = false\n', {
         "out/c.html": page, "out/draw.js": "draw()", "out/rows.js": "rows = 1", "inner/data.js": "data = 1",
     })
     said = _chartbook(folder, f"publish --publish-dir {(tmp_path / 'staged').as_posix()}")

@@ -3107,6 +3107,10 @@ def check_tex_macros(
                         )
                     )
                     continue
+                if exported and macro in ("cbfigure", "cbnotes"):
+                    said = _old_words_in_the_export(name, macro, exported, manifest, base_dir)
+                    if said:
+                        stale.append(TexMacroProblem(path, number, found.group(0), said, macro, named))
                 if macro == "cbnotes":
                     continue  # the lines under a chart, whatever its file is
                 how, _path, why = export_tex._exhibit(dict(entry), base_dir, base_dir)
@@ -3291,14 +3295,44 @@ def _old_in_the_export(ref_text: str, part: str, data: Any, exported: Mapping[Pa
     return said
 
 
-def _points_of(ref_text: str, location: object):
-    """The points of a chart, for a citation of one of them."""
-    from chartbook import charts
+def _points_of(ref_text: str, location: object, base_dir: Path):
+    """The points of a chart, for a citation of one of them.
+
+    Of a chart of the project itself, those that its data make now: a page
+    that was drawn before the data changed would pass the old number.
+    """
+    from chartbook import charts, textcharts
+    from chartbook.manifest import load_manifest
     from chartbook.resolve import FileLocation
 
     if not isinstance(location, FileLocation):
         raise TypeError(f"{ref_text!r} is not a chart.")
-    return charts.load_from_location(ref_text, location)
+    ref = parse_asset_ref(ref_text, kind="chart")
+    now = None
+    if ref.is_local:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")  # said by what reads the manifest next
+            manifest = load_manifest(base_dir)
+        if textcharts.is_text((manifest.get("charts") or {}).get(ref.name)):
+            now = textcharts.figure_now(base_dir, ref.name, manifest)
+    return charts.load_from_location(ref_text, location, now)
+
+
+def _old_words_in_the_export(name: str, macro: str, exported: Mapping[Path, list[str]], manifest: Mapping[str, Any], base_dir: Path) -> Optional[str]:
+    """What to say of a ``\\cbfigure`` or a ``\\cbnotes`` whose title, note or sources, in every export that the paper reads in, are not those of today; None where one has them."""
+    from chartbook import export_tex
+
+    begins, ends = export_tex.words_of(name, macro, manifest, base_dir)
+    for lines in exported.values():
+        if any(line.startswith(begins) and line.endswith(ends) for line in lines):
+            return None
+    path = next(iter(exported))
+    try:
+        shown = path.relative_to(base_dir).as_posix()
+    except ValueError:
+        shown = str(path)
+    what = "title, note and sources" if macro == "cbfigure" else "note and sources"
+    return f"{shown} does not have the {what} that chart/{name} has now. The build, or `chartbook export tex`, writes that file again"
 
 
 def _cbval_problem(ref_text: str, part: str, base_dir: Path, loaded: dict) -> Optional[str]:
@@ -3329,7 +3363,7 @@ def _cbval_problem(ref_text: str, part: str, base_dir: Path, loaded: dict) -> Op
                 else:
                     loaded[ref_text] = tables_mod.load_from_location(ref_text, loc)
             elif ref.kind == "chart":
-                loaded[ref_text] = _points_of(ref_text, loc)
+                loaded[ref_text] = _points_of(ref_text, loc, base_dir)
             else:
                 if not isinstance(loc, ClaimLocation):
                     return f"{ref_text!r} is not a claim"
@@ -3471,7 +3505,7 @@ def check_tex_files(
                         raise TypeError(f"{whole_key!r} is not a table.")
                     loaded_cache[whole_key] = tables_mod.load_from_location(whole_key, loc)
                 elif asset.kind == "chart":
-                    loaded_cache[whole_key] = _points_of(whole_key, loc)
+                    loaded_cache[whole_key] = _points_of(whole_key, loc, base_dir)
                 else:
                     if not isinstance(loc, ClaimLocation):
                         raise TypeError(f"{whole_key!r} is not a claim.")

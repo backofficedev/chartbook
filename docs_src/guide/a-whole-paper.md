@@ -109,7 +109,7 @@ Yields rose through the year (Figure~\ref{fig:yields}).
 \cbfigure{yields}
 ```
 
-It prints the caption "Treasury yields", the chart, and two lines under it: `Note: Daily, constant maturity.` and `Sources: FRED, Authors' analysis`. ChartBook writes the sources from the data, so they are right when the data change. For a figure laid out your own way, `\cbchart{yields}` is the picture and `\cbnotes{yields}` the two lines.
+It prints the caption "Treasury yields", the chart, and two lines under it: `Note: Daily, constant maturity.` and `Sources: FRED, Authors' analysis`. ChartBook writes the sources from the data, and `chartbook run --check` says so when the paper has old ones. For a figure laid out your own way, `\cbchart{yields}` is the picture and `\cbnotes{yields}` the two lines.
 
 You can cite any point of the chart, by its line and its date:
 
@@ -121,7 +121,7 @@ The ten-year yield ended the year at \cbcheck{4.18}{chart/yields\#dgs10/2026-12-
 The ten-year yield ended the year at [4.18%](cb:chart/yields#dgs10/2026-12-31).
 ```
 
-On the site, click a point to copy its address. The link in the paper opens the chart with that point marked. {ref}`All the keys <config-text-charts>`.
+On the site, click a point for its address. The link in the paper opens the chart with that point marked. {ref}`All the keys <config-text-charts>`.
 
 (paper-other-projects)=
 ## Cite another project's numbers

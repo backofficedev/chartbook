@@ -517,6 +517,7 @@ copyright = "2026"                 # Default: current year
 logo = "./assets/logo.png"         # Default: bundled asset
 favicon = "./assets/icon.png"      # Default: bundled asset
 os_compatibility = ["Windows", "Linux", "macOS"]
+sources_last = "Authors' analysis"  # What ends the line of sources under every chart
 requires_chartbook = ">=0.8.0"     # The ChartBook it needs, as a version specifier; one that does not meet it stops, and its last line is what to type
 build = """
 module load python/3.11
@@ -619,6 +620,31 @@ docs_path = "./docs_src/charts/revenue_trend.md"
 ```
 
 A chart's write-up is one of `docs_path` (external markdown file) or `docs` (inline markdown string), not both.
+
+#### A chart written as text
+
+A simple line chart needs no script. Write it in `chartbook.toml`, and `chartbook run` draws it (HTML for the site, PDF for a paper):
+
+```toml
+[project]
+sources_last = "Authors' analysis"      # ends the line of sources under every chart
+
+[charts.yields]
+name = "Treasury yields"                # the title, and the figure's caption in LaTeX
+caption = "Daily, constant maturity."   # printed as "Note: ..."
+data = "dataframe/treasury_yields"      # no depends_on, path or preview_path: ChartBook fills them in
+y = ["dgs10", "dgs2"]                   # columns; or a row each: y.dgs10 = { label = "10-year" }
+```
+
+Line names and units come from `series.dgs10 = { name = "...", unit = "pct" }` on the dataframe; the `Sources:` line from the dataframe's `sources`. Cite a point by line and date: `[4.18%](cb:chart/yields#dgs10/2026-12-31)`, `\cbcheck{4.18}{chart/yields\#dgs10/2026-12-31}`. Read one with `chartbook charts get "chart/yields#dgs10/2026-12-31"`. In LaTeX `\cbfigure{yields}` is the whole figure; `\cbchart` the picture, `\cbnotes` its note and sources. After the data change, `chartbook run` or `chartbook charts draw`: until then `run --check` fails. No formulas, second axis, bars or filters yet: make the column in the build, or draw with a script.
+
+Every chart names its dataframes: `depends_on = ["dataframe/x"]` (`data` does it for a chart written as text), or `depends_on = []` for one drawn from no data. `chartbook run --check` fails without it.
+
+- `x` is the dataframe's `date_col` unless written: dates or numbers. `y` is at most 8 columns of one unit, or a row each: `y.two = { column = "dgs2", label = "2-year" }`.
+- The files are `_output/charts/<name>.html` and `.pdf`. A project with such charts alone needs no `build` script: `chartbook run` draws them.
+- The line of sources is every source behind the chart, each once, in alphabetical order, then `[project] sources_last`. `sources_line = "Source: Refinitiv"` on any chart is the whole line, as typed. `caption` and `sources_line` are read of a chart that a script drew too.
+- A point's address has no colon and no plus sign: `#dgs10/2026-12-31T09-30-00`, `#rate/2.5`.
+- `\cbfigure[width=3in]{yields}`: caption (`name`), `\label{fig:yields}`, picture, note and sources. For `figure*`, `\cbchart` and `\cbnotes` in a figure of your own.
 
 ### [dataframes] - Dataframe Definitions
 
@@ -1197,6 +1223,8 @@ chartbook claims write NAME [--set KEY=VALUE] [--from-json PATH] [--project-dir 
 chartbook claims check-tex [PATHS...] [--appendix PATH] [--catalog-url URL] [--no-follow-inputs] [--project-dir PATH]
 chartbook claims unlinked [PATHS...] [--all] [--project-dir PATH]
 chartbook claims audit [REF] [--impact ASSET_REF] [--run-verifiers] [--auditor NAME] [--auditor-opt AUDITOR.KEY=VALUE] [--policy PATH] [--allow-untracked] [--project-dir PATH]
+chartbook charts draw [NAME...] [--project-dir PATH]      # the charts written as text, again, without a build
+chartbook charts get REF [--as UNIT] [--project-dir PATH]  # one point: chart/yields#dgs10/2026-12-31
 chartbook ls tables [--project-dir PATH]
 chartbook tables show REF [--project-dir PATH]
 chartbook tables get REF [--as UNIT] [--project-dir PATH]

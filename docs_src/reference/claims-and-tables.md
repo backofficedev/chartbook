@@ -278,11 +278,15 @@ FAIL paper.tex:2: \cbchek{7.5\%}{claim/inflation_now\#peak}: \cbchek is no macro
 
 | Macro | It prints |
 |---|---|
-| `\cbchart[width=3in]{yields}` | The picture alone |
+| `\cbchart[width=3in]{yields}` | The picture alone. A chart written as text is as wide as the text if you give no width |
 | `\cbnotes{yields}` | The note and the line of sources, to go under a picture in a figure of your own |
 | `\cbfigure[width=3in]{yields}` | The whole figure: the chart's `name` as its caption, the label `fig:yields`, the picture, the note and the sources. As wide as the text, if you give no width |
 
 The note is the chart's `caption`, and the sources are {ref}`the same line as on the site <config-chart-sources>`. All three take a chart that a script drew too, where it has a picture that LaTeX can read.
+
+- **A figure across two columns** is one of your own, `\begin{figure*}`, with `\cbchart` and `\cbnotes` in it. `\cbfigure` is a whole figure and goes in no other.
+- **After a change of a name, a caption or a source,** export again. Until then `chartbook run --check` says that the paper's file has the old words.
+- **A chart that cannot be drawn** of its data is left out of the file, and LaTeX stops where the paper has it.
 
 ## Reading claims, tables and charts from Python or CLI
 

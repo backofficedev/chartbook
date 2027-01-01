@@ -148,9 +148,11 @@ chartbook ls tables          # Every pipeline's tables; this project's own first
 chartbook tables show <ref>                  # Show a table's tier, files, hashes, and values or rows
 chartbook tables get <ref>#<part> [--as U]   # Print one cell (#row/column) or value (#group/value) of a table
 chartbook tables write <name> --set k=v      # Atomically write a table's .toml or keyed .csv data (--from-json PATH)
+chartbook charts draw [NAME...]              # Draw the charts written as text again, without a build (`chartbook run` draws them after it)
+chartbook charts get <ref>#<line>/<date>     # Print one point of such a chart (--as UNIT)
 chartbook audit [KIND/NAME]                  # Audit any asset (table/x, claim/y, ...) or every claim and table; exits 1 where it prints FAILED
 chartbook audit --impact REF                 # What rests on REF: this project's assets and its paper's citations, then the assets of the catalog's other pipelines, by the newest snapshot of each (no newer, and no paper of theirs). Type it in the project that makes REF before changing it; outside any project, `--impact PIPELINE:KIND/NAME` answers from the catalog alone
-chartbook export tex <out.tex>               # Write \cbval{claim/x}{part}, \cbtable{name}, \cbchart{name} macros for a paper (--relative-to DIR; --catalog-url URL --underline-links: each number links to the catalog, and is seen to)
+chartbook export tex <out.tex>               # Write \cbval{claim/x}{part}, \cbtable{name}, \cbchart{name}, \cbfigure{name}, \cbnotes{name} macros for a paper (--relative-to DIR; --catalog-url URL --underline-links: each number links to the catalog, and is seen to)
 chartbook review ls                          # What is left to review: typed numbers that are not the stored ones (first), what changed since it was approved, what a [[policy.reviews]] rule asks for, and what was rejected, with the reason. Who reviewed what is in `chartbook audit`
 chartbook review add <asset> --scope method|text --verdict approved --set reviewer=NAME --set reviewer_type=ai  # Append a [[review]] entry under your own name (--set k=v, --set-toml k=lit, --file PATH; the date is now unless --set reviewed_at=2026-12-01)
                                              # method: how it is made (depends_on, units, bounds, tests, write-up, and the files `code = [...]` names). It holds through a data refresh, since the method makes the numbers
@@ -217,6 +219,23 @@ path = "./_data/data.parquet"
 date_col = "date"
 docs = "Documentation for this dataset."
 ```
+
+A simple line chart needs no script. Write it in `chartbook.toml`, and `chartbook run` draws it (HTML for the site, PDF for a paper):
+
+```toml
+[project]
+sources_last = "Authors' analysis"      # ends the line of sources under every chart
+
+[charts.yields]
+name = "Treasury yields"                # the title, and the figure's caption in LaTeX
+caption = "Daily, constant maturity."   # printed as "Note: ..."
+data = "dataframe/treasury_yields"      # no depends_on, path or preview_path: ChartBook fills them in
+y = ["dgs10", "dgs2"]                   # columns; or a row each: y.dgs10 = { label = "10-year" }
+```
+
+Line names and units come from `series.dgs10 = { name = "...", unit = "pct" }` on the dataframe; the `Sources:` line from the dataframe's `sources`. Cite a point by line and date: `[4.18%](cb:chart/yields#dgs10/2026-12-31)`, `\cbcheck{4.18}{chart/yields\#dgs10/2026-12-31}`. Read one with `chartbook charts get "chart/yields#dgs10/2026-12-31"`. In LaTeX `\cbfigure{yields}` is the whole figure; `\cbchart` the picture, `\cbnotes` its note and sources. After the data change, `chartbook run` or `chartbook charts draw`: until then `run --check` fails. No formulas, second axis, bars or filters yet: make the column in the build, or draw with a script.
+
+Every chart names its dataframes: `depends_on = ["dataframe/x"]` (`data` does it for a chart written as text), or `depends_on = []` for one drawn from no data. `chartbook run --check` fails without it.
 
 ## Directory Structure
 

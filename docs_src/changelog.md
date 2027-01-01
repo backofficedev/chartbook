@@ -23,13 +23,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Write a chart as a few lines of `chartbook.toml`:** `data = "dataframe/treasury_yields"` and `y = ["dgs10", "dgs2"]`. `chartbook run` draws it for the site, and as a PDF for a paper. The names and the unit of its lines come from the dataframe. ({ref}`config-text-charts`)
-- **Cite a point of such a chart by its line and date,** in a claim, a note or a paper: `[4.18%](cb:chart/yields#dgs10/2026-12-31)`, `\cbcheck{4.18}{chart/yields\#dgs10/2026-12-31}`. It is checked as a claim's value is. Click a point on the site to copy its address; the link opens the chart with the point marked.
+- **Cite a point of such a chart by its line and date,** in a claim, a note or a paper: `[4.18%](cb:chart/yields#dgs10/2026-12-31)`, `\cbcheck{4.18}{chart/yields\#dgs10/2026-12-31}`. It is checked as a claim's value is. Click a point on the site for its address; the link opens the chart with the point marked.
 - **A whole figure in a paper with one macro:** `\cbfigure{yields}` prints the caption, the chart, its note and its sources. `\cbnotes{yields}` is the note and the sources alone. Both take a chart that a script drew too. ({ref}`paper-figure-macros`)
 - **The line of sources under a chart is written from its data:** each source once, in alphabetical order, then `sources_last` of `[project]`, such as `Authors' analysis`. `sources_line` on a chart replaces it. ({ref}`config-chart-sources`)
 - `chartbook charts draw` draws the charts again without a build, and `chartbook charts get` prints a point. In Python: `chartbook.charts.get`.
 
+- **A chart drawn before its data changed fails `chartbook run --check`,** and a number that cites it is held to the data as they are now.
+
 ### Changed
 
+- In a name, a caption or a value that `chartbook export tex` writes, `<`, `>`, `|` and `"` are printed as they are. With LaTeX's default fonts `<` came out as `¡`. `≥`, `≤`, `−` and Greek letters no longer stop pdfLaTeX.
+- A link in a write-up to a chart of a pinned project, `cb:acme/rates:chart/yields`, is checked against its snapshot. It was called broken unless that project locked the chart.
 - The line under a chart begins with `Sources:`, and no longer with `Source(s):`.
 - **Name the code that makes an asset, and its method review ends when that code changes:** `code = "src/payrolls.py"` under the asset, or a list, with files, folders and globs; or under `[project]`, for every asset. It is optional. ({ref}`config-code`)
 - **`chartbook review add`, with no asset, goes through that list.** It shows each text, or what made the asset and what changed, and you type approve, reject, skip or quit. A method that was rejected is offered again to the person who rejected it. What a rule asks of a role is left out until you say that the role is yours, `--set role=signoff`.

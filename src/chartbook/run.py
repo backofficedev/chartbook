@@ -1208,6 +1208,11 @@ def plan(
             visiting.pop()
 
         done.add(directory)
+        from chartbook import textcharts
+
+        if source == "asked" and BUILD_SCRIPT not in scripts and textcharts.names_in(raw):
+            # Charts written as text, of data that another project builds: there is no script to run, and they are drawn
+            scripts = {**scripts, BUILD_SCRIPT: ""}
         project = raw.get("project") if isinstance(raw.get("project"), dict) else {}
         if source == "git" and not project.get("id"):
             # A working copy's directory is named after a commit, and has no
@@ -2481,7 +2486,7 @@ def run(
             refused: list = []
             try:
                 with _no_links(frozen):
-                    code = execute(
+                    code = 0 if not command.strip() else execute(
                         command, step.directory, script, foreign=step.source == "git",
                         undeclared=refused if building and step.source == "asked" else None, asked_by=step.asked_by,
                     )

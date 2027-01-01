@@ -161,6 +161,7 @@ docs = "A copy of the returns."
 name = "Plot"
 path = "_output/plot.html"
 docs = "How many rows there are."
+depends_on = ["dataframe/copy"]
 [claims.slope]
 name = "Slope"
 body = "The slope is [0.42](#slope)."

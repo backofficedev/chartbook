@@ -117,7 +117,7 @@ export function Plot({
       const t = marked ? withPoint(plain, marked, token("surface")) : plain;
       // showSendToCloud: Plotly's own button would upload the chart, with its data, to Plotly's servers
       const config = { displaylogo: false, showSendToCloud: false, responsive: true, displayModeBar: window.matchMedia("(hover: none)").matches ? false : "hover", modeBarButtonsToRemove: ["lasso2d", "select2d", "autoScale2d"] };
-      await Plotly.react(node, { data: t.data, layout: t.layout, frames: t.frames, config });
+      await Plotly.react(node, { data: t.data, layout: { ...t.layout, uirevision: chartKey ?? "chart" }, frames: t.frames, config });
       if (!live) return;
       scalable(node);
       (node as any).removeAllListeners?.("plotly_afterplot");
@@ -136,7 +136,7 @@ export function Plot({
     return () => {
       live = false;
     };
-  }, [fig, theme, compact, marked]);
+  }, [fig, theme, compact, marked, chartKey]);
 
   // The node, kept: React has emptied the ref by the time this runs, and Plotly was never told to let the chart go
   useEffect(() => {

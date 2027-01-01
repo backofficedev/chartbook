@@ -59,7 +59,7 @@ class Line(NamedTuple):
     """A command as it is typed, where, and what it may change."""
 
     args: str
-    #: The places it may write in: any of "project", "up", "lone", "home", "default", "team", "out". Empty for one that only reads
+    #: The places it may write in: any of "project", "up", "lone", "drawn", "home", "default", "team", "out". Empty for one that only reads
     changes: str = ""
     where: str = "study"
     #: What is typed at its questions
@@ -78,8 +78,8 @@ COMMANDS: dict[str, tuple[Line, ...]] = {
     "catalog init": (Line("catalog init --title Mine"),),
     "catalog migrate": (Line("catalog migrate", code=1),),
     "catalog open": (Line("catalog open", code=1),),
-    "charts draw": (Line("charts draw", "lone", where="lone"),),
-    "charts get": (Line("charts get chart/few#b/1", where="lone"),),
+    "charts draw": (Line("charts draw", "drawn", where="drawn"),),
+    "charts get": (Line("charts get chart/few#b/1", where="drawn"),),
     "claims audit": (Line("claims audit"),),
     "claims check-tex": (Line("claims check-tex paper.tex"),),
     "claims get": (Line("claims get claim/slope#slope"),),
@@ -373,8 +373,22 @@ keep = true
 [dataframes.few]
 name = "Few"
 path = "few.csv"
+"""
+#: Two charts that ChartBook draws: one is drawn as the computer is made, and the other is not yet
+MANIFEST_DRAWN = """[project]
+id = "acme/drawn"
+name = "Drawn"
+[dataframes.few]
+name = "Few"
+path = "few.csv"
+sources = ["FRED"]
 [charts.few]
 name = "Few"
+data = "dataframe/few"
+x = "a"
+y = ["b"]
+[charts.new]
+name = "New"
 data = "dataframe/few"
 x = "a"
 y = ["b"]
@@ -810,6 +824,7 @@ def new_computer(root: Path) -> Computer:
         "study/parameters.json": '{"n": 3}\n', "study/look.ipynb": json.dumps(NOTEBOOK, indent=1) + "\n",
         "study/before.json": _index(1), "study/after.json": _index(2),
         "lone/chartbook.toml": MANIFEST_LONE, "lone/few.csv": "a,b\n1,2\n", "lone/README.md": "# Alone\n", "lone/_data/big.bin": "it took days\n",
+        "drawn/chartbook.toml": MANIFEST_DRAWN, "drawn/few.csv": "a,b\n1,2\n2,3\n", "drawn/README.md": "# Drawn\n",
         "old/chartbook.toml": MANIFEST_OLD, "old/claims/one.toml": '[claims.one]\nderived_from = ["dataframe/few"]\nbody = "One."\n',
         "home/system-settings.toml": '[site]\nwriter = "react"\n', "more/.keep": "",
     }
@@ -829,7 +844,8 @@ def new_computer(root: Path) -> Computer:
             computer.git(folder, "init", "-q", "-b", "main")
         typed("up", "store add team {here}/team", "trust")
         typed("study", "trust")
-        typed("lone", "trust", "charts draw")
+        typed("lone", "trust")
+        typed("drawn", "charts draw few")
         computer.commit(computer.lone)
         typed("lone", "snapshot --as-is --store default", "trust --forget", "store export acme/lone --latest --to {here}/bundle")
         (computer.lone / "_data" / "big.bin").unlink()  # for `restore` to put back

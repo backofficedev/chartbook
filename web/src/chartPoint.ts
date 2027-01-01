@@ -7,8 +7,8 @@ export type ChartPoint = { trace: number; index: number; x: string | number; y: 
 /** Whether ChartBook drew the figure, so that its points have addresses. */
 export const hasPoints = (fig: PlotFigure | null | undefined): boolean => fig?.layout?.meta?.chartbook === "text";
 
-/** A place along the axis as an address has it: a time without its colons, which an address does not take. */
-const place = (x: unknown): string => String(x).replaceAll(":", "-");
+/** A place along the axis as an address has it: a time without its colons and a number without its plus sign, which an address does not take (`as_address` of chartbook.textcharts). */
+const place = (x: unknown): string => String(x).replaceAll(":", "-").replaceAll("+", "");
 
 /** The address of one point; undefined where the figure gives it none, or there is no value there. */
 export function addressOf(fig: PlotFigure, trace: number, index: number): string | undefined {
@@ -25,7 +25,7 @@ export function findPoint(fig: PlotFigure, address: string): ChartPoint | null {
   const trace = fig.data.findIndex((t) => t?.meta?.series === series);
   const t = fig.data[trace];
   if (!t || !Array.isArray(t.x) || !Array.isArray(t.y)) return null;
-  const index = t.x.findIndex((x: unknown) => place(x) === at);
+  const index = t.x.findIndex((x: unknown) => place(x) === at || (typeof x === "number" && at !== "" && Number(at) === x));
   const y = t.y[index];
   return typeof y === "number" ? { trace, index, x: t.x[index], y, name: String(t.name ?? series), unit: typeof t.meta.unit === "string" ? t.meta.unit : undefined } : null;
 }

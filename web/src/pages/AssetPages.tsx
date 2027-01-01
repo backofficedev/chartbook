@@ -226,7 +226,7 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
             height={480}
             point={part}
             onPoint={(to) => navigate({ to: ".", search: ((was: Record<string, unknown>) => ({ ...was, part: to })) as never, replace: true, resetScroll: false })}
-            address={`cb:chart/${name}`}
+            address={site.mode === "catalog" ? `cb:${r.id}` : `cb:chart/${name}`}
           />
         ) : r.preview_file ? (
           <ExhibitFile r={r} height={560} preview />

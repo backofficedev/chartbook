@@ -1300,6 +1300,20 @@ def _pinned_asset_names(pipeline_dir: Path, key: str) -> Optional[set[str]]:
     return {asset_id[len(prefix):] for asset_id in pinned}
 
 
+def _and_not_locked(pipeline_dir: Path, key: str, kind: str, pinned: set[str], manifest: dict) -> set[str]:
+    """*pinned*, and with it the assets of *kind* in the pinned snapshot that a lockfile does not list.
+
+    A chart, a note or a table to show is in the lockfile only where its
+    owner says ``lock = true``, and is read from the snapshot all the same.
+    """
+    from chartbook import sourcing
+    from chartbook.lock import LOCKED_KINDS
+
+    if kind in LOCKED_KINDS or _pinned_in_results_mode(pipeline_dir, key):
+        return pinned
+    return pinned | {name for name in sourcing._stored_elsewhere(key, manifest, pipeline_dir) if name.startswith(f"{kind}/")}
+
+
 def _linked_dir(pipeline_dir: Path, key: str) -> Optional[Path]:
     """The folder that ``chartbook link`` has reads of a dependency follow, whose pin is then not in use; None where it is not linked."""
     from chartbook import links
@@ -2777,14 +2791,21 @@ def warn_of_picture_files(manifest: dict, base_dir: Path) -> None:
 
 def warn_of_charts_with_no_source(manifest: dict, base_dir: Path) -> None:
     """Say which charts written as text have no line of sources under them: no dataframe behind them names one."""
-    from chartbook.sourcing import sources_line
+    from chartbook.sourcing import sources_behind, sources_line
     from chartbook.textcharts import names_in
 
     for pipeline_id, pipeline_dir in get_pipeline_dirs(manifest).items():
         pipeline_manifest = get_pipeline_manifest(manifest, pipeline_id)
         for name in names_in(pipeline_manifest):
-            if sources_line("chart", name, pipeline_manifest, pipeline_dir) is None:
-                data = pipeline_manifest["charts"][name]["data"]
+            data = pipeline_manifest["charts"][name]["data"]
+            unknown = [] if pipeline_manifest["charts"][name].get("sources_line") else sources_behind("chart", name, pipeline_manifest, pipeline_dir)[1]
+            if unknown:
+                warnings.warn(
+                    f"[charts.{name}]: {' and '.join(unknown)} does not say where its data are from, so the chart's line of sources has "
+                    f"{', '.join(f'data of {one}' for one in unknown)!r}. Its owner can add `sources`, or you can give the chart a sources_line.",
+                    UserWarning, stacklevel=2,
+                )
+            elif sources_line("chart", name, pipeline_manifest, pipeline_dir) is None:
                 warnings.warn(
                     f"[charts.{name}]: nothing says where its data are from, so it has no line of sources. Give {data} its sources, "
                     f'such as sources = ["FRED"], or the chart a sources_line.', UserWarning, stacklevel=2,
@@ -3044,7 +3065,7 @@ def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
                     pinned_names = None if dep_dir is not None and (dep_dir / "chartbook.toml").is_file() else _pinned_asset_names(pipeline_dirs[pipeline_id], dep_key)
                     if pinned_names is not None:
                         wanted = f"{qref.kind}/{qref.name}" if qref.kind != "dataframe" else qref.name
-                        if wanted not in pinned_names:
+                        if wanted not in pinned_names and not (pinned_names := _and_not_locked(pipeline_dirs[pipeline_id], dep_key, qref.kind, pinned_names, get_pipeline_manifest(manifest, pipeline_id))) >= {wanted}:
                             problems.append(
                                 _at(Problem, source_file, table, field, (line, raw_href), f"broken {'live embed' if is_embed else 'cross-link'} '{raw_href}' — "
                                     + _gone_from_the_pin(pipeline_dirs[pipeline_id], dep_key, qref, pinned_names),
@@ -3386,7 +3407,7 @@ def check_claims(
                 return tdata
             return None
         if kind == "chart":
-            cache[(target_pipe, claim_name)] = claims_mod._points_of(str(whole), loc)
+            cache[(target_pipe, claim_name)] = claims_mod._points_of(str(whole), loc, from_dir)
             return cache[(target_pipe, claim_name)]
         if isinstance(loc, ClaimLocation):
             cdata = claims_mod.load_from_location(str(whole), loc)
@@ -3857,6 +3878,21 @@ def check_older_than_data(manifest: dict, base_dir: Union[str, Path]) -> list[Pr
     return [Problem(base / "chartbook.toml", f"{KIND_TABLES[kind]}.{name}", "", older.said_whole(found, in_its_folder(base)))]
 
 
+def check_text_charts(manifest: dict, base_dir: Union[str, Path]) -> list[Problem]:
+    """Whether each chart written as text (:mod:`chartbook.textcharts`) was drawn from its data and its entry as they are now."""
+    from chartbook import textcharts
+    from chartbook.run import in_its_folder
+
+    problems = []
+    for pipeline_id, pipeline_dir in get_pipeline_dirs(manifest).items():
+        for name, why in textcharts.not_as_drawn(pipeline_dir, get_pipeline_manifest(manifest, pipeline_id)).items():
+            problems.append(Problem(
+                _manifest_file(manifest, pipeline_id, Path(base_dir)), f"charts.{name}", "",
+                f"{why}\nTo draw it again:\n  chartbook charts draw {name}{in_its_folder(pipeline_dir)}",
+            ))
+    return problems
+
+
 def check_code(manifest: dict, base_dir: Union[str, Path]) -> list[Problem]:
     """Each ``code`` that names no file: a review would be told nothing of a change."""
     from chartbook import code
@@ -3988,6 +4024,7 @@ def _run_checks(manifest, base_dir, within_days, today, policy_label, skip_outpu
         *check_claims(manifest, base_dir, allow_untracked=allow_untracked),
         *check_built_since_pins(manifest, base_dir),
         *check_older_than_data(manifest, base_dir),
+        *check_text_charts(manifest, base_dir),
         *check_code(manifest, base_dir),
         *check_reviews_and_verifiers(manifest, base_dir),
         *check_siblings(manifest, base_dir),

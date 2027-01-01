@@ -10705,7 +10705,7 @@ def export_tex_cmd(output, project_dir, relative_to, catalog_url, underline_link
         )
 
 
-@main.group("charts", short_help="Draw the charts written in chartbook.toml, and read their points")
+@main.group("charts", short_help="Draw the charts written as text, and read points")
 def charts_group():
     """Draw the charts that chartbook.toml writes as text, with `data` and `y`, and read a point of one."""
 
@@ -10993,7 +10993,7 @@ def claims_check_tex(paths, appendices, catalog_url, no_follow_inputs, project_d
         holds = "holds" if len(tex_files) == 1 else "hold"
         if macros_seen:
             others = "its 1 other macro was" if len(macros_seen) == 1 else f"its {len(macros_seen)} other macros were"
-            nothing = f"{names} {holds} no \\cbcheck citation; {others} checked (\\cbval, \\cbtable, \\cbchart)."
+            nothing = f"{names} {holds} no \\cbcheck citation; {others} checked ({', '.join(sorted({one.split('{')[0].split('[')[0].strip() for one in macros_seen}))})."
         else:
             nothing = f"{names} {holds} no \\cbcheck citation: nothing was checked."
             refused = bool(paths)

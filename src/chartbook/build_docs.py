@@ -398,6 +398,12 @@ def _missing_files_hint(manifest: dict, missing_files: list, after_build: bool, 
         return ["This version's snapshot does not hold them."]
     if manifest["project"]["type"] != "pipeline":
         return None
+    from chartbook import textcharts
+    from chartbook.run import in_its_folder
+
+    drawn = [missing for missing in missing_files if missing.item_id in textcharts.names_in(manifest) and "chart" in missing.file_type.lower()]
+    if len(drawn) == len(missing_files):
+        return ["ChartBook draws these charts. To draw them:", f"  chartbook charts draw{in_its_folder(project_dir)}"]
     hint = ["Put them there, or correct the paths in chartbook.toml."]
     if any(missing.file_type in OUTPUT_FILE_TYPES for missing in missing_files):
         if after_build:

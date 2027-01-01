@@ -149,8 +149,8 @@ class TestParseSupportedRef:
         assert "Use 'model/encoder' to get the model's path" in str(e.value)
         assert "join 'weights/best.pt' to it" in str(e.value)
 
-    def test_a_chart_has_no_parts(self):
-        with pytest.raises(UnsupportedReferenceError, match="A chart has no parts"):
+    def test_a_point_of_a_chart_is_no_file(self):
+        with pytest.raises(UnsupportedReferenceError, match=r"is one point of a chart\. Use chartbook\.charts\.get"):
             parse_declared_ref("chart/curve#axis", resolving=True)
 
     @pytest.mark.parametrize(

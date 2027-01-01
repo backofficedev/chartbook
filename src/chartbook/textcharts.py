@@ -28,6 +28,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime
+from decimal import Decimal
 from pathlib import Path
 from typing import Any, Optional, Union
 
@@ -53,6 +54,10 @@ _PERIOD_WORDS = {"yr": "year", "qtr": "quarter", "mo": "month", "wk": "week", "d
 
 class TextChartError(ValueError):
     """What is wrong with a chart written as text, or with the data it names."""
+
+
+class DataNotThereError(TextChartError):
+    """The data of a chart are not on this computer, or not built yet: nothing is wrong with the chart."""
 
 
 @dataclass(frozen=True)
@@ -86,6 +91,15 @@ class Drawn:
 def is_text(entry: object) -> bool:
     """Whether a chart's entry is one that ChartBook draws: it says what to draw (``y``) or of which dataframe (``data``)."""
     return isinstance(entry, Mapping) and ("y" in entry or isinstance(entry.get("data"), str))
+
+
+#: Fields that somebody may try on a chart written as text, each with what to do. Left unsaid, a chart of bars would be one of lines
+_NOT_READ = {
+    "y2": "A second axis is not there yet. Make two charts, or draw this one with a script.",
+    "kind": "ChartBook draws lines, and no other kind yet. Remove it, or draw this chart with a script.",
+    "type": "ChartBook draws lines, and no other kind yet. Remove it, or draw this chart with a script.",
+    "title": "The title of a chart is its `name`. Write it there.",
+}
 
 
 def paths_of(name: str) -> tuple[str, str]:
@@ -123,6 +137,8 @@ def read_spec(name: str, entry: Mapping[str, Any]) -> Spec:
 
     example = 'data = "dataframe/treasury_yields"\ny = ["dgs10", "dgs2"]'
     data, given = entry.get("data"), entry.get("y")
+    if isinstance(data, list):
+        raise TextChartError('`data` is a list, and a chart is drawn of one dataframe. Write data = "dataframe/<name>".')
     if not isinstance(data, str) or not data.strip():
         raise TextChartError(f"`y` says what to draw, and `data` of which dataframe is missing. Write both:\n{example}")
     if given is None:
@@ -164,6 +180,9 @@ def read_spec(name: str, entry: Mapping[str, Any]) -> Spec:
     x = entry.get("x")
     if x is not None and (not isinstance(x, str) or not x.strip()):
         raise TextChartError('`x` is the name of one column, such as x = "date".')
+    for key, why in _NOT_READ.items():
+        if key in entry:
+            raise TextChartError(f"`{key}` is not read. {why}")
     for key in ("caption", "sources_line"):
         check_text(key, entry.get(key))
     return Spec(data=data, lines=tuple(lines), x=x)
@@ -182,7 +201,7 @@ def check_text(key: str, value: object) -> None:
 def _read_line(key: str, said: object) -> Line:
     if isinstance(said, str):
         if not re.fullmatch(r"\w+", said):
-            raise TextChartError(f'y.{key} = "{said}" is a formula, and ChartBook draws no formulas yet. Make the column in your script, and name it here.')
+            raise TextChartError(f'y.{key} = "{said}" is a formula, and ChartBook draws no formulas yet. Make the column in your script, and name it here. If it is the name of a column, write y.{key} = {{ column = "{said}" }}')
         return Line(key, said)
     if not isinstance(said, Mapping):
         raise TextChartError(f'y.{key} takes a table, such as y.{key} = {{ label = "10-year" }}.')
@@ -288,7 +307,8 @@ def _x_values(column, name: str, data: str) -> list:
     if column.dtype.is_integer():
         return column.to_list()
     if column.dtype.is_numeric():
-        found = _numbers(column)
+        # Without the noise of binary arithmetic (0.1 + 0.2), which would be in the address of the point
+        found = [units._without_noise(one) for one in _numbers(column)]
         if all(one is not None for one in found):
             return found
     raise TextChartError(f"{name!r} of {data} is {column.dtype}: the axis of a line chart is dates or numbers.")
@@ -320,12 +340,20 @@ def _without_lone_points(x: list, y: list) -> tuple[list, list]:
     return x[held[0]:held[-1] + 1], y[held[0]:held[-1] + 1]
 
 
+def _lone(y: list) -> list[int]:
+    """Where a value has a gap on both sides, or an end: a line passes through none of these, so each is drawn as a dot."""
+    beside = [None, *y, None]
+    return [i for i, one in enumerate(y) if one is not None and beside[i] is None and beside[i + 2] is None]
+
+
 def make_figure(name: str, entry: Mapping[str, Any], frame, dataframe: Mapping[str, Any]) -> dict:
     """The Plotly figure of a chart.
 
     :param frame: The dataframe, lazy or not; the columns drawn are all that is read.
     :param dataframe: The dataframe's entry: its ``date_col``, and the name and the unit of each of its ``series``.
     """
+
+    from chartbook.formats import _this_column
 
     spec = read_spec(name, entry)
     frame = frame.lazy()
@@ -352,9 +380,14 @@ def make_figure(name: str, entry: Mapping[str, Any], frame, dataframe: Mapping[s
     rows = frame.select(list(dict.fromkeys([x_name, *(column for column, _ in found.values())]))).collect().drop_nulls(x_name)
     if rows.is_empty():
         raise TextChartError(f"{spec.data} has no rows to draw.")
-    rows = rows.sort(x_name)
+    rows = rows.sort(_this_column(x_name))
     x = _x_values(rows[x_name], x_name, spec.data)
     twice = next((a for a, b in zip(x, x[1:]) if a == b), None)
+    if twice is not None and getattr(rows[x_name].dtype, "time_zone", None) not in (None, "UTC"):
+        raise TextChartError(
+            f"{spec.data} has more than one row where {x_name} is {twice}, in the time of {rows[x_name].dtype.time_zone}. Where the clocks were set "
+            f"back, an hour comes twice: write the column in UTC."
+        )
     if twice is not None:
         raise TextChartError(
             f"{spec.data} has more than one row where {x_name} is {twice}, and a line has one value there. "
@@ -376,9 +409,11 @@ def make_figure(name: str, entry: Mapping[str, Any], frame, dataframe: Mapping[s
         unit = table.get("unit")
         unit_of[line.key] = units.parse_unit(unit).canonical if isinstance(unit, str) and unit.strip() else None
         label = line.label or (table.get("name") if isinstance(table.get("name"), str) else None) or line.column
+        lone = _lone(kept_y) if len(kept_y) > 1 else []
         traces.append({
-            "type": "scatter", "mode": "lines" if len(kept_y) > 1 else "markers", "name": label, "x": kept_x, "y": kept_y,
+            "type": "scatter", "mode": "lines+markers" if lone else "lines" if len(kept_y) > 1 else "markers", "name": label, "x": kept_x, "y": kept_y,
             "line": {"color": COLORS[number], "width": 2},
+            **({"marker": {"size": [6 if i in lone else 0 for i in range(len(kept_y))]}} if lone else {}),
             "meta": {"series": line.key, **({"unit": unit_of[line.key]} if unit_of[line.key] else {})},
         })
     said = {one for one in unit_of.values() if one}
@@ -386,6 +421,14 @@ def make_figure(name: str, entry: Mapping[str, Any], frame, dataframe: Mapping[s
         a, b = [next(key for key, one in unit_of.items() if one == unit) for unit in sorted(said)[:2]]
         raise TextChartError(
             f"{a!r} is in {unit_of[a]} and {b!r} in {unit_of[b]}, and one axis has one unit. Make two charts, or write both in one unit."
+        )
+    bare = next((key for key, one in unit_of.items() if one is None), None)
+    if said and bare is not None:
+        other = next(key for key, one in unit_of.items() if one is not None)
+        column = found[bare][0]
+        raise TextChartError(
+            f"{other!r} is in {unit_of[other]} and {bare!r} has no unit, and one axis has one unit. Say what it is in, where the dataframe is declared: "
+            f'series.{column if _KEY.fullmatch(column) else bare} = {{ {"" if _KEY.fullmatch(column) else f'column = "{column}", '}unit = "{unit_of[other]}" }}'
         )
     title = entry.get("name")
     dated = isinstance(x[0], str)
@@ -407,7 +450,21 @@ def make_figure(name: str, entry: Mapping[str, Any], frame, dataframe: Mapping[s
 
 def as_address(at: object) -> str:
     """A place along the axis as an address has it: ``2026-12-31``, and of a time ``2026-12-31T09-30-00``, since an address takes no colon (``web/src/chartPoint.ts`` too)."""
-    return at.replace(":", "-") if isinstance(at, str) else units.as_stored(at)
+    return at.replace(":", "-") if isinstance(at, str) else _number_in_an_address(at)
+
+
+def _number_in_an_address(at: Any) -> str:
+    """A number along the axis, as a browser writes it, since a reader copies the address there: ``1`` for 1.0, ``0.00001`` for 1e-05. No ``+``, which an address does not take."""
+    if isinstance(at, float):
+        at = units._without_noise(at)
+        if at == 0:
+            return "0"
+        if not 1e-6 <= abs(at) < 1e21:
+            digits, _, power = repr(at).partition("e")
+            return f"{digits.removesuffix('.0')}e{int(power)}" if power else digits
+        text = format(Decimal(repr(at)), "f")
+        return text.rstrip("0").rstrip(".") if "." in text else text
+    return str(at)
 
 
 def points(figure: Mapping[str, Any]) -> dict:
@@ -476,6 +533,12 @@ def pdf_of(figure: Mapping[str, Any]) -> bytes:
                 _along(trace["x"]), y, color=trace["line"]["color"], linewidth=1.3, label=trace["name"], solid_capstyle="round",
                 solid_joinstyle="round", marker="o" if len(y) == 1 else None, markersize=4,
             )
+            lone = _lone(trace["y"]) if len(y) > 1 else []
+            if lone:
+                axes.plot(
+                    _along([trace["x"][i] for i in lone]), [y[i] for i in lone], color=trace["line"]["color"], linestyle="none", marker="o", markersize=2.6,
+                    label="_nolegend_",
+                )
         axes.spines[["top", "right"]].set_visible(False)
         axes.grid(axis="y", color="#e3e3e3", linewidth=0.5)
         axes.set_axisbelow(True)
@@ -488,7 +551,9 @@ def pdf_of(figure: Mapping[str, Any]) -> bytes:
             axes.set_xlabel(layout["xaxis"]["title"]["text"])
         axes.set_ylabel(layout["yaxis"]["title"]["text"])
         if len(traces) > 1:
-            drawn.legend(loc="outside upper left", ncols=2 if max(len(t["name"]) for t in traces) > 28 else 3, frameon=False, handlelength=1.6, columnspacing=1.6)
+            # Given by hand: matplotlib leaves out of a legend any name that begins with "_"
+            named = [line for line in axes.get_lines() if line.get_label() != "_nolegend_"]
+            drawn.legend(named, [trace["name"] for trace in traces], loc="outside upper left", ncols=2 if max(len(t["name"]) for t in traces) > 28 else 3, frameon=False, handlelength=1.6, columnspacing=1.6)
         held = io.BytesIO()
         # No time and no version in it: drawn again from the same data, it is the same file
         drawn.savefig(held, format="pdf", metadata={"Creator": "ChartBook", "Producer": None, "CreationDate": None})
@@ -528,35 +593,99 @@ def names_in(manifest: Mapping[str, Any]) -> list[str]:
     return sorted(name for name, entry in (manifest.get("charts") or {}).items() if is_text(entry))
 
 
+def _figure_now(name: str, manifest: Mapping[str, Any], base: Path) -> dict:
+    """The figure of a chart as its entry and its data make it now.
+
+    :raises TextChartError: Naming the chart, and why it cannot be drawn.
+    """
+    from chartbook import data
+    from chartbook.errors import AssetNotPinnedError
+    from chartbook.sourcing import entry_of
+    from chartbook.store import StoreError
+
+    entry = manifest["charts"][name]
+    try:
+        spec = read_spec(name, entry)
+        return make_figure(name, entry, data.load(spec.data, project_dir=base), entry_of(spec.data, manifest, base))
+    except FileNotFoundError as error:
+        raise DataNotThereError(f"chart/{name} is not drawn: {entry.get('data')} is not built yet ({error.filename or error}).") from None
+    except TextChartError as error:
+        raise TextChartError(f"chart/{name} is not drawn: {error}") from error
+    except Exception as error:  # noqa: BLE001 - whatever stops the read of its data is said by the chart's name
+        said = f"chart/{name} is not drawn: {str(error.args[0]) if isinstance(error, KeyError) and error.args else error}"
+        raise (DataNotThereError if isinstance(error, (AssetNotPinnedError, OSError, StoreError)) else TextChartError)(said) from error
+
+
+def _says(figure: Optional[Mapping[str, Any]]) -> tuple:
+    """What a figure tells its reader: its points with their names and units, and then its titles. Not its look, which another ChartBook may draw otherwise."""
+    figure = figure or {}
+    layout = figure.get("layout") or {}
+
+    def title(of: object) -> object:
+        return ((of if isinstance(of, dict) else {}).get("title") or {}).get("text")
+
+    traces = [(one.get("meta"), one.get("x"), one.get("y")) for one in figure.get("data") or []]
+    return traces, ([one.get("name") for one in figure.get("data") or []], title(layout), title(layout.get("xaxis")), title(layout.get("yaxis")))
+
+
+def figure_now(project_dir: Union[str, Path], name: str, manifest: Mapping[str, Any]) -> Optional[dict]:
+    """A chart's figure as its data make it now; None where its data are not here to tell.
+
+    :raises TextChartError: Where the data are here, and the chart cannot be drawn of them.
+    """
+    try:
+        return _figure_now(name, manifest, Path(project_dir).resolve())
+    except DataNotThereError:
+        return None
+
+
+def not_as_drawn(project_dir: Union[str, Path], manifest: Mapping[str, Any]) -> dict[str, str]:
+    """The charts whose drawn page is not what their data and ``chartbook.toml`` make now, each with what changed. One that is not drawn at all is not among them."""
+    names = names_in(manifest)
+    if not names:
+        return {}
+    base = Path(project_dir).resolve()
+    found = {}
+    for name in names:
+        page = base / paths_of(name)[0]
+        if not page.is_file():
+            continue
+        try:
+            now = figure_now(base, name, manifest)
+        except TextChartError as error:
+            found[name] = f"its data have changed, and it cannot be drawn of them: {str(error).partition(' is not drawn: ')[2] or error}"
+            continue
+        if now is None:
+            continue
+        was, makes = _says(figure_from_html(page.read_text(encoding="utf-8", errors="replace"))), _says(now)
+        if was != makes:
+            found[name] = "its data have changed since it was drawn." if was[0] != makes[0] else "what chartbook.toml says of it has changed since it was drawn."
+    return found
+
+
 def draw(project_dir: Union[str, Path], names: Optional[list[str]] = None, *, manifest: Optional[Mapping[str, Any]] = None) -> list[Drawn]:
     """Draw a pipeline's charts that are written as text, or those of *names*: each as its page and its PDF, written where they changed.
 
     :raises TextChartError: Naming the chart that cannot be drawn, and why. Those before it are drawn.
     """
-    from chartbook import data
     from chartbook.manifest import load_manifest
-    from chartbook.sourcing import entry_of
     from chartbook.sitefiles import plotly_html
 
     base = Path(project_dir).resolve()
     manifest = manifest if manifest is not None else load_manifest(base)
     drawn = []
     for name in names_in(manifest) if names is None else names:
-        entry = manifest["charts"][name]
+        figure = _figure_now(name, manifest, base)
         try:
-            spec = read_spec(name, entry)
-            figure = make_figure(name, entry, data.load(spec.data, project_dir=base), entry_of(spec.data, manifest, base))
             html, pdf = (base / one for one in paths_of(name))
             one = Drawn(name, html, pdf)
             page = plotly_html(figure, f"chartbook-{re.sub(r'[^A-Za-z0-9_-]', '-', name)}")
             for path, content in ((html, page.encode("utf-8")), (pdf, pdf_of(figure))):
                 if _write(path, content):
                     one.written.append(path)
-        except FileNotFoundError as error:
-            raise TextChartError(f"chart/{name} is not drawn: {entry.get('data')} is not built yet ({error.filename or error}).") from None
         except ModuleNotFoundError:
             raise
-        except Exception as error:  # noqa: BLE001 - whatever stops the read of its data is said by the chart's name
-            raise TextChartError(f"chart/{name} is not drawn: {str(error.args[0]) if isinstance(error, KeyError) and error.args else error}") from error
+        except Exception as error:  # noqa: BLE001 - whatever stops the drawing is said by the chart's name
+            raise TextChartError(f"chart/{name} is not drawn: {error}") from error
         drawn.append(one)
     return drawn
