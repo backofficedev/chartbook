@@ -180,7 +180,7 @@ compares `target_hash` against the asset's current hash:
   them. With no `scores_hash` (0.8.0 wrote none) a review of a model that has scores is out
   of date: nothing says which scores it was given for. While the model's file is the one reviewed, it
   says so (`hashed_before = "0.9.0"`), with the line that records it again. A model with no scores keeps such a review. A pin has the scores in its record in `chartbook.lock`, from
-  the snapshot, and a catalog has them from the snapshot's index: the same comparison is made there.
+  the snapshot or, by `git`, from the metrics file that is committed, and a catalog has them from the snapshot's index: the same comparison is made there.
   A `definition` review is not concerned: `spec_hash` leaves out what a build makes.
 - **`scope = "definition"`:** matches iff `target_hash == asset.spec_hash` (falling back to legacy
   `definition_hash` on 0.6 table/query `Dataframe` records that predate `spec_hash`).

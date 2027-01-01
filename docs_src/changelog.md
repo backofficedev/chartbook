@@ -69,6 +69,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A review of a dataframe's or a note's definition keeps what it was given for,** as one of a chart or a claim does, so `chartbook audit` can say which words changed since. A review of a note recorded before has no text to compare: `its text changed` is said of it where nothing else did.
 - `chartbook audit` of a paper you have just cloned, with its lockfile, says that the repositories it cites are not on your computer yet, and that `chartbook lock inputs` fetches them. It said to update the pins.
 - **`chartbook index diff` no longer lists a review with nothing said of it.** It did where a review was as out of date as before, for a reason in other words.
+- **A review of a model that another project adopts from a git dependency counts there.** Its pin had none of the model's scores, so the review was always out of date. `chartbook lock inputs --update` writes them to a lockfile you have.
+- `chartbook index diff` of two catalogs says `names of its assets changed`. It said `asset_names`.
 
 ## [0.9.1] - 2026-12-30
 
