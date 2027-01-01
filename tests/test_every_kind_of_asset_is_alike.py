@@ -60,7 +60,7 @@ def every_kind(tmp_path_factory) -> tuple[Path, dict]:
 
 
 def _id(kind: str) -> str:
-    return "acme/texts:x" if kind == "dataframe" else f"acme/texts:{kind}/x"
+    return "acme/texts:x" if kind == "dataframe" else f"acme/texts:{kind}" if "/" in kind else f"acme/texts:{kind}/x"
 
 
 def _records(folder: Path, raw: dict) -> dict:
@@ -115,10 +115,10 @@ def test_a_key_does_for_every_kind_what_it_does_for_the_others(every_kind):
 HELD_TO = {"its data": ("content_hash",), "how it is defined": ("spec_hash", "method_hash"), "its code": ("code_hash",)}
 #: What a pin of a dependency that is read from a store or a folder leaves out: no number of theirs is read from here
 NOT_PINNED = ("chart", "notebook", "note", "file")
-#: Wrong today, and to be put right: a pin's record of a dataframe with `[dataframes.x.series.NAME]` in its entry has the hash of the entry as
-#: it is typed, and the project's index that of it as it is read, with each series' column filled in. So an adopted review of its method is said
-#: to be out of date, in a project that reads the dataframe by `git` or `path`. Take the line out once they agree: the test says when
-NOT_YET_THE_SAME = {("chartbook.lock", "dataframe", "how it is defined")}
+
+
+#: A table with no data, which its owner locks: `mode = "results"` pins it as it pins claims and the tables that have data
+DRAWN = "table/drawn"
 
 
 def test_every_place_that_holds_an_asset_says_the_same_of_it(every_kind, tmp_path, monkeypatch):
@@ -133,7 +133,13 @@ def test_every_place_that_holds_an_asset_says_the_same_of_it(every_kind, tmp_pat
     sites.put(folder, ".gitignore", "__pycache__/\n")
     for entry in (one["x"] for one in raw.values() if isinstance(one, dict) and "code" in one.get("x", {})):
         entry["code"] = ["src"]
+    # What the loader fills in of an entry, and a pin reads as it is typed: a notebook's name, and a collection without its blanks. A series has no `column` already
+    del raw["notebooks"]["x"]["name"]
+    raw["notebooks"]["x"]["collection"] = " its own "
+    raw["tables"]["drawn"] = {"path": "drawn.html", "lock": True, "docs_path": "write_up.md", "code": ["src"]}
+    sites.put(folder, "drawn.html", "<table></table>")
     here = _records(folder, raw)
+    here[DRAWN] = next(one for one in index.build_index(load_manifest(folder))["records"] if one["id"] == _id(DRAWN))
     sites.commit(folder)
     monkeypatch.setenv(config.STORE_ENV_VAR, str(tmp_path / "store"))
     sites.chartbook(folder, "snapshot --as-is", "react")
@@ -143,19 +149,19 @@ def test_every_place_that_holds_an_asset_says_the_same_of_it(every_kind, tmp_pat
         "the snapshot": {one["id"]: one for one in snapshot.stored_index(taken, default_store())[0]},
         "the catalog": {one["id"]: one for one in index.build_index(load_manifest(tmp_path / "catalog"))["records"]},
     }
-    for way, declared in {"store": {}, "folder": {"path": folder.as_posix()}, "git": {"git": folder.as_uri()}}.items():
-        reader = tmp_path / way
+    for way, declared in {"store": {}, "folder": {"path": folder.as_posix()}, "git": {"git": folder.as_uri()}, "its results alone": {"git": folder.as_uri(), "mode": "results"}}.items():
+        reader = tmp_path / way.replace(" ", "_")
         sites.put(reader, "chartbook.toml", tomli_w.dumps({
-            "project": {"id": f"acme/{way}", "name": way}, "dependencies": {"acme/texts": declared},
-            "claims": {"k": {"name": "K", "body": "Words.", "depends_on": [f"acme/texts:{kind}/x" for kind in KIND_TABLES if kind != "note"]}},
+            "project": {"id": f"acme/{reader.name}", "name": way}, "dependencies": {"acme/texts": declared},
+            "claims": {"k": {"name": "K", "body": "Words.", "depends_on": [f"acme/texts:{DRAWN}", *(f"acme/texts:{kind}/x" for kind in KIND_TABLES if kind in ("claim", "table") or kind != "note" and "results" not in way)]}},
         }))
         sites.commit(reader)
         sites.chartbook(reader, "lock inputs", "react")
         places[f"chartbook.lock, of a dependency by {way}"] = lock.read_lock(reader).assets
-    wrong, known = [], set()
+    wrong = []
     for place, held in places.items():
         for kind, mine in here.items():
-            if kind in NOT_PINNED and _id(kind) not in held and place.endswith(("store", "folder")):
+            if kind in NOT_PINNED and _id(kind) not in held and place.endswith(("store", "folder")) or kind not in ("claim", "table", DRAWN) and "results" in place:
                 continue
             for what, fields in HELD_TO.items():
                 if what == "how it is defined" and kind in texts and "chartbook.lock" in place:
@@ -163,12 +169,8 @@ def test_every_place_that_holds_an_asset_says_the_same_of_it(every_kind, tmp_pat
                 ours, theirs = ({one.get(field) for field in fields} - {None} for one in (mine, held.get(_id(kind), {})))
                 if ours & theirs or not ours and not theirs:
                     continue
-                if (place.partition(",")[0], kind, what) in NOT_YET_THE_SAME:
-                    known.add((place.partition(",")[0], kind, what))
-                else:
-                    wrong.append(f"{place} says of a {kind}, of {what}: {sorted(theirs) or 'nothing'}, and the project says {sorted(ours) or 'nothing'}")
+                wrong.append(f"{place} says of a {kind}, of {what}: {sorted(theirs) or 'nothing'}, and the project says {sorted(ours) or 'nothing'}")
     assert not wrong, "\n".join(wrong)
-    assert known == NOT_YET_THE_SAME, f"These are right now: take them out of NOT_YET_THE_SAME: {NOT_YET_THE_SAME - known}"
     assert all(here[kind].get("code_hash") for kind in KIND_TABLES if kind not in texts), "a key that is taken has to do something"
 
 

@@ -7070,6 +7070,10 @@ def _pin_table_from_tree(
         if structured:
             return snapshot.table_record(ref, key, entry, spec_hash, stored)
         record = snapshot.asset_record(ref, key, entry["path"], stored, True, locked=True)
+        # What a review of its method is held to, as a pin of its whole project has it
+        if entry.get("code_hash"):
+            code._before_its_content(record, "code_hash", entry["code_hash"])
+        code._before_its_content(record, "method_hash", hashing.definition_hashes("table", entry, docs_text=docs_text)[0])
         return record
 
     if old is None or may_move:
