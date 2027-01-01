@@ -167,7 +167,7 @@ export function Plot({
       if (seen.current.of !== fig) seen.current = { of: fig, view: {} };
       const all = fitted(fig);
       // With the lines and the ticks that go with the whole of a chart, where a claim shows a part of it and that was left
-      const before = String(seen.current.view["yaxis.range"]) === String(all["yaxis.range"]) ? { ...seen.current.view, ...all } : seen.current.view;
+      const before = Array.isArray(all["yaxis.range"]) && String(seen.current.view["yaxis.range"]) === String(all["yaxis.range"]) ? { ...seen.current.view, ...all } : seen.current.view;
       if (Object.keys(before).length && String(Object.values(before)) !== String(Object.values(viewOf(node)))) await Plotly.relayout(node, before);
       if (!live) return;
       // A link to a point of a line that was hidden, or outside what is shown, has it seen
