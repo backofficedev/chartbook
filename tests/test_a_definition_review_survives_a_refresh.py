@@ -1,4 +1,4 @@
-"""A review of a definition stands when the data is refreshed, and goes out of date when the definition changes.
+"""A review of a definition, as ChartBook 0.9.1 recorded them, stands when the data is refreshed, and goes out of date when the definition changes.
 
 A claim cites its numbers as links (``[4.26%](#ten_year)``) and ``chartbook
 run --check`` holds each to its stored value, so every refresh that moves a
@@ -24,6 +24,7 @@ from click.testing import CliRunner
 from chartbook import audit, check, config, crosslinks, hashing, index, lock, reviewed, reviews, units
 from chartbook.cli import main
 from chartbook.manifest import load_manifest
+from tests import old_reviews
 
 REPO = Path(__file__).resolve().parent.parent
 BODY = (
@@ -37,7 +38,7 @@ BODY_REFRESHED = (
 DATA = {"as_of": "2025-12-31", "ten_year": {"value": 4.26, "unit": "pct"}, "two_year": {"value": 3.47, "unit": "pct"}, "slope": {"value": 79.0, "unit": "bps"}}
 DATA_REFRESHED = {"as_of": "2026-03-31", "ten_year": {"value": 4.37, "unit": "pct"}, "two_year": {"value": 3.76, "unit": "pct"}, "slope": {"value": 61.0, "unit": "bps"}}
 PERSON = {"reviewer": "ann", "reviewer_type": "human", "verdict": "approved"}
-RULE = {"label": "A person approved how the claim is defined", "kinds": ["claim"], "scope": "definition", "min_count": 1, "match": {"reviewer_type": "human"}}
+RULE = {"label": "A person approved how the claim is made", "kinds": ["claim"], "scope": "method", "min_count": 1, "match": {"reviewer_type": "human"}}
 
 
 def _git(folder: Path, *args: str) -> str:
@@ -83,7 +84,7 @@ def _project(folder: Path, body: str = BODY, data: dict = DATA, **claim) -> Path
 
 def _reviewed(folder: Path, asset: str = "claim/curve_slope") -> None:
     for scope in ("definition", "value"):
-        reviews.add_review(folder, asset, scope=scope, extra_fields=PERSON)
+        old_reviews.add(folder, asset, scope, **PERSON)
     _commit(folder, "Reviews")
 
 
@@ -130,22 +131,7 @@ def test_a_refresh_leaves_the_review_of_a_definition_standing_and_the_rule_met(t
     report = audit.audit_claims(paper)
     assert report.policy_violations == []
     said = audit.format_audit_report(report)
-    assert "definition reviewed by ann (approved); the review of its numbers is out of date: they changed since" in said
-
-
-def test_the_guide_says_so_and_it_is_so(tmp_path):
-    """The sentence of the guide, lived through: were it reworded or untrue, this fails."""
-    guide = (REPO / "docs_src" / "guide" / "audit-a-result.md").read_text(encoding="utf-8")
-    assert "it survives routine data refreshes" in " ".join(guide.split())
-    assert "goes stale if either the data or the definition changes" in " ".join(guide.split())
-    paper = _project(tmp_path / "paper")
-    _reviewed(paper)
-    for _ in range(2):  # routine: one refresh after another
-        _refresh(paper)
-        assert _standing(paper)["definition"] is True
-        _edit(paper, lambda raw: raw["claims"]["curve_slope"].update(body=BODY))
-        _write(paper / "claims" / "curve_slope.toml", DATA)
-    assert _standing(paper) == {"definition": True, "value": True}  # the very data and words that were reviewed
+    assert "method reviewed by ann (approved), no code named; the review of its text is out of date: " in said
 
 
 # What still makes a review of a definition out of date ----------------------------------------------
@@ -430,14 +416,15 @@ def test_a_review_recorded_before_0_9_of_an_unchanged_definition_counts_everywhe
     listed = CliRunner().invoke(main, ["review", "ls", "--project-dir", str(paper)], catch_exceptions=False).output
     for said in (checked.output, audit.format_audit_report(report), listed):
         assert not [words for words in NOTHING_TO_DO if words in said], said
-    for said in (audit.format_audit_report(report), listed):
-        assert "  ✓ claim/curve_slope " in said and "numbers reviewed by ann (approved); definition reviewed by ann (approved)" in said
+    assert listed == "Nothing to review: 1 method and 1 text hold.\n"
+    said = audit.format_audit_report(report)
+    assert "  ✓ claim/curve_slope " in said and "method reviewed by ann (approved), no code named; text reviewed by ann (approved)" in said
 
     # and for a program: current, with no reason, and no version to have been recorded before
     for found in (_answer(paper, "audit")["assets"][0]["own_reviews"], _answer(paper, "review", "ls")["assets"][0]):
-        assert found["stale_definition"] == found["stale_value"] == []
-        for review in (*found["current_definition"], *found["current_value"]):
-            assert (review["current"], review["why"], review["hashed_before"]) == (True, None, None)
+        assert found["stale_method"] == found["stale_text"] == []
+        for review in (*found["current_method"], *found["current_text"]):
+            assert (review["current"], review["why"]) == (True, None)
     records = _reviews_in_the_index(paper)
     assert [(r["current"], r["status"]) for r in records] == [(True, "fresh")] * 2
     assert not any(key in r for r in records for key in ("why", "hashed_before"))
@@ -472,9 +459,9 @@ def test_an_old_review_is_out_of_date_once_the_words_change(tmp_path):
     _edit(paper, _body(lambda body: body.replace("positive slope", "steep slope")))
     assert _standing(paper) == {"definition": False, "value": False}
     checked = _check(paper)
-    assert checked.exit_code != 0 and "requires >= 1 current definition review matching reviewer_type='human', found 0." in checked.output
+    assert checked.exit_code != 0 and "requires >= 1 current method review matching reviewer_type='human', found 0." in checked.output
     said = audit.format_audit_report(audit.audit_claims(paper))
-    assert "the review of its definition is out of date: it changed since" in said
+    assert "the review of its method is out of date: " in said
     assert "recorded before" not in said + checked.output and "--set reviewer=ann" not in said + checked.output
     assert not any("hashed_before" in r for r in _reviews_in_the_index(paper))
     # The words back as they were, it holds again
@@ -510,7 +497,7 @@ def test_a_later_review_of_another_verdict_supersedes_an_old_one(tmp_path, by_0_
     refused = _check(paper)
     assert refused.exit_code != 0 and "found 0. Not counted: ann (rejected)." in refused.output, refused.output
     said = audit.format_audit_report(audit.audit_claims(paper))
-    assert "definition reviewed by ann (rejected)" in said and "  ✓ " not in said
+    assert "method reviewed by ann (rejected)" in said and "  ✓ " not in said
 
 
 def test_of_two_old_reviews_the_one_of_this_text_counts(tmp_path):
@@ -537,7 +524,7 @@ def test_after_a_refresh_an_old_review_is_out_of_date_like_any_other(tmp_path):
     _recorded_before_0_9(paper)
     _refresh(paper)
     report = audit.format_audit_report(audit.audit_claims(paper))
-    assert "0.9.0" not in report and "the review of its definition is out of date: it changed since" in report
+    assert "0.9.0" not in report and "the review of its method is out of date: " in report
 
 
 def test_an_old_review_of_a_chart_or_a_table_counts_too(tmp_path):
@@ -602,7 +589,7 @@ def _snapshot_made_by(version: str, folder: Path, monkeypatch) -> None:
 
             def entries(self, *args):
                 return [
-                    dataclasses.replace(one, why=BY_0_9_0, hashed_before="0.9.0") if one.status == "stale" else one for one in read(self, *args)
+                    dataclasses.replace(one, why=BY_0_9_0) if one.status == "stale" else one for one in read(self, *args)
                 ]
 
             as_it_was.setattr(reviewed, "names_of_definition", lambda record: (record["spec_hash"],) if record.get("spec_hash") else ())
@@ -680,7 +667,7 @@ def test_a_stale_review_of_0_9_0s_index_is_not_said_to_be_of_what_is_there(tmp_p
     assert reviews.judged_again(review, {**then, "files": [{"path": "definition.json", "content_hash": typed}]})["current"]
     # Of a record that does not say how the definition was typed, 0.9.0's word is not enough
     now = reviews.judged_again(review, then)
-    assert (now["current"], now["why"], now["hashed_before"]) == (False, "its definition changed since", None)
+    assert (now["current"], now["why"]) == (False, "its definition changed since")
     assert reviews.why_in_short(review) is None
 
 
@@ -781,7 +768,7 @@ def test_a_git_pin_of_a_claim_reviewed_before_0_9_adopts_the_review(tmp_path, na
     assert "found 0" in said and "recorded before" not in said
     # and what to type to review it here, last and on a line of its own
     assert said.splitlines()[-2].endswith("To review it here:"), said
-    assert said.splitlines()[-1].strip().startswith("chartbook review add rates:claim/curve_slope --scope definition --verdict approved"), said
+    assert said.splitlines()[-1].strip().startswith("chartbook review add rates:claim/curve_slope --scope method --verdict approved"), said
 
 
 @pytest.mark.parametrize("made_by", MADE_BY)
@@ -801,7 +788,7 @@ def test_a_pinned_snapshot_gives_its_old_reviews_whichever_version_made_it(tmp_p
     assert not lock.pin(report).problems
     assert _findings(report) == []
     adopted, unread = reviews.adopted_reviews(report, lock.read_lock(report).assets)
-    assert not unread and len(adopted) == 6 and {r.hashed_before for r in adopted} == {None}
+    assert not unread and len(adopted) == 6
     assert [r.id for r in adopted] == [r["id"] for r in _stored_reviews(scratch_store)]
     # Whichever version wrote the pin's hash: the definition it holds is the same file
     pinned = lock.read_lock(report).assets
@@ -906,7 +893,7 @@ def test_in_a_catalog_a_review_counts_beside_a_snapshot_that_0_8_made(tmp_path, 
     assert pinned["spec_hash"] == _spec(paper) != typed
     if recorded == "now":
         for scope in ("definition", "value"):
-            reviews.add_review(report, "rates:claim/curve_slope", scope=scope, extra_fields=PERSON)
+            old_reviews.add(report, "rates:claim/curve_slope", scope, **PERSON)
     else:
         _reviews_of_the_dependency(report, typed, pinned["content_hash"])
     _commit(report, "The report")

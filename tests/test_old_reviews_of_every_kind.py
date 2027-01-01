@@ -135,6 +135,11 @@ def _id(asset: str) -> str:
     return f"ann/rates:{asset.removeprefix('dataframe/')}"
 
 
+def _scope(asset: str) -> str:
+    """What a review of now is of: how the asset is made, or a file as it stands."""
+    return "text" if asset.startswith(("note/", "file/")) else "method"
+
+
 def _counts(folder: Path) -> dict:
     """Whether the review of each asset counts, by the asset and the scope, as the index of *folder* says: a project's, or a catalog's."""
     return {(r["asset"], r["scope"]): r["current"] for r in index.build_index(load_manifest(folder))["records"] if r["kind"] == "Review"}
@@ -217,8 +222,10 @@ def test_a_catalog_says_the_same_of_a_snapshot(tmp_path, monkeypatch, catalog, m
 def test_a_review_of_now_counts_beside_a_snapshot_that_0_8_0_made(tmp_path, monkeypatch, catalog):
     """The catalog said that it holds, and the site of that very version that the dataframe's definition changed: its index has the hash 0.8.0 gave."""
     folder = _project(tmp_path / "rates")
-    for asset in BY_0_8_0:
-        reviews.add_review(folder, asset, scope="method", extra_fields={"verdict": "approved", "reviewer": "ann"})
+    # Not of a claim: the hash of its method is one that 0.8.0 did not write, and `requires_chartbook` stops it where a review names one
+    assets = [asset for asset in BY_0_8_0 if not asset.startswith("claim/")]
+    for asset in assets:
+        reviews.add_review(folder, asset, scope=_scope(asset), extra_fields={"verdict": "approved", "reviewer": "ann"})
     _git(folder, "add", "-A")
     _git(folder, "commit", "-qm", "Reviews")
     with monkeypatch.context() as as_it_was:
@@ -226,15 +233,15 @@ def test_a_review_of_now_counts_beside_a_snapshot_that_0_8_0_made(tmp_path, monk
         as_it_was.setattr(chartbook, "__version__", "0.8.0")
         _snapshot(folder)
     for read in (catalog, _laid_out(tmp_path / "laid-out")):
-        assert _counts(read) == {(_id(asset), "definition"): True for asset in BY_0_8_0}
+        assert _counts(read) == {(_id(asset), _scope(asset)): True for asset in assets}
 
 
 def test_a_review_of_now_stands_through_a_number_and_not_through_a_word(tmp_path):
     """Of any kind, and it keeps the definition it is of, so that what changed since can be said."""
     folder = _project(tmp_path / "rates")
-    assets = [asset for asset in BY_0_8_0 if asset not in NOT_CHECKED]
+    assets = [asset for asset in BY_0_8_0 if asset not in NOT_CHECKED and _scope(asset) == "method"]
     for asset in assets:
-        added = reviews.add_review(folder, asset, scope="method", extra_fields={"verdict": "approved", "reviewer": "ann"})
+        added = reviews.add_review(folder, asset, scope=_scope(asset), extra_fields={"verdict": "approved", "reviewer": "ann"})
         assert "[](" in json.dumps(added.kept[reviewed.DEFINITION]), asset
     _with(folder, *CHANGES["a number"])
     assert set(_counts(folder).values()) == {True}
@@ -320,14 +327,14 @@ def test_nothing_is_laid_out_for_a_review_of_now_that_is_out_of_date(tmp_path, m
     """It keeps the definition it is of, and names the hash that every index since 0.9.0 has: another there is another definition."""
     folder = _project(tmp_path / "rates")
     for asset in BY_0_8_0:
-        reviews.add_review(folder, asset, scope="method", extra_fields={"verdict": "approved", "reviewer": "ann"})
+        reviews.add_review(folder, asset, scope=_scope(asset), extra_fields={"verdict": "approved", "reviewer": "ann"})
     _with(folder, *CHANGES["a word"])
     _git(folder, "add", "-A")
     _git(folder, "commit", "-qm", "Reviews")
     _snapshot(folder)
     monkeypatch.setattr(snapshot, "rehashed_definitions", lambda taken, store, records, kept=None: pytest.fail(f"worked out again: {sorted(records)}"))
     counted = _counts(catalog)
-    assert len(counted) == len(BY_0_8_0) and {asset for (asset, _), current in counted.items() if not current} >= {_id(a) for a in BY_0_8_0 if a not in NOT_CHECKED}
+    assert len(counted) == len(BY_0_8_0) and {asset for (asset, _), current in counted.items() if not current} >= {_id(a) for a in BY_0_8_0 if a not in (*NOT_CHECKED, "file/paper")}
 
 
 #: Reads the definitions of a manifest that names files outside its folder, and prints what was opened, listed or started

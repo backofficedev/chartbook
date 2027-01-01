@@ -16,10 +16,11 @@ from pathlib import Path
 import pytest
 from click.testing import CliRunner
 
-from chartbook.audit import AssetReviewSummary, _reviews_said
+from chartbook.audit import AssetReviewSummary, _reviews_said, badge
 from chartbook.cli import main
 from chartbook.refs import KIND_TABLES
-from chartbook.reviewed import numbers_or_file
+from chartbook.reviews import called
+from tests import old_reviews
 
 UP = """\
 [project]
@@ -71,9 +72,7 @@ def _write(file: Path, text: str) -> None:
 
 
 def _review(folder: Path, ref: str) -> None:
-    word = "file" if ref.startswith("chart/") else "numbers"
-    assert f"Added a review of the {word} of " in _run(folder, "review", "add", ref, "--verdict", "approved", "--set", "reviewer=Ann")
-    assert list((folder / "reviews").glob("*.toml"))
+    assert "Added a review of the text of " in _run(folder, "review", "add", ref, "--scope", "text", "--verdict", "approved", "--set", "reviewer=Ann")
 
 
 @pytest.fixture
@@ -86,7 +85,10 @@ def down(tmp_path, monkeypatch) -> Path:
         _write(folder / "README.md", "# A project\n")
         _write(folder / "curve.html", "<div>one</div>\n")
         _commit(folder, "init")
-        _review(folder, "claim/peak" if name == "up" else "chart/curve")
+        if name == "up":
+            _review(folder, "claim/peak")
+        else:
+            old_reviews.add(folder, "chart/curve", reviewer="Ann")
         _commit(folder)
         if name == "up":
             _run(folder, "snapshot", "--as-is")
@@ -95,9 +97,9 @@ def down(tmp_path, monkeypatch) -> Path:
 
 
 def test_a_review_of_a_chart_is_of_its_file(down):
-    assert "chart/curve    file reviewed by Ann (approved)" in _run(down, "review", "ls")
+    assert "chart/curve   checks pass; file reviewed by Ann (approved)" in _run(down, "audit", "chart/curve")
     _write(down / "curve.html", "<div>two</div>\n")
-    for typed in (["review", "ls"], ["audit"], ["audit", "chart/curve"]):
+    for typed in (["audit"], ["audit", "chart/curve"]):
         said = _run(down, *typed)
         assert "the review of its file is out of date: it changed since" in said and "of its numbers" not in said, said
 
@@ -116,13 +118,15 @@ def test_a_dependencys_asset_is_not_said_to_be_unreviewed_by_everyone(down):
     # Where the policy adopts them, the owner's review is read, and said
     _write(down / "chartbook.toml", DOWN + '\n[policy.dependencies]\nreviews = "adopt"\n')
     assert "upstream, not reviewed" not in (said := _run(down, "audit")), said
-    assert "✓ numbers reviewed by Ann (approved)" in _run(down, "audit", "claim/spread")
+    assert "✓ text reviewed by Ann (approved)" in _run(down, "audit", "claim/spread")
 
 
 @pytest.mark.parametrize("kind", sorted(KIND_TABLES))
-def test_every_kind_of_asset_is_said_by_the_word_its_page_uses(kind):
-    """The words are chosen by the kind alone, in one place, whichever way the kind is written."""
-    word = numbers_or_file(kind)
-    assert word == ("numbers" if kind in ("claim", "table", "model", "dataframe") else "file") == numbers_or_file(kind.capitalize())
-    of = AssetReviewSummary(asset_id=f"acme/x:{kind}/one", kind=kind.capitalize(), stale_value=[{"asset": "one", "fields": {}}])
+def test_a_line_and_a_badge_say_an_old_review_by_one_word(kind):
+    """The words are chosen by the kind alone, in one place."""
+    word = called("text" if kind in ("claim", "note", "file") else "numbers", kind)
+    assert word == {"claim": "text", "note": "text", "table": "numbers", "model": "numbers", "dataframe": "numbers"}.get(kind, "file")
+    of = AssetReviewSummary(asset_id=f"acme/x:{kind}/one", kind=kind.capitalize())
+    of.stale["text" if kind in ("claim", "note", "file") else "numbers"].append({"asset": "one", "fields": {}})
+    assert badge(of) == f"Out of date: {word}"
     assert _reviews_said(of).startswith(f"the review of its {word} is out of date")

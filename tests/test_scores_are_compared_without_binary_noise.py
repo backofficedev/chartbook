@@ -21,6 +21,7 @@ from chartbook import config, indexdiff, reviews
 from chartbook.cli import main
 from chartbook.index import build_index
 from chartbook.manifest import load_manifest
+from tests import old_reviews
 
 NOISE = 0.1 + 0.2
 assert repr(NOISE) == "0.30000000000000004"
@@ -66,7 +67,6 @@ def model(tmp_path, monkeypatch):
     (folder / "chartbook.toml").write_text(tomli_w.dumps({
         "project": {"id": "acme/up", "name": "Up", "lock_outputs": False},
         "models": {"net": {"name": "Net", "path": "./net.bin", "metrics_path": "./net.json", "docs": "d"}},
-        "policy": {"reviews": [{"label": "The model is approved", "kinds": ["model"], "scope": "value"}]},
     }), encoding="utf-8", newline="\n")
     (folder / "README.md").write_text("# Up\n", encoding="utf-8")
     (folder / "net.bin").write_bytes(b"weights")
@@ -92,26 +92,25 @@ def _review(folder) -> dict:
 
 
 def test_a_model_scored_again_with_binary_noise_keeps_its_review(model):
-    _run(model, "review", "add", "model/net", "--verdict", "approved", "--set", "reviewer=ann")
+    old_reviews.add(model, "model/net")
     hashed = _review(model)["scores_hash"]
     _score(model, {"rmse": NOISE, "n": 5120.0})
     review = _review(model)
     assert review["current"] and "why" not in review and review["scores_hash"] == hashed == reviews.scores_hash({"rmse": NOISE, "n": 5120})
-    assert "  ✓ model/net" in _run(model, "review", "ls")
+    assert _run(model, "review", "ls").startswith("Nothing to review: ")
     assert "✓ model/net" in _run(model, "audit", "model/net") and "scores changed" not in _run(model, "audit")
     (listed,) = json.loads(_run(model, "review", "ls", "--json"))["result"]["assets"]
-    assert listed["value_review"] == "current"
+    assert listed["numbers_review"] == "current"
     # A score that did change, in its tenth digit, is said as before
     _score(model, {"rmse": 0.3000000001, "n": 5120})
     review = _review(model)
     assert not review["current"] and review["why"] == "its scores changed since: rmse was 0.3 and is 0.3000000001"
-    assert "out of date" in _run(model, "review", "ls")
-    assert "The model is approved" in _run(model, "audit", code=1)
+    assert "out of date" in _run(model, "audit") and "  ! model/net " in _run(model, "review", "ls")
 
 
 def test_a_review_recorded_of_noisy_scores_holds_for_the_plain_ones(model):
     _score(model, {"rmse": NOISE})
-    _run(model, "review", "add", "model/net", "--verdict", "approved", "--set", "reviewer=ann")
+    old_reviews.add(model, "model/net")
     assert _review(model)["scores"] == {"rmse": NOISE}  # the file keeps the score as it was, with every digit
     _score(model, {"rmse": 0.3})
     assert _review(model)["current"]

@@ -74,7 +74,7 @@ verified_by = [{{ tool = "pytest", target = "test_it.py::test_it" }}]
 
 
 def _review(folder: Path, asset: str, by: str) -> None:
-    result = CliRunner().invoke(main, ["review", "add", asset, "--verdict", "approved", "--set", f"reviewer={by}", "--project-dir", str(folder)])
+    result = CliRunner().invoke(main, ["review", "add", asset, "--scope", "method", "--verdict", "approved", "--set", f"reviewer={by}", "--project-dir", str(folder)])
     assert result.exit_code == 0, result.output
 
 
