@@ -10,7 +10,6 @@ from pathlib import Path
 import pytest
 
 from chartbook import identity
-from chartbook.__about__ import __version__
 
 ROOT = Path(__file__).parent.parent
 #: The pages with admonitions of MyST, and what an agent or a new project reads
