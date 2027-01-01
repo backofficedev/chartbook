@@ -26,6 +26,7 @@ from chartbook import cli, config, indexdiff
 from chartbook.cli import main
 from chartbook.index import build_index
 from chartbook.manifest import load_manifest
+from chartbook.missing import _quoted
 from tests.fixtures import use_site
 
 MANIFEST = """\
@@ -204,7 +205,7 @@ def test_a_sentence_is_not_reviewed_while_its_number_is_not_the_stored_one(revie
         "Typed numbers that are not the stored ones: 1",
         "  ! claim/payrolls   it says “175,000” and the data says “142,000”",
         "  Type each again, and then the text can be reviewed. To see where they are:",
-        f"    chartbook run --check --project-dir {reviewed}",
+        f"    chartbook run --check --project-dir {_quoted(reviewed)}",
     ]
     ran = _run(reviewed, "review", "add", CLAIM, *SAM, ok=False)
     assert ran.exit_code == 1 and "claim/payrolls is not as the data is: it says “175,000” and the data says “142,000”.\nType it again" in ran.output
@@ -428,7 +429,7 @@ def test_the_list_says_what_is_left_and_who_asks_for_it(reviewed):
         "  · claim/payrolls   as compliance\n"
         "Holding: 2 methods, 1 text.\n"
         "To go through them one at a time:\n"
-        f"  chartbook review add --set role=compliance --project-dir {reviewed}\n"
+        f"  chartbook review add --set {_quoted('role=compliance')} --project-dir {_quoted(reviewed)}\n"
     )
     _data(reviewed, 142000)
     _replace(reviewed / "chartbook.toml", "175,000", "142,000")
@@ -460,7 +461,7 @@ def test_each_line_of_the_list_can_be_typed_and_then_nothing_is_left(outlook):
 
 
 def test_what_nobody_reviewed_and_no_rule_asks_for_is_not_left_to_do(outlook):
-    begin = f"chartbook review add claim/payrolls --scope text --verdict approved --project-dir {outlook}"
+    begin = f"chartbook review add claim/payrolls --scope text --verdict approved --project-dir {_quoted(outlook)}"
     assert _list(outlook) == f"acme/outlook: nothing is reviewed, and no rule asks for a review. To begin with one:\n  {begin}\n"
     _run(outlook, *shlex.split(begin)[1:-2], "--set", "reviewer=lee")
     assert _list(outlook) == "Nothing to review: 1 text holds.\n"
@@ -493,13 +494,13 @@ def test_where_one_role_has_all_that_is_left_its_line_is_the_one_to_type(outlook
     _bank(outlook)
     for asset, scope, role in ((TABLE, "method", ""), (CLAIM, "method", ""), (CLAIM, "text", "factcheck"), (CLAIM, "text", "compliance")):
         _run(outlook, "review", "add", asset, "--scope", scope, "--verdict", "approved", "--set", "reviewer=lee", *(["--set", f"role={role}"] if role else []))
-    assert _list(outlook).endswith(f"  chartbook review add --set role=signoff --project-dir {outlook}\n")
+    assert _list(outlook).endswith(f"  chartbook review add --set {_quoted('role=signoff')} --project-dir {_quoted(outlook)}\n")
 
 
 def test_an_approval_that_names_no_role_is_told_which_is_asked(outlook):
     _bank(outlook)
     said = _run(outlook, "review", "add", CLAIM, "--scope", "text", "--verdict", "approved", "--set", "reviewer=lee").output
-    line = f"chartbook review add claim/payrolls --scope text --set reviewer=lee --project-dir {outlook} --verdict approved --set role=factcheck"
+    line = f"chartbook review add claim/payrolls --scope text --set {_quoted('reviewer=lee')} --project-dir {_quoted(outlook)} --verdict approved --set {_quoted('role=factcheck')}"
     assert f"A rule asks for this review as factcheck, and yours names no role. If that is you:\n  {line}\n" in said
     assert "claim/payrolls   approved by lee, not as factcheck\n" in _list(outlook)
     _run(outlook, *shlex.split(line)[1:])
@@ -516,7 +517,7 @@ def test_a_rule_that_is_not_met_is_one_line_with_the_list_to_open(outlook):
         "  ✗ A fact-checker read the sentence: claim/payrolls needs a text review as factcheck\n"
         "  ✗ Compliance cleared the sentence: claim/payrolls needs a text review as compliance\n"
         "  ✗ Signed: note/outlook needs a text review as signoff\n"
-        f"To see what is to review:\n  chartbook review ls --project-dir {outlook}\n"
+        f"To see what is to review:\n  chartbook review ls --project-dir {_quoted(outlook)}\n"
     ), said
 
 
@@ -556,7 +557,7 @@ def test_each_is_shown_and_each_answer_is_recorded_as_a_persons(outlook, at_a_te
     ends = said.split("1 approved, 1 rejected.\n")[1].splitlines()
     assert ends[0].startswith("Commit ") and ends[1:] == [
         "Left for a role: 1 as factcheck, 1 as compliance, 1 as signoff. If that is you:",
-        *(f"  chartbook review add --set role={role} --project-dir {outlook}" for role in ("factcheck", "compliance", "signoff")),
+        *(f"  chartbook review add --set {_quoted(f'role={role}')} --project-dir {_quoted(outlook)}" for role in ("factcheck", "compliance", "signoff")),
     ]
     new = [one for one in _recorded(outlook) if one not in before]
     assert sorted((one["asset"], one["scope"], one["verdict"], one["reviewer"], one["reviewer_type"], one.get("notes")) for one in new) == [
@@ -580,7 +581,7 @@ def test_the_walk_says_how_to_begin_and_leaves_out_what_its_author_has_to_type(o
     assert _walk(outlook, "").startswith("acme/outlook: nothing is reviewed, and no rule asks for a review. To begin with one:\n  chartbook review add claim/payrolls ")
     _run(outlook, "review", "add", CLAIM, *SAM)
     _data(outlook, 142000)
-    assert _walk(outlook, "") == f"Left until its number is typed again: 1 text. To see where:\n  chartbook run --check --project-dir {outlook}\n"
+    assert _walk(outlook, "") == f"Left until its number is typed again: 1 text. To see where:\n  chartbook run --check --project-dir {_quoted(outlook)}\n"
 
 
 def test_a_number_that_moves_while_its_text_is_shown_is_said_in_a_line_and_the_walk_goes_on(outlook, at_a_terminal, monkeypatch):
@@ -603,7 +604,7 @@ def test_a_number_that_moves_while_its_text_is_shown_is_said_in_a_line_and_the_w
 def test_a_method_that_was_rejected_is_offered_again_to_who_rejected_it(outlook, at_a_terminal):
     _run(outlook, "review", "add", TABLE, "--scope", "method", "--verdict", "rejected", "--set", "reviewer=lee", "--set", "notes=The wrong source")
     said = _list(outlook)
-    line = f"chartbook review add table/payrolls --scope method --verdict approved --project-dir {outlook}"
+    line = f"chartbook review add table/payrolls --scope method --verdict approved --project-dir {_quoted(outlook)}"
     assert f"! table/payrolls   lee rejected it: “The wrong source”\n  Once the method is changed, lee reviews it again:\n    {line}\n" in said
     assert "Whoever writes it" not in said
     _run(outlook, "review", "add", CLAIM, "--scope", "text", "--verdict", "rejected", "--set", "reviewer=sam")
@@ -649,7 +650,7 @@ def test_an_agent_records_nothing_as_a_person(outlook, monkeypatch):
     ran = _run(outlook, *typed, ok=False)
     assert ran.exit_code == 1 and "Git's name here is a person's, and nobody is at a terminal." in ran.output
     line = ran.output.splitlines()[-1].strip()
-    assert line.startswith("chartbook review add claim/payrolls ") and "--set reviewer=NAME --set reviewer_type=ai" in line
+    assert line.startswith("chartbook review add claim/payrolls ") and f"--set {_quoted('reviewer=NAME')} --set {_quoted('reviewer_type=ai')}" in line
     ran = _run(outlook, *typed, "--set", "reviewer=sam", "--set", "reviewer_type=human", ok=False)
     assert ran.exit_code == 1 and "A person's review is typed at a terminal" in ran.output
     assert not (outlook / "reviews").exists()
@@ -659,7 +660,7 @@ def test_an_agent_records_nothing_as_a_person(outlook, monkeypatch):
     ran = _run(outlook, *typed, "--set", "reviewer=sam", "--set", "reviewer_type=ai", ok=False)
     assert ran.exit_code == 1 and "sam is who git says works here, and a person's review is typed at a terminal." in ran.output
     line = ran.output.splitlines()[-1].strip()
-    assert "--set reviewer=NAME" in line and "reviewer=sam" not in line and CliRunner().invoke(main, shlex.split(line)[1:]).exit_code == 0
+    assert f"--set {_quoted('reviewer=NAME')}" in line and "reviewer=sam" not in line and CliRunner().invoke(main, shlex.split(line)[1:]).exit_code == 0
     # Any other name is a script's or an agent's, and the audit says so
     _run(outlook, "review", "add", TABLE, *LEE)
     assert _recorded(outlook)[-1]["reviewer_type"] == "ai" and "method reviewed by lee (ai, approved)" in _run(outlook, "audit", ok=False).output

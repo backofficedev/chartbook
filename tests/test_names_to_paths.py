@@ -118,7 +118,7 @@ NO_NAME = {
     "identity._sanitize_component_pre_07": "as _sanitize_component, before 0.7.0",
     "identity.folder_name": "the folder's own name, as it is: _sanitize_component makes the ID of it",
     "manifest.chart_page_too_long": "how long a chart's page name is: test_what_a_manifest_takes_has_a_page_of_its_own",
-    "_say.folded": "the lines of a sentence", "audit._folded": "the lines of a report", "rowhash._hash_in": "a time in a sentence", "writers/react._number": "a time",
+    "_say.folded": "the lines of a sentence", "audit._folded": "the lines of a report", "reviewed._as_read": "the words of a text, to quote in a sentence", "rowhash._hash_in": "a time in a sentence", "writers/react._number": "a time",
     "writers/stored._code_lines": "code on a page",
     "sitefiles.write_pasted_pictures": "a picture's own name, under the number of its place and by _plain_path",
     "sitefiles.refuse_pages_that_would_collide": "the refusal itself",
