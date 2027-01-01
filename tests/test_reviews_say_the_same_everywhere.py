@@ -21,10 +21,11 @@ import pytest
 import tomli_w
 from click.testing import CliRunner
 
-from chartbook import audit, hashing, index, missing, tomlfile
+from chartbook import audit, config, hashing, index, missing, tomlfile
 from chartbook.cli import main
 from chartbook.manifest import load_manifest
 from chartbook.refs import KIND_TABLES
+from chartbook.reviewed import KEPT_KEYS
 from tests import old_reviews
 from tests.fixtures import use_site
 
@@ -46,6 +47,9 @@ name = "Rates"
 path = "./_data/rates.parquet"
 date_col = "date"
 docs = "Monthly rates."
+
+[dataframes.rates.series.spread]
+unit = "bps"
 
 [charts.curve]
 name = "Curve"
@@ -344,12 +348,19 @@ def _refreshed(folder: Path) -> None:
     _replace(folder / "paper/main.tex", "\\cbcheck{14.0}", "\\cbcheck{14.5}")
 
 
+def _keeping_nothing(path: Path, *besides: str) -> None:
+    """A review file as it was before ChartBook 0.9.0 kept what a review was given for beside its hash."""
+    entries = tomlfile.read(path)["review"]
+    _write(path, tomli_w.dumps({"review": [{key: one for key, one in entry.items() if key not in (*KEPT_KEYS, *besides)} for entry in entries]}))
+
+
 def _recorded_by_0_8(folder: Path) -> None:
     """The claim's reviews as ChartBook 0.8 wrote them: of the hash of its definition with its number as typed."""
     entry = load_manifest(folder)["claims"]["headline"]
     now, typed = hashing.hash_asset_spec("claim", entry, folder), hashing.definition_hashes("claim", entry, folder)[1]
     assert typed and typed != now
     _replace(folder / "reviews/headline.toml", now, typed)
+    _keeping_nothing(folder / "reviews/headline.toml")
 
 
 def _recorded_by_0_8_of_other_words(folder: Path) -> None:
@@ -362,7 +373,7 @@ def _recorded_with_no_scores(folder: Path) -> None:
     path = folder / "reviews/ar1.toml"
     (entry,) = tomlfile.read(path)["review"]
     assert {"scores_hash", "scores"} <= set(entry)
-    _write(path, tomli_w.dumps({"review": [{key: one for key, one in entry.items() if key not in ("scores_hash", "scores")}]}))
+    _keeping_nothing(path, "scores_hash", "scores")
 
 
 #: Each way an asset can change: ``(the asset, what changes, how, what lapses)``
@@ -426,6 +437,78 @@ def test_every_place_says_the_same_of_a_review_after_a_change_and_after_it_is_un
 @pytest.mark.parametrize(("ref", "what", "change", "lapsed"), **_named(OLD_CHANGES))
 def test_every_place_says_the_same_of_a_review_that_0_9_1_recorded(old_paper, tmp_path, ref, what, change, lapsed):
     _changed_and_undone(old_paper, tmp_path, OLD, ref, change, lapsed)
+
+
+def _from_elsewhere(folder: Path, tmp_path: Path, monkeypatch) -> dict[str, dict[str, tuple[str, str]]]:
+    """What is said of the same reviews outside the project: by a catalog of its snapshot, and in a project that takes them for its own, which reads it in each way there is."""
+    round_ = tmp_path / f"elsewhere{len(list(tmp_path.glob('elsewhere*')))}"
+    _git(folder, "add", "-A", "-f", ".", ":!.chartbook")
+    _git(folder, "commit", "--quiet", "--allow-empty", "-m", "Changed")
+    monkeypatch.setenv(config.STORE_ENV_VAR, str(round_ / "store"))
+    ran = _run(folder, "snapshot", "--as-is")
+    assert ran.exit_code == 0, ran.output
+    _write(round_ / "catalog" / "catalog.toml", tomli_w.dumps({"project": {"name": "C"}, "stores": {"mine": str(round_ / "store")}}))
+    records = index.build_index(load_manifest(round_ / "catalog"))["records"]
+    said = {"a catalog": {ref: _of_records([r for r in records if r["kind"] == "Review" and _same(r["asset"], ref)]) for ref in ASSETS}}
+    for way, declared in {"store": {}, "path": {"path": folder.as_posix()}, "git": {"git": folder.as_uri()}}.items():
+        reader = round_ / way
+        _write(reader / "chartbook.toml", tomli_w.dumps({
+            "project": {"id": f"acme/{way}", "name": way}, "dependencies": {PIPELINE: declared}, "policy": {"dependencies": {"reviews": "adopt"}},
+            "claims": {"k": {"name": "K", "body": "Words.", "depends_on": [f"{PIPELINE}:{ref}" for ref in IN_THE_CONE]}},
+        }))
+        _git(reader, "init", "--quiet", "-b", "main")
+        ran = _run(reader, "lock", "inputs")
+        assert ran.exit_code == 0, ran.output
+        cone = _result(_run(reader, "audit", "claim/k", "--json"))["assets"][0]["cone"]
+        said[f"a project that reads it by {way}"] = {ref: _of_lists(one) for ref in IN_THE_CONE for one in cone if _same(one["id"], ref)}
+        assert set(said[f"a project that reads it by {way}"]) == set(IN_THE_CONE)
+    return said
+
+
+def _at_once(changes: list) -> list[dict]:
+    """*changes* in as few rounds as there are changes of one asset: in each round, one of every asset that has one left."""
+    left: dict[str, list] = {}
+    for change in changes:
+        left.setdefault(change[0], []).append(change)
+    return [{ref: of[number] for ref, of in left.items() if number < len(of)} for number in range(max(map(len, left.values())))]
+
+
+@pytest.mark.parametrize("recorded", ["now", "by 0.9.1"])
+def test_whoever_reads_it_from_elsewhere_is_told_the_same(request, tmp_path, monkeypatch, recorded):
+    folder = request.getfixturevalue("paper" if recorded == "now" else "old_paper")
+    fresh, changes = (FRESH, CHANGES) if recorded == "now" else (OLD, OLD_CHANGES)
+    for number, changed in enumerate([{}, *_at_once(changes)]):
+        copy = Path(shutil.copytree(folder, tmp_path / f"round{number}" / "paper"))
+        expected = dict(fresh)
+        for ref, (_, _, change, lapsed) in changed.items():
+            change(copy)
+            expected[ref] = _lapsed(fresh, ref, lapsed)[ref]
+        _agree(_from_elsewhere(copy, tmp_path, monkeypatch), expected)
+
+
+def test_a_review_of_0_8_is_known_by_the_number_in_a_write_up(old_paper, tmp_path, monkeypatch):
+    """0.8 hashed a definition with its numbers as typed: a pin has the hash without them, and neither names the other. One of other words is another's still."""
+    at = "at [14.0 bps](cb:claim/headline#spread)"
+    _replace(old_paper / "chartbook.toml", "Monthly rates.", f"Monthly rates, {at}.")
+    _replace(old_paper / "chartbook.toml", 'docs = "An AR(1)."', 'docs_path = "./notes/ar1.md"')
+    _write(old_paper / "notes/ar1.md", f"An AR(1), {at}.\n")
+    manifest = load_manifest(old_paper)
+    expected = dict(OLD)
+    for ref in ("dataframe/rates", "model/ar1"):
+        kind, name = ref.split("/")
+        now, typed = hashing.definition_hashes(kind, manifest[KIND_TABLES[kind]][name], old_paper)
+        assert now != typed
+        file = old_paper / f"reviews/{name}.toml"
+        file.unlink()
+        old_reviews.add(old_paper, ref, reviewer="maya")
+        old_reviews.add(old_paper, ref, "definition", reviewer="maya")
+        _replace(file, now, typed)
+        _keeping_nothing(file, "scores_hash", "scores")
+        expected[ref] = ("current", "out of date" if kind == "model" else "current")
+    _agree(_from_elsewhere(old_paper, tmp_path, monkeypatch), expected)
+    _replace(old_paper / "chartbook.toml", "Monthly rates,", "Weekly rates,")
+    _replace(old_paper / "notes/ar1.md", "An AR(1),", "An AR(2),")
+    _agree(_from_elsewhere(old_paper, tmp_path, monkeypatch), {**expected, **dict.fromkeys(("dataframe/rates", "model/ar1"), ("out of date", "out of date"))})
 
 
 def test_scores_written_another_way_leave_every_place_as_it_was(old_paper, tmp_path):

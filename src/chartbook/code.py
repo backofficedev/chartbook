@@ -17,6 +17,7 @@ import contextlib
 import hashlib
 import json
 import os
+import re
 from pathlib import Path, PurePosixPath
 from typing import Any, Callable, Iterable, Mapping, Optional, Union
 
@@ -47,11 +48,14 @@ _WRITTEN = frozenset({
 })
 #: The project's own files, which a review of an asset writes to or is told of otherwise: no folder or glob means them
 _OF_THE_PROJECT = ("chartbook.toml", "chartbook.lock")
+#: What an editor leaves beside a file that is open or was saved, by its name: vim's .fit.py.swp, fit.py~, and Emacs's .#fit.py and #fit.py#
+_OF_AN_EDITOR = re.compile(r"\..*\.sw[a-p]|.*~|\.#.*|#.*#", re.S)
 
 
-def _is_code(name: str, patterns: Iterable[str]) -> bool:
-    """Whether a file that a folder or a glob matches may be code: no file of the project's own, unless one of *patterns* names it outright."""
-    return name not in _OF_THE_PROJECT or name in patterns
+def _is_code(name: str, plain: Iterable[str]) -> bool:
+    """Whether a file that a folder or a glob matches may be code: no file of the project's own, and none that an editor or the system leaves, unless one of *plain*, the patterns as paths, names it outright."""
+    left = _OF_AN_EDITOR.fullmatch(PurePosixPath(name).name) or hashing.is_ignored(name)
+    return not (left or name in _OF_THE_PROJECT) or name in plain
 
 
 def matching(patterns: Iterable[str], names: Iterable[str]) -> list[str]:
@@ -137,9 +141,12 @@ def in_tree(manifest: Mapping[str, Any], entries: Mapping[str, tuple], read: Cal
     """:func:`in_folder`, of a commit in git: *entries* are its files, each with its mode, and *read* gives their bytes."""
     from chartbook.reviews import DEFAULT_REVIEWS_DIR
 
+    from chartbook.snapshot import safe_relative
+
     patterns = [one for entry in entries_of(manifest).values() for one in named(manifest, entry)]
     if not patterns:
         return {}
+    plain = [one for one in map(safe_relative, patterns) if one]
     project = manifest.get("project") if isinstance(manifest.get("project"), Mapping) else {}
     outputs = [
         entry[key] for kind, table in KIND_TABLES.items() if kind != "note" and isinstance(manifest.get(table), Mapping)
@@ -148,7 +155,7 @@ def in_tree(manifest: Mapping[str, Any], entries: Mapping[str, tuple], read: Cal
     built = set(matching([*outputs, *(_listed(project.get("reviews")) or [f"{DEFAULT_REVIEWS_DIR}/*.toml"])], entries))
     names = [
         name for name in matching(patterns, entries)
-        if name not in built and str(entries[name][0]).startswith("100") and _is_code(name, patterns)
+        if name not in built and str(entries[name][0]).startswith("100") and _is_code(name, plain)
     ]
     return {name: file_hash(data) for name, data in read(names).items()} if names else {}
 

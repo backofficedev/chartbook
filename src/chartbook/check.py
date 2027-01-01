@@ -3770,8 +3770,8 @@ def wrong_numbers(manifest: dict, base_dir: Union[str, Path], *, tex: bool = Fal
         snapshot is of the paper as well.
     :param unlisted: Given a list, with *tex*, it is added the problem of each ``.tex`` file that
         git tracks whose citations nothing checks, since ``tex_files`` does not reach it.
-    :param uncompared: Given a list, it is added the file of each number that was compared with nothing: what it cites
-        is not pinned yet, was not built, or has no such key.
+    :param uncompared: Given a list, it is added a problem for each number that was compared with nothing, which says why: what it cites
+        is not pinned yet, was not built, cannot be read, or has no such key.
     """
     from chartbook.refs import declared_in
     from chartbook.resolve import reads_only
@@ -3784,9 +3784,9 @@ def wrong_numbers(manifest: dict, base_dir: Union[str, Path], *, tex: bool = Fal
     if unlisted is not None:
         unlisted.extend(p for p in found if p.fault == "unlisted")
     if uncompared is not None:
-        uncompared += [one.file for one in reading.not_compared]
-        uncompared += [one.hit.file for _, one in reading.tex_results if one.unchecked]
-        uncompared += [p.file for p in found if p.fault in ("load", "key") and not isinstance(p, WrongNumber)]
+        uncompared += reading.not_compared
+        uncompared += [Problem(one.hit.file, "tex", "", one.message) for _, one in reading.tex_results if one.unchecked]
+        uncompared += [p for p in found if p.fault in ("load", "key") and not isinstance(p, WrongNumber)]
     return [p for p in found if isinstance(p, WrongNumber)]
 
 
@@ -3815,8 +3815,28 @@ def typed_otherwise(manifest: dict, base_dir: Union[str, Path]) -> dict[str, lis
     return found
 
 
-def typed_otherwise_where_pinned(base_dir: Union[str, Path], asset_id: str) -> list[dict[str, str]]:
-    """:func:`typed_otherwise`, of one claim of a dependency as ``chartbook.lock`` pins it; empty of a note, and where the pin is not at hand."""
+def not_compared(base_dir: Union[str, Path], asset: str) -> list[str]:
+    """Why each number of a claim's or a note's text that was compared with nothing was not, as :func:`wrong_numbers` finds them: ``claim/peak``, or a dependency's as it is pinned."""
+    from chartbook.manifest import load_manifest
+
+    base = Path(base_dir).resolve()
+    why: list[str] = []
+    if ":" in asset:
+        typed_otherwise_where_pinned(base, asset, why)
+    else:
+        found: list[Problem] = []
+        wrong_numbers(load_manifest(base), base, uncompared=found)
+        kind, _, name = asset.partition("/")
+        fields = ("body", "body_path") if kind == "claim" else None
+        why = [one.message.removeprefix("not checked: ") for one in found if one.table == f"{kind}s.{name}" and (fields is None or one.field in fields)]
+    return [(one.splitlines() or [""])[0].replace(f"{base}{os.sep}", "") for one in why]
+
+
+def typed_otherwise_where_pinned(base_dir: Union[str, Path], asset_id: str, uncompared: Optional[list[str]] = None) -> list[dict[str, str]]:
+    """:func:`typed_otherwise`, of one claim of a dependency as ``chartbook.lock`` pins it; empty of a note, and where the pin is not at hand.
+
+    :param uncompared: Given a list, it is added why each number that was compared with nothing was not.
+    """
     from chartbook import claims, crosslinks, units
 
     pipeline, _, local = asset_id.partition(":")
@@ -3825,7 +3845,9 @@ def typed_otherwise_where_pinned(base_dir: Union[str, Path], asset_id: str) -> l
     numbers = []
     try:
         claim = claims.load(asset_id, project_dir=base_dir)
-    except Exception:  # noqa: BLE001 - not fetched here, or not to be read: its dependency's own warning says so
+    except Exception as error:  # noqa: BLE001 - not fetched here, or not to be read: its dependency's own warning says so
+        if uncompared is not None:
+            uncompared.append(str(error))
         return []
     for link in crosslinks.extract_links(claim.body, owner_claim=local.removeprefix("claim/")):
         if link.error or link.ref is None or link.ref.pipeline_id is not None or not crosslinks.label_is_checked(link):
@@ -3834,7 +3856,9 @@ def typed_otherwise_where_pinned(base_dir: Union[str, Path], asset_id: str) -> l
             of = claim if f"{link.ref.kind}/{link.ref.name}" == local else claims.load(f"{pipeline}:{link.ref.kind}/{link.ref.name}", project_dir=base_dir)
             value = of.get_part(link.ref.part)
             match = units.check_prose_match(value.value, crosslinks.text_of(link), stored_unit=value.unit, query=link.query or None, latex=False)
-        except Exception:  # noqa: BLE001 - what it cites is not pinned, or is no value: nothing is known of the number
+        except Exception as error:  # noqa: BLE001 - what it cites is not pinned, or is no value: nothing is known of the number
+            if uncompared is not None:
+                uncompared.append(f"{crosslinks.as_written(link)}: {error.args[0] if isinstance(error, KeyError) and error.args else error}")
             continue
         if not match.ok and len(numbers) < _MOST_NUMBERS:
             numbers.append(_as_said(crosslinks.text_of(link), match.expected_written or f"{units.as_stored(value.value)} {value.unit or ''}"))

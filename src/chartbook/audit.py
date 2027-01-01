@@ -1656,7 +1656,11 @@ def _upstream_records(project_dir: Path, manifest: Mapping[str, Any], wanted: It
                     for ref in refs:
                         own = by_ref.get((ref.kind, ref.name))
                         if own is not None:
+                            # Its snapshot names its own assets by its own ID; here they go by the name this project has for it
+                            theirs = f"{str(own.get('id') or '').partition(':')[0]}:"
                             found[str(ref)] = {**own, "id": str(ref)}
+                            if isinstance(own.get("inputs"), list):
+                                found[str(ref)]["inputs"] = [f"{key}:{d[len(theirs):]}" if str(d).startswith(theirs) else d for d in own["inputs"]]
                     break
             except Exception:  # noqa: BLE001 - a store that cannot be read says nothing here; `chartbook lock inputs --check` says why
                 pass

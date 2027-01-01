@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 
+from chartbook import reviewed
 from tests import old_reviews
 from tests.fixtures import use_site
 from tests.test_claims_lock import _git
@@ -171,6 +172,14 @@ data = {{ mid = {{ value = 2.0609, unit = "pct" }} }}
     assert _reasons(_index(folder))[("claim/ahead", "text")] == "it said “2.07%” and says “1.95%”"
     written("2.07", own="2.1")
     assert _reasons(_index(folder))[("claim/ahead", "text")] == "it said “2.06%” and says “2.1%”"
+
+
+@pytest.mark.parametrize(("was", "now", "why"), [
+    ("See [the slope](cb:claim/slope).", "See [the slope](cb:claim/other).", "its write-up has a link that leads elsewhere"),
+    ("See [the slope](cb:claim/slope).", "See  **[the slope](cb:claim/slope)**.", "its write-up is laid out otherwise"),
+])
+def test_what_is_said_of_a_text_whose_words_are_the_same(was, now, why):
+    assert reviewed._text_changed("its write-up", was, now) == [why]
 
 
 ABOUT = 'description = "About it"\n'

@@ -248,6 +248,19 @@ def test_the_review_is_not_ended_by_its_own_recording(outlook):  # noqa: F811
     assert 'code = "chartbook.toml" is no code' in _run(outlook, "audit", ok=False).output
 
 
+def test_a_file_that_an_editor_leaves_is_code_where_it_is_named_outright(outlook):  # noqa: F811
+    from chartbook import code
+
+    for name in ("src/.Rprofile", "src/.payrolls.py.swp", "src/payrolls.py~"):
+        _write(outlook / name, "x = 1\n")
+    _commit(_names(outlook, '["./src", "./src/payrolls.py~"]'))
+    entries = {name: ("100644", "") for name in subprocess.run(["git", "ls-files"], cwd=outlook, check=True, capture_output=True, text=True).stdout.splitlines()}
+    manifest = load_manifest(outlook)
+    there = code.in_folder(manifest, outlook)
+    assert {"src/.Rprofile", "src/payrolls.py", "src/payrolls.py~"} <= set(there) and "src/.payrolls.py.swp" not in there
+    assert there == code.in_tree(manifest, entries, lambda names: {name: (outlook / name).read_bytes() for name in names})
+
+
 @pytest.mark.skipif(os.name == "nt", reason="a symlink takes a right that few accounts have there")
 def test_a_link_among_the_code_is_said_and_read_by_no_one(outlook, tmp_path):  # noqa: F811
     _write(tmp_path / "shared/fit.py", "x = 1\n")

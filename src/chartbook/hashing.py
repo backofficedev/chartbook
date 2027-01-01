@@ -1448,6 +1448,26 @@ def write_up_file(kind: str, entry: dict) -> Optional[str]:
     return entry["docs_path"] if isinstance(entry.get("docs_path"), str) and entry["docs_path"].strip() else None
 
 
+def _as_it_is_read(kind: str, entry: dict, base: Optional[Path]) -> dict:
+    """*entry* with what :func:`chartbook.manifest.load_manifest` fills in of it, so that an entry as it is typed, which a pin and a snapshot hash, and one as it is read, which an index hashes, are one definition.
+
+    A series' ``column`` is its key, a notebook's ``name`` its first
+    heading, and a ``collection`` has no blanks around it.
+    """
+    filled = dict(entry)
+    if isinstance(entry.get("collection"), str):
+        filled["collection"] = entry["collection"].strip()
+    if kind == "dataframe" and isinstance(entry.get("series"), dict):
+        filled["series"] = {name: {"column": name, **one} if isinstance(one, dict) else one for name, one in entry["series"].items()}
+    if kind == "notebook" and base is not None and "name" not in entry and isinstance(entry.get("path"), str) and _is_file(base / entry["path"]):
+        from chartbook.utils import name_of_page
+
+        title = name_of_page(base / entry["path"], base)
+        if title:
+            filled["name"] = title
+    return filled
+
+
 def asset_spec_dict(
     kind: str,
     entry: dict,
@@ -1471,6 +1491,7 @@ def asset_spec_dict(
         return claim_definition_dict(entry, base_dir, body_text=body_text, docs_text=docs_text)
 
     base = Path(base_dir) if base_dir is not None else None
+    entry = _as_it_is_read(kind_lower, entry, base)
     spec: dict = {"kind": kind_lower}
 
     for key, value in sorted(entry.items(), key=lambda kv: str(kv[0])):
@@ -1546,8 +1567,12 @@ def definition_now(kind: str, entry: dict, base_dir: Optional[Union[str, Path]] 
         return None
 
 
-def definition_hashes(kind: str, entry: dict, base_dir: Optional[Union[str, Path]] = None) -> tuple[str, str]:
+def definition_hashes(kind: str, entry: dict, base_dir: Optional[Union[str, Path]] = None, *, docs_text: Optional[str] = None) -> tuple[str, str]:
     """The hash of an asset's definition, its ``spec_hash``, and that of it as typed, which was its ``spec_hash`` before 0.9.0.
+
+    The one function that hashes it, for an index, a snapshot and a pin:
+    *entry* as it is typed or as it is read gives the same
+    (:func:`_as_it_is_read`).
 
     The two differ where its text cites a checked number: the number is in
     the second (:func:`definition_reviewed`). A review recorded before
@@ -1555,9 +1580,9 @@ def definition_hashes(kind: str, entry: dict, base_dir: Optional[Union[str, Path
     """
     kind = str(kind).lower()
     if kind == "table" and table_is_structured(entry):
-        definition = table_definition_dict(entry, base_dir)
+        definition = table_definition_dict(entry, base_dir, docs_text=docs_text)
     else:
-        definition = asset_spec_dict(kind, entry, base_dir)
+        definition = asset_spec_dict(kind, entry, base_dir, docs_text=docs_text)
     covered = definition_reviewed(definition, claim=kind == "claim")
     typed = format_hash(hashlib.sha256(_definition_bytes(definition)).hexdigest())
     return typed if covered == definition else format_hash(hashlib.sha256(_definition_bytes(covered)).hexdigest()), typed

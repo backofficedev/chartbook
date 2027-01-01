@@ -229,6 +229,8 @@ checks that are made already.
   says today; most are old mistakes that must not come back, and no rule tells them from the others.
 - An HTML output of a notebook that links a number to a claim is not read by `chartbook run --check`.
 - A number linked in the title of a page leads astray in the list of pages of a Sphinx site.
+- A sentence that says what another command will do ("the next snapshot asks for it") is held by nothing. A line to type is typed; a promise
+  is not.
 
 ## Smaller things, noted so they are not lost
 
@@ -246,6 +248,7 @@ Found while 0.9.2 was made:
   listed in `[project] includes` names code that is not there, the message names `chartbook.toml`. A chart or a notebook of a
   dependency that is read from a folder or a store is not in `chartbook.lock`, so it is reviewed in its own project and adopted,
   and cannot be reviewed from here.
+- A `[files.x]` paper in `tex_files` keeps its sign-off when a number in it, a `\cbcheck`, goes wrong. The audit still fails on the number.
 - A claim could point at a view of a chart, a table or a dataset, as it points at a number.
 - `chartbook run --snapshot` can build first and only then say that a store of your own is away, where it is listed after one
   that is read-only. It could say so before.
