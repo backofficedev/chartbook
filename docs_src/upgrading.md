@@ -45,7 +45,7 @@ What you may have to change:
 - **A number that a refresh moved.** Until it is typed again, no review of its text counts. `chartbook review ls` begins with such numbers.
 - **What reads `--json`.** `chartbook audit` and `chartbook review ls` have new names for some keys: {doc}`changelog`.
 
-`chartbook review add` writes `requires_chartbook = ">=0.9.2"` into `chartbook.toml`, since an older ChartBook cannot read the two words. Upgrade together with those you share reviews with.
+An older ChartBook cannot read the two words, so upgrade together with those you share reviews with. Where `chartbook.toml` has a `requires_chartbook` line, `chartbook review add` raises it to `>=0.9.2`. Where it has none, write one, and an older ChartBook then says that it is too old.
 
 To have the review of a method end when its code changes, name the code: {ref}`config-code`. Naming it ends the method reviews the asset has, once.
 

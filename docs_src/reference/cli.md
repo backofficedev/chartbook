@@ -32,7 +32,7 @@ Type a command in the project's folder or in any folder inside it. In one inside
 | `chartbook docs` | Build or open this pipeline's documentation site (catalogs use `chartbook catalog build` / `open`). |
 | `chartbook export` | Export a pipeline's values and exhibits (e.g., `export tex` for LaTeX papers). |
 | `chartbook get-docs` | Print the page of a cataloged asset, which begins with its name, ID and snapshot, or a pipeline's README, without loading data. |
-| `chartbook index` | Query or read the `index.json` written beside the built site. |
+| `chartbook index` | Say what changed between two builds of a site, from the `index.json` each writes (`index diff`). |
 | `chartbook init` | Scaffold a new project from the cookiecutter template. |
 | `chartbook install` | Install coding-agent skills and instructions (`install agents`, `install claude-skill`). |
 | `chartbook lineage` | Show every upstream snapshot and commit this pipeline depends on. |
