@@ -1847,6 +1847,8 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
     recommended = [one.message for one in unchecked if isinstance(one.message, Recommended)]
     # The files a paper reads in that are not written yet: to a person the cause once, and to --json each note
     unread = [one.message for one in unchecked if isinstance(one.message, UnreadInputs)] if _answer else []
+    # A slip that is why a check fails is said there, and once
+    caught = [one for one in caught if not any(str(one.message).replace(f" in [{problem.table}]", "").endswith(f": {problem.message}") for problem in problems)]
     for warning in [*caught, *(one for one in unchecked if one.message not in recommended and one.message not in unread)]:
         _say.warning(f"{warning.message}")
     if _answer:
@@ -6765,7 +6767,7 @@ def _run_script(
             _say.warning(first)
             for line in (*rest, *older.to_do(report.older[step.id], there)):
                 click.echo(line, err=True)  # beside the warning they are of, wherever that goes
-        if step.id in report.not_as_locked:
+        if step.id in report.not_as_locked and step.id not in report.misspelled:
             # A snapshot is refused until the lockfile says what was built: that comes first, and is committed with the rest
             _say.to_type("If the data was meant to change:", f"chartbook lock outputs --update{there}")
         otherwise = report.kept_otherwise.get(step.id)

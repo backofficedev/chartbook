@@ -1263,6 +1263,83 @@ class TestARenderedProjectBuilds:
         assert "1 recommended field is empty, which is no problem:\n  [project]   repo_url\n" in result.output, result.output
 
 
+@pytest.mark.posix
+class TestARunWithNothingChangedRunsNothing:
+    """`chartbook_docs` said nothing of what it is made from, and every run built the site again."""
+
+    def _ran(self, project):
+        result = _chartbook(project, "run")
+        assert result.returncode == 0, f"{result.stdout}\n{result.stderr}"
+        return [line.split()[-1] for line in result.stdout.splitlines() if line.startswith(".  ")]
+
+    def test_the_site_is_built_again_after_a_change_and_only_then(self, template_dir, temp_dir):
+        project = Path(generate_project(template_dir, temp_dir, {**MINIMAL_CONTEXT, "include_chartbook": True}))
+        manifest = project / "chartbook.toml"
+        manifest.write_text(
+            manifest.read_text(encoding="utf-8").replace("[dataframes]", '[dataframes]\n\n[dataframes.rides]\nname = "Rides"\npath = "_data/rides.csv"\n', 1),
+            encoding="utf-8", newline="\n",
+        )
+        (project / "_data").mkdir(exist_ok=True)
+        (project / "_data" / "rides.csv").write_text("month,rides\n1,10\n", encoding="utf-8", newline="\n")
+        assert "chartbook_docs" in self._ran(project)
+        assert (project / "chartbook.lock").is_file()  # written after the site was built: no change to it
+        assert self._ran(project) == []
+        (project / "notes").mkdir()
+        for name, text in {
+            "chartbook.toml": manifest.read_text(encoding="utf-8") + "\n# a word\n", "docs_src/site/new.md": "# New\n", "notes/one.md": "# One\n",
+            "_data/rides.csv": "month,rides\n1,10\n2,12\n", "_output/picture.html": "<p>A picture</p>\n",
+        }.items():
+            (project / name).write_text(text, encoding="utf-8", newline="\n")
+            assert self._ran(project) == ["chartbook_docs"], name
+        assert self._ran(project) == []
+        (project / "docs" / "index.html").unlink()
+        assert self._ran(project) == ["chartbook_docs"]
+
+    @pytest.mark.parametrize("context", [
+        WITH_CHARTBOOK, FULL_CONTEXT, {**MINIMAL_CONTEXT, "include_latex_reports": True}, {**FULL_CONTEXT, "include_fred": False},
+    ], ids=["with_chartbook", "full", "latex", "full_without_fred"])
+    @pytest.mark.parametrize("latexmk", [True, False], ids=["tex", "no_tex"])
+    def test_no_task_of_any_variant_runs_a_second_time(self, template_dir, temp_dir, context, latexmk):
+        """Each task for itself, with what its actions would make put there in their place."""
+        project = Path(generate_project(template_dir, temp_dir, context))
+        (project / "twice.py").write_text(
+            "import shutil\n"
+            f"shutil.which = lambda name, *args, **kwargs: {'name' if latexmk else None!r}\n"
+            "import sys\nfrom pathlib import Path\n"
+            "sys.argv = ['doit']\n"
+            "import runpy\nfrom doit.cmd_base import ModuleTaskLoader\nfrom doit.doit_cmd import DoitMain\n"
+            "def made(task):\n"
+            "    if all(map(callable, task['actions'])):\n"
+            "        return task\n"  # it runs as it is: what is said where there is no TeX
+            "    def make():\n"
+            "        for target in map(Path, task.get('targets', ())):\n"
+            "            if target.suffix:\n"
+            "                target.parent.mkdir(parents=True, exist_ok=True)\n"
+            "                target.write_text('made', encoding='utf-8')\n"
+            "            else:\n"
+            "                target.mkdir(parents=True, exist_ok=True)\n"
+            "    return {**task, 'actions': [make]}\n"
+            "def in_its_place(creator):\n"
+            "    def task():\n"
+            "        found = creator()\n"
+            "        return made(found) if isinstance(found, dict) else (made(one) for one in found)\n"
+            "    return task\n"
+            "names = runpy.run_path('dodo.py')\n"
+            "tasks = {name: in_its_place(value) if name.startswith('task_') else value for name, value in names.items()}\n"
+            "for _ in range(2):\n"
+            "    print('RUN', flush=True)\n"
+            "    assert DoitMain(ModuleTaskLoader(tasks)).run([]) == 0\n",
+            encoding="utf-8", newline="\n",
+        )
+        result = subprocess.run(
+            [sys.executable, "twice.py"], cwd=project, capture_output=True, text=True, timeout=600, env=_environment(), encoding="utf-8", errors="replace",
+        )
+        assert result.returncode == 0, f"{result.stdout}\n{result.stderr}"
+        _, first, second = result.stdout.split("RUN\n")
+        assert ".  config" in first and "-- config" in second
+        assert not [line for line in second.splitlines() if line.startswith(".  ")], second
+
+
 @pytest.mark.parametrize("context", [WITH_CHARTBOOK, FULL_CONTEXT], ids=["with_chartbook", "full"])
 def test_doit_alone_runs_every_task_but_the_tests(template_dir, temp_dir, context):
     """The tests are their own task, `doit run_pytest`; a build used to run them every time."""

@@ -124,6 +124,12 @@ class Problem:
     #: Where on its line ``cited`` starts, counted from 1 in characters (:func:`placed`); None where the line does not have it as written
     position: Optional[int] = None
 
+    def __post_init__(self) -> None:
+        # An error that names the file it is of, which each finding does by itself
+        said = self.message.removeprefix(f"{self.file}: ")
+        unread = f"Cannot read {self.file}: "
+        object.__setattr__(self, "message", f"cannot be read: {said[len(unread):]}" if said.startswith(unread) else said)
+
     def format(self, relative_to: Optional[Path] = None) -> str:
         """Render on one line, as every command says it: ``file:line: message`` where the line is known, else ``file: [table] field: message``.
 
@@ -141,6 +147,8 @@ class Problem:
             if self.field.startswith("cell["):  # a notebook is read by its cells: nb.ipynb:57: cell[2]: ...
                 section = f"{self.field}: "
             return f"{shown}:{self.line}: {section}{self.message}"
+        if self.message.startswith(f"[{self.table}] "):  # it says where by itself: [project] tex_files[0] = ...
+            return f"{shown}: {self.told()}"
         if not self.field:  # a fault of the whole table: no key to name
             return f"{shown}: [{self.table}] {self.told()}"
         return f"{shown}: [{self.table}] {self.field}: {self.told()}"
@@ -4072,10 +4080,13 @@ def check_output_locks(
     for kind, name, lock_dc, man_dc in report.date_col_drift:
         if kind == "dataframe" and any(line.startswith(f"[dataframes.{name}] ") for line in missing):
             continue  # not a change to lock
+        if name in report.misspelled:  # nor is this, in the words of the manifest's own warning
+            problems.append(Problem(toml_file, f"{kind}s.{name}", "date_col", f"{report.misspelled[name]!r} is not read by ChartBook. Did you mean 'date_col'?"))
+            continue
         problems.append(
             Problem(
                 toml_file, f"{kind}s.{name}", "date_col",
-                f"date_col is {man_dc!r} in chartbook.toml but {lock_dc!r} in chartbook.lock. "
+                f"{lock.date_col_said(man_dc, lock_dc)}. "
                 f"Run `chartbook lock outputs --update {name}` to update chartbook.lock.",
             )
         )

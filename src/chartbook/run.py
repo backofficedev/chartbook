@@ -593,6 +593,8 @@ class RunReport:
     build_again: list[str] = field(default_factory=list)
     #: Pipelines built whose outputs differ from chartbook.lock, of which a snapshot would be refused
     not_as_locked: list[str] = field(default_factory=list)
+    #: Of those, the ones with a slip of ``date_col`` in the manifest: to lock the outputs again would lock the mistake
+    misspelled: list[str] = field(default_factory=list)
     #: Of *to_snapshot*, by ID, the `keep = true` outputs that its build left in another version than this branch's
     #: (:func:`chartbook.snapshot.kept_otherwise`)
     kept_otherwise: dict = field(default_factory=dict)
@@ -2298,6 +2300,9 @@ def run(
                         remedies = [f"chartbook run{there}"] + (
                             [f"chartbook lock outputs --update{there}"] if out_pre.orphans or out_pre.date_col_drift else []
                         )
+                        if out_pre.misspelled:
+                            report.reason = "; ".join([*parts, lock.slips_said(out_pre)]) + "."
+                            break
                         here_only = lock.kept_here_only(step.directory, "locks")
                         report.reason = (
                             f"{'; '.join(parts)}. --frozen locks nothing.\n"
@@ -2779,13 +2784,17 @@ def run(
                             report.failed, report.exit_code = step, 1
                             here_only = lock.kept_here_only(step.directory, "locks")
                             report.reason = (
-                                f"what it built is not what {lock.LOCK_FILE} has, so no snapshot was made.\n"
-                                f"If the change is meant, lock it{'' if here_only else f', commit {lock.LOCK_FILE},'} and snapshot again"
+                                f"what it built is not what {lock.LOCK_FILE} has, so no snapshot was made."
+                            )
+                            report.reason += "" if out_ver.misspelled else (
+                                f"\nIf the change is meant, lock it{'' if here_only else f', commit {lock.LOCK_FILE},'} and snapshot again"
                                 f"{f' ({here_only})' if here_only else ''}:\n"
                                 f"  {lock_command} --update"
                             )
                             break
                         report.not_as_locked.append(step.id)
+                        if out_ver.misspelled:
+                            report.misspelled.append(step.id)
                     elif (
                         out_ver.unlocked
                         and not newly_locked

@@ -11,7 +11,14 @@ import sys
 
 sys.path.insert(1, "./src/")
 
+{%- if cookiecutter.include_chartbook %}
+import hashlib
+{%- endif %}
 import inspect
+{%- if cookiecutter.include_chartbook %}
+import json
+import os
+{%- endif %}
 import shutil
 {%- if cookiecutter.include_jupyter_notebooks %}
 from os import environ
@@ -418,9 +425,9 @@ def task_compile_latex_docs():
                 file=sys.stderr,
             )
 
+        # No targets, which are not there to find: doit would say it again every time
         return {
             "actions": [say_latex_not_found],
-            "targets": targets,
             "file_dep": file_dep,
         }
 
@@ -589,10 +596,40 @@ def task_run_pytest():
 
 
 {% if cookiecutter.include_chartbook %}
+def _what_the_site_shows():
+    """Each file the site may show, with its size and time: every file here, the data and the outputs, but for the site itself and what a tool keeps."""
+    left_out = {"docs", "_docs", "_docs_src", "__pycache__", "node_modules"}
+    found = {}
+    for top in (BASE_DIR, DATA_DIR, MANUAL_DATA_DIR, OUTPUT_DIR):
+        for folder, folders, files in os.walk(top):
+            if "pyvenv.cfg" in files:  # an environment
+                folders[:] = []
+                continue
+            folders[:] = [name for name in folders if name[0] != "." and name not in left_out]
+            for file in (Path(folder) / name for name in files if name[0] != "."):
+                if file.is_file():
+                    found[str(file)] = [file.stat().st_size, file.stat().st_mtime_ns]
+    # `chartbook run` writes this one after the site: what it pins is shown, and not what it locks of this project
+    lock = Path(BASE_DIR) / "chartbook.lock"
+    if found.pop(str(lock), None):
+        pins = json.loads(lock.read_text(encoding="utf-8")).get("inputs")
+        found.update({"pins": pins} if pins else {})
+    return json.dumps(found, sort_keys=True)
+
+
+def _nothing_changed(task, values):
+    """Whether the site was built from what is here now. doit asks when the tasks before it have run, so it sees what they made."""
+    shown = hashlib.sha256(_what_the_site_shows().encode()).hexdigest()
+    task.value_savers.append(lambda: {"shown": shown})
+    return values.get("shown") == shown
+
+
 def task_chartbook_docs():
     """Render the pipeline site after its data and charts have been built."""
     return {
         "actions": ["chartbook docs build -f"],
+        "targets": ["./docs/index.html"],
+        "uptodate": [_nothing_changed],
         "task_dep": [name for name in _doit_tasks(globals()) if name not in ("chartbook_docs", "run_pytest")],
         "verbosity": 2,
     }

@@ -9823,6 +9823,8 @@ class OutputVerifyReport:
     optional_unlocked: list[tuple[str, str]] = field(default_factory=list)
     skipped_sources: list[str] = field(default_factory=list)
     date_col_drift: list[tuple[str, str, Optional[str], Optional[str]]] = field(default_factory=list)
+    #: Of the dataframes in ``date_col_drift``, those whose entry has a key that is a slip of ``date_col``, with that key: no change to lock
+    misspelled: dict[str, str] = field(default_factory=dict)
     require_outputs: bool = False
 
     @property
@@ -10332,6 +10334,17 @@ def tips_said(tips: Sequence[str]) -> list[str]:
     return [f"Tip: {tip}" for tip in (*(tip for tip in tips if tip not in left_out), *more)]
 
 
+def date_col_said(now: Optional[str], then: Optional[str]) -> str:
+    """That a dataframe has another ``date_col`` than the lockfile."""
+    said = ["not set" if one is None else repr(one) for one in (now, then)]
+    return f"date_col is {said[0]} in chartbook.toml but {said[1]} in {LOCK_FILE}"
+
+
+def slips_said(report: "OutputVerifyReport") -> str:
+    """What to write where a key is a slip of ``date_col``: locked again, the outputs would have no dates."""
+    return "; ".join(f"{slip!r} in [dataframes.{name}] is not read: write `date_col`" for name, slip in report.misspelled.items())
+
+
 def outputs_said(report: "OutputVerifyReport", checks: Sequence, unlocked: Sequence = ()) -> list[str]:
     """How a pipeline's outputs stand beside its lockfile, for a run and for ``chartbook lock --check``: how many match, then a line for each there is more to say of.
 
@@ -10344,24 +10357,28 @@ def outputs_said(report: "OutputVerifyReport", checks: Sequence, unlocked: Seque
     """
 
     where = report.lockfile.name
-    fine = [one for one in checks if one.status in ("EXACT", "MATCH", "APPENDED") and not one.drift_source]
+    drifted = {(kind, name) for kind, name, _, _ in report.date_col_drift}  # the same rows under another date_col are no match
+    matching = [one for one in checks if one.status in ("EXACT", "MATCH", "APPENDED") and not one.drift_source]
+    fine = [one for one in matching if (one.kind, one.name) not in drifted]
     waiting = [one for one in checks if one.status == "UNBUILT"]
-    said = {id(one) for one in (*fine, *waiting)}
-    wrong = [f"  {format_output_check(one)}" for one in checks if id(one) not in said]
+    said = {id(one) for one in (*matching, *waiting)}
+    differ = [one for one in checks if id(one) not in said]
+    wrong = [f"  {format_output_check(one)}" for one in differ]
     wrong += [
         f"  ✗ {name} ({kind}): locked, and no longer declared in chartbook.toml. {orphan_remedy(kind, name, report.lockfile.parent)}"
         for kind, name in report.orphans
     ]
     wrong += [
-        f"  ✗ {name} ({kind}): date_col is {now!r} in chartbook.toml but {then!r} in {where}"
+        f"  ✗ {name} ({kind}): {date_col_said(now, then)}"
         for kind, name, then, now in report.date_col_drift
     ]
     wrong += [f"  ✗ {name} ({kind}): not locked, and [policy.locks] asks for it" for kind, name in unlocked]
     news = [f"  {format_output_check(one)}" for one in fine if one.detail != "exact match"]
     news += [f"  {format_output_check(one)}" for one in waiting if fine or wrong]
     if wrong:
-        total = len(fine) + len(wrong)
-        head = f"{len(wrong)} of {_say.count(total, 'output')} {'does' if len(wrong) == 1 else 'do'} not match {where}:" if total > 1 else f"The output does not match {where}:"
+        number = len(wrong) - sum((one.kind, one.name) in drifted for one in differ)  # one output may be wrong in two ways
+        total = len(fine) + number
+        head = f"{number} of {_say.count(total, 'output')} {'does' if number == 1 else 'do'} not match {where}:" if total > 1 else f"The output does not match {where}:"
         lines = [head, *_say.first(wrong), *_say.first(news)]
     elif fine:
         lines = [f"{_say.count(len(fine), 'output')} {'matches' if len(fine) == 1 else 'match'} {where}{':' if news else '.'}", *_say.first(news)]
@@ -10412,6 +10429,7 @@ def verify_outputs(
 ) -> OutputVerifyReport:
     """Verify locked ``outputs`` in ``chartbook.lock`` against disk without touching any store."""
     from chartbook import rowhash
+    from chartbook.manifest import misspelled
 
     project_dir = Path(project_dir).resolve()
     lock_path = project_dir / LOCK_FILE
@@ -10478,6 +10496,9 @@ def verify_outputs(
                             effective_man_dc = man_dc
                     if effective_man_dc != lock_dc and (effective_man_dc or lock_dc):
                         report.date_col_drift.append((kind, name, lock_dc, man_dc))
+                slip = misspelled(entry, "date_col")
+                if slip is not None and report.date_col_drift[-1:] == [(kind, name, lock_dc, man_dc)]:
+                    report.misspelled[name] = slip
         if content is not None and kind == "dataframe" and lock_output != "bytes" and _read_as(entry) != _read_as(expected.get("location") or {}):
             # The same bytes read another way are another table
             report.checks.append(standins.OutputCheck(
