@@ -319,3 +319,82 @@ def test_a_return_is_no_price(formula, said):
 def test_a_month_of_daily_data_is_answered_with_its_last_day_that_has_a_value():
     days = [day for day in (date(2009, 12, 1) + timedelta(days=at) for at in range(120)) if day.weekday() < 5]
     assert "'2010-01-29'" in _refused("100 * x / x.at('2010-01')", {"x": (days, [1.0 + at for at in range(len(days))])})  # the 31st was a Sunday
+
+
+def _growing(months: int = 48, by: float = 1.005) -> tuple[list, list]:
+    return [date(2020 + at // 12, at % 12 + 1, 1) for at in range(months)], [100 * by ** at for at in range(months)]
+
+
+def _last(formula: str, **columns) -> tuple[str, float]:
+    """What a formula is drawn in, and its last number as it is drawn."""
+    tree = formulas.parse(formula)
+    unit, times = formulas.drawn_in(formulas.unit_of(tree, {name: None for name in columns} | {"x": "index", "z": "index"}), None)
+    found = formulas.value(tree, lambda name: Series.of(*columns[name]))
+    return unit, next(one for one in reversed(found.values) if one is not None) * times
+
+
+@pytest.mark.parametrize("formula, unit, number", [
+    ("400 * x.log().diff('1q')", "pct", 5.985), ("400 * x.pct_change('3mo')", "pct", 6.030), ("1200 * x.log().diff('1mo')", "pct", 5.985), ("-100 * x.pct_change('1y')", "pct", -6.168),
+    ("x.pct_change('1y') / 0.01", "pct", 6.168), ("100 * 12 * x.pct_change('1mo')", "pct", 6.0), ("12 * x.pct_change('1mo') * 100", "pct", 6.0), ("4 * x.pct_change('3mo')", "pct", 6.030),
+    ("x.pct_change('1y') * 100 * 100", "?", 616.778), ("120000 * x.pct_change('1mo')", "bps", 600.0), ("252 * x.pct_change('1mo')", "pct", 126.0), ("x.pct_change('1y') / 2", "pct", 3.084),
+    ("100 * x / x.shift('1y') - 100", "pct", 6.168), ("x / x.shift('1y') * 100 - 100", "pct", 6.168),
+    ("(1 + x.pct_change('1y')) / (1 + z.pct_change('1y')) - 1", "pct", 0.0), ("x / x.shift('1y') / (z / z.shift('1y')) - 1", "pct", 0.0), ("x.log() - x.log().shift('1y')", "pct", 5.985),
+])
+def test_a_change_times_a_number_is_multiplied_by_a_hundred_once(formula, unit, number):
+    """400 * the log change of a quarter was drawn as 598 percent, and a claim of 598 passed."""
+    found = _last(formula, x=_growing(), z=_growing())
+    assert found == (unit, pytest.approx(number, abs=6e-4))
+
+
+@pytest.mark.parametrize("formula", ["x.pct_change('1y') / z.pct_change('1y')", "x.pct_change() * z.pct_change()", "x.log() - z.log()", "x.log() + z.log()", "150 * x.pct_change()", "1 / x.pct_change()", "0 * x.pct_change()"])
+def test_what_is_no_change_is_not_called_percent(formula):
+    assert formulas.unit_of(formulas.parse(formula), {"x": "index", "z": "index"}) == formulas.UNKNOWN
+
+
+def test_the_log_of_a_change_is_refused_and_that_of_one_and_a_change_is_one():
+    assert "(1 + change).log()" in _refused("x.pct_change('1y').log()", {"x": _growing()})
+    assert _last("(1 + x.pct_change('1y')).log()", x=_growing()) == ("pct", pytest.approx(5.985, abs=6e-4))
+
+
+@pytest.mark.parametrize("formula, said", [
+    ("100 * x.pct_change('5y') / x.pct_change('5y').at('2021-01')", "it has no value on any date"), ("x * 10 ** 400", "too large"), ("x * 9 ** 9 ** 9", "too large"),
+])
+def test_what_python_would_stop_at_is_said(formula, said):
+    assert said in _refused(formula, {"x": _growing()})
+
+
+@pytest.mark.parametrize("formula", ["(x / z).rolling_std('3mo')", "(x / z).rolling_min('3mo')", "(x / z - x / (z - 1)).rolling_mean('3mo')", "(x / z).pct_change('1y')", "1 / (x / z)", "(1000 * x).exp()"])
+def test_a_division_by_zero_within_is_not_passed_over(formula):
+    days, values = _growing()
+    with pytest.raises(formulas.EndlessError) as error:
+        formulas.value(formulas.parse(formula), lambda name: Series.of(days, values if name == "x" else [0.0 if at == 20 else float(at) for at in range(48)]))
+    assert error.value.row in (0, 1, 20)
+
+
+def test_numbers_that_no_test_held():
+    """Faults that were put in on purpose, and that every test let through."""
+    units = {"x": "index", "rate": "pct"}
+    for formula, unit in (("x.pct_change('1y') - 0.02", "change:pp"), ("rate.rolling_std('12mo')", "pp"), ("rate / rate.shift('1y') - 1", "change:pct"), ("x.diff('1y') / x.shift('2y')", formulas.UNKNOWN)):
+        assert formulas.unit_of(formulas.parse(formula), units) == unit, formula
+    weeks = [date(2024, 1, 3) + timedelta(weeks=at) for at in range(10)]
+    assert _last("x.pct_change('4w').annualized()", x=(weeks, [1.01 ** (at / 4) for at in range(10)])) == ("pct", pytest.approx(100 * (1.01 ** 13 - 1)))
+    days, _ = _growing(4)
+    told: dict = {}
+    fell = formulas.value(formulas.parse("x.pct_change('1mo').annualized()"), lambda _: Series.of(days, [1.0, 2.0, 0.0, 3.0]), told)
+    assert fell.values[2] is None and "has no annual rate where it falls by 100 percent or more" in told
+
+
+@pytest.mark.parametrize("every", ["day", "week", "month", "quarter", "year"])
+def test_each_method_takes_a_series_with_no_value_left(every):
+    """As a change over five years is, of three years of data."""
+    days = [date(2024, 1, 1) + timedelta(days=at) for at in range(40)]
+    for name, written in formulas.METHODS.items():
+        if name == "annualized":
+            written = {"day": "pct_change('1mo').annualized()", "week": "pct_change('4w').annualized()", "year": "pct_change('1y').annualized()"}.get(every, written)
+        written = written.replace("'12mo'", "'1y'")
+        try:
+            found = formulas.value(formulas.parse(f"x.{written}" if name != "at" else f"x / x.{written}"), lambda _: Series(days, [None] * 40, every))
+        except formulas.FormulaError as error:
+            assert "no value on any date" in str(error) or "has one value a" in str(error), (name, str(error))  # .at(), and one value a month of yearly data
+        else:
+            assert list(found.values) == [None] * 40, name

@@ -172,3 +172,8 @@ def test_what_is_wrong_with_a_pick_is_said_with_what_is_there(tmp_path, chart, s
     with pytest.raises(ValueError) as error:
         _draw(_project(tmp_path, chart, ds=[datetime(one.year, one.month, one.day) for one in ROWS["ds"]], measured=[at / 7 for at in range(11)], __index_level_0__=list(range(11))))
     assert said in str(error.value) and "measured" not in str(error.value).partition("tell its rows apart")[2] and "__index" not in str(error.value).partition("tell its rows apart")[2]
+
+
+def test_a_date_that_only_one_pick_has_is_kept(tmp_path):
+    figure = _draw(_project(tmp_path, PICKS + 'y = ["spain", "italy"]\n'))  # Spain begins a month later
+    assert [one["x"][0] for one in figure["data"]] == ["2026-02-01", "2026-01-01"]

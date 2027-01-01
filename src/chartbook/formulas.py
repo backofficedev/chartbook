@@ -75,6 +75,14 @@ class FormulaError(ValueError):
     """What is wrong with a formula."""
 
 
+class EndlessError(FormulaError):
+    """A part of it has no number in one row, which is divided by zero there or is too large: *row* says which."""
+
+    def __init__(self, row: int) -> None:
+        super().__init__("it divides by zero, or has a number that is too large.")
+        self.row = row
+
+
 def parse(text: str) -> ast.expr:
     """Read a formula. :raises FormulaError: Saying what in it is not read."""
     if len(text) > LONGEST:
@@ -241,10 +249,19 @@ def value(tree: ast.expr, of: Callable[[str], Series], left_out: Optional[dict] 
 
 
 def _value(tree: ast.expr, of: Callable[[str], Series], left_out: dict) -> Any:
+    found = _worked_out(tree, of, left_out)
+    if isinstance(found, Series):  # here, and not of the whole: the least of three values passes over an endless one
+        row = next((row for row, one in enumerate(found.values) if one is not None and not math.isfinite(one)), None)
+        if row is not None:
+            raise EndlessError(row)
+    return found
+
+
+def _worked_out(tree: ast.expr, of: Callable[[str], Series], left_out: dict) -> Any:
     if isinstance(tree, ast.Name):
         return of(tree.id)
     if isinstance(tree, ast.Constant):
-        return tree.value
+        return float(tree.value)  # type: ignore[arg-type] # of whole numbers Python would work out 9 ** 9 ** 9 to its last digit
     if isinstance(tree, ast.UnaryOp):
         found = _value(tree.operand, of, left_out)
         return found if isinstance(tree.op, ast.UAdd) else found.each(lambda one: -one) if isinstance(found, Series) else -found
@@ -379,7 +396,7 @@ def unit_of(tree: ast.expr, of: Mapping[str, Optional[str]]) -> Optional[str]:
     # A share less another is in points, and so is a share less a number (inflation - 2); a share and points make a
     # share, and so does a number less shares (100 - unemployment). Points less a share may be either
     if level < 0:
-        return found if numbers > 0 else UNKNOWN
+        return found if numbers > 0 or isinstance(tree, ast.BinOp) and isinstance(tree.op, (ast.Mult, ast.Div)) else UNKNOWN  # -100 * a change is one
     return "pp" + found.removeprefix("pct") if level == 0 or level == 1 and numbers < 0 else found
 
 
@@ -418,12 +435,14 @@ def _unit(tree: ast.expr, of: Mapping[str, Optional[str]]) -> tuple[Optional[str
     if isinstance(tree.op, ast.Div) and _over_itself_before(tree):
         return CHANGE, 1, 0  # x / x.shift('1y') is 1 and the change, whatever x is in
     if isinstance(tree.op, (ast.Mult, ast.Div)):
-        over = _but_for_a_hundred(tree.left)  # 100 * a / b is a hundred times a, over b
+        over, hundred = _but_for_a_hundred(tree.left)  # 100 * a / b is a hundred times a, over b
+        if hundred != 1 and isinstance(tree.op, ast.Div) and _over_itself_before(ast.BinOp(over, ast.Div(), tree.right)):
+            return "pct" if hundred == 100 else "bps", 1, 0
         its = left if over is tree.left else _unit(over, of)[0]
         apart = None if isinstance(tree.op, ast.Mult) else _times_apart(its, right)
         if apart is not None:
             raise FormulaError(f"it divides numbers in {its} by numbers in {right}, which would come out {_plainly(max(apart, 1 / apart))} times too {'large' if apart < 1 else 'small'}. {_bring(over, apart)}")
-        number = next((one.value for one in (tree.left, tree.right) if isinstance(one, ast.Constant)), None)
+        number = next((one for one in map(_number, (tree.left, tree.right)) if one is not None), None)
         if GROWTH in (left, right) and number is not None and isinstance(tree.op, ast.Mult):
             return f"Growth of {number:,g}", 1, 0
         if CHANGE in (left, right):
@@ -433,6 +452,8 @@ def _unit(tree: ast.expr, of: Mapping[str, Optional[str]]) -> tuple[Optional[str
         return CHANGE, 1, 0
     if str(left).startswith("Growth of ") and isinstance(tree.op, ast.Sub) and isinstance(tree.right, ast.Constant) and left == f"Growth of {tree.right.value:,g}" and tree.right.value == 100:
         return "pct", 1, 0  # 100 times what 1 has grown to, less the 100
+    if left == "pct" and isinstance(tree.op, ast.Sub) and _number(tree.right) == 100 and _gross(_hundred_times(tree.left)):
+        return "pct", 1, 0  # 100 * x / x.shift('1y') - 100
     down, b = (down, b) if isinstance(tree.op, ast.Add) else (-down, -b)
     if {left, right} == {CHANGE, "decimal"}:  # a rate that is declared as a fraction is one
         left = right = CHANGE
@@ -456,8 +477,8 @@ def _unit(tree: ast.expr, of: Mapping[str, Optional[str]]) -> tuple[Optional[str
         done = "adds" if isinstance(tree.op, ast.Add) else "subtracts"
         apart = _times_apart(left, right)
         raise FormulaError(f"it {done} numbers in two units, {left} and {right}. " + (_bring(tree.left, apart) if apart is not None else "One of them has to be brought into the unit of the other first."))
-    if left == LOG:
-        return CHANGE, 1, 0
+    if left == LOG:  # of one series it is how far it has moved; of two, the log of one over the other
+        return (CHANGE if isinstance(tree.op, ast.Sub) and names(tree.left) == names(tree.right) else UNKNOWN), 1, 0
     return left, up + down, a + b
 
 
@@ -477,14 +498,23 @@ def _times_apart(left: Optional[str], right: Optional[str]) -> Optional[float]:
     return of / by if one and one == other and of != by else None
 
 
-def _but_for_a_hundred(node: ast.expr) -> ast.expr:
-    """What is multiplied by 100 or 10000, which is how a share is written in percent or in basis points."""
+def _hundred_times(node: ast.expr) -> ast.expr:
+    """What 100 times is written as: of ``100 * a / b`` the ``a / b``."""
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
+        return ast.BinOp(_but_for_a_hundred(node.left)[0], node.op, node.right)
+    return _but_for_a_hundred(node)[0]
+
+
+def _but_for_a_hundred(node: ast.expr) -> tuple[ast.expr, float]:
+    """What is multiplied by 100 or 10000, which is how a share is written in percent or in basis points, and by which."""
+    times = 1.0
     while isinstance(node, ast.BinOp) and isinstance(node.op, ast.Mult):
-        rest = [one for one in (node.left, node.right) if not (isinstance(one, ast.Constant) and one.value in (100, 10000))]
+        rest = [one for one in (node.left, node.right) if _number(one) not in (100, 10000)]
         if len(rest) != 1:
             break
+        times *= _number(node.right if rest[0] is node.left else node.left) or 1
         node = rest[0]
-    return node
+    return node, times
 
 
 def _plainly(number: float) -> str:
@@ -498,15 +528,49 @@ def _bring(node: ast.expr, times: float) -> str:
 
 
 def _times_a_change(tree: ast.BinOp, left: Optional[str], right: Optional[str], level: int) -> tuple[Optional[str], int, int]:
-    """Of a change that is multiplied or divided: by 100 it is in percent, over another it is one still, and an average of two is one."""
-    number = next((one.value for one in (tree.left, tree.right) if isinstance(one, ast.Constant)), None)
-    if left == right:
-        return CHANGE, 1, 0
-    if number in (100, 10000) and isinstance(tree.op, ast.Mult):
-        return "pct" if number == 100 else "bps", level, 0
-    if _A_NUMBER in (left, right) and (isinstance(tree.op, ast.Mult) or right == _A_NUMBER):
-        return CHANGE, level, 0  # four times a change over a quarter, or the half of two added up, is a fraction still
-    return UNKNOWN, 1, 0
+    """Of a change that is multiplied or divided: by 100 it is in percent, by 400 too (a quarter's, at an annual rate), and by 4 or by a half it is a fraction still."""
+    times = isinstance(tree.op, ast.Mult)
+    if left == right:  # (1 + a) / (1 + b) is growth, and a / b how many times the one is the other
+        return (CHANGE if _gross(tree.right) or times and _gross(tree.left) else UNKNOWN), 1, 0
+    if _A_NUMBER not in (left, right) or not times and left == _A_NUMBER:
+        return UNKNOWN, 1, 0
+    number = _number(tree.left if left == _A_NUMBER else tree.right)
+    if not number:
+        return UNKNOWN, 1, 0
+    by = abs(number if times else 1 / number)
+    level = -level if number < 0 else level
+    for unit, hundred in ((CHANGE, 1), ("pct", 100), ("bps", 10000)):
+        if any(math.isclose(by, hundred * one) for one in _IN_A_YEAR) or unit == CHANGE and by < 100 and not math.isclose(by, 100):
+            return unit, level, 0
+    return UNKNOWN, 1, 0  # 150 times it may be either
+
+
+#: What a change is multiplied by to be one over a year: of quarters, months, weeks, and the days of a year or those on which markets are open
+_IN_A_YEAR = (1, 2, 3, 4, 6, 12, 13, 26, 52, 250, 252, 260, 360, 365)
+
+
+def _number(node: ast.expr) -> Optional[float]:
+    """A number of the formula's own, also as ``-100`` or ``100 * 12``; None of anything that names a series."""
+    if names(node):
+        return None
+    try:
+        found = _worked_out(node, lambda _: Series(None, []), {})
+    except FormulaError:
+        return None
+    return found if math.isfinite(found) else None
+
+
+def _gross(node: ast.expr) -> bool:
+    """Whether it is 1 and a change: ``1 + x``, ``x / x.shift('1y')``, and what is put together of those."""
+    if isinstance(node, ast.BinOp):
+        if isinstance(node.op, ast.Add):
+            return 1 in (_number(node.left), _number(node.right))
+        if isinstance(node.op, ast.Div) and _over_itself_before(node):
+            return _method(node.left) != "diff" or _method(_of(node.right)) == "diff"
+        if isinstance(node.op, (ast.Mult, ast.Div)):
+            return _gross(node.left) and _gross(node.right)
+        return isinstance(node.op, ast.Pow) and _gross(node.left)
+    return False
 
 
 def _over_itself_before(tree: ast.BinOp) -> bool:
@@ -540,6 +604,8 @@ def _unit_of_a_method(tree: ast.expr, of: Mapping[str, Optional[str]]) -> tuple[
     if name == "log":
         if unit == LOG:
             raise FormulaError("`.log()` is of a log already.")
+        if unit == CHANGE and not _has_a_one(_of(tree)) and not _gross(_of(tree)):
+            raise FormulaError("`.log()` is of a percent change, which has one only where it rises. For a log return, write (1 + change).log(), or series.log().diff('1y').")
         if rate or fraction:
             raise FormulaError(f"`.log()` is of something in {unit}, and the log of a rate says nothing to a reader. For a log return, write (1 + series{by}).log().")
         return (CHANGE if unit in (CHANGE, "decimal") else LOG), 1, 0  # the log of 1 + a return is one

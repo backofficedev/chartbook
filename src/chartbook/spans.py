@@ -110,6 +110,11 @@ def period_of(day: date, every: str) -> int:
     return (day.year * 12 + day.month - 1) // MONTHS_IN[every]
 
 
+def far(a: date, b: date) -> bool:
+    """Whether more than :data:`AWAY` days without a value are between two of a daily series: a hole, and no holiday."""
+    return (b - a).days - 1 > AWAY
+
+
 def first_day(number: int, every: str) -> date:
     """The day a period begins on, of its number (:func:`period_of`)."""
     if every in ("day", "week"):
@@ -127,7 +132,7 @@ def _whole(days: list[date], number: int, fine: str, every: str, how: str, *, fi
         most = 2 if every == "week" else AWAY  # of the weekdays of a week, and of the days of anything longer
         ended = weekdays_left == 0 if last else (weekdays_left if every == "week" else (after - days[-1]).days - 1) <= most
         begun = weekdays_before <= 1 or not first and (weekdays_before if every == "week" else (days[0] - begins).days) <= most
-        gone_on = all((b - a).days <= AWAY for a, b in zip(days, days[1:]))
+        gone_on = not any(far(a, b) for a, b in zip(days, days[1:]))
         return ended and (how == "last" or begun and (how == "first" or gone_on))
     step = [period_of(day, fine) for day in days]
     if fine == "week":  # a week is in the month that its value is dated in
@@ -219,7 +224,7 @@ class Series:
         result: list[Optional[float]] = [None] * len(self.values)
         for at, now in enumerate(held[count:]):
             on = [] if self.days is None or self.known is None else [self.days[row] for row in held[at:at + count + 1]]
-            if all((b - a).days <= AWAY for a, b in zip(on, on[1:])):  # over a hole of months it is no change from a day to the next
+            if not any(far(a, b) for a, b in zip(on, on[1:])):  # over a hole of months it is no change from a day to the next
                 result[now] = self.values[held[at]]
         return Series(self.days, result, self.known)
 
@@ -247,9 +252,12 @@ class Series:
         return Series(self.days, result, self.known)
 
     def holes(self) -> list[str]:
-        """The months (weeks, quarters, years) between its first value and its last that have none, each by its first day. Of daily data none: a market is closed on many."""
-        if self.known in (None, "day") or self.days is None:
+        """The months (weeks, quarters, years) between its first value and its last that have none, each by its first day. Of daily data those that are longer than a holiday (:func:`far`)."""
+        if self.known is None or self.days is None:
             return []
+        if self.known == "day":
+            held = [day for day, one in zip(self.days, self.values) if one is not None]
+            return [(a + timedelta(days=1)).isoformat() for a, b in zip(held, held[1:]) if far(a, b)]
         numbers = {period_of(day, self.known or "") for day, one in zip(self.days, self.values) if one is not None}
         return [first_day(one, self.known or "").isoformat() for one in range(min(numbers, default=0), max(numbers, default=0)) if one not in numbers]
 
@@ -307,7 +315,7 @@ class Series:
             held = [(day, one) for day, one in zip(self.days, self.values) if one is not None]
             days = [day for day, _ in held]
             open_on, on = {day.weekday() for day in days}, set(days)
-            return Series(self.days, [_last_by(span.before(day), days, held) if day in on or day > days[-1] and day.weekday() in open_on else None for day in self.days], every)
+            return Series(self.days, [_last_by(span.before(day), days, held) if day in on or days and day > days[-1] and day.weekday() in open_on else None for day in self.days], every)
         back = periods_in(span, every)
         values, rows = self._by_period(every)
         result: list[Optional[float]] = [None] * len(self.days)
@@ -367,6 +375,8 @@ class Series:
             there = held_in[-1].isoformat() if held_in and every in ("day", "week") else _last_in(day, names, every)
             raise SpanError(f"{said!r} is a {names}, and the series has one value a {every}. Name the {'day' if every in ('day', 'week') else every}: {there!r}.")
         held = [(one, value) for one, value in zip(self.days, self.values) if value is not None]
+        if not held:
+            raise SpanError("it has no value on any date.")
         if every == "day":
             value = dict(held).get(day)
             before = [one for one, _ in held if one < day]

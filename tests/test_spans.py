@@ -7,7 +7,7 @@ from statistics import fmean
 
 import pytest
 
-from chartbook.spans import REACH, Series, SpanError, frequency, read_span
+from chartbook.spans import REACH, Series, SpanError, frequency, period_of, read_span
 
 
 def _months(first: int, count: int, stamp: str = "first", step: int = 1) -> list:
@@ -57,7 +57,7 @@ def test_daily_data_go_to_the_date_or_the_last_day_before_it_with_a_value():
 
 def test_daily_data_reach_no_further_than_over_a_weekend_with_holidays():
     days = [date(2024, 1, 1) + timedelta(days=at) for at in range(60)]
-    for closed, last in ((REACH, 19.0), (REACH + 1, None)):
+    for closed, last in ((6, 19.0), (7, None)):  # in figures, or another REACH would pass
         found = _shifted(days, [None if 20 <= at < 20 + closed else float(at) for at in range(60)], "1d")
         assert found[20 + closed] == last and found[20:20 + closed] == [None] * closed
 
@@ -272,3 +272,38 @@ def test_the_value_before_is_not_one_from_before_a_hole_of_months():
 def test_every_fourth_week_is_no_month():
     assert frequency([date(2024, 1, 15) + timedelta(days=28 * at) for at in range(6)]) is None
     assert frequency([date(2023, 2, 1), date(2023, 3, 1)]) == "month"
+
+
+# --- both sides of each limit: faults put in on purpose that no test had caught -------------------
+
+
+def _open_days(first: date, count: int) -> list[date]:
+    return [day for day in (first + timedelta(days=at) for at in range(count)) if day.weekday() < 5]
+
+
+def test_a_hole_of_daily_data_is_more_than_ten_days_without_a_value():
+    for without, goes_on in ((10, True), (11, False)):
+        days = [date(2026, 1, 1) + timedelta(days=at) for at in range(31) if not 9 <= at < 9 + without]
+        series = Series.of(days, [float(day.day) for day in days])
+        assert (series.one_before().values[9] is not None) is goes_on
+        assert (series.less_often("month", "mean").values[-1] is not None) is goes_on
+        assert series.holes() == ([] if goes_on else ["2026-01-10"])
+
+
+def test_a_week_is_whole_with_two_weekdays_missing_and_not_with_three():
+    for missing, whole in (((8, 9), True), ((7, 8, 9), False)):  # of the second of three weeks, from Monday the 6th; its Friday is there
+        days = [day for day in _open_days(date(2026, 4, 6), 19) if day.day not in {one + 6 for one in missing}]
+        found = Series.of(days, [1.0] * len(days)).less_often("week", "mean")
+        assert (len([one for one in found.values if one is not None]) == 3) is whole
+
+
+def test_the_first_month_is_whole_with_one_weekday_missing_and_not_with_two():
+    for begins, whole in ((2, True), (3, False)):  # April 2026 begins on a Wednesday
+        days = [day for day in _open_days(date(2026, 4, 1), 61) if day >= date(2026, 4, begins)]
+        found = Series.of(days, [1.0] * len(days)).less_often("month", "mean")
+        assert (len([one for one in found.values if one is not None]) == 2) is whole
+
+
+def test_a_week_begins_on_a_monday():
+    sunday, monday = date(2026, 4, 12), date(2026, 4, 13)
+    assert period_of(monday, "week") == period_of(sunday, "week") + 1 == period_of(date(2026, 4, 18), "week")

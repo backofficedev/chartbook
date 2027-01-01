@@ -42,7 +42,7 @@ from pathlib import Path
 from typing import Any, Optional, Union
 
 from chartbook import chartstyle, formulas, units
-from chartbook.spans import AWAY, MONTHS_IN, Series, first_day, frequency, period_of
+from chartbook.spans import MONTHS_IN, Series, far, first_day, frequency, period_of
 
 #: Where the charts are drawn, in the pipeline's folder
 DRAWN_IN = "./_output/charts"
@@ -460,9 +460,9 @@ def _line_through(x: list, y: list, days: Optional[list[date]]) -> tuple[list, l
             return [x[i] for i in held], [y[i] for i in held]
         return x[held[0]:held[-1] + 1], y[held[0]:held[-1] + 1]
     kept_x, kept_y = [x[held[0]]], [y[held[0]]]
-    slower = _slower([(days[b] - days[a]).days for a, b in zip(held, held[1:])]) if every == "day" else set()
+    slower = _slower([days[i] for i in held]) if every == "day" else set()
     for at, (a, b) in enumerate(zip(held, held[1:])):
-        whole = (days[b] - days[a]).days <= AWAY or at in slower if every == "day" else period_of(days[b], every) - period_of(days[a], every) <= 1
+        whole = not far(days[a], days[b]) or at in slower if every == "day" else period_of(days[b], every) - period_of(days[a], every) <= 1
         if not whole:  # one empty place is enough to break it
             between = days[a] + timedelta(days=1) if every == "day" else first_day(period_of(days[a], every) + 1, every)
             kept_x.append(x[a + 1] if b - a > 1 else between.isoformat() if isinstance(x[a], str) else between.year)
@@ -472,12 +472,13 @@ def _line_through(x: list, y: list, days: Optional[list[date]]) -> tuple[list, l
     return kept_x, kept_y
 
 
-def _slower(apart: list[int]) -> set[int]:
+def _slower(days: list[date]) -> set[int]:
     """Which steps of a daily series are of a part with fewer values, and no holes in it: one a month until 1999, say. Six in a row at least, each about as long as the others."""
     found: set[int] = set()
+    apart = [(b - a).days for a, b in zip(days, days[1:])]
     begun = 0
     for at in range(len(apart) + 1):
-        if at < len(apart) and apart[at] > AWAY:
+        if at < len(apart) and far(days[at], days[at + 1]):
             continue
         part = apart[begun:at]
         if len(part) >= 6:
@@ -555,6 +556,9 @@ def make_figure(name: str, entry: Mapping[str, Any], frame, dataframe: Mapping[s
         if not rows[column].dtype.is_numeric():
             raise TextChartError(f"{column!r} of {spec.data} is {rows[column].dtype}, and a {spec.type} is drawn of numbers. Write it as numbers in the script that writes the dataframe, or name another column.")
         numbers_of[said] = _numbers(rows[column])
+        endless = next((at for at, one in zip(x, numbers_of[said]) if isinstance(one, float) and math.isinf(one)), None)
+        if endless is not None:
+            raise TextChartError(f"{column!r} of {spec.data} is infinite where {x_name} is {endless}, which cannot be drawn. Leave that row empty in the script that writes the dataframe.")
     stored = {said: _canonical(table.get("unit")) for said, (_, table) in found.items()}
     days = _days(x)
     traces, unit_of = [], {}
@@ -1030,6 +1034,8 @@ def _computed(name: str, line: Line, numbers_of: Mapping[str, list], days: Optio
     left_out: dict = {}
     try:
         result = formulas.value(tree, lambda said: Series.of(days, [None if one is None else float(one) for one in numbers_of[said]]), left_out)
+    except formulas.EndlessError as error:
+        return [math.inf if row == error.row else None for row in range(len(numbers_of[of[0]]))]
     except formulas.FormulaError as error:
         raise TextChartError(f'{line.key} = "{line.formula}": {error}') from None
     for why, count in left_out.items():

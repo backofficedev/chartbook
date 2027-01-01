@@ -64,7 +64,7 @@ y.real = "dgs10 - 100 * cpi.pct_change('1y')"
 
 Without the `100 *` this is refused, and not drawn a hundred times too small.
 
-A change that is written out is known as one too: `cpi / cpi.shift('1y') - 1`, and `4 * cpi.pct_change('3mo')`, are drawn in percent.
+A change that is written out is known as one too: `cpi / cpi.shift('1y') - 1`, and `4 * cpi.pct_change('3mo')`, are drawn in percent. So are `100 * (cpi / cpi.shift('1y') - 1)` and `400 * cpi.log().diff('3mo')`, which are in percent already: nothing is multiplied by 100 twice. Of any other number, such as `150 *`, ChartBook asks what the result is in.
 
 **`unit` on any other formula** says what its numbers are in as they come out. It does not change them: `{ formula = "100 * (dgs10 - dgs2)", unit = "bps" }`.
 
@@ -92,7 +92,9 @@ A missing month is a gap in the line, and so is all that needs it. A percent cha
 
 An annual rate of what fell by 100 percent or more is a gap as well.
 
-`cum_sum` and `cum_prod` go on over a hole, as if nothing had happened in it, and ChartBook warns of it.
+`cum_sum` and `cum_prod` go on over a hole, as if nothing had happened in it, and ChartBook warns of it. Of daily data a hole is more than ten days without a value.
+
+A division by zero is no gap. The chart is refused, with the date, also where the rest of the formula would have passed over it.
 
 ## What the line is called
 

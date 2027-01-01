@@ -163,7 +163,7 @@ def test_another_shading_or_scale_makes_the_drawn_chart_out_of_date(tmp_path):
 def test_bars_made_monthly_of_days_stand_over_their_months(tmp_path):
     days = pl.date_range(date(2020, 1, 1), date(2020, 4, 30), eager=True).to_list()
     chart = 'type = "bar"\ny.month = "gdp.monthly(\'mean\')"\n'
-    bars = _figure(tmp_path, chart, date=days, gdp=[float(day.month) for day in days], ususrec=[0] * len(days))["data"][0]
+    bars = _figure(tmp_path, chart, date=days, gdp=[float(day.month) for day in days], usrec=[0] * len(days))["data"][0]
     assert (bars["xperiod"], bars["y"]) == ("M1", [1.0, 2.0, 3.0, 4.0])
 
 
@@ -241,3 +241,20 @@ def test_a_series_that_was_monthly_before_it_was_daily_is_one_line(tmp_path):
 
 def test_a_fraction_has_a_word_on_its_axis():
     assert textcharts.unit_words("decimal") == "Fraction (0.01 = 1 percent)"
+
+
+def test_a_column_to_shade_by_has_nothing_but_0_and_1(tmp_path):
+    with pytest.raises(textcharts.TextChartError, match="2 in one row"):
+        _figure(tmp_path, SHADED, usrec=[0, 1, 2, 0, 0, 0])
+
+
+def test_a_daily_line_is_broken_by_eleven_days_without_a_value_and_not_by_ten(tmp_path):
+    for without, gaps in ((10, 0), (11, 1)):
+        days = [date(2026, 1, 1) + timedelta(days=at) for at in range(40) if not 9 <= at < 9 + without]
+        line, = _figure(tmp_path, 'y = ["gdp"]\n', date=days, gdp=[1.0 + at for at in range(len(days))], usrec=[0] * len(days))["data"]
+        assert line["y"].count(None) == gaps
+
+
+def test_an_endless_number_within_a_formula_is_said_with_its_date(tmp_path):
+    with pytest.raises(textcharts.TextChartError, match="divides by zero where date is"):
+        _figure(tmp_path, 'y.a = { formula = "(gdp / usrec).rolling_min(2)", unit = "ratio" }\n', date=[date(2020, 1, day) for day in range(1, 7)])
