@@ -171,6 +171,7 @@ answer["result"]["path"]
 |---|---|
 | `usage` | The line was typed wrong: an option, an argument or a command that is not there. The exit code is 2 |
 | `question` | The command asks something, and `hint` names the option that answers |
+| `not_at_a_terminal` | The command asks a person, one answer at a time, and nobody is at a terminal. The error has `todo` too: the reviews left to give |
 | `not_trusted` | The pipeline's folder is not trusted to run: `chartbook trust` |
 | `not_found` | Nothing has that name: an asset, a pipeline, a version or a project |
 | `store_unavailable` | A store is not there, or cannot be reached |
@@ -239,8 +240,8 @@ answer["result"]["path"]
 | `chartbook publish` | `pipeline`, `path`, `file_count`, `asset_ids`, `not_staged`, `reviews_not_staged`, `dead_links` [dead_link] |
 | `chartbook push` | always an `error` |
 | `chartbook restore` | `restored` [restored_asset], `not_restored` [about_asset], `arriving` |
-| `chartbook review add` | `id`, `review`, `scope`, `target_hash`, `scores_hash`?, `path`, `changed` |
-| `chartbook review ls` | `pipeline`, `assets` [review_state], `problems` [message], `verdicts_not_counted` [verdict_not_counted] |
+| `chartbook review add` | `id`, `review`, `scope`, `target_hash`, `path`, `changed`, `requires_chartbook`? |
+| `chartbook review ls` | `pipeline`, `todo` [to_review], `assets` [review_state], `problems` [message], `verdicts_not_counted` [verdict_not_counted] |
 | `chartbook run` | `script`, `ran` [step], `skipped` [skipped_step], `inputs` [pipeline_pins], `outputs` [output], `snapshots` [made_snapshot] |
 | `chartbook run --check` | `path`, `passed`, `problems` [manifest_problem], `not_built` [manifest_problem] |
 | `chartbook search` | `query`, `match_count`, `results` [match], `by_kind`, `by_pipeline` |
@@ -328,9 +329,9 @@ answer["result"]["path"]
 | read_by | `reader`, `commit`?, `made_at`? |
 | refused_snapshot | `name`, `message` |
 | restored_asset | `id`, `path`, `commit`, `made_at`, `size_bytes`, `message`? |
-| review | `review`?, `id`?, `scope`?, `target_hash`?, `current`, `source`?, `adopted`, `why`?, `hashed_before`?, `scores_hash`?, `scores`?, `fields` |
-| review_state | `id`, `kind`, `spec_hash`?, `content_hash`?, `current_definition` [review], `current_value` [review], `stale_definition` [review], `stale_value` [review], `unbuilt` [review], `stale_pipeline` [review], `open_hole`, `value_refreshed_since_review`, `unprovenanced`, `value_review`, `definition_review` |
-| reviews | `id`, `kind`, `spec_hash`?, `content_hash`?, `current_definition` [review], `current_value` [review], `stale_definition` [review], `stale_value` [review], `unbuilt` [review], `stale_pipeline` [review], `open_hole`, `value_refreshed_since_review`, `unprovenanced` |
+| review | `review`?, `id`?, `scope`?, `target_hash`?, `current`, `source`?, `adopted`, `why`?, `scores_hash`?, `scores`?, `fields` |
+| review_state | `id`, `kind`, `spec_hash`?, `content_hash`?, `current_method` [review], `current_text` [review], `current_numbers` [review], `stale_method` [review], `stale_text` [review], `stale_numbers` [review], `unbuilt` [review], `stale_pipeline` [review], `open_hole`, `unprovenanced`, `method_review`?, `text_review`?, `numbers_review`? |
+| reviews | `id`, `kind`, `spec_hash`?, `content_hash`?, `current_method` [review], `current_text` [review], `current_numbers` [review], `stale_method` [review], `stale_text` [review], `stale_numbers` [review], `unbuilt` [review], `stale_pipeline` [review], `open_hole`, `unprovenanced` |
 | shared_source | `id`, `shared_by` |
 | skill | `path`, `version`?, `changed`, `version_before`?, `paths`? |
 | skipped_step | `pipeline`, `path`?, `message` |
@@ -341,6 +342,7 @@ answer["result"]["path"]
 | store_problem | `content_hash`?, `path`, `message`, `status`, `kept_by` |
 | stored_snapshot | `pipeline`, `commit`, `made_at`, `store`?, `path`, `complete`, `made_by`, `added_bytes`, `elsewhere_count`, `builds_on`?, `missing_count` |
 | to_build | `pipeline`, `commit`?, `repository`?, `folder`? |
+| to_review | `id`, `scope`, `state`, `why`?, `rule`?, `to_type` |
 | trash | `run_count`, `size_bytes` |
 | trusted_folder | `path`, `level`, `id`?, `repository`?, `since`?, `worktrees` |
 | trusted_repository | `repository`, `level`, `since`? |
@@ -348,7 +350,7 @@ answer["result"]["path"]
 | unlinked_number | `file`, `line`?, `position`?, `section`, `typed`, `beside`? {cited_beside}, `also_beside` [cited_beside] |
 | unmoved | `pipeline`, `path`? |
 | unread_record | `store`, `path`, `message` |
-| upstream_asset | `id`, `kind`, `spec_hash`?, `content_hash`?, `current_definition` [review], `current_value` [review], `stale_definition` [review], `stale_value` [review], `unbuilt` [review], `stale_pipeline` [review], `open_hole`, `value_refreshed_since_review`, `unprovenanced`, `commit`? |
+| upstream_asset | `id`, `kind`, `spec_hash`?, `content_hash`?, `current_method` [review], `current_text` [review], `current_numbers` [review], `stale_method` [review], `stale_text` [review], `stale_numbers` [review], `unbuilt` [review], `stale_pipeline` [review], `open_hole`, `unprovenanced`, `commit`? |
 | verdict_not_counted | `verdict`, `taken_back_by`, `review_count` |
 | verified_store | `store`, `url`, `passed`, `message`?, `object_count`?, `problems` [store_problem] |
 | verifier | `tool`, `target`?, `status`, `message`?, `exit_code`?, `stdout`?, `stderr`?, `note`? |
@@ -426,15 +428,15 @@ answer["result"]["path"]
 | `converted_count` | a whole number | How many notes of an earlier version were rewritten |
 | `copied` | true or false | Whether anything was copied |
 | `current` | true or false | Whether the review is of what is there now |
-| `current_definition` | a list of objects | Reviews of the definition that are current |
-| `current_value` | a list of objects | Reviews of the value that are current |
+| `current_method` | a list of objects | Reviews of how it is made that are current |
+| `current_numbers` | a list of objects | Reviews of its data, from before 0.9.2, that are current |
+| `current_text` | a list of objects | Reviews of its text that are current |
 | `data` | any JSON | What else the auditor gave |
 | `data_format` | text | The format of the file with the values |
 | `dataframes` | a list of objects | The dataframes |
 | `date_col_drift` | a list of objects | Dataframes whose `date_col` is not the lockfile's |
 | `dead_links` | a list of objects | Links in the staged pages that lead nowhere |
 | `declared_path` | text | Where the manifest says its file is |
-| `definition_review` | text | How the reviews of its definition stand: `current`, `out of date` or `none` |
 | `deleted` | true or false | Whether the lockfile was deleted, as nothing is left to lock |
 | `dependencies` | a list of objects | Each pipeline this one depends on, by its key in `[dependencies]` |
 | `dependency` | text | The key in `[dependencies]` |
@@ -478,7 +480,6 @@ answer["result"]["path"]
 | `gc` | an object | The answer of `chartbook store gc`, where `--gc` ran it |
 | `git` | true or false | Whether it is a git repository with one commit |
 | `going` | a list of objects | The snapshots that go to the trash, or would |
-| `hashed_before` | text | `0.9.0` where the review is out of date only because it was recorded before that version: it is of a model's file, which is the one reviewed, and has no record of its scores; else null |
 | `help` | text | The help, as a person reads it |
 | `hint` | text | What to do about it, a command to type on a line of its own; null where the message says it |
 | `holds` | a list of objects | The pipelines with a snapshot in the store |
@@ -521,6 +522,7 @@ answer["result"]["path"]
 | `match_count` | a whole number | How many matches there are, those not listed included |
 | `matches` | true or false | Whether the number is right for the value stored now, as a link would be checked |
 | `message` | text | What a person is told |
+| `method_review` | text | How the reviews of how it is made stand: `current`, `out of date` or `none`; null where it takes none |
 | `missing` | text | The first of the files that are missing |
 | `missing_count` | a whole number | How many files are missing |
 | `models` | a list of objects | The models |
@@ -545,6 +547,7 @@ answer["result"]["path"]
 | `notes` | a list of objects | The notes |
 | `number` | a whole number | The number of the `\cbcheck`, counted from 1; null for another command |
 | `numbers` | a list of objects | Each number cited in the pages or the paper that is not the stored one, as `chartbook run --check` gives it |
+| `numbers_review` | text | How the reviews of its data, from before 0.9.2, stand: `current`, `out of date` or `none`; null where there are none |
 | `object_count` | a whole number | How many objects the store holds, each a file or a folder by its hash |
 | `old` | text | The content hash it was pinned to before |
 | `old_catalog` | true or false | Whether it is a catalog of an earlier form, which `chartbook catalog migrate` reads |
@@ -619,7 +622,7 @@ answer["result"]["path"]
 | `run_count` | a whole number | How many gcs are in the trash |
 | `said` | a list of texts | What changed, as a person is told it |
 | `same` | true or false | Whether the two are the same |
-| `scope` | text | What was reviewed: `definition`, `value` or `pipeline` |
+| `scope` | text | What was reviewed: `method`, `text`, or `pipeline` for a whole dependency; `definition` or `value` of a review from before 0.9.2 |
 | `scores` | any JSON | A model's scores when it was reviewed, by name; null where the review does not list them |
 | `scores_hash` | text | The hash of a model's scores when it was reviewed; null for a review that has no record of them |
 | `script` | text | The name of the script, as `build` |
@@ -644,10 +647,12 @@ answer["result"]["path"]
 | `source_unit` | text | The unit in the file with the values |
 | `source_value` | any JSON | The value in the file with the values, in `source_unit` |
 | `spec_hash` | text | The hash of the asset's definition |
-| `stale_definition` | a list of objects | Reviews of a definition that has changed since |
+| `stale_method` | a list of objects | Reviews of a method that has changed since |
+| `stale_numbers` | a list of objects | Reviews of data, from before 0.9.2, that has changed since |
 | `stale_pipeline` | a list of objects | Reviews of the pipeline at a commit that is no longer the one that is read |
-| `stale_value` | a list of objects | Reviews of a value that has changed since |
+| `stale_text` | a list of objects | Reviews of a text that has changed since |
 | `stands_in` | true or false | Whether it stands for a snapshot that is not in a store |
+| `state` | text | How the review that is asked for stands: `none`, `out of date`, or `not approved` |
 | `status` | text | How it stands, in one word |
 | `stderr` | text | What a verifier printed on standard error |
 | `stdout` | text | What a verifier printed on standard output |
@@ -669,9 +674,12 @@ answer["result"]["path"]
 | `tex_errors` | a list of texts | The citations that are wrong |
 | `tex_files` | a list of paths | The LaTeX files that were read, those the paper reads in among them |
 | `text` | text | The documentation, in Markdown |
+| `text_review` | text | How the reviews of its text stand: `current`, `out of date` or `none`; null where it takes none |
 | `tier` | any JSON | What the table is made of: 1 for a file to show, 2 for values, 3 for both |
 | `to_build` | a list of objects | Pipelines that have to be built and snapshotted before they can be pinned |
 | `to_snapshot` | true or false | Whether it was built and has no snapshot of it yet: `chartbook snapshot` in its folder makes one |
+| `to_type` | text | The command that records the review |
+| `todo` | a list of objects | The reviews left to give, in the order to give them |
 | `tool` | text | The verifier's name |
 | `trash` | an object | What `chartbook store gc` moved, and can put back |
 | `trusted` | true or false | Whether the new folder is trusted to run |
@@ -691,8 +699,6 @@ answer["result"]["path"]
 | `used_by` | a list of objects | Other people's projects that read the pipeline from where it was |
 | `value` | any JSON | The value, in `unit` |
 | `value_count` | a whole number | How many values the file has |
-| `value_refreshed_since_review` | true or false | Whether its definition is reviewed and its value has changed since |
-| `value_review` | text | How the reviews of its numbers stand: `current`, `out of date` or `none` |
 | `values` | any JSON | The values, by their keys |
 | `verdict` | text | A review's verdict, as its reviewer wrote it |
 | `verdicts_not_counted` | a list of objects | Verdicts of current reviews that begin with a word of approval and are not counted as one, each once |
