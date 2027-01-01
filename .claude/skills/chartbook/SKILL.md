@@ -64,7 +64,7 @@ When a command stops, its message says what is wrong and what to type next. Show
 5. Commit, `chartbook.lock` too. Then tell the person that `chartbook snapshot` puts the build where other projects and the catalog find it. A run does not.
 
 - **`chart/x is older than its data`**: the data changed and the chart was not drawn again. Delete the chart's file and `chartbook run`, or add its script to the build. Is it right as it is? Take data that it does not use out of its `depends_on`. `--as-is` is no fix.
-- **`these differ from what it was built from`**, from `chartbook snapshot`: type `chartbook run` again, then commit.
+- **`these differ from what it was built from`**, from `chartbook snapshot`: build again with `chartbook run`, commit what changed, then `chartbook snapshot`.
 - **A `keep = true` output is missing**: `chartbook restore` puts it back. Do not make it again: it cost money or days.
 
 ### When a number in the text is wrong
