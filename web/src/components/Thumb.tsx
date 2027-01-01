@@ -55,7 +55,7 @@ export function ChartPreview({ r, height = 120 }: { r: Rec; height?: number }) {
 }
 
 export function Thumb({ r, height = 120 }: { r: Rec; height?: number }) {
-  const lines: { pts: [number, number][]; bar?: boolean; base?: number; mode?: string }[] = r.thumb ?? [];
+  const lines: { pts: [number, number][]; bar?: boolean; base?: number; mode?: string; beside?: [number, number] }[] = r.thumb ?? [];
   const W = 320;
   const H = height;
   const pad = 10;
@@ -82,10 +82,12 @@ export function Thumb({ r, height = 120 }: { r: Rec; height?: number }) {
         if (l.bar) {
           const w = barWidth(l.pts.length);
           const zero = y(l.base ?? 0);
+          // the bars of several series over one place stand side by side, as in the chart
+          const [at, of] = l.beside ?? [0, 1];
           return (
             <g key={i} opacity={0.55}>
               {l.pts.map(([a, b], j) => (
-                <rect key={j} x={x(a) - w / 2} y={Math.min(y(b), zero)} width={w} height={Math.abs(zero - y(b))} fill={color} rx={1} />
+                <rect key={j} x={x(a) - w / 2 + (w / of) * at} y={Math.min(y(b), zero)} width={w / of} height={Math.abs(zero - y(b))} fill={color} rx={1} />
               ))}
             </g>
           );

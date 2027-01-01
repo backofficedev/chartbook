@@ -1,5 +1,5 @@
 import { fmtScore } from "../claimValues";
-import { counted, dotted } from "../text";
+import { counted, dotted, withoutCharts } from "../text";
 import { ArrowRight, BookOpen, CheckCircle2, Cpu, FolderOpen, Layers, Quote, Table2 } from "lucide-react";
 import { useMemo } from "react";
 import { movedInputs } from "../training";
@@ -385,7 +385,7 @@ export function ClaimsPage() {
   const [view, change] = useListView();
   // every claim is filtered first, then paged; a store's body is read as the page shows it ("150&#44;000" is "150,000")
   const matching = claims.filter(
-    (c) => inView(c, { ...view, q: undefined }) && (!view.q || folded(decodeReferences(`${titleOf(c)} ${c.name} ${c.description ?? ""} ${c.body ?? ""} ${c.id}`)).includes(folded(view.q))),
+    (c) => inView(c, { ...view, q: undefined }) && (!view.q || folded(decodeReferences(`${titleOf(c)} ${c.name} ${c.description ?? ""} ${withoutCharts(c.body ?? "")} ${c.id}`)).includes(folded(view.q))),
   );
   const { shown, pager } = usePaged(matching, 25, JSON.stringify([view.pipeline, view.tag, view.q]));
   return (
@@ -405,7 +405,7 @@ export function ClaimsPage() {
                 : c.values && Object.keys(c.values).length
                   ? counted(Object.keys(c.values).length, "value")
                   : "words only";
-            const preview = c.description || c.body;
+            const preview = c.description || withoutCharts(c.body ?? "");
             return (
               <RecLink key={c.id} r={c} className="group flex items-start gap-4 px-5 py-4 hover:bg-surface-2">
                 <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-lg bg-surface-2">

@@ -161,7 +161,7 @@ def test_a_text_in_a_file_has_the_picture_in_the_file(tmp_path):
 def test_limits_that_do_not_fit_the_chart_fail_the_check(tmp_path, limits, said):
     folder = _project(tmp_path, f'shown_by = [{{ asset = "chart/slope", {limits} }}]\n')
     (found,) = _problems(folder)
-    assert said in found and found.startswith("body: ")
+    assert said in found and found.startswith("shown_by: chart/slope: ")
 
 
 def test_a_limit_of_what_has_none_fails_the_check(tmp_path):
@@ -173,6 +173,17 @@ def test_a_limit_of_what_has_none_fails_the_check(tmp_path):
     assert "A link opens the whole chart: leave it out" in found
     (found,) = _problems(_project(tmp_path / "d", SHOWN.replace("chart/slope", "chart/slop")))
     assert "chart 'slop' is not declared" in found
+
+
+def test_a_chart_pinned_for_its_results_alone_is_said_so():
+    from unittest import mock
+
+    from chartbook import check
+    from chartbook.refs import parse_asset_ref
+
+    with mock.patch.object(check, "_pinned_in_results_mode", return_value=True):
+        said = check._gone_from_the_pin(Path("."), "acme/rates", parse_asset_ref("acme/rates:chart/slope"), set())
+    assert 'pinned with mode = "results", for its claims and tables alone, and chart/slope is neither' in said
 
 
 # --- what is drawn ---------------------------------------------------------------------------
@@ -197,8 +208,47 @@ def test_the_vertical_axes_fit_what_is_left_to_see(tmp_path):
 def test_bars_are_whole_at_the_ends_and_stand_on_zero(tmp_path):
     figure = _figure(_project(tmp_path, project=PROJECT.replace('y.slope', 'type = "bar"\ny.slope').replace('"dgs10 - dgs2"', '"dgs10"').replace('y2 = ["dgs10"]\n', "")))
     found = shown.ranges(figure, {"x_range": "2024-02..2024-06"})
-    assert found["xaxis"][0] < "2024-02-01T00:00:00" and found["xaxis"][1] > "2024-06-30T00:00:00"
+    # The whole of February's bar and of June's, and nothing of January's or July's
+    assert "2024-01-31" < found["xaxis"][0] < "2024-02-03" and "2024-06-28" < found["xaxis"][1] < "2024-07-02"
     assert found["yaxis"][0] == 0
+
+
+def _bars(x: list, y: list, *more) -> dict:
+    return {"data": [{"type": "bar", "x": x, "y": y}, *more], "layout": {"meta": {"chartbook": "text"}, "xaxis": {"type": "date"}, "yaxis": {}}}
+
+
+def test_no_bar_from_outside_the_limits_is_seen_and_none_is_cut_off():
+    years = _bars(["2020-01-01", "2021-01-01", "2022-01-01", "2023-01-01"], [1, 2, 3, 500])
+    found = shown.ranges(years, {"x_range": "2020..2022"})
+    assert found["xaxis"][1] < "2022-08-01" and found["yaxis"] == [0, 3.15]
+    ends = _bars(["2024-01-31", "2024-02-29", "2024-03-31", "2024-04-30"], [1, 99, 3, 4])
+    found = shown.ranges(ends, {"x_range": "2024-03..2024-04"})
+    assert found["xaxis"][0] > "2024-03-10" and found["yaxis"] == [0, 4.2]
+    # Beside a line that goes on, a part of the next bar is seen, and so the axis is as high as it is
+    line = {"type": "scatter", "x": ["2022-01-01", "2022-12-31"], "y": [1, 2], "yaxis": "y"}
+    found = shown.ranges(_bars(["2021-01-01", "2022-01-01", "2023-01-01"], [1, 2, 500], line), {"x_range": "2022..2022"})
+    assert found["xaxis"][1] == "2022-12-31T00:00:00" and found["yaxis"][1] > 500
+
+
+def test_the_last_day_is_meant_whole_where_points_have_times():
+    hours = {"type": "scatter", "x": ["2024-12-30T12:00:00", "2024-12-31T06:00:00", "2024-12-31T18:00:00"], "y": [1, 2, 9]}
+    figure = {"data": [hours], "layout": {"meta": {"chartbook": "text"}, "xaxis": {"type": "date"}, "yaxis": {}}}
+    for said in ("2024-12-31..2024-12-31", "2024-12-30..2024-12", "2024..2024"):
+        found = shown.ranges(figure, {"x_range": said})
+        assert found["xaxis"][1].startswith("2024-12-31T23:59:59") and found["yaxis"][1] > 9
+    with pytest.raises(shown.ShownError, match="names a time zone"):
+        shown.ranges(figure, {"x_range": "2024-12-30T00:00:00Z..2024-12-31T00:00:00Z"})
+
+
+def test_a_vertical_axis_has_something_on_it_and_bars_their_foot():
+    lines = {"data": [{"type": "scatter", "x": ["2024-01-01", "2024-02-01", "2025-01-01"], "y": [1, 3, 100]}], "layout": {"meta": {"chartbook": "text"}, "xaxis": {"type": "date"}, "yaxis": {}}}
+    with pytest.raises(shown.ShownError, match=re.escape("no point in y_range=200..300. Those it shows go from 1 to 100")):
+        shown.ranges(lines, {"y_range": "200..300"})
+    with pytest.raises(shown.ShownError, match=re.escape("no point in y_range=..0.5")):
+        shown.ranges(lines, {"y_range": "..0.5"})
+    assert shown.ranges(lines, {"x_range": "2024..2024", "y_range": "0.."})["yaxis"] == [0, pytest.approx(3.1)]  # what is seen, and not the 100
+    with pytest.raises(shown.ShownError, match="leaves out 0, where a bar begins"):
+        shown.ranges(_bars(["2024-01-01", "2024-02-01"], [4, 7]), {"y_range": "3.9..7"})
 
 
 def test_numbers_along_the_axis_have_limits_and_names_have_none():
@@ -235,6 +285,53 @@ def test_the_claims_page_shows_it_with_its_limits_and_the_charts_page_whole(tmp_
         assert "<br>Sources: FRED, Authors&#x27; analysis</figcaption>" in page
 
 
+def test_the_catalog_and_a_project_that_pins_it_show_the_limits_too(tmp_path, monkeypatch):
+    """A catalog has the chart from a snapshot, and showed the whole of it without a word."""
+    from click.testing import CliRunner
+
+    from chartbook.cli import main
+    from tests import sites
+
+    monkeypatch.setenv("CHARTBOOK_STORE", str(tmp_path / "store"))
+    monkeypatch.setenv("CHARTBOOK_TRUST", "all")
+    monkeypatch.setenv("CHARTBOOK_SITE_WRITER", "react")
+    monkeypatch.setenv("CHARTBOOK_SITE_THEME", "mono")
+
+    def run(*typed: str) -> None:
+        done = CliRunner().invoke(main, list(typed))
+        assert done.exit_code == 0, done.output
+
+    rates = _project(tmp_path / "rates")
+    sites.commit(rates)
+    run("snapshot", "--as-is", "--project-dir", str(rates))
+    paper = tmp_path / "paper"
+    (paper).mkdir()
+    (paper / "README.md").write_text("# Paper\n", encoding="utf-8", newline="\n")
+    (paper / "main.tex").write_text("\\cbfigure{claim/theirs}\n", encoding="utf-8", newline="\n")
+    (paper / "chartbook.toml").write_text(
+        '[project]\nid = "acme/paper"\nname = "Paper"\ntex_files = ["main.tex"]\n\n[dependencies]\n"acme/rates" = {}\n\n[claims.theirs]\ndocs = "Theirs."\nbody = "Their curve sloped up."\n'
+        + SHOWN.replace("chart/slope", "acme/rates:chart/slope"), encoding="utf-8", newline="\n",
+    )
+    run("lock", "inputs", "--project-dir", str(paper))
+    # In the paper of the other project, with the note that its owner wrote under it
+    export_tex(paper, paper / "values.tex")
+    line = next(one for one in (paper / "values.tex").read_text(encoding="utf-8").splitlines() if r"cb@figure@\detokenize{claim/theirs}" in one)
+    assert "Note: Monthly." in line and "Sources: FRED" in line and r"\caption{The slope \& the 10-year}" in line
+    # On its own site, which has no page of the other project: its figure, with the limits and the words beside it
+    sites.chartbook(paper, "docs build", "react")
+    site = (paper / "docs/site.js").read_text(encoding="utf-8")
+    assert '"chart":"of-acme--rates--chart--slope","name":"The slope & the 10-year","caption":"Monthly.","sources_line":"Sources: FRED' in site
+    assert site.count("2024-12-31T00:00:00") == 1 and (paper / "docs/data/charts/of-acme--rates--chart--slope.js").is_file()
+    sites.commit(paper)
+    run("snapshot", "--as-is", "--project-dir", str(paper))
+    (tmp_path / "catalog").mkdir()
+    (tmp_path / "catalog/catalog.toml").write_text(f'[project]\nname = "C"\n\n[stores]\nmine = {str(tmp_path / "store")!r}\n', encoding="utf-8", newline="\n")
+    monkeypatch.chdir(tmp_path / "catalog")
+    run("docs", "build")
+    site = next(path for path in (tmp_path / "catalog").rglob("site.js") if "versions" not in path.parts).read_text(encoding="utf-8").replace('": "', '":"')
+    assert site.count('"limits":"2024-01 to 2024-12"') == 2 and site.count("2024-12-31T00:00:00") == 2
+
+
 # --- in a paper ------------------------------------------------------------------------------
 
 
@@ -246,20 +343,31 @@ def test_a_paper_prints_the_chart_as_the_claim_shows_it(tmp_path):
     line = next(one for one in text.splitlines() if r"cb@figure@\detokenize{claim/upward}" in one)
     assert r"\caption{The slope \& the 10-year}\label{fig:claim/upward}" in line
     assert "_output/charts/claims/upward/1.pdf" in line and "Note: Monthly." in line and "Sources: FRED, Authors" in line
-    assert line.endswith("% chart/slope x_range=2024-01..2024-12")
+    assert shown.DRAWN_OF.sub("", line).endswith("% chart/slope x_range=2024-01..2024-12") and shown.DRAWN_OF.search(line)
     limited, whole = folder / "_output/charts/claims/upward/1.pdf", folder / "_output/charts/slope.pdf"
     assert limited.read_bytes().startswith(b"%PDF") and limited.read_bytes() != whole.read_bytes()
     assert _problems(folder) == []
 
 
-def test_other_limits_make_the_export_out_of_date(tmp_path):
-    tex = "\\input{values}\n\\cbfigure{claim/upward}"
+@pytest.mark.parametrize("macro", ["cbfigure", "cbchart"])
+def test_other_limits_or_other_data_make_the_export_out_of_date(tmp_path, macro):
+    """Only the export draws this picture: a run that drew the chart again left the claim's as it was, and the check said OK."""
+    tex = f"\\input{{values}}\n\\{macro}{{claim/upward}}"
     folder = _project(tmp_path, tex=tex)
     export_tex(folder, folder / "values.tex")
     assert _problems(folder) == []
     _project(tmp_path, SHOWN.replace("2024-12", "2025-06"), tex=tex)
     (found,) = _problems(folder)
-    assert "values.tex does not have the title, note and sources that claim/upward has now" in found
+    assert "values.tex has the chart of claim/upward as it was before its data, its limits or its words changed" in found
+    _project(tmp_path, tex=tex)
+    assert _problems(folder) == []
+    pl.read_parquet(folder / "rates.parquet").with_columns(pl.col("dgs10") + 1).write_parquet(folder / "rates.parquet")
+    textcharts.draw(folder)
+    (found,) = _problems(folder)
+    assert "values.tex has the chart of claim/upward as it was" in found
+    before = (folder / "_output/charts/claims/upward/1.pdf").read_bytes()
+    export_tex(folder, folder / "values.tex")
+    assert _problems(folder) == [] and (folder / "_output/charts/claims/upward/1.pdf").read_bytes() != before
 
 
 def test_the_second_chart_of_a_claim_and_a_caption_of_its_own(tmp_path):

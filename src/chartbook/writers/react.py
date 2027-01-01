@@ -41,7 +41,7 @@ from urllib.parse import quote, unquote
 
 from chartbook import jsonfile
 from chartbook.models import scores_said
-from chartbook.shown import limits_of
+from chartbook.shown import limits_of, said_of
 from chartbook.snapshot import let_through_said
 from chartbook.textcharts import NEW_PLOT as _NEW_PLOT
 from chartbook.textcharts import figure_from_html, points
@@ -392,19 +392,29 @@ def thumbnail(figure: dict, points: int = 90) -> Optional[list]:
             pairs = [(sum(p[0] for p in b) / len(b), sum(p[1] for p in b) / len(b)) for b in buckets if b]
         elif len(pairs) > points * 2:
             pairs = pairs[:: len(pairs) // (points * 2)]
-        lines.append({"pts": pairs, "mode": mode, "bar": kind == "bar"})
+        lines.append({"pts": pairs, "mode": mode, "bar": kind == "bar", "axis": trace.get("yaxis") or "y"})
     if not lines:
         return None
     xs = [p[0] for line in lines for p in line["pts"]]
-    ys = [p[1] for line in lines for p in line["pts"]]
     x0, sx = min(xs), (max(xs) - min(xs)) or 1
-    if any(line["bar"] for line in lines):
-        ys.append(0)  # a bar is drawn from zero: scaled from the smallest value, the smallest bar has no height
-    y0, sy = min(ys), (max(ys) - min(ys)) or 1
+    beside = [line for line in lines if line["bar"]] if (figure.get("layout") or {}).get("barmode") == "group" else []
+    # Two lines by the two vertical axes of one chart are each to the scale of its own; those of several panels stand as they did
+    apart = {line["axis"] for line in lines} if "overlaying" in ((figure.get("layout") or {}).get("yaxis2") or {}) else {None}
+    for axis in apart:
+        mine = [line for line in lines if axis is None or line["axis"] == axis]
+        ys = [p[1] for line in mine for p in line["pts"]]
+        if any(line["bar"] for line in mine):
+            ys.append(0)  # a bar is drawn from zero: scaled from the smallest value, the smallest bar has no height
+        y0, sy = min(ys), (max(ys) - min(ys)) or 1
+        for line in mine:
+            line["pts"] = [[round((x - x0) / sx, 4), round((y - y0) / sy, 4)] for x, y in line["pts"]]
+            if line["bar"]:
+                line["base"] = round((0 - y0) / sy, 4)
+    for number, line in enumerate(beside):
+        if len(beside) > 1:
+            line["beside"] = [number, len(beside)]
     for line in lines:
-        line["pts"] = [[round((x - x0) / sx, 4), round((y - y0) / sy, 4)] for x, y in line["pts"]]
-        if line["bar"]:
-            line["base"] = round((0 - y0) / sy, 4)
+        del line["axis"]
     return lines
 
 
@@ -1360,7 +1370,7 @@ class ReactWriter(SphinxWriter):
         if target is None:
             if payload.get("dependency"):
                 # a pinned dependency's asset the site has no record of: its caption, a link with a title saying why
-                return {**payload, "id": whole, "kind": _KIND_OF_SEGMENT.get(str(qref.kind), str(qref.kind).capitalize()), "drawable": False}
+                return {**payload, "id": whole, "kind": _KIND_OF_SEGMENT.get(str(qref.kind), str(qref.kind).capitalize()), **self._drawn_of_another(link, whole, pipeline_id)}
             return None
         if target.get("kind") not in self._EMBEDDED_KINDS:
             # a record with nothing to draw (a note): its picture is a link to it, never drawn
@@ -1374,9 +1384,68 @@ class ReactWriter(SphinxWriter):
 
                 body = inert_markdown(held["body"], as_written=True) if _is_text(held.get("body")) else ""
                 payload["held"] = {"body": body, **{k: held[k] for k in ("values", "table") if isinstance(held.get(k), dict)}}
-        if target["kind"] == "Chart" and (limits := limits_of(link.query, target)):
+        if target["kind"] == "Chart" and self._html_dir is not None and (limits := limits_of(link.query, self._chart_file(target, self._html_dir))):
             payload["axes"], payload["limits"] = limits
+        if payload.get("pinned") and target["kind"] == "Chart":
+            payload.update(self._drawn_as_pinned(target, self._pinned_entry(target, pipeline_id, deps), link.query))
         return {**payload, "id": whole, "kind": target["kind"]}
+
+    def _drawn_of_another(self, link, whole: str, pipeline_id: str) -> dict:
+        """What draws a chart of a pinned dependency on the project's own site, which has no record of it: its figure, copied into the site, and the words beside it.
+
+        Only of one that is written as text, whose figure is ChartBook's own, and only for a project in a folder of the
+        user's: a site laid out from a store, and any other asset, has the link, with the limits that it asks for.
+        """
+        from chartbook import shown
+        from chartbook.config import untrusted_source
+        from chartbook.resolve import reads_only
+
+        said = said_of(link.query)
+        left = {"drawable": False, **({"limits": said} if said else {})}
+        base = self._base_dir(self.records.get(pipeline_id) or {"id": "", "kind": ""})
+        if link.ref.kind != "chart" or self.theme != "pipeline" or untrusted_source() or base is None or not self.manifest or self._html_dir is None:
+            return left
+        with reads_only():
+            figure = shown.figure_of(link.ref_text, base, self.manifest)
+            if not figure or (figure.get("layout") or {}).get("meta") != {"chartbook": "text"}:
+                return left
+            title, note, sources = shown.words_of(link.ref_text, self.manifest, base)
+        key = self._put_figure(whole, figure)
+        if key is None:
+            return left
+        limits = {key: link.query[key] for key in shown.LIMITS if key in link.query}
+        drawn = {"chart": key, "name": title, **({"caption": note} if note else {}), **({"sources_line": sources} if sources else {})}
+        try:
+            return {**drawn, **({"axes": shown.ranges(figure, limits), "limits": said} if limits else {})}
+        except shown.ShownError:
+            return drawn  # the check says what is wrong; the whole chart is shown
+
+    def _put_figure(self, of: str, figure: dict) -> Optional[str]:
+        """Write a figure that is of no page of the site beside those that are; its key, and None for one too large."""
+        key = "of-" + re.sub(r"[^A-Za-z0-9._-]+", "--", of)
+        file = self._html_dir / "data" / "charts" / f"{key}.js"
+        if _script(file, f"chart:{key}", figure) > MAX_DATA_BYTES:
+            file.unlink()
+            return None
+        self._beside.add(file.relative_to(self._html_dir).as_posix())
+        return key
+
+    def _drawn_as_pinned(self, target: dict, entry: Optional[dict], query: dict) -> dict:
+        """What draws a chart of a catalog as the snapshot that the citing pipeline pins had it: a text that cites 4.51 stands beside a chart that ends there, and not at the newest 5.01.
+
+        Of one written as text, where the catalog built that snapshot's site. Else nothing, and the newest is drawn and said to be.
+        """
+        from chartbook.shown import limits_of
+
+        file = self._stored_chart_file({**target, "snapshots": [entry]}, self._html_dir, f"{_local_name(target)}.html") if entry and entry.get("name") and self._html_dir else None
+        if file is None or file.stat().st_size > MAX_DATA_BYTES:
+            return {}
+        figure = figure_from_html(file.read_text(encoding="utf-8", errors="replace"))
+        if not figure or (figure.get("layout") or {}).get("meta") != {"chartbook": "text"}:
+            return {}
+        key = self._put_figure(f"{target['id']}-{entry['name']}", figure)
+        limits = limits_of(query, file)
+        return {} if key is None else {"chart": key, **({"axes": limits[0], "limits": limits[1]} if limits else {})}
 
     def _stored_cb(self, href: str, record: dict) -> Optional[str]:
         """A ``cb:`` href of a write-up from the store, canonical, when it names a record this site shows; else None, and it is words."""

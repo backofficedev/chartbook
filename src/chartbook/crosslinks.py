@@ -928,8 +928,8 @@ def is_its_own_label(link: ProseLink) -> bool:
 
 
 def is_a_number_of_no_key(link: ProseLink) -> bool:
-    """Whether *link* shows a number and is to a whole claim, ``[4.26%](cb:claim/curve)``: it looks checked, and is held to nothing."""
-    if link.error is not None or link.ref is None or link.ref.kind != "claim" or link.ref.part is not None or is_its_own_label(link):
+    """Whether *link* shows a number and is to a whole claim or chart, ``[4.26%](cb:claim/curve)``: it looks checked, and is held to nothing."""
+    if link.error is not None or link.ref is None or link.ref.kind not in ("claim", "chart") or link.ref.part is not None or is_its_own_label(link):
         return False
     return units.parse_prose_value(text_of(link)).kind == "numeric"
 

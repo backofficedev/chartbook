@@ -2965,6 +2965,7 @@ def tex_macros(tex_paths: Sequence[Union[str, Path]], project_dir: Union[str, Pa
     The file ``chartbook export tex`` writes is passed over, and so is a
     macro in another's definition, which names nothing yet.
     """
+    from chartbook import shown
     from chartbook.texir import unescape_ref
 
     files: list[Path] = []
@@ -2984,7 +2985,9 @@ def tex_macros(tex_paths: Sequence[Union[str, Path]], project_dir: Union[str, Pa
                     found.append((path, number, value.group(0), unescape_ref(value.group(1)).split("#", 1)[0].strip()))
             for exhibit in _EXHIBIT_AT.finditer(line):
                 if not _TEX_PARAMETER.search(exhibit.group(2)):
-                    found.append((path, number, exhibit.group(0), f"{_exhibit_kind(exhibit)}/{exhibit.group(2).strip()}"))
+                    name = exhibit.group(2).strip()
+                    as_shown = shown.named_in_a_paper(name) if _exhibit_kind(exhibit) == "chart" else None  # claim/slope/2: of the claim
+                    found.append((path, number, exhibit.group(0), f"claim/{as_shown[0]}" if as_shown else f"{_exhibit_kind(exhibit)}/{name}"))
     return found
 
 
@@ -3096,7 +3099,7 @@ def check_tex_macros(
                 if kind == "chart" and shown.named_in_a_paper(name):
                     try:
                         said = shown.problem_in_a_paper(name, manifest, base_dir)
-                        if said is None and exported and macro in ("cbfigure", "cbnotes"):
+                        if said is None and exported:
                             old = _old_words_in_the_export(name, macro, exported, manifest, base_dir)
                             if old:
                                 stale.append(TexMacroProblem(path, number, found.group(0), old, macro, name))
@@ -3110,6 +3113,15 @@ def check_tex_macros(
                 if not isinstance(entry, Mapping):
                     known = sorted((manifest.get(section) or {}).keys())
                     close = difflib.get_close_matches(name, known, n=1)
+                    plain = name.removeprefix(f"{kind}/")
+                    if plain != name and plain in known or ":" in name:
+                        said = (
+                            f"write the name alone: \\{macro}{{{plain}}}" if plain in known
+                            else f"a paper prints the {kind}s of its own project. To print another's, show it under a claim, shown_by = [\"{name}\"], and write \\{macro}{{claim/NAME}}" if kind == "chart"
+                            else f"a paper prints the {kind}s of its own project, and {name} is another's."
+                        )
+                        problems.append(TexMacroProblem(path, number, found.group(0), said, macro, named))
+                        continue
                     problems.append(
                         TexMacroProblem(
                             path, number, found.group(0),
@@ -3331,21 +3343,24 @@ def _points_of(ref_text: str, location: object, base_dir: Path):
 
 
 def _old_words_in_the_export(name: str, macro: str, exported: Mapping[Path, list[str]], manifest: Mapping[str, Any], base_dir: Path) -> Optional[str]:
-    """What to say of a ``\\cbfigure`` or a ``\\cbnotes`` whose title, note or sources, in every export that the paper reads in, are not those of today; None where one has them."""
-    from chartbook import export_tex
+    """What to say of a ``\\cbfigure`` or a ``\\cbnotes`` whose title, note or sources, in every export that the paper reads in, are not those of today, or of a claim's chart its picture; None where one has them."""
+    from chartbook import export_tex, shown
 
     begins, ends = export_tex.words_of(name, macro, manifest, base_dir)
+    told = shown.DRAWN_OF.search(ends) is not None  # without it, its data are not here to say what it would be drawn of
     for lines in exported.values():
-        if any(line.startswith(begins) and line.endswith(ends) for line in lines):
+        if any(line.startswith(begins) and (line if told else shown.DRAWN_OF.sub("", line)).endswith(ends) for line in lines):
             return None
     path = next(iter(exported))
     try:
-        shown = path.relative_to(base_dir).as_posix()
+        file = path.relative_to(base_dir).as_posix()
     except ValueError:
-        shown = str(path)
+        file = str(path)
+    if "/" in name and macro != "cbnotes":
+        return f"{file} has the chart of {name} as it was before its data, its limits or its words changed. The build, or `chartbook export tex`, draws it and writes that file again"
     what = "title, note and sources" if macro == "cbfigure" else "note and sources"
     whose = name if "/" in name else f"chart/{name}"
-    return f"{shown} does not have the {what} that {whose} has now. The build, or `chartbook export tex`, writes that file again"
+    return f"{file} does not have the {what} that {whose} has now. The build, or `chartbook export tex`, writes that file again"
 
 
 def _cbval_problem(ref_text: str, part: str, base_dir: Path, loaded: dict) -> Optional[str]:

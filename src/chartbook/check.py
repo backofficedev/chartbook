@@ -2228,6 +2228,8 @@ def _gone_from_the_pin(pipeline_dir: Path, key: str, reference, pinned: Iterable
     from chartbook.refs import KIND_TABLES
     from chartbook.resolve import which_snapshot_has_it
 
+    if reference.kind not in ("claim", "table") and _pinned_in_results_mode(pipeline_dir, key):
+        return f"{key!r} is pinned with mode = \"results\", for its claims and tables alone, and {reference.kind}/{reference.name} is neither. Take the mode out of [dependencies], and type `chartbook lock inputs --update {key}`."
     return "\n".join([
         f"the snapshot of {key!r} pinned in chartbook.lock has no {reference.kind} {reference.name!r}. "
         + _say.nearest(reference.name, _of_a_kind(pinned, reference.kind), f"Its {KIND_TABLES[reference.kind]}"),
@@ -3099,17 +3101,21 @@ def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
             if (limits := [key for key in shown.LIMITS if key in link.query]) and not crosslinks.names_a_value(link):
                 problems.append(_at(Problem, source_file, table, field, link, f"[...]({link.raw_href}): {limits[0]} is a limit of a chart that is drawn in the text, ![...]({link.raw_href}). A link opens the whole chart: leave it out."))
 
+        typed = shown.typed((get_pipeline_manifest(manifest, pipeline_id).get("claims") or {}).get(owner_claim)) if owner_claim else {}
         for emb in crosslinks.extract_embeds(text, require_kind=True):
             if emb.error or emb.ref is None:
                 problems.append(_at(Problem, source_file, table, field, emb, str(emb.error)))
                 continue
+            # What `shown_by` added to the text is said where it is typed
+            added = typed.get(emb.raw_href)
+            at = field if added is None else "shown_by"
             before = len(problems)
             _validate_target(emb.ref, emb.raw_href, emb.line, is_embed=True)
             limits = [key for key in shown.LIMITS if key in emb.query]
             if limits and len(problems) == before:
                 wrong = f"{limits[0]} is a limit of a chart, and this is a {emb.ref.kind}." if emb.ref.kind != "chart" else shown.problem(emb.ref_text, emb.query, pipeline_dirs[pipeline_id], get_pipeline_manifest(manifest, pipeline_id))
                 if wrong:
-                    problems.append(_at(Problem, source_file, table, field, emb, f"![...]({emb.raw_href}): {wrong}"))
+                    problems.append(_at(Problem, source_file, table, at, emb if added is None else (1, "shown_by"), f"![...]({emb.raw_href}): {wrong}" if added is None else f"{added}: {wrong}"))
 
     for pipeline_id, pipeline_dir in pipeline_dirs.items():
         for page in crosslinks.prose_of(get_pipeline_manifest(manifest, pipeline_id), pipeline_dir):
@@ -3436,11 +3442,26 @@ def check_claims(
             why = getattr(page.error, "strerror", None) or str(page.error)
             problems.append(Problem(page.file, page.table, page.field, f"cannot be read, so its links and numbers are not checked: {why}."))
 
+    def _no_point_said(link, ref: AssetRef, pipeline_dir: Path) -> Optional[str]:
+        """What to say of a number linked to a whole chart that is written as text; None for one that a script drew, whose points have no address, or that is not here."""
+        from chartbook import charts
+
+        try:
+            lines = charts.load(link.ref_text, project_dir=pipeline_dir)
+            line = next(iter(lines))
+            place = list(lines[line].values)[-1]
+        except Exception:  # noqa: BLE001 - not drawn, not there, or a script's: nothing is known of its points
+            return None
+        address = link.raw_href.partition("#")[0]
+        return f"a number linked to a whole chart is checked against nothing: name its point, such as [{link.label}]({address}#{line}/{place})."
+
     def _no_key_said(link, ref: AssetRef, qref: AssetRef, pipeline_dir: Path) -> Optional[str]:
         """What to say of a number linked to a whole claim (*qref*), with no key: the claim's keys, and the link to write.
 
         None for a claim that is not there: the link is broken, and check_crosslinks says that.
         """
+        if ref.kind == "chart":
+            return _no_point_said(link, ref, pipeline_dir)
         shown = crosslinks.text_of(link)
         keys: list[str] = []
         right_for: list[str] = []
@@ -3922,7 +3943,7 @@ def check_text_charts(manifest: dict, base_dir: Union[str, Path]) -> list[Proble
         for name, why in textcharts.not_as_drawn(pipeline_dir, get_pipeline_manifest(manifest, pipeline_id)).items():
             problems.append(Problem(
                 _manifest_file(manifest, pipeline_id, Path(base_dir)), f"charts.{name}", "",
-                f"{why}\nTo draw it again:\n  chartbook charts draw {name}{in_its_folder(pipeline_dir)}",
+                why if why.startswith("it cannot be drawn") else f"{why}\nTo draw it again:\n  chartbook charts draw {name}{in_its_folder(pipeline_dir)}",
             ))
     return problems
 

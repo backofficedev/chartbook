@@ -87,7 +87,7 @@ def test_what_depends_on_says_already_stays(tmp_path):
     [
         ('data = "dataframe/treasury_yields"', "`y`, what to draw of it, is missing"),
         ('y = ["dgs10"]', "`data` of which dataframe is missing"),
-        ('data = "treasury_yields"\ny = ["dgs10"]', "must include an explicit asset kind"),
+        ('data = "treasury_yields"\ny = ["dgs10"]', 'Write data = "dataframe/treasury_yields"'),
         ('data = "claim/x"\ny = ["dgs10"]', "is not a dataframe"),
         ('data = "dataframe/treasury_yields"\ny = "dgs10"', 'Write y = ["dgs10"]'),
         ('data = "dataframe/treasury_yields"\ny = []', "`y` is empty"),
@@ -361,7 +361,7 @@ def test_a_chart_drawn_of_other_data_fails_the_check_and_passes_no_old_number(tm
     checked = CliRunner().invoke(main, ["claims", "check-tex", "--project-dir", str(folder)])
     assert checked.exit_code == 1 and "4.55" in checked.output
     _project(tmp_path, chart, date=[DATES[0], DATES[0], DATES[2]])
-    assert "it cannot be drawn of them: dataframe/treasury_yields has more than one row" in "\n".join(_problems(folder))
+    assert "it cannot be drawn: dataframe/treasury_yields has more than one row" in "\n".join(_problems(folder))
 
 
 def test_a_chart_whose_entry_changed_fails_the_check_until_it_is_drawn(tmp_path):
@@ -636,6 +636,36 @@ def test_what_a_formula_is_in_follows_from_its_series_or_is_asked_for(formula, o
     assert formulas.unit_of(formulas.parse(formula), stored) == unit
 
 
+@pytest.mark.parametrize(
+    ("formula", "unit"),
+    [
+        ("100 - a", "pct"), ("100 - a - b", "pct"), ("1e2 - (a + b)", "pct"), ("a - b - 2", "pp"), ("a - b + 1", "pp"), ("a - 2", "pp"), ("a + 2", "pct"),
+        ("-a", "pct"), ("-(a - b)", "pp"), ("b - a", "pp"), ("a - b - c", formulas.UNKNOWN), ("(a - b) - (b - c)", "pp"),
+    ],
+)
+def test_a_number_in_a_formula_is_no_series_of_its_own(formula, unit):
+    """100 less the unemployment rate is a share, and not points."""
+    assert formulas.unit_of(formulas.parse(formula), dict.fromkeys("abc", "pct")) == unit
+
+
+@pytest.mark.parametrize(
+    ("line", "columns", "said"),
+    [
+        ('y.it = "dgs10 - #dgs2"', {}, "'#' is not read"),
+        ('y.it = "dgs10 - class"', {"class": [1, 2, 3]}, 'series.class_ = { column = "class" }'),
+        ('y.it = { formula = "dgs10 / dgs2", unit = "decimal" }', {"dgs10": [0, 1, 1], "dgs2": [0, 1, 1]}, "divides by zero where date is 2026-12-28"),
+        ('y.it = "big - dgs2"', {"big": [2**60 + 1] * 3, "dgs2": [2**60] * 3}, "big has whole numbers above 2^53"),
+    ],
+)
+def test_a_formula_that_would_be_read_otherwise_than_it_is_written_is_refused(tmp_path, line, columns, said):
+    assert said in _refused(_project(tmp_path, _with(line), HEAD.replace(', unit = "pct"', ""), **columns))
+
+
+def test_a_series_is_named_as_it_is_typed(tmp_path):
+    """Python reads the micro sign as the Greek letter that looks like it."""
+    assert _draw(_project(tmp_path, _with('y.it = "2 * \u00b5"'), **{"\u00b5": [1, 2, 3]}))["data"][0]["y"] == [2, 4, 6]
+
+
 def test_two_units_are_not_added(tmp_path):
     with pytest.raises(formulas.FormulaError, match="subtracts numbers in two units, pct and bps"):
         formulas.unit_of(formulas.parse("a - b"), {"a": "pct", "b": "bps"})
@@ -660,7 +690,7 @@ def test_a_difference_stands_beside_the_rates_it_is_of(tmp_path):
 
 def test_a_formula_that_cannot_be_drawn_says_why(tmp_path):
     assert "has no column 'dsg2'. Did you mean 'dgs2'?" in _refused(_project(tmp_path, _with('y.it = "dgs10 - dsg2"')))
-    assert "'it', dgs10 / two, of dataframe/treasury_yields is infinite where date is 2026-12-28" in _refused(_project(tmp_path, _with('y.it = { formula = "dgs10 / two", unit = "decimal" }'), dgs2=[0.0, 1.0, 1.0]))
+    assert "'it', dgs10 / two, of dataframe/treasury_yields divides by zero where date is 2026-12-28" in _refused(_project(tmp_path, _with('y.it = { formula = "dgs10 / two", unit = "decimal" }'), dgs2=[0.0, 1.0, 1.0]))
     said = _refused(_project(tmp_path, _with('y.it = "dgs10 - two"'), dgs10=[1.0, None, 1.0], dgs2=[None, 1.0, None]))
     assert "No row has all of its series" in said
     said = _refused(_project(tmp_path, _with('y.it = "a-b"'), **{"a-b": [1, 2, 3]}))
@@ -804,6 +834,90 @@ docs = "See [theirs]({link}), which ended at [4.18%]({link}#dgs10/2026-12-31), a
     _typed(study, "lock", "inputs", "--update")
     said = "\n".join(_problems(study))
     assert said.count("4.55") == 2 and "its data have changed since it was drawn" in said
+
+
+@pytest.mark.parametrize(
+    ("dates", "period"),
+    [
+        (["2024-01-31", "2024-02-29", "2024-03-31"], "M1"), (["2023-12-31", "2024-03-31", "2024-06-30"], "M3"), (["2022-12-31", "2023-12-31", "2024-12-31"], "M12"),
+        (["2024-01-31", "2024-03-29", "2024-04-30"], "M1"), (["2024-01-05", "2024-01-12", "2024-01-19"], None), (["2014-12-31", "2019-12-31", "2024-12-31"], None),
+    ],
+)
+def test_the_bar_of_a_month_stands_over_that_month(tmp_path, dates, period):
+    """One dated the last day stood over the first of the next, and June was read as July."""
+    figure = _draw(_project(tmp_path, CHART + 'type = "bar"\n', date=[date.fromisoformat(one) for one in dates]))
+    assert {one.get("xperiod") for one in figure["data"]} == {period} and figure["data"][0]["x"] == dates  # a point is cited by its own date
+    assert textcharts.middle_of(date(2024, 6, 30), period).month == {"M1": 6, "M3": 5, "M12": 7, None: 6}[period]
+
+
+def test_the_names_under_the_bars_of_a_paper_are_those_of_their_periods():
+    def under(period: str, dates: list) -> list:
+        return textcharts._names_of_periods(dates, period, lambda one: one >= "2024-02")[1]
+
+    assert under("M1", ["2024-01-31", "2024-02-29", "2024-03-31"]) == ["Feb 2024", "Mar 2024"]
+    assert under("M3", ["2024-03-31", "2024-06-30"]) == ["2024 Q1", "2024 Q2"]
+    assert under("M12", [f"{year}-12-31" for year in range(2000, 2061)]) == ["2025", "2030", "2035", "2040", "2045", "2050", "2055", "2060"]
+
+
+def test_few_whole_numbers_along_the_axis_are_each_named(tmp_path):
+    head = HEAD + 'series.year = { name = "Maturity", unit = "yr" }\n'
+    layout = _draw(_project(tmp_path, _with('x = "year"\ntype = "bar"\ny = ["dgs10"]'), head, year=[2, 5, 10]))["layout"]
+    assert layout["xaxis"]["ticktext"] == ["2", "5", "10"] and layout["xaxis"]["title"]["text"] == "Maturity (years)"
+
+
+def test_a_bar_over_a_name_that_looks_like_a_date_is_over_a_name(tmp_path):
+    chart = _with('x = "who"\ntype = "bar"\ny = ["dgs10"]')
+    assert _draw(_project(tmp_path, chart, who=["2026-01-01", "Total", "Other"]))["layout"]["xaxis"]["type"] == "category"
+
+
+@pytest.mark.parametrize(
+    ("line", "said"),
+    [
+        ('x_range = ["2024"]', "`x_range` is not read. A chart is drawn whole, and a claim or a note shows a part of it"),
+        ('note = "Monthly."', "What stands under a chart is its `caption`"), ('color = "red"', "have one look"), ('y3 = ["two"]', "two vertical axes"),
+        ('sources = ["FRED"]', "To write the whole line yourself, use `sources_line`"), ('ylabel = "Percent"', "An axis says the unit of its series"),
+    ],
+)
+def test_a_key_that_would_do_nothing_is_refused(tmp_path, line, said):
+    _project(tmp_path, CHART + line + "\n")
+    with pytest.raises(ValueError) as error:
+        load_manifest(tmp_path)
+    assert said in str(error.value)
+
+
+def test_a_line_written_two_ways_is_explained(tmp_path):
+    _project(tmp_path, CHART + 'y.slope = "dgs10 - two"\n')
+    with pytest.raises(ValueError, match="a second line cannot add to it"):
+        load_manifest(tmp_path)
+
+
+def test_a_chart_that_cannot_be_drawn_fails_the_check_before_it_is_ever_drawn(tmp_path):
+    found = next(one for one in _problems(_project(tmp_path, CHART.replace('"two"]', '"twe"]'))) if "file not found" not in one)
+    assert "it cannot be drawn: dataframe/treasury_yields has no column 'twe'. Did you mean 'two'?" in found and "charts draw" not in found
+
+
+def test_a_number_linked_to_the_whole_chart_is_asked_for_its_point(tmp_path):
+    folder = _project(tmp_path, CHART.replace('docs = "Yields."', 'docs = "It was [4.18%](cb:chart/yields), as [the chart](cb:chart/yields) has it."'))
+    textcharts.draw(folder)
+    (found,) = _problems(folder)
+    assert "a number linked to a whole chart is checked against nothing: name its point, such as [4.18%](cb:chart/yields#dgs10/2026-12-31)" in found
+
+
+def test_a_label_is_shown_where_the_line_is_alone(tmp_path):
+    assert _draw(_project(tmp_path, _with('y.dgs10 = { label = "10-year" }')))["layout"]["showlegend"] is True
+    assert _draw(_project(tmp_path, _with('y = ["dgs10"]')))["layout"]["showlegend"] is False  # the title says it
+
+
+@pytest.mark.parametrize(
+    ("cited", "said"),
+    [("chart/yields", r"write the name alone: \cbfigure{yields}"), ("acme/other:chart/x", 'shown_by = ["acme/other:chart/x"], and write \\cbfigure{claim/NAME}')],
+)
+def test_a_paper_that_names_a_chart_by_its_address_is_told_how(tmp_path, cited, said):
+    folder = _project(tmp_path)
+    textcharts.draw(folder)
+    (folder / "paper" / "main.tex").write_text(f"\\cbfigure{{{cited}}}\n", encoding="utf-8", newline="\n")
+    (found,) = _problems(folder)
+    assert said in found
 
 
 def test_the_commands_draw_and_give_a_point(tmp_path):

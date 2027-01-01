@@ -32,6 +32,11 @@ export interface CbEmbed extends CbLink {
   /** Of a chart shown with limits (chartbook.shown): where each axis begins and ends, and the limits in words */
   axes?: Partial<Record<"xaxis" | "yaxis" | "yaxis2", [string | number, string | number]>>;
   limits?: string;
+  /** Of another project's chart, which the site has no record of: the key of its figure (loadData), and the words beside it */
+  chart?: string;
+  name?: string;
+  caption?: string;
+  sources_line?: string;
   /** For one picture: whether the page draws it in place (embedBudget.ts reads the tree; the writer never says) */
   block?: boolean;
 }

@@ -11,6 +11,7 @@ points, and a mean of two series is not), the chart says it (``unit``).
 from __future__ import annotations
 
 import ast
+import keyword
 import re
 from collections.abc import Callable, Mapping
 from typing import Any, Optional
@@ -34,10 +35,19 @@ def parse(text: str) -> ast.expr:
     """Read a formula. :raises FormulaError: Saying what in it is not read."""
     if len(text) > LONGEST:
         raise FormulaError(f"it is {len(text)} characters long, and a formula has at most {LONGEST}. Make the column in the script that writes the dataframe.")
+    text = text.strip()
+    if "#" in text:  # Python would read no further
+        raise FormulaError(f"'#' is not read. {_TAKES}.")
     try:
-        tree = ast.parse(text.strip(), mode="eval").body
+        tree = ast.parse(text, mode="eval").body
     except (SyntaxError, ValueError, RecursionError, MemoryError):
+        taken = next((word for word in re.findall(r"\w+", text) if keyword.iskeyword(word)), None)
+        if taken is not None:
+            raise FormulaError(f"{taken!r} has a meaning of its own there, and cannot name a column. Give the column another name on its dataframe, such as series.{taken}_ = {{ column = \"{taken}\" }}, and write {taken}_ here.") from None
         raise FormulaError(f"it cannot be read. {_TAKES}.") from None
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name):  # as it is typed: Python makes one letter of two that look alike, the micro sign and mu
+            node.id = ast.get_source_segment(text, node) or node.id
     for node in ast.walk(tree):
         if isinstance(node, ast.BinOp) and type(node.op) in _SIGNS or isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
             continue
@@ -85,32 +95,37 @@ def unit_of(tree: ast.expr, of: Mapping[str, Optional[str]]) -> Optional[str]:
 
     :raises FormulaError: Where it adds or subtracts two series in two units.
     """
-    found, level = _unit(tree, of)
+    while isinstance(tree, ast.UnaryOp):  # of a minus before the whole of it, what it is of
+        tree = tree.operand
+    found, level, numbers = _unit(tree, of)
     if found in (None, UNKNOWN, _A_NUMBER) or not re.match(r"pct(?=/|$)", found):
         return None if found == _A_NUMBER else found
-    # A share less another is in points, and so is a difference of differences; a share and points make a share
-    return found if level else "pp" + found.removeprefix("pct")
+    # A share less another is in points, and so is a share less a number (inflation - 2); a share and points make a
+    # share, and so does a number less shares (100 - unemployment). Points less a share may be either
+    if level < 0:
+        return found if numbers > 0 else UNKNOWN
+    return "pp" + found.removeprefix("pct") if level == 0 or level == 1 and numbers < 0 else found
 
 
-def _unit(tree: ast.expr, of: Mapping[str, Optional[str]]) -> tuple[Optional[str], int]:
-    """The family of units, and how many shares in percent are added up in it, each that is taken away counted off."""
+def _unit(tree: ast.expr, of: Mapping[str, Optional[str]]) -> tuple[Optional[str], int, int]:
+    """The family of units; how many shares in percent are added up in it, each that is taken away counted off; and how many numbers of the formula's own, counted the same way."""
     if isinstance(tree, ast.Name):
         unit = of.get(tree.id)
-        return family(unit), int(unit == family(unit))
+        return family(unit), int(unit == family(unit)), 0
     if isinstance(tree, ast.Constant):
-        return _A_NUMBER, 1
+        return _A_NUMBER, 0, 1
     if isinstance(tree, ast.UnaryOp):
-        unit, level = _unit(tree.operand, of)
-        return unit, -level if isinstance(tree.op, ast.USub) else level
-    (left, up), (right, down) = _unit(tree.left, of), _unit(tree.right, of)
+        unit, level, numbers = _unit(tree.operand, of)
+        return (unit, -level, -numbers) if isinstance(tree.op, ast.USub) else (unit, level, numbers)
+    (left, up, a), (right, down, b) = _unit(tree.left, of), _unit(tree.right, of)
     if isinstance(tree.op, (ast.Mult, ast.Div)):
-        return (left, 1) if left == right == _A_NUMBER else (None, 1) if {left, right} <= {None, _A_NUMBER} else (UNKNOWN, 1)
-    down = down if isinstance(tree.op, ast.Add) else -down
+        return (left, 0, 1) if left == right == _A_NUMBER else (None, 1, 0) if {left, right} <= {None, _A_NUMBER} else (UNKNOWN, 1, 0)
+    down, b = (down, b) if isinstance(tree.op, ast.Add) else (-down, -b)
     if _A_NUMBER in (left, right):
-        return right if left == _A_NUMBER else left, up + down
+        return right if left == _A_NUMBER else left, up + down, a + b
     if UNKNOWN in (left, right) or (left is None) != (right is None):
-        return UNKNOWN, 1
+        return UNKNOWN, 1, 0
     if left != right:
         done = "adds" if isinstance(tree.op, ast.Add) else "subtracts"
         raise FormulaError(f"it {done} numbers in two units, {left} and {right}. Bring one into the unit of the other first, such as `series / 100`.")
-    return left, up + down
+    return left, up + down, a + b

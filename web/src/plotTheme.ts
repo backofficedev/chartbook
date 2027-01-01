@@ -266,7 +266,7 @@ export function themeFigure(fig: PlotFigure, compact: boolean, palette: PlotPale
   if (!layout.hovermode && verticalCartesian) {
     layout.hovermode = "x unified";
   }
-  layout.hoverlabel = { bgcolor: surface, bordercolor: lineStrong, font: { family: "Inter Variable, ui-sans-serif", size: 12, color: ink } };
+  layout.hoverlabel = { namelength: -1, bgcolor: surface, bordercolor: lineStrong, font: { family: "Inter Variable, ui-sans-serif", size: 12, color: ink } };
   layout.legend = { orientation: "h", x: 0, xanchor: "left", y: 1.02, yanchor: "bottom", bgcolor: "rgba(0,0,0,0)", font: { size: 12, color: ink2 }, itemclick: "toggle" };
   // As Plotly decides: the author's word, or more than one entry; a pie's slices are named nowhere else
   layout.showlegend =

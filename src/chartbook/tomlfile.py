@@ -104,6 +104,8 @@ def _meant(said: str, rest: str, *, after_line: bool) -> Optional[str]:
         return "one line holds one `key = value`, and a quote inside a text is written \\\""
     if said == "Invalid statement" and rest.startswith("//"):
         return "a comment begins with #"
+    if said.startswith("Cannot mutate immutable namespace"):
+        return "this name has a value already, a list or a table in braces, and a second line cannot add to it. Write all of it one way, such as y.dgs10 = {} and y.slope = \"dgs10 - dgs2\""
     if said == "Cannot overwrite a value":
         return "this key is written twice"
     if said == "Invalid value":

@@ -299,21 +299,20 @@ def _figure_begins(name: str, title: str) -> str:
 def words_of(name: str, macro: str, manifest: Mapping[str, Any], base: Path) -> tuple[str, str]:
     """How the line of a chart's ``cbfigure`` or ``cbnotes`` begins and ends in an export of today: all its words, and not where its picture is.
 
-    Of a chart as a claim shows it, the limits are in it too: as a comment, since its picture is drawn by the export.
+    Of a chart as a claim shows it, and then of its ``cbchart`` too, what its picture was drawn of is in the line, as a
+    comment (:func:`chartbook.shown.noted_in_a_paper`): only the export draws that picture, and a run does not.
     """
     if shown.named_in_a_paper(name):
         title, note, sources = shown.words_in_a_paper(name, manifest, base)
-        under, ending = _under(note, sources), _limits_noted(shown.chart_in_a_paper(name, manifest, base))
+        under, ending = _under(note, sources), "% " + shown.noted_in_a_paper(name, manifest, base)
+        if macro == "cbchart":
+            return r"\expandafter\def" + _csname("cb@chart@", name) + "#1{", "}" + ending
     else:
         title, under, ending = _title_of(name, manifest), _notes_of(name, manifest, base)[0], ""
     if macro == "cbnotes":
         whole = r"\expandafter\def" + _csname("cb@notes@", name) + "{" + under + "}"
         return whole, whole
     return _figure_begins(name, title), under + "\\end{figure}}" + ending
-
-
-def _limits_noted(one: "shown.Shown") -> str:
-    return f"% {one.asset}" + "".join(f" {key}={said}" for key, said in one.limits.items())
 
 
 def _notes_of(name: str, manifest: Mapping[str, Any], base: Path) -> tuple[str, Optional[str]]:
@@ -336,6 +335,7 @@ def _shown_by_claims(names: Iterable[str], manifest: Mapping[str, Any], base: Pa
         try:
             title, note, sources = shown.words_in_a_paper(name, manifest, base)
             path, absolute = _written_path(shown.draw_for_a_paper(name, manifest, base), rel_dir)
+            noted = "% " + shown.noted_in_a_paper(name, manifest, base) + "\n"
         except (ValueError, OSError, ModuleNotFoundError) as error:
             warnings.append(f"{name}: {error}")
             continue  # LaTeX stops at it, as at any name that is not in the export
@@ -345,9 +345,9 @@ def _shown_by_claims(names: Iterable[str], manifest: Mapping[str, Any], base: Pa
             warnings.append(f"{name}: nothing says the sources of its chart: give its dataframe `sources`, or the chart a `sources_line`")
         body = r"\if\relax\detokenize{#1}\relax\includegraphics[width=\linewidth]{" + path + r"}\else\includegraphics[#1]{" + path + r"}\fi"
         under = _under(note, sources)
-        yield r"\expandafter\def" + _csname("cb@chart@", name) + "#1{" + body + "}\n"
+        yield r"\expandafter\def" + _csname("cb@chart@", name) + "#1{" + body + "}" + noted
         yield r"\expandafter\def" + _csname("cb@notes@", name) + "{" + under + "}\n"
-        yield _figure_begins(name, title) + body + under + "\\end{figure}}" + _limits_noted(shown.chart_in_a_paper(name, manifest, base)) + "\n"
+        yield _figure_begins(name, title) + body + under + "\\end{figure}}" + noted
 
 
 def _written_path(target: Path, relative_to: Path) -> tuple[str, bool]:
@@ -558,12 +558,14 @@ MACROS = r"""\newif\ifcbLinks
     \expandafter\@firstoftwo\else\expandafter\@secondoftwo\fi
   {{\begingroup{table_cbcheck}\csname cb@table@\detokenize{{#2}}\endcsname{{#1}}\endgroup}}%
   {{\PackageError{{chartbook}}{{No table \detokenize{{#2}} in the export}}{{Export again with chartbook export tex, or check the name.}}}}}}
-\newcommand\cbchart[2][]{{%
+% A picture needs the package that prints one. Without it LaTeX names a command that nobody typed
+\def\cb@pictures{{\ifdefined\includegraphics\else\PackageError{{chartbook}}{{A chart needs \string\usepackage{{graphicx}} in the preamble}}{{Add it above \string\begin{{document}}.}}\fi}}
+\newcommand\cbchart[2][]{{\cb@pictures
   \ifcsname cb@chart@\detokenize{{#2}}\endcsname
     \expandafter\@firstoftwo\else\expandafter\@secondoftwo\fi
   {{\csname cb@chart@\detokenize{{#2}}\endcsname{{#1}}}}%
   {{\PackageError{{chartbook}}{{No chart \detokenize{{#2}} in the export}}{{Export again with chartbook export tex, or check the name.}}}}}}
-\newcommand\cbfigure[2][width=\linewidth]{{%
+\newcommand\cbfigure[2][width=\linewidth]{{\cb@pictures
   \ifcsname cb@figure@\detokenize{{#2}}\endcsname
     \expandafter\@firstoftwo\else\expandafter\@secondoftwo\fi
   {{\csname cb@figure@\detokenize{{#2}}\endcsname{{#1}}}}%

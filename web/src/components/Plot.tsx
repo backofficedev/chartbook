@@ -23,6 +23,14 @@ function isDateAxis(fig: Figure) {
 /** The range button that is lit as a chart opens: none where its author gave the axis a range. */
 const opensAt = (fig: Figure) => (Array.isArray(fig.layout?.xaxis?.range) ? "" : "All");
 
+/** A chart of lines that ChartBook drew, with its axis from its first place to its last, as Plotly draws it: said, so that the dot on a chosen point, for which Plotly makes room, moves nothing. */
+function withEnds(fig: Figure): Figure {
+  const axis = fig.layout?.xaxis;
+  if (!hasPoints(fig) || axis?.range || !["date", "linear"].includes(axis?.type) || fig.data.some((t) => t.type !== "scatter" || String(t.mode).includes("markers"))) return fig;
+  const ends = fig.data.flatMap((t) => [t.x[0], t.x.at(-1)]).sort((a, b) => (typeof a === "number" ? a - b : a < b ? -1 : 1));
+  return ends.length && ends[0] !== ends.at(-1) ? { ...fig, layout: { ...fig.layout, xaxis: { ...axis, range: [ends[0], ends.at(-1)] } } } : fig;
+}
+
 function lastX(fig: Figure): Date | null {
   let best: number | null = null;
   for (const t of fig.data) {
@@ -31,6 +39,15 @@ function lastX(fig: Figure): Date | null {
     if (!isNaN(v) && (best == null || v > best)) best = v;
   }
   return best == null ? null : new Date(best);
+}
+
+/** Each vertical axis fitted to its data, the one on the right too, which a claim's own limits may have set. */
+const fitted = (fig: Figure) => ({ "yaxis.autorange": true, ...(fig.layout?.yaxis2 ? { "yaxis2.autorange": true } : {}) });
+
+/** What a chart is told to show the whole of itself. */
+function whole(fig: Figure): Record<string, unknown> {
+  const ends = withEnds({ ...fig, layout: { ...fig.layout, xaxis: { ...fig.layout?.xaxis, range: undefined } } }).layout?.xaxis?.range;
+  return { ...(ends ? { "xaxis.range": ends } : { "xaxis.autorange": true }), ...fitted(fig) };
 }
 
 function themed(fig: Figure, compact: boolean): Figure {
@@ -94,7 +111,7 @@ export function Plot({
       (whole) => {
         if (!live) return;
         const f = withAxes(whole, axes);
-        setFig(f);
+        setFig(withEnds(f));
         setRange(opensAt(f));
       },
       (e) => live && setErr(String(e)),
@@ -122,6 +139,14 @@ export function Plot({
       const config = { displaylogo: false, showSendToCloud: false, responsive: true, displayModeBar: window.matchMedia("(hover: none)").matches ? false : "hover", modeBarButtonsToRemove: ["lasso2d", "select2d", "autoScale2d"] };
       await Plotly.react(node, { data: t.data, layout: { ...t.layout, uirevision: chartKey ?? "chart" }, frames: t.frames, config });
       if (!live) return;
+      // A link to a point of a line that was hidden, or outside what is shown, has it seen
+      if (marked && (node as any)._fullData?.at(marked.trace)?.visible === "legendonly") await Plotly.restyle(node, { visible: true }, [marked.trace]);
+      const along = marked && (node as any)._fullLayout?.xaxis;
+      if (along?.range && along.type !== "category") {
+        const [at, from, to] = [along.d2l(marked!.x), ...along.range.map((one: unknown) => along.r2l(one))];
+        if (at < Math.min(from, to) || at > Math.max(from, to)) await Plotly.relayout(node, whole(fig));
+      }
+      if (!live) return;
       scalable(node);
       (node as any).removeAllListeners?.("plotly_afterplot");
       (node as any).on?.("plotly_afterplot", () => scalable(node));
@@ -130,6 +155,12 @@ export function Plot({
         const hit = clicked(event, node);
         const to = hit && addressOf(fig, hit.curveNumber, hit.pointIndex);
         if (to) told.current?.(to);
+      });
+      // Zoomed by hand, no button says what is seen
+      (node as any).removeAllListeners?.("plotly_relayout");
+      (node as any).on?.("plotly_relayout", (change: any) => {
+        if (change && "xaxis.range[0]" in change) setRange("");
+        else if (change?.["xaxis.autorange"] === true) setRange("All");
       });
     }).catch((e) => {
       // Its file is its author's: one with a value no chart can have says so here, where it left an empty box
@@ -150,11 +181,11 @@ export function Plot({
   function pick(id: string, years: number) {
     setRange(id);
     if (!fig || !el.current || !window.Plotly) return;
-    if (!years) return window.Plotly.relayout(el.current, { "xaxis.autorange": true, "yaxis.autorange": true });
+    if (!years) return window.Plotly.relayout(el.current, whole(fig));
     const end = lastX(fig) ?? new Date();
     const start = new Date(end);
     start.setFullYear(end.getFullYear() - years);
-    window.Plotly.relayout(el.current, { "xaxis.range": [start.toISOString(), end.toISOString()], "yaxis.autorange": true });
+    window.Plotly.relayout(el.current, { "xaxis.range": [start.toISOString(), end.toISOString()], ...fitted(fig) });
   }
 
   return (

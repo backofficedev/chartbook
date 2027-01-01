@@ -9,7 +9,7 @@ import { MathBox } from "./MathBox";
 import { boxedMath, byId, pipelineOf, site, useNativePlot, type CbEmbed, type CbLink, type Rec, type TexRun, type TexTable as TexIR } from "../data";
 import { pdfShown, tableDisplayKind, titleOf, withheldWords } from "../exhibit";
 import { useMyst } from "../mystLoader";
-import { crossHref } from "../text";
+import { crossHref, withoutCharts } from "../text";
 import { leaves as flatLeaves, shortText, shownColumns } from "../claimValues";
 import { keptWithNext, partialRules, type CellRule } from "../texRules";
 import { Markdown } from "./Myst";
@@ -266,7 +266,7 @@ function drawn(r: Rec, axes?: CbEmbed["axes"]): ReactNode {
   const values = r.values && typeof r.values === "object" && Object.keys(r.values).length > 0;
   const table = r.table && shownColumns(r.table.columns, r.table.rows ?? []).length > 0;
   // what a claim says, above the numbers it says it with; a cb: picture in it is a link, not an embed in an embed
-  const says = r.kind === "Claim" && r.body ? <Markdown text={r.body} links={{}} cbLinks={r.body_cb_links ?? {}} cbEmbeds={{}} pipe={pipelineOf(r)?.key} numbered={false} /> : null;
+  const says = r.kind === "Claim" && r.body ? <Markdown text={withoutCharts(r.body)} links={{}} cbLinks={r.body_cb_links ?? {}} cbEmbeds={{}} pipe={pipelineOf(r)?.key} numbered={false} /> : null;
   if (!says && !values && !table) return null;
   return (
     <div className="space-y-3">
@@ -282,12 +282,12 @@ function Caption({ embed, alt, r }: { embed: CbEmbed; alt: string; r?: Rec }) {
   if (elsewhere)
     return (
       <a href={elsewhere} title={embed.tooltip}>
-        {alt || (r ? titleOf(r) : embed.id)}
+        {alt || (r ? titleOf(r) : (embed.name ?? embed.id))}
       </a>
     );
   return (
     <Link to={embed.to as any} params={embed.params as any} search={embed.search as any} title={embed.tooltip}>
-      {alt || (r ? titleOf(r) : embed.id)}
+      {alt || (r ? titleOf(r) : (embed.name ?? embed.id))}
     </Link>
   );
 }
@@ -297,18 +297,28 @@ export function CbEmbedView({ embed, alt, inline = false }: { embed: CbEmbed; al
   const newest = byId.get(embed.id);
   // a claim cited at an earlier snapshot says what it said there; its links lead to what it says now, so they are left out
   const r = newest && embed.held ? { ...newest, body: undefined, values: undefined, table: undefined, body_cb_links: undefined, ...embed.held } : newest;
-  const body = !inline && embed.block && r ? drawn(r, embed.axes) : null;
-  if (!body) return <Caption embed={embed} alt={alt} r={r} />;
+  // another project's chart, which this site has no page of, or one as an older snapshot had it: the writer put its figure beside the site's own
+  const theirs = embed.chart && <Plot chartKey={embed.chart} height={380} axes={embed.axes} />;
+  const body = !inline && embed.block ? theirs || (r && drawn(r, embed.axes)) : null;
+  const note = r ? r.kind === "Chart" && r.caption : embed.caption;
+  const sources = r ? r.kind === "Chart" && r.sources_line : embed.sources_line;
+  const limits = embed.limits && <span className="text-ink-3"> ({embed.limits})</span>;
+  if (!body) {
+    const link = <Caption embed={embed} alt={alt} r={r} />;
+    // alone in its paragraph, it is a paragraph still: two in a row ran together
+    return inline ? link : <p>{link}{limits}</p>;
+  }
   return (
     <figure className="not-prose my-6 rounded-xl border border-line bg-surface p-4 shadow-card">
       {body}
       <figcaption className="mt-3 text-[13px] text-ink-2">
         <Caption embed={embed} alt={alt} r={r} />
-        {embed.limits && <span className="text-ink-3"> ({embed.limits})</span>}
-        {r?.kind === "Chart" && r.sources_line && <span className="mt-0.5 block text-[12px] text-ink-3">{r.sources_line}</span>}
+        {limits}
+        {note && <span className="mt-0.5 block text-[12px] text-ink-3">Note: {note}</span>}
+        {sources && <span className="mt-0.5 block text-[12px] text-ink-3">{sources}</span>}
         {embed.pinned && (
           <span className="mt-0.5 block text-[12px] text-ink-3">
-            {embed.held ? `As pinned at ${embed.pinned}. The newest snapshot differs.` : `Drawn as the newest snapshot has it; this pipeline pins ${embed.pinned}.`}
+            {embed.held || embed.chart ? `As pinned at ${embed.pinned}. The newest snapshot differs.` : `Drawn as the newest snapshot has it; this pipeline pins ${embed.pinned}.`}
           </span>
         )}
       </figcaption>

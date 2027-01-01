@@ -292,6 +292,12 @@ def _let_through(entry: dict, option: str = "`--as-is`") -> str:
     return f"{before}{option}{_as_text(why)}" if typed else ""
 
 
+def _page_of(record: dict) -> Optional[Path]:
+    """The file a chart is drawn in, by its record; None where the index names none here."""
+    path = (record.get("location") or {}).get("resolved_path")
+    return Path(path) if path else None
+
+
 def _as_text(value: object, as_written: bool = False) -> str:
     """Text someone else wrote, made safe to set into a page: it shows as written and is never read as markup.
 
@@ -955,7 +961,9 @@ class SphinxWriter:
 
         from chartbook import crosslinks
 
-        caption = embed.caption.strip() or self._name_of_embedded(embed, pipeline_id)
+        from chartbook import shown
+
+        caption = crosslinks.text_shown(embed.caption.strip()) or self._name_of_embedded(embed, pipeline_id)
         link = crosslinks.ProseLink(
             label=caption, raw_href=embed.raw_href, ref_text=embed.ref_text, ref=embed.ref, query=embed.query,
             line=embed.line, start=0, end=0, href_start=0, href_end=0,
@@ -971,7 +979,8 @@ class SphinxWriter:
         if drawn is None:
             note = self.dependency_note(embed.ref, pipeline_id)
             title = f' title="{_html_line(note)}"' if note else ""
-            return _one_html_line(f'<a href="{_html_line(page_href)}"{title}>{shown_caption}</a>')
+            limits = shown.said_of(embed.query) if block else ""
+            return _one_html_line(f'<a href="{_html_line(page_href)}"{title}>{shown_caption}</a>' + (f" ({_html_line(limits)})" if limits else ""))
         return _one_html_line(
             f'<figure class="cb-embed">{drawn}<figcaption><a href="{_html_line(page_href)}">'
             f"{shown_caption}</a>{self._under_an_embed(embed, pipeline_id)}</figcaption></figure>"
@@ -999,8 +1008,10 @@ class SphinxWriter:
         record = self._embedded(embed, pipeline_id)
         if record is None or record.get("kind") != "Chart":
             return ""
-        limits, sources = limits_of(embed.query, record), sources_line(record, self.records)
-        return (f" ({_html_line(limits[1])})" if limits else "") + (f"<br>{_html_line(sources)}" if sources else "")
+        limits, sources = limits_of(embed.query, _page_of(record)), sources_line(record, self.records)
+        note = record.get("caption") or (record.get("stored") or {}).get("caption")
+        lines = [f"Note: {note.strip()}"] if isinstance(note, str) and note.strip() else []
+        return (f" ({_html_line(limits[1])})" if limits else "") + "".join(f"<br>{_html_line(line)}" for line in [*lines, *([sources] if sources else [])])
 
     def _embed_block(self, embed, from_page: str, pipeline_id: str) -> Optional[str]:
         """The HTML of an asset drawn in place (:meth:`_embed`); None when it has nothing to draw here.
@@ -1015,7 +1026,7 @@ class SphinxWriter:
         if record is None:
             return None
         drawn = self.drawn_html(record, posixpath.dirname(from_page) or ".")
-        limits = limits_of(embed.query, record) if record.get("kind") == "Chart" else None
+        limits = limits_of(embed.query, _page_of(record)) if record.get("kind") == "Chart" else None
         if drawn is not None and limits:  # the chart's own page reads them (textcharts._AXES_ASKED)
             drawn = drawn.replace('.html"', f'.html{in_address(limits[0])}"', 1)
         return None if drawn is None else _one_html_line(drawn)

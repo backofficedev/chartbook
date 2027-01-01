@@ -140,12 +140,26 @@ def _as_written(key: str, given: object) -> str:
     return said
 
 
+def typed(entry: object) -> dict[str, str]:
+    """The addresses that a claim's ``shown_by`` has added to its text (``cb:chart/yields?x_range=2024..``), each with the asset as it is typed there."""
+    given = entry.get("shown_by") if isinstance(entry, Mapping) else None
+    if not isinstance(given, list):
+        return {}
+    found = {}
+    for one in _listed(given):
+        try:
+            found[_picture(one).partition("](")[2][:-1]] = one["asset"]
+        except ShownError:
+            continue
+    return found
+
+
 def read_limit(key: str, said: str) -> tuple[str, str]:
     """The two ends of a limit as an address has it, either of which may be empty. :raises ShownError: Where it has no such form."""
     begins, dots, ends = said.partition("..")
     begins, ends = begins.strip(), ends.strip()
     if not dots or not (begins or ends):
-        like = "2024-01..2026-12" if key == "x_range" else "-1..1"
+        like = f"{begins}.. for all since then" if key == "x_range" and begins else "2024-01..2026-12" if key == "x_range" else "-1..1"
         raise ShownError(f"{key}={said} is not read. Write where the axis begins and ends, such as {key}={like}; one end may be left out.")
     return begins, ends
 
@@ -163,16 +177,21 @@ def of_claim(body: str) -> list[Shown]:
 # --- What is drawn --------------------------------------------------------------------------
 
 
-def _moment(said: str, *, last: bool) -> datetime:
-    """A date as a limit names it; of a year or a month, its first day or its last."""
+def _moment(said: str, *, last: bool, timed: bool = False) -> datetime:
+    """A date as a limit names it; of a year or a month, its first day or its last. Of a chart whose points have times, a last day is meant whole."""
     found = re.fullmatch(r"(\d{4})(?:-(\d{2}))?", said)
     try:
         if found is None:
-            return datetime.fromisoformat(said).replace(tzinfo=None)
-        year, month = int(found[1]), int(found[2] or (12 if last else 1))
-        return datetime(year, month, calendar.monthrange(year, month)[1] if last else 1)
+            at = datetime.fromisoformat(said)
+            day = re.fullmatch(r"\d{4}-\d{2}-\d{2}", said) is not None
+        else:
+            year, month = int(found[1]), int(found[2] or (12 if last else 1))
+            at, day = datetime(year, month, calendar.monthrange(year, month)[1] if last else 1), True
     except (ValueError, IndexError):
         raise ShownError(f"{said!r} is no date. Write 2024, 2024-01 or 2024-01-31.") from None
+    if at.tzinfo is not None:
+        raise ShownError(f"{said!r} names a time zone. Write the time as the chart's own axis has it, without one.")
+    return at + timedelta(days=1) - timedelta(microseconds=1) if last and timed and day else at
 
 
 def _number(said: str) -> float:
@@ -193,14 +212,19 @@ def ranges(figure: Mapping[str, Any], limits: Mapping[str, str]) -> dict[str, li
 
     :raises ShownError: Where a limit is not one of this figure, or nothing is left to see.
     """
+    from chartbook.textcharts import middle_of
+
     layout, traces = figure.get("layout") or {}, figure.get("data") or []
     if (layout.get("meta") or {}).get("chartbook") != "text":
         raise ShownError("a script drew this chart, and only one that is written in chartbook.toml, with `data` and `y`, can be shown with limits. Leave them out, and it is shown whole.")
     kind = (layout.get("xaxis") or {}).get("type")
     found: dict[str, list] = {}
-    read = (lambda said, last: _moment(said, last=last)) if kind == "date" else (lambda said, last: _number(said))
+    timed = kind == "date" and any("T" in str(at) for trace in traces for at in trace.get("x") or [])
+    read = (lambda said, last: _moment(said, last=last, timed=timed)) if kind == "date" else (lambda said, last: _number(said))
     places = [[read(str(at), False) for at in trace.get("x") or []] if kind != "category" else [] for trace in traces]
-    low = high = None
+    seen = [list(trace.get("y") or []) for trace in traces]
+    period = next((trace.get("xperiod") for trace in traces if trace.get("xperiod")), None)
+    drawn = [[middle_of(at, period) for at in where] for where in places] if period else places  # a bar stands in the middle of its month
     if "x_range" in limits:
         if kind == "category":
             raise ShownError("its bars stand over names, which have no beginning and end, so x_range does not fit it.")
@@ -213,43 +237,72 @@ def ranges(figure: Mapping[str, Any], limits: Mapping[str, str]) -> dict[str, li
         if not any(low <= at <= high and value is not None for one, trace in zip(places, traces) for at, value in zip(one, trace.get("y") or [])):
             first, last = (one.date().isoformat() if isinstance(one, datetime) else one for one in (min(every), max(every)))
             raise ShownError(f"the chart has no point in x_range={limits['x_range']}. Its points go from {first} to {last}.")
-        beside = _half_a_bar(places, traces)
-        found["xaxis"] = [one.isoformat() if isinstance(one, datetime) else one for one in ((low - beside, high + beside) if beside else (low, high))]
+        half = _half_a_bar(drawn, traces)
+        start, stop = _around_the_bars(places, drawn, traces, low, high, half) if half else (low, high)
+        found["xaxis"] = [one.isoformat() if isinstance(one, datetime) else one for one in (start, stop)]
+        # A bar that reaches into the axis from outside the limits is seen too
+        seen = [
+            [value for at, value in zip(where, trace.get("y") or []) if (start < at + half * 0.8 and at - half * 0.8 < stop if _is_bar(trace) else start <= at <= stop)]
+            for where, trace in zip(drawn, traces)
+        ]
     for key, axis, side in (("y_range", "yaxis", "y"), ("y2_range", "yaxis2", "y2")):
-        mine = [(one, trace) for one, trace in zip(places, traces) if trace.get("yaxis", "y") == side]
+        mine = [number for number, trace in enumerate(traces) if trace.get("yaxis", "y") == side]
+        values = [value for number in mine for value in seen[number] if value is not None]
+        bars = any(_is_bar(traces[number]) for number in mine)
         if key in limits:
             if axis not in layout:
                 raise ShownError("the chart has no axis on the right, so y2_range does not fit it.")
-            begins, ends = (_number(one) if one else None for one in read_limit(key, limits[key]))
-            fitted = _fitted(mine, None, None) or [0.0, 1.0]
-            bottom, top = fitted[0] if begins is None else begins, fitted[1] if ends is None else ends
-            if bottom >= top:
-                raise ShownError(f"{key}={limits[key]} ends before it begins.")
-            found[axis] = [bottom, top]
-        elif low is not None and (fitted := _fitted(mine, low, high)):
-            found[axis] = fitted
+            found[axis] = _vertical(key, limits[key], values, bars)
+        elif "x_range" in limits and values:
+            found[axis] = _fitted(values, bars)
     return found
 
 
+def _is_bar(trace: Mapping[str, Any]) -> bool:
+    return trace.get("type") == "bar"
+
+
+def _vertical(key: str, said: str, values: list, bars: bool) -> list:
+    """A vertical axis as its limits say, an open end fitted to what is seen. :raises ShownError: Where it shows nothing, or cuts a bar off at its foot."""
+    begins, ends = (_number(one) if one else None for one in read_limit(key, said))
+    if begins is not None and ends is not None and begins >= ends:
+        raise ShownError(f"{key}={said} ends before it begins." if begins > ends else f"{key}={said} is one point, and an axis has two ends.")
+    if values and not any((begins is None or begins <= one) and (ends is None or one <= ends) for one in values):
+        raise ShownError(f"the chart has no point in {key}={said}. Those it shows go from {min(values)} to {max(values)}.")
+    if bars and (begins is not None and begins > 0 or ends is not None and ends < 0):
+        raise ShownError(f"{key}={said} leaves out 0, where a bar begins, and a bar that is cut off says a wrong number. Take 0 in, or draw lines.")
+    fitted = _fitted(values, bars) if values else [0.0, 1.0]
+    return [fitted[0] if begins is None else begins, fitted[1] if ends is None else ends]
+
+
 def _half_a_bar(places: list, traces: list):
-    """What a bar at the end of the axis needs beside its place; nothing for lines."""
-    at = sorted({one for where, trace in zip(places, traces) if trace.get("type") == "bar" for one in where})
+    """Half of what a place along the axis has for its bars; None for lines alone."""
+    at = sorted({one for where, trace in zip(places, traces) if _is_bar(trace) for one in where})
     return min((b - a for a, b in zip(at, at[1:])), default=timedelta(days=1) if at and isinstance(at[0], datetime) else 1) / 2 if at else None
 
 
-def _fitted(mine: list, low, high) -> Optional[list]:
+def _around_the_bars(places: list, drawn: list, traces: list, low, high, half) -> tuple:
+    """The axis with room for the whole of the first and the last bar within the limits, and for none outside them; and for every point of a line within them.
+
+    :param places: The places of each trace, by which one is within the limits.
+    :param drawn: Where each of them stands: the bar of a month in the middle of it.
+    """
+    bars = sorted({pair for where, stands, trace in zip(places, drawn, traces) if _is_bar(trace) for pair in zip(where, stands)})
+    within = [stands for at, stands in bars if low <= at <= high]
+    if not within:
+        return low, high
+    start, stop = min(low, within[0] - half), max(high, within[-1] + half)
+    before, after = [stands for at, stands in bars if at < low], [stands for at, stands in bars if at > high]
+    start, stop = max(start, before[-1] + half) if before else start, min(stop, after[0] - half) if after else stop
+    lines = [stands for where, on, trace in zip(places, drawn, traces) if not _is_bar(trace) for at, stands in zip(where, on) if low <= at <= high]
+    return min([start, *lines]), max([stop, *lines])
+
+
+def _fitted(values: list, bars: bool) -> list:
     """An axis around the values that are seen, with a little room; from zero for bars."""
-    seen = [
-        value for where, trace in mine for at, value in zip(where or trace.get("x") or [], trace.get("y") or [])
-        if value is not None and (low is None or low <= at <= high)
-    ]
-    if not seen:
-        return None
-    if any(trace.get("type") == "bar" for _, trace in mine):
-        seen.append(0)
-    bottom, top = min(seen), max(seen)
+    bottom, top = min([*values, 0] if bars else values), max([*values, 0] if bars else values)
     room = (top - bottom) * 0.05 or abs(top) * 0.05 or 1
-    return [0 if bottom == 0 and top > 0 and any(t.get("type") == "bar" for _, t in mine) else bottom - room, 0 if top == 0 and bottom < 0 else top + room]
+    return [0 if bars and bottom == 0 < top else bottom - room, 0 if bars and top == 0 > bottom else top + room]
 
 
 def limited(figure: Mapping[str, Any], limits: Mapping[str, str]) -> dict:
@@ -269,6 +322,14 @@ def in_words(limits: Mapping[str, str]) -> str:
             begins, ends = read_limit(key, limits[key])
             said.append(names[key] + (f"{begins} to {ends}" if begins and ends else f"from {begins}" if begins else f"to {ends}"))
     return ", ".join(said)
+
+
+def said_of(query: Mapping[str, str]) -> str:
+    """The limits that an address has, in words, for a chart that is not drawn in place; "" where it has none, or none that is read."""
+    try:
+        return in_words({key: query[key] for key in LIMITS if key in query})
+    except ShownError:
+        return ""
 
 
 def in_address(axes: Mapping[str, list]) -> str:
@@ -321,16 +382,15 @@ def problem(asset: str, query: Mapping[str, str], base: Path, manifest: Mapping[
     return None
 
 
-def limits_of(query: Mapping[str, str], record: Mapping[str, Any]) -> Optional[tuple[dict, str]]:
-    """What a site draws of an embedded chart with limits, by the chart's *record*: its axes, and the limits in words. None where it is shown whole."""
+def limits_of(query: Mapping[str, str], page: Optional[Path]) -> Optional[tuple[dict, str]]:
+    """What a site draws of an embedded chart with limits, by the chart's *page*, the file it is drawn in: its axes, and the limits in words. None where it is shown whole."""
     from chartbook import textcharts
 
     limits = {key: query[key] for key in LIMITS if key in query}
-    path = (record.get("location") or {}).get("resolved_path")
-    if not limits or not path:
+    if not limits or page is None or page.suffix.lower() not in (".html", ".htm"):
         return None
     try:
-        return ranges(textcharts.figure_from_html(Path(path).read_text(encoding="utf-8", errors="replace")) or {}, limits), in_words(limits)
+        return ranges(textcharts.figure_from_html(page.read_text(encoding="utf-8", errors="replace")) or {}, limits), in_words(limits)
     except (OSError, ShownError):
         return None  # the check says what is wrong; the whole chart is shown
 
@@ -360,7 +420,7 @@ def chart_in_a_paper(name: str, manifest: Mapping[str, Any], base: Path) -> Show
     if not found:
         raise ShownError(f"claim/{claim} shows no chart. Give it one, such as {_EXAMPLE}")
     if number > len(found):
-        raise ShownError(f"claim/{claim} shows {_say.count(len(found), 'chart')}, and {name} is its number {number}.")
+        raise ShownError(f"claim/{claim} shows {_say.count(len(found), 'chart')}, and {name} is its number {number}. A table that it shows is not counted.")
     return found[number - 1]
 
 
@@ -371,6 +431,8 @@ def problem_in_a_paper(name: str, manifest: Mapping[str, Any], base: Path) -> Op
     if figure is None:
         return None  # said of the chart, or of the link in the claim's text
     if (figure.get("layout") or {}).get("meta") != {"chartbook": "text"}:
+        if ":" in one.asset:
+            return f"{one.asset}, which the claim shows, is drawn by a script in another project, and a paper prints only those that ChartBook draws. Draw it here from the data of that project."
         return f"{one.asset}, which the claim shows, is drawn by a script, and a paper takes that from the chart: \\cbfigure{{{one.asset.rpartition('/')[2]}}}"
     return problem(one.asset, one.query, base, manifest)
 
@@ -393,26 +455,53 @@ def draw_for_a_paper(name: str, manifest: Mapping[str, Any], base: Path) -> Path
     return path
 
 
-def words_in_a_paper(name: str, manifest: Mapping[str, Any], base: Path) -> tuple[str, Optional[str], Optional[str]]:
-    """What a paper prints with the chart: its title, which is the claim's ``caption`` for it or the chart's name; the chart's note; and its line of sources."""
-    from chartbook.refs import parse_asset_ref
-    from chartbook.sourcing import sources_line
+def noted_in_a_paper(name: str, manifest: Mapping[str, Any], base: Path) -> str:
+    """What the export notes of the picture it drew, which a check compares: ``chart/slope x_range=2024-01..2024-12 (drawn of 5f0c…)``, its limits and the hash of its points.
+
+    Without the hash where the chart is not here to tell (:data:`DRAWN_OF`).
+    """
+    import hashlib
+
+    from chartbook import textcharts
 
     one = chart_in_a_paper(name, manifest, base)
-    ref = parse_asset_ref(one.asset, kind="chart")
+    figure = figure_of(one.asset, base, manifest)
+    said = one.asset + "".join(f" {key}={limit}" for key, limit in one.limits.items())
+    if not figure:
+        return said
+    says = jsonfile.dumps([textcharts._says(figure), ranges(figure, one.limits) if one.limits else {}])
+    return f"{said} (drawn of {hashlib.sha256(says.encode('utf-8')).hexdigest()[:16]})"
+
+
+#: The end of :func:`noted_in_a_paper` that says what was drawn
+DRAWN_OF = re.compile(r" \(drawn of [0-9a-f]{16}\)$")
+
+
+def words_in_a_paper(name: str, manifest: Mapping[str, Any], base: Path) -> tuple[str, Optional[str], Optional[str]]:
+    """What a paper prints with the chart: its title, which is the claim's ``caption`` for it or the chart's name; the chart's note; and its line of sources."""
+    one = chart_in_a_paper(name, manifest, base)
+    title, note, sources = words_of(one.asset, manifest, base)
+    return _plain(one.caption) or title, note, sources
+
+
+def words_of(asset: str, manifest: Mapping[str, Any], base: Path) -> tuple[str, Optional[str], Optional[str]]:
+    """What stands beside a chart, of this project or of another: its title, its note, and its line of sources."""
+    from chartbook.refs import parse_asset_ref
+    from chartbook.sourcing import entry_of, sources_line
+
+    ref, entry = parse_asset_ref(asset, kind="chart"), entry_of(asset, manifest, base)
+    title, sources = entry.get("name"), None
     if ref.is_local:
-        entry = (manifest.get("charts") or {}).get(ref.name) or {}
-        note = entry.get("caption") if isinstance(entry.get("caption"), str) else None
-        title, sources = entry.get("name"), sources_line("chart", ref.name, manifest, base)
+        sources = sources_line("chart", ref.name, manifest, base)
     else:
         # As a chart of this project that is made from it alone: its sources are followed the same way
-        figure = figure_of(one.asset, base, manifest) or {}
-        title, note = ((figure.get("layout") or {}).get("title") or {}).get("text"), None
-        sources = sources_line("chart", ref.name, {**manifest, "charts": {ref.name: {"depends_on": [one.asset]}}}, base)
-    said = _plain(one.caption) or (title if isinstance(title, str) and title.strip() else ref.name)
-    return said, note, sources
+        sources = sources_line("chart", ref.name, {**manifest, "charts": {ref.name: {"depends_on": [asset]}}}, base)
+    note = entry.get("caption")
+    return title if isinstance(title, str) and title.strip() else ref.name, note if isinstance(note, str) and note.strip() else None, sources
 
 
 def _plain(caption: str) -> str:
     """A caption as its words: a picture's text is Markdown."""
-    return re.sub(r"\\([\\\[\]*_`<>&$])", r"\1", caption)
+    from chartbook.crosslinks import text_shown
+
+    return text_shown(caption)
