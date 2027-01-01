@@ -182,7 +182,7 @@ def _moment(said: str, *, last: bool, timed: bool = False) -> datetime:
     found = re.fullmatch(r"(\d{4})(?:-(\d{2}))?", said)
     try:
         if found is None:
-            at = datetime.fromisoformat(said)
+            at = datetime.fromisoformat(re.sub(r"[Zz]$", "+00:00", said))  # Python 3.10 reads no Z
             day = re.fullmatch(r"\d{4}-\d{2}-\d{2}", said) is not None
         else:
             year, month = int(found[1]), int(found[2] or (12 if last else 1))
