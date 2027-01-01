@@ -2447,6 +2447,7 @@ def reviews_of(project_dir: Union[str, Path]) -> tuple[str, list[AssetReviewSumm
     """
     base = Path(project_dir).resolve()
     manifest = load_manifest(base)
+    manifest["policy"] = check_mod.active_policy(manifest)[0]  # the catalog's, where the project has none: as the audit
     root_id = manifest["project"]["id"]
     records = [rec for rec in index_without_that_warning(manifest).get("records", []) if isinstance(rec, dict)]
     problems = _review_file_problems(manifest, base, root_id, records)

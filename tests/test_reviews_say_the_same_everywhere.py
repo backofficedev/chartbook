@@ -575,6 +575,28 @@ def test_the_workbook_says_a_review_that_is_out_of_date(paper, tmp_path):
 CONFLICT = '<<<<<<< HEAD\n[[review]]\nasset = "claim/headline"\n=======\n>>>>>>> theirs\n'
 
 
+@pytest.mark.parametrize("where", ["the project", "the catalog", "both, and the project's holds"])
+def test_the_list_asks_the_rules_that_the_audit_asks(paper, where):
+    """`review ls` read the project's own rules alone: with a rule in the catalog it said "Nothing to review", and the audit failed."""
+    from chartbook.config import get_default_catalog_path
+
+    shutil.rmtree(paper / "reviews")
+    catalog = Path.home() / ".chartbook" / "catalog.toml"
+    assert not catalog.exists()
+    _write(catalog, "[catalog]\ntitle = \"Team\"\n\n" + (POLICY if where == "the catalog" else '[[policy.reviews]]\nkinds = ["note"]\nlabel = "notes"\nscope = "text"\n' if "both" in where else ""))
+    if where != "the catalog":
+        _write(paper / "chartbook.toml", MANIFEST + "\n" + POLICY)
+    assert get_default_catalog_path() == catalog
+
+    lacking = {(one["id"], next(scope for scope in ("method", "text") if f"{scope} review" in one["message"])) for one in _result(_run(paper, "audit", "--json"))["violations"]}
+    listed = {(one["id"], one["scope"]) for one in _result(_run(paper, "review", "ls", "--json"))["todo"]}
+    assert listed == lacking and len(lacking) >= len(MADE)
+    assert "Nothing to review" not in _run(paper, "review", "ls").output
+    checked = _run(paper, "run", "--check")
+    print(checked.output)
+    assert "review" in checked.output and _run(paper, "audit").exit_code == checked.exit_code == 1
+
+
 def test_an_audit_fails_where_a_review_file_cannot_be_read(paper):
     """After a merge left its marks in one file, every asset was `not reviewed` and the audit passed."""
     with open(paper / "reviews" / "fit.toml", "a", encoding="utf-8", newline="\n") as file:
@@ -592,7 +614,7 @@ def test_an_audit_fails_where_a_review_file_cannot_be_read(paper):
     assert not found["passed"] and all(one["own_reviews"] is None for one in found["assets"])
     check = _run(paper, "run", "--check")
     assert check.exit_code == 1 and check.output.count("could not parse") == 1, check.output
-    assert "reviews/fit.toml: [reviews] could not parse review TOML: Git's conflict marks are in it" in check.output.replace("\\", "/")
+    assert "reviews/fit.toml: could not parse review TOML: Git's conflict marks are in it" in check.output.replace("\\", "/")
 
 
 def test_an_audit_says_a_review_of_an_asset_that_is_not_declared(paper):

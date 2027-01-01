@@ -75,7 +75,7 @@ def test_a_review_file_with_no_date_in_a_date_is_refused_by_every_reader(paper):
     file.write_text(file.read_text(encoding="utf-8").replace('"2026-12-01"', '"yesterday"'), encoding="utf-8", newline="\n")
     for command in (["audit"], ["review", "ls"], ["run", "--check"], ["review", "add", "claim/slope", "--scope", "text", "--verdict", "approved", "--set", "reviewer=cy"]):
         said = _run(paper, *command)
-        words = " ".join(said.output.split()).replace("slope.toml: [reviews] ", "slope.toml: ")  # a check names the table of each problem
+        words = " ".join(said.output.split())
         assert said.exit_code == 1 and "slope.toml: review[0]" in words and SAID in words, (command, said.output)
     assert "No review of ann/rates is counted until it can be read" in _run(paper, "audit").output
     assert file.read_text(encoding="utf-8").count("[[review]]") == 1

@@ -77,7 +77,7 @@ def to_review(pipeline: str, todo: list) -> list:
         return None if item.state == REFUSED else item.to_type(pipeline, who=() if item.state == WRONG else NAME_YOURSELF)
 
     return [
-        {"id": item.asset, "scope": item.scope, "state": item.state, "why": item.why, "rule": "; ".join(item.rules) or None, "to_type": typed(item)}
+        {"id": asset_id(item.asset), "scope": item.scope, "state": item.state, "why": item.why, "rule": "; ".join(item.rules) or None, "to_type": typed(item)}
         for item in todo
     ]
 

@@ -1723,27 +1723,10 @@ def _as_named(path=None) -> Path:
 
 
 def _resolve_active_policy(manifest: dict, project_dir: Path, policy_path=None):
-    """Shared policy precedence: ``--policy`` > pipeline ``[policy]`` > default catalog ``[policy]``.
+    """:func:`chartbook.check.active_policy`, and how to name that policy in a message."""
+    from chartbook.check import active_policy
 
-    :returns: The resolved policy (None for ChartBook's default), and how to name it in a message.
-    """
-    from chartbook.check import read_policy
-    from chartbook.config import get_default_catalog_path
-
-    if policy_path is not None:
-        return read_policy(policy_path)[0], f"the policy in {policy_path}"
-    if manifest["project"]["type"] == "catalog":
-        return manifest.get("policy"), "the catalog policy"
-    if manifest["_policy_declared"]:
-        return manifest.get("policy"), "the pipeline's policy"
-    machine_catalog = get_default_catalog_path()
-    if machine_catalog is not None:
-        try:
-            policy, given = read_policy(machine_catalog)
-            return policy, (f"the policy in {machine_catalog}" if given else "the default policy")
-        except FileNotFoundError:
-            pass
-    return manifest.get("policy"), "the default policy"
+    return active_policy(manifest, policy_path)
 
 
 def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False):
@@ -11653,9 +11636,10 @@ def _role_still_asked(base, entry):
     """The role that a rule of the policy asks a review like *entry* of, and that no review has yet; None where no rule does."""
     from chartbook import reviews as reviews_mod
     from chartbook import to_review
+    from chartbook.check import active_policy
     from chartbook.manifest import load_manifest
 
-    rules = (load_manifest(base).get("policy") or {}).get("reviews") or ()
+    rules = (active_policy(load_manifest(base))[0] or {}).get("reviews") or ()
     kind = reviews_mod.kind_in(entry.asset)
     if not reviews_mod.approves(entry.fields.get("verdict")) or not any(
         to_review.role_asked(rule) and rule["scope"] == entry.scope and kind in (rule.get("kinds") or ()) for rule in rules
