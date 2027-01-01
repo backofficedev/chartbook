@@ -1258,6 +1258,7 @@ def _pdf_of(figure: Mapping[str, Any]) -> bytes:
         axes.set_axisbelow(True)
         for one in axes.get_ygridlines():  # the one at the foot too, which is half outside
             one.set_clip_on(False)
+        locator = None
         if period:
             ends = _places(kind, named)(layout["xaxis"].get("range") or []) or [-math.inf, math.inf]
             at, labels = _names_of_periods(sorted({one for trace in traces for one in trace["x"]}), period, lambda one: ends[0] <= along([one])[0] <= ends[1])
@@ -1290,7 +1291,7 @@ def _pdf_of(figure: Mapping[str, Any]) -> bytes:
         if layout["xaxis"].get("range"):  # a claim's own limits (chartbook.shown)
             axes.set_xlim(*_places(kind, named)(layout["xaxis"]["range"]))
         within = axes.get_xlim()
-        if kind == "date" and not period and len(days) > 1:
+        if locator is not None:
             _say_the_first_year(axes, locator, within)
         patches = [one for one in layout.get("shapes") or [] if one.get("type") == "rect"]
         for one in patches:
