@@ -21,7 +21,7 @@ import pytest
 import tomli_w
 from click.testing import CliRunner
 
-from chartbook import audit, hashing, index, missing, tomlfile
+from chartbook import audit, config, hashing, index, missing, tomlfile
 from chartbook.cli import main
 from chartbook.manifest import load_manifest
 from chartbook.refs import KIND_TABLES
@@ -426,6 +426,66 @@ def test_every_place_says_the_same_of_a_review_after_a_change_and_after_it_is_un
 @pytest.mark.parametrize(("ref", "what", "change", "lapsed"), **_named(OLD_CHANGES))
 def test_every_place_says_the_same_of_a_review_that_0_9_1_recorded(old_paper, tmp_path, ref, what, change, lapsed):
     _changed_and_undone(old_paper, tmp_path, OLD, ref, change, lapsed)
+
+
+def _from_elsewhere(folder: Path, tmp_path: Path, monkeypatch) -> dict[str, dict[str, tuple[str, str]]]:
+    """What is said of the same reviews outside the project: by a catalog of its snapshot, and in a project that takes them for its own, which reads it in each way there is."""
+    round_ = tmp_path / f"elsewhere{len(list(tmp_path.glob('elsewhere*')))}"
+    _git(folder, "add", "-A", "-f", ".", ":!.chartbook")
+    _git(folder, "commit", "--quiet", "--allow-empty", "-m", "Changed")
+    monkeypatch.setenv(config.STORE_ENV_VAR, str(round_ / "store"))
+    ran = _run(folder, "snapshot", "--as-is")
+    assert ran.exit_code == 0, ran.output
+    _write(round_ / "catalog" / "catalog.toml", tomli_w.dumps({"project": {"name": "C"}, "stores": {"mine": str(round_ / "store")}}))
+    records = index.build_index(load_manifest(round_ / "catalog"))["records"]
+    said = {"a catalog": {ref: _of_records([r for r in records if r["kind"] == "Review" and _same(r["asset"], ref)]) for ref in ASSETS}}
+    for way, declared in {"store": {}, "path": {"path": folder.as_posix()}, "git": {"git": folder.as_uri()}}.items():
+        reader = round_ / way
+        _write(reader / "chartbook.toml", tomli_w.dumps({
+            "project": {"id": f"acme/{way}", "name": way}, "dependencies": {PIPELINE: declared}, "policy": {"dependencies": {"reviews": "adopt"}},
+            "claims": {"k": {"name": "K", "body": "Words.", "depends_on": [f"{PIPELINE}:{ref}" for ref in IN_THE_CONE]}},
+        }))
+        _git(reader, "init", "--quiet", "-b", "main")
+        ran = _run(reader, "lock", "inputs")
+        assert ran.exit_code == 0, ran.output
+        cone = _result(_run(reader, "audit", "claim/k", "--json"))["assets"][0]["cone"]
+        said[f"a project that reads it by {way}"] = {ref: _of_lists(one) for ref in IN_THE_CONE for one in cone if _same(one["id"], ref)}
+        assert set(said[f"a project that reads it by {way}"]) == set(IN_THE_CONE)
+    return said
+
+
+def _at_once(changes: list) -> list[dict]:
+    """*changes* in as few rounds as there are changes of one asset: in each round, one of every asset that has one left."""
+    left: dict[str, list] = {}
+    for change in changes:
+        left.setdefault(change[0], []).append(change)
+    return [{ref: of[number] for ref, of in left.items() if number < len(of)} for number in range(max(map(len, left.values())))]
+
+
+#: TODO: said of an old review that holds, and wrong: ``(the place, the asset, what was changed)``, where "" is anything. Take each out with its fix: the test says
+#: when. A snapshot's index has no second hash of a claim, by which a review that 0.8 recorded is known; and a pin from git has no scores of a model
+WRONG_ELSEWHERE = {
+    ("a catalog", "claim/headline", "its reviews are those 0.8 recorded"),
+    ("a project that reads it by git", "model/ar1", ""),
+}
+
+
+@pytest.mark.parametrize("recorded", ["now", "by 0.9.1"])
+def test_whoever_reads_it_from_elsewhere_is_told_the_same(request, tmp_path, monkeypatch, recorded):
+    folder = request.getfixturevalue("paper" if recorded == "now" else "old_paper")
+    fresh, changes = (FRESH, CHANGES) if recorded == "now" else (OLD, OLD_CHANGES)
+    for number, changed in enumerate([{}, *_at_once(changes)]):
+        copy = Path(shutil.copytree(folder, tmp_path / f"round{number}" / "paper"))
+        expected = dict(fresh)
+        for ref, (_, _, change, lapsed) in changed.items():
+            change(copy)
+            expected[ref] = _lapsed(fresh, ref, lapsed)[ref]
+        said = _from_elsewhere(copy, tmp_path, monkeypatch)
+        for place, ref, what in WRONG_ELSEWHERE if recorded != "now" else ():
+            if not what or what == changed.get(ref, ("", ""))[1]:
+                got = said[place].pop(ref)
+                assert got != expected[ref] or changed and not what, f"{place} is right of {ref} now: take it out of WRONG_ELSEWHERE"
+        _agree(said, expected)
 
 
 def test_scores_written_another_way_leave_every_place_as_it_was(old_paper, tmp_path):
