@@ -13,13 +13,12 @@ their word back.
 from __future__ import annotations
 
 import contextlib
-import json
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Optional, Sequence
 
-from chartbook import _say
+from chartbook import _say, jsonfile
 from chartbook import reviews as reviews_mod
 
 AGAIN, NEW, REFUSED, WRONG = "out of date", "none", "not approved", "number to type"
@@ -155,7 +154,7 @@ def _whose_is_it(refused: Sequence[Mapping[str, Any]], revs: Sequence[Mapping[st
             if reviews_mod.reviewer_of(said) == (who[0], False) and reviews_mod.approves(said.get("verdict")):
                 return (
                     f". {reviews_mod.named(said)} approved it, and the earlier review does not say that it was a program's. "
-                    f"If it was, write reviewer_type = {json.dumps(str(said['reviewer_type']), ensure_ascii=False)} in it, in {_say.printable(str(review.get('source_path') or 'its file').removeprefix('./'))}"
+                    f"If it was, write reviewer_type = {jsonfile.dumps(str(said['reviewer_type']), ensure_ascii=False)} in it, in {_say.printable(str(review.get('source_path') or 'its file').removeprefix('./'))}"
                 )
     return ""
 

@@ -4662,7 +4662,7 @@ def _answer_frozen(report, found) -> None:
         try:
             listing = missing.find(report.failed.directory, only=absent)
         except (missing.NoOrder, SnapshotError, StoreError, OSError, ValueError):
-            pass  # each problem is said all the same
+            pass  # a store that went away since the check, too: each problem that the check found is said all the same
     lines, to_type = _problems_said(found, found.stops)
     if absent == {one.dependency for one in found.stops} and listing is not None and listing.keys >= absent:
         said = missing.said(listing, again="chartbook run --frozen")
