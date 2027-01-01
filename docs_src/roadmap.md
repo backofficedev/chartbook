@@ -247,11 +247,26 @@ Found while 0.9.2 was made:
 - A git pin that moves while its content is the same does not say `moved to`.
 - A review of a whole dependency that is out of date is not in `chartbook review ls`.
 - On the pages of one snapshot, a badge follows the rules for reviews that the project had at that commit, and not those of a catalog.
-- On a catalog made with Sphinx, a claim's page can link to a table's cell that the table's page does not have.
+- On a site made with Sphinx or MkDocs, a link to a table's cell opens the table's page and not the cell, math in a claim is shown as
+  `$x^2$` in a catalog, and a README's link to a file of the repository leads nowhere. With Sphinx, a wide table in a note makes the
+  page wider than a phone.
+- On a React site, Back from a claim opens the first page of a long list, and a page that is opened by a link is not announced to a
+  screen reader.
+- In a column of numbers, whole ones get a comma and others do not: `12,345` and `13579.5`.
 - `chartbook store export ID --latest` in the sharing guide needs `--store` for a project in two stores.
 - "The commit is not pushed" is said of a commit that came from the remote.
 - A claim could point at a view of a chart, a table or a dataset, as it points at a number.
 - `chartbook run --snapshot` builds before it finds that its store is away. It could say so before.
+- A results file taken back with git (`git checkout claims`) after a build is not made again: `doit` looks at what a step reads, and
+  not at what its output holds. The run, the audit and the snapshot then agree on the numbers of before. Delete such a file instead,
+  and the next run makes it. ChartBook could notice that a claim's file is not the one the last build left.
+- "Why is this number not last month's" has an answer, `chartbook index diff`, that needs the paths of two files in the store. It could
+  take two commits from `chartbook ls versions`.
+- `chartbook restore` ends with 0 in a shallow clone where it put nothing back.
+- A checkout that may not be written to gives a bare `Permission denied` from `docs build`, `publish` and `export tex`.
+- A rejected note, chart or dependency's asset that no claim rests on is in `chartbook review ls`, and not in `chartbook audit`.
+- `chartbook run` still offers `chartbook snapshot` where this commit has its snapshot already.
+- The audit of a project that pins many claims reads each one's files: 150 claims take a second, where 0.9.1 took 0.6.
 
 Found by three reviews of all that changed since 0.9.0, on 2026-12-31:
 
