@@ -10,7 +10,7 @@ import polars as pl
 import pytest
 from click.testing import CliRunner
 
-from chartbook import charts, textcharts
+from chartbook import charts, formulas, hashing, textcharts
 from chartbook.check import run_checks
 from chartbook.cli import main
 from chartbook.resolve import UnsupportedReferenceError
@@ -94,12 +94,23 @@ def test_what_depends_on_says_already_stays(tmp_path):
         ('data = "dataframe/treasury_yields"\ny = ["dgs10", "dgs10"]', "names 'dgs10' twice"),
         ('data = "dataframe/treasury_yields"\ny = ["a b"]', "cannot be part of an address"),
         ('data = "dataframe/treasury_yields"\ny = ["a", "b", "c", "d", "e", "f", "g", "h", "i"]', "at most 8"),
-        ('data = "dataframe/treasury_yields"\ny.slope = "dgs10 - dgs2"', "is a formula, and ChartBook draws no formulas yet"),
+        ('data = "dataframe/treasury_yields"\ny.slope = "dgs10 ** 2"', "'dgs10 ** 2' is not read. A formula has series, numbers"),
+        ('data = "dataframe/treasury_yields"\ny.slope = "log(dgs10)"', "'log(dgs10)' is not read"),
+        ('data = "dataframe/treasury_yields"\ny.slope = "10-year yield"', 'If it is the name of a column, write y.slope = { column = "10-year yield" }'),
+        ('data = "dataframe/treasury_yields"\ny.slope = "1 + 2"', "it names no series"),
+        ('data = "dataframe/treasury_yields"\ny = "dgs10 - dgs2"', 'Write y.short_key = "dgs10 - dgs2"'),
+        ('data = "dataframe/treasury_yields"\ny = ["dgs10 - dgs2"]', 'Give the line a short key: y.short_key = "dgs10 - dgs2"'),
+        ('data = "dataframe/treasury_yields"\ny.slope = { formula = "dgs10 - dgs2", column = "dgs10" }', "a line is one of the two"),
+        ('data = "dataframe/treasury_yields"\ny.dgs10 = { unit = "pct" }', "is said where the dataframe is declared: series.dgs10.unit"),
+        ('data = "dataframe/treasury_yields"\ny2 = ["dgs10"]', "`y`, what to draw of it, is missing"),
+        ('data = "dataframe/treasury_yields"\ny = ["dgs10"]\ny2 = []', "`y2` is empty: name at least one series to draw, or remove it"),
+        ('data = "dataframe/treasury_yields"\ny = ["dgs10"]\ny2 = ["dgs10"]', "`y` and `y2` both have 'dgs10'"),
+        ('data = "dataframe/treasury_yields"\ny = ["dgs10"]\ntype = "pie"', 'type = "pie" is not one that ChartBook draws. It is one of: line, bar'),
+        ('data = "dataframe/treasury_yields"\ny = ["a", "b", "c", "d", "e"]\ny2 = ["f", "g", "h", "i"]', "The chart has 9 lines"),
         ('data = "dataframe/treasury_yields"\ny.dgs10 = { lable = "10" }', "has 'lable', which is not read"),
         ('data = "dataframe/treasury_yields"\ny = ["dgs10"]\npath = "./x.html"', "Remove `path`; or, if a script draws the chart"),
         ('data = ["dataframe/treasury_yields"]\ny = ["dgs10"]', "`data` is a list"),
-        ('data = "dataframe/treasury_yields"\ny = ["dgs10"]\ny2 = ["dgs2"]', "A second axis is not there yet"),
-        ('data = "dataframe/treasury_yields"\ny = ["dgs10"]\nkind = "bar"', "draws lines, and no other kind yet"),
+        ('data = "dataframe/treasury_yields"\ny = ["dgs10"]\nkind = "bar"', "its `type`: write type = \"bar\""),
         ('data = "dataframe/treasury_yields"\ny = ["dgs10"]\nsources_line = " "', "`sources_line` is empty"),
         ('data = "dataframe/treasury_yields"\ny = ["dgs10"]\ncaption = 3', "`caption` is text"),
     ],
@@ -187,7 +198,7 @@ def test_a_column_that_is_not_there_is_named_with_the_one_meant(tmp_path):
 
 def test_lines_of_two_units_are_not_put_on_one_axis(tmp_path):
     head = HEAD.replace('name = "2-year Treasury yield", unit = "pct"', 'name = "2-year", unit = "bps"')
-    assert "'two' is in bps and 'dgs10' in pct" in _refused(_project(tmp_path, head=head))
+    assert "'dgs10' is in pct and 'two' in bps, and one axis has one unit. Draw one of them by the axis on the right, y2 = [\"two\"]" in _refused(_project(tmp_path, head=head))
 
 
 def test_a_line_with_no_unit_is_not_drawn_on_the_axis_of_another(tmp_path):
@@ -271,8 +282,8 @@ def test_a_number_has_the_address_that_a_browser_gives_it(tmp_path):
         ("two/2026-12-29", "The nearest are 2026-12-28 and 2026-12-31."),  # a gap has no value to cite
         ("dgs10/2027-01-05", "The nearest is 2026-12-31."),
         ("dgs1/2026-12-31", "has no line 'dgs1'. Did you mean 'dgs10'?"),
-        ("dgs10", "a point has its date too, such as #dgs10/2026-12-31"),
-        ("dgs10/2026-12-31/x", "more than a line and a date"),
+        ("dgs10", "a point also has its place along the axis, such as #dgs10/2026-12-31"),
+        ("dgs10/2026-12-31/x", "more than a line and a place along the axis"),
     ],
 )
 def test_an_address_that_is_no_point_says_which_is(tmp_path, part, said):
@@ -559,6 +570,155 @@ def test_a_project_of_charts_alone_needs_no_build_script(tmp_path, monkeypatch):
     done = CliRunner().invoke(main, ["run", "--project-dir", str(folder)])
     assert done.exit_code == 0, done.output
     assert (folder / "_output/charts/yields.pdf").is_file()
+
+
+# --- formulas, a second axis, and bars ---------------------------------------------------------
+
+
+def _with(lines: str) -> str:
+    return CHART.replace('y = ["dgs10", "two"]', lines)
+
+
+def test_a_formula_is_computed_without_the_noise_of_the_arithmetic_and_cited_as_any_line(tmp_path):
+    folder = _project(tmp_path, _with('y.slope = "dgs10 - two"').replace('docs = "Yields."', 'docs = "It was [0.66 pp](cb:chart/yields#slope/2026-12-31)."'))
+    (line,) = _draw(folder)["data"]
+    assert (line["x"], line["y"]) == (["2026-12-28", "2026-12-31"], [0.6, 0.66])  # none where one of the two has none
+    assert (line["name"], line["meta"]) == ("slope", {"series": "slope", "unit": "pp"})
+    assert _problems(folder) == []
+    (folder / "chartbook.toml").write_text((folder / "chartbook.toml").read_text(encoding="utf-8").replace("0.66 pp", "0.67 pp"), encoding="utf-8", newline="\n")
+    assert any("the text says '0.67 pp', the data says '0.66 pp'" in one for one in _problems(folder))
+
+
+@pytest.mark.parametrize(
+    ("formula", "numbers"),
+    [("dgs10 - dgs2", 3.0), ("(dgs10 + dgs2) / 2", 2.5), ("-dgs2 + 2 * dgs10", 7.0), ("dgs10 / dgs2 / 2", 2.0), ("dgs10 - (dgs2 - 1)", 4.0), ("1e1 * dgs2", 10.0), ("+dgs2", 1.0)],
+)
+def test_a_formula_is_read_as_it_is_in_arithmetic(tmp_path, formula, numbers):
+    bare = HEAD.replace(', unit = "pct"', "")
+    figure = _draw(_project(tmp_path, _with(f'y.it = "{formula}"'), bare, dgs10=[4, 4, 4], dgs2=[1, 1, 1]))
+    assert figure["data"][0]["y"] == [numbers] * 3
+
+
+@pytest.mark.parametrize(
+    ("formula", "of", "unit"),
+    [
+        ("a - b", "pct pct", "pp"), ("a + b", "pct pct", "pct"), ("a - b + b", "pct pct", "pct"), ("a - (b - b)", "pct pct", "pct"), ("a + b", "pct pp", "pct"),
+        ("a + b", "pp pp", "pp"), ("-(a - b)", "pct pct", "pp"), ("a - 2", "pct pct", "pp"), ("a - b", "pct/yr pct/yr", "pp/yr"), ("a - b", "USD:B USD:B", "USD:B"),
+        ("a * 100", "pct pct", "?"), ("a / b", "USD:B USD:B", "?"), ("100 * (a - b) + b", "pct pct", "?"), ("a * b", "- -", None), ("a - b", "pct -", "?"), ("2 * 3 * a", "- -", None),
+    ],
+)
+def test_what_a_formula_is_in_follows_from_its_series_or_is_asked_for(formula, of, unit):
+    stored = dict(zip("ab", (None if one == "-" else one for one in of.split())))
+    assert formulas.unit_of(formulas.parse(formula), stored) == unit
+
+
+def test_two_units_are_not_added(tmp_path):
+    with pytest.raises(formulas.FormulaError, match="subtracts numbers in two units, pct and bps"):
+        formulas.unit_of(formulas.parse("a - b"), {"a": "pct", "b": "bps"})
+    said = _refused(_project(tmp_path, _with('y.it = "dgs10 + two"'), HEAD.replace('yield", unit = "pct" }\nseries.two', 'yield", unit = "bps" }\nseries.two')))
+    assert "chart/yields is not drawn: y.it" in said and "two units, bps and pct" in said
+
+
+def test_a_unit_that_does_not_follow_is_asked_for_and_one_that_is_wrong_refused(tmp_path):
+    said = _refused(_project(tmp_path, _with('y.it = "100 * (dgs10 - two)"')))
+    assert 'Say it: y.it = { formula = "100 * (dgs10 - two)", unit = "bps" }' in said
+    figure = _draw(_project(tmp_path, _with('y.it = { formula = "100 * (dgs10 - two)", unit = "bps", label = "Slope" }')))
+    assert (figure["data"][0]["y"], figure["data"][0]["name"], figure["layout"]["yaxis"]["title"]["text"]) == ([60, 66], "Slope", "Basis points")
+    assert "is in pp, and the chart says bps" in _refused(_project(tmp_path, _with('y.it = { formula = "dgs10 - two", unit = "bps" }')))
+    assert _draw(_project(tmp_path, _with('y.it = { formula = "dgs10 - two", unit = "pct" }')))["data"][0]["meta"]["unit"] == "pct"
+
+
+def test_a_difference_stands_beside_the_rates_it_is_of(tmp_path):
+    figure = _draw(_project(tmp_path, _with('y.slope = "dgs10 - two"\ny.dgs10 = {}')))
+    assert [t["meta"]["unit"] for t in figure["data"]] == ["pp", "pct"]
+    assert figure["layout"]["yaxis"]["title"]["text"] == "Percent"
+
+
+def test_a_formula_that_cannot_be_drawn_says_why(tmp_path):
+    assert "has no column 'dsg2'. Did you mean 'dgs2'?" in _refused(_project(tmp_path, _with('y.it = "dgs10 - dsg2"')))
+    assert "'it', dgs10 / two, of dataframe/treasury_yields is infinite where date is 2026-12-28" in _refused(_project(tmp_path, _with('y.it = { formula = "dgs10 / two", unit = "decimal" }'), dgs2=[0.0, 1.0, 1.0]))
+    said = _refused(_project(tmp_path, _with('y.it = "dgs10 - two"'), dgs10=[1.0, None, 1.0], dgs2=[None, 1.0, None]))
+    assert "No row has all of its series" in said
+    said = _refused(_project(tmp_path, _with('y.it = "a-b"'), **{"a-b": [1, 2, 3]}))
+    assert 'is read as a formula. Write y.it = { column = "a-b" }' in said
+
+
+def test_a_second_axis_has_a_unit_of_its_own_and_its_lines_say_that_they_are_read_there(tmp_path):
+    folder = _project(tmp_path, _with('y = ["dgs10"]\ny2.slope = { formula = "100 * (dgs10 - two)", unit = "bps", label = "Slope" }'))
+    figure = _draw(folder)
+    assert [(t["name"], t.get("yaxis")) for t in figure["data"]] == [("10-year Treasury yield", None), ("Slope (right axis)", "y2")]
+    assert [figure["layout"][axis]["title"]["text"] for axis in ("yaxis", "yaxis2")] == ["Percent", "Basis points"]
+    assert figure["layout"]["yaxis2"]["tickmode"] == "auto"  # round numbers, not those beside the left axis' ticks
+    assert charts.get("chart/yields#slope/2026-12-31", project_dir=folder).value == 66
+    both = _refused(_project(tmp_path, _with('y = ["dgs10"]\ny2.a = { formula = "100 * dgs10", unit = "bps" }\ny2.two = {}')))
+    assert "one axis has one unit. Make two charts" in both
+
+
+def test_moving_a_line_to_the_other_axis_makes_the_drawn_chart_out_of_date(tmp_path):
+    folder = _project(tmp_path)
+    _draw(folder)
+    _project(tmp_path, _with('y = ["dgs10"]\ny2 = ["two"]'))
+    assert any("has changed since it was drawn" in one for one in _problems(folder))
+
+
+def test_bars_over_dates_with_a_line_by_the_axis_on_the_right(tmp_path):
+    figure = _draw(_project(tmp_path, _with('type = "bar"\ny = ["two"]\ny2 = ["dgs10"]')))
+    bars, line = figure["data"]
+    assert (bars["type"], bars["x"], bars["y"]) == ("bar", ["2026-12-28", "2026-12-31"], [3.5, 3.52])  # no bar where there is no value
+    assert (line["type"], line["yaxis"]) == ("scatter", "y2")
+    assert figure["layout"]["hovermode"] == "closest"
+
+
+HOLDERS = HEAD.replace('date_col = "date"\n', "")
+OVER_NAMES = CHART.replace('y = ["dgs10", "two"]', 'x = "holder"\ntype = "bar"\ny = ["dgs10", "two"]')
+
+
+@pytest.mark.parametrize("dtype", [pl.String, pl.Categorical])
+def test_bars_over_names_stand_in_the_order_of_the_rows_and_are_cited_by_name(tmp_path, dtype):
+    names = ["Non-bank dealers", "Banks", "Foreign & other"]
+    folder = _project(tmp_path, OVER_NAMES, HOLDERS, holder=pl.Series(names, dtype=dtype))
+    figure = _draw(folder)
+    assert figure["layout"]["xaxis"]["categoryarray"] == names and figure["layout"]["xaxis"]["type"] == "category"
+    assert charts.get("chart/yields#dgs10/Foreign-other", project_dir=folder).value == 4.18
+    assert charts.get("chart/yields#dgs10/Non-bank-dealers", project_dir=folder).value == 4.1
+    _project(tmp_path, OVER_NAMES.replace('docs = "Yields."', 'docs = "[4.12%](cb:chart/yields#dgs10/Banks)"'), HOLDERS, holder=names)
+    assert _problems(folder) == []
+
+
+def test_names_that_one_address_would_be_of_are_refused(tmp_path):
+    said = _refused(_project(tmp_path, OVER_NAMES, HOLDERS, holder=["A & B", "A / B", "C"]))
+    assert "'A & B' and 'A / B'" in said and "have one address (#dgs10/A-B)" in said
+    assert "more than one row where holder is A" in _refused(_project(tmp_path, OVER_NAMES, HOLDERS, holder=["A", "C", "A"]))
+    assert 'write type = "bar"' in _refused(_project(tmp_path, OVER_NAMES.replace('type = "bar"\n', ""), HOLDERS, holder=["A", "B", "C"]))
+    assert "over which there is no line" in _refused(_project(tmp_path, OVER_NAMES.replace('["dgs10", "two"]', '["dgs10"]\ny2 = ["two"]'), HOLDERS, holder=["A", "B", "C"]))
+
+
+def test_a_bar_over_a_name_with_no_letter_of_an_address_is_drawn_and_has_none(tmp_path):
+    folder = _project(tmp_path, OVER_NAMES, HOLDERS, holder=["日本", "中国", "Other"])
+    _draw(folder)
+    with pytest.raises(KeyError, match="Other"):
+        charts.get("chart/yields#dgs10", project_dir=folder)
+    assert charts.get("chart/yields#dgs10/Other", project_dir=folder).value == 4.18
+
+
+@pytest.mark.parametrize("chart", [_with('type = "bar"\ny = ["dgs10", "two"]'), _with('type = "bar"\ny = ["two"]\ny2 = ["dgs10"]'), _with('y = ["two"]\ny2.slope = "dgs10 - two"')])
+def test_the_pdf_of_each_is_drawn_and_is_the_same_bytes_again(tmp_path, chart):
+    folder = _project(tmp_path, chart, dgs2=[3.5, -1.0, 3.52])
+    textcharts.draw(folder)
+    pdf = folder / "_output/charts/yields.pdf"
+    first = pdf.read_bytes()
+    pdf.unlink()
+    textcharts.draw(folder)
+    assert first.startswith(b"%PDF") and pdf.read_bytes() == first
+
+
+def test_a_formula_is_part_of_the_method_that_is_reviewed(tmp_path):
+    def defined(chart: str) -> str:
+        folder = _project(tmp_path, chart)
+        return hashing.definition_hashes("chart", load_manifest(folder)["charts"]["yields"], folder)[0]
+
+    made = [defined(_with(one)) for one in ('y.it = "dgs10 - two"', 'y.it = "two - dgs10"', 'y = ["dgs10"]\ny2 = ["two"]', 'type = "bar"\ny = ["dgs10", "two"]', 'y = ["dgs10", "two"]')]
+    assert len(set(made)) == len(made)
 
 
 def _typed(folder: Path, *words: str, code: int = 0) -> str:

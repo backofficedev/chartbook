@@ -7,14 +7,15 @@ export type ChartPoint = { trace: number; index: number; x: string | number; y: 
 /** Whether ChartBook drew the figure, so that its points have addresses. */
 export const hasPoints = (fig: PlotFigure | null | undefined): boolean => fig?.layout?.meta?.chartbook === "text";
 
-/** A place along the axis as an address has it: a time without its colons and a number without its plus sign, which an address does not take (`as_address` of chartbook.textcharts). */
-const place = (x: unknown): string => String(x).replaceAll(":", "-").replaceAll("+", "");
+/** A place along the axis as an address has it (`as_address` of chartbook.textcharts): letters, digits, `.`, `_` and `-`. A time has dashes for its colons, a name one for what stands between its words, and a number no plus sign. */
+const place = (x: unknown): string => (typeof x === "string" ? x.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") : String(x).replaceAll("+", ""));
 
 /** The address of one point; undefined where the figure gives it none, or there is no value there. */
 export function addressOf(fig: PlotFigure, trace: number, index: number): string | undefined {
   const t = hasPoints(fig) ? fig.data[trace] : undefined;
   const series = t?.meta?.series;
-  return typeof series === "string" && Array.isArray(t.x) && typeof t.y?.[index] === "number" ? `${series}/${place(t.x[index])}` : undefined;
+  const at = Array.isArray(t?.x) && typeof t.y?.[index] === "number" ? place(t.x[index]) : "";
+  return typeof series === "string" && at ? `${series}/${at}` : undefined;
 }
 
 /** The point an address names; null where the chart has none there. */
@@ -25,14 +26,19 @@ export function findPoint(fig: PlotFigure, address: string): ChartPoint | null {
   const trace = fig.data.findIndex((t) => t?.meta?.series === series);
   const t = fig.data[trace];
   if (!t || !Array.isArray(t.x) || !Array.isArray(t.y)) return null;
-  const index = t.x.findIndex((x: unknown) => place(x) === at || (typeof x === "number" && at !== "" && Number(at) === x));
+  const index = t.x.findIndex((x: unknown) => (at !== "" && place(x) === at) || (typeof x === "number" && at !== "" && Number(at) === x));
   const y = t.y[index];
   return typeof y === "number" ? { trace, index, x: t.x[index], y, name: String(t.name ?? series), unit: typeof t.meta.unit === "string" ? t.meta.unit : undefined } : null;
 }
 
-/** The figure as it is drawn, with a dot on one of its points. */
+/** The figure as it is drawn, with a dot on one of its points; of bars, with the others paler. */
 export function withPoint(drawn: PlotFigure, point: ChartPoint, surface: string): PlotFigure {
-  const color = drawn.data.at(point.trace)?.line?.color;
-  const dot = { type: "scatter", mode: "markers", x: [point.x], y: [point.y], marker: { size: 12, color, line: { color: surface, width: 2 } }, showlegend: false, hoverinfo: "skip", cliponaxis: false };
+  const trace = drawn.data.at(point.trace);
+  if (trace?.type === "bar") {
+    const paler = (t: any, i: number) => (t?.type === "bar" ? { ...t, marker: { ...t.marker, opacity: t.x.map((_: unknown, at: number) => (i === point.trace && at === point.index ? 1 : 0.35)) } } : t);
+    return { ...drawn, data: drawn.data.map(paler) };
+  }
+  const color = trace?.line?.color;
+  const dot = { type: "scatter", mode: "markers", x: [point.x], y: [point.y], marker: { size: 12, color, line: { color: surface, width: 2 } }, showlegend: false, hoverinfo: "skip", cliponaxis: false, ...(trace?.yaxis && { yaxis: trace.yaxis }) };
   return { ...drawn, data: [...drawn.data, dot] };
 }

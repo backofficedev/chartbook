@@ -38,3 +38,21 @@ test("the lines of a chart ChartBook drew take the site's colours, in the dark t
   assert.equal(marked.data[2].marker.color, "#bbb222");
   assert.equal(drawn.data.length, 2);
 });
+
+test("a bar over a name has an address of its words, and is marked by paling the others", () => {
+  const bars = { data: [{ type: "bar", x: ["Banks", "Foreign & other", "日本"], y: [1, 2, 3], meta: { series: "y2026" } }, { type: "bar", x: ["Banks"], y: [4], meta: { series: "y2025" } }], layout: { meta: { chartbook: "text" } } };
+  assert.equal(addressOf(bars, 0, 1), "y2026/Foreign-other");
+  assert.equal(addressOf(bars, 0, 2), undefined);
+  const point = findPoint(bars, "y2026/Foreign-other")!;
+  assert.deepEqual([point.y, point.x], [2, "Foreign & other"]);
+  assert.equal(findPoint(bars, "y2026/"), null);
+  const marked = withPoint(bars, point, "#fff");
+  assert.deepEqual(marked.data.map((t) => t.marker.opacity), [[0.35, 1, 0.35], [0.35]]);
+  assert.equal(bars.data[0].marker, undefined);
+});
+
+test("the dot of a point that is read on the right stands by that axis", () => {
+  const right = { ...fig(), data: [fig().data[0], { ...fig().data[1], yaxis: "y2" }] };
+  assert.equal(withPoint(right, findPoint(right, "dgs2/2026-12-31")!, "#fff").data[2].yaxis, "y2");
+  assert.equal("yaxis" in withPoint(right, findPoint(right, "dgs10/2026-12-31")!, "#fff").data[2], false);
+});

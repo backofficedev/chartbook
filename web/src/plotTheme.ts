@@ -98,7 +98,7 @@ function ownColor(t: any): string | undefined {
 export function themeFigure(fig: PlotFigure, compact: boolean, palette: PlotPalette): PlotFigure {
   const { ink, ink2, ink3, line, lineStrong, surface, series } = palette;
   // The colours of a chart ChartBook drew (chartbook.textcharts) are this site's, in the light: taken anew, for the dark too
-  if (fig.layout?.meta?.chartbook === "text") fig = { ...fig, data: fig.data.map((t) => ({ ...t, line: { ...t.line, color: undefined } })) };
+  if (fig.layout?.meta?.chartbook === "text") fig = { ...fig, data: fig.data.map((t) => (t.type === "bar" ? { ...t, marker: { ...t.marker, color: undefined } } : { ...t, line: { ...t.line, color: undefined } })) };
   const template = fig.layout?.template;
   const given = fig.layout?.colorway ?? template?.layout?.colorway;
   const colorway: string[] | null =

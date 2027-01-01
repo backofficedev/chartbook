@@ -44,9 +44,9 @@ class ChartData(ClaimData):
         assert isinstance(line, ClaimVector)
         known = list(line.values)
         if len(segments) == 1:
-            raise KeyError(f"{segments[0]!r} is a line of {self.ref}: a point has its date too, such as #{segments[0]}/{known[-1]}.")
+            raise KeyError(f"{segments[0]!r} is a line of {self.ref}: a point also has its place along the axis, such as #{segments[0]}/{known[-1]}.")
         if len(segments) > 2:
-            raise KeyError(f"#{part} has more than a line and a date. A point is written #{segments[0]}/{known[-1]}.")
+            raise KeyError(f"#{part} has more than a line and a place along the axis. A point is written #{segments[0]}/{known[-1]}.")
         at = segments[1]
         if at not in line.values:
             at = _as_a_number(at)

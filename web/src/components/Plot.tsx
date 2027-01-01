@@ -158,7 +158,7 @@ export function Plot({
     <div>
       {toolbar && (
         <div className="mb-3 flex items-center justify-between gap-3">
-          <div className="flex gap-0.5 rounded-lg bg-surface-2 p-0.5">
+          <div className={cx("flex gap-0.5 rounded-lg p-0.5", dated && "bg-surface-2")}>
             {dated &&
               RANGES.map((r) => (
                 <button
