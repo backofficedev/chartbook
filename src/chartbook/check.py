@@ -149,6 +149,8 @@ class Problem:
             return f"{shown}:{self.line}: {section}{self.message}"
         if self.message.startswith(f"[{self.table}] "):  # it says where by itself: [project] tex_files[0] = ...
             return f"{shown}: {self.told()}"
+        if self.table == "reviews" and not self.field:  # a review file has no such table: it says review[0]
+            return f"{shown}: {self.told()}"
         if not self.field:  # a fault of the whole table: no key to name
             return f"{shown}: [{self.table}] {self.told()}"
         return f"{shown}: [{self.table}] {self.field}: {self.told()}"
@@ -545,6 +547,31 @@ def read_policy(path: Union[str, Path]) -> tuple[dict, bool]:
 #: ``[scripts] build``; ``[project] build``, the old place, is still read as
 #: the same thing, so either satisfies a policy's ``project = ["build"]``.
 PROJECT_FIELDS_WRITTEN_IN = {"build": "scripts"}
+
+
+def active_policy(manifest: dict, policy_path: Union[str, Path, None] = None) -> tuple[Optional[dict], str]:
+    """The policy that holds for a project: ``--policy``, else its own ``[policy]``, else the one of this machine's catalog.
+
+    Every command that says whether a rule is met asks here, so that none says "Nothing to review" where another fails.
+
+    :returns: The resolved policy (None for ChartBook's default), and how to name it in a message.
+    """
+    from chartbook.config import get_default_catalog_path
+
+    if policy_path is not None:
+        return read_policy(policy_path)[0], f"the policy in {policy_path}"
+    if manifest["project"]["type"] == "catalog":
+        return manifest.get("policy"), "the catalog policy"
+    if manifest["_policy_declared"]:
+        return manifest.get("policy"), "the pipeline's policy"
+    machine_catalog = get_default_catalog_path()
+    if machine_catalog is not None:
+        try:
+            policy, given = read_policy(machine_catalog)
+            return policy, (f"the policy in {machine_catalog}" if given else "the default policy")
+        except FileNotFoundError:
+            pass
+    return manifest.get("policy"), "the default policy"
 
 
 def check_required_fields(

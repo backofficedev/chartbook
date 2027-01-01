@@ -4922,6 +4922,7 @@ def make(
     ask: bool = True,
     complete: bool = False,
     let_through: tuple = (),
+    own_scores: Optional[Mapping[str, dict]] = None,
 ) -> SnapshotReport:
     """Make a snapshot of a pipeline: what it has built, at the commit it is on.
 
@@ -4947,6 +4948,8 @@ def make(
     :param made_at: The time to record, for a test; now by default.
     :param let_through: Why this snapshot would have been refused, where its owner takes the folder as it is
         (``--as-is``; :func:`chartbook.built.let_through`): its record says so.
+    :param own_scores: The scores to record for a model, by its reference, where those on disk are another
+        version's (:func:`own_scores_of`).
     :param built_by_run: Whether the build was run by the command that is
         making this snapshot (``chartbook run --snapshot``).
     :param ignoring: File names that may be uncommitted; see
@@ -5047,7 +5050,7 @@ def make(
         _warn_if_derived_id_changed(directory, pipeline, code, stores)
         report = _make_in(
             directory, pipeline, code, targets[0], made_at, built_by_run, deep, stood_in, also=tuple(targets[1:]), complete=complete,
-            unchanged=unchanged, let_through=let_through,
+            unchanged=unchanged, let_through=let_through, own_scores=own_scores,
         )
         if len(targets) > 1:
             from chartbook.transfer import NotWholeThere, copy_snapshot
@@ -5080,7 +5083,7 @@ def make(
     store = store if store is not None else default_store()
     stood_in = _check_lineage(directory, pipeline, store, deep, displays := [])
     _warn_if_derived_id_changed(directory, pipeline, code, store)
-    report = _make_in(directory, pipeline, code, store, made_at, built_by_run, deep, stood_in, complete=complete, unchanged=unchanged, let_through=let_through)
+    report = _make_in(directory, pipeline, code, store, made_at, built_by_run, deep, stood_in, complete=complete, unchanged=unchanged, let_through=let_through, own_scores=own_scores)
     report.without_displays = displays
     return report
 
@@ -5247,7 +5250,8 @@ def _refuse_untrusted_queries(directory: Path, pipeline: str, raw: dict) -> None
 
 def _make_in(directory: Path, pipeline: str, code: "Code", store: Store, made_at: Optional[str],
              built_by_run: bool, deep: bool, stood_in: Optional[dict] = None, also: tuple = (),
-             complete: bool = False, unchanged: Callable[[], None] = lambda: None, let_through: tuple = ()) -> SnapshotReport:
+             complete: bool = False, unchanged: Callable[[], None] = lambda: None, let_through: tuple = (),
+          own_scores: Optional[Mapping[str, dict]] = None) -> SnapshotReport:
     """Write the snapshot to one store, its lineage already checked (:func:`_check_lineage`); *also* are the other stores it is then sent to."""
     raw, _ = read_merged_manifest(directory)
     check_within(directory, pipeline)
@@ -5272,7 +5276,7 @@ def _make_in(directory: Path, pipeline: str, code: "Code", store: Store, made_at
         try:
             report = _make(
                 directory, pipeline, code, raw, store, pending, made_at, built_by_run, deep, stood_in, staging=Path(staging), also=also,
-                complete=complete, unchanged=unchanged, let_through=let_through,
+                complete=complete, unchanged=unchanged, let_through=let_through, own_scores=own_scores,
             )
             report.stores = [str(store)]
             report.new_store = new_store
@@ -5446,7 +5450,8 @@ def _said_built(snapshot: Snapshot) -> Snapshot:
 
 def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store, pending, made_at: str,
           built_by_run: bool, deep: bool, stood_in: Optional[dict] = None, staging: Optional[Path] = None,
-          also: tuple = (), complete: bool = False, unchanged: Callable[[], None] = lambda: None, let_through: tuple = ()) -> SnapshotReport:
+          also: tuple = (), complete: bool = False, unchanged: Callable[[], None] = lambda: None, let_through: tuple = (),
+          own_scores: Optional[Mapping[str, dict]] = None) -> SnapshotReport:
     """The rest of :func:`make`, once the snapshot is begun: what is put in it, and whether it is written.
 
     :param staging: A folder for what is staged for the snapshot, which the
@@ -5531,7 +5536,7 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
         record = asset_record(ref, pipeline, declared_path, stored, found.single, keep=str(local) in marked, reading=reading,
                               locked=str(local) in locked)
         if local.kind == "model":
-            scores = _scores(directory, (raw.get("models") or {}).get(local.name))
+            scores = (own_scores or {}).get(str(local)) or _scores(directory, (raw.get("models") or {}).get(local.name))
             if scores is not None:
                 # Kept with the version, so two versions can be compared
                 # after the metrics file has been written over
@@ -5784,7 +5789,7 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
     index_skipped = None
     stored = dict(snapshot.stored)
     try:
-        index, stored["index"] = _put_index(_version_index(directory), pending, staging)
+        index, stored["index"] = _put_index(_version_index(directory, own_scores or {}), pending, staging)
     except Exception as error:  # noqa: BLE001 - whatever the docs build would have raised
         said = str(error).strip()
         index, index_skipped = None, said.splitlines()[0].rstrip(".") if said else type(error).__name__
@@ -6226,7 +6231,7 @@ def _rows_of(name: str, record: dict, path: Path, entry, reading: Optional[dict]
 INDEX_FILE = "index.json"
 
 
-def _version_index(directory: Path) -> dict:
+def _version_index(directory: Path, own_scores: Mapping[str, dict]) -> dict:
     """The pipeline's own index as a docs build of its folder would write it now, published.
 
     Published: no path of this machine is in it, so it may sit in a store a
@@ -6235,6 +6240,8 @@ def _version_index(directory: Path) -> dict:
     as a docs build hashes it; the cost of that is the price of an index
     that says exactly what a build of this commit would say. The manifest's
     warnings are passed on, saying where they come from.
+
+    :param own_scores: As for :func:`make`: a model's page shows the scores the snapshot records.
     """
     import os
     import warnings
@@ -6266,6 +6273,9 @@ def _version_index(directory: Path) -> dict:
         # The manifest's own are its words, as a command that has read it before says them
         said = str(warning.message) if number < of_the_manifest else f"While recording the version's index: {warning.message}"
         warnings.warn(said, UserWarning, stacklevel=3)
+    for record in built["records"]:
+        if record.get("kind") == "Model" and f"model/{record['ref']['name']}" in own_scores:
+            record["metrics"] = jsonfile.in_words(own_scores[f"model/{record['ref']['name']}"])
     return index_module.published(built)
 
 
@@ -8349,6 +8359,15 @@ def _scores_beside(directory: Path, entry: object, record: Mapping) -> str:
     return "" if same else declared
 
 
+#: Said where a snapshot is made of a model beside the scores of another version
+ITS_OWN_SCORES = "The snapshot has the scores of this branch's version, and not those."
+
+
+def own_scores_of(mixed: Iterable[KeptOtherwise]) -> dict[str, dict]:
+    """The scores that a snapshot is to record for the models of :func:`refuse_another_branchs`, whose scores on disk are another version's: each version's own."""
+    return {one.name: one.own.assets[one.name]["metrics"] for one in mixed}
+
+
 def put_back_said(otherwise: list, directory: Union[str, Path]) -> tuple:
     """How the versions of :func:`kept_otherwise` are had again: what to do, and the command to type then; empty for none. Nothing puts a file over one that is there, so a person deletes that first."""
     if not otherwise:
@@ -8830,6 +8849,8 @@ def _restore_scores(wanted: list, raw: dict, declared: dict, directory: Path, st
         if plain is None or name not in declared:
             continue
         holder = next((taken for one, _, taken, _ in report.put_back if one == name), None)
+        if holder is not None:
+            holder = _with_its_own_scores(name, holder.assets[name].get("content_hash"), snapshots or []) or holder
         if os.path.lexists(directory / plain):
             if holder is not None and _scores_beside(directory, entry, holder.assets[name]):
                 report.remarks[name] = (
@@ -8850,7 +8871,7 @@ def _restore_scores(wanted: list, raw: dict, declared: dict, directory: Path, st
                 here = getattr(hashing.hash_path(declared[name][1]), "content_hash", None)
             except (OSError, ValueError):
                 continue
-            holder = next((taken for taken in reversed(scored) if taken.assets[name].get("content_hash") == here), None)
+            holder = _with_its_own_scores(name, here, scored)
         scores = ((holder.assets.get(name) if holder is not None else None) or {}).get("metrics")
         if not isinstance(scores, dict):
             continue
@@ -8867,6 +8888,24 @@ def _restore_scores(wanted: list, raw: dict, declared: dict, directory: Path, st
         else:
             report.left = [(one, why) for one, why in report.left if one != name]
             report.put_back.append((name, plain, holder, len(text)))
+
+
+def _with_its_own_scores(name: str, content_hash: Optional[str], snapshots: list) -> Optional[Snapshot]:
+    """The newest snapshot of one version of a model (*content_hash*) that has scores of it, and not those of another version where any other has its own.
+
+    Scores made anew of the same model are kept by a later snapshot of it.
+    One that ChartBook 0.9.1 or earlier made with another branch's scores
+    on disk has those, and the snapshot before it the version's own.
+    """
+    from chartbook.models import metrics_text
+
+    def said(taken: Snapshot) -> str:
+        return metrics_text(dict(sorted(taken.assets[name]["metrics"].items())))  # as text, since a NaN is no number that equals itself
+
+    scored = [taken for taken in reversed(snapshots) if isinstance((taken.assets.get(name) or {}).get("metrics"), dict)]
+    of_it = [taken for taken in scored if taken.assets[name].get("content_hash") == content_hash]
+    of_others = {said(taken) for taken in scored if taken.assets[name].get("content_hash") != content_hash} if len(of_it) > 1 else set()
+    return next((taken for taken in of_it if said(taken) not in of_others), of_it[0] if of_it else None)
 
 
 def _preview_companion(record: dict, declared: str) -> Optional[dict]:

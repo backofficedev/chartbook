@@ -178,7 +178,8 @@ def _gone(file: Path) -> None:
 
 def _half_written(file: Path) -> None:
     held = file.read_bytes()
-    file.write_bytes(held[: len(held) // 2])
+    # And the start of a next table: the half alone may end with a whole one, by the length of the folder's name in it
+    file.write_bytes(held[: len(held) // 2] + b"\n[")
 
 
 def _another_number(file: Path) -> None:

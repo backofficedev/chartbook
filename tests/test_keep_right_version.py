@@ -137,6 +137,45 @@ class TestTheScoresGoWithTheModel:
             assert f"what is on disk is this branch's version with the scores of the version of {side}" in told.output, told.output
             assert "back, delete ./_o/m.json, then:" in told.output
 
+    @pytest.mark.parametrize("typed", [[["run"], ["snapshot"]], [["run", "--snapshot"]]], ids=["snapshot", "run --snapshot"])
+    def test_a_snapshot_has_the_scores_of_the_version_and_not_those_beside_it(self, two, typed):
+        """It had the other branch's, and a restore gave them back with nothing to warn of."""
+        (two / "_o" / "m.bin").unlink()
+        _restore(two)
+        for words in typed:
+            told = _chartbook(two, *words)
+            assert told.exit_code == 0, told.output
+        newest = snapshot.history(two)[-1]
+        assert newest.commit == _git(two, "rev-parse", "main") and newest.assets["model/m"]["metrics"] == {"words": "one"}
+        [model] = [one for one in snapshot.stored_index(newest, stores.default_store())[0] if one["kind"] == "Model"]
+        assert model["metrics"] == {"words": "one"}
+        assert snapshot.ITS_OWN_SCORES in " ".join(told.output.split()), told.output
+        _gone(two)
+        _restore(two)
+        assert (_model(two), _scores(two)) == ("one", "one")
+
+    def test_a_snapshot_that_has_anothers_scores_gives_way_to_the_one_that_has_its_own(self, two):
+        """As 0.9.1 made it, with no word of the scores to record."""
+        (two / "_o" / "m.bin").unlink()
+        _restore(two)
+        made = snapshot.make(two)
+        assert made.made and made.snapshot.assets["model/m"]["metrics"] == {"words": "two"}
+        _gone(two)
+        _restore(two)
+        assert (_model(two), _scores(two)) == ("one", "one")
+        (two / "_o" / "m.json").unlink()
+        _restore(two)
+        assert _scores(two) == "one"
+
+    def test_scores_made_anew_of_it_are_the_ones_put_back(self, two):
+        _gone(two)
+        _restore(two)
+        (two / "_o" / "m.json").write_text('{"words": "one", "more": 1}', encoding="utf-8")
+        assert snapshot.make(two).made
+        _gone(two)
+        _restore(two)
+        assert json.loads((two / "_o" / "m.json").read_text(encoding="utf-8")) == {"words": "one", "more": 1}
+
     def test_beside_an_older_ones_of_this_branch_it_is_said_alone(self, p):
         _trained(p, "two")
         (p / "_o" / "m.json").write_text('{"words": "one"}', encoding="utf-8")

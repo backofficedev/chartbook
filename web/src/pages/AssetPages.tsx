@@ -363,7 +363,7 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
 // ---- dataframe ------------------------------------------------------------------
 
 function cell(v: unknown, dtype: string) {
-  if (v == null) return <span className="text-ink-3/60">null</span>;
+  if (v == null) return <span className="text-ink-3">null</span>;
   if (dtype.startsWith("datetime") || dtype === "date") return String(v).replace(/[T ]00:00:00(?:\.0+)?(?=$|[+-])/, "").replace("T", " ");
   if (typeof v === "number") {
     if (Number.isInteger(v)) return String(v); // as it is: a year, a date as 20240131 or a firm's number is no amount

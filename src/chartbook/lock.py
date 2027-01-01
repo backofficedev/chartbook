@@ -1677,6 +1677,10 @@ NOT_IN_ITS_FILES = (
 
 #: Said of a pin whose bytes neither the store nor the folder it was pinned from has any more
 GONE_FROM_BOTH = "the other pipeline no longer has those bytes"
+#: And of one from a ``git`` dependency, by what ChartBook's copy of its repository at the commit pinned has
+#: (:func:`_not_in_its_copy`). `chartbook run` builds there what the repository does not hold; a pin builds nothing
+NOT_BUILT_HERE = "not built on this computer yet"
+OTHER_BYTES = "what its repository gives here has other bytes than the pinned ones"
 
 #: What to do about an object a snapshot names that the store does not have.
 #: In a store that machines share through a sync service, the likeliest
@@ -3304,10 +3308,10 @@ class FrozenProblem:
             other pipeline had not built it (or a label, or a table, that
             came without them): nothing can have read it. ``"nothing_pinned"``
             for a dependency with no asset in the lockfile, which may be one
-            that declares none. ``"not_in_store"`` for a pin from a snapshot
-            whose bytes the store does not have, with no build of yours of
+            that declares none. ``"not_in_store"`` for a pin whose bytes the
+            store does not have: of a snapshot, with no build of yours of
             that commit to compare (said once for its dependency:
-            :attr:`FrozenReport.not_in_store`). ``"differs"`` for a
+            :attr:`FrozenReport.not_in_store`), or of a repository. ``"differs"`` for a
             dependency whose pins a build of yours of that commit does not
             meet. ``"display"`` for a table's display file or preview that
             the store cannot give, while it has the table's data: a check
@@ -4346,6 +4350,7 @@ def verify(
         return read[0]
 
     under_new_names = _under_new_names(locked, dependencies)[1]
+    tables_read: Optional[dict] = None  # the tables and queries with no pin that the project names, looked for once
     waiting, said_of_the_merge = of_a_merge(project_dir, locked, dependencies, committed=after_a_merge)
     report.warnings += [FrozenProblem(key, None, said, "merge") for key, said in said_of_the_merge.items()]
     for key in sorted(dependencies):
@@ -4509,14 +4514,17 @@ def verify(
                     )
                 )
             elif not content_hash and assets[asset_id].get("location", {}).get("kind") in ("table", "query"):
-                report.problems.append(
-                    FrozenProblem(
-                        key, asset_id, "is a table or query in a source and has no pinned copy: a pin from a "
-                        "repository takes no table, and a snapshot writes one out only from a DuckDB file. "
-                        f"`chartbook snapshot` there, then `chartbook lock inputs --update{there}`.",
-                        "not_built",
+                # No build gives it a pin, so it stops only a project that reads it
+                if tables_read is None:
+                    tables_read = _tables_read(project_dir, root, locked, dependencies)
+                if asset_id in tables_read:
+                    report.problems.append(
+                        FrozenProblem(
+                            key, asset_id, f"is used in {_say.a_few(tables_read[asset_id], 5)}, and is a table or query in a source with no "
+                            f"pinned copy. {to_pin_a_table(key, entry, there)}",
+                            "not_built",
+                        )
                     )
-                )
             elif not content_hash:
                 # A git dependency is built in ChartBook's own clone, by `chartbook run`: there is no "there" of yours
                 in_git = ((entry or {}).get("location") or {}).get("kind") == "git"
@@ -4559,11 +4567,17 @@ def verify(
                 )
             elif not store.has(content_hash, pinned_pipeline(entry)):
                 plain = False  # a pin from a snapshot, by its bytes: how to have it is said once, for its dependency
-                back = f"Where the store can be written, it is put back from the repository. Run `chartbook lock inputs{there}`."
+                # A file that the repository does not hold is built in ChartBook's copy of it, which a run does and a pin does not
+                in_git = entry["location"].get("kind") == "git" and entry.get("mode") != "results"
+                back = (
+                    f"Where the store can be written, it is taken from the repository again, and built first if it has to be. Run `chartbook run{there}`."
+                    if in_git and _has_a_build(project_dir) else
+                    f"Where the store can be written, it is put back from the repository. Run `chartbook lock inputs{there}`."
+                )
                 if assets[asset_id].get("label"):
                     remedy = f"Its owner makes a snapshot that holds that version again. Then run `chartbook lock inputs --update {key}{there}`."
                 elif entry.get("via") == "rev" and not entry.get("location", {}).get("url"):
-                    remedy = back.replace("written,", "written and `[resolve] default_host` is set,").replace("the repository", "its repository")
+                    remedy = back.replace("written,", "written and `[resolve] default_host` is set,")
                 elif entry.get("via") == "rev" or (entry.get("mode") == "results" and not entry.get("snapshot")):
                     remedy = back
                 elif entry.get("location", {}).get("commit"):
@@ -4576,7 +4590,7 @@ def verify(
                 report.problems.append(
                     FrozenProblem(
                         key, asset_id, f"is pinned at {content_hash[:19]}…, and is not {where_said(store)}.{shared}",
-                        "not_in_store" if plain else "",
+                        "not_in_store" if plain or in_git else "",
                     )
                 )
             elif unsynced := _incomplete(store, assets[asset_id], pinned_pipeline(entry)):
@@ -4607,7 +4621,7 @@ def verify(
                 )
             )
         absent = [problem.asset for problem in report.problems if problem.dependency == key and problem.kind == "not_in_store"]
-        if absent:
+        if absent and entry["location"].get("kind") != "git":
             pinned = sum(1 for record in assets.values() if record.get("content_hash"))
             # `chartbook lock inputs --update` is a way on only where it would find a snapshot to move to
             folder = dependencies[key].get("_resolved_path")
@@ -4623,6 +4637,38 @@ def verify(
     if note:
         report.noted, report.unrooted = note_this_machine(lock_path, locked, store)
     return report
+
+
+def _tables_read(project_dir: Path, project: str, locked: Lock, dependencies: dict) -> dict[str, list[str]]:
+    """The tables and queries in a source that have no pin and that this project names, each with the lines that do."""
+    from chartbook.cited import lines_that_use
+
+    unpinned = {
+        asset_id for asset_id, record in locked.assets.items()
+        if not record.get("content_hash") and (record.get("location") or {}).get("kind") in ("table", "query")
+    }
+    keys = {pipeline: entry["id"] for entry in locked.dependencies if (pipeline := pinned_pipeline(entry))}
+    return lines_that_use(project_dir, project, unpinned, dependencies, keys)
+
+
+def to_pin_a_table(key: str, entry: Optional[dict], there: str = "") -> str:
+    """What gives a pin to a table or query in a source, which only a snapshot writes out as a file.
+
+    A dependency declared with ``git`` is pinned from its repository
+    whatever snapshots there are, so it has to be named by its ID first.
+    """
+    from chartbook.missing import _quoted  # here: that module reads this one
+
+    location = (entry or {}).get("location") or {}
+    by_id = ""
+    if location.get("kind") == "git" and location.get("url") and not location.get("pipeline"):
+        pipeline = pinned_pipeline(entry) or key
+        line = f'"{key}" = {{}}' if pipeline == key else f'"{key}" = {{ id = "{pipeline}" }}'
+        by_id = f" Name it by its ID in {MANIFEST_NAME}, `{line}`, so that it is read from its snapshots."
+    return (
+        f"Only a snapshot has one, from a DuckDB file: `chartbook snapshot` in that pipeline's folder makes it.{by_id} "
+        f"Then `chartbook lock inputs --update {_quoted(key)}{there}` pins it."
+    )
 
 
 def _companion_away(store: Store, record: dict, which: str, part: dict, pipeline: Optional[str]) -> Optional[str]:
@@ -6607,7 +6653,7 @@ def _used_and_gone(
 
     project_dir = report.lockfile.parent
     project, dependencies = _read_pipeline(project_dir)
-    return dict(sorted(lines_that_use(project_dir, project, gone, dependencies).items()))
+    return dict(sorted(lines_that_use(project_dir, project, gone, dependencies, {newest.pipeline: key}).items()))
 
 
 def _still_used_said(key: str, used: dict[str, list[str]], newest: "snapshot.Snapshot", at_a_commit: bool, there: str) -> str:
@@ -7840,6 +7886,7 @@ def _sync_dependency(
         raw, _ = read_merged_manifest(Path(directory))
     except (OSError, ValueError):
         raw = {}
+    not_there = _not_in_its_copy(directory, raw)
     entries = raw.get("dataframes")
     entries = entries if isinstance(entries, dict) else {}
     merged_tables = raw.get("tables") if isinstance(raw.get("tables"), dict) else {}
@@ -7867,11 +7914,13 @@ def _sync_dependency(
             commit_moved,
             within,
             reading=formats.declared(entries.get(ref.name)) if ref.kind == "dataframe" else None,
+            not_there=not_there,
         )
 
     # A table or query in a source has no file in the checkout to take: a
     # pin of it comes from a snapshot, and stays as the lockfile has it.
-    # One the lockfile does not have yet is listed without a hash, and said so
+    # One with no pin is listed without a hash, by every sync alike, and said
+    # when it is first listed: no build of the repository changes that
     from chartbook.resolve import declared_in_source
     from chartbook.snapshot import source_record
 
@@ -7881,16 +7930,13 @@ def _sync_dependency(
         in_source = []
     for ref, entry in in_source:
         asset_id = str(ref.in_pipeline(key))
-        if asset_id in had:
-            continue
+        if had.get(asset_id, {}).get("content_hash"):
+            continue  # kept below
         records[asset_id] = source_record(ref.in_pipeline(key), key, entry, None, None)
-        report.events.append(
-            PinEvent(
-                "not_built", key, asset_id,
-                detail="a table or query in a source is not taken from a repository; "
-                "`chartbook snapshot` there writes it out, then `chartbook lock inputs --update` pins it",
+        if asset_id not in had:
+            report.events.append(
+                PinEvent("not_built", key, asset_id, detail="a table or query in a source is read from a snapshot, and not from a repository")
             )
-        )
 
     # First-class [claims.*] in a regular git dependency: stage canonical bundles too
     if claim_staging is not None and directory is not None:
@@ -7936,7 +7982,7 @@ def _sync_dependency(
             if missing_parts:
                 detail = "; ".join(missing_parts)
                 if old is not None and not commit_moved:
-                    _report_kept(before, key, store, report)
+                    _report_kept(before, key, store, report, not_there)
                     records[asset_id] = before
                 else:
                     status = "let_go" if (old is not None and commit_moved) else "not_built"
@@ -7982,7 +8028,7 @@ def _sync_dependency(
                     report.events.append(PinEvent("restored", key, asset_id, old=old, new=old))
                 else:
                     report.events.append(
-                        PinEvent("lost", key, asset_id, old=old, detail=GONE_FROM_BOTH)
+                        PinEvent("lost", key, asset_id, old=old, detail=OTHER_BYTES)
                     )
                 records[asset_id] = before
 
@@ -7995,7 +8041,7 @@ def _sync_dependency(
                 continue
             records[str(ref)] = _pin_table_from_checkout(
                 key, ref, name, merged_tables[name], Path(directory), had.get(str(ref)), may_move, store, report,
-                claim_staging, commit_moved, within,
+                claim_staging, commit_moved, within, not_there,
             )
 
     # A record made just now, and none that was kept, has the hash of the code its asset names
@@ -8152,6 +8198,7 @@ def _pin_table_from_checkout(
     staging: Path,
     commit_moved: bool = False,
     within: Optional[Path] = None,
+    not_there: str = "",
 ) -> dict:
     """Pin one structured table of a ``git`` dependency's checkout as its bundle: the bytes, and hash, a snapshot and a results pin give it."""
     asset_id = str(ref)
@@ -8180,7 +8227,7 @@ def _pin_table_from_checkout(
             else f"docs_path: {docs_path} {NOT_IN_ITS_FILES}"
         )
         if old is not None and not commit_moved:
-            _report_kept(before, key, store, report)
+            _report_kept(before, key, store, report, not_there)
             return before
         status = "let_go" if (old is not None and commit_moved) else "not_built"
         report.events.append(PinEvent(status, key, asset_id, old=old, detail=detail))
@@ -8227,13 +8274,48 @@ def _pin_table_from_checkout(
         report.events.append(PinEvent("restored", key, asset_id, old=old, new=old))
     else:
         report.events.append(
-            PinEvent("lost", key, asset_id, old=old, detail=GONE_FROM_BOTH)
+            PinEvent("lost", key, asset_id, old=old, detail=OTHER_BYTES)
         )
     return before
 
 
-def _report_kept(record: dict, key: str, store: Store, report: PinReport) -> None:
-    """Report a pin that stays as it is, and whether the store still has it."""
+def _not_in_its_copy(directory: Path, raw: dict) -> str:
+    """Why ChartBook's copy of a repository has no file where the manifest declares one."""
+    from chartbook.gitcache import is_built
+    from chartbook.manifest import BUILD_SCRIPT, read_scripts
+
+    try:
+        builds = BUILD_SCRIPT in read_scripts(raw)
+    except ValueError:
+        builds = True  # its own run says what is wrong with them
+    if not builds:
+        return "its repository does not hold it, and has no build script that would make it"
+    return "its build on this computer did not make it" if is_built(directory) else NOT_BUILT_HERE
+
+
+def to_have_it_again(report: PinReport, key: str) -> list[str]:
+    """What puts back the pins of a ``git`` dependency that neither the store nor ChartBook's copy of its repository has: what it is for, and the command; empty where there is nothing to say."""
+    from chartbook.missing import _quoted  # here: that module reads this one
+    from chartbook.run import in_its_folder
+
+    lost = {event.detail for event in report.events if event.dependency == key and event.status == "lost"}
+    project_dir = report.lockfile.parent
+    there = in_its_folder(project_dir)
+    if NOT_BUILT_HERE in lost:
+        if not _has_a_build(project_dir):
+            return [f"`chartbook run{there}` builds it, once {MANIFEST_NAME} has a `build` script."]
+        return ["To build it and put it back in the store:", f"  chartbook run{there}"]
+    if OTHER_BYTES in lost:
+        return ["To pin what it gives here instead:", f"  chartbook lock inputs --update {_quoted(key)}{there}"]
+    return []
+
+
+def _report_kept(record: dict, key: str, store: Store, report: PinReport, not_there: str = "") -> None:
+    """Report a pin that stays as it is, and whether the store still has it.
+
+    :param not_there: Why the copy of its repository cannot give it again,
+        for a ``git`` dependency (:func:`_not_in_its_copy`).
+    """
     pinned = record.get("content_hash")
     if not pinned:
         return
@@ -8252,7 +8334,7 @@ def _report_kept(record: dict, key: str, store: Store, report: PinReport) -> Non
                 key,
                 record["id"],
                 old=pinned,
-                detail="if the store is shared, wait for its sync",
+                detail=not_there or "if the store is shared, wait for its sync",
             )
         )
 
@@ -8270,9 +8352,11 @@ def _pin_asset(
     commit_moved: bool = False,
     within: Optional[Path] = None,
     reading: Optional[dict] = None,
+    not_there: str = GONE_FROM_BOTH,
 ) -> dict:
     """Decide what one asset's record is, storing its bytes if they are needed.
 
+    *not_there* is why the checkout has no file of it, where it has none.
     *reading* is a dataframe's ``format`` and ``read_options``, which a
     record of its bytes keeps (:func:`chartbook.snapshot.asset_record`).
     """
@@ -8398,7 +8482,7 @@ def _pin_asset(
                 key,
                 asset_id,
                 old=old,
-                detail=GONE_FROM_BOTH,
+                detail=not_there if current is None else OTHER_BYTES,
             )
         )
     return had

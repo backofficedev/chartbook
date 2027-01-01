@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { activityWords, changeWords, changeWordsGrown, grownWords, latestVerdict, pinWords, reviewCoverage, reviewedCommit, reviewStatusLabel, reviewTitle, reviewWords, sentence, severalStores, standingCounts, takenBackBy, verdictTone, verdictWords } from "../src/snapshotWords.ts";
+import { activityWords, changeWords, changeWordsGrown, grownWords, latestVerdict, pinWords, reviewCoverage, reviewedCommit, reviewStatusLabel, reviewTitle, reviewWords, sentence, severalStores, standingCounts, standingSaid, takenBackBy, verdictTone, verdictWords } from "../src/snapshotWords.ts";
 
 test("a snapshot says what changed in it", () => {
   assert.equal(changeWords({ changes: 0 }, false), "Nothing changed.");
@@ -177,6 +177,19 @@ test("an asset of which the policy asks for more is not green, and is counted ap
     { state: "reviewed", said: "reviewed: method, text", count: 1 },
     { state: "to_review", said: "reviewed: method; to review: text", count: 2 },
   ]);
+});
+
+test("what only a program approved is counted apart, after what a person did, in the words of its badge", () => {
+  const person = { state: "reviewed", words: "Reviewed: method, text", holds: ["method", "text"] };
+  const agent = { state: "reviewed", words: "Reviewed: method, text (ai)", holds: ["method", "text"] };
+  const method = { state: "reviewed", words: "Reviewed: method (ai)", holds: ["method"], lacks: ["text"] };
+  assert.deepEqual(reviewWords(agent), { state: "reviewed", words: "Reviewed: method, text (ai)", tone: "good" }); // the colour stays
+  const counts = standingCounts([method, agent, person, agent]);
+  assert.deepEqual(counts.map((c) => [c.said, c.count]), [["reviewed: method, text", 1], ["reviewed: method, text (ai)", 2], ["reviewed: method (ai)", 1]]);
+  // what a count says is what each thing it counts says, by which a list is cut to them
+  assert.deepEqual([method, agent, person, agent].filter((s) => standingSaid(s) === counts[1].said), [agent, agent]);
+  assert.equal(standingSaid({ state: "out_of_date", words: "Out of date: text" }), "with a review out of date");
+  assert.equal(standingSaid(undefined), undefined);
 });
 
 test("a snapshot's store is named only where a project is in more than one", () => {

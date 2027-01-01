@@ -343,12 +343,13 @@ BUDGETS = [
            imports=READS_AND_TEMPLATES),
     Budget("create-data-glimpses", opens=7, stats=(65, 0), git=(1, 0), imports=READS),
     # One open is of chartbook.lock, for pins that moved after the build whose numbers the site shows
-    Budget("docs build -f", opens=112, stats=(450, 0), git=(3, 0), imports=READS_AND_TEMPLATES, seconds=4),
+    # One is of the catalog's file, for its rules on reviews. Python removes a folder in another way on Windows: one more listing
+    Budget("docs build -f", opens=112, stats=(450, 0), git=(3, 0), imports=READS_AND_TEMPLATES, seconds=4, windows=1),
     Budget("catalog build", opens=1762, each=224, stats=(6510, 856), git=(27, 2), programs=(7, 1), imports=READS_AND_TEMPLATES, seconds=25),
     Budget("catalog build", opens=1074, each=129, stats=(3685, 458), git=(15, 0), imports=READS_AND_TEMPLATES, seconds=4),  # nothing changed since: far less than the first
     Budget("trust", opens=7, stats=(45, 0), git=(1, 0)),
     Budget("restore", opens=7, stats=(35, 0)),
-    Budget("review add claim/slope --scope text --verdict approved --set reviewer=Ann", opens=35, stats=(210, 0), git=(2, 0), imports=READS),  # it holds the sentence to the data first, and looks for a person of that name
+    Budget("review add claim/slope --scope text --verdict approved --set reviewer=Ann", opens=36, stats=(212, 0), git=(2, 0), imports=READS),  # it holds the sentence to the data first, and looks for a person of that name, and last asks the catalog for its rules
     Budget("review ls", opens=28, stats=(200, 0), git=(1, 0), imports=READS),
     Budget("claims write claim/slope --set slope=0.42", opens=10, stats=(60, 0)),
     Budget("tables write fit --from-json fit.json", opens=8, stats=(50, 0)),

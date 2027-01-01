@@ -45,8 +45,8 @@ uv tool install chartbook-cli
     </div>
 
     <div class="cb-showcase-slide" data-slide="3">
-      <img src="_static/screenshots/report-pdf-spread-light.png" alt="Institutional Outlook PDF report showing cover and verified two-column prose with orange catalog-linked numbers" class="only-light">
-      <img src="_static/screenshots/report-pdf-spread-dark.png" alt="Institutional Outlook PDF report showing cover and verified two-column prose with orange catalog-linked numbers" class="only-dark">
+      <img src="_static/screenshots/report-pdf-spread-light.png" alt="Institutional Outlook PDF report showing cover and verified two-column prose with underlined numbers that link to the catalog" class="only-light">
+      <img src="_static/screenshots/report-pdf-spread-dark.png" alt="Institutional Outlook PDF report showing cover and verified two-column prose with underlined numbers that link to the catalog" class="only-dark">
     </div>
   </div>
 
@@ -66,7 +66,7 @@ uv tool install chartbook-cli
     'One searchable site covers every snapshot in your stores: charts, datasets, models, tables, claims and versions, with no server.',
     'Your agents query the catalog from the terminal (<code>chartbook ls</code>, <code>get-docs</code>, <code>path</code>) and load pinned data directly in Python with <code>data.load()</code>.',
     'Click any pipeline, dataset, chart, or claim to trace its exact upstream dependencies, commits, and content hashes across projects.',
-    'Each orange number in this paper is checked against the data, and links to its page in the catalog. <a href="https://backofficedev.github.io/chartbook/_static/examples/us-rates-outlook.pdf">Open the PDF</a> and click one.'
+    'Each underlined number in this paper is checked against the data, and links to its page in the catalog. <a href="https://backofficedev.github.io/chartbook/_static/examples/us-rates-outlook.pdf">Open the PDF</a> and click one.'
   ];
   let idx = 0;
 

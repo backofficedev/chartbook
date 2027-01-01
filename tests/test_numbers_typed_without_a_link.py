@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 
 import re
+from pathlib import Path
 
 import pytest
 from click.testing import CliRunner
@@ -492,3 +493,59 @@ def test_the_citations_a_number_may_sit_beside_are_found_by_value():
             assert [at for at in near.to(number) if unlinked._rank(number, in_table, pool[at])] == beside, number
             pairs += len(beside)
     assert pairs > 500
+
+
+def test_an_old_number_in_a_title_is_found_before_the_linked_one_is_corrected_and_not_after(tmp_path):
+    """Why the order matters that the test below asks of every text that teaches it."""
+    (tmp_path / "chartbook.toml").write_text('[project]\nid = "acme/n"\n[claims.oil]\nbody = "Oil rose [9.6%](#rise)."\ndata = { rise = { value = 9.6, unit = "pct" } }\n[notes.n]\npath = "n.md"\n', encoding="utf-8")
+    note = tmp_path / "n.md"
+    note.write_text("# Oil rose 15.0% this year\n\nOil rose [15.0%](cb:claim/oil#rise) in the year.\n", encoding="utf-8")
+
+    def listed() -> list:
+        ran = CliRunner().invoke(main, ["claims", "unlinked", "--json", "--project-dir", str(tmp_path)])
+        assert ran.exit_code == 0, ran.output
+        return json.loads(ran.stdout)["result"]["unlinked"]
+
+    assert len(listed()) == 1
+    note.write_text(note.read_text(encoding="utf-8").replace("[15.0%]", "[9.6%]"), encoding="utf-8")
+    assert listed() == []
+
+
+def test_an_old_number_in_the_title_of_a_page_is_found(tmp_path):
+    """The `name` of a claim, a note or a chart was not read, with `--all` either: the page said 15.0% on top of 13.0%, and the audit OK."""
+    manifest = tmp_path / "chartbook.toml"
+    manifest.write_text('''[project]
+id = "acme/n"
+
+[claims.oil]
+name = "Oil rose 15.0%"
+body = "It rose [15.0%](#rise)."
+data = { rise = { value = 13.0, unit = "pct" } }
+
+[notes.n]
+name = "A rise of 15.0% this year"
+path = "n.md"
+
+[notes.area_51]
+path = "m.md"
+''', encoding="utf-8")
+    (tmp_path / "n.md").write_text("# News\n\nOil rose [15.0%](cb:claim/oil#rise).\n", encoding="utf-8")
+    (tmp_path / "m.md").write_text("# News\n", encoding="utf-8")
+    ran = CliRunner().invoke(main, ["claims", "unlinked", "--json", "--project-dir", str(tmp_path)])
+    found = json.loads(ran.stdout)["result"]
+    assert [(one["line"], one["typed"], one["beside"]["matches"]) for one in found["unlinked"]] == [(5, "15.0%", False), (10, "15.0%", False)]
+    assert found["cited_count"] == 2
+
+
+@pytest.mark.parametrize("taught_in, begins, ends", [
+    ("src/chartbook/skills/SKILL.md", "### When a number in the text is wrong", "### Reviews"),
+    ("llms.txt", "### When a number in the text is wrong", "### Reviews"),
+    ("llm/llms-full.txt", "### When a number in the text is wrong", "### Reviews"),
+    ("src/chartbook/agents_section.md", "**When a number in the text is wrong:**", "\n"),
+    ("docs_src/guide/a-whole-paper.md", "(paper-agent)=", "(paper-reviewer)="),
+])
+def test_an_agent_is_told_to_look_for_the_copies_before_it_corrects_a_number(taught_in, begins, ends):
+    """The skill ran it last: the title kept the old number, and every check said OK."""
+    text = (Path(__file__).resolve().parents[1] / taught_in).read_text(encoding="utf-8")
+    steps = text[text.index(begins):].partition(ends)[0]
+    assert 0 < steps.index("chartbook claims unlinked") < steps.index("in place of `cited`")

@@ -93,6 +93,7 @@ too, each once; on a pipeline's own site, data of another pipeline is named by t
 Under the title of a claim, table, model, chart or dataframe a badge says how its reviews stand:
 `Reviewed: method, text`, `Out of date: text`, `Not approved: text` or `Not reviewed`. It is green only
 where every kind of review that the asset takes is there: a claim with `Reviewed: method` is grey.
+A kind that no person approved has the `reviewer_type` of those who did behind it: `Reviewed: method, text (ai)`.
 It is grey too where a `[[policy.reviews]]` rule asks for more, with what is still to review: `Reviewed: method; to review: text`.
 Where a person's approval is out of date and no person has approved what is there now, it is `Out of date: text`, whatever an AI approved since. The writer decides which, by the
 rule that marks a line of `chartbook audit` (`✓`, `!`, `!`, `·`), and writes it into the page's data
@@ -100,7 +101,8 @@ as `review`; the shell only shows it. A review that a later one by the same revi
 listed under "Earlier" and is not counted. A note's page counts the numbers it cites by how the
 reviews of their claims and tables stand, in one line under its title that leads to the list of
 them; a number that another pipeline made and that this project pins counts by the reviews this project
-has of it, and one with none is said as that. A pipeline's page counts its claims and tables the same way. There is no badge where `show_reviews = false`, nor on
+has of it, and one with none is said as that. A pipeline's page counts its claims and tables the same way, and a click on a count
+leaves only those in its lists, with `Show all` beside them. There is no badge where `show_reviews = false`, nor on
 the pages of a pipeline that records no review of anything; in a catalog that is decided pipeline by
 pipeline. For Sphinx and MkDocs there is one page per record:
 

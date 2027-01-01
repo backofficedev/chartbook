@@ -531,7 +531,7 @@ _ENVIRONMENT_RE = re.compile(r"\\begin\{(?P<name>[A-Za-z]+\*?)\}.*?\\end\{(?P=na
 def keys_in_braces(markdown: str) -> list[tuple[int, str]]:
     """The words in braces of *markdown*, each with its line: in a claim's body, one that is a key of it was meant to become the value.
 
-    Not one that is part of something else: a MyST role ({term}`x`), code by its indent, a formula, the address of a
+    Not one that is part of something else: a MyST role, code by its indent, a formula, the address of a
     page or a query (https://example.com/{date}.csv).
     """
     if not markdown or "{" not in markdown:

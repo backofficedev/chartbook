@@ -19,6 +19,7 @@ describes it (``shown_from``).
 from __future__ import annotations
 
 import re
+import warnings
 from typing import Optional
 
 from chartbook import reviewed, snapshot
@@ -121,7 +122,7 @@ def _pins(pipelines) -> set:
     return pins
 
 
-def enrich(records, stores, notes=None, *, unpublished_out=None):
+def enrich(records, stores, notes=None, *, unpublished_out=None, policies_out=None):
     found, unreadable = snapshot.readable_snapshots(stores)
     whole = read_whole(stores, unreadable)
     pipelines = [r for r in records if r.get("kind") == "Pipeline"]
@@ -376,7 +377,10 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
             records.append(hub)
 
         # Propagate sanitized Review records from this pipeline's newest indexed snapshot
-        newest_indexed = next((listed for _, listed in indexes if listed), [])
+        shown, newest_indexed = next(((taken, listed) for taken, listed in indexes if listed), (None, []))
+        # An index from before 0.9.2 does not say which rules for reviews are not met, and none says it of a catalog's rules
+        if policies_out is not None and any(isinstance(r, dict) and r.get("kind") == "Review" for r in newest_indexed) and not any("review_rules_not_met" in r for r in newest_indexed if isinstance(r, dict)):
+            policies_out[pipeline["id"]] = _own_policy(shown, stores, documents)
         seen_review_ids = {r.get("id") for r in records if isinstance(r, dict) and r.get("kind") == "Review"}
         # A pipeline's index names a dependency's asset by its key in [dependencies], as its lock
         # does; the catalog names it by the dependency's ID, as its page is named
@@ -462,6 +466,25 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
                        "reachable": entry.reachable, "pipelines": counts, "routing": list(entry.pipelines),
                        "newest": held[-1].made_at if held else None, "unreadable": len(unreadable)})
     return result
+
+
+def _own_policy(taken, stores, documents: dict) -> Optional[dict]:
+    """The ``[policy]`` of the pipeline as the snapshot *taken* holds it; None where it has none, and an empty one where that cannot be told."""
+    from chartbook import tomlfile
+    from chartbook.manifest import _resolve_policy
+
+    text = snapshot.stored_document(taken, stores, "chartbook.toml", kept=documents)
+    if text is None:
+        return {}
+    try:
+        raw = tomlfile.loads(text)
+        if "policy" not in raw:
+            return None
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")  # its owner is told of an old word
+            return _resolve_policy(raw, "chartbook.toml")
+    except (ValueError, TypeError, AttributeError):
+        return {}
 
 
 def _why_out_of_date(review: dict, history: list) -> Optional[str]:

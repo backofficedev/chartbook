@@ -114,7 +114,7 @@ Added a review of the text of acme/outlook:claim/unemployment: reviews/unemploym
 
 Away from a terminal a review is marked `reviewer_type = "ai"`, and the audit shows it as `claude (ai, approved)`. One in the name git has for you is refused there, and so is one marked as a person's. The rule of step 1 asks for a human, so the claim stays on your list: `approved by claude, not by a person`. **A rule with no `match` is met by an agent's approval too.** Where you mean a person, write `match = { reviewer_type = "human" }`.
 
-ChartBook cannot tell a person from a program that types at a terminal. [Signed commits](https://docs.github.com/en/authentication/managing-commit-signature-verification) can.
+ChartBook cannot tell a person from a program that types at a terminal. [Signed commits](https://docs.github.com/en/authentication/managing-commit-signature-verification) show whose key was used, which says more where an agent has no access to that key.
 
 ## 3. When the data is revised
 
@@ -265,9 +265,9 @@ $ chartbook audit claim/forecast_band
 Audit of backofficedev/us_rates_outlook: OK (1 claim, 9 \cbcheck citations)
   ✓ claim/forecast_band   numbers match; method reviewed by lee (approved); text reviewed by sam (approved)
 claim/forecast_band rests on:
-  ├── backofficedev/us_treasury_curve:claim/curve_at_end at 7b18df4              ✓ method reviewed by lee (approved)
-  │   └── backofficedev/us_treasury_curve:dataframe/fed_yield_curve at 7b18df4   · not reviewed here
-  └── backofficedev/treasury_rate_forecasts:table/forecast_eval at 67388ce       · not reviewed here
+  ├── backofficedev/us_treasury_curve:claim/curve_at_end at e661106              ✓ method reviewed by lee (approved)
+  │   └── backofficedev/us_treasury_curve:dataframe/fed_yield_curve at e661106   · not reviewed here
+  └── backofficedev/treasury_rate_forecasts:table/forecast_eval at 61c10ba       · not reviewed here
 ```
 
 A dependency's asset is `not reviewed here` where this project has no review of it. Its owner may have one, which counts where your policy adopts it (`[policy.dependencies]`, {ref}`the rules <review-policies>`).
@@ -282,7 +282,7 @@ If the project locks its outputs, it ends with whether the data on disk is the d
 
 ## 6. What readers see
 
-An asset's page, on your site and in a catalog, shows its reviews, with the names and notes in them. A badge under its title says how they stand: `Reviewed: method, text`, `Out of date: text`, `Not approved: text` or `Not reviewed`. It is green only where every kind of review the asset takes is there: a claim with `Reviewed: method` is grey, since nobody has read its sentence. A note says under its title how many of the numbers it cites are reviewed ({doc}`../reference/sites`).
+An asset's page, on your site and in a catalog, shows its reviews, with the names and notes in them. A badge under its title says how they stand: `Reviewed: method, text`, `Out of date: text`, `Not approved: text` or `Not reviewed`. It is green only where every kind of review the asset takes is there: a claim with `Reviewed: method` is grey, since nobody has read its sentence. What no person approved says who did: `Reviewed: method, text (ai)`. A note says under its title how many of the numbers it cites are reviewed ({doc}`../reference/sites`).
 
 A project with no review of anything shows no badge. To leave reviews out of the sites, write `show_reviews = false` under `[project]` ({ref}`config-site`).
 
@@ -324,7 +324,7 @@ $ cd ../us-treasury-curve
 $ chartbook audit --impact claim/curve_at_end
 Nothing in this project depends on claim/curve_at_end: no asset, no citation.
 In the catalog, 7 assets of 1 other pipeline depend on it, by the newest snapshot of each:
-  backofficedev/us_rates_outlook at 8a4c751, made 2026-12-29 04:25 UTC
+  backofficedev/us_rates_outlook at 54763f7, made 2027-01-01 15:20 UTC
     backofficedev/us_rates_outlook:claim/curve_slope
     backofficedev/us_rates_outlook:claim/forecast_band
     backofficedev/us_rates_outlook:note/yield_outlook            by a link
@@ -346,8 +346,8 @@ On the site, an asset's page has the same in two lists: **Used by**, what names 
 ```console
 $ chartbook lineage
 backofficedev/us_rates_outlook (this folder)
-├── backofficedev/treasury_rate_forecasts: pinned from its git clone at 67388ce; not walked further
-└── backofficedev/us_treasury_curve: pinned from its git clone at 7b18df4; not walked further
+├── backofficedev/treasury_rate_forecasts: pinned from its git clone at 61c10ba; not walked further
+└── backofficedev/us_treasury_curve: pinned from its git clone at e661106; not walked further
 No gaps.
 ```
 

@@ -535,8 +535,8 @@ class AssetReviewSummary:
 
     @property
     def not_here(self) -> bool:
-        """Whether it has reviews, and neither a build nor a pin to hold them to."""
-        return bool(self.unbuilt) and not self.content_hash
+        """Whether it has reviews, and no build to hold them to, nor a pin that says what they are of: one from before 0.9.2 does not say a method."""
+        return bool(self.unbuilt) and (not self.content_hash or not (self.holds or any(self.stale.values())))
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -1304,8 +1304,9 @@ def evaluate_review_policies(
                 if reviews_mod.match_review_rule(r, rule)
             ]
             # min_count counts people: two reviews by one reviewer are one (a review with no
-            # `reviewer` field counts on its own)
-            reviewers = {_reviewer_of(r) for r in matched}
+            # `reviewer` field counts on its own). By the name alone: a review from before 0.9.2 does not
+            # say that a program gave it, and was counted beside the one that the program gave since
+            reviewers = {_reviewer_of(r).partition(":")[2] for r in matched}
             if len(reviewers) < min_count:
                 # A review of the whole dependency the rule would count, were it current: said with why it is not
                 stale_whole = [
@@ -2447,6 +2448,7 @@ def reviews_of(project_dir: Union[str, Path]) -> tuple[str, list[AssetReviewSumm
     """
     base = Path(project_dir).resolve()
     manifest = load_manifest(base)
+    manifest["policy"] = check_mod.active_policy(manifest)[0]  # the catalog's, where the project has none: as the audit
     root_id = manifest["project"]["id"]
     records = [rec for rec in index_without_that_warning(manifest).get("records", []) if isinstance(rec, dict)]
     problems = _review_file_problems(manifest, base, root_id, records)
@@ -3098,7 +3100,7 @@ def standing(of) -> str:
 
 
 def badge(of) -> str:
-    """What a site's badge says of an asset's reviews: how they stand, and of which kinds. ``Reviewed: method, text``, ``Out of date: text``, ``Not reviewed``; never a bare ``Reviewed``."""
+    """What a site's badge says of an asset's reviews: how they stand, and of which kinds. ``Reviewed: method, text``, ``Out of date: text``, ``Not reviewed``; never a bare ``Reviewed``. A kind that no person approved says who did, as an audit's line does: ``Reviewed: method, text (ai)``."""
     state = standing(of)
     if state == "none":
         return "Not reviewed"
@@ -3106,7 +3108,23 @@ def badge(of) -> str:
         "not_approved": ("Not approved", of.not_approved), "out_of_date": ("Out of date", of.lapsed),
         "reviewed": ("Reviewed", [word for word, revs in of.current.items() if revs]),
     }[state]
-    return f"{lead}: {', '.join(reviews_mod.called(word, of.kind.lower()) for word in words)}"
+    return f"{lead}: {', '.join(_by_whom(of, word) if state == 'reviewed' else reviews_mod.called(word, of.kind.lower()) for word in words)}"
+
+
+def _by_whom(of, word: str) -> str:
+    """A kind of review that holds, as a badge calls it: with the ``reviewer_type`` of those who approved it where none of them is a person, ``text (ai)``."""
+    from chartbook.identity import plain_line
+
+    called = reviews_mod.called(word, of.kind.lower())
+    given = [r.get("fields") or {} for r in _by_reviewer(of.current[word])]
+    types = [reviews_mod.type_shown(f) for f in given if reviews_mod.approves(f.get("verdict"))]
+    if not types or None in types:
+        return called
+    named: dict[str, str] = {}  # one type, whatever its capitals
+    for one in types:
+        said = plain_line(one, 30) or "no person"
+        named.setdefault(said.casefold(), said)
+    return f"{called} ({', '.join(named.values())})"
 
 
 def _mark_of(of) -> str:
@@ -3147,6 +3165,12 @@ def note_the_rules_not_met(records: Sequence[dict], revs: Sequence[Mapping[str, 
     for record in records:
         if record.get("id") in unmet:
             record[RULES_NOT_MET] = unmet[record["id"]]
+
+
+def note_the_rules_of(records: Sequence[dict], policy: Optional[Mapping[str, Any]], root: str) -> None:
+    """:func:`note_the_rules_not_met` of the pipeline *root*, whose own records and reviews are among the *records* of an index."""
+    own = [r for r in records if r.get("pipeline") == root]
+    note_the_rules_not_met([r for r in own if r.get("kind") != "Review"], [r for r in own if r.get("kind") == "Review"], policy, root)
 
 
 def _rules_by_asset(violations: Iterable[PolicyViolation]) -> dict[str, list[dict[str, str]]]:
@@ -3192,7 +3216,7 @@ def reviews_on_a_page(record: Mapping[str, Any], revs: Sequence[Mapping[str, Any
             words = f"Out of date: {', '.join(called[word] for word in behind)}"
         else:
             still = ", ".join(called[word] for word in lacking)
-            words = f"Reviewed: {', '.join(called[word] for word in holds)}; to review: {still}" if holds else f"To review: {still}"
+            words = f"Reviewed: {', '.join(_by_whom(of, word) for word in holds)}; to review: {still}" if holds else f"To review: {still}"
     if lacking:
         rules = list(dict.fromkeys(one["rule"] for one in asks))
         title += f". The policy asks more of it: {_say.a_few(rules, 3)}"

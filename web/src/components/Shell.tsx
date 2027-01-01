@@ -349,6 +349,7 @@ function useWayBack(path: string) {
 export function Shell({ children }: { children?: ReactNode }) {
   const [search, setSearch] = useState(false);
   const [menu, setMenu] = useState(false);
+  const content = useRef<HTMLElement>(null);
   const path = useRouterState({ select: (s) => s.location.pathname });
   // a page of a pipeline is a search of its route (?tab=page:…): opening one from the menu closes it too
   const href = useRouterState({ select: (s) => s.location.href });
@@ -383,6 +384,17 @@ export function Shell({ children }: { children?: ReactNode }) {
 
   return (
     <div className="min-h-screen">
+      {/* the first stop of the Tab key, seen only then. The address's own hash is the router's: it stays as it is */}
+      <a
+        href={`#${href}`}
+        onClick={(e) => {
+          e.preventDefault();
+          content.current?.focus();
+        }}
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-ink focus:px-4 focus:py-2 focus:text-[13.5px] focus:font-medium focus:text-bg print:hidden"
+      >
+        Skip to content
+      </a>
       <aside data-sidebar="" className="fixed inset-y-0 left-0 hidden w-[260px] overflow-y-auto print:!hidden border-r border-line bg-bg px-3 py-5 scrollbar-thin lg:block">
         <Sidebar onSearch={() => setSearch(true)} />
       </aside>
@@ -418,7 +430,7 @@ export function Shell({ children }: { children?: ReactNode }) {
         </div>
       )}
 
-      <main className="lg:pl-[260px] print:!pl-0">
+      <main ref={content} tabIndex={-1} className="outline-none lg:pl-[260px] print:!pl-0">
         <div key={path} className="animate-in mx-auto max-w-[1180px] px-4 pb-24 pt-8 sm:px-8 lg:px-12 lg:pt-12 print:max-w-none print:animate-none print:!p-0">
           {children ?? <Outlet />}
         </div>

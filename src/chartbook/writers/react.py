@@ -1955,6 +1955,8 @@ class ReactWriter(SphinxWriter):
         from chartbook.reviews import PIPELINE_SCOPE, kind_in, newest_first, called, is_of, why_in_short
 
         records = self.index.get("records", [])
+        # Of two reviews of one moment or one day the later in the file is the later: what stands is asked in that order
+        place = {id(r): i for i, r in enumerate(records)}
         for r in [*(r for r in records if r.get("kind") != "Review"), *newest_first([r for r in records if r.get("kind") == "Review"])]:
             if r.get("kind") == "Series":
                 if r.get("description"):
@@ -2006,13 +2008,14 @@ class ReactWriter(SphinxWriter):
                 continue
             view = self._view(record)
             recorded = reviews_as_recorded.get(record["id"], [])
+            as_written = sorted(recorded, key=lambda review: place[id(review)])
             if recorded:
-                held = {id(review) for review in audit.in_force(recorded)}
+                held = {id(review) for review in audit.in_force(as_written)}
                 # A reviewer's later review of the same thing takes the place of the earlier: the page lists those after
                 view["reviews"] = [{**shown, "in_force": id(review) in held} for shown, review in zip(reviews_by_asset[record["id"]], recorded)]
             if kind != "Pipeline" and record.get("pipeline") in reviewing:
                 # How its reviews stand, as `chartbook audit` marks it: the badge beside its title and on a list's row
-                view["review"] = audit.reviews_on_a_page(record, recorded)
+                view["review"] = audit.reviews_on_a_page(record, as_written)
             if kind == "Note" and cited_of_pins:
                 # Of the numbers it cites from a dependency, which has no page here: how this project's own reviews of them stand
                 cited = {asset: cited_of_pins[asset] for link in record.get("links_out") or () if (asset := str(link).partition("#")[0]) in cited_of_pins}

@@ -77,7 +77,7 @@ def to_review(pipeline: str, todo: list) -> list:
         return None if item.state == REFUSED else item.to_type(pipeline, who=() if item.state == WRONG else NAME_YOURSELF)
 
     return [
-        {"id": item.asset, "scope": item.scope, "state": item.state, "why": item.why, "rule": "; ".join(item.rules) or None, "to_type": typed(item)}
+        {"id": asset_id(item.asset), "scope": item.scope, "state": item.state, "why": item.why, "rule": "; ".join(item.rules) or None, "to_type": typed(item)}
         for item in todo
     ]
 
@@ -538,6 +538,7 @@ def _raised(report) -> Optional[str]:
 
 def pins(report, listing, build_first=()) -> dict:
     """What a pin did: each dependency with the snapshot it is pinned to, each asset with what became of its pin; and what has to be built first, with the lines to type (*build_first*, as they are printed)."""
+    from chartbook.lock import to_have_it_again
     from chartbook.multi_store import with_dependencies
 
     sources = with_dependencies(report.lockfile.parent) if report.snapshots else None
@@ -561,7 +562,7 @@ def pins(report, listing, build_first=()) -> dict:
             "detail": one.detail or None,
             "what_changed": [said for said in (getattr(report, of, {}).get(one.asset) for of in ("units_said", "rows_said", "files_said")) if said],
         } for one in report.events],
-        "to_build": to_build(listing), "hint": "\n".join(build_first[1:]).strip() or None,
+        "to_build": to_build(listing), "hint": "\n".join([*build_first[1:], *(line for key in keys for line in to_have_it_again(report, key))]).strip() or None,
     }
 
 

@@ -4,7 +4,7 @@ import { hasLineage } from "../lineageScale";
 import { claimsAndTablesLead, counted } from "../text";
 import { ArrowLeft, ArrowRight, BookOpen, Cpu, Database, ExternalLink, FileText, FolderOpen, GitBranch, Layers, Quote, Table2, Terminal } from "lucide-react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ago, assetsOf, byId, byKey, fmtBytes, fmtDate, fmtDateTime, fmtInt, goneOf, linkOf, pipelineColor, records, site, tableMeta, type Rec } from "../data";
 import { Markdown } from "../components/Myst";
 import { ChartCard, Lineage, Snapshots } from "../components/parts";
@@ -13,7 +13,7 @@ import { Upstream } from "../components/Upstream";
 import { Words } from "../components/Words";
 import { navOf, SiteNav } from "../components/SiteNav";
 import { groupOf, navOrder, pageTitle } from "../sitePages";
-import { pinWords } from "../snapshotWords";
+import { pinWords, standingSaid } from "../snapshotWords";
 import { Card, CodeBlock, Crumbs, cx, Empty, KV, PageHeader, RecLink, SectionTitle, Tabs, Tag, usePaged } from "../components/ui";
 
 function AssetRow({ r, icon: Icon, meta }: { r: Rec; icon: any; meta?: string }) {
@@ -99,12 +99,23 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
     typeof t === "string" &&
     (["overview", "readme", "snapshots"].includes(t) || (t === "pages" && hasPages) || (t.startsWith("page:") && typeof own(p?.pages, t.slice(5)) === "string"));
   const tab = known(asked) ? asked : "overview";
-  const setTab = (t: string) => navigate({ to: ".", search: (s: any) => ({ ...s, at: undefined, tab: t === "overview" ? undefined : t }) } as any);
+  const setTab = (t: string, resetScroll = true) => navigate({ to: ".", search: (s: any) => ({ ...s, at: undefined, tab: t === "overview" ? undefined : t }), resetScroll } as any);
   // the shell scrolls to the top on a new route; a page opened from another is a new tab of this one
   useEffect(() => {
     if (tab.startsWith("page:") && !/[?&]at=/.test(window.location.hash)) window.scrollTo({ top: 0 });
   }, [tab]);
-  const claimPages = usePaged(p ? assetsOf(p).filter((r) => r.kind === "Claim") : [], 10, pipe);
+  // A count under the title that was clicked, of this pipeline: the lists of claims and of tables then have those it counts
+  const [picked, setPicked] = useState<{ pipe: string; said: string }>();
+  const only = picked?.pipe === pipe ? picked.said : undefined;
+  const inList = (r: Rec) => !only || standingSaid(r.review) === only;
+  const toList = useRef(false);
+  useEffect(() => {
+    const list = toList.current && document.querySelector("[data-only]");
+    if (!list) return; // once the overview is drawn, with that list
+    toList.current = false;
+    list.scrollIntoView({ block: "start" });
+  });
+  const claimPages = usePaged(p ? assetsOf(p).filter((r) => r.kind === "Claim" && inList(r)) : [], 10, `${pipe} ${only ?? ""}`);
   if (!p) return <Empty>No pipeline is called “{pipe}”.</Empty>;
   const a = assetsOf(p);
   const gone = goneOf(p);
@@ -130,11 +141,23 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
   // What a reader of its numbers asks first: how the reviews of its claims and tables stand
   const checked = a.filter((r) => r.kind === "Claim" || r.kind === "Table");
   const claimsAndTables: [number, number] = [checked.filter((r) => r.kind === "Claim").length, checked.filter((r) => r.kind === "Table").length];
-  const toStanding = (state: string) => {
-    setTab("overview");
-    // after the tab is drawn: the first row that says so, or the list of claims where that row is on a later page of it
-    requestAnimationFrame(() => (document.querySelector(`[data-kind-list] [data-review="${state}"]`) ?? document.querySelector("[data-kind-list=Claim], [data-kind-list=Table]"))?.scrollIntoView({ block: "center" }));
+  const toStanding = (_state: string, said: string) => {
+    toList.current = true;
+    setPicked({ pipe, said });
+    if (tab !== "overview") setTab("overview", false); // the router would go back to the top after the list is in view
   };
+  /** Beside a list's title: how many it has, and where a count was clicked, of how many, with the way back to all. */
+  const howMany = (shown: number, all: number) =>
+    only ? (
+      <span data-only="" className="scroll-mt-20">
+        {shown} of {all} {only}{" "}
+        <button type="button" onClick={() => setPicked(undefined)} className="ml-1 rounded-sm text-ink-2 underline decoration-line-strong underline-offset-2 hover:text-ink">
+          Show all
+        </button>
+      </span>
+    ) : (
+      `${all}`
+    );
 
   return (
     <>
@@ -173,7 +196,7 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
 
       <Tabs
         value={tab.startsWith("page:") ? "pages" : tab}
-        onChange={setTab}
+        onChange={(t) => setTab(t)}
         tabs={[
           { id: "overview", label: "Overview" },
           { id: "readme", label: "README" },
@@ -190,7 +213,8 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
               {p.front_text && <Markdown text={p.front_text} links={p.front_links} cbLinks={p.front_cb_links} cbEmbeds={p.front_cb_embeds} pipe={p.key} page="index_toc.md" pages={p.pages} tocChildren={p.toc_children} notebooks={p.site_notebooks} />}
               {!orderedKinds.length && !p.front_text && <Empty>This pipeline declares no data, charts or other assets yet.</Empty>}
               {orderedKinds.map((kind) => {
-                const list = byKind.get(kind) ?? [];
+                const all = byKind.get(kind) ?? [];
+                const list = kind === "Claim" || kind === "Table" ? all.filter(inList) : all;
                 if (!list.length) return null;
                 if (kind === "Chart") {
                   return (
@@ -207,7 +231,7 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
                 if (kind === "Claim") {
                   return (
                     <section key={kind} data-kind-list={kind}>
-                      <SectionTitle aside={`${list.length}`}>{kindLabel(kind)}</SectionTitle>
+                      <SectionTitle aside={howMany(list.length, all.length)}>{kindLabel(kind)}</SectionTitle>
                       <Card className="divide-y divide-line overflow-hidden">
                         {claimPages.shown.map((c) => {
                           const meta = c.table
@@ -238,7 +262,7 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
                 };
                 return (
                   <section key={kind} data-kind-list={kind}>
-                    <SectionTitle aside={`${list.length}`}>{kindLabel(kind)}</SectionTitle>
+                    <SectionTitle aside={kind === "Table" ? howMany(list.length, all.length) : `${list.length}`}>{kindLabel(kind)}</SectionTitle>
                     <Card className="divide-y divide-line overflow-hidden">
                       {list.map((r) => {
                         const [icon, meta] = rowSpec(r);

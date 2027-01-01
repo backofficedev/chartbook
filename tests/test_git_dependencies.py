@@ -13,6 +13,7 @@ import json
 import os
 import stat
 import subprocess
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -1142,3 +1143,148 @@ class TestPuttingBackInAnS3Store:
         with pytest.raises(ReadOnlyStoreError, match="refused to write.*read-only for you"):
             lock.pin(downstream, store=reader, git_cache=cache, before_writing=(lambda a: None) if guarded else None)
         assert (downstream / LOCK_FILE).read_bytes() == before
+
+
+#: A build that writes one file and a table in a DuckDB file, as its repository commits neither
+_BUILDS_BOTH = """
+import pathlib, duckdb
+pathlib.Path("_data").mkdir(exist_ok=True)
+pathlib.Path("_data/x.csv").write_text("v\\n1\\n", encoding="utf-8")
+pathlib.Path("_data/r.duckdb").unlink(missing_ok=True)
+with duckdb.connect("_data/r.duckdb") as connection:
+    connection.execute("create table t as select 1 as v")
+"""
+_READS = """
+import pathlib
+from chartbook import data
+pathlib.Path("_data").mkdir(exist_ok=True)
+data.load("acme/up:{name}").collect().write_csv("_data/y.csv")
+"""
+
+
+class TestADependencyThatHasToBeBuiltHere:
+    @pytest.fixture
+    def both(self, work, monkeypatch):
+        """A repository whose build makes a CSV file and a table in a DuckDB file; and a project that depends on it by git, and reads the file."""
+        monkeypatch.setenv("CHARTBOOK_TRUST", "all")
+        up, down = work / "up", work / "down"
+        script = {"build": f"{_quoted(sys.executable)} build.py"}
+        _write_manifest(up, {
+            "project": {"id": "acme/up"}, "scripts": script, "sources": {"local": {"backend": "duckdb", "url": "duckdb:///./_data/r.duckdb"}},
+            "dataframes": {"x": {"path": "_data/x.csv"}, "in_db": {"source": "local", "table": "t"}},
+        })
+        _write_manifest(down, {
+            "project": {"id": "acme/down"}, "scripts": script, "dependencies": {"acme/up": {"git": "../up"}},
+            "dataframes": {"y": {"path": "_data/y.csv", "depends_on": ["acme/up:dataframe/x"]}},
+        })
+        for folder, build in ((up, _BUILDS_BOTH), (down, _READS.format(name="x"))):
+            (folder / "build.py").write_text(build, encoding="utf-8", newline="\n")
+            (folder / ".gitignore").write_text("/_data/\n", encoding="utf-8", newline="\n")
+            _git(folder, "init", "--quiet", "-b", "main")
+            _commit(folder, "First")
+        return up, down
+
+    @staticmethod
+    def _typed(folder: Path, *words: str, fails: bool = False):
+        told = CliRunner().invoke(main, [*words, "--project-dir", str(folder)])
+        assert (told.exit_code != 0) is fails, told.output
+        return told
+
+    def _on_another_computer(self, down: Path, work: Path, monkeypatch) -> None:
+        """With the lockfile, and none of the store nor of what was fetched and built."""
+        monkeypatch.setenv(config.STORE_ENV_VAR, str(work / "their-store"))
+        monkeypatch.setenv("CHARTBOOK_GIT_CACHE", str(work / "their-git"))
+
+    def test_a_table_that_nothing_reads_leaves_the_lockfile_alone(self, both):
+        """It went in and out of the lockfile, a run at a time, and every second one could not be built with --frozen."""
+        _, down = both
+        assert "not built: in_db" in self._typed(down, "run").output
+        written = (down / LOCK_FILE).read_bytes()
+        assert b"acme/up:in_db" in written
+        for words in (["run"], ["lock", "inputs"], ["lock", "inputs", "--update"], ["run", "--frozen"], ["lock", "--check"]):
+            said = self._typed(down, *words).output
+            assert (down / LOCK_FILE).read_bytes() == written and "in_db" not in said, said
+
+    def test_a_table_that_is_read_is_said_with_what_pins_it(self, both):
+        up, down = both
+        self._typed(down, "run")
+        (down / "build.py").write_text(_READS.format(name="in_db"), encoding="utf-8", newline="\n")
+        said = self._typed(down, "lock", "--check", fails=True).output
+        assert "acme/up:in_db: is used in build.py:5, and is a table or query in a source with no pinned copy." in said
+        assert '`"acme/up" = {}`' in said
+        # As it says: a snapshot there, the line here, and the command
+        self._typed(up, "run")
+        _commit(up, "Its lockfile")
+        self._typed(up, "snapshot")
+        manifest = down / "chartbook.toml"
+        manifest.write_text(manifest.read_text(encoding="utf-8").replace('[dependencies."acme/up"]\ngit = "../up"', '[dependencies]\n"acme/up" = {}'), encoding="utf-8", newline="\n")
+        self._typed(down, "lock", "inputs", "--update", "acme/up")
+        self._typed(down, "run")
+        self._typed(down, "run", "--frozen")
+
+    @pytest.mark.parametrize("named", ["rates", "acme/up"])
+    def test_a_table_is_read_by_the_dependencys_key_or_by_its_id(self, both, named):
+        """A dependency with a name of the project's own may be named by its pipeline's ID in the code: `lock --check` then said that all was pinned."""
+        _, down = both
+        manifest = down / "chartbook.toml"
+        manifest.write_text(manifest.read_text(encoding="utf-8").replace('"acme/up"', "rates").replace("acme/up:", "rates:"), encoding="utf-8", newline="\n")
+        self._typed(down, "run")
+        self._typed(down, "lock", "--check")
+        (down / "build.py").write_text(_READS.format(name="in_db").replace("acme/up", named), encoding="utf-8", newline="\n")
+        for words in (["lock", "--check"], ["run", "--frozen"]):
+            assert "rates:in_db: is used in build.py:5" in self._typed(down, *words, fails=True).output
+
+    def test_a_fresh_clone_is_told_to_build_it(self, both, work, monkeypatch):
+        """`--frozen` named `chartbook lock inputs`, which builds nothing, and said that the bytes were gone."""
+        _, down = both
+        self._typed(down, "run")
+        self._on_another_computer(down, work, monkeypatch)
+        frozen = self._typed(down, "run", "--frozen", fails=True).output
+        assert f"To put it right:\n  chartbook run --project-dir {_quoted(down)}\n" in frozen, frozen
+        pinned = self._typed(down, "lock", "inputs", fails=True).output
+        assert lock.NOT_BUILT_HERE in pinned and lock.GONE_FROM_BOTH not in pinned
+        assert f"To build it and put it back in the store:\n    chartbook run --project-dir {_quoted(down)}\n" in pinned, pinned
+        self._typed(down, "run")
+        self._typed(down, "run", "--frozen")
+
+    def test_a_build_that_gives_something_else_is_said_to(self, both, work, monkeypatch):
+        up, down = both
+        self._typed(down, "run")
+        self._on_another_computer(down, work, monkeypatch)
+        self._typed(down, "lock", "inputs", fails=True)
+        (copy,) = (path.parent for path in (work / "their-git").rglob("build.py"))
+        (copy / "_data").mkdir()
+        (copy / "_data" / "x.csv").write_text("v\n2\n", encoding="utf-8")
+        said = self._typed(down, "lock", "inputs", fails=True).output
+        assert lock.OTHER_BYTES in said and "chartbook lock inputs --update acme/up" in said, said
+        assert "x: " in self._typed(down, "lock", "inputs", "--update", "acme/up").output
+
+    def test_json_says_what_is_missing_from_a_frozen_run(self, both, work, monkeypatch):
+        """It said `failed`, with no hint and no warning."""
+        up, down = both
+        self._typed(down, "run")
+        self._on_another_computer(down, work, monkeypatch)
+        error = json.loads(self._typed(down, "run", "--frozen", "--json", fails=True).stdout)["error"]
+        assert error["code"] == "not_in_store" and error["to_build"] == []  # the run builds it
+        assert "acme/up:x: is pinned at" in error["hint"] and "\n  chartbook run --project-dir" in error["hint"]
+
+        # And of a dependency pinned from a snapshot, what has to be built first, as the run without --frozen has it
+        monkeypatch.setenv(config.STORE_ENV_VAR, str(work / "store-of-both"))
+        (work / "store-of-both").mkdir()
+        self._typed(up, "run")
+        _commit(up, "Its lockfile")
+        self._typed(up, "snapshot")
+        table = tomli.loads((down / "chartbook.toml").read_text(encoding="utf-8"))
+        _write_manifest(down, {**table, "dependencies": {"acme/up": {"path": "../up"}}})
+        self._typed(down, "lock", "inputs", "--update")
+        (work / "empty").mkdir()
+        monkeypatch.setenv(config.STORE_ENV_VAR, str(work / "empty"))
+        plain, frozen = (json.loads(self._typed(down, "run", *more, "--json", fails=True).stdout)["error"] for more in ([], ["--frozen"]))
+        assert frozen["code"] == plain["code"] == "not_in_store"
+        assert frozen["to_build"] == plain["to_build"] and [one["pipeline"] for one in frozen["to_build"]] == ["acme/up"]
+        assert frozen["message"] == plain["message"] and "chartbook run --frozen" in frozen["hint"]
+
+        # Whatever else stops it is in the hint too
+        (down / LOCK_FILE).unlink()
+        error = json.loads(self._typed(down, "run", "--frozen", "--json", fails=True).stdout)["error"]
+        assert error["code"] == "failed" and "does not exist" in error["hint"] and "\n  chartbook lock inputs" in error["hint"]

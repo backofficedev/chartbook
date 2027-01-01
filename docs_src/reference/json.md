@@ -175,7 +175,7 @@ answer["result"]["path"]
 | `not_trusted` | The pipeline's folder is not trusted to run: `chartbook trust` |
 | `not_found` | Nothing has that name: an asset, a pipeline, a version or a project |
 | `store_unavailable` | A store is not there, or cannot be reached |
-| `not_in_store` | What it depends on is in no store of yours. The error has `to_build` too: what to build and snapshot first, in that order |
+| `not_in_store` | What it depends on is in no store of yours. The error has `to_build` too: what to build and snapshot first, in that order. It is empty for a git dependency, which `chartbook run` builds itself |
 | `script_failed` | The project's own script failed. The exit code is the script's |
 | `check_failed` | The build ran, and a number in the text is not the one it made, or what it made is not as `chartbook.toml` says. The error has `problems` too, each as `chartbook run --check` gives it |
 | `no_tool` | There is no ChartBook tool on this computer to run the command with |
