@@ -105,6 +105,7 @@ from pathlib import Path, PurePosixPath
 from typing import Callable, Iterable, Mapping, NamedTuple, Optional, Union
 
 from chartbook import _say, formats, hashing, jsonfile, looking, reviewed
+from chartbook import code as code_of_assets
 from chartbook.identity import (
     _git_environment,
     derive_pipeline_id,
@@ -748,12 +749,12 @@ def claim_record(
     ref: AssetRef,
     pipeline: str,
     entry: dict,
-    spec_hash: Optional[str],
+    hashes: Optional[Mapping[str, str]],
     content,
     keep: bool = False,
     locked: bool = False,
 ) -> dict:
-    """A claim asset as a snapshot and a lockfile record it; with its canonical bundle hash if stored."""
+    """A claim asset as a snapshot and a lockfile record it; with its canonical bundle hash if stored, and the *hashes* that a review of it names (:func:`chartbook.hashing.claim_hashes`)."""
     fmt = hashing.claim_data_format(entry)
     location: dict = {"kind": "claim", "data_format": fmt}
     if fmt == "toml" and isinstance(entry.get("data_path"), str) and entry["data_path"].strip():
@@ -771,8 +772,9 @@ def claim_record(
         "pipeline": pipeline,
         "location": location,
     }
-    if spec_hash:
-        record["spec_hash"] = spec_hash
+    record.update(hashes or {})
+    if entry.get("code_hash"):
+        record["code_hash"] = entry["code_hash"]
     if keep:
         record["keep"] = True
     if locked:
@@ -860,12 +862,13 @@ def materialize_claims(
 
         with _staged(staging, f"claims/{name}", store, prefix=f"chartbook-claim-{name}-") as scratch:
             bundle_dir = Path(scratch)
-            spec_hash, _ = hashing.stage_claim_bundle(entry, directory, bundle_dir)
+            hashing.stage_claim_bundle(entry, directory, bundle_dir)
+            hashes = hashing.claim_hashes(hashing.claim_definition_bytes(entry, directory))
             if isinstance(store, PendingSnapshot):
                 stored = store.put(bundle_dir, place=f"{CLAIMS_DIR}/{name}", links=LINKS)
             else:
                 stored = store.put(bundle_dir, links=LINKS)
-            record = claim_record(ref, pipeline, entry, spec_hash, stored, keep=keep, locked=locked)
+            record = claim_record(ref, pipeline, entry, hashes, stored, keep=keep, locked=locked)
             if stored.stored:
                 record["stored"] = stored.stored
         found.append((local, record, None))
@@ -914,6 +917,8 @@ def table_record(
     record.update(table_presentation(entry))
     if spec_hash:
         record["spec_hash"] = spec_hash
+    if entry.get("code_hash"):
+        record["code_hash"] = entry["code_hash"]
     if keep:
         record["keep"] = True
     if locked:
@@ -5577,6 +5582,9 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
         assets[str(local)] = record
         if reason is not None:
             not_built.append((record["id"], reason))
+
+    # The code that an asset names: a pin has its hash, and a review of the asset's method is held to it
+    code_of_assets.give_the_hashes(raw, code_of_assets.in_folder(raw, directory), assets, directory)
 
     # What each model was trained on: the hashes staleness is later judged
     # against. A version keeps the inputs it was first made with, so a later

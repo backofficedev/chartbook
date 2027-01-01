@@ -65,6 +65,7 @@ All keys are optional:
 | `site_dir` | string (path) | `"./docs_src/site/"` when that directory exists, else disabled |
 | `enable_data_download` | bool | `false` |
 | `show_reviews` | bool: whether sites show the reviews of this pipeline's assets (in a `catalog.toml`: of every pipeline in the catalog) | `true` |
+| `code` | a path, a folder or a glob, or a list of them: code every asset is made by. Also a key of each data-bearing asset and claim, whose files are added to these. Optional: with it, a `method` review ends when one of the files changes | `[]` |
 | `scratch` | string (path inside the pipeline): where `data.scratch()` puts throwaway files; refused inside, holding, or where a glob reaches, a declared asset | `"./_data/_scratch"` |
 
 `writer`, `theme` and `accent_color` are not keys of a project: a manifest that has one stops a build of its site

@@ -88,7 +88,7 @@ if TYPE_CHECKING:
 
     from chartbook import rowhash
 
-from chartbook import _say, formats, hashing, jsonfile, snapshot, standins, tomlfile
+from chartbook import _say, code, formats, hashing, jsonfile, snapshot, standins, tomlfile
 from chartbook.gitcache import GIT as _GIT
 from chartbook.gitcache import GIT_LOCATION_VARIABLES as _GIT_LOCATION_VARIABLES
 from chartbook.gitcache import GitCache, GitError, check_git_url, default_git_cache, local_url
@@ -1029,8 +1029,8 @@ class Floor:
     by_pin: bool = True
 
 
-def floor_of(manifest_file: Union[str, Path]) -> Optional[tuple[str, str, str]]:
-    """A manifest's text, what its ``requires_chartbook`` says, and what it is to say, where it admits a ChartBook from before :data:`SINCE`; None otherwise.
+def floor_of(manifest_file: Union[str, Path], since: str = SINCE) -> Optional[tuple[str, str, str]]:
+    """A manifest's text, what its ``requires_chartbook`` says, and what it is to say, where it admits a ChartBook from before *since*; None otherwise.
 
     A manifest that does not have the key says nothing of versions, and has
     nothing here to be kept true: None. So does one that cannot be read, or
@@ -1041,9 +1041,9 @@ def floor_of(manifest_file: Union[str, Path]) -> Optional[tuple[str, str, str]]:
             text = f.read()
         project = tomlfile.loads(text).get("project")
         was = project.get("requires_chartbook") if isinstance(project, dict) else None
-        if not isinstance(was, str) or not was.strip() or not admits_before(was, SINCE):
+        if not isinstance(was, str) or not was.strip() or not admits_before(was, since):
             return None
-        return text, was, raised_to(was, SINCE)
+        return text, was, raised_to(was, since)
     except Exception:  # noqa: BLE001 - packaging's errors among them; nothing of this stops a pin
         return None
 
@@ -1179,7 +1179,10 @@ def see_to_the_floor(project_dir: Union[str, Path], write: bool = False) -> Opti
     found = floor_wanted(project_dir)
     if found is None:
         return None
-    text, was, now = found
+    return _raise_the_floor(manifest_file, *found, write=write)
+
+
+def _raise_the_floor(manifest_file: Path, text: str, was: str, now: str, write: bool) -> Floor:
     floor = Floor(manifest_file, was, now, asked=write)
     floor.why_not = cannot_be_raised(manifest_file, text, now)
     if floor.why_not:
@@ -1194,9 +1197,16 @@ def see_to_the_floor(project_dir: Union[str, Path], write: bool = False) -> Opti
         return floor
     with contextlib.suppress(Exception):
         from chartbook import built
-        built.note_manifest_written(Path(project_dir), text)
+        built.note_manifest_written(manifest_file.parent, text)
     floor.written = True
     return floor
+
+
+def raise_the_floor_to(project_dir: Union[str, Path], since: str) -> Optional[Floor]:
+    """Have a manifest that says which ChartBook it needs ask for *since* or later, where it admits an earlier one: for what else than a lockfile such a one cannot read."""
+    manifest_file = Path(project_dir) / MANIFEST_NAME
+    found = floor_of(manifest_file, since)
+    return None if found is None else _raise_the_floor(manifest_file, *found, write=True)
 
 
 def floor_said(floor: Floor, shown: str, lockfile: str = LOCK_FILE, where: str = "") -> str:
@@ -6726,6 +6736,11 @@ def _read_claims_from_tree(
                     referenced.add(plain)
 
     file_blobs = read_blobs(sorted(referenced))
+    # The code that each names, whose hash its record has: a review of its method is held to it
+    whole = {**raw, "claims": {}, "tables": {}}
+    for local, c_entry in merged.items():
+        whole["claims" if local.startswith("claim/") else "tables"][local.partition("/")[2]] = c_entry
+    code.give_the_hashes(whole, code.in_tree(whole, entries, read_blobs), merged)
     return raw, merged, file_blobs, outside_claims
 
 
@@ -6882,12 +6897,14 @@ def _pin_claims_from_tree(
                 records[asset_id] = snapshot.claim_record(ref, key, c_entry, None, None)
             continue
 
-        spec_hash, current = hashing.hash_claim(
+        _, current = hashing.hash_claim(
             c_entry,
             body_text=body_text,
             docs_text=docs_text,
             payload_bytes=payload_bytes,
+            reviewed=False,
         )
+        hashes = hashing.claim_hashes(hashing.claim_definition_bytes(c_entry, None, body_text=body_text, docs_text=docs_text))
 
         def _stage_and_put() -> StoredObject:
             safe_key = hashlib.sha256(key.encode("utf-8")).hexdigest()[:12]
@@ -6912,7 +6929,7 @@ def _pin_claims_from_tree(
                 # At the same commit its files are the same: only how they are hashed changed (a newer ChartBook)
                 status = "moved" if commit_moved else "rehashed"
             report.events.append(PinEvent(status, key, asset_id, old=old, new=stored.content_hash))
-            records[asset_id] = snapshot.claim_record(ref, key, c_entry, spec_hash, stored)
+            records[asset_id] = snapshot.claim_record(ref, key, c_entry, hashes, stored)
             continue
 
         same = current.content_hash == old
@@ -7871,7 +7888,8 @@ def _sync_dependency(
                     records[asset_id] = snapshot.claim_record(ref, key, c_entry, None, None)
                 continue
 
-            spec_hash, current = hashing.hash_claim(c_entry, Path(directory))
+            _, current = hashing.hash_claim(c_entry, Path(directory), reviewed=False)
+            hashes = hashing.claim_hashes(hashing.claim_definition_bytes(c_entry, Path(directory)))
 
             def _stage_dir_claim() -> StoredObject:
                 safe_key = hashlib.sha256(key.encode("utf-8")).hexdigest()[:12]
@@ -7885,7 +7903,7 @@ def _sync_dependency(
                 stored = _stage_dir_claim()
                 status = "pinned" if old is None else ("kept" if current.content_hash == old else "moved")
                 report.events.append(PinEvent(status, key, asset_id, old=old, new=stored.content_hash))
-                records[asset_id] = snapshot.claim_record(ref, key, c_entry, spec_hash, stored)
+                records[asset_id] = snapshot.claim_record(ref, key, c_entry, hashes, stored)
             else:
                 same = current.content_hash == old
                 unsynced = _incomplete(store, before, of) if store.has(old, of) else None
@@ -7913,6 +7931,12 @@ def _sync_dependency(
                 key, ref, name, merged_tables[name], Path(directory), had.get(str(ref)), may_move, store, report,
                 claim_staging, commit_moved, within,
             )
+
+    # A record made just now, and none that was kept, has the hash of the code its asset names
+    with contextlib.suppress(OSError):
+        code.give_the_hashes(raw, code.in_folder(raw, directory), {
+            asset_id.partition(":")[2]: record for asset_id, record in records.items() if record is not had.get(asset_id)
+        }, directory)
 
     # What the lockfile has that the other pipeline no longer declares
     for asset_id in sorted(set(had) - set(records)):

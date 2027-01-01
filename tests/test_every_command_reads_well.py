@@ -49,14 +49,14 @@ REFUSED = (
     *(Line(args, where="out", code=1) for args in (
         "run", "run --check", "lock inputs", "lock outputs", "lock --check", "snapshot", "add acme/up", "audit", "docs build", "docs open",
         "restore", "publish", "link acme/up ../up", "claims get claim/slope#slope", "tables get table/fit#ols/beta", "export tex out.tex",
-        "create-data-glimpses", "review add claim/slope --verdict approved", "path dataframe/copy",
+        "create-data-glimpses", "review add claim/slope --scope text --verdict approved --set reviewer=Ann", "path dataframe/copy",
     )),
     Line("lineage", where="out", code=2), Line("trust", where="out"),
     # A name that is nothing here
     *(Line(args, code=1) for args in (
         "path dataframe/cpy", "path acme/up:dataframe/return", "path acme/nobody:dataframe/x", "path nonsense", "get-docs acme/nobody", "get-docs acme/up:dataframe/return",
         "add acme/nobody", "claims get claim/slope#other", "claims get claim/none#slope", "claims show claim/none", "tables get table/fit#ols/gamma", "tables show table/none",
-        "claims write claim/none --set a=1", "audit claim/none", "review add claim/none --verdict approved", "restore file/none", "run nothing",
+        "claims write claim/none --set a=1", "audit claim/none", "review add claim/none --scope text --verdict approved", "restore file/none", "run nothing",
         "data get-path --pipeline acme/up --dataframe none", "data get-path --pipeline acme/nobody --dataframe x", 
         "store own nowhere", "store remove nowhere", "store ls --store nowhere", "store move acme/nobody --to team",
         "store move acme/up --to nowhere", "store forget nobody@example.edu", "store export acme/nobody --latest --to {here}/sent", "store import {here}/study",
@@ -247,7 +247,7 @@ def test_a_manifest_that_cannot_be_read_is_said_one_way(computer, said_by):
 
 
 def test_a_review_of_a_pipeline_says_its_commit(computer, said_by):
-    (_, ended, said), = said_by([Line("review add acme/up --verdict approved")])
+    (_, ended, said), = said_by([Line("review add acme/up --verdict approved --set reviewer=Ann")])
     at = re.search(r", at commit (\S+): ", said)
     commits = subprocess.run(["git", "rev-list", "--all"], cwd=computer.up, capture_output=True, text=True, check=True).stdout
     assert ended.code == 0 and at and re.search(rf"(?m)^{re.escape(at[1])}", commits) and len(at[1]) == 7, said

@@ -269,6 +269,7 @@ def count(number: int, what: str, many: str = "") -> str:
 def a_few(names: Iterable, most: int = 4) -> str:
     """Names in a row, the first few of many: ``a, b, c, d and 12 more``."""
     names = list(names)
+    most += len(names) == most + 1  # one more is named, and not counted
     return ", ".join(names[:most]) + (f" and {len(names) - most:,} more" if len(names) > most else "")
 
 
@@ -306,6 +307,7 @@ class AsOne(str):
 def first(lines: Iterable[str], most: int = 10) -> list[str]:
     """A line for each of many things: the first ten, and ``  and 290 more``."""
     lines = list(lines)
+    most += len(lines) == most + 1  # the eleventh takes the place of "and 1 more"
     return lines[:most] + ([f"  and {len(lines) - most:,} more"] if len(lines) > most else [])
 
 

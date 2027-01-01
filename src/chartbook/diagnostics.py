@@ -277,12 +277,14 @@ def build_diagnostics(
     skipped = set(skip_pipelines)
     pipeline_ids = sorted(p for p in _working_pipeline_ids(manifest) if p not in skipped)
     # The report shows what is required and what is recommended; `chartbook run --check` asks for each list alone
-    required = policy_fields(get_active_policy(manifest), lists)
+    asked = policy_fields(get_active_policy(manifest), lists)
 
     published_only = published_only_build()
     for pipeline_id in pipeline_ids:
         pipeline_manifest = get_pipeline_manifest(manifest, pipeline_id)
         project_meta = pipeline_manifest.get("project", {})
+        # What [project] names as its code is the code of each of its assets
+        required = {kind: [one for one in fields if one != "code" or kind == "project" or not project_meta.get("code")] for kind, fields in asked.items()}
 
         pipeline_missing = _collect_missing_fields(project_meta, required["project"])
         diagnostics.append(

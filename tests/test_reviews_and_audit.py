@@ -43,6 +43,7 @@ from chartbook.manifest import load_manifest
 from chartbook.store import FolderStore
 from chartbook.writers.react import ReactWriter
 from chartbook.writers.sphinx import SphinxWriter
+from tests import old_reviews
 from tests.fixtures import answer
 from tests.test_writer_react import stand_in_shell
 
@@ -293,39 +294,39 @@ class TestSpecHash:
 
 
 class TestReviews:
-    def test_definition_vs_value_scope_freshness_and_deterministic_ids(self, isolated_env):
+    def test_method_and_text_freshness_and_deterministic_ids(self, isolated_env):
         proj = _make_rich_pipeline(isolated_env["root"] / "alpha")
         _init_git(proj)
 
-        # Add definition + value reviews across multiple asset kinds (claim, chart, dataframe, model)
+        # Add method + text reviews across multiple asset kinds (claim, chart, dataframe, model)
         r_def = reviews.add_review(
             proj,
             "claim/headline",
-            scope="definition",
+            scope="method",
             extra_fields={"reviewer": "alice", "reviewer_type": "human", "role": "ivv", "verdict": "approved"},
         )
         r_val = reviews.add_review(
             proj,
             "claim/headline",
-            scope="value",
+            scope="text",
             extra_fields={"reviewer": "bob", "reviewer_type": "human", "role": "legal", "verdict": "approved"},
         )
         r_ai = reviews.add_review(
             proj,
             "claim/headline",
-            scope="value",
+            scope="text",
             extra_fields={"reviewer": "claude-sonnet", "reviewer_type": "ai", "verdict": "checked", "score": 98},
         )
         r_chart = reviews.add_review(
             proj,
             "chart/spread_chart",
-            scope="definition",
+            scope="method",
             extra_fields={"reviewer": "alice", "reviewer_type": "human", "verdict": "approved"},
         )
         r_df = reviews.add_review(
             proj,
             "dataframe/rates",
-            scope="value",
+            scope="method",
             extra_fields={"reviewer": "carol", "reviewer_type": "human", "verdict": "approved"},
         )
 
@@ -342,9 +343,12 @@ class TestReviews:
         assert rev_recs1[r_ai.id]["fields"]["score"] == 98
         assert rev_recs1[r_def.id]["fields"]["reviewed_at"].endswith("Z")
 
-        # Refresh claim data and dataframe data:
-        # definition review stays fresh; value reviews become historical (stale); IDs do NOT churn!
+        # Refresh claim data and dataframe data, and type the new number in the text:
+        # reviews of the method stay fresh; those of the text become historical (stale); IDs do NOT churn!
         _write_toml(proj / "claims" / "headline.toml", {"spread_bps": {"value": 15.5, "unit": "bps", "se": 1.1, "n": 241}})
+        text = (proj / "chartbook.toml").read_text(encoding="utf-8")
+        assert "[14.0 bps]" in text
+        (proj / "chartbook.toml").write_text(text.replace("[14.0 bps]", "[15.5 bps]"), encoding="utf-8", newline="\n")
         pl.DataFrame({"date": ["2024-01-31", "2024-03-31"], "spread": [12.5, 15.5]}).write_parquet(
             proj / "_data" / "rates.parquet"
         )
@@ -357,22 +361,22 @@ class TestReviews:
         assert rev_recs2[r_chart.id]["current"] is True and rev_recs2[r_chart.id]["status"] == "fresh"
         assert rev_recs2[r_val.id]["current"] is False and rev_recs2[r_val.id]["status"] == "stale"
         assert rev_recs2[r_ai.id]["current"] is False and rev_recs2[r_ai.id]["status"] == "stale"
-        assert rev_recs2[r_df.id]["current"] is False and rev_recs2[r_df.id]["status"] == "stale"
+        assert rev_recs2[r_df.id]["current"] is True and rev_recs2[r_df.id]["status"] == "fresh"
 
         # Index diff recognizes review freshness transitions cleanly
         diff = indexdiff.diff(built1, built2)
         val_change = next(c for c in diff.changed if c.kind == "Review" and c.id == r_val.id)
         assert "review became historical" in val_change.words
 
-    def test_unbuilt_asset_value_review_is_never_silently_fresh(self, isolated_env):
+    def test_an_old_review_of_data_that_is_not_built_is_never_silently_fresh(self, isolated_env):
         proj = _make_rich_pipeline(isolated_env["root"] / "alpha")
-        # Record a value review against rates, then delete the built parquet file
-        r_df = reviews.add_review(proj, "dataframe/rates", scope="value", extra_fields={"reviewer": "alice"})
+        # A review of the data of rates, as 0.9.1 recorded it; then the built parquet file is deleted
+        old_reviews.add(proj, "dataframe/rates", reviewer="alice")
         (proj / "_data" / "rates.parquet").unlink()
 
         built = index.build_index(load_manifest(proj))
         _validate_index(built)
-        (rev_rec,) = [r for r in built["records"] if r["kind"] == "Review" and r["id"] == r_df.id]
+        (rev_rec,) = [r for r in built["records"] if r["kind"] == "Review"]
         assert rev_rec["current"] is False
         assert rev_rec["status"] == "unbuilt"
 
@@ -386,14 +390,14 @@ class TestReviews:
         e1 = reviews.add_review(
             proj,
             "claim/headline",
-            scope="definition",
+            scope="method",
             file_path=rev_file,
             extra_fields={"reviewer": "alice", "reviewed_at": "2026-05-01T12:00:00Z"},
         )
         e2 = reviews.add_review(
             proj,
             "claim/headline",
-            scope="definition",
+            scope="method",
             file_path=rev_file,
             extra_fields={"reviewer": "alice", "reviewed_at": "2026-05-01T12:00:00Z"},
         )
@@ -419,7 +423,7 @@ class TestReviews:
                 "add",
                 "claim/headline",
                 "--scope",
-                "value",
+                "text",
                 "--set",
                 "reviewer=alice",
                 "--set",
@@ -433,7 +437,7 @@ class TestReviews:
             ],
         )
         assert res.exit_code == 0, res.output
-        assert "Added a review of the numbers of acme/alpha:claim/headline, whose hash is " in res.output
+        assert "Added a review of the text of acme/alpha:claim/headline: " in res.output
 
         loaded = reviews.load_reviews(load_manifest(proj), proj)
         assert len(loaded) == 1
@@ -558,16 +562,16 @@ claims = ["name", "body", "depends_on"]
 require_units = true
 
 [[policy.reviews]]
-label = "Human IV&V definition sign-off"
+label = "Human IV&V method sign-off"
 kinds = ["claim", "chart"]
-scope = "definition"
+scope = "method"
 min_count = 1
 match = { reviewer_type = "human", role = "ivv", verdict = "approved" }
 
 [[policy.reviews]]
-label = "Human legal value sign-off"
+label = "Human legal text sign-off"
 kinds = ["claim"]
-scope = "value"
+scope = "text"
 min_count = 1
 match = { reviewer_type = "human", role = "legal", verdict = "approved" }
 """
@@ -578,31 +582,31 @@ match = { reviewer_type = "human", role = "legal", verdict = "approved" }
         reviews.add_review(
             proj,
             "claim/headline",
-            scope="value",
+            scope="text",
             extra_fields={"reviewer": "llm-agent", "reviewer_type": "ai", "role": "legal", "verdict": "approved"},
         )
         rep_fail = audit.audit_claims(proj)
         assert not rep_fail.ok
-        assert len(rep_fail.policy_violations) == 3  # claim def, chart def, claim val
+        assert len(rep_fail.policy_violations) == 3  # claim method, chart method, claim text
         assert all(v.severity == "error" for v in rep_fail.policy_violations)
 
         # Add required human reviews
         reviews.add_review(
             proj,
             "claim/headline",
-            scope="definition",
+            scope="method",
             extra_fields={"reviewer": "alice", "reviewer_type": "human", "role": "ivv", "verdict": "approved"},
         )
         reviews.add_review(
             proj,
             "chart/spread_chart",
-            scope="definition",
+            scope="method",
             extra_fields={"reviewer": "alice", "reviewer_type": "human", "role": "ivv", "verdict": "approved"},
         )
         reviews.add_review(
             proj,
             "claim/headline",
-            scope="value",
+            scope="text",
             extra_fields={"reviewer": "bob", "reviewer_type": "human", "role": "legal", "verdict": "approved"},
         )
         rep_pass = audit.audit_claims(proj)
@@ -1352,23 +1356,23 @@ class TestReleaseGateBenchmarks:
             newline="\n",
         )
 
-        # Record human definition + value reviews AND an AI review
+        # Record human method + text reviews AND an AI review
         reviews.add_review(
             report,
             "claim/executive_summary",
-            scope="definition",
+            scope="method",
             extra_fields={"reviewer": "prof-bejarano", "reviewer_type": "human", "verdict": "approved"},
         )
         reviews.add_review(
             report,
             "claim/executive_summary",
-            scope="value",
+            scope="text",
             extra_fields={"reviewer": "analyst-1", "reviewer_type": "human", "verdict": "approved"},
         )
         reviews.add_review(
             report,
             "claim/executive_summary",
-            scope="value",
+            scope="text",
             extra_fields={"reviewer": "copilot-audit", "reviewer_type": "ai", "verdict": "checked"},
         )
         _init_git(report, "report v1")
@@ -1421,8 +1425,8 @@ class TestReleaseGateBenchmarks:
 
         # 4. Simulate data refresh on local executive_summary claim (36.0 -> 41.5 bps):
         # - LaTeX \cbcheck MUST now fail (stale prose caught!)
-        # - Human definition review stays FRESH (policy still passes!)
-        # - Value reviews become STALE (historical)
+        # - The human review of the method stays FRESH (policy still passes!)
+        # - The text says a number that is no longer the stored one, so nobody has reviewed it
         claims.write("executive_summary", {"excess_spread": {"value": 41.5, "unit": "bps"}}, project_dir=report)
         stale_tex = runner.invoke(cli_main, ["claims", "check-tex", "--project-dir", str(report)])
         assert stale_tex.exit_code == 1
@@ -1431,11 +1435,8 @@ class TestReleaseGateBenchmarks:
         assert not refreshed_audit.ok  # stale inline + stale tex caught!
         own_rev = refreshed_audit.claims[0].own_reviews
         assert own_rev is not None
-        assert len(own_rev.current_definition) == 1  # durable definition clearance survived refresh!
-        assert len(own_rev.current_value) == 0
-        assert len(own_rev.stale_value) == 2
-        assert own_rev.value_refreshed_since_review is True
-        assert refreshed_audit.policy_violations == []  # definition policy still satisfied!
+        assert len(own_rev.current["method"]) == 1 and len(own_rev.current["text"]) == 0 and len(own_rev.stale["text"]) == 2
+        assert refreshed_audit.policy_violations == []  # the rule about the method is still met
 
 
     def test_benchmark_2_paperlib_fama_french_table6_catalog_diff_and_sites(self, isolated_env, monkeypatch):
@@ -1628,8 +1629,8 @@ def _report_on(root: Path, dependency: dict, policy: dict) -> Path:
 def _violations(report: Path, store) -> list[str]:
     from chartbook.check import check_reviews_and_verifiers
 
-    found = [p.message for p in check_reviews_and_verifiers(load_manifest(report), report)]
-    assert found == [v.message for v in audit.audit_claims(report, store=store).policy_violations] or not found
+    found = [v.message for v in audit.audit_claims(report, store=store).policy_violations]
+    assert bool(found) == bool(check_reviews_and_verifiers(load_manifest(report), report))
     return found
 
 
@@ -1641,10 +1642,10 @@ class TestReviewsOfDependencies:
         report = _report_on(root, {"git": str(rates), "mode": "results"}, {})
         assert not lock.pin(report, store=store).problems
         (said,) = _violations(report, store)
-        assert said.startswith("requires >= 1 current definition review")
+        assert said.startswith("requires >= 1 current method review")
 
         # A review here of the pinned claim meets it
-        reviews.add_review(report, "rates:claim/peak", scope="definition", extra_fields=_APPROVED)
+        reviews.add_review(report, "rates:claim/peak", scope="method", extra_fields=_APPROVED)
         assert _violations(report, store) == []
 
     def test_a_paper_cloned_with_its_lockfile_is_told_to_fetch_and_not_to_move_its_pins(self, isolated_env, monkeypatch):
@@ -1681,7 +1682,7 @@ class TestReviewsOfDependencies:
     def test_adopt_counts_the_reviews_a_dependency_commits_and_own_does_not(self, isolated_env):
         root, store = isolated_env["root"], isolated_env["store"]
         rates = _upstream_with_a_claim(root)
-        reviews.add_review(rates, "claim/peak", scope="definition", extra_fields=_APPROVED)
+        reviews.add_review(rates, "claim/peak", scope="method", extra_fields=_APPROVED)
         _init_git(rates)
         report = _report_on(root, {"git": str(rates), "mode": "results"}, {})
         assert not lock.pin(report, store=store).problems
@@ -1694,9 +1695,9 @@ class TestReviewsOfDependencies:
 
         # The method changes upstream with no new review: once the pin moves, the adopted review is stale
         raw_up = tomli.loads((rates / "chartbook.toml").read_text(encoding="utf-8"))
-        raw_up["claims"]["peak"]["body"] = "Rates topped out at [5.0%](#peak)."
+        raw_up["claims"]["peak"]["docs"] = "From the daily series."
         _write_toml(rates / "chartbook.toml", raw_up)
-        _commit(rates, "Reword")
+        _commit(rates, "Another method")
         assert _violations(report, store) == []  # still pinned at the reviewed commit
         assert not lock.update(report, store=store).problems
         assert len(_violations(report, store)) == 1
@@ -1704,7 +1705,7 @@ class TestReviewsOfDependencies:
     def test_adopt_reads_a_path_dependency_at_its_pinned_commit(self, isolated_env):
         root, store = isolated_env["root"], isolated_env["store"]
         rates = _upstream_with_a_claim(root)
-        reviews.add_review(rates, "claim/peak", scope="definition", extra_fields=_APPROVED)
+        reviews.add_review(rates, "claim/peak", scope="method", extra_fields=_APPROVED)
         _init_git(rates)
         report = _report_on(root, {"path": "../rates", "mode": "results"}, {"dependencies": {"reviews": "adopt"}})
         assert not lock.pin(report, store=store).problems
@@ -1714,7 +1715,7 @@ class TestReviewsOfDependencies:
         """A store dependency whose name here is not its ID: the snapshot's reviews are of the same assets."""
         root, store = isolated_env["root"], isolated_env["store"]
         rates = _upstream_with_a_claim(root)
-        reviews.add_review(rates, "claim/peak", scope="definition", extra_fields=_APPROVED)
+        reviews.add_review(rates, "claim/peak", scope="method", extra_fields=_APPROVED)
         _init_git(rates)
         snapshot.make(rates, store=store)
         report = _report_on(root, {"id": "acme/rates"}, {"dependencies": {"reviews": "adopt"}})
@@ -1769,7 +1770,7 @@ class TestReviewsOfDependencies:
         assert not lock.pin(report, store=store).problems
         result = CliRunner().invoke(
             cli_main,
-            ["review", "add", "rates", "--set", "reviewer=lead", "--set", "reviewer_type=human", "--set", "verdict=approved", "--project-dir", str(report)],
+            ["review", "add", "rates", "--set", "reviewer=lead", "--set", "verdict=approved", "--project-dir", str(report)],
         )
         assert result.exit_code == 0, result.output
         assert f"Added a review of all of rates, at commit {first[:7]}: " in result.output

@@ -17,7 +17,7 @@ from chartbook.cli import main
 from chartbook.missing import _quoted
 from tests.test_claims_review_fixes import _init_git
 
-RULE = {"reviews": [{"kinds": ["claim"], "scope": "definition", "label": "definition"}]}
+RULE = {"reviews": [{"kinds": ["claim"], "scope": "method", "label": "how it is made"}]}
 
 
 def _pipeline(base: Path, policy: bool = False) -> Path:
@@ -52,7 +52,7 @@ def _typed(base: Path, *args: str):
 
 def _reviewed(base: Path) -> None:
     for name in ("peak", "trough"):
-        added = _typed(base, "review", "add", f"claim/{name}", "--verdict", "approved", "--set", "reviewer=ann")
+        added = _typed(base, "review", "add", f"claim/{name}", "--scope", "text", "--verdict", "approved", "--set", "reviewer=ann")
         assert added.exit_code == 0, added.output
 
 
@@ -69,12 +69,12 @@ def test_a_run_says_how_many_reviews_are_out_of_date_and_how_many_rules_are_not_
     ran = _typed(base, "run")
     assert ran.exit_code == 0, ran.output  # a run builds; the audit judges
     lines = _lines(ran)
-    at = lines.index("2 reviews are out of date, and 1 review rule is not met. To see which:")
-    assert lines[at - 1] == "Built acme/paper." and lines[at + 1] == "  chartbook audit"
+    at = lines.index("2 reviews are out of date, and 1 review rule is not met. To see what is to review:")
+    assert lines[at - 1] == "Built acme/paper." and lines[at + 1] == "  chartbook review ls"
     # ... and the audit, typed, says the same: it fails, of those two reviews and of that rule
     audited = _typed(base, "audit")
     assert audited.exit_code == 1
-    assert audited.output.count("the review of its numbers is out of date") == 2 and "definition: requires >= 1 current definition review" in audited.output
+    assert audited.output.count("the review of its text is out of date") == 2 and "how it is made: claim/peak, claim/trough need a method review" in audited.output
 
 
 def test_in_json_the_counts_are_named_fields_of_the_pipeline_that_was_built(tmp_path, monkeypatch):
@@ -95,11 +95,11 @@ def test_one_of_the_two_is_said_alone(tmp_path, monkeypatch):
     _reviewed(base)
     _numbers(base, "trough", 2.5)
     lines = _lines(_typed(base, "run"))
-    assert "1 review is out of date. To see which:" in lines and not any("rule" in line for line in lines)
+    assert "1 review is out of date. To see what is to review:" in lines and not any("rule" in line for line in lines)
     policy = _pipeline(tmp_path / "policy", policy=True)
     lines = _lines(_typed(policy, "run"))
-    at = lines.index("1 review rule is not met. To see which:")
-    assert lines[at + 1] == f"  chartbook audit --project-dir {_quoted(policy)}", "the command works from where the run was typed"
+    at = lines.index("1 review rule is not met. To see what is to review:")
+    assert lines[at + 1] == f"  chartbook review ls --project-dir {_quoted(policy)}", "the command works from where the run was typed"
 
 
 def test_nothing_is_said_where_all_is_well(tmp_path, monkeypatch):
@@ -127,7 +127,7 @@ def test_the_count_is_the_audits_own(tmp_path, monkeypatch):
     base = _pipeline(tmp_path / "paper", policy=True)
     monkeypatch.chdir(base)
     monkeypatch.setattr(audit, "reviews_to_see", lambda report: (7, 3))
-    assert "7 reviews are out of date, and 3 review rules are not met. To see which:" in _lines(_typed(base, "run"))
+    assert "7 reviews are out of date, and 3 review rules are not met. To see what is to review:" in _lines(_typed(base, "run"))
     monkeypatch.undo()
     monkeypatch.chdir(base)
     _reviewed(base)

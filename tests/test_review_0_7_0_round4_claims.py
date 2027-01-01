@@ -151,7 +151,7 @@ def test_a4_review_adds_at_once_lose_nothing_and_each_returns_its_own(tmp_path):
 
     def add(who: str) -> None:
         try:
-            results[who] = reviews.add_review(folder, "claim/n", scope="definition", extra_fields={"reviewer": who})
+            results[who] = reviews.add_review(folder, "claim/n", scope="method", extra_fields={"reviewer": who})
         except BaseException as error:  # noqa: BLE001
             errors.append(error)
 
@@ -187,16 +187,16 @@ def test_a4_escapes_strips_windows_extended_prefix(monkeypatch):
 def test_a5_a_toml_date_in_a_rule_matches_and_true_is_not_one(tmp_path):
     folder = _pipeline(
         tmp_path / "rates",
-        policy={"reviews": [{"kinds": ["claim"], "scope": "definition", "match": {"on": dt.date(2026, 12, 8), "signed": 1}}]},
+        policy={"reviews": [{"kinds": ["claim"], "scope": "method", "match": {"on": dt.date(2026, 12, 8), "signed": 1}}]},
     )
     rule = get_active_policy(load_manifest(folder))["reviews"][0]
     assert rule["match"]["on"] == "2026-12-08"
     review = {"current": True, "scope": "definition", "fields": {"on": "2026-12-08", "signed": 1, "verdict": "approved"}}
     assert reviews.match_review_rule(review, rule)
     assert not reviews.match_review_rule({**review, "fields": {**review["fields"], "signed": True}}, rule)
-    assert not reviews.match_review_rule(review, {"scope": "definition", "match": {"signed": True}})
-    assert not reviews.match_review_rule(review, {"scope": "definition", "match": {"signed": [True, 2]}})
-    assert reviews.match_review_rule(review, {"scope": "definition", "match": {"on": dt.date(2026, 12, 8)}})
+    assert not reviews.match_review_rule(review, {"scope": "method", "match": {"signed": True}})
+    assert not reviews.match_review_rule(review, {"scope": "method", "match": {"signed": [True, 2]}})
+    assert reviews.match_review_rule(review, {"scope": "method", "match": {"on": dt.date(2026, 12, 8)}})
 
 
 # A7, A8, A9 ------------------------------------------------------------------------------------
@@ -258,7 +258,7 @@ def _review(rid: str, who: str) -> dict:
 
 
 def test_a10_min_count_counts_reviewers_not_reviews():
-    policy = {"reviews": [{"kinds": ["claim"], "scope": "value", "min_count": 2, "match": {}}]}
+    policy = {"reviews": [{"kinds": ["claim"], "scope": "text", "min_count": 2, "match": {}}]}
     same = audit.evaluate_review_policies([_claim_record(), _review("a", "jeremy"), _review("b", " Jeremy ")], policy)
     assert len(same) == 1 and "found 1 (2 reviews, by 1 reviewer;" in same[0].message
     two = audit.evaluate_review_policies([_claim_record(), _review("a", "jeremy"), _review("b", "ana")], policy)

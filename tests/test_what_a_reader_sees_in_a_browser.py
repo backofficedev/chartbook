@@ -32,7 +32,7 @@ def catalog(tmp_path_factory):
     root = tmp_path_factory.mktemp("read").resolve()
     with kept_out_of_home(root / "home"):
         commits = history(root)
-        assert cli("review", "add", "claim/now", "--verdict", "approved", "--set", "reviewer=ann", folder=root / "rates").exit_code == 0
+        assert cli("review", "add", "claim/now", "--scope", "text", "--verdict", "approved", "--set", "reviewer=ann", folder=root / "rates").exit_code == 0
         snapshot(root / "rates", "Reviewed")
         commits["acme/rates"].append(_git(root / "rates", "rev-parse", "HEAD").strip()[:7])
         chartbook(root, "catalog build")
@@ -123,7 +123,7 @@ class TestWhatWasReadFromAnEarlierSnapshot:
         """"Of the 1 numbers … 1 reviewed · 1 of a pipeline whose reviews are not here": those not known were not in the sum."""
         _open(page, catalog[0], "/p/acme--outlook/note/summary")
         line = page.locator("main header [data-standing-line]").inner_text()
-        assert line == "Of the 3 numbers it cites from claims and tables: 1 reviewed · 2 of a pipeline that records no reviews"
+        assert line == "Of the 3 numbers it cites from claims and tables: 1 reviewed: text · 2 of a pipeline that records no reviews"
 
     @pytest.mark.parametrize("width", [1280, 390])
     def test_a_number_read_from_an_earlier_snapshot_is_never_shown_as_the_newest(self, catalog, page, width):
@@ -183,6 +183,7 @@ key_col = "k"
 depends_on = ["model/net"]
 [models.net]
 path = "net.txt"
+code = "net.py"
 [files.paper]
 path = "paper.txt"
 """
@@ -193,6 +194,7 @@ def _all_kinds(folder, n):
     _text(folder / "daily.csv", f"n\n{n}\n")
     _text(folder / "fit.csv", f"k,n\na,{n}\n")
     _text(folder / "net.txt", str(n))
+    _text(folder / "net.py", f"SEED = {n}\n")
     _text(folder / "paper.txt", str(n))
 
 

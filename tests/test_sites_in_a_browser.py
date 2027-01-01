@@ -43,7 +43,7 @@ def sites(tmp_path_factory):
         folder.mkdir()
         _pipeline(folder)
         _chartbook(folder, "docs build")
-        _chartbook(folder, "review add claim/peak --set reviewer=<b>z</b> --set verdict=approved")
+        _chartbook(folder, "review add claim/peak --scope text --set reviewer=<b>z</b> --set verdict=approved")
         _commit(folder, "reviewed")
         _chartbook(folder, "run --snapshot")
         manifest = folder / "chartbook.toml"
@@ -241,7 +241,7 @@ def found(tmp_path_factory):
             '[charts.pie]\npath = "./pie.html"\ndepends_on = ["table/summary"]\n[tables.picture]\npath = "./pic.png"\n[notes.front]\npath = "./front.md"\n[notebooks.bar]\npath = "./bar.ipynb"\n', encoding="utf-8")
         subprocess.run(["git", "init", "-q"], cwd=folder, check=True)
         _commit(folder, "first")
-        _chartbook(folder, "review add claim/forecast_band --set reviewer=ann --set verdict=approved")
+        _chartbook(folder, "review add claim/forecast_band --scope text --set reviewer=ann --set verdict=approved")
         _commit(folder, "reviewed")
         _chartbook(folder, "docs build")
         _chartbook(folder, "run --snapshot")
@@ -494,11 +494,11 @@ def test_a_catalog_says_what_was_reviewed_and_what_was_not(found, browser, tmp_p
     try:
         reader.open(found["catalog"], "/diagnostics")
         said = page.locator(part).inner_text()
-        for counted in (r"Claims reviewed\s+1 of 1", r"Tables reviewed\s+0 of 2", r"Models reviewed\s+0 of 1"):
+        for counted in (r"Claims: method reviewed\s+0 of 1", r"Claims: text reviewed\s+1 of 1", r"Tables: method reviewed\s+0 of 2", r"Models: method reviewed\s+0 of 1"):
             assert re.search(counted, said), said
         rows = page.locator(f"{part} li")
-        assert sorted(row.locator("a").get_attribute("href").rpartition("/p/")[2] for row in rows.all()) == ["acme--found/model/fit", "acme--found/table/picture", "acme--found/table/summary"]
-        assert rows.locator("[data-review=none]").count() == 3  # and not the claim, whose review is current
+        assert sorted(row.locator("a").get_attribute("href").rpartition("/p/")[2] for row in rows.all()) == ["acme--found/claim/forecast_band", "acme--found/model/fit", "acme--found/table/picture", "acme--found/table/summary"]
+        assert rows.locator("[data-review=none]").count() == 3 and rows.locator("[data-review=reviewed]").inner_text().strip() == "Reviewed: text"  # of the claim, whose method nobody reviewed
         assert not reader.look()
         rows.locator("a", has_text="summary").click()
         page.wait_for_function("location.hash.endsWith('/table/summary')", timeout=5_000)
@@ -617,7 +617,7 @@ def desk(tmp_path_factory):
     """An outlook whose claims' reviews stand each way, with a note that cites them and the paper as a PDF, and a pipeline that records no review.
 
     Each as its own site, and both in one catalog. ``claim/headline``: its
-    definition approved and current, its numbers approved and since moved.
+    method approved and current, its text approved and a number typed again since.
     ``claim/band``: two reviewers, each of whom reviewed it again after it
     changed. ``claim/slope``: rejected. ``claim/growth``: nobody's.
     """
@@ -648,19 +648,20 @@ def desk(tmp_path_factory):
         subprocess.run(["git", "init", "-q"], cwd=outlook, check=True)
         _commit(outlook, "first")
         for line in (
-            "claim/headline --scope definition --verdict approved --set reviewer=ann",
-            "claim/headline --verdict approved --set reviewer=ben --set reviewed_at=2026-03-02T10:00:00Z",
-            "claim/band --verdict approved --set reviewer=ben --set reviewed_at=2026-03-02T10:00:00Z",
-            "claim/band --scope definition --verdict approved --set reviewer=ann --set reviewed_at=2026-03-02T10:00:00Z",
-            "claim/slope --verdict rejected --set reviewer=ben",
+            "claim/headline --scope method --verdict approved --set reviewer=ann",
+            "claim/headline --scope text --verdict approved --set reviewer=ben --set reviewed_at=2026-03-02T10:00:00Z",
+            "claim/band --scope text --verdict approved --set reviewer=ben --set reviewed_at=2026-03-02T10:00:00Z",
+            "claim/band --scope method --verdict approved --set reviewer=ann --set reviewed_at=2026-03-02T10:00:00Z",
+            "claim/slope --scope text --verdict rejected --set reviewer=ben",
             "table/errors --verdict approved --set reviewer=ben",
         ):
             _chartbook(outlook, f"review add {line}")
-        # The data moves, and the band is reviewed again by both
+        # The data moves, the band is made from more, and both review it again
         for name in ("claims/headline.toml", "claims/band.toml", "chartbook.toml", "notes/outlook.md"):
             text = (outlook / name).read_text(encoding="utf-8")
-            (outlook / name).write_text(text.replace("4.2", "4.3").replace("3.6", "3.5").replace("Between", "It lies between"), encoding="utf-8")
-        for scope, who in (("value", "ben"), ("definition", "ann")):
+            text = text.replace("4.2", "4.3").replace("3.6", "3.5").replace("Between", "It lies between")
+            (outlook / name).write_text(text.replace('"./claims/band.toml"', '"./claims/band.toml"\ndepends_on = ["dataframe/rates"]'), encoding="utf-8")
+        for scope, who in (("text", "ben"), ("method", "ann")):
             _chartbook(outlook, f"review add claim/band --scope {scope} --verdict approved --set reviewer={who} --set reviewed_at=2026-03-20T10:00:00Z")
         _commit(outlook, "reviewed, moved, and the band reviewed again")
         put(quick, {"chartbook.toml": QUICK, "README.md": "# Quick\n", ".gitignore": "docs/\n_docs*/\n", "last.toml": 'last = { value = 314, unit = "index" }\n', "t.csv": "m,v\na,1\n"})
@@ -675,7 +676,7 @@ def desk(tmp_path_factory):
 
 
 #: What the badge of each claim says, which is what `chartbook audit` marks it: ! ✓ ! ·
-STANDS = {"headline": ("out_of_date", "Review out of date"), "band": ("reviewed", "Reviewed"), "slope": ("not_approved", "Not approved"), "growth": ("none", "Not reviewed")}
+STANDS = {"headline": ("out_of_date", "Out of date: text"), "band": ("reviewed", "Reviewed: method, text"), "slope": ("not_approved", "Not approved: text"), "growth": ("none", "Not reviewed")}
 
 
 @pytest.mark.parametrize("which", ["outlook", "catalog"])
@@ -694,6 +695,31 @@ def test_a_badge_says_of_the_reviews_what_the_audit_says(desk, browser, which):
         for name, (state, words) in STANDS.items():
             row = page.locator(f"main a[href$='/p/acme--outlook/claim/{name}'] [data-review]")
             assert (row.get_attribute("data-review"), row.inner_text().strip()) == (state, words), name
+    finally:
+        reader.context.close()
+
+
+@pytest.mark.parametrize("which", ["own", "catalog"])
+def test_a_badge_is_green_only_where_every_kind_of_review_is_there(desk, found, browser, which):
+    """`Reviewed: method` of a claim had the green of a claim that was read: at a glance, somebody had read its sentence."""
+    reader = _Reader(browser, 1280, "light")
+    page = reader.page
+
+    def looks(of, address, where="main header"):
+        reader.open(of, address)
+        badge = page.locator(f"{where} [data-review=reviewed]").first
+        assert badge.locator("svg").count() == 1, address  # the check mark, either way
+        return badge.inner_text().strip(), "green" if badge.evaluate("e => (e.querySelector('.text-good') || e).classList.contains('text-good')") else "grey"
+
+    try:
+        for of, pipeline, asset, words, colour in (
+            (found[which], "found", "claim/forecast_band", "Reviewed: text", "grey"),
+            (desk["outlook" if which == "own" else which], "outlook", "claim/band", "Reviewed: method, text", "green"),
+            (desk["outlook" if which == "own" else which], "outlook", "table/errors", "Reviewed: method", "green"),
+        ):
+            assert looks(of, f"/p/acme--{pipeline}/{asset}") == (words, colour)
+            for address in (f"/{asset.partition('/')[0]}s", f"/p/acme--{pipeline}"):
+                assert looks(of, address, f"main a[href$='/p/acme--{pipeline}/{asset}']") == (words, colour), address
     finally:
         reader.context.close()
 
@@ -761,7 +787,8 @@ def test_a_pipeline_that_records_no_review_has_no_badge_of_reviews(desk, browser
         # And the catalog's count is of the pipelines that record reviews, and names the one that does not
         reader.open(desk["catalog"], "/diagnostics")
         said = page.locator("main [data-reviews-of-the-catalog]").inner_text()
-        assert re.search(r"Claims reviewed\s+1 of 4", said) and re.search(r"Tables reviewed\s+1 of 2", said), said
+        for counted in (r"Claims: method reviewed\s+2 of 4", r"Claims: text reviewed\s+1 of 4", r"Tables: method reviewed\s+1 of 2"):
+            assert re.search(counted, said), said
         assert "Not counted: Quickstart, which records no review of anything." in said
         assert not page.locator("main [data-reviews-of-the-catalog] a[href*='/p/acme--quick/']").count()
     finally:
@@ -927,8 +954,8 @@ def test_a_document_under_files_is_opened_from_its_page(desk, browser, which):
 
 
 def _standing_line(page):
-    """What the line under a page's title counts, by the state each count is of."""
-    return {part.get_attribute("data-standing"): part.inner_text().strip() for part in page.locator("main header [data-standing-line] [data-standing]").all()}
+    """What the line under a page's title counts, in its order."""
+    return [part.inner_text().strip() for part in page.locator("main header [data-standing-line] [data-standing]").all()]
 
 
 @pytest.mark.parametrize("which", ["outlook", "catalog"])
@@ -942,7 +969,7 @@ def test_a_note_and_a_pipeline_say_how_the_reviews_of_their_numbers_stand(desk, 
         # The note cites seven numbers: two of the band, one each of three claims and two tables
         reader.open(desk[which], "/p/acme--outlook/note/outlook")
         assert "Of the 7 numbers it cites from claims and tables:" in page.locator("main header [data-standing-line]").inner_text()
-        assert _standing_line(page) == {"reviewed": "3 reviewed", "out_of_date": "1 with a review out of date", "not_approved": "1 not approved", "none": "2 not reviewed"}
+        assert _standing_line(page) == ["2 reviewed: method, text", "1 reviewed: method", "1 with a review out of date", "1 not approved", "2 not reviewed"]
         rows = page.locator("#numbers-cited a")
         assert rows.count() == 6 and sorted(row.get_attribute("data-review") for row in rows.locator("[data-review]").all()) == ["none", "none", "not_approved", "out_of_date", "reviewed", "reviewed"]
         assert "2 numbers" in rows.filter(has_text="The band around the forecast").inner_text()
@@ -955,7 +982,7 @@ def test_a_note_and_a_pipeline_say_how_the_reviews_of_their_numbers_stand(desk, 
         # The pipeline: its four claims and two tables, and a badge on each of their rows
         reader.open(desk[which], "/p/acme--outlook")
         assert "Of its 6 claims and tables:" in page.locator("main header [data-standing-line]").inner_text()
-        assert _standing_line(page) == {"reviewed": "2 reviewed", "out_of_date": "1 with a review out of date", "not_approved": "1 not approved", "none": "2 not reviewed"}
+        assert _standing_line(page) == ["1 reviewed: method, text", "1 reviewed: method", "1 with a review out of date", "1 not approved", "2 not reviewed"]
         assert page.locator("main [data-kind-list=Claim] [data-review]").count() == 4 and page.locator("main [data-kind-list=Table] [data-review]").count() == 2
         page.locator("main header [data-standing=out_of_date]").click()
         page.wait_for_function(in_view, arg=page.locator("main [data-kind-list] [data-review=out_of_date]").element_handle(), timeout=5_000)
@@ -979,7 +1006,7 @@ def test_a_number_of_a_pipeline_the_site_does_not_show_is_counted(desk, browser,
         reader.open(site, "/p/acme--outlook/note/outlook")
         said = reader.page.locator("main header [data-standing-line]").inner_text()
         assert "Of the 8 numbers it cites from claims and tables:" in said and said.endswith("1 of a pipeline that records no reviews")
-        assert _standing_line(reader.page) == {"reviewed": "3 reviewed", "out_of_date": "1 with a review out of date", "not_approved": "1 not approved", "none": "2 not reviewed"}
+        assert _standing_line(reader.page) == ["2 reviewed: method, text", "1 reviewed: method", "1 with a review out of date", "1 not approved", "2 not reviewed"]
     finally:
         reader.context.close()
 

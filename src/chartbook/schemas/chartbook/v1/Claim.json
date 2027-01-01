@@ -109,10 +109,49 @@
       "pattern": "^[a-z0-9]+:[0-9a-f]+$",
       "description": "SHA-256 of the canonical definition.json specification."
     },
+    "method_hash": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+:[0-9a-f]+$",
+      "description": "SHA-256 of that specification without the claim's text: how its numbers are made, which a review of its method names."
+    },
     "content_hash": {
       "type": "string",
       "pattern": "^[a-z0-9]+:[0-9a-f]+$",
       "description": "SHA-256 directory hash of the canonical staged claim bundle."
+    },
+    "not_as_stored": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "typed": {
+            "type": "string"
+          },
+          "stored": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "typed",
+          "stored"
+        ]
+      },
+      "description": "Each number typed in its text that is not the stored one, where its text is reviewed or a rule asks that it is: no review of the text holds while there is one."
+    },
+    "code": {
+      "type": [
+        "string",
+        "array"
+      ],
+      "items": {
+        "type": "string"
+      },
+      "description": "The code that makes it, as `code` names it: a file, a folder or a glob, or a list."
+    },
+    "code_hash": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+:[0-9a-f]+$",
+      "description": "The hash of the files that `code` names, its own and [project]'s: a review of its method holds while it is the same. Absent where it names none."
     },
     "size_bytes": {
       "type": "integer",

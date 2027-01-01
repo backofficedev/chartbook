@@ -186,7 +186,7 @@ LINES = [
     does("index diff ../old ../new"), finds("index diff ../old ../new --exit-code"), refused("index diff nowhere nowhere", 2),
     does("trust"), does("trust --list"), does("trust", "third"), does("trust --forget", "third"), refused("trust nowhere"),
     does("restore"), refused("restore", folder="empty"), finds("restore dataframe/nothing"),
-    does("review add claim/slope --verdict approved"), refused("review add claim/nothing --verdict approved"),
+    does("review add claim/slope --scope text --verdict approved --set reviewer=Ann"), refused("review add claim/nothing --scope text --verdict approved"),
     does("review ls"), refused("review ls", folder="empty"),
     does("claims write claim/slope --set slope=0.42"), refused("claims write claim/nothing --set slope=0.42"),
     does("tables write fit --from-json fit.json"), refused("tables write nothing --from-json fit.json"),

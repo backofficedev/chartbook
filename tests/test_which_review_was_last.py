@@ -94,8 +94,8 @@ def test_python_and_the_site_know_an_approval_by_the_same_words():
 def test_an_approval_given_again_after_a_merge_put_the_old_one_last_is_written(tmp_path):
     (tmp_path / "chartbook.toml").write_text('[project]\nid = "acme/w"\n[claims.n]\nbody = "[1](#n)"\ndata = { n = 1 }\n', encoding="utf-8")
     said = {"reviewer": "maya", "verdict": YES}
-    reviews.add_review(tmp_path, "claim/n", extra_fields={**said, "verdict": NO, "reviewed_at": "2026-12-03T10:00:00Z"})
-    reviews.add_review(tmp_path, "claim/n", extra_fields={**said, "reviewed_at": "2026-12-01T10:00:00Z"})
-    assert not reviews.add_review(tmp_path, "claim/n", extra_fields=said).already
-    assert reviews.add_review(tmp_path, "claim/n", extra_fields=said).already
+    reviews.add_review(tmp_path, "claim/n", scope="text", extra_fields={**said, "verdict": NO, "reviewed_at": "2026-12-03T10:00:00Z"})
+    reviews.add_review(tmp_path, "claim/n", scope="text", extra_fields={**said, "reviewed_at": "2026-12-01T10:00:00Z"})
+    assert not reviews.add_review(tmp_path, "claim/n", scope="text", extra_fields=said).already
+    assert reviews.add_review(tmp_path, "claim/n", scope="text", extra_fields=said).already
     assert len(re.findall(r"\[\[review]]", (tmp_path / "reviews" / "n.toml").read_text(encoding="utf-8"))) == 3

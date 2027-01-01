@@ -92,7 +92,7 @@ COMMANDS = [
         "claims unlinked --all", "claims audit", "claims check-tex paper.tex", "claims get claim/claim_001#v", "claims show claim/claim_001",
         *(f"ls {kind}" for kind in KIND_TABLES.values()), "ls pipelines", "ls stores", "path dataframe/frame_001", "restore", "lock inputs",
         "tables get table/table_001#a/value", "tables show table/table_001", "review ls", "index diff docs/index.json docs/index.json",
-        "claims write claim/claim_001 --set v=1.5", "review add claim/claim_002 --verdict approved", "store export acme/grown --latest --to sent",
+        "claims write claim/claim_001 --set v=1.5", "review add claim/claim_002 --scope text --verdict approved --set reviewer=Ann", "store export acme/grown --latest --to sent",
     ],
     ["upgrade"], ["upgrade --write"],  # last, of a manifest written for ChartBook 0.6 (:func:`_as_written_before`)
 ]

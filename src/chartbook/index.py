@@ -802,7 +802,7 @@ DEFAULT_SIZE_THRESHOLD_MB = 50.0
 #: from the store has no file of: taken as it is, so no data is read.
 RECORDED_FACTS = (
     "content_hash", "size_bytes", "files", "file_count", "extensions", "columns", "row_count",
-    "date_range", "glimpse", "last_dates", "preview", "definition_hash", "spec_hash",
+    "date_range", "glimpse", "last_dates", "preview", "definition_hash", "spec_hash", "method_hash", "code_hash",
     "links_out", "cited_by", "body", "values", "table", "key_col", "units", "bounds",
     "verified_by", "provenance", "key_cols", "tier", "data_format", "data_path", "preview_path", "tex",
 )
@@ -858,8 +858,10 @@ def _well_formed(key: str, value: object) -> bool:
     def count(v):
         return isinstance(v, int) and not isinstance(v, bool) and v >= 0
 
-    if key in ("content_hash", "definition_hash", "spec_hash"):
+    if key in ("content_hash", "definition_hash", "spec_hash", "method_hash", "code_hash"):
         return text(value, 200)
+    if key == "not_as_stored":
+        return isinstance(value, list) and len(value) <= 50 and all(isinstance(one, dict) and set(one) == {"typed", "stored"} and all(text(v) for v in one.values()) for one in value)
     if key == "body":
         return text(value, 200_000)
     if key == "key_col":
@@ -1185,6 +1187,7 @@ def _asset_records(
         try:
             spec_hash, bundle_hash = hashing.hash_claim(entry, base_dir, body_text=body_text)
             record["spec_hash"] = spec_hash
+            record["method_hash"] = hashing.claim_hashes(hashing.claim_definition_bytes(entry, base_dir, body_text=body_text))["method_hash"]
             _note_the_other_hash(record, bundle_hash)
             record["content_hash"] = bundle_hash.content_hash
             record["size_bytes"] = bundle_hash.size_bytes
@@ -1538,6 +1541,11 @@ def pipeline_records(
     changed = code_changed_at(pipeline_manifest)
     if changed:
         record["code_changed_at"] = changed
+    code_files = _note_the_code(pipeline_manifest, base_dir, assets, stored, pipeline_id)
+    if project.get("code"):
+        record["code"] = project["code"]
+    if code_files:
+        record["code_files"] = code_files
     from chartbook.identity import read_version_file
 
     laid_out = read_version_file(base_dir)
@@ -1549,17 +1557,47 @@ def pipeline_records(
     review_records: list[dict] = []
     try:
         from chartbook import reviews as reviews_mod
+        from chartbook.reviewed import NOT_AS_STORED
 
         by_id: dict[str, dict] = {a["id"]: a for a in assets if isinstance(a, dict) and isinstance(a.get("id"), str)}
         if locked is not None:
             for asset_id, lrec in locked.assets.items():
                 by_id.setdefault(asset_id, lrec)
-        found_reviews = reviews_mod.load_reviews(pipeline_manifest, base_dir, records_by_id=by_id)
+        for asset in assets:  # a version laid out from the store: as its snapshot's own index says
+            said = (stored.get(asset["id"]) or {}).get(NOT_AS_STORED)
+            if said and _well_formed(NOT_AS_STORED, said):
+                asset[NOT_AS_STORED] = said
+        found_reviews = reviews_mod.load_reviews(pipeline_manifest, base_dir, records_by_id=by_id, code_files=code_files)
+        found_reviews = reviews_mod.hold_to_the_numbers(pipeline_manifest, base_dir, found_reviews, by_id, own=not stored)
         review_records = [r.to_record() for r in found_reviews]
     except ValueError as err:
         warnings.warn(f"{base_dir / 'chartbook.toml'}: reviews skipped in index: {err}", stacklevel=2)
 
     return [record, *assets, *review_records]
+
+
+def _note_the_code(manifest: dict, base_dir: Path, assets: list[dict], stored: Mapping[str, dict], pipeline_id: str) -> dict[str, str]:
+    """Give each asset that names its code the hash of it (:mod:`chartbook.code`), and return the files of all of them, each with its own.
+
+    A version laid out from the store does not have the code: what its
+    snapshot's own index says of it is taken.
+    """
+    from chartbook import code
+
+    if stored:
+        for record in assets:
+            said = (stored.get(record["id"]) or {}).get("code_hash")
+            if _well_formed("code_hash", said):
+                record["code_hash"] = said
+        files = (stored.get(pipeline_id) or {}).get("code_files")
+        return {str(name): said for name, said in files.items() if isinstance(said, str)} if isinstance(files, dict) else {}
+    try:
+        files = code.in_folder(manifest, base_dir)
+    except (OSError, ValueError) as error:
+        warnings.warn(f"{base_dir / 'chartbook.toml'}: the code its assets name could not be read: {error}", stacklevel=2)
+        return {}
+    code.give_the_hashes(manifest, files, {record["id"].partition(":")[2]: record for record in assets})
+    return files
 
 
 def _add_snapshots(records: list[dict], store=None, notes=None) -> None:
@@ -1941,11 +1979,11 @@ def build_index(
             if target is not None:
                 now = reviews_mod.judged_again(rec, target)
                 rec["current"], rec["status"] = now["current"], now["status"]
-                for key in ("why", "hashed_before"):
-                    if now[key]:
-                        rec[key] = now[key]
-                    else:
-                        rec.pop(key, None)
+                rec.pop("hashed_before", None)  # of an index made before 0.9.2
+                if now["why"]:
+                    rec["why"] = now["why"]
+                else:
+                    rec.pop("why", None)
 
     crosslinks.populate_backlinks(records, unpublished_ids=unpublished_ids if published_only else None)
     moment = generated_at or datetime.now(timezone.utc)

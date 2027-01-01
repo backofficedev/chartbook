@@ -42,7 +42,7 @@ Type a command in the project's folder or in any folder inside it. In one inside
 | `chartbook path` | Print the on-disk path of an asset in this pipeline or a pinned dependency. |
 | `chartbook publish` | Stage a pipeline's publishable files into an output directory. |
 | `chartbook restore` | Put missing `keep = true` outputs, the files that a kept folder has lost, or the outputs you name, back on disk from this pipeline's snapshots: the newest version that passes `chartbook.lock`, else the newest. |
-| `chartbook review` | Record append-only, hash-bound reviews on any asset (`review add ASSET --verdict approved`), and list how the reviews of each asset stand (`review ls`). |
+| `chartbook review` | List what is left to review (`review ls`), record a review of how an asset is made or of what is written (`review add ASSET --scope method --verdict approved`), and go through the list one at a time (`review add`). |
 | `chartbook run` | Lock inputs and outputs, run the build script, and fail where a declared output is not there or a dataframe cannot be read (add `--check` for strict checks). |
 | `chartbook search` | Fuzzy-search assets, write-ups, and pipelines across your stores with type, pipeline, and tag filters. |
 | `chartbook snapshot` | Freeze a committed build in your store for downstream pipelines and the catalog. |

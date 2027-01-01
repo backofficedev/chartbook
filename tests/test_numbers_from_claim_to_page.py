@@ -104,13 +104,13 @@ def test_the_order_reviews_were_said_in():
 
 
 def test_an_audit_says_which_review_is_out_of_date_and_what_changed(tmp_path):
-    """A definition's review whose text had changed was said to be none: `not reviewed`."""
+    """A method's review whose write-up had changed was said to be none: `not reviewed`."""
     folder = _project(tmp_path / "rates", claims=CLAIM)
-    reviews.add_review(folder, "claim/n", scope="definition", extra_fields={"reviewer": "maya", "verdict": "approved"})
-    changed = {"n": {**CLAIM["n"], "body": "N was [600](#n)."}}
+    reviews.add_review(folder, "claim/n", scope="method", extra_fields={"reviewer": "maya", "verdict": "approved"})
+    changed = {"n": {**CLAIM["n"], "docs": "Counted anew."}}
     _project(folder, claims=changed)
     said = audit.format_audit_report(audit.audit_claims(folder))
-    assert "the review of its definition is out of date: it changed since" in said and "not reviewed" not in said
+    assert "the review of its method is out of date: it changed since" in said and "not reviewed" not in said
 
 
 def test_the_audit_counts_the_papers_citations_of_a_dependency_too(tmp_path):

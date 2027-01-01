@@ -1855,12 +1855,6 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
         _answer.checked(manifest_path, problems, not_built)
     for line in as_read(problems, relative_to=Path.cwd()):
         click.echo(line)
-    again = list(dict.fromkeys(problem.again for problem in problems if problem.again is not None))
-    if again:
-        # The reviews of models from before 0.9.0 that those lines name: the cause once, and the lines that record them again
-        from chartbook import audit as audit_mod
-
-        click.echo(audit_mod.to_record_again(again, _in_its_folder(project_dir), _say.columns()))
     outputs = (
         "" if not not_built
         else "1 output is not built yet" if len(not_built) == 1
@@ -6732,7 +6726,10 @@ def _run_script(
     for step in report.ran:
         said = _reviews_said(to_see.get(step.id, _ReviewsStand()))
         if said:
-            _say.to_type(f"{step.id}: {said}" if len(to_see) > 1 else said, f"chartbook audit{_in_its_folder(step.directory)}")
+            _say.to_type(
+                f"{step.id}: {said}" if len(to_see) > 1 else said,
+                f"chartbook audit{_in_its_folder(step.directory)}" if to_see[step.id].problem or not to_see[step.id].listed else f"chartbook review ls{_in_its_folder(step.directory)}",
+            )
     if report.snapshots:
         # Once the run is over, for the catalog that shows them: a run makes one only where it was asked to
         _say_where_a_snapshot_shows(bool(snapshot) and _is_a_first(report.snapshots[-1]))  # of an upstream's, only where a catalog is made
@@ -6798,6 +6795,7 @@ class _ReviewsStand(NamedTuple):
     rules_not_met: "int | None" = 0
     problem: str = ""  # why neither is known
     unreadable: bool = False  # whether that is a review file that cannot be read
+    listed: bool = True  # whether `chartbook review ls` has something to show
 
 
 def _reviews_to_see(folder, manifest) -> "_ReviewsStand | None":
@@ -6830,11 +6828,11 @@ def _reviews_to_see(folder, manifest) -> "_ReviewsStand | None":
         return _ReviewsStand(None, None, _said(error) or type(error).__name__)
     if found.reviews_not_read:
         return _ReviewsStand(None, None, found.reviews_not_read, unreadable=True)
-    return _ReviewsStand(*audit_mod.reviews_to_see(found))
+    return _ReviewsStand(*audit_mod.reviews_to_see(found), listed=audit_mod.is_to_review(found))
 
 
 def _reviews_said(stand: _ReviewsStand) -> str:
-    """The one line a run says of reviews after a build: ``2 reviews are out of date, and 1 review rule is not met. To see which:``; empty where all is well."""
+    """The one line a run says of reviews after a build: ``2 reviews are out of date, and 1 review rule is not met. To see what is to review:``; empty where all is well."""
     if stand.problem:
         # The cause itself, with the file it names: `chartbook audit` would say no more
         return f"The reviews could not be {'read' if stand.unreadable else 'checked'}: {' '.join(stand.problem.split())}\nTo check them again:"
@@ -6843,7 +6841,7 @@ def _reviews_said(stand: _ReviewsStand) -> str:
         f"{_counted(stand.rules_not_met, 'review rule is', 'review rules are')} not met" if stand.rules_not_met else "",
     ]
     said = ", and ".join(filter(None, parts))
-    return f"{said}. To see which:" if said else ""
+    return f"{said}. To see {'what is to review' if stand.listed else 'which'}:" if said else ""
 
 
 def _all_committed(directory) -> bool:
@@ -11372,14 +11370,14 @@ def review_group():
     """Record who reviewed an asset and what they found, and list how the reviews of each asset stand."""
 
 
-@review_group.command("add", short_help="Record a review of an asset")
-@click.argument("asset_ref")
+@review_group.command("add", short_help="Record a review of an asset, or go through all that is left to review")
+@click.argument("asset_ref", required=False)
 @click.option(
     "--scope",
-    type=click.Choice(["value", "definition"]),
     default=None,
-    help="What was reviewed. 'value' (the default): the numbers as they are now, so the review is out of date once one moves. "
-    "'definition': the words and what they rest on, so it stands when the data is refreshed. None for a whole dependency",
+    metavar="[method|text]",
+    help="What was reviewed. 'method': how it is made, so the review stands when the data is refreshed. 'text': what is written, "
+    "the numbers typed in it too, so it is out of date once a word or a number of it changes. Asked for of a claim, which has both",
 )
 @click.option(
     "--file",
@@ -11406,24 +11404,34 @@ def review_group():
     "--verdict",
     default=None,
     metavar="WORD",
-    help="What the reviewer found: approved, rejected, or a word of your own. Every review has one",
+    help="What the reviewer found: approved, rejected, or a word of your own. Every review has one; asked for with no ASSET_REF",
 )
 @click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline")
 def review_add(asset_ref, scope, file_path, set_strings, set_toml, verdict, project_dir):
     """Record a review of ASSET_REF: who looked at it, and what they found.
 
+    With no ASSET_REF, at a terminal, it goes through what is left to review (`chartbook review ls`): it shows
+    each, and asks you to approve, reject or skip it. Each answer is written at once, so you can quit at any time.
+    --scope method or text goes through those alone. What a rule asks of a role, a lead's approval or a
+    sign-off, is shown to who has it: --set role=NAME.
+
     ASSET_REF names an asset, or one of the pipeline's dependencies: a review of the whole dependency at the
     commit chartbook.lock pins, which vouches for every asset of it.
 
+    A claim takes two kinds of review, of its method and of its text, so --scope says which. Any other asset
+    takes one: a note and a file are text; a dataframe, a table, a chart, a model and a notebook have a method.
+
     A review says who it is by and what they found. --verdict is required. The reviewer is the name git has
-    for you (`git config user.name`), unless --set reviewer=NAME names another; typed at a terminal, a review
-    in git's name is also marked reviewer_type = "human".
+    for you (`git config user.name`), unless --set reviewer=NAME names another. What is typed at a terminal is
+    marked reviewer_type = "human"; what a script or an agent records is marked "ai", and it names itself,
+    never the person that git names.
 
     \b
     Examples:
-        chartbook review add claim/peak --verdict approved
-        chartbook review add table/fit --scope definition --verdict rejected --set note="wrong sample"
-        chartbook review add acme/rates --verdict approved --set reviewer=desk --set reviewer_type=ai
+        chartbook review add
+        chartbook review add table/fit --verdict approved
+        chartbook review add claim/peak --scope text --verdict rejected --set note="May is a preliminary figure"
+        chartbook review add acme/rates --verdict approved --set reviewer=agent --set reviewer_type=ai
     """
     from chartbook import config
     from chartbook import reviews as reviews_mod
@@ -11452,48 +11460,75 @@ def review_add(asset_ref, scope, file_path, set_strings, set_toml, verdict, proj
             raise click.UsageError(f"--set-toml {raw!r}: invalid TOML literal: {err}") from None
         extra[key] = parsed["v"]
 
-    def to_type(*more: str) -> str:
-        """The command as it was typed, with *more*: one line that can be pasted."""
-        words = ["chartbook", "review", "add", asset_ref]
+    def to_type(*more: str, scope=scope, but: str = "") -> str:
+        """The command as it was typed, with *more* and without the field *but*: one line that can be pasted."""
+        words = ["chartbook", "review", "add", *([asset_ref] if asset_ref else [])]
         words += ["--scope", scope] if scope else []
         words += ["--file", str(typed_file)] if typed_file else []
-        words += [word for raw in set_strings for word in ("--set", raw)]
+        words += [word for raw in set_strings if not but or raw.partition("=")[0].strip() != but for word in ("--set", raw)]
         words += [word for raw in set_toml for word in ("--set-toml", raw)]
         words += ["--project-dir", str(typed_folder)] if typed_folder else []
         return "  " + " ".join(_quoted(word) for word in [*words, *more])
 
-    def asked_for(what: str) -> click.ClickException:
-        """What the review lacks, unless its asset is no asset or its date no date: that is said first, since the line to type has them again."""
-        try:
-            reviews_mod.check_target(base, asset_ref, scope, extra.get("reviewed_at"))
-        except Exception as error:  # noqa: BLE001
+    def refused(error: Exception) -> click.ClickException:
+        """What *error* says; of a claim with no --scope, the line as it was typed, once with each."""
+        if not isinstance(error, reviews_mod.WhichScope):
             return click.ClickException(_said(error))
+        found = [*([] if "verdict" in extra and verdict is None else ["--verdict", verdict or "approved"]), *who]
+        return click.ClickException("\n".join([reviews_mod.which_scope(asset_ref), *(to_type(*found, scope=word) for word in error.words)]))
+
+    def asked_for(what: str) -> click.ClickException:
+        """What the review lacks, unless its asset is no asset, its --scope is not said or its date is no date: that is said first, since the line to type has them again."""
+        try:
+            if asset_ref:
+                reviews_mod.check_target(base, asset_ref, scope, extra.get("reviewed_at"))
+        except Exception as error:  # noqa: BLE001
+            return refused(error)
         return click.ClickException(what)
 
-    if verdict is not None:
+    a_person = _can_ask()
+    named = isinstance(extra.get("reviewer"), str) and extra["reviewer"].strip()
+    gits = config.get_person_name(base) if not (named and a_person) else None
+    name = None if named else gits
+    # What a line to type has too where nobody says who reviews: every refusal below prints a line that is accepted
+    who = [] if named or (name and a_person) else ["--set", "reviewer=NAME", *([] if a_person or "reviewer_type" in extra else ["--set", "reviewer_type=ai"])]
+    todo = None
+    if asset_ref is None:
+        if verdict is not None or "verdict" in extra:
+            raise click.UsageError("A verdict is of one asset. Name it, or leave out the verdict to be asked for each: `chartbook review add`.")
+        if scope not in (None, *reviews_mod.WORDS):
+            raise click.UsageError(f"--scope is `method` or `text`, not {scope!r}.")
+        todo = _left_to_review(base, scope, ask=a_person and _answer is None)
+    elif verdict is not None:
         if "verdict" in extra and extra["verdict"] != verdict:
             raise click.UsageError(f"--verdict {verdict} and --set verdict={extra['verdict']} say two things: give one.")
         extra["verdict"] = verdict
-    if not (isinstance(extra.get("verdict"), str) and extra["verdict"].strip()):
+    if asset_ref is not None and not (isinstance(extra.get("verdict"), str) and extra["verdict"].strip()):
         raise asked_for(
             "A review says what its reviewer found, and this one has no verdict. Give one:\n"
-            + to_type("--verdict", "approved")
+            + to_type("--verdict", "approved", *who)
             + "\n`--verdict rejected`, or a word of your own, says otherwise."
         )
-    named = [("--verdict", extra["verdict"])] if verdict is not None else []
-    if not (isinstance(extra.get("reviewer"), str) and extra["reviewer"].strip()):
-        name = config.get_person_name(base)
-        if not name:
-            raise asked_for(
-                "A review says who it is by, and git has no name for you here (`git config user.name`). Name the reviewer:\n"
-                + to_type(*(word for pair in named for word in pair), "--set", "reviewer=NAME")
-            )
+    if not a_person and str(extra.get("reviewer_type")).strip().casefold() == "human":
+        raise asked_for("A person's review is typed at a terminal, and nobody is at one here. Say who reviews: `--set reviewer_type=ai`.")
+    if named and gits and " ".join(named.split()).casefold() == " ".join(gits.split()).casefold():
+        given = ["--verdict", extra["verdict"]] if verdict is not None else []
+        ai = [] if "reviewer_type" in extra else ["--set", "reviewer_type=ai"]
+        raise asked_for(
+            f"{named} is who git says works here, and a person's review is typed at a terminal. Name who reviews:\n"
+            + to_type(*given, "--set", "reviewer=NAME", *ai, but="reviewer")
+        )
+    if who:
+        why = "Git's name here is a person's, and nobody is at a terminal." if name else "A review says who it is by, and git has no name for you here (`git config user.name`)."
+        raise asked_for(f"{why} Name the reviewer:\n" + to_type(*(["--verdict", extra["verdict"]] if verdict is not None else []), *who))
+    if not named:
         extra["reviewer"] = name
-        # In git's name and typed by hand: a person. A script or an agent that runs the command says what it is
-        if "reviewer_type" not in extra and _can_ask():
-            extra["reviewer_type"] = "human"
+    extra.setdefault("reviewer_type", "human" if a_person else "ai")  # what is typed by hand is a person's
     first = [key for key in ("reviewer", "reviewer_type", "role", "verdict") if key in extra]
     extra = {**{key: extra[key] for key in first}, **{key: value for key, value in extra.items() if key not in first}}
+    if todo is not None:
+        _review_one_by_one(base, *todo, extra, file_path, _in_its_folder(base))
+        return
 
     try:
         entry = reviews_mod.add_review(
@@ -11504,7 +11539,7 @@ def review_add(asset_ref, scope, file_path, set_strings, set_toml, verdict, proj
             extra_fields=extra,
         )
     except Exception as error:  # noqa: BLE001
-        raise click.ClickException(_said(error)) from None
+        raise refused(error) from None
 
     if not getattr(entry, "already", False):
         for said in reviews_mod.misspelled(extra):
@@ -11520,41 +11555,179 @@ def review_add(asset_ref, scope, file_path, set_strings, set_toml, verdict, proj
             f"Added a review of all of {entry.asset}, at commit {_short_hash(entry.target_hash.partition('@')[0])}: {where}"
         )
     else:
-        from chartbook.refs import parse_asset_ref
-        from chartbook.reviewed import numbers_or_file
-
-        of = "definition" if entry.scope != "value" else "file and the scores" if entry.scores_hash and entry.scores != {} else numbers_or_file(parse_asset_ref(entry.asset).kind)
-        click.echo(
-            f"Added a review of the {of} of {entry.asset}, whose hash is {_short_hash(entry.target_hash)}: {where}"
-        )
+        if scope is not None and scope != entry.scope:
+            click.echo(f"`--scope {scope}` is `--scope {entry.scope}` since ChartBook {reviews_mod.SINCE}.", err=True)
+        of = {"file": "", "method": "the method of ", "text": "the text of "}[reviews_mod.called(entry.scope, reviews_mod.kind_in(entry.asset))]
+        click.echo(f"Added a review of {of}{entry.asset}: {where}")
+        role = None if "role" in extra else _role_still_asked(base, entry)
+        if role is not None:
+            _say.to_type(f"A rule asks for this review as {role}, and yours names no role. If that is you:", to_type(
+                *(["--verdict", extra["verdict"]] if verdict is not None else []), "--set", f"role={role}", scope=entry.scope,
+            ).strip())
+    if entry.raised is not None:
+        click.echo(reviews_mod.raised_said(entry.raised, "chartbook.toml"))
     if _answer:
         _answer.give(
-            id=entry.asset, review=entry.id, scope=entry.scope, target_hash=entry.target_hash, scores_hash=entry.scores_hash,
+            id=entry.asset, review=entry.id, scope=entry.scope, target_hash=entry.target_hash,
             path=base / entry.source_path, changed=not getattr(entry, "already", False),
+            requires_chartbook=entry.raised.now if entry.raised is not None and entry.raised.written else None,
         )
 
 
-@review_group.command("ls", short_help="List how the reviews of each asset stand")
-@click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline")
-def review_ls(project_dir):
-    """List each asset this pipeline declares with how its reviews stand.
+def _role_still_asked(base, entry):
+    """The role that a rule of the policy asks a review like *entry* of, and that no review has yet; None where no rule does."""
+    from chartbook import reviews as reviews_mod
+    from chartbook import to_review
+    from chartbook.manifest import load_manifest
 
-    First those with a review that is out of date (marked !), then those nobody
-    has reviewed (·), then those whose reviews hold (✓). It reads, and changes
-    nothing; `chartbook audit` also says how the reviews of what a claim rests
-    on stand, in other pipelines too.
+    rules = (load_manifest(base).get("policy") or {}).get("reviews") or ()
+    kind = reviews_mod.kind_in(entry.asset)
+    if not reviews_mod.approves(entry.fields.get("verdict")) or not any(
+        to_review.role_asked(rule) and rule["scope"] == entry.scope and kind in (rule.get("kinds") or ()) for rule in rules
+    ):
+        return None
+    todo = to_review.of_a_project(base)[3]
+    return next((item.role for item in todo if (item.asset, item.scope) == (entry.asset, entry.scope) and item.role), None)
+
+
+def _left_to_review(base, scope, ask: bool) -> tuple:
+    """What ``chartbook review add`` with no asset goes through: the pipeline, how each asset stands, and the reviews to give; of *scope* alone where that is named.
+
+    Where nobody can be asked (*ask*), the list is said and nothing is recorded: a review is one person's answer about one thing.
     """
     from chartbook import audit as audit_mod
+    from chartbook import to_review
+
+    try:
+        root, assets, problems, todo = to_review.of_a_project(base)
+    except (FileNotFoundError, ValueError, OSError) as error:
+        raise click.ClickException(_said(error)) from None
+    todo = [item for item in todo if scope in (None, item.scope)]
+    if ask:
+        return root, assets, todo
+    if _answer:
+        _answer.nobody_to_ask(root, todo)
+    else:
+        click.echo(audit_mod.format_reviews(root, assets, todo, problems, wide=_say.columns(), how=False))
+    raise click.ClickException("Nobody is at a terminal to ask. A review is recorded one at a time:\n  chartbook review add ASSET --scope SCOPE --verdict VERDICT")
+
+
+def _review_one_by_one(base, root, assets, todo, extra, file_path, there: str) -> None:
+    """Show each review that the person at the terminal can give, and ask for its verdict; each answer is written before the next is asked for.
+
+    Those that a rule asks of a role are theirs only where they say that they
+    have it (``--set role=lead``): nobody signs a document by pressing `a`
+    once more.
+    """
+    from chartbook import reviews as reviews_mod
+    from chartbook import to_review
+
+    open_ones = [item for item in todo if item.is_for(str(extra.get("reviewer") or ""))]
+    mine = [item for item in open_ones if item.role == extra.get("role")] or [item for item in open_ones if item.role is None]
+    left = to_review.waiting_said([item for item in todo if item not in mine], root, there)
+    if not mine:
+        if not todo and not any(of.holds for of in assets):
+            left = [line for line, _ in to_review.to_begin(root, assets, there)]
+        click.echo("\n".join(left or ["Nothing to review."]))
+        return
+    summaries = {of.asset_id: of for of in assets}
+    answers, entries = [], []
+    for at, item in enumerate(mine, start=1):
+        if at > 1:
+            click.echo("")
+        answer, entry = _review_this(base, root, summaries, item, f"[{at} of {len(mine)}]", extra, file_path)
+        if answer == "q":
+            break
+        answers.append(answer)
+        entries += [entry] if entry is not None else []
+    click.echo("")
+    counts = [f"{answers.count(key)} {what}" for key, what in (("a", "approved"), ("r", "rejected"), ("s", "skipped")) if key in answers]
+    click.echo(f"{', '.join(counts) or 'Nothing recorded'}.")
+    for raised in [entry.raised for entry in entries if entry.raised is not None][:1]:
+        click.echo(reviews_mod.raised_said(raised, "chartbook.toml"))
+    if entries:
+        click.echo(f"Commit {_say.a_few(dict.fromkeys(_file_said(base / entry.source_path) for entry in entries), 10)}.")
+    for line in left:
+        click.echo(line)
+
+
+def _review_this(base, root, summaries, item, which, extra, file_path) -> tuple:
+    """Show one thing to review, ask, and write the review: the answer (:func:`_verdict_typed`), and what was written; None where nothing was."""
+    from chartbook import reviews as reviews_mod
+    from chartbook import to_review
+    from chartbook.audit import _here
+
+    ref = _here(item.asset, root)
+    fields = {**extra, **({"role": item.role} if item.role and "role" not in extra else {})}
+    while True:
+        try:
+            seen, _, what = reviews_mod.what_is_reviewed(base, ref, item.scope)
+        except (ValueError, OSError) as error:
+            click.echo(f"{which} {ref}: {_said(error)}")
+            return "s", None
+        click.echo(f"{which} {ref}: {item.scope}{f', as {item.role}' if item.role else ''}")
+        click.echo("\n".join(f"  {_say.printable(line)}" for line in to_review.shown(item, root, what, summaries, base)))
+        answer = _verdict_typed()
+        why = _line_typed("Why, in one line?") if answer == "r" else ""
+        if why is None:  # stopped at the question: nothing is said yet
+            return "q", None
+        if answer not in "ar":
+            return answer, None
+        verdict = {"verdict": "approved" if answer == "a" else "rejected", **({"notes": why} if why else {})}
+        try:
+            return answer, reviews_mod.add_review(base, ref, scope=item.scope, file_path=file_path, extra_fields={**fields, **verdict}, seen=seen)
+        except reviews_mod.ChangedSince as error:
+            click.echo(f"{error} Here it is as it is now.")
+        except reviews_mod.NotAsStored as error:  # the data moved meanwhile
+            click.echo(f"{error.short} Not recorded: its number is typed again first.")
+            return "s", None
+
+
+def _line_typed(prompt: str):
+    """A line typed at the terminal; None where the input ended, or Ctrl-C was typed."""
+    try:
+        return _read_answer(prompt).strip()
+    except (KeyboardInterrupt, EOFError, click.Abort):
+        click.echo("", err=True)
+        return None
+
+
+def _verdict_typed() -> str:
+    """``a``, ``r``, ``s`` or ``q``, asked for until one is typed: Enter alone is no answer."""
+    while True:
+        said = _line_typed("Approve, reject, skip or quit? [a/r/s/q]")
+        if said is None:
+            return "q"
+        if said.casefold() in ("a", "approve", "r", "reject", "s", "skip", "q", "quit"):
+            return said[0].casefold()
+
+
+@review_group.command("ls", short_help="List what is left to review")
+@click.option("--project-dir", type=_Path(), default=None, help="Path to the pipeline")
+def review_ls(project_dir):
+    """List what is left to review: what changed since it was reviewed, and what a rule of the policy asks for.
+
+    First the typed numbers that are not the stored ones; then the methods, how each
+    thing is made; the texts of the claims; the notes and files to sign; and last what
+    a reviewer did not approve. A review that is out of date (marked !) says what
+    changed. What nobody reviewed and no rule asks for is not listed.
+
+    \b
+    To go through the list, one key for each:
+        chartbook review add
+    """
+    from chartbook import audit as audit_mod
+    from chartbook import to_review
 
     base = _enclosing_project(project_dir)
     try:
-        root, assets, problems = audit_mod.reviews_of(base)
+        root, assets, problems, todo = to_review.of_a_project(base)
     except (FileNotFoundError, ValueError, OSError) as error:
         raise click.ClickException(_said(error)) from None
     if _answer:
-        _answer.reviews(root, assets, problems)
+        _answer.reviews(root, assets, problems, todo)
         return
-    click.echo(audit_mod.format_reviews(root, assets, problems, _in_its_folder(base), _say.columns()))
+    click.echo(audit_mod.format_reviews(root, assets, todo, problems, _in_its_folder(base), _say.columns()))
 
 
 @main.command("link", short_help="Read a dependency's working folder in place of its pin")

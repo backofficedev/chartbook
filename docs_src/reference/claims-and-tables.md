@@ -287,20 +287,28 @@ tables.load("table/table6").to_dataframe()  # a polars DataFrame, where the data
 
 CLI commands: `chartbook ls claims`, `chartbook claims show <name>`, `chartbook claims get claim/<name>#<key> --as bps`, `chartbook claims write`, `chartbook ls tables`, `chartbook tables show <name>`, `chartbook tables get table/<name>#<row>/<col>`, `chartbook tables write`.
 
+(review-policies)=
 ## Reviews: scopes, policies, `verified_by`, and auditors
 
-| `--scope` | Vouches for | Goes stale when |
-|---|---|---|
-| `value` (default) | these exact numbers; of a model, its file and its scores | the data changes, or the definition changes (write-up included), or a number is typed otherwise (`4.4%` for `4.37%`), or a model's scores change |
-| `definition` | the method: text, lineage, units, and checks | the definition changes; a data refresh leaves it current |
+| `--scope` | Of | Says | Ends when |
+|---|---|---|---|
+| `method` | dataframes, tables, charts, models, notebooks, claims | it is made the right way | what `chartbook.toml` declares of it changes, or the code it names. Never when its data is refreshed: the method makes the numbers |
+| `text` | claims, notes, files | what is written is right, the typed numbers included | a word or a typed number of it changes, or a typed number is no longer the stored one |
 
-- **What a definition is:** the body and the write-up (`docs`), `depends_on`, `units`, `bounds`, `verified_by`, the format of the data and a table's key columns; for a chart, a dataframe or another asset, what its entry declares and its write-up. Never the data, a path, or `publish`, `keep` and `lock`.
-- **A checked number is not in it.** In the body and the write-up, the text of a link to one value, `[4.26%](#ten_year)` or `[4.26%](cb:claim/curve#ten_year)` or `[0.42](cb:table/fit#ar1/rmse)`, is left out of the definition's hash (`spec_hash`) when it has a digit in it: a number, a date, a name such as `AR(1)`. `chartbook run --check` holds that text to the stored value, and you type it again at each refresh. The link's key stays in, and so does a link whose text is words, a link to a whole claim or to a chart, and every word outside the links. The store's `definition.json` and a pin hold the text as typed; `content_hash` covers it. Before 0.9.0 the hash covered that text too. A review recorded then counts while the definition is the one it approved, numbers included.
-- **The tool works it out.** `claims.get()` and `tables.get()` in a project that has only the `chartbook` package give a claim or table of the project's own folder with its `content_hash` and with `spec_hash` as `None`: finding the checked numbers of a text takes the tool's reader of Markdown. One read from a snapshot has both.
+A claim takes both, so `chartbook review add claim/x` with no `--scope` stops and prints the two lines to type. Of anything else there is one, and `--scope` may be left out.
+
+- **What a method is:** what the asset's entry declares: `depends_on`, `units`, `bounds`, `verified_by`, the format of the data, a table's key columns, and its write-up (`docs`). Never the data, a path, or `publish`, `keep` and `lock`. Of a claim it is all of that and not its sentence (`body`), which its text review reads. In a write-up, a number that is a link to its value (`[4.26%](cb:claim/curve#ten_year)`) is left out, since you type it again at each refresh; the link's key stays in, and so does every word.
+- **What a text is:** a claim's `body` as it is typed, each number in it too, and the file of a note or of a `[files.x]`. `4.4%` for `4.37%` is another text. A stored value that moves and still rounds to the number that is typed changes no text.
+- **A wrong number is nobody's to approve.** While a number typed in a claim or a note is not the stored one, a text review of it is out of date (`it says “175,000” and the data says “142,000”`) and a new approval is refused; a rejection is not. `chartbook review ls` begins with such numbers. Type the number again, and the text can be reviewed. In a dependency's claim its owner types it, and you pin the new version.
+- **A sign-off.** A review of a note is the sign-off of that document. It does not notice new numbers in a table or a chart that the note draws: those are made by a method, which has a review of its own.
+- **What neither covers:** a claim's title (`name`), how a printed table is laid out, previews.
+- **Its code, where the asset names it** (`code`, {ref}`config-code`; it is optional): a method review then covers those files, and ends when one of them changes, a comment in it too. The audit says which: `src/payrolls.py changed since`, `src/pull_cpi.py was added`, `src/old.py is gone`, and prints the `git diff` that shows it. An asset that names code for the first time asks for its method reviews again, once: `its code was named since`.
 
 - **Where reviews live:** `./reviews/<asset>.toml` by default (or `[project] reviews`: e.g., `reviews = ["./audit/*.toml"]` writes `./audit/<asset>.toml`). Files are append-only in git and never change the asset's own hash.
-- **A review of a model is of its scores too.** `chartbook review add model/net` writes their hash (`scores_hash`), and the scores themselves (`scores`) where they are at most 50 and short. Score the model again, on newer test data say, and the review is out of date, though the model's file is the same: the audit, the model's page and `chartbook get-docs` say which score changed, `rmse was 0.214 and is 0.198`. A score added or taken away counts, and so does a metrics file that is not there. One written another way does not (`0.50` for `0.5`, another order). The last digits that a sum leaves in a number are no change either: a score with a fraction is compared at 12 significant digits, so `0.30000000000000004` is `0.3`, and `0.3000000001` is another score. No digit of a whole number is dropped. A review made before 0.9.0 has no record of the scores. Of a model that has scores it is out of date, and `chartbook audit`, `chartbook review ls` and `chartbook run --check` print the line that records it again: `chartbook review add model/net --verdict approved --set reviewer=maya`. Look at the scores before you type it: the new review is of the ones there now. A model with no scores keeps its reviews.
-- **A review says what it was given for.** `chartbook review add` writes it beside the hash: `reviewed_values`, each number of a claim or a table by its key (`ten_year`, `ar1/rmse`), where they are at most 50 and short; `reviewed_text`, the numbers a claim's text shows, those it cites from another claim among them; `reviewed_data`, a dataframe's rows and last date; `reviewed_definition`, the definition, a long text by its hash. Once the review is out of date, `chartbook audit`, `chartbook review ls`, `chartbook get-docs` and every site say in the same words what changed: `ten_year was 4.31 pct and is 4.26 pct`; `the cited ten_year was 2.07% and is 1.95%`; `it had 1,040 rows through 2026-10-30 and has 1,061 rows through 2026-11-28`; `its text said “above” and says “below”`. The hash alone decides whether the review holds. A review without these fields works as before; a catalog then finds the reviewed version among the snapshots in the store, where one has it.
+- **A review says what it was given for.** `chartbook review add` writes it beside the hash: of a method `reviewed_definition`, what was declared, and with named code `code_named`, `code_hash`, `reviewed_code` (each file with its hash, where they are at most 50) and `at_commit`; of a text `reviewed_body`, the sentence, where it is short, and `reviewed_text`, the numbers it shows, or of a note `at_commit`. Once the review is out of date, `chartbook audit`, `chartbook review ls`, `chartbook get-docs` and every site say in the same words what changed: `it said “175,000” and says “142,000”`; `it is made from dataframe/monthly too`. The hash alone decides whether the review holds.
+- **Who records one.** At a terminal, the reviewer is the name git has for you, or the one in `--set reviewer=NAME`, and the review is marked `reviewer_type = "human"`. Away from a terminal (an agent, a script, CI) the reviewer has to be named, `--set reviewer=NAME`, and the review is marked `reviewer_type = "ai"` unless you give another word of your own. Refused there: the name git has for you, and `reviewer_type=human`. The audit and the list say `(ai)` of such a review.
+- **What is left to review.** `chartbook review ls` lists the reviews that are out of date with none current in their place, those that a rule below asks for and nobody gave, and last those whose reviewer did not approve, with the reason. Whoever writes a rejected text changes it first. A rejected method waits for its reviewer to approve it, since ChartBook cannot tell that it was mended where no code is named: the list prints the line, and `chartbook review add` offers it to that reviewer alone. An asset nobody reviewed and no rule asks about is not on it. `chartbook review add` with no asset goes through the list one at a time; `--scope` picks a part of it. What a rule asks of a role, or was reviewed in one before, is left out, and counted at the end, until `--set role=ROLE` says that the role is yours.
+- **Reviews recorded before 0.9.2** had other scopes, and are read as they were. `definition` counts as a method review, and ends by its old rule: when the definition it names changes, the sentence of a claim included. `value` of a claim, a note or a file counts as a text review, and ends when its data or its definition changes. `value` of a table, a dataframe, a chart or a model was of the data itself: it is shown as `numbers reviewed` (or `file reviewed`), ends when the data changes (of a model, its scores too), and no new one can be made, since the method covers the numbers. A `definition` review of a note or a file is history: it is shown, and never asked for again.
 - **Which fields a review has:** any you like, and each is shown. ChartBook reads `verdict` (what a policy matches and what gives the line its mark), `reviewer`, `role` and `reviewed_at`. A name that is nearly one of these, `verdit`, is said by `chartbook run --check` and by `chartbook review add`, and so is `status = "approved"` in a review written by hand with no `verdict`.
 - **Which review is a person's last word:** the one with the latest `reviewed_at`, whatever its time zone. One written by hand may leave its moment open, with no `reviewed_at`, a day alone, or a time with no zone. It is then after the reviews above it in its file and before those below, as far as their times allow. So a rejection added below an approval takes it back. Where that does not settle it, as between two files, the approval counts as the earlier: give both a time with a zone, `2026-12-01T10:00:00Z`. A `reviewed_at` that is no date (`yesterday`) is refused, by `chartbook review add` and by every command that reads the file; `chartbook review add` writes the time it is where you give none.
 - **Policies (`[[policy.reviews]]` and `[policy.units]`):** a review rule counts approvals. A rejection, a review with no verdict, or a verdict in a word of your own meets a rule only where the rule's `match` names that verdict. So does an approval that comes with changes or conditions (`accepted with changes`, `approved with minor revisions`, `passed with conditions`, `ok but ...`, `approved pending ...`): it is no approval.
@@ -309,19 +317,30 @@ CLI commands: `chartbook ls claims`, `chartbook claims show <name>`, `chartbook 
 
 ```toml
 [[policy.reviews]]
+kinds = ["table", "claim"]
+scope = "method"
+label = "The lead approved how it is made"
+match = { reviewer_type = "human", role = "lead" }
+
+[[policy.reviews]]
 kinds = ["claim"]
-scope = "value"
-min_count = 1
-match = { reviewer_type = "human", verdict = "approved" }
-label = "A person approved the current numbers"
+scope = "text"
+match = { reviewer_type = "human" }
+label = "A person read every claim"
+
+[[policy.reviews]]
+kinds = ["note"]
+scope = "text"
+match = { reviewer_type = "human", role = "signoff" }
+label = "The document is signed"
 
 [policy.units]
 require_units = true  # or ["claims", "tables"]
 ```
 
 - **Dependencies (`[policy.dependencies]`):**
-  - `reviews = "own"` (default): only reviews in this repository count; review dependency assets locally with `chartbook review add dep:claim/name --verdict approved`.
-  - `reviews = "adopt"`: adopt current reviews from the dependency's pinned commit or snapshot. A model's scores are compared with the ones that the pinned snapshot holds.
+  - `reviews = "own"` (default): only reviews in this repository count; review dependency assets locally with `chartbook review add dep:claim/name --scope text --verdict approved`.
+  - `reviews = "adopt"`: adopt current reviews from the dependency's pinned commit or snapshot. Its code is read there too: when the pin moves to a version whose named code changed, the method review is out of date and says which file.
   - Whole-dependency review: `chartbook review add acme/rates --verdict approved --set reviewer=desk` vouches for all of `acme/rates` at the pinned commit/snapshot.
 
 - **Automated verifiers (`verified_by`):**

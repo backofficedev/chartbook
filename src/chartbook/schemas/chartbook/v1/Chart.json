@@ -94,6 +94,21 @@
       "pattern": "^[a-z0-9]+:[0-9a-f]+$",
       "description": "Hash of the asset's content. Absent when its file has not been built."
     },
+    "code": {
+      "type": [
+        "string",
+        "array"
+      ],
+      "items": {
+        "type": "string"
+      },
+      "description": "The code that makes it, as `code` names it: a file, a folder or a glob, or a list."
+    },
+    "code_hash": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+:[0-9a-f]+$",
+      "description": "The hash of the files that `code` names, its own and [project]'s: a review of its method holds while it is the same. Absent where it names none."
+    },
     "spec_hash": {
       "type": "string",
       "pattern": "^[a-z0-9]+:[0-9a-f]+$",

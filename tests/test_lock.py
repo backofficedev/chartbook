@@ -390,6 +390,7 @@ class TestPin:
                         },
                         "pipeline": "acme/rates",
                         "location": {"kind": "file", "path": "./_models/ar1"},
+                        "method_hash": hashing.hash_asset_spec("model", {"path": "./_models/ar1"}),
                     },
                     {
                         "kind": "Dataframe",
@@ -405,6 +406,8 @@ class TestPin:
                         "location": {"kind": "file", "path": "./_data/treasury.parquet"},
                         "content_hash": HELLO,
                         "size_bytes": 5,
+                        # What a review of its method names
+                        "method_hash": hashing.hash_asset_spec("dataframe", {"path": "./_data/treasury.parquet", "docs": "d"}),
                     },
                 ],
             },

@@ -44,7 +44,7 @@ export function HeadTags({ r, toReviews }: { r: Rec; toReviews?: () => void }) {
   return (
     <>
       <ReviewBadge r={r} toReviews={toReviews} />
-      <LatestVerdict reviews={r.reviews} />
+      <LatestVerdict r={r} />
       {(r.tags ?? []).map((t) => (
         <TagLink key={t} tag={t} />
       ))}
@@ -1293,7 +1293,7 @@ export function NotePage({ pipe, name }: { pipe: string; name: string }) {
       <PageHeader eyebrow={<Eyebrow r={r} />} title={r.name} description={r.description} aside={<Freshness r={r} />}>
         <HeadTags r={r} />
         <StandingLine
-          states={[...cited.flatMap((c) => Array<string | undefined>(c.numbers).fill(c.rec.review?.state)), ...Array<undefined>(elsewhere).fill(undefined)]}
+          standings={[...cited.flatMap((c) => Array<Rec["review"]>(c.numbers).fill(c.rec.review)), ...Array<undefined>(elsewhere).fill(undefined)]}
           lead={(n) => (n === 1 ? "The one number it cites from a claim or table is" : `Of the ${n} numbers it cites from claims and tables:`)}
           to={toCited}
         />

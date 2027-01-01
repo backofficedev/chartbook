@@ -25,6 +25,8 @@ chartbook
 ../apidocs/chartbook/chartbook.unlinked
 ../apidocs/chartbook/chartbook.reviews
 ../apidocs/chartbook/chartbook.reviewed
+../apidocs/chartbook/chartbook.to_review
+../apidocs/chartbook/chartbook.code
 ../apidocs/chartbook/chartbook.older
 ../apidocs/chartbook/chartbook.audit
 ../apidocs/chartbook/chartbook.env

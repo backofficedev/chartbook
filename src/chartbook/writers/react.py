@@ -1952,7 +1952,7 @@ class ReactWriter(SphinxWriter):
         from chartbook import audit
         from chartbook.hubs import kept_for_a_page
         from chartbook.identity import plain_line
-        from chartbook.reviews import PIPELINE_SCOPE, newest_first, why_in_short
+        from chartbook.reviews import PIPELINE_SCOPE, kind_in, newest_first, called, is_of, why_in_short
 
         records = self.index.get("records", [])
         for r in [*(r for r in records if r.get("kind") != "Review"), *newest_first([r for r in records if r.get("kind") == "Review"])]:
@@ -1976,7 +1976,8 @@ class ReactWriter(SphinxWriter):
                         "id": str(r.get("id") or "")[:200],
                         "asset": str(r.get("asset") or "")[:300],
                         "target_hash": str(r.get("target_hash") or "")[:200],
-                        "scope": r.get("scope") if r.get("scope") in ("value", "definition", PIPELINE_SCOPE) else "value",
+                        # What it is of, in the words of the audit's lines: `method`, `text`, `file`, or a whole pipeline
+                        "scope": PIPELINE_SCOPE if r.get("scope") == PIPELINE_SCOPE else called(is_of(r), kind_in(r["asset"])),
                         "current": bool(r.get("current", False)),
                         "status": r.get("status") if r.get("status") in ("fresh", "stale", "unbuilt", "unmatched") else ("fresh" if r.get("current") else "stale"),
                         "source_path": str(r.get("source_path") or "")[:500],

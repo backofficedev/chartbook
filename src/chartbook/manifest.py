@@ -88,6 +88,8 @@ PROJECT_DEFAULTS = {
     "includes": [],
     # Optional relative paths or globs of [[review]] TOML files (default: ./reviews/*.toml)
     "reviews": [],
+    # The code that every asset is made with, added to the `code` of each: a file, a folder or a glob, or a list
+    "code": [],
     # Optional root .tex files (or globs) scanned for \cbcheck{val}{ref}
     "tex_files": [],
 }
@@ -1930,7 +1932,7 @@ _ASSET_KEYS = (
     "dataframe", "key_col", "key_cols", "units", "bounds", "frequency", "observation_period", "release_lag", "release_timing",
     "seasonal_adjustment", "mnemonic", "publications", "pull_method", "license", "license_expiration", "restrictions",
     "access_types", "contact_required", "pre_approved", "collection", "lead", "order", "aliases", "trained_on", "derived_from",
-    "start_date", "end_date", "order_by", "tier", "values", "unit",
+    "start_date", "end_date", "order_by", "tier", "values", "unit", "code",
 )
 
 
@@ -2008,7 +2010,7 @@ def _resolve_project(raw_manifest: dict, base_dir: Path, project_type: str) -> d
     # list of people is a list. What is not is refused here, by name, and
     # not where a page would read it
     for key, default in PROJECT_DEFAULTS.items():
-        if key not in project_raw or key == "type":  # type is checked by resolve_project_type
+        if key not in project_raw or key in ("type", "code"):  # checked by resolve_project_type, and with the assets' own code
             continue
         value = project_raw[key]
         if isinstance(default, bool):
@@ -2878,6 +2880,11 @@ def _load_pipeline_manifest(raw_manifest):
         manifest["policy"] = _resolve_policy(
             raw_manifest, str(base_dir / "chartbook.toml")
         )
+
+    if not stored_version:
+        from chartbook.code import refuse_what_is_no_path
+
+        refuse_what_is_no_path(manifest, base_dir, str(base_dir / "chartbook.toml"))
 
     # Ensure optional sections have defaults
     manifest.setdefault("charts", {})
@@ -3905,6 +3912,31 @@ POLICY_KEYS = ("required", "recommended", "reviews", "units", "dependencies", "l
 POLICY_REVIEW_KEYS = ("kinds", "scope", "min_count", "match", "label")
 
 
+def _scope_of_a_rule(rule: dict, where: str) -> str:
+    """The kind of review a ``[[policy.reviews]]`` rule asks for, ``method`` or ``text``; the words from before 0.9.2 with a warning that names the line to write.
+
+    :raises ValueError: It is no kind of review, or one that an asset of the rule's kinds does not take: no review could ever meet it.
+    """
+    from chartbook.config import stored_version_build
+    from chartbook.reviews import REVIEW_SCOPES, scopes_of, word_of
+
+    said, kinds = rule.get("scope"), rule["kinds"]
+    if stored_version_build():  # its owner is told; who builds a site of the snapshot can change nothing
+        return word_of(said, kinds[0])
+    if said is not None and said not in REVIEW_SCOPES:
+        raise ValueError(f"{where}: 'scope' must be 'method' or 'text', got {said!r}.")
+    others = [kind for kind in kinds if word_of(said, kind) not in scopes_of(kind)]
+    if others:
+        takes = " or ".join(f'scope = "{word}"' for word in scopes_of(others[0]))
+        more = "" if len(others) == len(kinds) else ", in a rule of its own"
+        raise ValueError(f"{where}: a {others[0]} takes a {scopes_of(others[0])[0]} review: write `{takes}`{more}.")
+    word = word_of(said, kinds[0])
+    if said != word:
+        written = f'`scope = "{said}"` is' if said else "a rule with no `scope` is"
+        warnings.warn(f'{where}: {written} read as `scope = "{word}"`. Write that.', UserWarning, stacklevel=2)
+    return word
+
+
 def _resolve_policy(raw_manifest: dict, source: str) -> dict:
     """Resolve a [policy] section, filling defaults.
 
@@ -4010,9 +4042,7 @@ def _resolve_policy(raw_manifest: dict, source: str) -> dict:
                 raise ValueError(
                     f"{r_where}: unknown asset {'kind' if len(bad_kinds) == 1 else 'kinds'} {bad_kinds}. Allowed: {sorted(KINDS)}."
                 )
-            scope = rule.get("scope", "value")
-            if scope not in ("value", "definition"):
-                raise ValueError(f"{r_where}: 'scope' must be 'value' or 'definition', got {scope!r}.")
+            scope = _scope_of_a_rule(rule, r_where)
             min_count = rule.get("min_count", 1)
             if isinstance(min_count, bool) or not isinstance(min_count, int) or min_count < 1:
                 raise ValueError(f"{r_where}: 'min_count' must be an integer >= 1, got {min_count!r}.")

@@ -168,49 +168,35 @@ export function reviewedCommit(targetHash: string | undefined): string | undefin
 export type ReviewStanding = {
   /** reviewed: they hold and approve; out_of_date: one is of an earlier version with none current in its place; not_approved: a current reviewer's last word is no approval; none */
   state: string;
-  /** Of its numbers, and of its definition: "current", "out of date" or "none" */
-  value?: string;
-  definition?: string;
+  /** What the badge says, the kinds of review with it: "Reviewed: method, text", "Out of date: text" (chartbook.audit.badge) */
+  words?: string;
+  /** What an audit's line says of them: who approved what, and what changed since */
+  title?: string;
   /** How many reviews are in force (a reviewer's later review of one thing takes the place of the earlier), and how many of those are current */
   in_force?: number;
   current?: number;
+  /** The kinds of review that hold and approve, `method` or `text`, however the others stand */
+  holds?: string[];
+  /** The kinds of review it takes and has none of that holds and approves: of a claim whose method alone was reviewed, `text` */
+  lacks?: string[];
 };
 
-const STANDING: Record<string, { words: string; tone: "good" | "warn" | "neutral" }> = {
-  reviewed: { words: "Reviewed", tone: "good" },
-  out_of_date: { words: "Review out of date", tone: "warn" },
-  not_approved: { words: "Not approved", tone: "warn" },
-  none: { words: "Not reviewed", tone: "neutral" },
-};
+const TONES: Record<string, "good" | "warn" | "neutral"> = { reviewed: "good", out_of_date: "warn", not_approved: "warn", none: "neutral" };
 
-/** The words and the colour of a review badge, the same beside a title and on a list's row; nothing for a state this does not know. */
+/**
+ * The words and the colour of a review badge, the same beside a title and on a list's row; nothing for a state this does
+ * not know. Green is for what was reviewed in every way that it is reviewed: a claim whose method alone was has the
+ * words and no colour, since at a glance green says that somebody read it.
+ */
 export function reviewWords(s: ReviewStanding | undefined): { state: string; words: string; tone: "good" | "warn" | "neutral" } | undefined {
-  const said = s && own(STANDING, s.state);
-  return said && { state: s.state, ...said };
+  const tone = s && own(TONES, s.state);
+  return tone && s.words ? { state: s.state, words: s.words, tone: tone === "good" && s.lacks?.length ? "neutral" : tone } : undefined;
 }
 
-const HAS_NUMBERS = new Set(["Claim", "Table", "Model", "Dataframe"]);
-
-/** What a review that is not of the definition is of: the numbers, or, of what has none, the file; the words of chartbook.reviewed.numbers_or_file. */
-export function numbersOrFile(kind = "Claim"): "numbers" | "file" {
-  return HAS_NUMBERS.has(kind) ? "numbers" : "file";
-}
-
-const OF_EACH: Record<string, Record<string, string>> = {
-  numbers: { current: "its numbers were reviewed as they are here", "out of date": "the review of its numbers is out of date" },
-  file: { current: "its file was reviewed as it is here", "out of date": "the review of its file is out of date" },
-  definition: { current: "its definition was reviewed as it is here", "out of date": "the review of its definition is out of date" },
-};
-
-/** What a review badge's tooltip says of an asset of *kind*: of its numbers (or its file) and of its definition, as the writer said each; on a page made from a snapshot, as that snapshot has them. */
-export function reviewTitle(s: ReviewStanding, fromSnapshot: boolean, kind?: string): string {
-  if (s.state === "none") return fromSnapshot ? "The snapshot shown here records no review of this" : "No review of this is recorded";
-  const said = [
-    s.state === "not_approved" && "a reviewer's last word on it is no approval",
-    own(numbersOrFile(kind) === "file" ? OF_EACH.file : OF_EACH.numbers, s.value ?? ""),
-    own(OF_EACH.definition, s.definition ?? ""),
-  ].filter(Boolean).join("; ");
-  return `${said.charAt(0).toUpperCase()}${said.slice(1)}${fromSnapshot ? ", as of the snapshot shown here" : ""}`;
+/** What a review badge's tooltip says: the writer's words, those of a line of the audit; on a page made from a snapshot, as that snapshot has them. */
+export function reviewTitle(s: ReviewStanding, fromSnapshot: boolean): string {
+  if (s.state === "none" || !s.title) return fromSnapshot ? "The snapshot shown here records no review of this" : "No review of this is recorded";
+  return `${s.title.charAt(0).toUpperCase()}${s.title.slice(1)}${fromSnapshot ? ", as of the snapshot shown here" : ""}`;
 }
 
 /** The states in the order a reader is told them, each with what a count of it is followed by. */
@@ -221,22 +207,44 @@ export const STANDING_COUNTED: [string, string][] = [
   ["none", "not reviewed"],
 ];
 
+/** The kinds of review that a claim, a table or a model takes: its method, and of a claim its text. */
+const TAKEN: Record<string, string[]> = { Claim: ["method", "text"], Table: ["method"], Model: ["method"] };
+
 /**
- * Of *recs*, for each of *kinds*: how many say how their reviews stand, and how many of those are reviewed; and then
- * those that are not, by the same word. What a catalog's Diagnostics page says. A record with no `review` is of a
- * pipeline that records no review, or whose reviews the site does not show: it is not counted.
+ * Of *recs*, for each of *kinds* and each kind of review it takes: how many say how their reviews stand, and for how
+ * many of those one of that kind holds; and then those that lack one. What a catalog's Diagnostics page says. A
+ * record with no `review` is of a pipeline that records no review, or whose reviews the site does not show: it is
+ * not counted.
  */
-export function reviewCoverage<T extends { kind: string; review?: ReviewStanding }>(recs: T[], kinds: string[]): { counts: { kind: string; total: number; reviewed: number }[]; without: T[] } {
+export function reviewCoverage<T extends { kind: string; review?: ReviewStanding }>(recs: T[], kinds: string[]): { counts: { kind: string; scope: string; total: number; reviewed: number }[]; without: T[] } {
   const said = recs.filter((r) => r.review);
-  const reviewed = (r: T) => r.review?.state === "reviewed";
-  const counts = kinds.map((kind) => {
+  const holds = (r: T, scope: string) => Boolean(r.review?.holds?.includes(scope));
+  const counts = kinds.flatMap((kind) => {
     const of = said.filter((r) => r.kind === kind);
-    return { kind, total: of.length, reviewed: of.filter(reviewed).length };
+    return (own(TAKEN, kind) ?? []).map((scope) => ({ kind, scope, total: of.length, reviewed: of.filter((r) => holds(r, scope)).length }));
   });
-  return { counts, without: kinds.flatMap((kind) => said.filter((r) => r.kind === kind && !reviewed(r))) };
+  return { counts, without: kinds.flatMap((kind) => said.filter((r) => r.kind === kind && !(own(TAKEN, kind) ?? []).every((scope) => holds(r, scope)))) };
 }
 
-/** How many of *states* are each of the states a reader is told, in their order, those with none left out. */
-export function standingCounts(states: (string | undefined)[]): { state: string; said: string; count: number }[] {
-  return STANDING_COUNTED.map(([state, said]) => ({ state, said, count: states.filter((s) => s === state).length })).filter((c) => c.count);
+/**
+ * How many of *standings* are in each of the states a reader is told, in their order, those with none left out. What
+ * is reviewed is counted by the kinds of review it has, in the words of its badge: a claim whose method alone was
+ * approved is not a claim that was read.
+ */
+export function standingCounts(standings: (ReviewStanding | undefined)[]): { state: string; said: string; count: number }[] {
+  return STANDING_COUNTED.flatMap(([state, said]) => {
+    const counts = new Map<string, number>();
+    for (const s of standings) {
+      if (s?.state !== state) continue;
+      const words = state === "reviewed" && s.words ? `${s.words.charAt(0).toLowerCase()}${s.words.slice(1)}` : said;
+      counts.set(words, (counts.get(words) ?? 0) + 1);
+    }
+    return [...counts].sort(([a], [b]) => b.length - a.length).map(([words, count]) => ({ state, said: words, count }));
+  });
+}
+
+/** Why a review is out of date, as a sentence. A file's path keeps its own first letter: `src/fit.py changed since.` */
+export function sentence(said = ""): string {
+  const path = /^[^\s:]*[./]/.test(said);
+  return `${path ? said.charAt(0) : said.charAt(0).toUpperCase()}${said.slice(1)}${/[.!?]$/.test(said) ? "" : "."}`;
 }

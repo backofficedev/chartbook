@@ -35,6 +35,7 @@ from typing import Union
 from chartbook import jsonfile
 from chartbook._say import short
 from chartbook.index import INDEX_FILE, published, published_view
+from chartbook.reviewed import NOT_AS_STORED
 
 #: Fields whose change means the asset's data moved; the glimpse, dates and preview a page shows count for a record with no content hash (:func:`_timeless`).
 DATA_FIELDS = (
@@ -61,6 +62,7 @@ def _words_changed(before, after) -> bool:
 COMPUTED_WORDS = {
     "docs": "write-up changed",
     "code_changed_at": "source changed",
+    "code_hash": "code changed",
     "assets": "assets changed",
     "pinned_inputs": "pins moved",
     "trained_with": "trained on other data",
@@ -186,7 +188,10 @@ class Change:
         for name, words in COMPUTED_WORDS.items():
             if name in self.fields:
                 said.append(words)
+        if NOT_AS_STORED in self.fields:
+            said.append("a typed number is not the stored one" if self.fields[NOT_AS_STORED][1] else "its typed numbers are the stored ones")
         handled = set(DATA_FIELDS) | set(COMPUTED_WORDS) | {
+            NOT_AS_STORED,
             "dependencies", "versions", "snapshots", "from_snapshot", "aliases", "stale_inputs", "metrics", "date_range",
             "inputs_now",  # said by stale_inputs when it matters; the inputs' own records say the rest
             "spec_hash",   # derived from declared fields & docs; those fields explain what changed (Claim handles it explicitly)
@@ -363,6 +368,12 @@ def diff(before: dict, after: dict, *, snapshots: bool = False) -> IndexDiff:
             # is worked out otherwise by the ChartBook that made the later one (0.9.0 leaves the checked numbers
             # out of it), and nothing of the claim or table changed
             a, b = {**a, "spec_hash": None}, {**b, "spec_hash": None}
+        if key[0] == "Pipeline":
+            # Which file is another is the reviews' to say; each asset whose code it is says that its code changed
+            a, b = ({name: value for name, value in one.items() if name != "code_files"} for one in (a, b))
+        if key[0] == "Claim":
+            # Of the same fields as its spec_hash, which says that they changed
+            a, b = ({name: value for name, value in one.items() if name != "method_hash"} for one in (a, b))
         if key[0] == "Review":
             # Why it is out of date is no news of its own: `status` says that it became so, and each ChartBook says why in its words
             a, b = ({name: value for name, value in one.items() if name not in ("why", "hashed_before")} for one in (a, b))

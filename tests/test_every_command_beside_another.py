@@ -19,7 +19,7 @@ from tests.every_command import COMMANDS, OF_THE_MOMENT, WRITES, Beside, Compute
 PAIRS = [
     ("claims write claim/slope --set slope=0.43", "claims write claim/slope --set other=1", 3),
     ("tables write fit --set beta=0.5", "tables write fit --set se=0.1", 3),
-    ("review add claim/slope --verdict approved --set reviewer=Ann", "review add claim/slope --verdict approved --set reviewer=Ben", 3),
+    ("review add claim/slope --scope text --verdict approved --set reviewer=Ann", "review add claim/slope --scope text --verdict approved --set reviewer=Ben", 3),
     ("link acme/up ../up", "add acme/lone", 2),
     ("add acme/lone", "lock inputs --update", 3),
     ("lock inputs --update", "add acme/lone", 3),

@@ -3,7 +3,7 @@ import { dotted } from "../text";
 import { byId, fmtDate, fmtDateTime, site, type Rec, type ReviewRecord } from "../data";
 import { Check, CircleAlert, CircleX, MessageSquare } from "lucide-react";
 import type { ReactNode } from "react";
-import { latestVerdict, numbersOrFile, reviewedCommit, reviewStatusLabel, reviewTitle, reviewWords, standingCounts, verdictTone, verdictWords } from "../snapshotWords";
+import { latestVerdict, reviewedCommit, reviewStatusLabel, reviewTitle, reviewWords, sentence, standingCounts, verdictTone, verdictWords, type ReviewStanding } from "../snapshotWords";
 import { counted } from "../text";
 import { Badge, Card, RecLink, SectionTitle, type Tone } from "./ui";
 
@@ -25,10 +25,10 @@ function Verdict({ verdict, children }: { verdict: string | undefined; children?
   );
 }
 
-/** For the line under a page's title: the newest review's verdict when it is not an approval, with whose and when. A click goes to the reviews. */
-export function LatestVerdict({ reviews, brief = false }: { reviews?: ReviewRecord[]; brief?: boolean }) {
-  const last = latestVerdict(reviews);
-  if (!last || last.tone === "good") return null;
+/** For the line under a page's title: the newest review's verdict when it is not an approval, with whose and when. A click goes to the reviews. Nothing where the badge of *r* says it, "Not approved: text". */
+export function LatestVerdict({ r, brief = false }: { r: Rec; brief?: boolean }) {
+  const last = latestVerdict(r.reviews);
+  if (!last || last.tone === "good" || r.review?.state === "not_approved") return null;
   // on a list's row, which is a link already: the verdict alone
   if (brief) return <Verdict verdict={last.verdict} />;
   return (
@@ -61,7 +61,7 @@ const STANDING_ICON: Record<string, ReactNode> = {
 export function ReviewBadge({ r, row = false, toReviews }: { r: Rec; row?: boolean; toReviews?: () => void }) {
   const s = reviewWords(r.review);
   if (!s || !r.review || (s.state === "none" && !REVIEWED_KINDS.has(r.kind))) return null;
-  const title = reviewTitle(r.review, site.mode === "catalog" || Boolean(r.from_store), r.kind);
+  const title = reviewTitle(r.review, site.mode === "catalog" || Boolean(r.from_store));
   const badge = (
     <Badge tone={s.tone} icon={own(STANDING_ICON, s.state)}>
       {s.words}
@@ -91,21 +91,21 @@ export function ReviewBadge({ r, row = false, toReviews }: { r: Rec; row?: boole
  * (a record's `review`). Each count goes to the list (*to*, with the state). Nothing where none of them says how its
  * reviews stand: their pipelines record no review, or the site shows none.
  *
- * @param states One for each thing counted: its `review.state`, or undefined where its record has no `review`.
+ * @param standings One for each thing counted: its record's `review`, or undefined where it has none.
  * @param lead What is counted, before the counts: written by how many there are, those with no state among them.
  */
-export function StandingLine({ states, lead, to }: { states: (string | undefined)[]; lead: (counted: number) => string; to: (state: string) => void }) {
-  const counts = standingCounts(states);
+export function StandingLine({ standings, lead, to }: { standings: (ReviewStanding | undefined)[]; lead: (counted: number) => string; to: (state: string) => void }) {
+  const counts = standingCounts(standings);
   if (!counts.length) return null;
-  const unsaid = states.filter((s) => s === undefined).length;
+  const unsaid = standings.filter((s) => s === undefined).length;
   return (
     <p data-standing-line="" className="basis-full text-[13px] leading-relaxed text-ink-3">
-      {lead(states.length)}{" "}
+      {lead(standings.length)}{" "}
       {counts.map((c, i) => (
-        <span key={c.state}>
+        <span key={c.said}>
           {i > 0 && <span aria-hidden>{" · "}</span>}
           <button type="button" data-print="" data-standing={c.state} onClick={() => to(c.state)} className="rounded-sm text-ink-2 underline decoration-line-strong underline-offset-2 hover:text-ink">
-            {states.length > 1 && `${c.count} `}{c.said}
+            {standings.length > 1 && `${c.count} `}{c.said}
           </button>
         </span>
       ))}
@@ -126,17 +126,12 @@ function fmtReviewField(v: unknown): string {
   }
 }
 
-function sentence(said = ""): string {
-  return `${said.charAt(0).toUpperCase()}${said.slice(1)}${/[.!?]$/.test(said) ? "" : "."}`;
-}
-
 /** The fields a review's line says in its own words; any other is listed under them by its name. */
 const SAID = new Set(["reviewer", "role", "verdict", "reviewed_at", "reviewer_type", "notes", "comment"]);
 
-/** What a review is of: the numbers (of what has none, the file), the definition, or a whole other pipeline at one commit. */
+/** What a review is of, in the writer's word (its method, its text, its file), or a whole other pipeline at one commit. */
 function Of({ rev }: { rev: ReviewRecord }) {
-  if (rev.scope === "definition") return <span className="text-ink-3"> · of its definition</span>;
-  if (rev.scope !== "pipeline") return <span className="text-ink-3"> · of its {numbersOrFile(byId.get(rev.asset)?.kind)}</span>;
+  if (rev.scope !== "pipeline") return <span className="text-ink-3"> · of its {rev.scope}</span>;
   const whole = byId.get(rev.asset);
   const commit = reviewedCommit(rev.target_hash);
   return (

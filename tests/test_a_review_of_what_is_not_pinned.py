@@ -70,7 +70,7 @@ def down(tmp_path, monkeypatch, request) -> Path:
     assert _run(up, "snapshot", "--as-is").exit_code == 0
     folder = _project(tmp_path / "down", DOWN.replace("{}", request.param))
     assert _run(folder, "lock", "inputs").exit_code == 0
-    added = _run(folder, "review", "add", "acme/up:claim/peak", "--verdict", "approved", "--set", "reviewer=Ann")
+    added = _run(folder, "review", "add", "acme/up:claim/peak", "--scope", "text", "--verdict", "approved", "--set", "reviewer=Ann")
     assert added.exit_code == 0, added.output
     _commit(folder)
     return folder
@@ -78,7 +78,7 @@ def down(tmp_path, monkeypatch, request) -> Path:
 
 def test_it_is_neither_held_nor_out_of_date(down):
     held = _run(down, "audit", "claim/spread").output
-    assert "numbers reviewed by Ann (approved)" in held, held
+    assert "text reviewed by Ann (ai, approved)" in held, held
     (down / "chartbook.lock").unlink()
     for typed in (["audit"], ["audit", "claim/spread"]):
         said = " ".join(_run(down, *typed).output.split())
@@ -86,11 +86,11 @@ def test_it_is_neither_held_nor_out_of_date(down):
         assert "changed since" not in said and "out of date" not in said and "upstream, not reviewed" not in said, said
         if "path" in (down / "chartbook.toml").read_text(encoding="utf-8"):  # by its ID, all that rests on it is said to be unchecked, once
             assert "with a review that cannot be checked until it is built or pinned: acme/up:claim/peak" in said, said
-    assert "the review by Ann (approved) cannot be checked until this is built or pinned" in said, said
+    assert "the review by Ann (ai, approved) cannot be checked until this is built or pinned" in said, said
     ran = _run(down, "audit", "--json").stdout
     (claim,) = json.loads(ran[ran.index("{"):])["result"]["assets"]
     (upstream,) = [one for one in claim["cone"] if one["id"] == "acme/up:claim/peak"]
-    assert (len(upstream["unbuilt"]), upstream["stale_value"], upstream["current_value"]) == (1, [], []), upstream
+    assert (len(upstream["unbuilt"]), upstream["stale_text"], upstream["current_text"]) == (1, [], []), upstream
 
 
 def test_one_that_did_change_is_still_out_of_date(down):
@@ -101,7 +101,7 @@ def test_one_that_did_change_is_still_out_of_date(down):
     assert _run(up, "snapshot", "--as-is").exit_code == 0
     assert _run(down, "lock", "inputs", "--update").exit_code == 0
     said = _run(down, "audit").output
-    assert "acme/up:claim/peak   the review of its numbers is out of date: they changed since" in said, said
+    assert "acme/up:claim/peak   the review of its text is out of date: it changed since" in said, said
 
 
 #: `chartbook.lock` pins a model by its file's hash, and has no hash of its definition, as of a dataframe
@@ -119,7 +119,7 @@ def adopting(tmp_path, monkeypatch, request) -> Path:
     monkeypatch.setenv("CHARTBOOK_STORE", str(tmp_path / "store"))
     up = _project(tmp_path / "up", UP + MODEL)
     (up / "trend.json").write_text('{"slope": 1}\n', encoding="utf-8", newline="\n")
-    added = _run(up, "review", "add", "model/trend", "--scope", "definition", "--verdict", "approved", "--set", "reviewer=Bea")
+    added = _run(up, "review", "add", "model/trend", "--scope", "method", "--verdict", "approved", "--set", "reviewer=Bea")
     assert added.exit_code == 0, added.output
     _commit(up)
     assert _run(up, "snapshot", "--as-is").exit_code == 0
@@ -135,7 +135,7 @@ def test_a_pinned_asset_is_not_said_to_be_unpinned(adopting):
         said = " ".join(_run(adopting, *typed).output.split())
         assert "built or pinned" not in said and "out of date" not in said, said
     if "path" not in (adopting / "chartbook.toml").read_text(encoding="utf-8"):
-        assert "definition reviewed by Bea (approved)" in said, said
+        assert "method reviewed by Bea (ai, approved)" in said, said
 
 
 def test_a_definition_that_changed_upstream_is_out_of_date_here_as_there(adopting):
@@ -144,9 +144,9 @@ def test_a_definition_that_changed_upstream_is_out_of_date_here_as_there(adoptin
     (up / "chartbook.toml").write_text(text, encoding="utf-8", newline="\n")
     _commit(up)
     assert _run(up, "snapshot", "--as-is").exit_code == 0
-    assert "model/trend   the review of its definition is out of date: it changed since" in _run(up, "audit").output
+    assert "model/trend   the review of its method is out of date: it changed since" in _run(up, "audit").output
     assert _run(adopting, "lock", "inputs", "--update").exit_code == 0
     said = _run(adopting, "audit").output
     assert "built or pinned" not in said, said
     if "path" not in (adopting / "chartbook.toml").read_text(encoding="utf-8"):
-        assert "acme/up:model/trend   the review of its definition is out of date: it changed since" in said, said
+        assert "acme/up:model/trend   the review of its method is out of date: it changed since" in said, said

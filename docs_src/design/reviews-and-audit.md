@@ -7,8 +7,36 @@ auditing (`chartbook claims audit`), `[policy]` review rules, and the `chartbook
 seam. Read {doc}`claims` and {doc}`index-schema` alongside this document. New to the project? Start
 with {doc}`overview`.
 
-Status: **decided 2026-12-07 for ChartBook 0.7.0 (Slice 4 of {doc}`plan-0.7.0`).**
+Status: **decided 2026-12-07 for ChartBook 0.7.0 (Slice 4 of {doc}`plan-0.7.0`).** The two scopes were decided again
+for 0.9.2, in the section below. Where the rest of this page says `definition` and `value`, it is the older rule.
 ```
+
+## The two scopes, since 0.9.2
+
+*Decided 2026-12-31.*
+
+A review is of how a thing is made (`method`) or of what is written (`text`). The method makes the numbers, so there is no
+third kind for them: a refresh calls nobody back to a table, and calls the reader back to each sentence in which a number
+was typed again.
+
+| | `method` | `text` |
+|---|---|---|
+| Of | dataframes, tables, charts, models, notebooks, claims | claims, notes, files |
+| Names | `spec_hash`; of a claim `method_hash`, the definition without the sentence; and `code_hash` where the asset names its code | the hash of the sentence as typed; of a note or a file, its `content_hash` |
+| Ends when | what is declared changes, or a named file does | a word or a typed number changes, or a typed number is not the stored one |
+
+- **Why not `definition` and `value`.** A `definition` review of a claim covered the sentence and left out the numbers typed in
+  it. After a slope fell from 79 to −5 basis points the text read "a −5 bps positive slope", and the review still held.
+- **The kinds are one list** (`chartbook.reviews.SCOPES`), each with the kinds of asset it is of and its rule. Another is one
+  entry there.
+- **A text is not reviewed while a number in it is wrong.** The sentence is as it was read, and what it says is no longer so. An
+  approval is refused until the number is typed again.
+- **Code is opt in.** `code` names files, folders or globs; each file's hash is of its text, whatever its line endings. Any other
+  change counts, since ChartBook does not read code. Naming it ends the method reviews there are, once.
+- **Old records are read for good,** by the rules they were given under: `definition` as `method`; `value` as `text` where the
+  asset has one, and else as `numbers`, a kind that is shown and no longer offered.
+- **Who reviewed.** What is typed at a terminal is a person's. Away from one the reviewer is named and marked `ai` unless another
+  word is given; a review marked as a person's, or in the name git has, is refused. That keeps an agent from signing by accident; against one that types at a terminal, git has signed commits.
 
 ## 1. The problem: sign-offs, refreshes, and the hash cycle
 

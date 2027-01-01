@@ -30,7 +30,7 @@ SECTIONS = {
 
 #: The fields that take no text of any kind, and why
 NOT_TEXT = {
-    **dict.fromkeys(("path", "preview_path", "excel_path", "data_path", "body_path", "metrics_path", "table_path", "docs_path"), "names a file"),
+    **dict.fromkeys(("path", "preview_path", "excel_path", "data_path", "body_path", "metrics_path", "table_path", "docs_path", "code"), "names a file"),
     **dict.fromkeys(("docs", "body"), "is Markdown, which a page renders"),
     **dict.fromkeys(("depends_on", "trained_on", "derived_from", "dataframe", "aliases", "table", "query", "source"), "names something that must be there"),
     **dict.fromkeys(("publish", "keep", "lock", "lock_output", "lead", "order", "tier", "contact_required", "pre_approved"), "is yes or no, or a number"),

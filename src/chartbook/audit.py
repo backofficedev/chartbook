@@ -33,7 +33,7 @@ import subprocess
 import tempfile
 import warnings
 from collections import deque
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Callable, Collection, Iterable, Literal, Mapping, Optional, Protocol, Sequence, Union, runtime_checkable
 
@@ -42,10 +42,11 @@ from chartbook import check as check_mod
 from chartbook import claims as claims_mod
 from chartbook import config, index, lock, reviews as reviews_mod
 from chartbook import older as older_mod
+from chartbook import reviewed
+from chartbook import to_review as to_review_mod
 from chartbook.hashing import escapes
 from chartbook.manifest import load_manifest
 from chartbook.refs import KIND_TABLES, AssetRef, parse_asset_ref
-from chartbook.reviewed import numbers_or_file
 from chartbook.run import in_its_folder
 from chartbook.snapshot import safe_relative
 
@@ -496,21 +497,41 @@ class AssetReviewSummary:
     kind: str
     spec_hash: Optional[str] = None
     content_hash: Optional[str] = None
-    current_definition: list[dict[str, Any]] = field(default_factory=list)
-    current_value: list[dict[str, Any]] = field(default_factory=list)
-    stale_definition: list[dict[str, Any]] = field(default_factory=list)
-    stale_value: list[dict[str, Any]] = field(default_factory=list)
+    #: The reviews that hold and those that are out of date, by what they are of (:data:`chartbook.reviews.WORDS`)
+    current: dict[str, list[dict[str, Any]]] = field(default_factory=lambda: {word: [] for word in reviews_mod.WORDS})
+    stale: dict[str, list[dict[str, Any]]] = field(default_factory=lambda: {word: [] for word in reviews_mod.WORDS})
     #: Of what is not there to compare with: not built, or of a dependency that nothing pins (:attr:`not_here`). Of a
-    #: definition, also where ``chartbook.lock`` pins the asset and has no hash of its definition, as of a dataframe
+    #: method, also where ``chartbook.lock`` pins the asset and has no hash of its definition, as of a dataframe
     unbuilt: list[dict[str, Any]] = field(default_factory=list)
     #: Reviews of the whole dependency that are not current, each with why (``why``)
     stale_pipeline: list[dict[str, Any]] = field(default_factory=list)
     open_hole: bool = False
-    value_refreshed_since_review: bool = False
     unprovenanced: bool = False
     #: Of another pipeline, whose own reviews of it are not read here (``[policy.dependencies] reviews``): with none
     #: recorded here, it may well be reviewed there
     theirs: bool = False
+    #: The ``git diff`` that shows what became of the code a review read, where the audit is of this one asset
+    see_the_change: Optional[str] = None
+    #: The numbers typed in its text that are not the stored ones (:data:`chartbook.reviewed.NOT_AS_STORED`)
+    not_as_stored: list[dict[str, str]] = field(default_factory=list)
+
+    @property
+    def holds(self) -> bool:
+        """Whether a review of any kind holds."""
+        return any(self.current.values())
+
+    @property
+    def lapsed(self) -> list[str]:
+        """The kinds of review that are out of date with none current in their place; one of the numbers, from before 0.9.2, is replaced by one of the method, which makes them."""
+        return [word for word, revs in self.stale.items() if revs and not self.current[word] and not (word == "numbers" and self.current["method"])]
+
+    @property
+    def not_approved(self) -> list[str]:
+        """The kinds of review that hold where a reviewer's last word is no approval: a rejection, a word of their own, or no verdict."""
+        return [
+            word for word, revs in self.current.items()
+            if any(not reviews_mod.approves((r.get("fields") or {}).get("verdict")) for r in _by_reviewer(revs))
+        ]
 
     @property
     def not_here(self) -> bool:
@@ -523,14 +544,11 @@ class AssetReviewSummary:
             "kind": self.kind,
             "spec_hash": self.spec_hash,
             "content_hash": self.content_hash,
-            "current_definition": list(self.current_definition),
-            "current_value": list(self.current_value),
-            "stale_definition": list(self.stale_definition),
-            "stale_value": list(self.stale_value),
+            **{f"current_{word}": list(revs) for word, revs in self.current.items()},
+            **{f"stale_{word}": list(revs) for word, revs in self.stale.items()},
             "unbuilt": list(self.unbuilt),
             "stale_pipeline": list(self.stale_pipeline),
             "open_hole": self.open_hole,
-            "value_refreshed_since_review": self.value_refreshed_since_review,
             "unprovenanced": self.unprovenanced,
             "theirs": self.theirs,
         }
@@ -651,24 +669,12 @@ class PolicyViolation:
     asset: str
     severity: Literal["error", "warning"]
     message: str
-    #: Of a review rule, for what a person reads (``message`` holds all of it, for ``--json``): what the rule asks,
-    #: without how many it found
-    asks: str = ""
-    #: The review of a model from before 0.9.0 that the rule would count, had it a record of the scores: the report
-    #: lists it once with the line that records it again; and whether recording it again is all the finding needs
-    recorded_before: Optional[Mapping[str, Any]] = None
-    settled_by_it: bool = False
-
-    def said(self, where: str = "below") -> str:
-        """The finding as a person reads it: its ``message``, with a few words for a review that the report lists once with the line that records it again.
-
-        :param where: Where that list is, from the finding: ``above`` or ``below``.
-        """
-        old = self.recorded_before
-        if old is None or not old.get("why"):
-            return self.message
-        whole = f" The review by {_format_review_tags([old])} is out of date: {old['why']}"
-        return self.message.replace(whole, f" {_old_said(old)}: see {where}.")
+    #: The ``[[policy.reviews]]`` rule that asks for the review, for a list of what is left to review
+    review_rule: Optional[Mapping[str, Any]] = None
+    #: The reviewers' own words for a verdict that the rule would count, were they an approval or a word it names
+    own_words: Sequence[str] = ()
+    #: The reviews of the asset that the rule looked at, those a dependency adopts among them
+    reviews: Sequence[Mapping[str, Any]] = ()
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -890,31 +896,25 @@ def _summarize_reviews(
         spec_hash=(record or {}).get("spec_hash") or (record or {}).get("definition_hash"),
         content_hash=(record or {}).get("content_hash"),
         unprovenanced=unprovenanced,
+        not_as_stored=list((record or {}).get(reviewed.NOT_AS_STORED) or ()),
     )
     owner = asset_id.rpartition(":")[0]
     covering = [r for r in reviews_by_asset.get(owner, ()) if r.get("scope") == reviews_mod.PIPELINE_SCOPE] if owner else []
     for rev in [*reviews_by_asset.get(asset_id, ()), *covering]:
-        scope = rev.get("scope", "value")
-        status = rev.get("status", "unmatched")
+        word = reviews_mod.is_of(rev)
         current = bool(rev.get("current", False))
-        if status == "unbuilt":
+        if rev.get("status") == "unbuilt":
             summary.unbuilt.append(rev)
-        elif scope == reviews_mod.PIPELINE_SCOPE:
-            # The whole dependency, reviewed at the pinned commit: its definition and its values
-            if current:
-                summary.current_definition.append(rev)
-                summary.current_value.append(rev)
-            else:
-                summary.stale_pipeline.append(rev)
-        elif scope == "definition":
-            (summary.current_definition if current else summary.stale_definition).append(rev)
+        elif word != reviews_mod.PIPELINE_SCOPE:
+            (summary.current if current else summary.stale)[word].append(rev)
+        elif current:
+            # The whole dependency, reviewed at the pinned commit: each kind of review that this asset takes
+            for each in reviews_mod.scopes_of(kind.lower()):
+                summary.current[each].append(rev)
         else:
-            (summary.current_value if current else summary.stale_value).append(rev)
+            summary.stale_pipeline.append(rev)
 
-    if kind == "Claim" and not summary.current_definition and not summary.current_value:
-        summary.open_hole = True
-    if summary.stale_value and not summary.current_value:
-        summary.value_refreshed_since_review = True
+    summary.open_hole = kind == "Claim" and not summary.holds
     return summary
 
 
@@ -1208,19 +1208,20 @@ def _without_withdrawn(revs: Sequence[Mapping[str, Any]]) -> list:
     from chartbook.reviews import PIPELINE_SCOPE
 
     said_at = reviews_mod.when_said(revs)
+    of = [reviews_mod.is_of(review) for review in revs]
 
     def role(review) -> object:
         return (review.get("fields") or {}).get("role")
 
     def withdrawn(earlier, position: int) -> bool:
         verdict = (earlier.get("fields") or {}).get("verdict")
-        scope = earlier.get("scope", "value")
+        word = of[position]
         return any(
             _reviewer_of(later) == _reviewer_of(earlier)
             and (said_at[at], at) > (said_at[position], position)
             # In another role they speak of something else: replicated as a replicator, approved as an editor
             and (role(later) == role(earlier) or None in (role(later), role(earlier)))
-            and later.get("scope", "value") in ((scope, PIPELINE_SCOPE) if scope != PIPELINE_SCOPE else (later.get("scope", "value"),))
+            and (word == PIPELINE_SCOPE or of[at] in (word, PIPELINE_SCOPE))
             and (later.get("fields") or {}).get("verdict") not in (None, verdict)
             for at, later in enumerate(revs) if later.get("current") and later is not earlier
         )
@@ -1286,7 +1287,7 @@ def evaluate_review_policies(
     for idx, rule in enumerate(policy.get("reviews") or ()):
         kinds = set(rule.get("kinds") or ())
         min_count = int(rule.get("min_count", 1))
-        scope = str(rule.get("scope", "value"))
+        scope = rule["scope"]
         label = str(rule.get("label") or f"policy.reviews[{idx}] ({scope})")
         for rec in asset_records:
             ref_dict = rec.get("ref") if isinstance(rec.get("ref"), Mapping) else {}
@@ -1310,39 +1311,27 @@ def evaluate_review_policies(
                     if r.get("scope") == reviews_mod.PIPELINE_SCOPE and not r.get("current")
                     and reviews_mod.match_review_rule({**r, "current": True}, rule)
                 ]
-                # A review of a model the rule would count, were it not from before 0.9.0, with no record of the scores: said, with what to type
-                before_0_9 = [
-                    r for r in reviews_by_asset.get(aid, ())
-                    if not r.get("current") and _from_before_0_9(r) and reviews_mod.match_review_rule({**r, "current": True}, rule)
-                ]
                 match_desc = ", ".join(f"{k}={v!r}" for k, v in sorted((rule.get("match") or {}).items()))
-                # Or of a model, were its scores the ones it was given for: said, with which changed
-                rescored = [
-                    r for r in reviews_mod.newest_first(reviews_by_asset.get(aid, ()))
-                    if _of_other_scores(r) and reviews_mod.match_review_rule({**r, "current": True}, rule)
-                ]
-                if rescored and reviews_mod.newest_first([*before_0_9, *rescored])[0] is rescored[0]:
-                    before_0_9 = []  # reviewed again since, with its scores: the later review is the one to say
-                to_review = ["chartbook", "review", "add", _shown(aid), *(["--scope", "definition"] if scope == "definition" else []), "--verdict", "approved"]
+                to_review = ["chartbook", "review", "add", _shown(aid), "--scope", scope, "--verdict", "approved"]
                 # Reviews the rule would count but for their verdict: said, with how a rule counts a word of one's own
                 no_approval = [
                     r for r in _by_reviewer(_without_withdrawn([*reviews_by_asset.get(aid, ()), *covering]))
                     if _counts_but_for_its_verdict(r, rule)
                 ]
+                own_words = list(dict.fromkeys(
+                    str(said) for r in no_approval if (said := (r.get("fields") or {}).get("verdict")) and not to_review_mod.is_a_rejection(said)
+                ))
                 asks = f"requires >= {min_count} current {scope} {'review' if min_count == 1 else 'reviews'}" + (f" matching {match_desc}" if match_desc else "")
-                # Recorded again, that one review is one reviewer more: all the rule lacks, where nothing else is said
-                settled = bool(
-                    before_0_9 and not before_0_9[-1].get("adopted") and not no_approval and not stale_whole and not rescored
-                    and len(reviewers | {_reviewer_of(before_0_9[-1])}) >= min_count
-                )
+                if to_review_mod.role_asked(rule):
+                    to_review += ["--set", f"role={to_review_mod.role_asked(rule)}"]
                 violations.append(
                     PolicyViolation(
                         rule=label,
                         asset=aid,
                         severity=severity,
-                        asks=asks,
-                        recorded_before=before_0_9[-1] if before_0_9 else None,
-                        settled_by_it=settled,
+                        review_rule=rule,
+                        own_words=own_words,
+                        reviews=reviews_by_asset.get(aid, ()),
                         message=(
                             asks
                             + f", found {len(reviewers)}"
@@ -1350,17 +1339,14 @@ def evaluate_review_policies(
                                f"distinct reviewers)" if len(matched) > len(reviewers) else "")
                             + "."
                             + (
-                                f" Not counted: {_format_review_tags(no_approval)}. A rule counts approvals; to count "
-                                f"another verdict, name it in the rule: match = {{ verdict = \"...\" }}."
+                                f" Not counted: {_format_review_tags(no_approval)}." + (f" {_own_words_said(own_words)}" if own_words else "")
                                 if no_approval else ""
                             )
                             + "".join(f" {said[0].upper()}{said[1:]}" for said in _stale_pipeline_said(stale_whole[:1]))
-                            + "".join(f" The review by {_format_review_tags([r])} is out of date: {r['why']}" for r in before_0_9[-1:])
-                            + "".join(f" The review by {_format_review_tags([r])} is out of date: {r['why']}." for r in rescored[:1])
                             + (
                                 # Another pipeline's asset is reviewed here, and nothing else said how
                                 f" To review it here:\n  {' '.join(_quoted(word) for word in to_review)}{there}"
-                                if root and owner and owner != root and not settled else ""
+                                if root and owner and owner != root else ""
                             )
                         ),
                     )
@@ -1449,6 +1435,29 @@ def evaluate_review_policies(
     return violations
 
 
+def _own_words_said(words: Sequence[str]) -> str:
+    """What to do about a verdict in a reviewer's own words, which no rule counts unless it names it."""
+    return f"A rule counts approvals; to count another verdict, name it in the rule: match = {{ verdict = {words[0]!r} }}."
+
+
+def rules_not_met(violations: Iterable[PolicyViolation], root: str = "") -> list[tuple[str, str]]:
+    """Each rule for reviews that is not met, once: its label, and which assets need what.
+
+    ``("A lead approved how it is made", "claim/a, claim/b and 5 more need a method review as lead")``.
+    """
+    of_each: dict[tuple, list[PolicyViolation]] = {}
+    for one in violations:
+        if one.review_rule is not None:
+            of_each.setdefault((one.rule, id(one.review_rule)), []).append(one)
+    found = []
+    for (label, _), those in of_each.items():
+        rule = those[0].review_rule or {}
+        role, many = to_review_mod.role_asked(rule), int(rule.get("min_count", 1))
+        asks = f"{'a' if many == 1 else many} {rule['scope']} review{'' if many == 1 else 's'}{f' as {role}' if role else ''}"
+        found.append((label, f"{_say.a_few([_here(one.asset, root) for one in those], 5)} need{'s' if len(those) == 1 else ''} {asks}"))
+    return found
+
+
 def policy_violations(
     manifest: Mapping[str, Any],
     base_dir: Union[str, Path],
@@ -1489,7 +1498,7 @@ def policy_violations(
         adopted, unread = reviews_mod.adopted_reviews(base, by_id, store=store)
         for line in unread:
             warnings.warn(line, UserWarning, stacklevel=2)
-        for review in adopted:
+        for review in reviews_mod.hold_to_the_numbers(manifest, base, adopted, by_id, own=False):
             reviews_by_asset.setdefault(review.asset, []).append(review.to_record())
     return evaluate_review_policies(
         [*records, *(r for aid, r in by_id.items() if aid not in listed_ids)],
@@ -1766,8 +1775,10 @@ def _as_the_check_finds(manifest: dict, base: Path, of_claims: Sequence[Any]) ->
     (:func:`chartbook.check.check_crosslinks`), and the number behind such
     a link was held to nothing, so the numbers are not known to match. A
     link to an asset that is not there is said once, as the check says it.
+    With them, each ``code`` that names no file, which no review would be
+    told of (:func:`chartbook.check.check_code`).
     """
-    return check_mod.as_listed([*check_mod.check_crosslinks(manifest, base), *of_claims])
+    return check_mod.as_listed([*check_mod.check_crosslinks(manifest, base), *check_mod.check_code(manifest, base), *of_claims])
 
 
 def _audit(
@@ -2023,7 +2034,7 @@ def _audit(
         adopted, unread = reviews_mod.adopted_reviews(base, records_by_id, store=store)
         for line in unread:
             warnings.warn(line, UserWarning, stacklevel=2)
-        for review in adopted:
+        for review in reviews_mod.hold_to_the_numbers(manifest, base, adopted, records_by_id, own=False):
             reviews_by_asset.setdefault(review.asset, []).append(review.to_record())
 
     older = made_before_the_pins(manifest, base, all_records, locked) if is_pipeline else {}
@@ -2054,6 +2065,9 @@ def _audit(
         cone_claim_ids: list[str] = []
 
         own_summary = _summarize_reviews(cid, rec, reviews_by_asset)
+        if target is not None and "method" in own_summary.lapsed:
+            code_files = records_by_id.get(root_id, {}).get("code_files") or {}
+            own_summary.see_the_change = reviews_mod.see_the_change(reviews_mod.newest_first(own_summary.stale["method"])[0], code_files, base, rec)
         if own_summary.open_hole:
             open_holes.append(cid)
 
@@ -2207,7 +2221,7 @@ def _audit(
             if aid in audited_ids or aid not in records_by_id:
                 continue
             besides.append(of := _summarize_reviews(aid, records_by_id[aid], reviews_by_asset))
-            if (of.stale_value and not of.current_value) or (of.stale_definition and not of.current_definition):
+            if of.lapsed:
                 lapsed.append(of)
     if target is None:
         credited = set(target_ids)
@@ -2420,11 +2434,13 @@ def _audit(
     )
 
 
-def reviews_of(project_dir: Union[str, Path]) -> tuple[str, list[AssetReviewSummary], list[str]]:
+def reviews_of(project_dir: Union[str, Path]) -> tuple[str, list[AssetReviewSummary], list[str], list[PolicyViolation]]:
     """How the reviews of each asset a pipeline declares stand, as an audit reads them.
 
     :return: The pipeline's ID, a summary for each of its own assets in the
-        order they are declared, and what is wrong with a review file.
+        order they are declared, then for each asset of a dependency that a
+        review recorded here is of or that a rule asks for one of, what is wrong with a review file, and what
+        the policy asks for and lacks.
     :raises ValueError: A review file cannot be read: no review is counted until it can be.
     """
     base = Path(project_dir).resolve()
@@ -2446,37 +2462,51 @@ def reviews_of(project_dir: Union[str, Path]) -> tuple[str, list[AssetReviewSumm
             reviews_by_asset.setdefault(reviews_mod.as_the_lock_names_it(rec["asset"], manifest.get("dependencies")), []).append(rec)
     kinds = {_record_kind(kind) for kind in KIND_TABLES}
     own = [rec for rec in records if rec.get("kind") in kinds and str(rec.get("id", "")).startswith(f"{root_id}:")]
-    return root_id, [_summarize_reviews(rec["id"], rec, reviews_by_asset) for rec in own], [said for _, said in problems]
+    violations = policy_violations(manifest, base, records, manifest.get("policy"))
+    asked = {one.asset: list(one.reviews) for one in violations if one.review_rule is not None and not one.asset.startswith(f"{root_id}:")}
+    reviews_by_asset.update(asked)
+    theirs = {asset_id for asset_id in reviews_by_asset if ":" in asset_id and not asset_id.startswith(f"{root_id}:")}
+    if theirs:
+        with contextlib.suppress(lock.LockError):  # the check of the pins says what is wrong with it
+            pinned = lock.read_lock(base)
+            own += [
+                {**pinned.assets[asset_id], reviewed.NOT_AS_STORED: check_mod.typed_otherwise_where_pinned(base, asset_id)}
+                for asset_id in sorted(theirs) if pinned is not None and asset_id in pinned.assets
+            ]
+    summaries = [_summarize_reviews(rec["id"], rec, reviews_by_asset) for rec in own]
+    return root_id, summaries, [said for _, said in problems], violations
 
 
 def review_state(of: AssetReviewSummary, scope: str) -> str:
-    """``current``, ``out of date`` or ``none``: how the reviews of an asset's numbers (``value``) or of its definition stand."""
-    current, stale = (of.current_value, of.stale_value) if scope == "value" else (of.current_definition, of.stale_definition)
-    return "current" if current else "out of date" if stale else "none"
+    """``current``, ``out of date`` or ``none``: how the reviews of an asset's method, its text or its numbers stand."""
+    return "current" if of.current[scope] else "out of date" if of.stale[scope] else "none"
 
 
-def format_reviews(root: str, assets: Sequence[AssetReviewSummary], problems: Sequence[str] = (), there: str = "", wide: Optional[int] = None) -> str:
-    """What ``chartbook review ls`` prints: first what has a review out of date, then what has none, then the rest; and what to do about the first.
+def format_reviews(root: str, assets: Sequence[AssetReviewSummary], todo: Sequence[Any], problems: Sequence[str] = (), there: str = "", wide: Optional[int] = None, how: bool = True) -> str:
+    """What ``chartbook review ls`` prints: what is left to review (:mod:`chartbook.to_review`), or that nothing is reviewed yet.
 
     :param there: `` --project-dir FOLDER``, for a command to type from another folder.
     :param wide: The width of the terminal, where it is printed at one.
     """
-
     if not assets:
         return f"{root} declares no asset to review."
-    behind, none = sum(1 for of in assets if _lapsed(of)), sum(1 for of in assets if _reviews_said(of) == "not reviewed")
-    counts = [f"{behind:,} with a review out of date" if behind else "", f"{none:,} not reviewed" if none else ""]
-    lines: list = [(f"Reviews of {root}: {', '.join([_say.count(len(assets), 'asset'), *filter(None, counts)])}", None)]
-    names = {of.asset_id: _here(of.asset_id, root) for of in assets}
-    widest = max(len(name) for name in names.values())
-    for which in "!·✓":
-        for of in assets:
-            if _mark_of(of) == which:
-                lines.append((f"  {which} {names[of.asset_id].ljust(widest)}   {_reviews_said(of)}", widest + 7))
-    # The same sections as the audit's: the reviews to look at, and those to record again with the lines to paste
-    listed = [r for of in assets for r in _recorded_before(of)]
-    lines += _to_look_at(assets, root, listed)
-    lines += _to_record_again(listed, there)
+    lines: list = []
+    if todo or any(of.holds for of in assets):
+        lines += to_review_mod.lines(root, assets, todo, there)
+        roles = {item.role for item in todo if not item.waits}
+        if how and roles:  # the walk leaves out what is asked of a role that nobody said is theirs
+            from chartbook.missing import _quoted
+
+            role = next(iter(roles)) if len(roles) == 1 else None
+            lines += [("To go through them one at a time:", 0), (f"  chartbook review add --set {_quoted(f'role={role}')}{there}" if role else f"  chartbook review add{there}", None)]
+    waiting = [of for of in assets if of.not_here and not of.holds]
+    if waiting:
+        widest = max(len(_here(of.asset_id, root)) for of in waiting)
+        if not lines:
+            lines.append((f"Reviews of {root}: {_say.count(len(assets), 'asset')}", None))
+        lines += [(f"  · {_here(of.asset_id, root).ljust(widest)}   {_reviews_said(of)}", widest + 7) for of in waiting]
+    elif not lines:
+        lines += to_review_mod.to_begin(root, assets, there)
     lines += _not_counted_said(assets)
     if problems:
         lines.append((f"{_say.count(len(problems), 'review')} of an asset that is not there:", 0))
@@ -2802,7 +2832,8 @@ def _format_review_tags(revs: Sequence[Mapping[str, Any]]) -> str:
         # A file written by hand may name nobody: said as that, never by a word that reads as a name
         who = f.get("reviewer") if isinstance(f.get("reviewer"), str) and f["reviewer"].strip() else "someone unnamed"
         # What they concluded, or "Bob" would read as an approval where Bob rejected it, or said nothing
-        more = [str(f[key]) for key in ("role", "verdict") if f.get(key)] + ([] if f.get("verdict") else ["no verdict"])
+        agent = ["ai"] if str(f.get("reviewer_type")).casefold() == "ai" else []
+        more = [*([str(f["role"])] if f.get("role") else []), *agent, str(f["verdict"]) if f.get("verdict") else "no verdict"]
         parts.append(f"{who} ({', '.join(more)})" if more else str(who))
     return ", ".join(parts)
 
@@ -2816,130 +2847,31 @@ def _stale_pipeline_said(revs: Sequence[Mapping[str, Any]]) -> list[str]:
     return said
 
 
-def _of_other_scores(review: Mapping[str, Any]) -> bool:
-    """Whether a review of a model is out of date for its scores, which are others than the ones it was given for: its ``why`` says which."""
-    return bool(review.get("scores_hash") and review.get("why") and not review.get("current") and not _from_before_0_9(review))
-
-
 def _reviews_said(of: AssetReviewSummary) -> str:
     """How an asset's reviews stand, in a few words: who approved what, that one is out of date, or that there is none."""
-    said = []
-    what = numbers_or_file(of.kind)
-    if of.current_value:
-        said.append(f"{what} reviewed by {_format_review_tags(of.current_value)}")
-    if of.current_definition:
-        said.append(f"definition reviewed by {_format_review_tags(of.current_definition)}")
-    if of.stale_value and not of.current_value:
-        said.append(f"the review of its {what} is out of date" + _what_changed(of.stale_value, f"its {what}", "they" if what == "numbers" else "it"))
-    if of.stale_definition and not of.current_definition:
-        said.append("the review of its definition is out of date" + _what_changed(of.stale_definition, "its definition", "it"))
+    called = {word: reviews_mod.called(word, of.kind.lower()) for word in reviews_mod.WORDS}
+    said = [
+        f"{called[word]} reviewed by {_format_review_tags(revs)}"
+        for word, revs in of.current.items() if revs
+    ]
+    said += [
+        f"the review of its {called[word]} is out of date" + _what_changed(of.stale[word], f"its {called[word]}", "they" if called[word] == "numbers" else "it")
+        for word in of.lapsed
+    ]
     if not said and of.not_here:
         return f"the review by {_format_review_tags(of.unbuilt)} cannot be checked until this is built or pinned"
     return "; ".join(said) or ("not reviewed here" if of.theirs else "not reviewed")
 
 
 def _what_changed(stale: Sequence[Mapping[str, Any]], what: str, it: str) -> str:
-    """What changed since reviews that are out of date; nothing where one is so only for the version that recorded it, which the review says for itself.
-
-    One review of a model from before 0.9.0 is enough: its file is the one there now, whatever older reviews beside it
-    saw. Otherwise it is what the last review says of itself (:func:`chartbook.reviewed.what_changed`): which number was
-    what, which words were others.
+    """What changed since reviews that are out of date, as the last of them says of itself (:func:`chartbook.reviewed.what_changed`): which number was what, which words were others.
 
     :param what: What the sentence before this has named, ``its numbers``, which is then *it*, ``they``.
     """
-    if any(_from_before_0_9(r) for r in stale) and not _scored_again(stale):
-        return ""
-    last = reviews_mod.newest_first(stale)[0]
-    why = last.get("why")
-    if not isinstance(why, str) or not why or reviews_mod.recorded_before(last) is not None:
+    why = reviews_mod.newest_first(stale)[0].get("why")
+    if not isinstance(why, str) or not why:
         return f": {it} changed since"
     return f": {it} changed{why[len(what) + len(' changed'):]}" if why.startswith(f"{what} changed") else f": {why}"
-
-
-def _scored_again(stale: Sequence[Mapping[str, Any]]) -> bool:
-    """Whether the last of the reviews that are out of date is of a model's other scores: it says which, and an older one beside it adds nothing."""
-    last = reviews_mod.newest_first(stale)[:1]
-    return bool(last and _of_other_scores(last[0]))
-
-
-def _recorded_before(own) -> list:
-    """Each review of an asset that is out of date only for the version that recorded it: its ``why`` has the line that records it again.
-
-    ``chartbook audit``, ``chartbook review ls`` and ``chartbook run --check``
-    say the cause once for all of them, and list the lines (:func:`_to_record_again`).
-    """
-    # A model scored again since its last review: the asset's line says which scores, and no older review has more to say
-    stale_value = [] if _scored_again(own.stale_value) else own.stale_value
-    # A review recorded before 0.7.0 is out of date for that alone
-    old = [
-        r for r in [*stale_value, *own.stale_definition][:1]
-        if not own.current_value and r.get("why") and not _of_other_scores(r) and not _from_before_0_9(r)
-    ]
-    # And one of a model recorded before 0.9.0, with no record of its scores
-    old += [r for r in [r for r in stale_value if _from_before_0_9(r)][-1:] if not own.current_value and r not in old]
-    return [r for r in old if getattr(reviews_mod.recorded_before(r), "version", None) in _BEFORE]
-
-
-def _old_said(review: Mapping[str, Any]) -> str:
-    """A review that is listed with the line that records it again, in a few words: who it is by, and the version it is from."""
-    old = reviews_mod.recorded_before(review)
-    return f"The review by {_format_review_tags([review])} was recorded before {old.version if old else reviews_mod.BEFORE_0_9}"
-
-
-#: The versions a review may have been recorded before, such that it is out of date for that alone
-_BEFORE = ("0.9.0", "0.7.0")
-
-
-def _before_said(version: str, old: Sequence) -> list[str]:
-    """What is said once of all the reviews recorded before a version, above the lines that record them again: two sentences, a line each."""
-    one = len(old) == 1
-    n, were, it = _say.count(len(old), "review"), "was" if one else "were", "it" if one else "them"
-    if version == "0.7.0":
-        says = "it says" if one else "they say"
-        return [f"{n} {were} recorded before 0.7.0 ({says} definition_hash), which hashes claims and tables anew.", f"No review from before it matches. To record {it} again:"]
-    none = "it has none" if one else "they have none"
-    file = "The model's file has not changed" if one else "No model's file has changed"
-    return [
-        f"{n} {were} recorded before 0.9.0, which keeps a model's scores with a review of it, and {none}.",
-        f"{file}. If its scores are the ones reviewed, to record {it} again:",
-    ]
-
-
-def to_record_again(old: Sequence, there: str = "", wide: Optional[int] = None) -> str:
-    """What ``chartbook run --check`` prints after its problems, of the reviews its policy lines name: :func:`_to_record_again`.
-
-    :param old: What :func:`chartbook.reviews.recorded_before` says of each review, once.
-    """
-    return _folded(_to_record_again([(None, one) for one in old], there), wide)
-
-
-def _to_record_again(reviews: Sequence, there: str = "") -> list:
-    """The reviews that are out of date only for the version that recorded them: the cause once, then the lines to paste, one per review.
-
-    :param reviews: Review records, each once.
-    :param there: `` --project-dir FOLDER``, for a line typed from another folder.
-    :return: Lines as :func:`_folded` takes them.
-    """
-    lines: list = []
-    found = [r if isinstance(r, tuple) else (r, reviews_mod.recorded_before(r)) for r in reviews]
-    # In one order wherever they are listed: by the line, which starts with the asset
-    found = sorted(found, key=lambda one: (one[1] is None, getattr(one[1], "typed", "")))
-    for version in dict.fromkeys(old.version for _, old in found if old is not None and old.version in _BEFORE):
-        mine = [old for _, old in found if old is not None and old.version == version and old.owner is None]
-        if mine:
-            lines += [(line, 0) for line in _before_said(version, mine)]
-            lines += [(f"  {old.typed}{there}", None) for old in mine if not old.more]
-            # What cannot be pasted as it is: the line, then what it lacks
-            for more in dict.fromkeys(old.more for old in mine if old.more):
-                lines += [(f"  {old.typed}{there}", None) for old in mine if old.more == more]
-                lines.append((f"      {more}", 6))
-        for owner in dict.fromkeys(old.owner for _, old in found if old is not None and old.version == version and old.owner):
-            theirs = [old for _, old in found if old is not None and old.version == version and old.owner == owner]
-            were = "was" if len(theirs) == 1 else "were"
-            lines.append((f"{_say.count(len(theirs), 'review')} adopted from {owner} {were} recorded before {version}{' too' if mine else ''}. Its owner records {'it' if len(theirs) == 1 else 'them'} again, there:", 0))
-            lines += [(f"  {old.typed}", None) for old in theirs]
-            lines += [(f"      {more}", 6) for more in dict.fromkeys(old.more for old in theirs if old.more)]
-    return lines
 
 
 def _folded(lines: Sequence, wide: Optional[int]) -> str:
@@ -2963,45 +2895,18 @@ def _folded(lines: Sequence, wide: Optional[int]) -> str:
     return "\n".join(out)
 
 
-def _to_look_at(summaries: Sequence, root: str, listed: Sequence[Mapping[str, Any]]) -> list:
-    """The reviews that are out of date because what they reviewed changed: how many, and of what. Someone has to look.
-
-    Said where the report also lists reviews to record again as they are,
-    so that the two are told apart, and where a review of a whole
-    dependency is out of date, which no line above says why. Otherwise the
-    line of each asset has said it, and the first line how many.
-
-    :param summaries: Each asset's reviews, once.
-    :param listed: The reviews :func:`_to_record_again` lists, which are not these.
-    """
-    old = {id(r) for r in listed}
-    of_each: list[str] = []
+def _whole_out_of_date(summaries: Iterable[Any]) -> list:
+    """The reviews of a whole dependency that are out of date with nothing current in their place, each once, under however many of its assets it stands: no line of an asset says why."""
     whole: dict = {}
-    many = 0
     for of in summaries:
-        which = [
-            what for what, stale, current in ((f"its {numbers_or_file(of.kind)}", of.stale_value, of.current_value), ("its definition", of.stale_definition, of.current_definition))
-            if stale and not current and not any(id(r) in old for r in stale)
-        ]
-        if which:
-            many += len(which)
-            of_each.append(f"{_here(of.asset_id, root)} ({', '.join(which)})")
-        if not of.current_value and not of.current_definition:
-            # One review of a whole dependency is one review, under however many of its assets it stands
+        if not of.holds:
             for r in of.stale_pipeline:
                 of_what = r.get("asset") or of.asset_id.partition(":")[0]
                 whole.setdefault((of_what, _reviewer_of(r), r.get("target_hash")), (of_what, r))
-    many += len(whole)
-    if not many or not (whole or listed):
+    if not whole:
         return []
-    lines = [(
-        f"{_say.count(many, 'review')} {'is' if many == 1 else 'are'} out of date because what {'it' if many == 1 else 'they'} reviewed changed. "
-        f"Someone has to look at {'it' if many == 1 else 'each'} again:", 0,
-    )]
-    if of_each:
-        lines.append((f"  {_say.a_few(of_each, 8)}", 2))
-    lines += [(f"  {of_what}: {said}", 4) for of_what, r in whole.values() for said in _stale_pipeline_said([r])]
-    return lines
+    lines = [(f"{_say.count(len(whole), 'review')} of a whole dependency {'is' if len(whole) == 1 else 'are'} out of date:", 0)]
+    return lines + [(f"  {of_what}: {said}", 4) for of_what, r in whole.values() for said in _stale_pipeline_said([r])]
 
 
 def verdicts_not_counted(summaries: Iterable[Any]) -> list[dict[str, Any]]:
@@ -3016,7 +2921,7 @@ def verdicts_not_counted(summaries: Iterable[Any]) -> list[dict[str, Any]]:
     found: dict[str, dict[str, Any]] = {}
     seen: set = set()
     for of in summaries:
-        for r in _by_reviewer([*of.current_value, *of.current_definition]):
+        for r in (one for revs in of.current.values() for one in _by_reviewer(revs)):
             verdict = (r.get("fields") or {}).get("verdict")
             back = reviews_mod.taken_back_by(verdict)
             if back is None or (r.get("id") or id(r)) in seen:
@@ -3055,22 +2960,10 @@ def _every_summary(report: Any) -> list:
     return list(summaries.values())
 
 
-def _from_before_0_9(review: Mapping[str, Any]) -> bool:
-    """Whether a review is out of date only since it was recorded before 0.9.0, which keeps a model's scores with a review of it (:func:`chartbook.reviews.why_out_of_date`)."""
-    return review.get("hashed_before") == reviews_mod.BEFORE_0_9
-
-
-def _not_approved(of) -> bool:
-    """Whether a current reviewer's last word on an asset is no approval: a rejection, a word of their own, or no verdict."""
-    current = _by_reviewer([*of.current_value, *of.current_definition])
-    return any(not reviews_mod.approves((r.get("fields") or {}).get("verdict")) for r in current)
-
-
 def _lapsed(of) -> list[tuple]:
-    """Each review of an asset that is out of date with none current in its place: of its numbers, of its definition, of the whole dependency."""
-    said = [(of.asset_id, "value")] if of.stale_value and not of.current_value else []
-    said += [(of.asset_id, "definition")] if of.stale_definition and not of.current_definition else []
-    if not of.current_value and not of.current_definition:
+    """Each review of an asset that is out of date with none current in its place: of its method, of its text, of the whole dependency."""
+    said: list[tuple] = [(of.asset_id, word) for word in of.lapsed]
+    if not of.holds:
         # One review of a whole dependency is one review, under however many of its assets it is said
         said += [(r.get("asset"), _reviewer_of(r), r.get("target_hash")) for r in of.stale_pipeline]
     return said
@@ -3107,6 +3000,19 @@ def reviews_to_see(report: "AuditReport") -> tuple[int, int]:
     """
     rules = {v.rule for v in report.policy_violations if v.severity == "error" and not v.rule.startswith(("policy.units", "locks."))}
     return _out_of_date(report), len(rules)
+
+
+def is_to_review(report: "AuditReport") -> bool:
+    """Whether ``chartbook review ls`` has something to list, for a line that names it.
+
+    The reviews a dependency adopts are its own to give again, and that list
+    leaves them out unless a rule here asks for one.
+    """
+    def given_here(revs: Mapping[str, list]) -> dict[str, list]:
+        return {word: [r for r in those if not r.get("adopted")] for word, those in revs.items()}
+
+    ours = [replace(of, current=given_here(of.current), stale=given_here(of.stale)) for of in _every_summary(report)]
+    return bool(to_review_mod.to_review(ours, report.policy_violations))
 
 
 def may_say_of_reviews(manifest: Mapping[str, Any], project_dir: Union[str, Path], policy: Optional[Mapping[str, Any]]) -> bool:
@@ -3171,15 +3077,27 @@ def standing(of) -> str:
     """How an asset's reviews stand, in one word of :data:`STANDINGS`. The one rule: an audit's marks and a site's badges both say this.
 
     ``not_approved`` where a current reviewer's last word is no approval,
-    ``out_of_date`` where a review of its numbers or of its definition is
-    out of date with none current in its place, ``reviewed`` where neither
+    ``out_of_date`` where a review of its method or of its text is out of
+    date with none current in its place, ``reviewed`` where neither
     is so and a review is current, ``none`` where there is none to count.
     """
-    if _not_approved(of):
+    if of.not_approved:
         return "not_approved"
     if _lapsed(of):
         return "out_of_date"
-    return "reviewed" if of.current_value or of.current_definition else "none"
+    return "reviewed" if of.holds else "none"
+
+
+def badge(of) -> str:
+    """What a site's badge says of an asset's reviews: how they stand, and of which kinds. ``Reviewed: method, text``, ``Out of date: text``, ``Not reviewed``; never a bare ``Reviewed``."""
+    state = standing(of)
+    if state == "none":
+        return "Not reviewed"
+    lead, words = {
+        "not_approved": ("Not approved", of.not_approved), "out_of_date": ("Out of date", of.lapsed),
+        "reviewed": ("Reviewed", [word for word, revs in of.current.items() if revs]),
+    }[state]
+    return f"{lead}: {', '.join(reviews_mod.called(word, of.kind.lower()) for word in words)}"
 
 
 def _mark_of(of) -> str:
@@ -3188,16 +3106,16 @@ def _mark_of(of) -> str:
 
 
 def in_force(revs: Sequence[Mapping[str, Any]]) -> list:
-    """Those of *revs* that are in force: a reviewer has one review of each scope of an asset, and a later one takes the place of the earlier.
+    """Those of *revs* that are in force: a reviewer has one review of each kind of an asset, and a later one takes the place of the earlier.
 
     As the audit names a reviewer once (:func:`_by_reviewer`): of the
     reviews that are current, a reviewer's latest; and of those that are
-    not, the latest of a reviewer who has none current of that scope. The
+    not, the latest of a reviewer who has none current of that kind. The
     rest are earlier reviews, which nothing counts.
     """
     groups: dict[tuple, list] = {}
     for r in revs:
-        groups.setdefault((r.get("asset"), r.get("scope", "value")), []).append(r)
+        groups.setdefault((r.get("asset"), reviews_mod.is_of(r)), []).append(r)
     kept = []
     for group in groups.values():
         current = _by_reviewer([r for r in group if r.get("current")])
@@ -3209,9 +3127,12 @@ def in_force(revs: Sequence[Mapping[str, Any]]) -> list:
 def reviews_on_a_page(record: Mapping[str, Any], revs: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     """What a site's page of *record* says of its own reviews *revs*, and a list's row of it: how they stand.
 
-    ``state`` is :func:`standing`, ``value`` and ``definition`` are
-    :func:`review_state` of each, ``in_force`` how many reviews are in
-    force (:func:`in_force`) and ``current`` how many of those are current.
+    ``state`` is :func:`standing`, ``words`` what the badge says of it
+    (:func:`badge`) and ``title`` its tooltip, the words of an audit's
+    line. ``in_force`` is how many reviews are in force (:func:`in_force`)
+    and ``current`` how many of those are current; ``holds`` names the kinds
+    of review that hold and approve, and ``lacks`` those it takes and has none
+    of: a claim whose method alone was approved was not read by anyone.
     A review of a whole dependency is on the page of the pipeline that
     recorded it, and is not among an asset's own.
     """
@@ -3220,28 +3141,29 @@ def reviews_on_a_page(record: Mapping[str, Any], revs: Sequence[Mapping[str, Any
     held = in_force(revs)
     return {
         "state": standing(of),
-        "value": review_state(of, "value"),
-        "definition": review_state(of, "definition"),
+        "words": badge(of),
+        "title": _reviews_said(of),
         "in_force": len(held),
         "current": sum(1 for r in held if r.get("current")),
+        "holds": (holds := [word for word, those in of.current.items() if those and word not in of.not_approved]),
+        "lacks": [word for word in reviews_mod.scopes_of(of.kind.lower()) if word not in holds],
     }
 
 
-def _of_one_audited(c, root: str = "", *, rows: Collection[str] = (), settled: bool = False, reviewed: bool = True, below: Collection[str] = ()) -> list[str]:
+def _of_one_audited(c, root: str = "", *, rows: Collection[str] = (), reviewed: bool = True, below: Collection[str] = ()) -> list[str]:
     """What the report says of one claim or table below its line: what is wrong with it alone, and what is upstream that a reader should know.
 
     What it shares with other lines is said once, in a section below them
-    all (:func:`format_audit_report`): a review recorded before a version,
-    an asset upstream that could not be read, the pins.
+    all (:func:`format_audit_report`): an asset upstream that could not be
+    read, the pins.
 
     :param root: The audited pipeline, whose own assets are named without it.
     :param rows: The assets that have a line of their own in the report, which says how their reviews stand.
-    :param settled: Whether all that the policy asks of it is a review that is listed with the line that records it again.
     :param reviewed: Whether the report has a review of anything: where it has none, what is upstream and not reviewed is said once, below every line.
     :param below: The values written in the text that are not the stored ones, which the report lists together below every line.
     """
     lines = [f"✗ {said}" for said in (*c.inline_errors, *c.tex_errors) if said not in below]
-    if c.fails_policy and not settled:
+    if c.fails_policy:
         lines.append("✗ the policy asks more of it: see below")
     lines += [f"{'✗' if li.expired else '!'} the license of {li.asset_id}: {li.message}" for li in c.license_issues]
     for v in c.verifiers:
@@ -3252,12 +3174,11 @@ def _of_one_audited(c, root: str = "", *, rows: Collection[str] = (), settled: b
         if a.asset_id in c.unresolved_ids:
             continue  # said with what could not be read
         shown = _here(a.asset_id, root)
-        whole = bool(a.stale_pipeline) and not a.current_value and not a.current_definition
-        if whole or (a.stale_value and not a.current_value) or (a.stale_definition and not a.current_definition):
+        if a.lapsed or (a.stale_pipeline and not a.holds):
             behind.append(shown)  # how, its own line says: among those audited, or among the other assets below
-        elif _not_approved(a):
+        elif a.not_approved:
             lines.append(f"! {shown}: {_reviews_said(a)}")
-        elif a.not_here and not a.current_value and not a.current_definition:
+        elif a.not_here and not a.holds:
             not_here.append(shown)
         elif a.open_hole:
             (theirs if a.theirs else not_reviewed).append(shown)
@@ -3341,16 +3262,7 @@ def format_audit_report(report: AuditReport, there: str = "", wide: Optional[int
     # Each asset's reviews once: those audited, what they rest on, and what no claim or table rests on
     unread_ids = {aid for c in report.claims for aid in c.unresolved_ids}  # nothing is known of what could not be read
     summaries: dict = {of.asset_id: of for of in _every_summary(report)}
-    # The reviews recorded before a version, each once: an asset's own, and the one a rule of the policy would count
-    again: dict = {}
-    for r in (*(r for of in summaries.values() for r in _recorded_before(of)), *(v.recorded_before for v in report.policy_violations if v.recorded_before)):
-        again.setdefault(r.get("id") or id(r), r)
-    listed = list(again.values())
-    settled = [v for v in report.policy_violations if v.settled_by_it and v.severity == "error"]
-    open_to = {v.asset.partition("#")[0] for v in report.policy_violations if v.severity == "error" and v not in settled}
-    reviewed = any(
-        of.current_value or of.current_definition or of.stale_value or of.stale_definition or of.stale_pipeline or of.unbuilt for of in summaries.values()
-    )
+    reviewed = any(of.holds or of.lapsed or of.stale_pipeline or of.unbuilt for of in summaries.values())
     # The values written in the text that are not the stored ones are one thing to do, listed together: those that cite
     # a claim or a table above, and those that cite what is upstream
     moved = set(report.not_as_stored)
@@ -3389,7 +3301,9 @@ def format_audit_report(report: AuditReport, there: str = "", wide: Optional[int
             checks = _checks_said(c, report.not_pinned, moved, no_lockfile=bool(report.no_lockfile))
             said = "; ".join([*checks, *([] if c.own_reviews is None else [_reviews_said(c.own_reviews)])])
             lines.append((f"  {_mark(c)} {name.ljust(widest) if said else name}{'   ' + said if said else ''}", widest + 7))
-            under = _of_one_audited(c, root, rows=rows, settled=c.claim_id not in open_to, reviewed=reviewed or drawn, below=moved)
+            if c.own_reviews is not None and c.own_reviews.see_the_change:
+                lines.append((f"      {c.own_reviews.see_the_change}", None))
+            under = _of_one_audited(c, root, rows=rows, reviewed=reviewed or drawn, below=moved)
             lines += [(f"      {said}", 8) for said in under]
         for c in report.claims:
             lines += [(line, None) for line in _chain_said(c, root)]
@@ -3406,7 +3320,7 @@ def format_audit_report(report: AuditReport, there: str = "", wide: Optional[int
             # With no review of anything, what is upstream is not reviewed either: once, and not under each line
             bare = dict(
                 (_here(a.asset_id, root), a.theirs) for c in report.claims for a in c.cone_assets
-                if a.open_hole and not a.not_here and a.asset_id not in rows and a.asset_id not in unread_ids and not _not_approved(a)
+                if a.open_hole and not a.not_here and a.asset_id not in rows and a.asset_id not in unread_ids and not a.not_approved
             )
             if bare:
                 lines.append((f"{_say.count(len(bare), 'asset')} upstream {'is' if len(bare) == 1 else 'are'} not reviewed{' here' if all(bare.values()) else ''} either: {_say.a_few(list(bare), 6)}", 2))
@@ -3423,10 +3337,7 @@ def format_audit_report(report: AuditReport, there: str = "", wide: Optional[int
         lines.append((f"Nothing to audit: {root} declares no claim and no table.", 0))
 
     # How the reviews of what has no line above stand, where one is out of date: the tree has them where one asset was asked for
-    others = [
-        of for of in summaries.values()
-        if of.asset_id not in rows and not drawn and ((of.stale_value and not of.current_value) or (of.stale_definition and not of.current_definition))
-    ]
+    others = [of for of in summaries.values() if of.asset_id not in rows and not drawn and of.lapsed]
     if others:
         lines.append((f"{_say.count(len(others), 'other asset')} {'has' if len(others) == 1 else 'have'} a review that is out of date:", 0))
         lines += [(f"  ! {_here(of.asset_id, root)}   {_reviews_said(of)}", 6) for of in others]
@@ -3467,35 +3378,29 @@ def format_audit_report(report: AuditReport, there: str = "", wide: Optional[int
     if rest:
         lines.append((f"{_say.count(len(rest), 'problem')} of no one claim or table:", 0))
         lines += [(f"  ✗ {said}", 4) for said in _say.advice_once(rest)]
-    # Reviews: those to look at, since what they reviewed changed; then those to record again as they are
-    lines += _to_look_at(list(summaries.values()), root, listed)
-    lines += _to_record_again(listed, there)
+    lines += _whole_out_of_date(summaries.values())
     lines += _not_counted_said([*summaries.values(), *report.reviewed_besides])
-    # What the policy asks beyond that; and what it asks that is met once those reviews are recorded again, counted
-    findings = [v for v in report.policy_violations if v not in settled]
+    unmet = rules_not_met(report.policy_violations, root)
+    if unmet:
+        lines.append((f"{_say.count(len(unmet), 'rule')} of the policy {'is' if len(unmet) == 1 else 'are'} not met:", 0))
+        lines += [(f"  ✗ {label}: {said}", 4) for label, said in unmet]
+        own_words = [word for v in report.policy_violations for word in v.own_words]
+        if own_words:
+            lines.append((f"  {_own_words_said(own_words)}", 2))
+    findings = [v for v in report.policy_violations if v.review_rule is None]
     if findings:
         lines.append((f"{_say.count(len(findings), 'finding')} of the policy:", 0))
         for v in findings:
             # A review rule by its label, once; what follows the first line of a finding is a command to type
             rule = "" if v.rule.startswith(("policy.units", "locks.")) else f"{v.rule}: "
-            first, *more = v.said("above").split("\n")
+            first, *more = v.message.split("\n")
             lines.append((f"  {'✗' if v.severity == 'error' else '!'} {_shown(v.asset) if v.asset else ''}: {rule}{first}", 4))
             lines += [(f"    {line}", None) for line in more]
-    if settled:
-        one = len(settled) == 1
-        lines.append((
-            f"{_say.count(len(settled), 'more finding' if findings else 'finding')} of the policy, which "
-            f"{'that review meets' if len(listed) == 1 else 'those reviews meet'} once {'it is' if len(listed) == 1 else 'they are'} recorded again:", 0,
-        ))
-        asked: dict = {}
-        for v in settled:
-            asked.setdefault((v.rule, v.asks), []).append(v.asset.rpartition(":")[2].partition("/")[0])
-        for (rule, asks), of in asked.items():
-            kind = of[0] if len(set(of)) == 1 and of[0] else "asset"
-            lines.append((f"  ✗ {rule}: {asks} ({_say.count(len(of), kind)})", 4))
     for pr in report.plugin_results:
         lines.append((f"Auditor {pr.auditor}: {'OK' if pr.ok else 'FAILED'}. {pr.summary}", 0))
         lines += [(f"  [{f.severity}] ({f.code}) {f'{f.asset}: ' if f.asset else ''}{f.message}", 4) for f in pr.findings]
+    if (unmet or any(of.lapsed for of in summaries.values())) and is_to_review(report):
+        lines += [("To see what is to review:", 0), (f"  chartbook review ls{there}", None)]
     lines += _warnings_said(report.warnings if report.warnings_said is None else report.warnings_said, pinned_above=how_to_pin)
     return _folded(lines, wide)
 

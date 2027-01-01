@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 
+from tests import old_reviews
 from tests.fixtures import use_site
 from tests.test_claims_lock import _git
 from tests.three_pipelines import _text, cli, snapshot
@@ -40,10 +41,10 @@ key_cols = ["sample", "horizon"]
 units = {{ rmse = "bps" }}
 """
 
-#: Each review that lapsed, by its asset and scope, and why
+#: Each review that lapsed, by its asset and scope, and why: a claim's two of now, and two of data, as 0.9.1 recorded them
 WHY = {
-    ("claim/now", "value"): "its numbers and its definition changed since: days was 2 and is 3; ten_year was 4.31 pct and is 4.26 pct",
-    ("claim/now", "definition"): "its definition changed since: its text said “above” and says “below”; it is made from dataframe/monthly too",
+    ("claim/now", "text"): "it said “4.31%, above” and says “4.26%, below”",
+    ("claim/now", "method"): "its method changed since: it is made from dataframe/monthly too",
     ("table/fit", "value"): "its numbers changed since: full/3/rmse was 23.8 bps and is 23.9 bps",
     ("dataframe/daily", "value"): "its data changed since: it had 2 rows through 2026-01-05 and has 3 rows through 2026-01-06",
 }
@@ -69,6 +70,9 @@ def lapsed(tmp_path):
     _text(folder / ".gitignore", "docs/\n_docs*/\n")
     _git(folder, "init", "--quiet", "-b", "main")
     for asset, scope in WHY:
+        if scope == "value":
+            old_reviews.add(folder, asset)
+            continue
         done = cli("review", "add", asset, "--scope", scope, "--verdict", "approved", "--set", "reviewer=ann", folder=folder)
         assert done.exit_code == 0, done.output
     snapshot(folder, "First")
@@ -112,6 +116,8 @@ def test_a_page_says_it_beside_the_review(lapsed, writer):
     site = (lapsed / "docs" / "site.js").read_text(encoding="utf-8")
     shown = json.loads(site[site.index("{"):].rstrip().removesuffix(";"))
     found = {(r["id"].partition(":")[2], one["scope"]): one.get("why") for r in shown["records"] for one in r.get("reviews") or []}
+    # A page says the scope in words: `numbers` of data, and that no code was named for a method
+    found = {(asset, {"numbers": "value"}.get(scope, scope.partition(",")[0])): why for (asset, scope), why in found.items()}
     assert found == {(asset.removeprefix("dataframe/"), scope): why for (asset, scope), why in WHY.items()}
 
 
@@ -125,11 +131,12 @@ def test_a_catalog_says_it_too(lapsed, kept):
     snapshot(lapsed, "Another day")
     read = cli("get-docs", "acme/rates:claim/now", folder=lapsed)
     # It reads the newest snapshot alone, so of an older review it knows no number to compare with
-    assert "out of date" in read.output and (not kept or "ten_year was 4.31 pct and is 4.26 pct" in read.output), read.output
+    assert "out of date" in read.output and (not kept or "it said “4.31%, above” and says “4.26%, below”" in read.output), read.output
     found = _reasons(_index(Path.home() / ".chartbook"))
     expected = dict(WHY)
     if not kept:
-        expected[("claim/now", "definition")] = "its definition changed since"  # a definition is in no snapshot's index
+        # Neither what a method was nor what a text said is in a snapshot's index
+        expected |= {("claim/now", "method"): "its method changed since", ("claim/now", "text"): "its text changed since"}
     assert found == expected
 
 
@@ -158,12 +165,12 @@ data = {{ mid = {{ value = 2.0609, unit = "pct" }} }}
 ''')
 
     written("2.07")
-    assert cli("review", "add", "claim/ahead", "--verdict", "approved", "--set", "reviewer=ann", folder=folder).exit_code == 0
-    assert _reasons(_index(folder)) == {("claim/ahead", "value"): None}
+    assert cli("review", "add", "claim/ahead", "--scope", "text", "--verdict", "approved", "--set", "reviewer=ann", folder=folder).exit_code == 0
+    assert _reasons(_index(folder)) == {("claim/ahead", "text"): None}
     written("1.95")
-    assert _reasons(_index(folder))[("claim/ahead", "value")] == "its numbers changed since: the cited ten_year was 2.07% and is 1.95%"
+    assert _reasons(_index(folder))[("claim/ahead", "text")] == "it said “2.07%” and says “1.95%”"
     written("2.07", own="2.1")
-    assert _reasons(_index(folder))[("claim/ahead", "value")] == "its numbers changed since: mid was written 2.06% and is written 2.1%"
+    assert _reasons(_index(folder))[("claim/ahead", "text")] == "it said “2.06%” and says “2.1%”"
 
 
 ABOUT = 'description = "About it"\n'
@@ -174,7 +181,7 @@ ABOUT = 'description = "About it"\n'
     (False, "", "By machine.", "its text changed"),
     (False, ABOUT, "By machine.", "its description is new (About it)"),  # that the text changed too is not known
     (True, ABOUT, "By hand.", "its description is new (About it)"),
-    (True, "", "By machine.", "its text said “hand.” and says “machine.”"),
+    (True, "", "By machine.", "its text said “hand” and says “machine”"),
 ])
 def test_a_notes_text_is_never_called_new_for_a_review_that_did_not_keep_it(tmp_path, kept, about, text, why):
     """0.9.0 and 0.9.1 kept no text of a note, and "its write-up is new" was said of one that nobody had touched."""
@@ -187,11 +194,10 @@ def test_a_notes_text_is_never_called_new_for_a_review_that_did_not_keep_it(tmp_
     written("", "By hand.")
     _text(folder / "README.md", "# Rates\n")
     _git(folder, "init", "--quiet", "-b", "main")
-    done = cli("review", "add", "note/method", "--scope", "definition", "--verdict", "approved", "--set", "reviewer=ann", folder=folder)
-    assert done.exit_code == 0, done.output
+    old_reviews.add(folder, "note/method", "definition")
     (review,) = (folder / "reviews").glob("*.toml")
     recorded = review.read_text(encoding="utf-8")
-    its_text = ', docs = "# Method\\n\\nBy hand.\\n"'
+    its_text = 'docs = "# Method\\n\\nBy hand.\\n"\n'
     assert recorded.count(its_text) == 1, recorded
     if not kept:
         _text(review, recorded.replace(its_text, ""))
@@ -200,6 +206,8 @@ def test_a_notes_text_is_never_called_new_for_a_review_that_did_not_keep_it(tmp_
     snapshot(folder, "Later")
     whole = f"its definition changed since: {why}"
     assert _reasons(_index(folder)) == _reasons(_index(Path.home() / ".chartbook")) == {("note/method", "definition"): whole}
-    for command in (["review", "ls"], ["audit", "note/method"], ["get-docs", "acme/rates:note/method"]):
+    # It is history: nobody is asked for it again, as no review of a note's definition can be made
+    assert "since" not in cli("review", "ls", folder=folder).output
+    for command in (["audit", "note/method"], ["get-docs", "acme/rates:note/method"]):
         said = " ".join(cli(*command, folder=folder).output.split())
         assert why in said and "write-up" not in said, said

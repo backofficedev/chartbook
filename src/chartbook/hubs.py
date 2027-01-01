@@ -24,7 +24,7 @@ from typing import Optional
 from chartbook import reviewed, snapshot
 from chartbook.identity import plain_line
 from chartbook.refs import parse_asset_ref
-from chartbook.reviews import PIPELINE_SCOPE, definitions_named, why_in_short
+from chartbook.reviews import PIPELINE_SCOPE, REVIEW_SCOPES, definitions_named, why_in_short
 
 #: How much of a stored record a catalog's page is given: whoever can write to the store chose its size
 STORED_TEXT = 20_000
@@ -305,12 +305,12 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
                 if asset_id in charted:
                     present.add("linked_charts")
                 hub["metadata_present"] = sorted(present)
-            from chartbook.index import stored_modified_at
+            from chartbook.index import _well_formed, stored_modified_at
 
             modified = stored_modified_at(latest)
             if modified:
                 hub["location"]["modified_at"] = modified
-            for key in ("license", "source", "sources", "tags", "columns", "row_count", "content_hash", "spec_hash", "size_bytes",
+            for key in ("license", "source", "sources", "tags", "columns", "row_count", "content_hash", "spec_hash", "method_hash", "code_hash", "not_as_stored", "size_bytes",
                         "inputs", "pinned_inputs", "trained_with", "trained_from", "inputs_now", "stale_inputs", "metrics", "date_range",
                         "frequency", "units", "category", "provider", "license_expiration", "maintainer", "links_out", "cited_by",
                         "body", "values", "table", "key_col", "bounds", "verified_by", "provenance", "format", "collection", "lead", "order"):
@@ -350,8 +350,11 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
                     del hub[field]
             if "content_hash" in hub and not isinstance(hub["content_hash"], str):
                 del hub["content_hash"]
-            if "spec_hash" in hub and not isinstance(hub["spec_hash"], str):
-                del hub["spec_hash"]
+            for field in ("spec_hash", "method_hash", "code_hash"):
+                if field in hub and not isinstance(hub[field], str):
+                    del hub[field]
+            if "not_as_stored" in hub and not _well_formed("not_as_stored", hub["not_as_stored"]):
+                del hub["not_as_stored"]
             for field in ("inputs", "stale_inputs", "links_out", "cited_by"):
                 value = hub.get(field)
                 if value is not None:
@@ -395,7 +398,7 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
                 or rid.count(":") != 1
                 or not isinstance(asset, str)
                 or not isinstance(target_hash, str)
-                or scope not in ("value", "definition", PIPELINE_SCOPE)
+                or scope not in (*REVIEW_SCOPES, PIPELINE_SCOPE)
                 or (scope == PIPELINE_SCOPE and in_the_catalog(asset) not in named_as.values())
             ):
                 continue
@@ -431,8 +434,6 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
             why = _why_out_of_date(raw_rec, [record for _, record, _ in assets.get(resolved_asset, ())])
             if why:
                 review["why"] = plain_line(why, 600)
-                if isinstance(raw_rec.get("hashed_before"), str):
-                    review["hashed_before"] = plain_line(raw_rec["hashed_before"], 20)
             records.append(review)
     # Each review is judged by the assets as they are listed here, whichever snapshot it is from: those need both hashes of a definition
     given: dict = {}

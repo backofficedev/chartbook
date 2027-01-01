@@ -295,7 +295,7 @@ def _review(verdict, at, who="Bob", scope="value", asset="acme/up:claim/k", **fi
 
 class TestWhatAReviewerSaidLast:
     CLAIM = {"kind": "Claim", "id": "acme/up:claim/k", "ref": {"kind": "claim", "name": "k"}}
-    POLICY = {"reviews": [{"kinds": ["claim"], "match": {"verdict": "approved"}}]}
+    POLICY = {"reviews": [{"kinds": ["claim"], "scope": "text", "match": {"verdict": "approved"}}]}
 
     def _passes(self, *reviews):
         return not evaluate_review_policies([self.CLAIM, *reviews], self.POLICY)
@@ -313,7 +313,7 @@ class TestWhatAReviewerSaidLast:
         assert self._passes(_review("approved", 1), _review("rejected", 2, who="Maya"))
         assert self._passes(_review("approved", 1), _review("rejected", 2, scope="definition"))
         # In two roles, two verdicts are two findings, and neither takes the other back
-        replicated = {"reviews": [{"kinds": ["claim"], "match": {"verdict": "replicated", "role": "replicator"}}, *self.POLICY["reviews"]]}
+        replicated = {"reviews": [{"kinds": ["claim"], "scope": "text", "match": {"verdict": "replicated", "role": "replicator"}}, *self.POLICY["reviews"]]}
         both = [_review("replicated", 1, role="replicator"), _review("approved", 2, role="editor")]
         assert not evaluate_review_policies([self.CLAIM, *both], replicated)
         # Two roles, one verdict; and a later note with no verdict takes nothing back

@@ -2,12 +2,13 @@
 
 A review names a hash, and a hash that differs says only that something is
 another. So ``chartbook review add`` writes beside it, where it is short,
-what the reviewer had before them: the numbers of a claim or a table
-(``reviewed_values``), the numbers a claim's text shows
-(``reviewed_text``), the rows and last date of a dataframe
-(``reviewed_data``), the definition of any asset (``reviewed_definition``).
-A model's scores are kept by :mod:`chartbook.reviews` (``scores``), which
-also compares them for whether the review holds; nothing here decides that.
+what the reviewer had before them: of a method the definition
+(``reviewed_definition``) and the files of code it names
+(``reviewed_code``), of a claim's text the text (``reviewed_body``)
+and the numbers it shows (``reviewed_text``). A review from before 0.9.2 may have the numbers of a
+claim or a table (``reviewed_values``), the rows and last date of a dataframe
+(``reviewed_data``) or a model's scores (``scores``), which
+:mod:`chartbook.reviews` compares. Nothing here decides whether one holds.
 
 :func:`what_changed` is the one place that says why a review is out of
 date: ``chartbook audit``, ``chartbook review ls``, ``chartbook get-docs``
@@ -19,16 +20,25 @@ from __future__ import annotations
 import difflib
 import hashlib
 import re
-from typing import Any, Callable, Mapping, NamedTuple, Optional
+from typing import Any, Callable, Mapping, NamedTuple, Optional, Sequence
 
 from chartbook import jsonfile
 
 #: The fields of a review that hold what it was given for, all of which ``chartbook review add`` writes itself
-VALUES, TEXT, DATA, DEFINITION = "reviewed_values", "reviewed_text", "reviewed_data", "reviewed_definition"
-KEPT_KEYS = (VALUES, TEXT, DATA, DEFINITION)
+VALUES, TEXT, BODY, DATA, DEFINITION = "reviewed_values", "reviewed_text", "reviewed_body", "reviewed_data", "reviewed_definition"
+#: And of the code that a method names (:mod:`chartbook.code`): its hash, each file with its own, and the commit that has them
+CODE_HASH, CODE, COMMIT = "code_hash", "reviewed_code", "at_commit"
+#: And how the files were named then, so that one that is named later is told from one that was added
+CODE_NAMED = "code_named"
+KEPT_KEYS = (VALUES, TEXT, BODY, DATA, DEFINITION, CODE_HASH, CODE, CODE_NAMED, COMMIT)
+_TEXTS = (BODY, CODE_HASH, COMMIT)
+#: On the record of a claim or a note: each number typed in its text that is not the stored one, as it is ``typed`` and as it is ``stored``
+NOT_AS_STORED = "not_as_stored"
+#: The most files of code that a review lists
+MOST_FILES = 50
 
-#: The most values a review lists, and the longest list of them; and how long a definition's text may be to be kept as it is
-MOST, LONGEST = 50, 2000
+#: The longest list of what it was given for that a review keeps; and twice how long a definition's text may be to be kept as it is
+LONGEST = 2000
 #: How many changes a sentence names, before how many more there are
 NAMED = 3
 #: The longest run of words of a text that is said as it was and as it is
@@ -87,6 +97,12 @@ def text_of(record: Optional[Mapping[str, Any]]) -> Optional[dict[str, str]]:
     return found or None
 
 
+def not_as_stored_said(numbers: Any) -> str:
+    """The numbers of :data:`NOT_AS_STORED` in words: ``it says “175,000” and the data says “142,000”``."""
+    pairs = [f"{'it says ' if not at else ''}“{one['typed']}” {'and' if not at else 'where'} the data says “{one['stored']}”" for at, one in enumerate(numbers[:NAMED])]
+    return "; ".join(pairs) + (f"; and {len(numbers) - NAMED} more" if len(numbers) > NAMED else "")
+
+
 def data_of(record: Optional[Mapping[str, Any]]) -> Optional[dict[str, Any]]:
     """How many rows a dataframe's record has, and its last date; None where it says neither."""
     if not isinstance(record, Mapping) or record.get("kind") != "Dataframe":
@@ -105,23 +121,43 @@ def definition_kept(definition: Optional[Mapping[str, Any]]) -> Optional[dict[st
     """*definition*, as a review of one covers it, as its review lists it: a long text by its hash, and nothing where the rest is long too."""
     if not isinstance(definition, Mapping):
         return None
-    kept = {str(k): _hashed(v) if isinstance(v, str) and len(v) > LONGEST // 2 else v for k, v in definition.items()}
+    kept = {str(k): _whole_or_hashed(v) if isinstance(v, str) else v for k, v in definition.items()}
     return kept if _fits(kept) else None
 
 
-def to_keep(record: Mapping[str, Any], scope: str, definition: Optional[Mapping[str, Any]]) -> list[tuple[str, dict]]:
-    """What a review of *record* writes of what it is given for, as ``(field, table)``; empty where there is nothing, or too much, to list."""
-    if scope == "definition":
-        found = [(DEFINITION, definition_kept(definition))]
+def method_in(definition: Optional[Mapping[str, Any]], record: Mapping[str, Any]) -> Optional[Mapping[str, Any]]:
+    """How the asset of *record* is made, of its *definition*: all of it, but a claim's text."""
+    if definition is None or record.get("kind") != "Claim":
+        return definition
+    return {key: value for key, value in definition.items() if key != "body"}
+
+
+def to_keep(
+    record: Mapping[str, Any], scope: str, definition: Optional[Mapping[str, Any]],
+    code: Optional[Mapping[str, str]] = None, commit: Optional[str] = None, named: Sequence[str] = (),
+) -> list[tuple[str, Any]]:
+    """What a review of *record* writes of what it is given for, as ``(field, table)``; empty where there is nothing, or too much, to list.
+
+    :param code: The files of code that the asset names, each with its hash, where who asks has them.
+    :param commit: The commit that has those files as they are, or the file of a note.
+    :param named: The files of code as the asset and its project name them.
+    """
+    if scope == "method":
+        found: list[tuple[str, Any]] = [(DEFINITION, definition_kept(method_in(definition, record))), (CODE_HASH, record.get(CODE_HASH))]
+        if code and len(code) <= MOST_FILES:
+            return [(key, jsonfile.in_words(kept)) for key, kept in found if kept] + [(CODE, dict(code)), (CODE_NAMED, list(named))] + ([(COMMIT, commit)] if commit else [])
     else:
-        values = values_of(record) if record.get("kind") in ("Claim", "Table") else None
-        found = [(VALUES, values if values is not None and len(values) <= MOST and _fits(values) else None), (TEXT, text_of(record)), (DATA, data_of(record))]
-    return [(key, jsonfile.in_words(kept)) for key, kept in found if kept and _fits(kept)]
+        body = record.get("body") if record.get("kind") == "Claim" else None
+        found = [(BODY, _whole_or_hashed(body.strip()) if isinstance(body, str) else None), (TEXT, text_of(record)), (COMMIT, commit)]
+    return [(key, jsonfile.in_words(kept)) for key, kept in found if kept and (isinstance(kept, str) or _fits(kept))]
 
 
-def read(item: Mapping[str, Any]) -> dict[str, dict]:
+def read(item: Mapping[str, Any]) -> dict[str, Any]:
     """What a review's entry or record keeps of what it was given for, by its field."""
-    return {key: dict(item[key]) for key in KEPT_KEYS if isinstance(item.get(key), Mapping)}
+    return {
+        key: item[key] if key in _TEXTS else [str(one) for one in item[key]] if key == CODE_NAMED else dict(item[key])
+        for key in KEPT_KEYS if isinstance(item.get(key), str if key in _TEXTS else list if key == CODE_NAMED else Mapping)
+    }
 
 
 def _fits(kept: Mapping[str, Any]) -> bool:
@@ -135,6 +171,10 @@ def _has_none(value: Any) -> bool:
     """Whether a null is in it anywhere, which no TOML file holds."""
     inside = value.values() if isinstance(value, Mapping) else value if isinstance(value, (list, tuple)) else ()
     return value is None or any(_has_none(item) for item in inside)
+
+
+def _whole_or_hashed(text: str) -> str:
+    return _hashed(text) if len(text) > LONGEST // 2 else text
 
 
 def _hashed(text: str) -> str:
@@ -151,14 +191,17 @@ SAID_BY_0_9_0 = "it was recorded before ChartBook 0.9.0, which leaves the checke
 
 
 def names_of_definition(record: Mapping[str, Any]) -> tuple[str, ...]:
-    """The hashes by which a review may name the definition *record* has: its ``spec_hash``, and the other one where the record has it.
+    """The hashes by which a review may name the definition *record* has: its ``spec_hash``, and the other ones where the record has them.
+
+    Since 0.9.2 a claim's ``method_hash``, of the definition without the
+    text, is what a review of its method names.
 
     Before 0.9.0 the ``spec_hash`` was of the definition as typed. A claim's
     or a table's pinned record has it as the hash of ``definition.json``.
     """
     files = record.get("files") if isinstance(record.get("files"), (list, tuple)) else ()  # a store's index may hold anything
     bundled = next((f.get("content_hash") for f in files if isinstance(f, Mapping) and f.get("path") == "definition.json"), None)
-    found = (record.get("spec_hash") or record.get("definition_hash"), record.get(OTHER_HASH), bundled)
+    found = (record.get("spec_hash") or record.get("definition_hash"), record.get(OTHER_HASH), bundled, record.get("method_hash"))
     return tuple(one for one in found if isinstance(one, str) and one)
 
 
@@ -176,18 +219,51 @@ def is_of_definition(named: Optional[str], record: Mapping[str, Any]) -> bool:
 # What changed since -------------------------------------------------------------------------------------------------
 
 
-def what_changed(review: Mapping[str, Any], target: Mapping[str, Any], definition: Optional[Mapping[str, Any]] = None) -> Change:
+def code_changes(review: Mapping[str, Any], target: Mapping[str, Any], code: Optional[Mapping[str, str]]) -> list[str]:
+    """What became of the code that a review of a method covers, a few words for each file; empty where it is the code reviewed.
+
+    :param code: The files of code that the asset names now, each with its hash; None where who asks has the hash of them all alone.
+    """
+    then, now = review.get(CODE_HASH), target.get(CODE_HASH)
+    if then == now:
+        return []
+    if not then:
+        return ["its code was named since, and was no part of this review"]
+    if not now:
+        return ["its code is not named in this version"]
+    seen = review.get(CODE)
+    if not isinstance(seen, Mapping) or code is None:
+        return ["its code changed since"]
+    from chartbook.code import matching
+
+    said = [f"{_line(name, 200)} {'changed since' if name in code else 'is gone'}" for name in seen if seen[name] != code.get(name)]
+    new = [name for name in code if name not in seen]
+    as_named = set(matching(review[CODE_NAMED], new)) if isinstance(review.get(CODE_NAMED), list) else set(new)
+    return said + [f"{_line(name, 200)} {'was added' if name in as_named else 'was named since'}" for name in new] or ["its code changed since"]
+
+
+def what_changed(
+    review: Mapping[str, Any], target: Mapping[str, Any], definition: Optional[Mapping[str, Any]] = None, code: Optional[Mapping[str, str]] = None,
+) -> Change:
     """Why *review*, whose hash is not *target*'s, is out of date: what was what when it was given, where the review keeps that.
 
     :param review: A review's record, with the fields :func:`to_keep` wrote.
     :param target: The record of what it is of, as it is now.
     :param definition: The definition there is now, as a review of one covers
         it; None where who asks has only the record of the asset.
+    :param code: As :func:`code_changes` takes it.
     """
     kept = read(review)
-    if (review.get("scope") or "value") == "definition":
-        said = _definition_changes(kept[DEFINITION], definition) if DEFINITION in kept and definition is not None else []
-        return _sentence("its definition", said)
+    if review.get("scope") in ("method", "definition"):
+        old = review.get("scope") == "definition"  # of a claim's sentence too, so its method may be as it was
+        it, now_is = ("its definition", definition) if old else ("its method", method_in(definition, target))
+        of_code = code_changes(review, target, code)
+        if is_of_definition(review.get("target_hash"), target):
+            return Change(_few(of_code), of_code != ["its code changed since"])
+        said = _definition_changes(kept[DEFINITION], now_is) if DEFINITION in kept and now_is is not None else []
+        return Change(_few([f"{_sentence(it, said).why}", *of_code]), bool(said)) if of_code else _sentence(it, said)
+    if review.get("scope") == "text":
+        return _text_is_another(kept, target)
     seen = review.get("spec_hash") or review.get("definition_hash")
     redefined = bool(isinstance(seen, str) and seen and names_of_definition(target) and not is_of_definition(seen, target))
     same_files = target.get("content_hash") == review.get("target_hash")
@@ -215,13 +291,38 @@ def what_changed(review: Mapping[str, Any], target: Mapping[str, Any], definitio
     return _sentence("its file" if isinstance(kind, str) else "it", [])
 
 
-def numbers_or_file(kind: Any) -> str:
-    """What a review that is not of an asset's definition is of: the ``numbers`` of a claim, a table, a model or a dataframe, and the ``file`` of any other."""
-    return "numbers" if str(kind).lower() in ("claim", "table", "model", "dataframe") else "file"
+def _text_is_another(kept: Mapping[str, Any], target: Mapping[str, Any]) -> Change:
+    """Why a review of what is written is out of date: the words and numbers it read, and those there are now, where they are few and stand together; else each number that is typed otherwise."""
+    body = target.get("body")
+    then, now = kept.get(TEXT) or {}, text_of(target) or {}
+    if BODY in kept and isinstance(body, str) and then and then.keys() == now.keys() and _but_for_numbers(kept[BODY]) == _but_for_numbers(body):
+        said = list(dict.fromkeys(f"it said “{_plain(then[link])}” and says “{_plain(now[link])}”" for link in then if then[link] != now[link]))
+        if said:  # the numbers alone: each whole, as it was typed
+            return Change(_few(said), True)
+    if BODY in kept and isinstance(body, str):
+        said = _text_changed("it", kept[BODY], body.strip(), _as_read)
+        if said and "“" in said[0]:
+            return Change(said[0], True)
+    return _sentence("its file" if target.get("kind") == "File" else "its text", _text_changed_numbers(kept.get(TEXT) or {}, text_of(target) or {}, own=True))
+
+
+def _but_for_numbers(body: str) -> str:
+    from chartbook import crosslinks
+
+    return crosslinks.without_checked_text(body.strip(), owner_claim="this")
+
+
+def _plain(typed: Any) -> str:
+    """A typed number without the marks of its text: ``**4.26%**`` is 4.26%."""
+    return _line(str(typed).strip("*_`~ "))
+
+
+def _few(said: list[str]) -> str:
+    return "; ".join(said[:NAMED]) + (f"; and {len(said) - NAMED:,} more" if len(said) > NAMED else "")
 
 
 def _sentence(what: str, said: list[str]) -> Change:
-    few = "; ".join(said[:NAMED]) + (f"; and {len(said) - NAMED:,} more" if len(said) > NAMED else "")
+    few = _few(said)
     return Change(f"{what} changed since" + (f": {few}" if few else ""), bool(few))
 
 
@@ -342,26 +443,38 @@ def _shown(value: Any) -> str:
     return _line(", ".join(str(v) for v in value) if isinstance(value, (list, tuple)) else cell_text(value))
 
 
-def _text_changed(called: str, was: Any, is_now: Any) -> list[str]:
-    """How a text differs: the words that were there and are, where they are few and stand together; else that it changed."""
+def _text_changed(called: str, was: Any, is_now: Any, in_words: Optional[Callable[[str], list[str]]] = None) -> list[str]:
+    """How a text differs: the words that were there and are, where they are few and stand together; else that it changed.
+
+    :param in_words: The words of a text: by default those that a review of a definition covers (:func:`_words`).
+    """
     if not isinstance(was, str) or not was.strip():
         return [f"{called} is new"]
     if not isinstance(is_now, str) or not is_now.strip():
         return [f"{called} is gone"]
     if re.fullmatch(r"sha256:[0-9a-f]{64}", was):
         return [f"{called} changed"] if was != _hashed(is_now) else []
-    before, after = (_words(text) for text in (was, is_now))
+    before, after = ((in_words or _words)(text) for text in (was, is_now))
     blocks = [op for op in difflib.SequenceMatcher(None, before, after, autojunk=False).get_opcodes() if op[0] != "equal"]
     if not blocks:
         return [f"{called} is laid out otherwise"]
     old, new = before[blocks[0][1]:blocks[-1][2]], after[blocks[0][3]:blocks[-1][4]]
     if len(old) > _FEW_WORDS or len(new) > _FEW_WORDS:
         return [f"{called} changed"]
+    for side in (old, new):  # a word is said without the comma after it, unless the comma is what changed
+        if side and not (old and new and old[-1].rstrip(".,;:") == new[-1].rstrip(".,;:")):
+            side[-1] = side[-1].rstrip(".,;:") or side[-1]
     if not old:
         return [f"{called} says “{_line(' '.join(new), 120)}” too"]
     if not new:
         return [f"{called} no longer says “{_line(' '.join(old), 120)}”"]
     return [f"{called} said “{_line(' '.join(old), 120)}” and says “{_line(' '.join(new), 120)}”"]
+
+
+def _as_read(text: str) -> list[str]:
+    """A text's words as a page shows them: of a link what it says, a number with its unit being one word, and no marks of bold or code."""
+    text = re.sub(r"\[([^\]\n]*)\]\([^)\s]*\)", lambda m: m[1].replace(" ", "\0"), text)
+    return [word.replace("\0", " ") for word in re.sub(r"\*\*|__|`|(?<!\w)[*_](?=\S)|(?<=\S)[*_](?!\w)", "", text).split()]
 
 
 def _words(text: str) -> list[str]:

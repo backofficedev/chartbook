@@ -43,11 +43,13 @@
     "scope": {
       "type": "string",
       "enum": [
+        "method",
+        "text",
         "value",
         "definition",
         "pipeline"
       ],
-      "description": "Whether target_hash binds to content_hash ('value'), spec_hash ('definition'), or, for a review of a whole dependency, the commit chartbook.lock pins ('pipeline', target_hash 'commit:<sha>', or 'commit:<sha>@<snapshot>' for a dependency pinned from a snapshot)."
+      "description": "What was reviewed, which says what target_hash is of: how the asset is made ('method', its spec_hash), what is written ('text', its content_hash), or, for a review of a whole dependency, the commit chartbook.lock pins ('pipeline', target_hash 'commit:<sha>', or 'commit:<sha>@<snapshot>' for a dependency pinned from a snapshot). A review from before 0.9.2 says 'definition' (a method) or 'value' (a claim's, a note's or a file's text; any other asset's data)."
     },
     "current": {
       "type": "boolean",
@@ -94,7 +96,11 @@
     },
     "reviewed_text": {
       "type": "object",
-      "description": "On a value review of a claim: each number its text showed, by the link that says whose it is, where they are short."
+      "description": "On a review of a claim's text: each number the text showed, by the link that says whose it is, where they are short."
+    },
+    "reviewed_body": {
+      "type": "string",
+      "description": "On a review of a claim's text: the text as it was typed, a long one by its hash."
     },
     "reviewed_data": {
       "type": "object",
@@ -102,7 +108,22 @@
     },
     "reviewed_definition": {
       "type": "object",
-      "description": "On a definition review: the definition it was given for, a long text by its hash, where it is short."
+      "description": "On a method review: how the asset was defined when it was reviewed, a long text by its hash, where it is short; a claim's without its text."
+    },
+    "code_hash": {
+      "type": "string",
+      "description": "On a method review: the asset's `code_hash` when it was reviewed; absent where it named no code."
+    },
+    "reviewed_code": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "On a method review: each file of that code with its hash, where they are at most 50."
+    },
+    "at_commit": {
+      "type": "string",
+      "description": "On a method review: the commit that has those files as they were reviewed, where they were committed."
     },
     "why": {
       "type": "string",
@@ -110,7 +131,7 @@
     },
     "hashed_before": {
       "type": "string",
-      "description": "The version of ChartBook before which the review was recorded, where it is out of date for that alone: `0.9.0` of a review of a model with no record of its scores. In a snapshot that 0.9.0 or 0.9.1 made, also of a review of a definition that had not changed, which counts."
+      "description": "Of an index made before ChartBook 0.9.2: the version before which the review was recorded, where it was out of date for that alone."
     }
   },
   "additionalProperties": false

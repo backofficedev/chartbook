@@ -123,12 +123,6 @@ class Problem:
     snippet: Optional[str] = None
     #: Where on its line ``cited`` starts, counted from 1 in characters (:func:`placed`); None where the line does not have it as written
     position: Optional[int] = None
-    # Of a rule of the policy that a review of a model from before 0.9.0 would meet, had it a record of the scores (None for any other problem):
-    #: The message as a person reads it, with a few words for that review: what to type is said once, after the problems.
-    #: ``--json`` has ``message``, whole
-    read: Optional[str] = None
-    #: What that review says to do (:class:`chartbook.reviews.RecordedBefore`)
-    again: Any = None
 
     def format(self, relative_to: Optional[Path] = None) -> str:
         """Render on one line, as every command says it: ``file:line: message`` where the line is known, else ``file: [table] field: message``.
@@ -148,8 +142,8 @@ class Problem:
                 section = f"{self.field}: "
             return f"{shown}:{self.line}: {section}{self.message}"
         if not self.field:  # a fault of the whole table: no key to name
-            return f"{shown}: [{self.table}] {self.read or self.told()}"
-        return f"{shown}: [{self.table}] {self.field}: {self.read or self.told()}"
+            return f"{shown}: [{self.table}] {self.told()}"
+        return f"{shown}: [{self.table}] {self.field}: {self.told()}"
 
     def told(self) -> str:
         """What is wrong, after the line of its text where the file's own line is not known: ``line 2: ...`` of a claim's body."""
@@ -371,34 +365,8 @@ def as_listed(problems: list) -> list:
 
 
 def as_read(problems: list, relative_to: Optional[Path] = None) -> list[str]:
-    """The lines of problems as a person reads them (:meth:`Problem.format`), what a rule of the policy says alike of several assets as one line.
-
-    Ten models whose reviews were all recorded before 0.9.0 were ten lines
-    that differed by a name. They are one, which names the ten, where the
-    first of them stood: ``chartbook.toml: [rule] acme/paper: each of 10
-    assets (model/a, model/b, ...): requires ...``. ``--json`` has a
-    problem for each.
-    """
-    import dataclasses
-
-    lines: list = []
-    alike: dict = {}
-    for problem in problems:
-        if problem.again is None or problem.line is not None or not problem.field:
-            lines.append(problem.format(relative_to))
-            continue
-        pipeline, _, name = problem.field.rpartition(":")
-        at, names = alike.setdefault((problem.file, problem.table, pipeline, problem.read), (len(lines), []))
-        if not names:
-            lines.append(problem)
-        names.append(name)
-    for at, names in alike.values():
-        first = lines[at]
-        if len(names) > 1:
-            pipeline = first.field.rpartition(":")[0]
-            first = dataclasses.replace(first, field=f"{pipeline}{': ' if pipeline else ''}each of {len(names):,} assets ({', '.join(names)})")
-        lines[at] = first.format(relative_to)
-    return _say.advice_once(lines)
+    """The lines of problems as a person reads them (:meth:`Problem.format`)."""
+    return _say.advice_once([problem.format(relative_to) for problem in problems])
 
 
 def _in_its_marks(link, shown: str, written: str) -> Optional[str]:
@@ -3774,6 +3742,57 @@ def wrong_numbers(manifest: dict, base_dir: Union[str, Path], *, tex: bool = Fal
     return [p for p in found if isinstance(p, WrongNumber)]
 
 
+#: The most numbers of one text that its record lists
+_MOST_NUMBERS = 50
+
+
+def _as_said(typed: Any, stored: Any) -> dict[str, str]:
+    """A number as it is typed and as it is stored, each in plain words, without the marks of its text."""
+    return {"typed": str(typed).strip("*_`~ "), "stored": str(stored).strip("*_`~ ")}
+
+
+def typed_otherwise(manifest: dict, base_dir: Union[str, Path]) -> dict[str, list[dict[str, str]]]:
+    """The claims and notes whose text has a number that is not the stored one, by their ID, each with those numbers (:data:`chartbook.reviewed.NOT_AS_STORED`)."""
+    from chartbook import units
+
+    found: dict[str, list] = {}
+    for one in wrong_numbers(manifest, base_dir):
+        section, _, name = one.table.partition(".")
+        if one.stored_value is None or not (section == "notes" or section == "claims" and one.field in ("body", "body_path")):
+            continue
+        stored = one.expected if one.expected is not None else f"{units.as_stored(one.stored_value)} {one.stored_unit or ''}"
+        numbers = found.setdefault(f"{manifest['project']['id']}:{section[:-1]}/{name}", [])
+        if len(numbers) < _MOST_NUMBERS and (said := _as_said(one.cited, stored)) not in numbers:
+            numbers.append(said)
+    return found
+
+
+def typed_otherwise_where_pinned(base_dir: Union[str, Path], asset_id: str) -> list[dict[str, str]]:
+    """:func:`typed_otherwise`, of one claim of a dependency as ``chartbook.lock`` pins it; empty of a note, and where the pin is not at hand."""
+    from chartbook import claims, crosslinks, units
+
+    pipeline, _, local = asset_id.partition(":")
+    if not local.startswith("claim/"):
+        return []
+    numbers = []
+    try:
+        claim = claims.load(asset_id, project_dir=base_dir)
+    except Exception:  # noqa: BLE001 - not fetched here, or not to be read: its dependency's own warning says so
+        return []
+    for link in crosslinks.extract_links(claim.body, owner_claim=local.removeprefix("claim/")):
+        if link.error or link.ref is None or link.ref.pipeline_id is not None or not crosslinks.label_is_checked(link):
+            continue
+        try:
+            of = claim if f"{link.ref.kind}/{link.ref.name}" == local else claims.load(f"{pipeline}:{link.ref.kind}/{link.ref.name}", project_dir=base_dir)
+            value = of.get_part(link.ref.part)
+            match = units.check_prose_match(value.value, crosslinks.text_of(link), stored_unit=value.unit, query=link.query or None, latex=False)
+        except Exception:  # noqa: BLE001 - what it cites is not pinned, or is no value: nothing is known of the number
+            continue
+        if not match.ok and len(numbers) < _MOST_NUMBERS:
+            numbers.append(_as_said(crosslinks.text_of(link), match.expected_written or f"{units.as_stored(value.value)} {value.unit or ''}"))
+    return numbers
+
+
 def check_built_since_pins(manifest: dict, base_dir: Union[str, Path]) -> list[Problem]:
     """Whether the numbers of the claims and tables were made with what ``chartbook.lock`` pins now.
 
@@ -3809,6 +3828,17 @@ def check_older_than_data(manifest: dict, base_dir: Union[str, Path]) -> list[Pr
         return []
     kind, _, name = found[0].output.partition("/")
     return [Problem(base / "chartbook.toml", f"{KIND_TABLES[kind]}.{name}", "", older.said_whole(found, in_its_folder(base)))]
+
+
+def check_code(manifest: dict, base_dir: Union[str, Path]) -> list[Problem]:
+    """Each ``code`` that names no file: a review would be told nothing of a change."""
+    from chartbook import code
+
+    source_map = manifest.get("_source_map") or {}
+    return [
+        Problem(Path(source_map.get(table) or Path(base_dir) / "chartbook.toml"), table, "code", said)
+        for table, said in code.naming_nothing(manifest, base_dir)
+    ]
 
 
 def check_reviews_and_verifiers(manifest: dict, base_dir: Union[str, Path]) -> list[Problem]:
@@ -3864,9 +3894,9 @@ def check_reviews_and_verifiers(manifest: dict, base_dir: Union[str, Path]) -> l
     policy = get_active_policy(manifest)
     if policy.get("reviews") or policy.get("units"):
         built = index_mod.build_index(manifest)
-        for v in audit_mod.policy_violations(manifest, base, built.get("records", []), policy):
-            old = reviews_mod.recorded_before(v.recorded_before) if v.recorded_before else None
-            problems.append(Problem(toml_file, v.rule, v.asset, v.message, read=v.said() if old else None, again=old))
+        found = audit_mod.policy_violations(manifest, base, built.get("records", []), policy)
+        problems += [Problem(toml_file, label, "", f"{said}.") for label, said in audit_mod.rules_not_met(found, pipeline_id)]
+        problems += [Problem(toml_file, v.rule, v.asset, v.message) for v in found if v.review_rule is None]
 
     return problems
 
@@ -3930,6 +3960,7 @@ def _run_checks(manifest, base_dir, within_days, today, policy_label, skip_outpu
         *check_claims(manifest, base_dir, allow_untracked=allow_untracked),
         *check_built_since_pins(manifest, base_dir),
         *check_older_than_data(manifest, base_dir),
+        *check_code(manifest, base_dir),
         *check_reviews_and_verifiers(manifest, base_dir),
         *check_siblings(manifest, base_dir),
         *check_dependencies(manifest, base_dir),

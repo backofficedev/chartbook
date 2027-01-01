@@ -47,6 +47,7 @@ provider_links = ["https://fred.stlouisfed.org/"]
 tags = ["Macro", "Policy Rates"]
 pull_method = "Web API via Python (pandas-datareader)"
 path = "./_data/fred.parquet"
+# code = ["src/pull_fred.py", "src/settings.py"]  # a review of how this is made then ends when one of them changes
 date_col = "DATE"
 docs = """
 Every series `src/pull_fred.py` lists, by its FRED code, one column each, from `START_DATE` to `END_DATE`,

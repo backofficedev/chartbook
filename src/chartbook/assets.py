@@ -1029,16 +1029,18 @@ def _reviews_to_show(records: list, record: dict, manifest: dict, taken, stores,
     for review in found:
         now = reviews.judged_again(review, record)
         # Why it is out of date, in few words: the line that records it again is for its owner, at its files
-        why = None if now["current"] else reviews.why_in_short({**review, "why": now["why"], "hashed_before": now["hashed_before"]})
+        why = None if now["current"] else now["why"]
         judged.append({**review, "current": now["current"], "status": now["status"], "why": why})
     return reviews.newest_first(judged)
 
 
 def _review_said(review: dict, line) -> str:
-    """One review in a line: ``- ann: approved, 2026-12-28 (value; out of date: its scores changed since: rmse was 0.21 and is 0.3)``."""
+    """One review in a line: ``- ann: approved, 2026-12-28 (numbers; out of date: its scores changed since: rmse was 0.21 and is 0.3)``."""
     fields = review["fields"]
     who = line(fields.get("reviewer")) or "A reviewer"
-    about = [line(review.get("scope")) or "value"]
+    from chartbook.reviews import kind_in, called, is_of
+
+    about = [called(is_of(review), kind_in(review.get("asset")))]
     if not review["current"]:
         about.append("not built" if review["status"] == "unbuilt" else "out of date" + (f": {line(review['why'])}" if review["why"] else ""))
     said = ", ".join(text for text in (line(fields.get("verdict")) or "no verdict", line(fields.get("reviewed_at"))[:10]) if text)

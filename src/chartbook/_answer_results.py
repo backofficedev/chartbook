@@ -69,6 +69,14 @@ def problem(one) -> dict:
     }
 
 
+def to_review(pipeline: str, todo: list) -> list:
+    """The reviews left to give, as ``review ls`` lists them."""
+    return [
+        {"id": item.asset, "scope": item.scope, "state": item.state, "why": item.why, "rule": "; ".join(item.rules) or None, "to_type": item.to_type(pipeline)}
+        for item in todo
+    ]
+
+
 class Results:
     """The answers that take more than a line, a method for each."""
 
@@ -221,15 +229,25 @@ class Results:
             pipeline=found["pipeline"] or None,
         )
 
-    def reviews(self, pipeline: str, assets: list, problems: list) -> None:
-        """``review ls``: each asset a pipeline declares, with how the reviews of its numbers and of its definition stand."""
+    def nobody_to_ask(self, pipeline: str, todo: list) -> None:
+        """``review add`` with no asset where nobody is at a terminal: what it would have asked about."""
+        self.code = "not_at_a_terminal"
+        self.beside = {"todo": to_review(pipeline, todo)}
+
+    def reviews(self, pipeline: str, assets: list, problems: list, todo: list) -> None:
+        """``review ls``: what is left to review, and each asset a pipeline declares, with how the reviews of its method and of its text stand."""
         from chartbook.audit import review_state, verdicts_not_counted
+        from chartbook.reviews import WORDS, scopes_of
+
+        def stands(of) -> dict:
+            asked = {*scopes_of(of.kind.lower()), *(word for word in WORDS if of.current[word] or of.stale[word])}
+            return {f"{word}_review": review_state(of, word) if word in asked else None for word in WORDS}
 
         self.give(
             pipeline=pipeline,
+            todo=to_review(pipeline, todo),
             assets=[
-                {**reviewed(of.to_dict()), "value_review": review_state(of, "value"), "definition_review": review_state(of, "definition")}
-                for of in assets
+                {**reviewed(of.to_dict()), **stands(of)} for of in assets
             ],
             problems=[{"message": said} for said in problems],
             verdicts_not_counted=verdicts_not_counted(assets),
@@ -617,15 +635,17 @@ def review_line(one: dict) -> dict:
     return {
         "review": one.get("id"), "id": asset_id(one.get("asset")) if one.get("asset") else None, "scope": one.get("scope"),
         "target_hash": one.get("target_hash"), "current": bool(one.get("current")), "source": one.get("source_path"),
-        "adopted": bool(one.get("adopted")), "why": one.get("why") or None, "hashed_before": one.get("hashed_before") or None,
+        "adopted": bool(one.get("adopted")), "why": one.get("why") or None,
         "scores_hash": one.get("scores_hash"), "scores": one.get("scores"), "fields": one.get("fields") or {},
     }
 
 
 def reviewed(found: dict) -> dict:
     """The reviews of one asset, current and stale."""
-    lists = ("current_definition", "current_value", "stale_definition", "stale_value", "unbuilt", "stale_pipeline")
-    flags = ("open_hole", "value_refreshed_since_review", "unprovenanced")
+    from chartbook.reviews import WORDS
+
+    lists = (*(f"{held}_{word}" for held in ("current", "stale") for word in WORDS), "unbuilt", "stale_pipeline")
+    flags = ("open_hole", "unprovenanced")
     return {
         "id": asset_id(found["asset_id"]), "kind": found["kind"].lower(), "spec_hash": found["spec_hash"], "content_hash": found["content_hash"],
         **{key: [review_line(one) for one in found[key]] for key in lists}, **{key: bool(found[key]) for key in flags},

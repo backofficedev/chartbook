@@ -13,8 +13,9 @@ import pytest
 import tomli
 import tomli_w
 
-from chartbook import audit, check, claims, crosslinks, index, lock, reviews, run, snapshot, units
+from chartbook import audit, check, claims, crosslinks, index, lock, reviews, run, snapshot, to_review, units
 from chartbook.manifest import load_manifest
+from tests import old_reviews
 from tests.test_reviews_and_audit import isolated_env  # noqa: F401 - a fixture
 
 
@@ -260,8 +261,9 @@ def test_a_review_of_a_whole_dependency_written_without_its_snapshot_is_stale_an
     (entry,) = reviews.load_reviews(load_manifest(report), report)
     assert not entry.current and entry.status == "stale"
     assert "names no snapshot" in entry.why and "`chartbook review add rates`" in entry.why
-    text = audit.format_audit_report(audit.audit_claims(report, store=store))
-    assert "eview of the whole dependency by" in text and "names no snapshot" in text
+    root_id, summaries, _, violations = audit.reviews_of(report)
+    listed = audit.format_reviews(root_id, summaries, to_review.to_review(summaries, violations))
+    assert "rates:claim/peak   the review of the whole dependency by" in listed and "names no snapshot" in listed
 
 
 @pytest.mark.parametrize("named", ["rates:claim/peak", "acme/rates:claim/peak"])
@@ -275,7 +277,7 @@ def test_a_dependency_whose_key_is_not_its_id_can_be_reviewed(isolated_env, name
     assert not lock.pin(report, store=store).problems
     assert len(_violations(report, store)) == 1
 
-    entry = reviews.add_review(report, named, scope="definition", extra_fields=_APPROVED)
+    entry = reviews.add_review(report, named, scope="method", extra_fields=_APPROVED)
     assert entry.asset == "rates:claim/peak"
     assert entry.current
     assert _violations(report, store) == []
@@ -314,7 +316,7 @@ def _alpha(base: Path, extra_project: dict | None = None) -> Path:
 def test_review_add_writes_where_project_reviews_says(tmp_path):
     """6: with ``[project] reviews``, `review add` wrote to ./reviews/, which is then not read."""
     base = _alpha(tmp_path / "alpha", {"reviews": ["./audit/*.toml"]})
-    entry = reviews.add_review(base, "claim/n", scope="definition", extra_fields=_APPROVED)
+    entry = reviews.add_review(base, "claim/n", scope="method", extra_fields=_APPROVED)
     assert (base / "audit" / "n.toml").is_file()
     assert not (base / "reviews").exists()
     assert [e.id for e in reviews.load_reviews(load_manifest(base), base)] == [entry.id]
@@ -322,22 +324,22 @@ def test_review_add_writes_where_project_reviews_says(tmp_path):
 
 def test_review_add_writes_to_the_one_file_project_reviews_names(tmp_path):
     base = _alpha(tmp_path / "alpha", {"reviews": ["./REVIEWS.toml"]})
-    reviews.add_review(base, "claim/n", scope="definition", extra_fields=_APPROVED)
-    reviews.add_review(base, "dataframe/rates", scope="value", extra_fields=_APPROVED)
+    reviews.add_review(base, "claim/n", scope="method", extra_fields=_APPROVED)
+    reviews.add_review(base, "dataframe/rates", scope="method", extra_fields=_APPROVED)
     assert len(tomli.loads((base / "REVIEWS.toml").read_text(encoding="utf-8"))["review"]) == 2
 
 
 def test_review_add_refuses_a_file_reviews_are_not_read_from(tmp_path):
     base = _alpha(tmp_path / "alpha", {"reviews": ["./audit/*.toml"]})
     with pytest.raises(ValueError, match="is not a file this pipeline's reviews are read from"):
-        reviews.add_review(base, "claim/n", scope="definition", file_path=base / "reviews" / "x.toml")
+        reviews.add_review(base, "claim/n", scope="method", file_path=base / "reviews" / "x.toml")
     assert not (base / "reviews").exists()
 
 
 def test_review_add_refuses_patterns_it_cannot_write_to(tmp_path):
     base = _alpha(tmp_path / "alpha", {"reviews": ["./*/reviews.toml"]})
     with pytest.raises(ValueError, match="Pass --file"):
-        reviews.add_review(base, "claim/n", scope="definition")
+        reviews.add_review(base, "claim/n", scope="method")
 
 
 # 7 ---------------------------------------------------------------------------
@@ -346,22 +348,22 @@ def test_review_add_refuses_patterns_it_cannot_write_to(tmp_path):
 def test_a_value_review_goes_stale_when_the_definition_changes(tmp_path):
     """7: a value review of a dataframe stayed fresh when its unit changed and its bytes did not."""
     base = _alpha(tmp_path / "alpha")
-    entry = reviews.add_review(base, "dataframe/rates", scope="value", extra_fields=_APPROVED)
-    assert entry.spec_hash and entry.spec_hash.startswith("sha256:")
-    assert _records(base)[entry.id]["status"] == "fresh"
-    assert _records(base)[entry.id]["spec_hash"] == entry.spec_hash
+    entry = old_reviews.add(base, "dataframe/rates")
+    (held,) = reviews.load_reviews(load_manifest(base), base)
+    assert entry["spec_hash"].startswith("sha256:") and held.spec_hash == entry["spec_hash"]
+    assert _records(base)[held.id]["status"] == "fresh"
 
     raw = tomli.loads((base / "chartbook.toml").read_text(encoding="utf-8"))
     raw["dataframes"]["rates"]["series"]["spread"]["unit"] = "pct"
     _write_toml(base / "chartbook.toml", raw)
-    record = _records(base)[entry.id]
+    record = _records(base)[held.id]
     assert (record["current"], record["status"]) == (False, "stale")
 
 
 def test_a_value_review_without_a_definition_hash_is_of_the_data_alone(tmp_path):
     """7: a value review written before ``definition_hash`` keeps its meaning."""
     base = _alpha(tmp_path / "alpha")
-    reviews.add_review(base, "dataframe/rates", scope="value", extra_fields=_APPROVED)
+    old_reviews.add(base, "dataframe/rates")
     file = base / "reviews" / "rates.toml"
     file.write_text(
         "\n".join(line for line in file.read_text(encoding="utf-8").splitlines() if not line.startswith("spec_hash")) + "\n",
@@ -376,7 +378,7 @@ def test_a_value_review_without_a_definition_hash_is_of_the_data_alone(tmp_path)
 
 def test_definition_hash_goes_on_a_value_review_only(tmp_path):
     base = _alpha(tmp_path / "alpha")
-    reviews.add_review(base, "dataframe/rates", scope="definition", extra_fields=_APPROVED)
+    reviews.add_review(base, "dataframe/rates", scope="method", extra_fields=_APPROVED)
     file = base / "reviews" / "rates.toml"
     file.write_text(file.read_text(encoding="utf-8") + 'spec_hash = "sha256:' + "0" * 64 + '"\n', encoding="utf-8")
     with pytest.raises(ValueError, match="'spec_hash' goes on a value review only"):
@@ -386,7 +388,7 @@ def test_definition_hash_goes_on_a_value_review_only(tmp_path):
 def test_a_0_6_review_file_with_definition_hash_still_reads(tmp_path):
     """0.6 wrote ``definition_hash``; 0.7 reads it as ``spec_hash``."""
     base = _alpha(tmp_path / "alpha")
-    reviews.add_review(base, "dataframe/rates", scope="value", extra_fields=_APPROVED)
+    old_reviews.add(base, "dataframe/rates")
     file = base / "reviews" / "rates.toml"
     file.write_text(file.read_text(encoding="utf-8").replace("spec_hash", "definition_hash"), encoding="utf-8")
     (entry,) = reviews.load_reviews(load_manifest(base), base)
@@ -505,7 +507,8 @@ def test_a_catalog_keeps_a_value_reviews_definition(isolated_env):
     base = _alpha(root / "alpha")
     _write(base / ".gitignore", "_data/\n")
     _init_git(base)
-    entry = reviews.add_review(base, "dataframe/rates", scope="value", extra_fields=_APPROVED)
+    old_reviews.add(base, "dataframe/rates")
+    (entry,) = reviews.load_reviews(load_manifest(base), base)
     raw = tomli.loads((base / "chartbook.toml").read_text(encoding="utf-8"))
     raw["dataframes"]["rates"]["series"]["spread"]["unit"] = "pct"
     _write_toml(base / "chartbook.toml", raw)
@@ -529,7 +532,7 @@ def test_a_catalog_names_a_reviewed_dependency_asset_by_its_id(isolated_env):
     _write_toml(report / "chartbook.toml", raw)
     _write(report / ".gitignore", "chartbook.lock\n")
     assert not lock.pin(report, store=store).problems
-    entry = reviews.add_review(report, "rates:claim/peak", scope="definition", extra_fields=_APPROVED)
+    entry = reviews.add_review(report, "rates:claim/peak", scope="method", extra_fields=_APPROVED)
     _init_git(report)
     snapshot.make(report, store=store)
     record = _catalog(root, store)[entry.id]
@@ -553,6 +556,6 @@ def test_a_label_over_something_else_is_said_nothing_of(text, recwarn):
 def test_review_add_writes_under_a_pattern_with_a_glob_folder(tmp_path):
     """6, after review: ``reviews/**/*.toml`` reads ``reviews/<asset>.toml``, so `review add` writes there."""
     base = _alpha(tmp_path / "alpha", {"reviews": ["./reviews/**/*.toml"]})
-    entry = reviews.add_review(base, "claim/n", scope="definition", extra_fields=_APPROVED)
+    entry = reviews.add_review(base, "claim/n", scope="method", extra_fields=_APPROVED)
     assert (base / "reviews" / "n.toml").is_file()
     assert [e.id for e in reviews.load_reviews(load_manifest(base), base)] == [entry.id]
