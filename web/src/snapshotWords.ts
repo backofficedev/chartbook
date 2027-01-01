@@ -171,7 +171,7 @@ export function reviewedCommit(targetHash: string | undefined): string | undefin
 export type ReviewStanding = {
   /** reviewed: they hold and approve; out_of_date: one is of an earlier version with none current in its place; not_approved: a current reviewer's last word is no approval; to_review: a rule of the policy still asks for one; none */
   state: string;
-  /** What the badge says, the kinds of review with it: "Reviewed: method, text", "Out of date: text" (chartbook.audit.badge) */
+  /** What the badge says, the kinds of review with it: "Reviewed: method, text (ai)", "Out of date: text" (chartbook.audit.badge) */
   words?: string;
   /** What an audit's line says of them: who approved what, and what changed since */
   title?: string;
@@ -232,19 +232,28 @@ export function reviewCoverage<T extends { kind: string; review?: ReviewStanding
 }
 
 /**
- * How many of *standings* are in each of the states a reader is told, in their order, those with none left out. What
- * is reviewed is counted by the kinds of review it has, in the words of its badge: a claim whose method alone was
+ * What a count of things that stand as *s* does is followed by; nothing for a state this does not know. What is
+ * reviewed is counted by the kinds of review it has, in the words of its badge: a claim whose method alone was
  * approved is not a claim that was read.
  */
+export function standingSaid(s: ReviewStanding | undefined): string | undefined {
+  const said = STANDING_COUNTED.find(([state]) => state === s?.state)?.[1];
+  return said && (s!.state === "reviewed" || s!.state === "to_review") && s!.words ? `${s!.words.charAt(0).toLowerCase()}${s!.words.slice(1)}` : said;
+}
+
+/** The length of a count's words without who approved, "(ai)": the more kinds of review, the longer. */
+const kindsIn = (said: string) => said.replace(/ \([^)]*\)/g, "").length;
+
+/** How many of *standings* are in each of the states a reader is told ({@link standingSaid}), in their order, those with none left out. */
 export function standingCounts(standings: (ReviewStanding | undefined)[]): { state: string; said: string; count: number }[] {
-  return STANDING_COUNTED.flatMap(([state, said]) => {
+  return STANDING_COUNTED.flatMap(([state]) => {
     const counts = new Map<string, number>();
     for (const s of standings) {
       if (s?.state !== state) continue;
-      const words = (state === "reviewed" || state === "to_review") && s.words ? `${s.words.charAt(0).toLowerCase()}${s.words.slice(1)}` : said;
+      const words = standingSaid(s)!;
       counts.set(words, (counts.get(words) ?? 0) + 1);
     }
-    return [...counts].sort(([a], [b]) => b.length - a.length).map(([words, count]) => ({ state, said: words, count }));
+    return [...counts].sort(([a], [b]) => kindsIn(b) - kindsIn(a) || a.length - b.length).map(([words, count]) => ({ state, said: words, count }));
   });
 }
 

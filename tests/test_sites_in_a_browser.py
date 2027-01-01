@@ -498,7 +498,7 @@ def test_a_catalog_says_what_was_reviewed_and_what_was_not(found, browser, tmp_p
             assert re.search(counted, said), said
         rows = page.locator(f"{part} li")
         assert sorted(row.locator("a").get_attribute("href").rpartition("/p/")[2] for row in rows.all()) == ["acme--found/claim/forecast_band", "acme--found/model/fit", "acme--found/table/picture", "acme--found/table/summary"]
-        assert rows.locator("[data-review=none]").count() == 3 and rows.locator("[data-review=reviewed]").inner_text().strip() == "Reviewed: text"  # of the claim, whose method nobody reviewed
+        assert rows.locator("[data-review=none]").count() == 3 and rows.locator("[data-review=reviewed]").inner_text().strip() == "Reviewed: text (ai)"  # of the claim, whose method nobody reviewed
         assert not reader.look()
         rows.locator("a", has_text="summary").click()
         page.wait_for_function("location.hash.endsWith('/table/summary')", timeout=5_000)
@@ -676,7 +676,7 @@ def desk(tmp_path_factory):
 
 
 #: What the badge of each claim says, which is what `chartbook audit` marks it: ! ✓ ! ·
-STANDS = {"headline": ("out_of_date", "Out of date: text"), "band": ("reviewed", "Reviewed: method, text"), "slope": ("not_approved", "Not approved: text"), "growth": ("none", "Not reviewed")}
+STANDS = {"headline": ("out_of_date", "Out of date: text"), "band": ("reviewed", "Reviewed: method (ai), text (ai)"), "slope": ("not_approved", "Not approved: text"), "growth": ("none", "Not reviewed")}
 
 
 @pytest.mark.parametrize("which", ["outlook", "catalog"])
@@ -713,9 +713,9 @@ def test_a_badge_is_green_only_where_every_kind_of_review_is_there(desk, found, 
 
     try:
         for of, pipeline, asset, words, colour in (
-            (found[which], "found", "claim/forecast_band", "Reviewed: text", "grey"),
-            (desk["outlook" if which == "own" else which], "outlook", "claim/band", "Reviewed: method, text", "green"),
-            (desk["outlook" if which == "own" else which], "outlook", "table/errors", "Reviewed: method", "green"),
+            (found[which], "found", "claim/forecast_band", "Reviewed: text (ai)", "grey"),
+            (desk["outlook" if which == "own" else which], "outlook", "claim/band", "Reviewed: method (ai), text (ai)", "green"),
+            (desk["outlook" if which == "own" else which], "outlook", "table/errors", "Reviewed: method (ai)", "green"),
         ):
             assert looks(of, f"/p/acme--{pipeline}/{asset}") == (words, colour)
             for address in (f"/{asset.partition('/')[0]}s", f"/p/acme--{pipeline}"):
@@ -969,7 +969,7 @@ def test_a_note_and_a_pipeline_say_how_the_reviews_of_their_numbers_stand(desk, 
         # The note cites seven numbers: two of the band, one each of three claims and two tables
         reader.open(desk[which], "/p/acme--outlook/note/outlook")
         assert "Of the 7 numbers it cites from claims and tables:" in page.locator("main header [data-standing-line]").inner_text()
-        assert _standing_line(page) == ["2 reviewed: method, text", "1 reviewed: method", "1 with a review out of date", "1 not approved", "2 not reviewed"]
+        assert _standing_line(page) == ["2 reviewed: method (ai), text (ai)", "1 reviewed: method (ai)", "1 with a review out of date", "1 not approved", "2 not reviewed"]
         rows = page.locator("#numbers-cited a")
         assert rows.count() == 6 and sorted(row.get_attribute("data-review") for row in rows.locator("[data-review]").all()) == ["none", "none", "not_approved", "out_of_date", "reviewed", "reviewed"]
         assert "2 numbers" in rows.filter(has_text="The band around the forecast").inner_text()
@@ -982,11 +982,96 @@ def test_a_note_and_a_pipeline_say_how_the_reviews_of_their_numbers_stand(desk, 
         # The pipeline: its four claims and two tables, and a badge on each of their rows
         reader.open(desk[which], "/p/acme--outlook")
         assert "Of its 6 claims and tables:" in page.locator("main header [data-standing-line]").inner_text()
-        assert _standing_line(page) == ["1 reviewed: method, text", "1 reviewed: method", "1 with a review out of date", "1 not approved", "2 not reviewed"]
+        assert _standing_line(page) == ["1 reviewed: method (ai), text (ai)", "1 reviewed: method (ai)", "1 with a review out of date", "1 not approved", "2 not reviewed"]
         assert page.locator("main [data-kind-list=Claim] [data-review]").count() == 4 and page.locator("main [data-kind-list=Table] [data-review]").count() == 2
         page.locator("main header [data-standing=out_of_date]").click()
         page.wait_for_function(in_view, arg=page.locator("main [data-kind-list] [data-review=out_of_date]").element_handle(), timeout=5_000)
         assert not reader.look()
+    finally:
+        reader.context.close()
+
+
+def test_a_count_under_a_pipelines_title_shows_what_it_counts(desk, browser, tmp_path):
+    """"1 not approved" went to the first ten claims, and the one it meant was on a later page of the list."""
+    def many(told):
+        records = told["records"]
+        at, like = next((i, one) for i, one in enumerate(records) if one["id"] == "acme/outlook:claim/growth")
+        records[at:at] = [{**like, "id": f"{like['id']}_{n}", "key": f"{like['key']}_{n}", "name": f"Growth {n}"} for n in range(12)]
+
+    reader = _Reader(browser, 1280, "light")
+    page = reader.page
+    page.set_viewport_size({"width": 1280, "height": 500})
+    rows, tables = page.locator("main [data-kind-list=Claim] [data-review]"), page.locator("main [data-kind-list=Table]")
+    try:
+        reader.open(_with(desk["outlook"], tmp_path / "many", many), "/p/acme--outlook?tab=readme")
+        page.locator("main header [data-standing=not_approved]").click()
+        page.wait_for_function("document.querySelector('main [data-only]')?.getBoundingClientRect().top < innerHeight", timeout=5_000)
+        assert rows.count() == 1 and rows.get_attribute("data-review") == "not_approved" and not tables.count()
+        assert "1 of 16 not approved" in page.locator("main [data-only]").inner_text()
+        assert not reader.look()
+        # Another count takes its place, in both lists, and there is a way back to all
+        page.locator("main header [data-standing=none]").click()
+        page.wait_for_function("document.querySelector('main [data-only]')?.innerText.startsWith('13 of 16 not reviewed')", timeout=5_000)
+        assert {row.get_attribute("data-review") for row in rows.all()} == {"none"} and tables.locator("[data-review]").count() == 1
+        page.locator("main [data-only] button").first.click()
+        page.wait_for_function("!document.querySelector('main [data-only]')", timeout=5_000)
+        assert rows.count() == 10 and tables.locator("[data-review]").count() == 2
+    finally:
+        reader.context.close()
+
+
+def test_a_table_that_a_note_shows_cut_says_so(sites, browser, tmp_path):
+    """The first twenty rows of a hundred looked like the whole table."""
+    def longer(told):
+        of = next(one for one in told["records"] if one["id"] == "acme/hostile:table/tt")
+        of["table"]["rows"] = [{**of["table"]["rows"][0], "portfolio": f"S{n}"} for n in range(100)]
+        of["table"]["row_count"] = 100
+        next(one for one in told["records"] if one["id"] == "acme/hostile:note/main")["cb_embeds"]["cb:table/fit"].update(id=of["id"], params={"pipe": "acme--hostile", "name": "tt"})
+
+    reader = _Reader(browser, 390, "light")
+    try:
+        reader.open(_with(sites["own"], tmp_path / "long", longer), "/p/acme--hostile/note/main")
+        said = reader.page.locator("main [data-cut]")
+        assert said.inner_text() == "20 of 100 rows. See all" and not reader.look()
+        said.locator("a").click()
+        reader.page.wait_for_function("location.hash.endsWith('/table/tt')", timeout=5_000)
+        reader.settle()
+        assert reader.page.locator("main").inner_text().count("0.42") >= 100
+    finally:
+        reader.context.close()
+
+
+@pytest.mark.parametrize("width", [1280, 390])
+def test_the_first_stop_of_the_tab_key_skips_the_menu(sites, browser, width):
+    """Fifteen stops of the menu came before the page's own first link, on every page."""
+    reader = _Reader(browser, width, "light")
+    page = reader.page
+    link = page.get_by_text("Skip to content")
+    try:
+        reader.open(sites["catalog"], "/claims")
+        assert link.bounding_box()["width"] <= 1
+        page.keyboard.press("Tab")
+        assert link.evaluate("e => e === document.activeElement") and link.bounding_box()["width"] > 80
+        at = page.evaluate("location.hash")
+        page.keyboard.press("Enter")
+        assert page.evaluate("[document.activeElement.tagName, location.hash]") == ["MAIN", at] and link.bounding_box()["width"] <= 1
+        page.keyboard.press("Tab")
+        assert page.evaluate("document.querySelector('main').contains(document.activeElement) && document.activeElement.tagName !== 'MAIN'")
+        assert not reader.look()
+    finally:
+        reader.context.close()
+
+
+@pytest.mark.parametrize("which", ["own", "catalog"])
+def test_a_link_to_a_heading_of_the_same_note_goes_there(sites, browser, which):
+    """`[a part](#second-heading)` was plain text in a catalog."""
+    reader = _Reader(browser, 1280, "light")
+    page = reader.page
+    try:
+        reader.open(sites[which], "/p/acme--hostile/note/main")
+        page.locator("main .prose-cb a", has_text="a part").first.click()
+        page.wait_for_function("[...document.querySelectorAll('main h2')].some((h) => { const top = h.getBoundingClientRect().top; return h.innerText === 'Second heading' && top >= 0 && top < innerHeight; })", timeout=5_000)
+        assert page.evaluate("location.hash").endswith("/note/main")
     finally:
         reader.context.close()
 
@@ -1006,7 +1091,7 @@ def test_a_number_of_a_pipeline_the_site_does_not_show_is_counted(desk, browser,
         reader.open(site, "/p/acme--outlook/note/outlook")
         said = reader.page.locator("main header [data-standing-line]").inner_text()
         assert "Of the 8 numbers it cites from claims and tables:" in said and said.endswith("1 of a pipeline that records no reviews")
-        assert _standing_line(reader.page) == ["2 reviewed: method, text", "1 reviewed: method", "1 with a review out of date", "1 not approved", "2 not reviewed"]
+        assert _standing_line(reader.page) == ["2 reviewed: method (ai), text (ai)", "1 reviewed: method (ai)", "1 with a review out of date", "1 not approved", "2 not reviewed"]
     finally:
         reader.context.close()
 
