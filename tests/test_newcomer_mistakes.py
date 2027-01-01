@@ -256,7 +256,7 @@ def test_a_second_build_of_a_site_waits_for_the_first(tmp_path, monkeypatch):
     assert os.path.isfile("docs/index.html")
 
 
-def test_a_run_whose_output_is_not_as_locked_says_to_lock_it_before_a_snapshot(tmp_path, monkeypatch):
+def test_a_run_whose_output_is_not_as_locked_says_to_lock_it_and_names_no_snapshot_yet(tmp_path, monkeypatch):
     folder = _repository(tmp_path / "x")
     monkeypatch.chdir(folder)
     monkeypatch.setenv("CHARTBOOK_STORE", str(tmp_path / "store"))
@@ -269,7 +269,7 @@ def test_a_run_whose_output_is_not_as_locked_says_to_lock_it_before_a_snapshot(t
     (folder / "in.txt").write_text("i,v\n1,3\n", encoding="utf-8", newline="\n")
     second = CliRunner().invoke(main, ["run", "--no-gc-reminder"])
     assert second.exit_code == 0, second.output
-    assert "t to change:\n  chartbook lock outputs --update\nCommit, then put it in your catalog, where other projects can read it too:\n  chartbook snapshot\n" in second.output
+    assert second.output.endswith("If the data was meant to change:\n  chartbook lock outputs --update\n"), second.output
 
 
 class TestANameThatIsNotDeclared:
