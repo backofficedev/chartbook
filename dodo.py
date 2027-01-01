@@ -252,7 +252,8 @@ def task_sphinx():
 
     return {
         "actions": [
-            f"sphinx-build -b html {DOCS_SRC} {DOCS_OUTPUT}",
+            # What Sphinx keeps between builds stays out of docs/, which is published: it has this computer's folders in it
+            f"sphinx-build -b html -d {PROJECT_ROOT / '_build' / 'doctrees'} {DOCS_SRC} {DOCS_OUTPUT}",
             copy_llms_file(llms_files[0], DOCS_OUTPUT / "llms.txt"),
             copy_llms_file(llms_files[1], DOCS_OUTPUT / "llms-full.txt"),
             copy_page_sources(DOCS_SRC, DOCS_OUTPUT),

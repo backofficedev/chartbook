@@ -6,17 +6,18 @@ the four public projects, builds and snapshots them, and builds the catalog. It 
 
 - ``_build/demo-catalog/``, the catalog's site, which a release puts at
   https://backofficedev.github.io/demo-catalog/ (docs_src/contributing.md, "Building a release");
-- ``docs_src/_static/examples/us-rates-outlook.pdf``, the paper, with a link into that catalog on each number.
+- ``docs_src/_static/examples/us-rates-outlook.pdf``, the paper, with a link into that catalog on each number;
+- ``docs_src/_static/screenshots/report-pdf-spread-*.png``, the picture of two of its pages on the docs' home page.
 
 ``--projects-in FOLDER`` clones them from a folder that holds the four, as they are committed there, for a release
 whose projects are not pushed yet. Each clone's ``origin`` is its GitHub address all the same, which gives a
-pipeline its ID and the catalog its links.
+pipeline its ID and the catalog its links, and what the paper cites of the others is read from that folder too.
 
 It publishes nothing. Before it writes either, it looks through both for what must not be public: this
 computer's folders and name, and email addresses. It stops where it finds one, or where a link of the
 PDF has no page in the catalog.
 
-It needs git, uv, the network, ``xelatex``, and the app that draws a site (``cd web && npm ci && npm run
+It needs git, uv, the network, ``xelatex``, ``pdftoppm`` (of Poppler), and the app that draws a site (``cd web && npm ci && npm run
 build``). Nothing under ``~/.chartbook`` is read or written: the home folder is a temporary one.
 """
 import argparse
@@ -31,6 +32,8 @@ import tempfile
 import zlib
 from pathlib import Path
 from urllib.parse import unquote
+
+from PIL import Image
 
 from chartbook.writers import react
 
@@ -49,6 +52,13 @@ Every file here is generated. To change one, see "The docs and the demo catalog"
 """
 SITE = Path("_build/demo-catalog")
 PDF = Path("docs_src/_static/examples/us-rates-outlook.pdf")
+#: The picture of the paper on the docs' home page, by the look of the site it is for: the colors around the pages and of their edge
+SPREAD = {
+    "light": ((243, 244, 246), (203, 213, 225)),
+    "dark": ((15, 23, 42), (51, 65, 85)),
+}
+#: The cover, and a page with a chart whose numbers are linked
+SPREAD_PAGES = (1, 8)
 #: Files of the shell and of Plotly, minified: no words of ours, and much that looks like an address
 _LIBRARIES = {"vendor", "assets"}
 _EMAIL = re.compile(rb"[A-Za-z0-9][A-Za-z0-9._%+-]*@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.(?:com|org|net|edu|gov|io|dev|local)\b")
@@ -79,6 +89,10 @@ def build(root: Path, projects_in: Path | None = None) -> tuple[Path, Path]:
     def typed(*command, cwd=root):
         subprocess.run(command, cwd=cwd, env=env, check=True)
 
+    if projects_in:
+        # The paper's lockfile names the commits of the projects it cites: those of the folder, where GitHub has older ones
+        for name in PROJECTS:
+            typed("git", "config", "--global", f"url.{(projects_in.resolve() / name).as_posix()}.insteadOf", f"https://github.com/backofficedev/{name}")
     typed(chartbook, "catalog", "init", "--title", "ChartBook Demo Catalog")
     for name in PROJECTS:
         clone(name, projects_in, root, typed)
@@ -91,6 +105,23 @@ def build(root: Path, projects_in: Path | None = None) -> tuple[Path, Path]:
     titled = rf"\AtBeginDocument{{\hypersetup{{pdftitle={{{TITLE}}}}}}}\input{{main.tex}}"
     typed("xelatex", "-interaction=batchmode", "-halt-on-error", "-jobname=main-proofread", titled, cwd=paper)
     return home / ".chartbook" / "docs", paper / "main-proofread.pdf"
+
+
+def picture(pdf: Path, scratch: Path, to: Path) -> None:
+    """Two pages of the paper side by side, for the docs' home page: one file for each look of the site."""
+    pages = []
+    for page in SPREAD_PAGES:
+        subprocess.run(["pdftoppm", "-r", "150", "-f", str(page), "-l", str(page), "-singlefile", "-png", str(pdf), str(scratch / f"page-{page}")], check=True)
+        with Image.open(scratch / f"page-{page}.png") as image:
+            pages.append(image.convert("RGB").resize((round(image.width * 838 / image.height), 838), Image.Resampling.LANCZOS))
+    width = pages[0].width + 4
+    for look, (around, edge) in SPREAD.items():
+        spread = Image.new("RGB", (2 * width + 80, 896), around)
+        for at, page in enumerate(pages):
+            left = 28 + at * (width + 24)
+            spread.paste(edge, (left, 27, left + width, 27 + 842))
+            spread.paste(page, (left + 2, 29))
+        spread.save(to / f"report-pdf-spread-{look}.png", optimize=True)
 
 
 def pdf_text(pdf: Path) -> bytes:
@@ -151,8 +182,9 @@ def main() -> None:
     arguments = parser.parse_args()
     if not react.is_installed():
         sys.exit("The app that draws a site is not built. In web/: npm ci, then npm run build.")
-    if not shutil.which("xelatex"):
-        sys.exit("The PDF needs xelatex, and there is none on PATH.")
+    for needed in ("xelatex", "pdftoppm"):
+        if not shutil.which(needed):
+            sys.exit(f"The PDF and its picture need {needed}, and there is none on PATH.")
     with tempfile.TemporaryDirectory(prefix="cbdemo-") as scratch:
         root = Path(scratch)
         site, pdf = build(root, arguments.projects_in)
@@ -165,6 +197,7 @@ def main() -> None:
         (arguments.site / "README.md").write_text(README, encoding="utf-8", newline="\n")
         arguments.pdf.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(pdf, arguments.pdf)
+        picture(pdf, root, Path("docs_src/_static/screenshots"))
     size = sum(file.stat().st_size for file in arguments.site.rglob("*") if file.is_file())
     print(f"Wrote {arguments.site.as_posix()} ({size / 1e6:.0f} MB) and {arguments.pdf.as_posix()} ({arguments.pdf.stat().st_size / 1e3:.0f} KB)")
 

@@ -154,7 +154,7 @@ if importlib.util.find_spec("sphinx_clarity_theme") is not None:
             },
         ],
         "edit_page_label": "Edit on GitHub",
-        "edit_page_url": "https://github.com/backofficedev/chartbook/edit/main/docs_src/{path}",
+        "edit_page_url": "https://github.com/backofficedev/chartbook/edit/main/docs_src/$FILENAME$",
     }
     # Custom CSS (minimal additions on top of Clarity's native Tailwind/DaisyUI defaults)
     html_css_files = [

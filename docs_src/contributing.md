@@ -280,16 +280,16 @@ cd ..
 uv run python docs_src/_demo/make_demo_catalog.py
 ```
 
-It clones the four public repositories into a temporary folder, and takes some five minutes. It needs `xelatex`. Where the four are ready for the release on your computer and not pushed yet, add `--projects-in FOLDER`, the folder that holds them: it clones what is committed there. It writes two things:
+It clones the four public repositories into a temporary folder, and takes some five minutes. It needs `xelatex` and `pdftoppm` (of Poppler). Where the four are ready for the release on your computer and not pushed yet, add `--projects-in FOLDER`, the folder that holds them: it clones what is committed there. It writes:
 
-- `docs_src/_static/examples/us-rates-outlook.pdf`, which is committed to `main` and reaches the site with the docs;
+- `docs_src/_static/examples/us-rates-outlook.pdf`, and the picture of it on the docs' home page, which are committed to `main` and reach the site with the docs;
 - `_build/demo-catalog/`, some 130 MB, which is not committed to `main`.
 
-It stops, and writes neither, where one of them holds a folder of your computer, its name or an email address, or where a link of the PDF has no page in the catalog.
+It stops, and writes nothing, where one of them holds a folder of your computer, its name or an email address, or where a link of the PDF has no page in the catalog.
 
 At a release:
 
-1. Run the script before the tag, at the version to be released: the foot of each page of the catalog says which ChartBook made it. Commit the PDF.
+1. Run the script before the tag, at the version to be released: the foot of each page of the catalog says which ChartBook made it. Commit the PDF and the picture.
 2. Put the catalog in its repository, as one commit in place of the earlier one, so that the repository does not grow by some 40 MB each time:
 
    ```bash
