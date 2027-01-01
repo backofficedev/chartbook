@@ -38,6 +38,7 @@ Charts can be written in `chartbook.toml`, with no script, and go into a paper a
 
 - In a name, a caption or a value that `chartbook export tex` writes, `<`, `>`, `|` and `"` are printed as they are. With LaTeX's default fonts `<` came out as `¡`. `≥`, `≤`, `−` and Greek letters no longer stop pdfLaTeX.
 - A link in a write-up to a chart of a pinned project, `cb:acme/rates:chart/yields`, is checked against its snapshot. It was called broken unless that project locked the chart.
+- A link whose address has a space in it, such as `[9%](cb:claim/holders#Mutual funds)`, is a problem in `chartbook run --check`. Markdown shows it as plain text, and its number was not checked.
 - The small picture of a chart with two vertical axes gives each its own scale, and bars that stand side by side do so there.
 
 ## [0.9.2] - 2027-01-01
