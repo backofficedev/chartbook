@@ -301,6 +301,26 @@ class TestASnapshotOfACommitNobodyElseHas:
         _git(pushed, "push", "-q")
         assert "not pushed" not in self._made(pushed, monkeypatch)
 
+    @pytest.mark.parametrize("first, then", [("", ""), ("", "ben@example.invalid"), ("Ben@example.invalid", "ben@example.invalid")])
+    def test_ones_own_notes_are_no_other_person(self, pushed, tmp_path, monkeypatch, first, then):
+        """Where git had no email, a note names the login, which was taken for somebody else: "Others use this store", of one's own."""
+        from chartbook.config import get_person, get_person_said
+        from chartbook.store import default_store
+
+        def git_knows(email: str) -> None:
+            (tmp_path / "who").write_text(f"[user]\n\tname = Ben\n{f'{chr(9)}email = {email}' if email else ''}\n", encoding="utf-8")
+            monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "who"))
+            monkeypatch.chdir(tmp_path)
+            assert get_person() == email
+
+        git_knows(first)
+        self._used_by(get_person_said())
+        git_knows(then)
+        assert [root.person for root in default_store().roots()] != []
+        assert "Others use this store" not in self._made(pushed, monkeypatch)
+        self._used_by("lee@example.invalid")
+        assert "Others use this store" in self._made(pushed, monkeypatch)
+
     def test_a_branch_never_pushed_is_told_where_to_go(self, pushed, monkeypatch):
         """git refuses a plain ``git push`` of a new branch, which is what a worktree has."""
         self._used_by("lee@example.invalid")

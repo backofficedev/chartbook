@@ -753,17 +753,23 @@ def _git_says_of_the_user(key: str, folder: Union[str, Path, None] = None) -> st
 
 def get_person_said() -> str:
     """Who this user is, for a note, which always names someone: :func:`get_person`, or the name they log in with and their computer's."""
+    return get_person() or _login_and_computer()
+
+
+def _login_and_computer() -> str:
     import getpass
     import socket
 
-    person = get_person()
-    if person:
-        return person
     try:
         login = getpass.getuser()
     except (ImportError, KeyError, OSError):
         login = "someone"
     return f"{login} on {socket.gethostname()}"
+
+
+def is_this_user(name: str) -> bool:
+    """Whether the person a store's note names is this user: by their email, or by their login here, which a note has that was written when git had no email."""
+    return same_person(name, get_person()) or same_person(name, _login_and_computer())
 
 
 def same_person(one: str, other: str) -> bool:

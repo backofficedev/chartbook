@@ -6431,15 +6431,15 @@ _LEFT_THE_NEWEST = {
 def _others_wait_for_its_commit(report, folder) -> bool:
     """Whether a snapshot went to a store that other people use, by the notes in it, from a commit that is on no remote: git is asked first, and a store only then."""
     from chartbook import snapshot as snapshots
-    from chartbook.config import get_person, same_person
+    from chartbook.config import is_this_user
     from chartbook.store import StoreError, default_store
 
     if not snapshots.not_pushed(folder, report.snapshot.commit):
         return False
     with contextlib.suppress(StoreError, OSError, ValueError):  # it is a remark: a store that cannot say who uses it has said so to the snapshot
-        person, stores = get_person(), default_store()
+        stores = default_store()
         written = [one.store for one in getattr(stores, "entries", ()) if one.name in report.stores] or [stores]
-        return any(root.person and not same_person(root.person, person) for one in written for root in one.roots())
+        return any(name and not is_this_user(name) for name in {root.person for one in written for root in one.roots()})
     return False
 
 
@@ -12421,16 +12421,16 @@ catalog.commands.pop("add", None)
 
 def _others_who_read(stores, pipeline: str, to: str) -> dict:
     """Whose projects, but this user's own, the notes say read a pipeline in each store but the one it is moved to, by the store's name: ``lee@example.edu, course/hw2``."""
-    from chartbook.config import get_person, same_person
+    from chartbook.config import is_this_user
     from chartbook.store import StoreError
 
-    person, found = get_person(), {}
+    found: dict = {}
     for entry in stores.entries:
         if entry.name == to:
             continue
         with contextlib.suppress(StoreError, OSError, ValueError):  # what cannot be read, the move itself says
             for root in entry.store.roots():
-                if root.person and not same_person(root.person, person) and any(item[0] == pipeline for item in root.snapshots or ()):
+                if root.person and any(item[0] == pipeline for item in root.snapshots or ()) and not is_this_user(root.person):
                     found.setdefault(entry.name, set()).add((root.person, root.project))
     return found
 
