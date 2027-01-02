@@ -1169,7 +1169,7 @@ def _log_ticks(low: float, high: float) -> list[float]:
         steps = steps_of([begins, ends])
         if begins > 0 and steps is not None and ends / begins <= 4:
             return [float(f"{begins + i * steps[1]:.12g}") for i in range(steps[0] + 1)]
-    first, last = math.floor(math.log10(low) + 1e-9), math.ceil(math.log10(high) - 1e-9)
+    first, last = math.floor(math.log10(low) + 1e-12), math.ceil(math.log10(high) - 1e-12)
     every = [float(f"{of}e{power}") for power in range(first, last + 1) for of in (1, 2, 5)]
     under, over = max(one for one in every if one <= low * (1 + 1e-9)), min(one for one in every if one >= high * (1 - 1e-9))
     within = [one for one in every if under <= one <= over]

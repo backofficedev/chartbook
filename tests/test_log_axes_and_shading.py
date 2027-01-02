@@ -544,3 +544,17 @@ shade = [{ label = "Recession", x = ["2020-02", "2020-04"] }]
     lim = shown.limited(drawn_fig, {"x_range": "2024-01..2024-12"})
     assert [s for s in lim["layout"]["shapes"] if s.get("type") == "rect"] == []
     assert lim["layout"]["showlegend"] is True
+
+
+def test_log_ticks_near_powers_of_ten_never_raise_value_error():
+    # Values just below/above powers of ten (where log10 tolerance 1e-9 was wider than linear 1e-9)
+    for lo, hi in ((0.999999998, 10.0), (99.9999998, 1000.0), (1.0, 100_000_000.2)):
+        ticks = textcharts._log_ticks(lo, hi)
+        assert ticks[0] <= lo * (1 + 1e-9)
+        assert ticks[-1] >= hi * (1 - 1e-9)
+        ends = textcharts.log_ends([lo, hi])
+        assert ends[0] <= lo * (1 + 1e-9) and ends[1] >= hi * (1 - 1e-9)
+    df = pl.DataFrame({"date": [date(2020, 1, 1), date(2021, 1, 1)], "v": [99.9999998, 1000.0]})
+    fig = _mk("growth", {"data": "dataframe/d", "y": ["v"], "y_scale": "log"}, df, {"date_col": "date"})
+    assert fig["layout"]["yaxis"]["type"] == "log"
+    assert shown.ranges(fig, {"y_range": "99.9999998..1000"})["yaxis"] == [99.9999998, 1000.0]
