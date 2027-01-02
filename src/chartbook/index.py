@@ -608,7 +608,8 @@ def _series_records(
     for key in sorted(set(declared) - seen):
         table = declared[key]
         column = table.get("column", key)
-        if columns is not None:
+        # The date column may be given a name and a unit too, and is there
+        if columns is not None and column not in {c["name"] for c in columns}:
             warnings.warn(
                 f"{where}: series {key!r} names the column {column!r}, which "
                 f"the dataframe does not have.",

@@ -57,6 +57,7 @@ If your project has charts, read the first list. Snapshots, stores, pins and rev
 - `chartbook review ls` gives a program no line to type where the rule asks for a person's review. The line it gave recorded an AI's, which does not meet the rule. With `--json`, `to_type` is null there.
 - `chartbook lock inputs` no longer says that `chartbook.lock` was changed by hand where git never had a table's display file, and `--check` warns of it and does not fail.
 - After data that `chartbook run` did not write changed on purpose, `chartbook snapshot --as-is` and `chartbook lock outputs --update` name the line that locks it, `chartbook lock outputs --as-is --update`. Each named another that was refused.
+- A `series` table that names the date column is no longer said to name one that the dataframe does not have.
 - After `mode = "results"` is taken out of `[dependencies]`, a read of a dataframe names the one step that is left, `chartbook lock inputs --update KEY`.
 - **The list for a paper's reviewer says of each asset what `chartbook audit` says of it.** In the workbook that `chartbook claims check-tex --appendix` writes, some claims had "—" for what they were made from, and a chart had no data, no fingerprint and no reviews.
 - `chartbook audit acme/rates:table/errors`, of a table of a dependency, says what the table was made from.

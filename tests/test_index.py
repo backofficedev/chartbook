@@ -412,6 +412,15 @@ class TestSeries:
             ("category", "category"),
         ]
 
+    def test_the_date_column_may_have_a_name_and_a_unit(self, project):
+        """It was said to be a column that the dataframe does not have."""
+        date_col = tomli.loads((project / "chartbook.toml").read_text(encoding="utf-8"))["dataframes"]["dataframe_0"]["date_col"]
+        _edit_toml(project, lambda config: config["dataframes"]["dataframe_0"].update(series={"day": {"name": "Day of the auction", "column": date_col}}))
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            series = _of_kind(_build(project), "Series")
+        assert "day" in [one["id"].split("#")[1] for one in series]
+
     def test_declared_series_of_a_missing_column_warns(self, project):
         def edit(config):
             config["dataframes"]["dataframe_0"]["series"] = {
