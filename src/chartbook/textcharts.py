@@ -181,7 +181,10 @@ _A_NOTE = "What stands under a chart is its `caption`. Write it there."
 _ITS_LIMITS = "A chart is drawn whole, and a claim or a note shows a part of it: under the claim, `shown_by` with these limits."
 _A_LABEL = 'A label belongs to a line: y.dgs10 = { label = "10-year" }.'
 _ITS_AXIS = 'An axis says the unit of its series, which the dataframe declares: series.dgs10 = { name = "10-year", unit = "pct" }.'
-_A_LOOK = "Charts written as text have one look. For another, draw the chart with a script."
+_A_LOOK = "The charts of a project have one look, `chart_style` under `[project]`. For a chart that looks otherwise, draw it with a script."
+_TWO_KINDS = "`y` is drawn as lines or, with type = \"bar\", as bars side by side, and `y2` as lines. For another kind of chart, draw it with a script."
+_IN_THE_BUILD = "A chart draws the numbers as they are. Make the column in the script that writes the dataframe."
+_ON_THE_DATAFRAME = "That is said where the dataframe is declared. Of a chart, `data` names the dataframe, `x` the column along the bottom, and `y` the columns to draw."
 _A_PIVOT = 'For a long table with one entity column, reshape it with `pivot`: pivot = { on = "country", values = "spread" }.'
 _A_SHADE = 'Shade explicit intervals with `shade`: shade = [{ label = "Recession", x = ["2020-02", "2020-04"] }] or { label = "NBER recessions", data = "dataframe/recessions", start = "peak", end = "trough" }.'
 _ROWS = "A chart is drawn of every row. Make a dataframe of the rows you want in the build, and name that one."
@@ -191,18 +194,46 @@ _NOT_READ = {_bare(key): why for key, why in {
     "subtitle": _A_NOTE, "note": _A_NOTE, "notes": _A_NOTE,
     "sources": "The line of sources is made from the `sources` of its dataframes. To write the whole line yourself, use `sources_line`.",
     **{key: _ITS_LIMITS for key in ("x_range", "y_range", "y2_range", "range", "start", "end", "begin", "since", "until", "from", "to", "x_lim", "y_lim", "y2_lim", "x_limits", "y_limits", "x_min", "x_max", "y_min", "y_max")},
+    **{key: 'For a log axis, write y_scale = "log".' for key in ("log", "scale", "log_y", "y_log", "log_scale")},
     "legend": "A chart of more than one line has a legend by itself, with the `label` of each line, or else its name.",
     "y3": "A chart has two vertical axes, `y` and `y2`. Make two charts.",
     "y2_scale": 'The axis on the left can be a log one, y_scale = "log", in a chart without `y2`.',
-    **{key: 'For a log axis, write y_scale = "log".' for key in ("log", "scale", "log_y", "y_log")},
     "recessions": _A_SHADE, "shading": _A_SHADE, "shaded": _A_SHADE,
     "label": _A_LABEL, "labels": _A_LABEL, "formula": 'A formula belongs to a line: y.slope = "dgs10 - dgs2".',
     "unit": _ITS_AXIS, "x_label": _ITS_AXIS, "y_label": _ITS_AXIS, "y2_label": _ITS_AXIS,
-    "color": _A_LOOK, "colors": _A_LOOK, "style": _A_LOOK, "width": _A_LOOK, "height": _A_LOOK,
+    "chart_style": _A_LOOK, "shown_by": "A claim says which chart it shows, with `shown_by`. Write it there.",
+    **{key: _ON_THE_DATAFRAME for key in ("date_col", "series", "key_col", "key_cols", "columns", "table", "table_path", "source", "format", "read_options", "trained_on")},
+    **{key: "What is written of a chart is its `docs`, or the file that `docs_path` names." for key in ("body", "body_path")},
+    "order_by": _IN_THE_BUILD, "sort": _IN_THE_BUILD,
     "filter": _ROWS, "where": _ROWS, "query": _ROWS,
     "pick": _A_PIVOT, "picks": _A_PIVOT, "value": _A_PIVOT, "values": _A_PIVOT,
     "by": _A_PIVOT, "hue": _A_PIVOT, "color_by": _A_PIVOT, "group": _A_PIVOT, "group_by": _A_PIVOT, "lines": _A_PIVOT, "entity": _A_PIVOT,
 }.items()}
+#: Words of these that a field of one's own may have too, as `sample_size` does: they are a drawing's where they are the whole of it
+_WORDS_OF_ANY = frozenset({"size", "text", "range", "window", "mean", "average", "mode", "box", "mark", "right", "left", "style", "shift", "width", "height", "area", "scaled", "trace", "symbol", "symbols", "band", "bands", "background", "layout"})
+#: Words that a field of a drawing library has, of Plotly, matplotlib, Vega or ggplot: whoever writes one means it to be drawn, and no list has them all
+_WORDS_OF_A_DRAWING = (
+    (re.compile(r"(stack|stacked|stackgroup|bar|bars|barmode|barstack|dodge|mode|mark|marks|scatter|area|fill|filled|pie|heatmap|histogram|hist|bins|box|orientation|horizontal|facet|facets|subplot|subplots|trace|traces|encoding)"), _TWO_KINDS),
+    (re.compile(r"([xy]2?axis2?|axis|axes|[xy]2?ticks?|ticks?|ticklabels|tickformat|secondary|twinx|right|left)"), "A chart makes its own axes and their marks. " + _ITS_AXIS + " What is read on the right is `y2`."),
+    (re.compile(r"(annotations?|annotate|text|[hv]lines?|(ax)?[hv]rect|(ax)?[hv]span|ax[hv]line|arrows?|shapes?|band|bands)"), "A chart has no words or lines of its own on it. " + _A_SHADE + " For more, draw the chart with a script."),
+    (re.compile(r"(limits?|domain|range|rangeslider|rangemode|zoom|[xy]window|window)"), _ITS_LIMITS),
+    (re.compile(r"(colou?rs?|colou?rscale|colou?rway|palette|cmap|theme|template|style|font|fonts|fontsize|size|figsize|width|height|aspect|dpi|margins?|opacity|alpha|dash|dashes|dashed|linestyle|linewidth|linestyles|markers?|markersize|symbols?|grid|gridlines|background|layout|hover|hovermode|hovertemplate|tooltips?|smooth|interpolate|interpolation|spline)"), _A_LOOK),
+    (re.compile(r"(rolling|lag|lags|shift|diff|cumulative|cumsum|normali[sz]ed?|rebased?|resample|aggregate|agg|average|mean|transform|scaled?)"), _IN_THE_BUILD),
+)
+
+
+def _why_not_read(key: str, said: object = None) -> Optional[str]:
+    """Why a field that somebody gave a chart written as text does nothing, and what to do; None of one that is read, and of one of their own, such as ``author``."""
+    from chartbook.manifest import _ASSET_KEYS
+
+    if key in SPEC_KEYS or key == "series" and isinstance(said, list):  # the names of its series, which its page lists
+        return None
+    if _bare(key) in _NOT_READ or key in _ASSET_KEYS or key.startswith("_"):
+        return _NOT_READ.get(_bare(key))
+    words = {_bare(key)} | {word.casefold() for word in re.findall(r"[A-Z]?[a-z0-9]+|[A-Z]+", key)} - _WORDS_OF_ANY
+    if "legend" in words:
+        return _NOT_READ["legend"]
+    return next((why for pattern, why in _WORDS_OF_A_DRAWING if any(pattern.fullmatch(word) for word in words)), None)
 
 
 def paths_of(name: str) -> tuple[str, str]:
@@ -298,7 +329,7 @@ def read_spec(name: str, entry: Mapping[str, Any]) -> Spec:
         raise TextChartError('A chart with a log axis has no `y2`: the numbers of the two would not stand at the same lines. Make two charts.')
     shade = _read_shade(entry, log=scale == "log")
     for key in entry:
-        why = None if key in SPEC_KEYS else _NOT_READ.get(_bare(key))
+        why = _why_not_read(key, entry[key])
         if why is not None:
             raise TextChartError(f"`{key}` is not read. {why}")
     for key in ("caption", "sources_line"):
