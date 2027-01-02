@@ -2850,23 +2850,29 @@ def warn_of_picture_files(manifest: dict, base_dir: Path) -> None:
 
 
 def warn_of_charts_with_no_source(manifest: dict, base_dir: Path) -> None:
-    """Say which charts written as text have no line of sources under them: no dataframe behind them names one."""
+    """Say which charts written as text have no line of sources under them, since no dataframe behind them names one, and which have a project in it in the place of its sources."""
     from chartbook.sourcing import sources_behind, sources_line
     from chartbook.textcharts import names_in
 
     for pipeline_id, pipeline_dir in get_pipeline_dirs(manifest).items():
         pipeline_manifest = get_pipeline_manifest(manifest, pipeline_id)
         for name in names_in(pipeline_manifest):
-            data = pipeline_manifest["charts"][name]["data"]
-            # (Of one that is not pinned yet, or whose version is not here, nothing can be said: that is said of it elsewhere)
-            unknown = [] if pipeline_manifest["charts"][name].get("sources_line") else sources_behind("chart", name, pipeline_manifest, pipeline_dir).silent
+            entry = pipeline_manifest["charts"][name]
+            data = entry["data"]
+            _, unknown, not_read = ([], [], {}) if entry.get("sources_line") else sources_behind("chart", name, pipeline_manifest, pipeline_dir)
+            if not_read:
+                warnings.warn(
+                    f"[charts.{name}]: the sources of {' and '.join(not_read)} are not known here, so the chart's line of sources has "
+                    f"{', '.join(f'data of {one}' for one in not_read)!r}. You can give the chart a sources_line. {next(iter(not_read.values()))}",
+                    UserWarning, stacklevel=2,
+                )
             if unknown:
                 warnings.warn(
                     f"[charts.{name}]: {' and '.join(unknown)} does not say where its data are from, so the chart's line of sources has "
                     f"{', '.join(f'data of {one}' for one in unknown)!r}. Its owner can add `sources`, or you can give the chart a sources_line.",
                     UserWarning, stacklevel=2,
                 )
-            elif sources_line("chart", name, pipeline_manifest, pipeline_dir) is None:
+            elif not not_read and sources_line("chart", name, pipeline_manifest, pipeline_dir) is None:
                 warnings.warn(
                     f"[charts.{name}]: nothing says where its data are from, so it has no line of sources. Give {data} its sources, "
                     f'such as sources = ["FRED"], or the chart a sources_line.', UserWarning, stacklevel=2,

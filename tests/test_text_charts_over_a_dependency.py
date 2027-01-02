@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 from datetime import date, datetime, timedelta, timezone
@@ -215,6 +216,15 @@ def test_the_sources_of_a_third_project_are_followed_where_it_is_pinned_here_too
     said = _typed(last, "run") + _typed(last, "run", "--check")
     assert _drawn(last)[1] == ("Sources: FRED, ICE" if pinned else "Sources: data of bank/macro")
     assert "does not say where its data are from" not in said
+    # Whenever the line has a project in the place of its sources, the check says so, and what brings them
+    told = re.search(r'the sources of bank/macro are not known here, so the chart\'s line of sources has .data of bank/macro.*Name bank/macro under \[dependencies\] as bank/middle does', _typed(last, "run", "--check"), re.S)
+    assert (told is None) is pinned
+    if told:
+        text = (last / "chartbook.toml").read_text(encoding="utf-8")
+        _write(last / "chartbook.toml", text.replace("[dependencies]\n", '[dependencies]\n"bank/macro" = {}\n'))
+        _typed(last, "lock", "inputs")
+        _typed(last, "run")
+        assert _drawn(last)[1] == "Sources: FRED, ICE" and "data of" not in _typed(last, "run", "--check")
 
 
 # --- what a review of the method covers -----------------------------------------------------------

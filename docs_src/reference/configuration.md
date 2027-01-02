@@ -527,7 +527,7 @@ ChartBook writes it from the `sources` of each dataframe the chart depends on, e
 sources_last = "Authors' analysis"
 ```
 
-It begins with `Sources:` also where there is one. To write the line yourself, put `sources_line = "Source: Refinitiv"` on the chart: it is printed as you typed it. Where a chart written as text has no source to name, `chartbook run --check` warns. It warns too where another project does not say the sources of its data: the line then has `data of acme/rates`.
+It begins with `Sources:` also where there is one. To write the line yourself, put `sources_line = "Source: Refinitiv"` on the chart: it is printed as you typed it. Where a chart written as text has no source to name, `chartbook run --check` warns. It warns too where another project does not say the sources of its data, or they are not known here, as of a project that only your dependency reads: the line then has `data of acme/rates`.
 
 Where a chart is not drawn, its page says why. Give it a `preview_path` that is a `.png`, and that picture is shown in its place, on its page and on its card.
 
