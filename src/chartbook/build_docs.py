@@ -11,7 +11,7 @@ from typing import Optional
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
-from chartbook import _say, chartstyle, hashing, index, jsonfile, sitefiles
+from chartbook import _say, chartstyle, hashing, index, jsonfile, looking, sitefiles
 from chartbook.config import site_look_of
 from chartbook.diagnostics import generate_metadata_diagnostics
 from chartbook.errors import MissingSourceFilesError, ValidationError, handle_validation_error
@@ -509,30 +509,40 @@ def _refuse_unreadable(built: dict) -> None:
 
 
 def warn_of_wrong_links(manifest: dict, project_dir: Path, broken: bool = True, *, tex: bool = False) -> None:
-    """Say, in one warning, that links in the text of this site lead nowhere, or cite a number that is not the stored one, and what lists them.
+    """Say, in one warning, that links in the text of this site lead nowhere, or cite a number that is not the stored one or whose stored value is gone, and what lists them.
 
     The site is built all the same: it is how its author looks at a draft.
 
     :param broken: Whether links that lead nowhere are looked for too.
     :param tex: Whether the paper's ``\\cbcheck`` numbers are looked at too, as for a snapshot, which is of the paper as well.
     """
-    from chartbook.check import LINKS_NAMED, broken_links, shown_file, wrong_numbers
+    from chartbook.check import LINKS_NAMED, GoneNumber, broken_links, place_of, shown_file, wrong_numbers
     from chartbook.run import in_its_folder
 
     nowhere = broken_links(manifest, project_dir) if broken else []
     said = [f"{_say.count(len(nowhere), 'broken `cb:` link')}: {_say.a_few(nowhere, LINKS_NAMED)}."] if nowhere else []
+    base = Path(project_dir).resolve()
+    uncompared: list = []
     try:
-        wrong = wrong_numbers(manifest, project_dir, tex=tex)
+        wrong = wrong_numbers(manifest, project_dir, tex=tex, uncompared=uncompared)
     except Exception:  # noqa: BLE001 - what cannot be checked, `chartbook run --check` says; it stops no site
         wrong = []
+    # Of a link that leads nowhere, its number is not said again
+    gone = [problem for problem in uncompared if isinstance(problem, GoneNumber) and place_of(problem, base) not in nowhere]
     if wrong:
-        pages = list(dict.fromkeys(shown_file(problem.file, Path(project_dir).resolve()) for problem in wrong))
+        pages = list(dict.fromkeys(shown_file(problem.file, base) for problem in wrong))
         said.append(
             f"{_say.count(len(wrong), 'number')} cited in {_say.a_few(pages)} {'is' if len(wrong) == 1 else 'are'} not the stored "
             f"{'one' if len(wrong) == 1 else 'ones'}."
         )
+    if gone:
+        pages = list(dict.fromkeys(shown_file(problem.file, base) for problem in gone))
+        said.append(
+            f"{_say.count(len(gone), 'number')} cited in {_say.a_few(pages)} {'has a stored value' if len(gone) == 1 else 'have stored values'} "
+            f"that {'is' if len(gone) == 1 else 'are'} gone or cannot be read."
+        )
     if said:
-        _say.warning(_say.then("\n".join([*said, f"To see {'it' if len(nowhere) + len(wrong) == 1 else 'each'}:"]), f"chartbook run --check{in_its_folder(project_dir)}"))
+        _say.warning(_say.then("\n".join([*said, f"To see {'it' if len(nowhere) + len(wrong) + len(gone) == 1 else 'each'}:"]), f"chartbook run --check{in_its_folder(project_dir)}"))
 
 
 def _draw_its_text_charts(manifest: dict, project_dir: Path) -> None:
@@ -552,6 +562,7 @@ def _draw_its_text_charts(manifest: dict, project_dir: Path) -> None:
             continue
 
 
+@looking.fetches()
 def generate_docs(
     output_dir: Path,
     project_dir: Path,

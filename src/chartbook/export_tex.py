@@ -57,7 +57,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, Iterator, Optional, Union
 
-from chartbook import _say, shown, units
+from chartbook import _say, looking, shown, units
 from chartbook.errors import DependencyNotDeclaredError
 from chartbook.replacing import replace_when_let
 
@@ -587,6 +587,7 @@ MACROS = r"""\newif\ifcbLinks
 """
 
 
+@looking.fetches()
 def export_tex(
     project_dir: Union[str, Path],
     output: Union[str, Path],

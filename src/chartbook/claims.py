@@ -1478,7 +1478,8 @@ def load_from_location(ref_text: str, location: ClaimLocation) -> ClaimData:
             raise FileNotFoundError(
                 f"Claim {ref_text!r} declares data_path, but no file exists at {location.path}."
             )
-        raw_data = read_data_file(location.path)
+        with hashing.refusing_a_pointer(location.path):
+            raw_data = read_data_file(location.path)
         items = parse_toml_payload(raw_data, where=str(location.path))
     elif data_format == "csv":
         if location.path is None or not looking.is_file(location.path):
@@ -1488,13 +1489,14 @@ def load_from_location(ref_text: str, location: ClaimLocation) -> ClaimData:
         key_col = entry.get("key_col")
         if not isinstance(key_col, str) or not key_col:
             raise ValueError(f"Claim {ref_text!r} uses table_path without a key_col.")
-        table = parse_csv_payload(
-            location.path,
-            key_col,
-            units_map=entry.get("units"),
-            bounds_map=entry.get("bounds"),
-            where=str(location.path),
-        )
+        with hashing.refusing_a_pointer(location.path):
+            table = parse_csv_payload(
+                location.path,
+                key_col,
+                units_map=entry.get("units"),
+                bounds_map=entry.get("bounds"),
+                where=str(location.path),
+            )
     elif data_format == "inline":
         if location.path is not None and location.path.name in ("data.json", "values.json") and looking.is_file(location.path):
             raw_vals = read_data_file(location.path)
@@ -1801,6 +1803,8 @@ class TexCheckResult:
     fault: Optional[str] = None
     #: What to write in place of ``hit.written``: the stored value in its unit, places and markup; None where none would be right
     expected: Optional[str] = None
+    #: Whether it cites a value that there is no more (:func:`is_gone`)
+    gone: bool = False
 
 
 _VERBATIM_ENVS = frozenset({
@@ -3432,6 +3436,32 @@ def _not_pinned_in_a_check(error: BaseException) -> bool:
     return reading_only() and isinstance(error, AssetNotPinnedError) and error.reason in ("no_lockfile", "not_fetched")
 
 
+def valued(held: ClaimValue, part: str) -> ClaimValue:
+    """*held*, the value that a text cites by *part*; of a cell that is empty there is none to compare with.
+
+    :raises KeyError: It is empty.
+    """
+    if held.value is None:
+        raise KeyError(f"#{part} is empty: there is no value to compare with.")
+    return held
+
+
+def is_gone(error: BaseException) -> bool:
+    """Whether a read failed because there is no such value any more: its asset, its key or its point is gone, its file cannot be read, or its chart cannot be drawn of its data.
+
+    Not where it is only not here: a file or a chart that is not built, a pin
+    or a fetch that this computer lacks, a store that cannot be reached. Then
+    nothing is known of the value, and a review of a text that cites it stands.
+    """
+    from chartbook.errors import AssetNotDeclaredError, AssetNotPinnedError
+    from chartbook.store import StoreError
+    from chartbook.textcharts import DataNotThereError
+
+    if isinstance(error, AssetNotPinnedError):  # the version that is pinned has no such asset, or never gives one of its kind
+        return error.reason in ("not_in_lockfile", "results_only")
+    return isinstance(error, (KeyError, ValueError, TypeError, AssetNotDeclaredError)) and not isinstance(error, (StoreError, DataNotThereError))
+
+
 def _unchecked_said(error: BaseException, asset: AssetRef) -> tuple[str, str]:
     """What a check says of a citation it could not read for want of a pin or a fetch, and the short reason for its summary."""
     if getattr(error, "reason", None) == "not_fetched":
@@ -3542,7 +3572,7 @@ def check_tex_files(
                         raise TypeError(f"{whole_key!r} is not a claim.")
                     loaded_cache[whole_key] = load_from_location(whole_key, loc)
             claim_data = loaded_cache[whole_key]
-            cv = claim_data.get_part(asset.part)
+            cv = valued(claim_data.get_part(asset.part), asset.part)
         except Exception as err:  # noqa: BLE001
             if _not_pinned_in_a_check(err):
                 said, why = _unchecked_said(err, asset)
@@ -3562,6 +3592,7 @@ def check_tex_files(
                     resolved_ref=str(asset),
                     # a key, a row or a column that is not there; or a claim or a table that could not be read
                     fault="key" if isinstance(err, (KeyError, LookupError)) else "load",
+                    gone=is_gone(err),
                 )
             )
             continue

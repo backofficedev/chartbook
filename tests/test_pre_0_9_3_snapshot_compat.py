@@ -9,7 +9,7 @@ from pathlib import Path
 import polars as pl
 from click.testing import CliRunner
 
-from chartbook import audit, code, config, hashing, index, manifest as manifest_mod, reviews, snapshot, store, textcharts
+from chartbook import audit, code, config, gitcache, hashing, index, manifest as manifest_mod, reviews, snapshot, store, textcharts
 from chartbook.cli import main
 
 
@@ -614,6 +614,7 @@ y = ["v"]
         records_by_id = {
             "acme/up:chart/c": {"id": "acme/up:chart/c", "kind": "Chart", "method_hash": method_h},
         }
+        gitcache.default_git_cache().fetch_commit(str(up), commit)  # a read of reviews fetches nothing
         found = reviews._reviews_of_a_dependency(
             tmp_path,
             "acme/up",

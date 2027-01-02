@@ -46,7 +46,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, NamedTuple, Optional, Union
 
-from chartbook import chartnames, chartstyle, chartwords, formulas, units
+from chartbook import chartnames, chartstyle, chartwords, formulas, hashing, looking, units
 
 #: Where the charts are drawn, in the pipeline's folder
 DRAWN_IN = "./_output/charts"
@@ -2535,6 +2535,9 @@ def _figure_from_its_data(name: str, manifest: Mapping[str, Any], base: Path) ->
         said = f"chart/{name} is not drawn: {str(error.args[0]) if isinstance(error, KeyError) and error.args else error}"
         if isinstance(error, AssetNotPinnedError) and error.reason == "results_only":  # on no computer, until chartbook.toml says otherwise
             raise TextChartError(said) from error
+        own = (manifest.get("dataframes") or {}).get(str(loading).removeprefix("dataframe/"))
+        if isinstance(own, Mapping) and isinstance(own.get("path"), str) and (pointer := hashing.lfs_pointer([base / own["path"]])) is not None:
+            raise DataNotThereError(f"chart/{name} is not drawn: {pointer} {hashing.LFS_SAID}.") from error
         raise (DataNotThereError if isinstance(error, (AssetNotPinnedError, OSError, StoreError)) else TextChartError)(said) from error
 
 
@@ -2694,6 +2697,7 @@ def is_ours(figure: Optional[Mapping[str, Any]]) -> bool:
     return isinstance(meta, Mapping) and meta.get("chartbook") == "text"
 
 
+@looking.fetches()
 def draw(project_dir: Union[str, Path], names: Optional[list[str]] = None, *, manifest: Optional[Mapping[str, Any]] = None, style: Optional[chartstyle.Style] = None) -> list[Drawn]:
     """Draw a pipeline's charts that are written as text, or those of *names*: each as its page and its PDF, written where they changed.
 

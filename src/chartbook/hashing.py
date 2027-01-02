@@ -554,6 +554,23 @@ def lfs_pointer(files: Iterable[Path]) -> Optional[Path]:
     return None
 
 
+@contextlib.contextmanager
+def refusing_a_pointer(path: Union[str, Path]) -> Iterator[None]:
+    """A read of a file of data, which fails as that of one that is not there where the file is not fetched yet: what is in the pointer is no value and no mistake.
+
+    The file is looked at again only where the read failed, as that of a pointer does: it is no TOML, no CSV with the
+    columns that are asked of it, and no chart.
+
+    :raises FileNotFoundError: *path* is a Git LFS pointer.
+    """
+    try:
+        yield
+    except (KeyError, TypeError, ValueError):
+        if lfs_pointer([Path(path)]) is not None:
+            raise FileNotFoundError(f"{path} {LFS_SAID}.") from None
+        raise
+
+
 def is_pattern(path: Union[str, Path]) -> bool:
     """Whether a path, made absolute, is a glob: it has glob characters and is not there as written.
 

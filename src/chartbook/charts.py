@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional, Union
 
-from chartbook import _say
+from chartbook import _say, hashing
 from chartbook.claims import ClaimData, ClaimValue, ClaimVector, validate_part
 from chartbook.refs import AssetRef, parse_asset_ref
 from chartbook.resolve import FileLocation, caller_start_dirs, resolve
@@ -105,9 +105,10 @@ def load_from_location(ref_text: str, location: FileLocation, now: Optional[dict
     figure = now if now is not None else figure_from_html(path.read_text(encoding="utf-8", errors="replace")) if path.suffix.lower() in (".html", ".htm") else None
     items = points(figure) if figure is not None else {}
     if not items:
-        raise TypeError(
-            f"{ref_text} is drawn by a script, and only the points of a chart written in chartbook.toml, with `data` and `y`, have an address."
-        )
+        with hashing.refusing_a_pointer(path):
+            raise TypeError(
+                f"{ref_text} is drawn by a script, and only the points of a chart written in chartbook.toml, with `data` and `y`, have an address."
+            )
     return ChartData(
         ref=ref_text, name=ref_text.rsplit("/", 1)[-1], body="", data_format="chart", items=items,
         meta={"ref": ref_text, "path": str(path)}, content_hash=location.content_hash or hash_file(path).content_hash,

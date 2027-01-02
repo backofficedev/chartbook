@@ -13,6 +13,7 @@ The checks are thin wrappers over machinery the build already uses:
 
 from __future__ import annotations
 
+import contextlib
 import fnmatch
 import functools
 import glob
@@ -350,10 +351,11 @@ def deleted_said(shown: str, file: Path, git_status) -> str:
 def without_repeats(problems: list) -> list:
     """The same problems, one for each mistake.
 
-    A link to an asset that is not there is broken, and is not said again as a value that cannot be loaded. A claim
+    A link to an asset that is not there, or of a project that is no dependency, is broken, and is not said again as a value that cannot be loaded. A claim
     whose data file is not there (before the first build) is said once, and not again for each number of its sentence.
     """
-    broken = [one for one in problems if one.fault is None and one.snippet and one.message.startswith("broken ")]
+    gone = {one.message for one in problems if one.fault == "load"}
+    broken = [one for one in problems if one.fault is None and one.snippet and (one.message.startswith("broken ") or one.message in gone)]
     no_data = {
         (one.file, one.table) for one in problems
         if one.field == "data_path" and (one.message.startswith("file does not exist") or _DELETED in one.message)
@@ -418,7 +420,7 @@ def tex_problem(result) -> "Problem":
     hit = result.hit
     # A citation that could not be read (an \input of nothing) is said as it is; one typed over two lines, on one
     said = result.message if hit.problem is not None else f"\\cbcheck{{{' '.join(hit.written.split())}}}{{{hit.raw_ref}}}: {result.message}"
-    return (WrongNumber if hit.problem is None else Problem)(
+    return (Problem if hit.problem is not None else GoneNumber if result.gone else WrongNumber)(
         hit.file, "tex", "", said, line=hit.line,
         ref=result.resolved_ref or (hit.raw_ref if hit.problem is None else None), cited=hit.written if hit.problem is None else None,
         expected=result.expected, stored_value=result.stored_value, stored_unit=result.stored_unit, fault=result.fault,
@@ -429,6 +431,11 @@ def tex_problem(result) -> "Problem":
 @dataclass(frozen=True)
 class WrongNumber(Problem):
     """A number cited in the text of a page, by a link to its value, that is not the stored one."""
+
+
+@dataclass(frozen=True)
+class GoneNumber(Problem):
+    """A number cited in the text of a page whose stored value there is no more, or cannot be read (:func:`chartbook.claims.is_gone`). Where it is only not built or not fetched here, it is a plain :class:`Problem`, or none."""
 
 
 @dataclass
@@ -454,16 +461,24 @@ class Reading:
     tex_results: list = _listed(default_factory=list)
 
 
-class UnreadInputs(UserWarning):
+class NotLookedAt(UserWarning):
+    """What a check could not hold against its data, with why: a check with one of these does not end in OK.
+
+    The one way to say it. Whatever else a check warns of is a :class:`Remark` or :class:`Recommended`
+    (``tests/test_an_ok_is_of_all_of_it.py`` holds each warning of this module to one of the three).
+    """
+
+
+class Remark(UserWarning):
+    """What is worth knowing of something that was looked at: the check can still end in OK."""
+
+
+class UnreadInputs(NotLookedAt):
     """What is said of the files a paper reads in that were not read: to a person the cause of many once, and ``each`` a text for every note, as ``--json`` lists them."""
 
     def __init__(self, said: str, each: list):
         super().__init__(said)
         self.each = list(each)
-
-
-class NotLookedAt(UserWarning):
-    """What a check could not hold against its data, with why: a check with one of these does not end in OK."""
 
 
 class Recommended(UserWarning):
@@ -900,13 +915,13 @@ def check_index_columns(manifest: dict, base_dir: Path, skip_outputs: bool = Fal
                     f"{'; '.join(', '.join(repr(column) for column in group) for group in alike[:5])}. ChartBook and polars keep "
                     f"them apart, but SQL (`data.sql`, DuckDB) does not: a query for one may be given the other, with no error. "
                     f"Rename one of them.",
-                    UserWarning,
+                    Remark,
                     stacklevel=2,
                 )
             if found:
                 warnings.warn(
                     f"{pipeline_dir / 'chartbook.toml'}: [dataframes.{name}] path: {rowhash.index_column_said(found)}.",
-                    UserWarning,
+                    Remark,
                     stacklevel=2,
                 )
     return []
@@ -1155,7 +1170,7 @@ def check_siblings(manifest: dict, base_dir: Path) -> list[Problem]:
                 f"{toml_file}: [dataframes.{dataframe_id}] path: {path} may be one file of a set: no asset "
                 f"declares the {len(names)} files beside it named the same but for {but_for} ({shown}). "
                 f"If they are one dataset, write path = \"{suggested}\".",
-                UserWarning,
+                Remark,
                 stacklevel=2,
             )
     return []
@@ -1410,7 +1425,7 @@ def _pinned_keys(pipeline_dir: Path, dependencies: Optional[dict] = None) -> Opt
         locked = _lockfile_for(pipeline_dir, dependencies)
     except lock.LockError as error:
         detail = str(error).removeprefix(f"Cannot read {lock_path}: ").partition("\n")[0]  # what to do is with the problem that names the lockfile
-        warnings.warn(f"{lock_path}: not checked. {detail[:1].upper()}{detail[1:]}", UserWarning, stacklevel=3)
+        warnings.warn(NotLookedAt(f"{lock_path}: not checked. {detail[:1].upper()}{detail[1:]}"), stacklevel=3)
         return None
     if locked is None:
         return set()
@@ -1516,14 +1531,7 @@ def _not_on_this_machine(pipeline_dir: Path, key: str, entry: dict, directory: P
             False,
         )
     try:
-        whole = folder is None or all(folder.has(r["content_hash"], lock.pinned_pipeline(pinned)) and not lock._incomplete(folder, r, lock.pinned_pipeline(pinned)) for r in records)
-        if whole and folder is not None and not records:
-            # Pinned by its entry alone: what is read of it is read from a snapshot, as a read finds one
-            whole = bool(lock.read_from(pinned, snapshot.readable_snapshots(folder)[0]))
-        elif not whole:
-            # A snapshot of yours of the pinned commit that meets every pin stands in, as for `chartbook lock inputs --check`
-            stood = lock.your_build(pinned, {r["id"]: r for r in records}, folder, lambda: snapshot.readable_snapshots(folder)[0])
-            whole = stood is not None and stood.stands_in
+        whole = folder is None or _held_whole(pinned, records, folder)
     except (StoreError, OSError, ValueError, snapshot.SnapshotError) as error:  # a store that cannot be read, a half-synced store.json
         _withdrawn(error)
         # What the system says names the store's path, which may carry a password (//user:pw@host)
@@ -1543,6 +1551,57 @@ def _not_on_this_machine(pipeline_dir: Path, key: str, entry: dict, directory: P
         f"moved). It is pinned from there, with its pins in the store, so this pipeline builds here "
         f"(`chartbook run --frozen`), and only `chartbook lock inputs --update` needs the folder. {advice}",
         True,
+    )
+
+
+def _held_whole(pinned: dict, records: list[dict], folder) -> bool:
+    """Whether the store *folder* has all that the lockfile pins of a dependency: its entry *pinned*, and the *records* of its assets."""
+    from chartbook import lock, snapshot
+
+    of = lock.pinned_pipeline(pinned)
+    if not records:  # pinned by its entry alone: what is read of it is read from a snapshot, as a read finds one
+        return bool(lock.read_from(pinned, snapshot.readable_snapshots(folder)[0]))
+    if all(folder.has(one["content_hash"], of) and not lock._incomplete(folder, one, of) for one in records):
+        return True
+    # A snapshot of yours of the pinned commit that meets every pin stands in, as for `chartbook lock inputs --check`
+    stood = lock.your_build(pinned, {one["id"]: one for one in records}, folder, lambda: snapshot.readable_snapshots(folder)[0])
+    return stood is not None and stood.stands_in
+
+
+def _pins_not_here(pipeline_dir: Path, keys: Iterable[str], dependencies: dict) -> Optional[str]:
+    """What to say of those among *keys* whose pinned version the store does not have here: nothing that is read of them is looked at. None where it has each.
+
+    As in :func:`_not_on_this_machine`, a store that is no folder is not asked, and the lockfile is taken at its word.
+    """
+    from chartbook import lock, snapshot, standins
+    from chartbook.config import without_credentials
+    from chartbook.multi_store import with_dependencies
+    from chartbook.run import in_its_folder
+    from chartbook.store import StoreError
+
+    away = []
+    try:
+        locked = _lockfile_for(pipeline_dir, dependencies)
+        entries = {one.get("id"): one for one in locked.dependencies} if locked is not None else {}
+        asked = [key for key in keys if key in entries and (entries[key].get("location") or {}).get("kind") in ("store", "path", "git")]
+        store = with_dependencies(pipeline_dir) if asked else None
+        if store is None or not standins.reads_here(store):
+            return None
+        with store.reading():  # each snapshot's record once
+            for key in asked:
+                records = [one for one in locked.assets_of(key).values() if one.get("content_hash") and lock.in_lockfile(one)]
+                if (records or lock.names_a_snapshot(entries[key])) and not _held_whole(entries[key], records, store):
+                    away.append(key)
+    except lock.LockError:
+        return None  # said already, by _pinned_keys
+    except (StoreError, OSError, ValueError, snapshot.SnapshotError) as error:
+        _withdrawn(error)
+        return f"what {lock.LOCK_FILE} pins was not checked: the store cannot be read ({without_credentials(str(error))})."
+    if not away:
+        return None
+    return (
+        f"the store here does not have all that {lock.LOCK_FILE} pins of {_say.a_few(away)}, so what reads {'it' if len(away) == 1 else 'them'} was not checked. "
+        f"To see what to do:\n  chartbook lock inputs --check{in_its_folder(pipeline_dir)}"
     )
 
 
@@ -1588,6 +1647,8 @@ def check_dependencies(manifest: dict, base_dir: Path) -> list[Problem]:
         if too_little is not None:
             problems.append(too_little)
         problems += _left_by_a_merge(pipeline_dir, dependencies)
+        #: Those whose pinned version is read from the store, and of which nothing else is said
+        from_the_store = [key for key, entry in dependencies.items() if key in (pinned or ()) and entry.get("mode") != "results" and _linked_dir(pipeline_dir, key) is None]
         for key, entry in dependencies.items():
             table = _dependency_table(key)
             location = locate_pipeline(key, dependencies={key: entry})
@@ -1601,12 +1662,13 @@ def check_dependencies(manifest: dict, base_dir: Path) -> list[Problem]:
                     continue
                 if pinned is not None and key not in pinned:
                     warnings.warn(
-                        f"{toml_file}: [{table}] not pinned yet. `chartbook lock inputs{there}` pins the newest "
-                        f"snapshot of {location.pipeline} in the store, as the first read of it does, "
-                        f"and so does `chartbook run{there}` (the build). With a rev, it takes the newest "
-                        f"at or before it; with no snapshot and a [resolve] default_host set, its "
-                        f"repository there.{_uncompared(pipeline_dir, key, entry, pinned)}",
-                        UserWarning,
+                        NotLookedAt(
+                            f"{toml_file}: [{table}] not pinned yet. `chartbook lock inputs{there}` pins the newest "
+                            f"snapshot of {location.pipeline} in the store, as the first read of it does, "
+                            f"and so does `chartbook run{there}` (the build). With a rev, it takes the newest "
+                            f"at or before it; with no snapshot and a [resolve] default_host set, its "
+                            f"repository there.{_uncompared(pipeline_dir, key, entry, pinned)}"
+                        ),
                         stacklevel=2,
                     )
                 continue
@@ -1618,12 +1680,14 @@ def check_dependencies(manifest: dict, base_dir: Path) -> list[Problem]:
                     continue  # its results are read from the clone: no checkout of it is ever made
                 if checkout is None:
                     warnings.warn(
-                        f"{toml_file}: [{table}] git: not checked. "
-                        f"{strip_url_credentials(location.url)} has not been "
-                        f"fetched here; `chartbook lock inputs` fetches it.{_uncompared(pipeline_dir, key, entry, pinned)}",
-                        UserWarning,
+                        NotLookedAt(
+                            f"{toml_file}: [{table}] git: not checked. "
+                            f"{strip_url_credentials(location.url)} has not been "
+                            f"fetched here; `chartbook lock inputs{there}` fetches it.{_uncompared(pipeline_dir, key, entry, pinned)}"
+                        ),
                         stacklevel=2,
                     )
+                    from_the_store = [other for other in from_the_store if other != key]
                     continue
                 wrong = _pipeline_at(checkout)
                 if wrong is not None:
@@ -1633,9 +1697,10 @@ def check_dependencies(manifest: dict, base_dir: Path) -> list[Problem]:
             if not location.path.exists():
                 # Not on this machine: another machine's folder, perhaps, which
                 # is a problem only if nothing of it can be built from here
+                from_the_store = [other for other in from_the_store if other != key]
                 said, builds = _not_on_this_machine(pipeline_dir, key, entry, location.path, dependencies)
                 if builds:
-                    warnings.warn(f"{toml_file}: [{table}] path: {said}", UserWarning, stacklevel=2)
+                    warnings.warn(f"{toml_file}: [{table}] path: {said}", Remark, stacklevel=2)
                 else:
                     problems.append(Problem(toml_file, table, "path", said))
                 continue
@@ -1671,7 +1736,7 @@ def check_dependencies(manifest: dict, base_dir: Path) -> list[Problem]:
                     f"{toml_file}: [{table}] path: {entry['path']} is {elsewhere}, so this works on "
                     f'this machine only. Name it by its repository, "{key}" = {{ git = "{remote}", mode = "results" }}, '
                     f"and its results are read from git at the commit pinned on any machine.",
-                    UserWarning,
+                    Remark,
                     stacklevel=2,
                 )
             elif elsewhere:
@@ -1683,7 +1748,7 @@ def check_dependencies(manifest: dict, base_dir: Path) -> list[Problem]:
                     f"{toml_file}: [{table}] path: {entry['path']} is {elsewhere}, so this works on "
                     f"this machine only. Name it by its ID, {instead}, and it is read from the store "
                     f"on any machine.",
-                    UserWarning,
+                    Remark,
                     stacklevel=2,
                 )
             if pinned is not None and key not in pinned:
@@ -1693,16 +1758,20 @@ def check_dependencies(manifest: dict, base_dir: Path) -> list[Problem]:
                     if entry.get("mode") == "results" else "pins its newest snapshot"
                 )
                 warnings.warn(
-                    f"{toml_file}: [{table}] path: not pinned yet. `chartbook lock inputs{there}` {what}, "
-                    f"as the first read of it does, and so does `chartbook run{there}` (the build).{_uncompared(pipeline_dir, key, entry, pinned)}",
-                    UserWarning,
+                    NotLookedAt(
+                        f"{toml_file}: [{table}] path: not pinned yet. `chartbook lock inputs{there}` {what}, "
+                        f"as the first read of it does, and so does `chartbook run{there}` (the build).{_uncompared(pipeline_dir, key, entry, pinned)}"
+                    ),
                     stacklevel=2,
                 )
             elif pinned is not None and entry.get("mode") == "results":
                 # Its results are read from the folder's git at the commit pinned: one git there lacks is not fetched
                 missing = _results_commit_not_here(pipeline_dir, key, location.path, dependencies)
                 if missing is not None:
-                    warnings.warn(f"{toml_file}: [{table}] path: not checked. {missing}{_uncompared(pipeline_dir, key, entry, pinned)}", UserWarning, stacklevel=2)
+                    warnings.warn(NotLookedAt(f"{toml_file}: [{table}] path: not checked. {missing}{_uncompared(pipeline_dir, key, entry, pinned)}"), stacklevel=2)
+        away = _pins_not_here(pipeline_dir, from_the_store, dependencies)
+        if away is not None:
+            warnings.warn(NotLookedAt(f"{toml_file}: {away}"), stacklevel=2)
     return problems
 
 
@@ -1720,7 +1789,7 @@ def _left_by_a_merge(pipeline_dir: Path, dependencies: dict) -> list[Problem]:
     waiting, said = lock.of_a_merge(pipeline_dir, locked, dependencies)
     lockfile = pipeline_dir / lock.LOCK_FILE
     for key, message in said.items():
-        warnings.warn(_say.ended(f"{lockfile}: [{_dependency_table(key)}] {message}"), UserWarning, stacklevel=3)
+        warnings.warn(_say.ended(f"{lockfile}: [{_dependency_table(key)}] {message}"), Remark, stacklevel=3)
     then = f"chartbook lock inputs{in_its_folder(pipeline_dir)}"
     return [Problem(lockfile, _dependency_table(key), "", _say.then(f"{message}\nTo take it:", then)) for key, message in waiting.items()]
 
@@ -1869,7 +1938,7 @@ def check_build_tool(manifest: dict, base_dir: Path) -> list[Problem]:
             warnings.warn(
                 f"{shown_file(directory / name, Path.cwd())}, line {number}: `chartbook build` was removed "
                 f"in 0.4.0; use `chartbook docs build -f` to render the site",
-                UserWarning,
+                Remark,
                 stacklevel=2,
             )
     return problems
@@ -2051,7 +2120,7 @@ def check_ids(manifest: dict, base_dir: Path) -> list[Problem]:
                     f"{catalog_toml}: [{_pipelines_table(pipeline_id)}] the pipeline in {pipeline_dir} calls itself "
                     f"{current} now, and its new snapshots are made under that ID; under {pipeline_id}, this "
                     f"catalog shows only those made before. Name the entry {_quoted(current)} to show them.",
-                    UserWarning,
+                    Remark,
                     stacklevel=2,
                 )
     made_in = _snapshot_folders()
@@ -2078,7 +2147,7 @@ def check_ids(manifest: dict, base_dir: Path) -> list[Problem]:
                 f"{folder}, which calls itself {current} now: its new snapshots are made under that ID, and "
                 f"this dependency stays at the last one made as {named}. Write {line} to follow it, then "
                 f"`chartbook lock inputs --update {key}`.",
-                UserWarning,
+                Remark,
                 stacklevel=2,
             )
     return []
@@ -2109,7 +2178,7 @@ def _check_repo_url(pipeline_dir: Path) -> None:
         f"not this folder's git remote, {remote_to_web_url(remote)}, and the pipeline is named after repo_url's "
         f"repository: {named}. If this is a copy of that project in a repository of its own, take repo_url out "
         f"(or write this repository's) and it is {own}; to keep {named}, write [project] id = \"{named}\".",
-        UserWarning,
+        Remark,
         stacklevel=2,
     )
 
@@ -2491,8 +2560,10 @@ def check_model_staleness(manifest: dict, base_dir: Path) -> list[Problem]:
             except (StoreError, OSError, ValueError) as error:  # a store of 0.2, or one that cannot be read
                 _withdrawn(error)
                 warnings.warn(
-                    f"{shown_file(pipeline_dir / 'chartbook.toml', base_dir)}: [models.{model_id}] "
-                    f"depends_on: not checked. {without_credentials(str(error))}",
+                    NotLookedAt(
+                        f"{shown_file(pipeline_dir / 'chartbook.toml', base_dir)}: [models.{model_id}] "
+                        f"depends_on: not checked. {without_credentials(str(error))}"
+                    ),
                     stacklevel=2,
                 )
                 continue
@@ -2512,7 +2583,7 @@ def check_model_staleness(manifest: dict, base_dir: Path) -> list[Problem]:
                 f"{shown_file(pipeline_dir / 'chartbook.toml', base_dir)}: [models.{model_id}] "
                 f"depends_on: out of date: version {found.version} was trained on inputs that "
                 f"have since moved ({moved}). {again}; if that gives the same "
-                f"bytes, the version keeps the inputs it was first made with.",
+                f"bytes, the version keeps the inputs it was first made with.", Remark,
                 stacklevel=2,
             )
     return []
@@ -2547,8 +2618,9 @@ def check_model_labels(manifest: dict, base_dir: Path) -> list[Problem]:
             except (StoreError, OSError, ValueError) as error:  # a store of 0.2, or one that cannot be read
                 _withdrawn(error)
                 warnings.warn(
-                    f"{toml_file}: [models.{model_id}.aliases] not checked. {without_credentials(str(error))}",
-                    UserWarning,
+                    NotLookedAt(
+                        f"{toml_file}: [models.{model_id}.aliases] not checked. {without_credentials(str(error))}"
+                    ),
                     stacklevel=2,
                 )
                 continue
@@ -2571,11 +2643,12 @@ def check_model_labels(manifest: dict, base_dir: Path) -> list[Problem]:
                     )
                 elif not matches:
                     warnings.warn(
-                        f"{toml_file}: [models.{model_id}.aliases] {label}: not "
-                        f"checked. No version {points_at} of model/{model_id} is "
-                        f"on this machine; a version is made by a snapshot, in "
-                        f"the store of the machine that made it.",
-                        UserWarning,
+                        NotLookedAt(
+                            f"{toml_file}: [models.{model_id}.aliases] {label}: not "
+                            f"checked. No version {points_at} of model/{model_id} is "
+                            f"on this machine; a version is made by a snapshot, in "
+                            f"the store of the machine that made it."
+                        ),
                         stacklevel=2,
                     )
     return problems
@@ -2636,9 +2709,10 @@ def check_series_bounds(
             if not isinstance(path, str) or not path.strip():
                 if entry.get("source"):
                     warnings.warn(
-                        f"{shown_file(toml_file, base_dir)}: [dataframes.{df_name}] is read from a source, so its "
-                        f"series' bounds/range were not checked: they are checked on a file.",
-                        UserWarning,
+                        NotLookedAt(
+                            f"{shown_file(toml_file, base_dir)}: [dataframes.{df_name}] is read from a source, so its "
+                            f"series' bounds/range were not checked: they are checked on a file."
+                        ),
                         stacklevel=2,
                     )
                 continue
@@ -2653,9 +2727,10 @@ def check_series_bounds(
                     size = sum(os.path.getsize(file) for file in matched) if matched else resolved.stat().st_size
                     if size > threshold_bytes:
                         warnings.warn(
-                            f"{shown_file(toml_file, base_dir)}: [dataframes.{df_name}] "
-                            f"skipping series bounds check (file exceeds {size_threshold_mb:.0f} MB).",
-                            UserWarning,
+                            NotLookedAt(
+                                f"{shown_file(toml_file, base_dir)}: [dataframes.{df_name}] "
+                                f"skipping series bounds check (file exceeds {size_threshold_mb:.0f} MB)."
+                            ),
                             stacklevel=2,
                         )
                         continue
@@ -2844,7 +2919,7 @@ def warn_of_picture_files(manifest: dict, base_dir: Path) -> None:
                         + "; ".join(ways[:3])
                         + (". A catalog shows no .svg: give that chart a `preview_path` that is a .png" if svg else "")
                         + ".",
-                        UserWarning,
+                        Remark,
                         stacklevel=2,
                     )
 
@@ -2864,19 +2939,45 @@ def warn_of_charts_with_no_source(manifest: dict, base_dir: Path) -> None:
                 warnings.warn(
                     f"[charts.{name}]: the sources of {' and '.join(not_read)} are not known here, so the chart's line of sources has "
                     f"{', '.join(f'data of {one}' for one in not_read)!r}. You can give the chart a sources_line. {next(iter(not_read.values()))}",
-                    UserWarning, stacklevel=2,
+                    NotLookedAt, stacklevel=2,
                 )
             if unknown:
                 warnings.warn(
                     f"[charts.{name}]: {' and '.join(unknown)} does not say where its data are from, so the chart's line of sources has "
                     f"{', '.join(f'data of {one}' for one in unknown)!r}. Its owner can add `sources`, or you can give the chart a sources_line.",
-                    UserWarning, stacklevel=2,
+                    Remark, stacklevel=2,
                 )
             elif not not_read and sources_line("chart", name, pipeline_manifest, pipeline_dir) is None:
                 warnings.warn(
                     f"[charts.{name}]: nothing says where its data are from, so it has no line of sources. Give {data} its sources, "
-                    f'such as sources = ["FRED"], or the chart a sources_line.', UserWarning, stacklevel=2,
+                    f'such as sources = ["FRED"], or the chart a sources_line.', Remark, stacklevel=2,
                 )
+
+
+def warn_of_points_cut_off(manifest: dict, base_dir: Path) -> None:
+    """Say which claims cite a point of a chart that they show, and give the chart limits that leave the point out."""
+    from chartbook import crosslinks
+
+    for pipeline_id, pipeline_dir in get_pipeline_dirs(manifest).items():
+        pipeline_manifest = get_pipeline_manifest(manifest, pipeline_id)
+        for name, claim in (pipeline_manifest.get("claims") or {}).items():
+            text, written = (claim.get("body"), claim.get("body_path")) if isinstance(claim, dict) else (None, None)
+            if isinstance(written, str):
+                with contextlib.suppress(OSError, UnicodeDecodeError):  # said where its links are checked
+                    text = (Path(pipeline_dir) / written).read_text(encoding="utf-8")
+            if not isinstance(text, str) or "_range=" not in text:
+                continue
+            cited: dict = {}  # of each chart, its points that the text cites, with what the text says there
+            for link in crosslinks.extract_links(text, owner_claim=name):
+                if link.ref is not None and link.ref.kind == "chart" and crosslinks.names_a_value(link):
+                    cited.setdefault(str(replace(link.ref, part=None).in_pipeline(pipeline_id)), {})[link.ref.part] = crosslinks.text_of(link)
+            for one in crosslinks.extract_embeds(text):
+                labels = {} if one.error or one.ref is None else cited.get(str(one.ref.in_pipeline(pipeline_id)), {})
+                for part, key in shown.cut_off(one.ref_text, one.query, labels, pipeline_dir, pipeline_manifest) if labels else ():
+                    warnings.warn(
+                        f"[claims.{name}]: the text cites “{labels[part]}”, the point {part} of {one.ref_text}, and the chart that it shows leaves the point out: {key}={one.query[key]}. "
+                        f"Widen the limit, so that a reader finds the point there.", Remark, stacklevel=2,
+                    )
 
 
 def warn_of_chart_scripts(manifest: dict, base_dir: Path) -> None:
@@ -2896,7 +2997,7 @@ def warn_of_chart_scripts(manifest: dict, base_dir: Path) -> None:
                     warnings.warn(
                         f"[{table}.{name}]: {shown_file(file, base_dir)} loads {', '.join(missing[:3])}, which is not there, or is outside "
                         f"the pipeline's folder, so it may show an empty box. Have the build write the script beside it, or in it: for Plotly, `write_html(..., include_plotlyjs=True)`.",
-                        UserWarning,
+                        Remark,
                         stacklevel=2,
                     )
                 beside, lacking = files_beside(file, Path(pipeline_dir))
@@ -2904,7 +3005,7 @@ def warn_of_chart_scripts(manifest: dict, base_dir: Path) -> None:
                     warnings.warn(
                         f"[{table}.{name}]: {shown_file(file, base_dir)} shows {', '.join(lacking[:3])}{f' and {len(lacking) - 3} more' if len(lacking) > 3 else ''}, "
                         f"which is not there, or is outside the pipeline's folder, so a site shows it without its styles or pictures.",
-                        UserWarning,
+                        Remark,
                         stacklevel=2,
                     )
                 if beside:
@@ -2913,7 +3014,7 @@ def warn_of_chart_scripts(manifest: dict, base_dir: Path) -> None:
                         f"[{table}.{name}]: {shown_file(file, base_dir)} shows {_say.count(len(beside), 'file')} beside it, as {first}. This project's own site and `chartbook publish` "
                         f"have them, and a catalog, which has the one file that is declared, shows it without them. For both, write the report as one file: "
                         f"`embed-resources: true` in Quarto, `self_contained: true` in R Markdown.",
-                        UserWarning,
+                        Remark,
                         stacklevel=2,
                     )
 
@@ -2936,7 +3037,7 @@ def warn_of_tags_alike(manifest: dict, base_dir: Path) -> None:
                 warnings.warn(
                     f"{_manifest_file(manifest, pipeline_id, base_dir)}: the tags {said} differ only in their capitals, "
                     f"so they are {len(ways)} tags, each with its own list. Write them one way if they are one.",
-                    UserWarning,
+                    Remark,
                     stacklevel=2,
                 )
 
@@ -2949,7 +3050,7 @@ def warn_of_files_declared_twice(manifest: dict, base_dir: Path) -> None:
                 warnings.warn(
                     f"{_manifest_file(manifest, pipeline_id, base_dir)}: [files.{name}] and [files.{entry['_kept_back_by']}] declare one file, "
                     f"{Path(entry['path']).as_posix()}, with a different publish: it is not published, as publish = false says.",
-                    UserWarning,
+                    Remark,
                     stacklevel=2,
                 )
 
@@ -2967,7 +3068,7 @@ def warn_of_unread_endings(manifest: dict, base_dir: Path) -> None:
             path = entry.get("path") if isinstance(entry, dict) else None
             said = formats.unread(path, entry.get("format")) if isinstance(path, str) else None
             if said:
-                warnings.warn(f"{_manifest_file(manifest, pipeline_id, base_dir)}: [dataframes.{name}] path: {said}", UserWarning, stacklevel=2)
+                warnings.warn(f"{_manifest_file(manifest, pipeline_id, base_dir)}: [dataframes.{name}] path: {said}", Remark, stacklevel=2)
 
 
 def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
@@ -3209,16 +3310,19 @@ def broken_links(manifest: dict, base_dir: Path) -> list[str]:
     base_dir = Path(base_dir).resolve()
     with reads_only(), declared_in(base_dir):
         found = check_crosslinks(manifest, base_dir)
-    places = []
-    for problem in found:
-        shown = shown_file(problem.file, base_dir)
-        if problem.line is not None:  # as each command names a place: README.md:3, chartbook.toml:6
-            places.append(f"{shown}:{problem.line}")
-        elif problem.text_line is not None:
-            # Text in the manifest whose line there is not found is by its table: the line is of that text. A notebook's, of its cell
-            where = f"[{problem.table}] {problem.field}" if problem.file.suffix == ".toml" else f"{shown} {problem.field}"
-            places.append(f"{where} line {problem.text_line}")
-    return places
+    return [place for problem in found if (place := place_of(problem, base_dir)) is not None]
+
+
+def place_of(problem: Problem, base_dir: Path) -> Optional[str]:
+    """Where a problem of a page's text is, as each command names a place: ``README.md:3``, ``chartbook.toml:6``; None where its line is not known."""
+    shown = shown_file(problem.file, base_dir)
+    if problem.line is not None:
+        return f"{shown}:{problem.line}"
+    if problem.text_line is None:
+        return None
+    # Text in the manifest whose line there is not found is by its table: the line is of that text. A notebook's, of its cell
+    where = f"[{problem.table}] {problem.field}" if problem.file.suffix == ".toml" else f"{shown} {problem.field}"
+    return f"{where} line {problem.text_line}"
 
 
 def _is_git_repo(directory: Path) -> bool:
@@ -3308,7 +3412,7 @@ def check_claims(
         for empty_pat in pm.get("_empty_include_patterns") or ():
             warnings.warn(
                 f"{shown_file(toml_file, base_dir)}: [project] includes pattern {empty_pat!r} matched 0 files.",
-                UserWarning,
+                Remark,
                 stacklevel=2,
             )
         if in_git:
@@ -3599,7 +3703,10 @@ def check_claims(
             if qerr or qref is None or qref.pipeline_id is None:
                 if ref.pipeline_id is not None:
                     undeclared.add(ref.pipeline_id)
-                continue  # broken ref already reported by check_crosslinks
+                # check_crosslinks says it, and it is not listed twice (without_repeats): noted for a review of the text
+                if crosslinks.label_is_checked(link):
+                    problems.append(_at(GoneNumber, source_file, table, field, link, str(qerr), ref=str(ref), cited=link.label, fault="load"))
+                continue
             try:
                 claims_mod.validate_part(qref.part)
             except ValueError as err:
@@ -3614,7 +3721,8 @@ def check_claims(
                         noted.not_compared.append(_at(Problem, source_file, table, field, link, claims_mod._unchecked_said(err, qref)[0], ref=str(qref)))
                     continue
                 problems.append(
-                    _at(Problem, source_file, table, field, link, f"cannot load {link.raw_href!r}: {err}", ref=str(qref), cited=link.label, fault="load")
+                    _at(GoneNumber if claims_mod.is_gone(err) and crosslinks.label_is_checked(link) else Problem, source_file, table, field, link, f"cannot load {link.raw_href!r}: {err}",
+                        ref=str(qref), cited=link.label, fault="load")
                 )
                 continue
             if target_data is None:
@@ -3648,12 +3756,12 @@ def check_claims(
                     )
                 continue
             try:
-                cv = target_data.get_part(qref.part)
+                cv = claims_mod.valued(target_data.get_part(qref.part), qref.part)
             except (KeyError, ValueError) as err:
                 # A KeyError's str is its repr, in quotes: its message is its first argument
                 said = str(err.args[0]) if isinstance(err, KeyError) and err.args else str(err)
                 problems.append(
-                    _at(Problem, source_file, table, field, link, f"{written}: {said}", ref=str(qref), cited=link.label, fault="key")
+                    _at(GoneNumber if crosslinks.label_is_checked(link) else Problem, source_file, table, field, link, f"{written}: {said}", ref=str(qref), cited=link.label, fault="key")
                 )
                 continue
             if crosslinks.is_its_own_label(link):
@@ -3813,7 +3921,7 @@ def check_claims(
                 # The paper prints the old number: a failure, as `claims check-tex` and `audit` have it. Where a
                 # run's build has just ended it is said, and is no failed build: the file may be written by hand
                 if built and tex_warnings:
-                    warnings.warn(f"{shown_file(said.file, base_dir)}: line {said.line}: {said.written}: {said.message}", UserWarning, stacklevel=2)
+                    warnings.warn(f"{shown_file(said.file, base_dir)}: line {said.line}: {said.written}: {said.message}", Remark, stacklevel=2)
                 else:
                     problems.append(Problem(said.file, "tex", "", f"{said.written}: {said.message}", line=said.line))
             tex_notes: list = []
@@ -3844,7 +3952,7 @@ def check_claims(
                     warnings.warn(
                         f"{shown_file(res.hit.file, base_dir)}: line {res.hit.line}: "
                         f"\\cbcheck{{{res.hit.written}}}{{{res.hit.raw_ref}}}: {said}",
-                        UserWarning,
+                        Remark,
                         stacklevel=2,
                     )
                 if not res.ok:
@@ -3899,18 +4007,22 @@ def _as_said(typed: Any, stored: Any) -> dict[str, str]:
 
 
 def typed_otherwise(manifest: dict, base_dir: Union[str, Path], found_already: Optional[list[Problem]] = None) -> dict[str, list[dict[str, str]]]:
-    """The claims and notes whose text has a number that is not the stored one, by their ID, each with those numbers (:data:`chartbook.reviewed.NOT_AS_STORED`).
+    """The claims and notes whose text has a number that is not the stored one, or whose stored value is gone (``stored`` is then empty), by their ID, each with those numbers (:data:`chartbook.reviewed.NOT_AS_STORED`).
 
     :param found_already: What :func:`check_claims` has just found of *manifest*, where the caller asked it: nothing is checked again.
     """
     from chartbook import units
 
     found: dict[str, list] = {}
-    for one in wrong_numbers(manifest, base_dir) if found_already is None else [p for p in found_already if isinstance(p, WrongNumber)]:
+    if found_already is None:
+        gone: list[Problem] = []
+        found_already = [*wrong_numbers(manifest, base_dir, uncompared=gone), *gone]
+    for one in found_already:
         section, _, name = one.table.partition(".")
-        if one.stored_value is None or not (section == "notes" or section == "claims" and one.field in ("body", "body_path")):
+        gone_now = isinstance(one, GoneNumber)
+        if not (gone_now or isinstance(one, WrongNumber) and one.stored_value is not None) or not (section == "notes" or section == "claims" and one.field in ("body", "body_path")):
             continue
-        stored = one.expected if one.expected is not None else f"{units.as_stored(one.stored_value)} {one.stored_unit or ''}"
+        stored = "" if gone_now else one.expected if one.expected is not None else f"{units.as_stored(one.stored_value)} {one.stored_unit or ''}"
         numbers = found.setdefault(f"{manifest['project']['id']}:{section[:-1]}/{name}", [])
         if len(numbers) < _MOST_NUMBERS and (said := _as_said(one.cited, stored)) not in numbers:
             numbers.append(said)
@@ -3954,13 +4066,16 @@ def typed_otherwise_where_pinned(base_dir: Union[str, Path], asset_id: str, unco
     for link in crosslinks.extract_links(claim.body, owner_claim=local.removeprefix("claim/")):
         if link.error or link.ref is None or link.ref.pipeline_id is not None or not crosslinks.label_is_checked(link):
             continue
+        of = None
         try:
             of = claim if f"{link.ref.kind}/{link.ref.name}" == local else claims.load(f"{pipeline}:{link.ref.kind}/{link.ref.name}", project_dir=base_dir)
-            value = of.get_part(link.ref.part)
+            value = claims.valued(of.get_part(link.ref.part), link.ref.part)
             match = units.check_prose_match(value.value, crosslinks.text_of(link), stored_unit=value.unit, query=link.query or None, latex=False)
         except Exception as error:  # noqa: BLE001 - what it cites is not pinned, or is no value: nothing is known of the number
             if uncompared is not None:
                 uncompared.append(f"{crosslinks.as_written(link)}: {error.args[0] if isinstance(error, KeyError) and error.args else error}")
+            if of is not None and claims.is_gone(error) and len(numbers) < _MOST_NUMBERS:  # what it cites is here, and has no such value
+                numbers.append(_as_said(crosslinks.text_of(link), ""))
             continue
         if not match.ok and len(numbers) < _MOST_NUMBERS:
             numbers.append(_as_said(crosslinks.text_of(link), match.expected_written or f"{units.as_stored(value.value)} {value.unit or ''}"))
@@ -4022,12 +4137,12 @@ def check_text_charts(manifest: dict, base_dir: Union[str, Path], not_compared: 
             problems.append(Problem(_manifest_file(manifest, pipeline_id, Path(base_dir)), "project.chart_style", "", str(error).partition("chart_style: ")[2]))
         older = reviews.admits_one_that_cannot_read(pipeline_dir, declared) if not_compared is None else None
         if older:
-            warnings.warn(f"{shown_file(_manifest_file(manifest, pipeline_id, Path(base_dir)), relative_to=Path.cwd())}: {older}", stacklevel=2)
+            warnings.warn(f"{shown_file(_manifest_file(manifest, pipeline_id, Path(base_dir)), relative_to=Path.cwd())}: {older}", Remark, stacklevel=2)
         with reads_only():
             changed, unknown, to_know = textcharts.against_their_data(pipeline_dir, declared)
         if not_compared is None:  # a check says it, and an audit has only what is wrong
             for name, said in to_know.items():
-                warnings.warn(f"[charts.{name}]: {' '.join(said)}", stacklevel=2)
+                warnings.warn(f"[charts.{name}]: {' '.join(said)}", Remark, stacklevel=2)
         for name, why in unknown.items():
             said = Problem(_manifest_file(manifest, pipeline_id, Path(base_dir)), f"charts.{name}", "", f"the drawn chart was not compared with its data: {why}")
             if not_compared is None:
@@ -4069,7 +4184,7 @@ def check_reviews_and_verifiers(manifest: dict, base_dir: Union[str, Path], of_c
     # 0. Reviews left where ChartBook read them before 0.7.0 count for nothing: said, with how to move them
     left_behind = reviews_mod.unread_old_reviews(manifest, base)
     if left_behind:
-        warnings.warn(left_behind, UserWarning, stacklevel=2)
+        warnings.warn(left_behind, Remark, stacklevel=2)
 
     # 1. Static verified_by file existence check across all 8 asset kinds (never executes code)
     from chartbook.refs import KIND_TABLES
@@ -4168,6 +4283,7 @@ def _run_checks(manifest, base_dir, within_days, today, policy_label, skip_outpu
     warn_of_files_declared_twice(manifest, base_dir)
     warn_of_chart_scripts(manifest, base_dir)
     warn_of_charts_with_no_source(manifest, base_dir)
+    warn_of_points_cut_off(manifest, base_dir)
     warn_of_unread_endings(manifest, base_dir)
     problems = [
         *check_links(manifest, base_dir),
@@ -4330,5 +4446,5 @@ def check_links(manifest, base_dir):
     except (OSError, ValueError) as error:
         return [Problem(path, "links", "", str(error))]
     for pipeline, folder in linked.items():
-        warnings.warn(f"Linked dependency {pipeline}: {folder}; its pin is not in use.", stacklevel=2)
+        warnings.warn(f"Linked dependency {pipeline}: {folder}; its pin is not in use.", Remark, stacklevel=2)
     return []

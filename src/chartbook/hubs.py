@@ -737,8 +737,10 @@ def dependency_records(dependencies, pins=()):
 
 def metadata_present(record):
     """Remember completeness without retaining or following any stored machine path."""
-    from chartbook.diagnostics import _value_is_missing
+    from chartbook.diagnostics import _value_is_missing, lines_have_units
     present = {key for key, value in record.items() if not _value_is_missing(value)}
+    if lines_have_units(record.get("drawn_words")):
+        present.add("units")
     location = record.get("location") if isinstance(record.get("location"), dict) else {}
     docs = record.get("docs") if isinstance(record.get("docs"), dict) else {}
     present.discard("docs")

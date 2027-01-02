@@ -15,7 +15,7 @@ from typing import Optional, Union
 
 import tomli_w
 
-from chartbook import jsonfile
+from chartbook import jsonfile, looking
 from chartbook.manifest import (
     PUBLISHED_CODE_TIME,
     find_latest_code_change,
@@ -890,6 +890,7 @@ def revise_published_chartbook_toml(publish_dir: Path, base_dir: Path, *, degrad
         tomli_w.dump(manifest_for_toml, f)
 
 
+@looking.fetches()
 def publish_pipeline(
     publish_dir: Path,
     base_dir: Path,

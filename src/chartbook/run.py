@@ -1921,6 +1921,7 @@ def _batch_script(script: str) -> str:
     return "\n".join(lines) + "\n"
 
 
+@looking.fetches()
 def run(
     project_dir: Union[str, Path] = ".",
     script: str = BUILD_SCRIPT,

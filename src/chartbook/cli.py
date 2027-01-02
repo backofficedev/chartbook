@@ -1879,8 +1879,9 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
     unread = [one.message for one in unchecked if isinstance(one.message, UnreadInputs)] if _answer else []
     # A slip that is why a check fails is said there, and once
     caught = [one for one in caught if not any(str(one.message).replace(f" in [{problem.table}]", "").endswith(f": {problem.message}") for problem in problems)]
-    for warning in [*caught, *(one for one in unchecked if one.message not in recommended and one.message not in unread)]:
-        _say.warning(f"{warning.message}")
+    # (What to do about several of them, as about a store that lacks a snapshot, is said once)
+    for said in _say.advice_once([f"{one.message}" for one in (*caught, *unchecked) if one.message not in recommended and one.message not in unread]):
+        _say.warning(said)
     if _answer:
         _answer.warn([text for one in unread for text in one.each])
         _answer.warn([str(one) for one in recommended])

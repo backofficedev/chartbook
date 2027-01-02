@@ -92,31 +92,21 @@ def _in_its_repository(entry: Mapping, key: str, base: Path) -> dict:
 
     :raises NotKnownError: Where that commit is not here, or the pin names none.
     """
-    from chartbook.gitcache import GitError, default_git_cache, local_url
-    from chartbook.resolve import reading_only
-    from chartbook.reviews import _FULL_COMMIT_RE, _tree_reader
+    from chartbook.gitcache import GitError
+    from chartbook.reviews import _FULL_COMMIT_RE, _NotHereError, _tree_reader
     from chartbook.run import in_its_folder
     from chartbook.snapshot import SnapshotError
 
     location = entry.get("location") or {}
     commit = location.get("commit")
     if location.get("kind") not in ("git", "path") or not isinstance(commit, str) or not _FULL_COMMIT_RE.match(commit):
-        raise NotKnownError(f"the snapshot of {key} that chartbook.lock names is not in the store here, or has no index that can be read. To see what is missing:\n  chartbook run --check{in_its_folder(base)}")
+        raise NotKnownError(f"the snapshot of {key} that chartbook.lock names is not in the store here, or has no index that can be read. To see what to do:\n  chartbook lock inputs --check{in_its_folder(base)}")
     at = (str(location.get("url") or (base / str(location.get("path"))).resolve()), commit, key)
     if at not in _read:
         try:
-            if location.get("kind") == "git":
-                cache, url = default_git_cache(), local_url(str(location.get("url")), base)
-                try:
-                    entries = cache.tree_entries(url, commit)
-                except GitError:
-                    if reading_only():
-                        raise  # a check fetches nothing
-                    cache.fetch_commit(url, commit)
-                    entries = cache.tree_entries(url, commit)
-                tree = entries, lambda paths: cache.read_blobs(url, commit, paths, entries=entries)
-            else:
-                tree = _tree_reader(base, location, commit, None)
+            tree = _tree_reader(base, location, commit, None)
+        except _NotHereError as error:
+            raise NotKnownError(f"{key}: {error}") from None
         except (GitError, SnapshotError, OSError, ValueError) as error:
             raise NotKnownError(f"the repository of {key} could not be read at the commit that is pinned, {commit[:7]}: {error}") from error
         if tree is None:

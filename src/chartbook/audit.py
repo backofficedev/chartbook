@@ -35,6 +35,7 @@ import warnings
 from collections import deque
 from dataclasses import dataclass, field, replace
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any, Callable, Collection, Iterable, Literal, Mapping, Optional, Protocol, Sequence, Union, runtime_checkable
 
 from chartbook import _say, _surroundings
@@ -1060,13 +1061,16 @@ def held_to_the_policy(own: Iterable[Mapping[str, Any]], pinned: Iterable[str], 
 
 
 #: What to do about a repository that no command here has fetched: the pins stay where they are
-_FETCH_IT = "Run `chartbook lock inputs`."
+_FETCH_IT = "Run `chartbook lock inputs{}`."
+#: And about a snapshot that no store here has, which no command can fetch: the check of the pins says where it may be had
+_SEE_THE_PINS = "`chartbook lock inputs --check{}` says what to do."
 
 
-def _unresolved_said(asset_id: str, nodes: Sequence[str], parents_map: Mapping[str, list[str]], unfetched: Collection[str] = ()) -> str:
+def _unresolved_said(asset_id: str, nodes: Sequence[str], parents_map: Mapping[str, list[str]], unfetched: Mapping[str, str] = MappingProxyType({}), there: str = "") -> str:
     """What to say of an upstream asset a ``depends_on`` names and nothing describes.
 
-    :param unfetched: The dependencies whose repository is not on this computer: what they declare is not known here.
+    :param unfetched: The dependencies whose pinned version is not on this computer, each with that and what to do: what they declare is not known here.
+    :param there: `` --project-dir FOLDER`` for the command (:func:`chartbook.run.in_its_folder`).
     """
     named_by = [_shown(n) for n in nodes if asset_id in parents_map.get(n, ())]
     by = f" (in the depends_on of {', '.join(named_by)})" if named_by else ""
@@ -1075,11 +1079,11 @@ def _unresolved_said(asset_id: str, nodes: Sequence[str], parents_map: Mapping[s
     except ValueError:
         ref = None
     if ref is not None and ref.pipeline_id in unfetched:
-        return f"{_shown(asset_id)}{by}: the repository of {ref.pipeline_id} is not on this computer yet. {_FETCH_IT}"
+        return f"{_shown(asset_id)}{by}: {unfetched[ref.pipeline_id]}"
     if ref is not None and not ref.is_local:
         return (
             f"{_shown(asset_id)}{by}: {ref.pipeline_id} declares no {ref.kind} {ref.name!r} at its pin, its folder or "
-            f"its repository, or it could not be read. Correct the name, or run `chartbook lock inputs --update {ref.pipeline}`."
+            f"its repository. Correct the name, or run `chartbook lock inputs --update {ref.pipeline}{there}`."
         )
     return f"{_shown(asset_id)}{by}: not declared in this pipeline."
 
@@ -1284,12 +1288,15 @@ def evaluate_review_policies(
     reviews_by_asset: Optional[Mapping[str, Sequence[Mapping[str, Any]]]] = None,
     root: str = "",
     there: str = "",
+    not_here: Collection[str] = (),
 ) -> list[PolicyViolation]:
     """Evaluate ``[[policy.reviews]]`` and ``[policy.units]`` over *records*.
 
     :param root: The pipeline that is held to the policy: a finding about
         another pipeline's asset ends with the line that reviews it here.
     :param there: `` --project-dir FOLDER`` for that line (:func:`chartbook.run.in_its_folder`).
+    :param not_here: The dependencies whose own reviews count and are not on this computer: of an asset of theirs that
+        lacks a review, nothing is known.
 
     What a policy writes is required: every finding is an error. A review of
     a whole dependency at its pinned commit counts for each of its assets.
@@ -1349,6 +1356,8 @@ def evaluate_review_policies(
             unread = [r for r in _without_withdrawn(reviews_by_asset.get(aid, ())) if r.get("status") == "unbuilt" and reviews_mod.match_review_rule({**r, "current": True}, rule)]
             if len(reviewers) < min_count <= len(reviewers | {_reviewer_of(r).partition(":")[2] for r in unread}):
                 violations.append(PolicyViolation(rule=label, asset=aid, severity="warning", message=f"{_not_known_here(unread, rec)}."))
+            elif len(reviewers) < min_count and owner in not_here:
+                violations.append(PolicyViolation(rule=label, asset=aid, severity="warning", message=f"whether {owner} has the review that this asks for is not known here: its reviews could not be read."))
             elif len(reviewers) < min_count:
                 # A review of the whole dependency the rule would count, were it current: said with why it is not
                 stale_whole = [
@@ -1531,6 +1540,7 @@ def policy_violations(
         locked = None  # `chartbook run --check` says what is wrong with the lockfile
     pinned = {aid: rec for aid, rec in locked.assets.items() if isinstance(rec, Mapping)} if locked is not None else {}
     by_id = {**pinned, **by_id}
+    not_here: set[str] = set()
     reviews_by_asset: dict[str, list[Mapping[str, Any]]] = {}
     for rec in records:
         if isinstance(rec, Mapping) and rec.get("kind") == "Review" and isinstance(rec.get("asset"), str):
@@ -1538,8 +1548,9 @@ def policy_violations(
             reviews_by_asset.setdefault(asset, []).append(rec)
     if (policy.get("dependencies") or {}).get("reviews") == "adopt":
         adopted, unread = reviews_mod.adopted_reviews(base, by_id, store=store)
+        not_here.update(one.not_here for one in unread if one.not_here)
         for line in unread:
-            warnings.warn(line, UserWarning, stacklevel=2)
+            warnings.warn(check_mod.NotLookedAt(line), stacklevel=2)
         for review in reviews_mod.hold_to_the_numbers(manifest, base, adopted, by_id, own=False):
             reviews_by_asset.setdefault(review.asset, []).append(review.to_record())
     return evaluate_review_policies(
@@ -1548,6 +1559,7 @@ def policy_violations(
         reviews_by_asset=reviews_by_asset,
         root=str((manifest.get("project") or {}).get("id") or ""),
         there=in_its_folder(base_dir),
+        not_here=not_here,
     )
 
 
@@ -1626,7 +1638,7 @@ def _load_pinned_claim_records(
 UPSTREAM_FIELDS = ("license_expiration", "license", "depends_on", "verified_by", "name")
 
 
-def _upstream_records(project_dir: Path, manifest: Mapping[str, Any], wanted: Iterable[str], store=None, unfetched: Optional[set] = None) -> dict[str, dict[str, Any]]:
+def _upstream_records(project_dir: Path, manifest: Mapping[str, Any], wanted: Iterable[str], store=None, unfetched: Optional[dict] = None) -> dict[str, dict[str, Any]]:
     """The records of other pipelines' assets an audit's cone reaches, read from where each dependency is.
 
     For each dependency, in order: the index of the snapshot its lockfile
@@ -1637,8 +1649,8 @@ def _upstream_records(project_dir: Path, manifest: Mapping[str, Any], wanted: It
     trusted to run. An asset none of them describes is left out: the audit
     says what it can of it from the lockfile alone.
 
-    :param unfetched: Filled with the dependencies whose repository is not here to be read, as after a clone of a
-        project whose lockfile git keeps.
+    :param unfetched: Filled with the dependencies of whose version nothing could be read here, as after a clone of a
+        project whose lockfile git keeps, each with why and what to do.
     """
     from chartbook import snapshot as snapshot_mod
     from chartbook.manifest import read_merged_manifest, validate_dependencies
@@ -1686,6 +1698,7 @@ def _upstream_records(project_dir: Path, manifest: Mapping[str, Any], wanted: It
     for key, refs in by_dependency.items():
         declared = dependencies.get(key) or {}
         entry = entries.get(key) or {}
+        why = f"the version of {key} that is pinned is not in a store here. {_SEE_THE_PINS.format(in_its_folder(project_dir))}"
         # 1. The snapshot the lockfile names, by its index
         if entry.get("snapshot"):
             try:
@@ -1694,6 +1707,7 @@ def _upstream_records(project_dir: Path, manifest: Mapping[str, Any], wanted: It
                 held = with_dependencies(project_dir) if store is None else store
                 for taken in lock.read_from(entry, snapshot_mod.readable_snapshots(held)[0]):
                     records, _ = snapshot_mod.stored_index(taken, held)
+                    why = ""
                     by_ref = {
                         ((r.get("ref") or {}).get("kind"), (r.get("ref") or {}).get("name")): r
                         for r in records if isinstance(r, dict) and isinstance(r.get("ref"), dict) and not r["ref"].get("part")  # a series is no dataframe
@@ -1718,12 +1732,12 @@ def _upstream_records(project_dir: Path, manifest: Mapping[str, Any], wanted: It
             try:
                 raw, _ = read_merged_manifest(Path(declared["_resolved_path"]))
                 from_entries(missing, raw)
+                why = ""
             except (OSError, ValueError):
                 pass
-            continue
         # 3. Its repository, at the commit the lockfile pins
         location = entry.get("location") if isinstance(entry.get("location"), Mapping) else {}
-        if location.get("kind") == "git" and isinstance(location.get("url"), str) and isinstance(location.get("commit"), str):
+        if not declared.get("_resolved_path") and location.get("kind") == "git" and isinstance(location.get("url"), str) and isinstance(location.get("commit"), str):
             try:
                 from chartbook.gitcache import default_git_cache, local_url
                 from chartbook.sourcing import manifest_in_a_commit
@@ -1732,9 +1746,11 @@ def _upstream_records(project_dir: Path, manifest: Mapping[str, Any], wanted: It
                 url = local_url(location["url"], project_dir)
                 held = cache.tree_entries(url, location["commit"])
                 from_entries(missing, manifest_in_a_commit(held, functools.partial(cache.read_blobs, url, location["commit"], entries=held)))
+                why = ""
             except Exception:  # noqa: BLE001 - a clone that is not fetched says nothing here
-                if unfetched is not None:
-                    unfetched.add(key)
+                why = why and f"the repository of {key} is not on this computer yet. {_FETCH_IT.format(in_its_folder(project_dir))}"
+        if why and entry and key in dependencies and unfetched is not None:
+            unfetched[key] = why
     return found
 
 
@@ -1895,7 +1911,7 @@ def _audit(
     lock_errors_global: list[str] = []
     #: For the text: whether there is no lockfile, and the dependencies nothing pins yet
     no_lockfile, not_pinned = 0, frozenset()
-    unfetched: set[str] = set()
+    unfetched: dict[str, str] = {}
     locked: Any = None
 
     pinned_recs: dict[str, dict[str, Any]] = {}
@@ -2101,10 +2117,13 @@ def _audit(
 
     active_policy = policy if policy is not None else get_active_policy(manifest)
     adopts = (active_policy.get("dependencies") or {}).get("reviews") == "adopt"
+    #: The dependencies whose own reviews count and are not on this computer
+    not_here: set[str] = set()
     if adopts:
         adopted, unread = reviews_mod.adopted_reviews(base, records_by_id, store=store)
+        not_here.update(one.not_here for one in unread if one.not_here)
         for line in unread:
-            warnings.warn(line, UserWarning, stacklevel=2)
+            warnings.warn(check_mod.NotLookedAt(line), stacklevel=2)
         for review in reviews_mod.hold_to_the_numbers(manifest, base, adopted, records_by_id, own=False):
             reviews_by_asset.setdefault(review.asset, []).append(review.to_record())
 
@@ -2159,7 +2178,7 @@ def _audit(
             elsewhere = arec is None and is_pipeline and aid.rpartition(":")[0] not in unfetched and not is_for_this_project(named_by, root_id)
             if arec is None and is_pipeline and not elsewhere:
                 # Named here, by a depends_on or a text, and described by nothing: not declared there, or not readable
-                unresolved.append(_unresolved_said(aid, [cid, *cone_order], parents_map, unfetched))
+                unresolved.append(_unresolved_said(aid, [cid, *cone_order], parents_map, unfetched, in_its_folder(base)))
                 unresolved_ids.append(aid)
             owner_pipe = (arec or {}).get("pipeline") or aid.rpartition(":")[0]
             kind = (arec or {}).get("kind") or _guess_kind(aid)
@@ -2282,6 +2301,7 @@ def _audit(
         reviews_by_asset=reviews_by_asset,
         root=root_id if is_pipeline else "",
         there=in_its_folder(base),
+        not_here=not_here,
     )
     for one in claim_reports:
         one.fails_policy = any(v.severity == "error" and v.asset.partition("#")[0] == one.claim_id for v in policy_violations)
@@ -2357,7 +2377,7 @@ def _audit(
                     f"on untrusted folder {base}. Run `chartbook trust` or pass --auditor explicitly."
                 )
                 report_warnings.append(msg)
-                warnings.warn(msg, UserWarning, stacklevel=2)
+                warnings.warn(check_mod.NotLookedAt(msg), stacklevel=2)
             else:
                 for aname in auto_names:
                     if aname not in requested_auditors:
@@ -3583,12 +3603,15 @@ def format_audit_report(report: AuditReport, there: str = "", wide: Optional[int
             if aid.rpartition(":")[0] not in report.not_pinned:
                 unread.setdefault(aid, said)
     if unread:
-        typed = "Correct the name, or run `chartbook lock inputs --update "
+        typed, fetch, see = "Correct the name, or run `chartbook lock inputs --update ", _FETCH_IT.format(there), _SEE_THE_PINS.format(there)
         lines.append((f"{_say.count(len(unread), 'asset')} upstream could not be read:", 0))
-        lines += [(f"  ✗ {said.partition(f' {typed}')[0].removesuffix(f' {_FETCH_IT}')}", 4) for said in unread.values()]
-        if any(said.endswith(_FETCH_IT) for said in unread.values()):
+        lines += [(f"  ✗ {said.partition(f' {typed}')[0].removesuffix(f' {fetch}').removesuffix(f' {see}')}", 4) for said in unread.values()]
+        if any(said.endswith(fetch) for said in unread.values()):
             lines += [("To fetch it, at the commit that is pinned:", 0), (f"  chartbook lock inputs{there}", None)]
-        update = list(dict.fromkeys(said.partition(typed)[2].removesuffix("`.") for said in unread.values() if typed in said))
+        see_the_pins = f"  chartbook lock inputs --check{there}"
+        if any(said.endswith(see) for said in unread.values()) and (see_the_pins, None) not in lines:
+            lines += [("To see what to do:", 0), (see_the_pins, None)]
+        update = list(dict.fromkeys(said.partition(typed)[2].removesuffix(f"{there}`.") for said in unread.values() if typed in said))
         if update:
             lines.append(("Correct the name, or update the pin:", 0))
             lines += [(f"  chartbook lock inputs --update {one}{there}", None) for one in update]

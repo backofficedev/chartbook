@@ -555,6 +555,42 @@ def problem(asset: str, query: Mapping[str, str], base: Path, manifest: Mapping[
     return None
 
 
+def cut_off(asset: str, query: Mapping[str, str], parts: Iterable[str], base: Path, manifest: Mapping[str, Any]) -> list[tuple[str, str]]:
+    """The points among *parts* (``slope/2022-12-30``) that the limits of an embedded chart leave out of it, each with the limit that does. Empty where the chart is not here to tell, or the limits are wrong, which is said elsewhere."""
+    from chartbook.textcharts import as_address
+
+    limits = {key: query[key] for key in LIMITS if key in query}
+    wanted = set(parts)
+    if not limits or not wanted:
+        return []
+    try:
+        figure = figure_of(asset, base, manifest)
+        axes = ranges(figure, limits) if figure is not None else {}
+    except ShownError:
+        return []
+    left_out = []
+    for trace in (figure or {}).get("data") or []:
+        about = trace.get("meta") if isinstance(trace.get("meta"), Mapping) else {}
+        at_of = {f"{about.get('series')}/{as_address(at)}": (at, value) for at, value in zip(trace.get("x") or [], trace.get("y") or []) if value is not None}
+        vertical, key = ("yaxis2", "y2_range") if trace.get("yaxis") == "y2" else ("yaxis", "y_range")
+        for part in sorted(wanted & at_of.keys()):
+            at, value = at_of[part]
+            if "x_range" in limits and not _within(at, limits["x_range"], timed="T" in str(at)):
+                left_out.append((part, "x_range"))
+            elif key in limits and not axes[vertical][0] <= value <= axes[vertical][1]:
+                left_out.append((part, key))
+    return left_out
+
+
+def _within(at: object, said: str, *, timed: bool) -> bool:
+    """Whether a place along the axis is within an ``x_range``."""
+    begins, ends = read_limit("x_range", said)
+    if isinstance(at, str):
+        here = _moment(at, last=False, timed=timed)
+        return (not begins or _moment(begins, last=False, timed=timed) <= here) and (not ends or here <= _moment(ends, last=True, timed=timed))
+    return (not begins or _number(begins) <= at) and (not ends or at <= _number(ends))  # type: ignore[operator]
+
+
 def limits_of(query: Mapping[str, str], page: Optional[Path]) -> Optional[tuple[dict, str]]:
     """What a site draws of an embedded chart with limits, by the chart's *page*, the file it is drawn in: its axes, and the limits in words. None where it is shown whole."""
     from chartbook import textcharts
