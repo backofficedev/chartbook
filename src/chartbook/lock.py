@@ -4766,7 +4766,8 @@ def companions_gone(
             )
             remedy, problem = _said_of_a_snapshots(entry, folder, yours, held, moves, there), not yours and held is not False
         else:
-            remedy, problem = _said_of_a_repositorys(entry, folder, in_git is not None, held, in_lfs, there)
+            lacking = in_git is not None and part["path"] not in in_git
+            remedy, problem = _said_of_a_repositorys(entry, folder, in_git is not None, held, in_lfs, lacking, there)
         found.append(CompanionGone(asset_id, which, part["path"], part["content_hash"], away == "in part", remedy, problem))
     return found
 
@@ -4804,12 +4805,13 @@ def _said_of_a_snapshots(entry: dict, folder, yours: bool, held: Optional[bool],
     return f"{sync}. Otherwise {', or '.join(ways)}"
 
 
-def _said_of_a_repositorys(entry: dict, folder, asked: bool, held: Optional[bool], in_lfs: bool, there: str) -> tuple[str, bool]:
+def _said_of_a_repositorys(entry: dict, folder, asked: bool, held: Optional[bool], in_lfs: bool, lacking: bool, there: str) -> tuple[str, bool]:
     """What to do about a display file pinned from git that the store cannot give, and whether a check fails for it (:func:`companions_gone`).
 
     :param asked: Whether git here has the commit pinned.
     :param held: Whether it holds the file there, with the bytes pinned.
     :param in_lfs: Whether what it holds is the file's Git LFS pointer.
+    :param lacking: Whether it has no file there at all, as where its owner has git ignore what a build draws.
     """
     from chartbook.missing import _quoted
 
@@ -4826,6 +4828,13 @@ def _said_of_a_repositorys(entry: dict, folder, asked: bool, held: Optional[bool
             return f"It is kept in Git LFS: `git lfs pull` in {folder}, with {commit} checked out, and then `chartbook lock inputs{there}`, put it back", True
     elif not asked:
         return f"`chartbook lock inputs{there}`, where it can reach the repository, puts it back if git holds it at {commit}", True
+    if entry.get("mode") == "results" and lacking:
+        # No build is made with this mode: the file was in a snapshot of the commit, which is how the pin has its hash
+        return (
+            f"Git has no such file at {commit}, so it was pinned from a snapshot that this store does not have. "
+            f"If the store is in a synced folder, its sync may not have finished. Otherwise {update} pins the table with the file of a "
+            "snapshot that is here, or without one"
+        ), False
     if entry.get("mode") == "results":
         return f"Git holds another file at {commit}, so chartbook.lock was changed by hand, or merged from two: {update} pins it again", True
     return (
