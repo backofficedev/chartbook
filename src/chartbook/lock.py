@@ -10426,7 +10426,7 @@ def _data_change_said(old_record: dict, new_record: dict, check: Optional[standi
     """How an output's data differs from what was locked, in a few words."""
     if check is not None:
         if check.status == "APPENDED":
-            through = f", through {check.actual_as_of}" if check.actual_as_of else ""
+            through = f", through {check.at(check.actual_as_of)}" if check.actual_as_of else ""
             one = check.newer == 1
             return f"{check.newer:,} new row{'' if one else 's'}{through}; earlier rows unchanged"
         if check.status in ("MISMATCH", "UNVERIFIABLE"):
@@ -10502,7 +10502,7 @@ def _annotate_sample_drift(checks: list[standins.OutputCheck], manifest: dict) -
             if anc_check is not None and anc_check.status == "APPENDED":
                 check.drift_source = anc[1]
                 check.drift_newer = anc_check.newer
-                check.drift_as_of = anc_check.actual_as_of or anc_check.as_of
+                check.drift_as_of = anc_check.at(anc_check.actual_as_of or anc_check.as_of)
                 break
             queue.extend(deps_of.get(anc, ()))
 
@@ -10744,7 +10744,7 @@ def verify_outputs(
         if check.drift_source:
             anc = by_key.get(("dataframe", check.drift_source))
             if anc is not None and anc.as_of:
-                check.drift_as_of = anc.as_of
+                check.drift_as_of = anc.at(anc.as_of)
     return report
 
 
@@ -10955,7 +10955,7 @@ def lock_outputs(
                 report.events.append(
                     OutputEvent(
                         kind=kind, name=name, status="locked",
-                        new=record, detail=_describe_new_output(record), tips=tips,
+                        new=record, detail=_describe_new_output(record, table), tips=tips,
                     )
                 )
                 report.tips.extend(tips)
@@ -10969,7 +10969,7 @@ def lock_outputs(
                 )
                 continue
             if strict_dates and check is not None and check.status == "APPENDED":
-                detail = f"{check.newer:,} new row{'' if check.newer == 1 else 's'} after {check.as_of}"
+                detail = f"{check.newer:,} new row{'' if check.newer == 1 else 's'} after {check.at(check.as_of)}"
             else:
                 detail = _summarize_output_change(existing, record, check, table, lock_output)
             pending.append(
@@ -11040,7 +11040,7 @@ def lock_outputs(
         return report
 
 
-def _describe_new_output(record: dict) -> str:
+def _describe_new_output(record: dict, table: Optional["rowhash.Table"] = None) -> str:
     row_count = record.get("row_count")
     as_of = record.get("as_of")
     if isinstance(record.get("not_hashed"), str):
@@ -11048,7 +11048,9 @@ def _describe_new_output(record: dict) -> str:
     if type(row_count) is int:
         parts = [f"{row_count:,} row{'' if row_count == 1 else 's'}"]
         if as_of:
-            parts.append(f"through {as_of}")
+            from chartbook import rowhash
+
+            parts.append(f"through {rowhash.stamp_said(as_of, table.schema().get(record.get('date_col')) if table is not None and 'T' in as_of else None)}")
         return ", ".join(parts)
     size = record.get("size_bytes")
     if type(size) is int:

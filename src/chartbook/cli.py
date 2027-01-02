@@ -4585,12 +4585,14 @@ def _run_pin(project_dir, dependencies=None, on_refused=None, unpinned_refuses=N
 
 def _met_by_rows(stood) -> list:
     """A line for each pin a snapshot of yours meets by its rows: how far the pinned rows go, and how many it has after."""
+    from chartbook.rowhash import stamp_said
+
     lines = []
     for asset_id in sorted(stood.met):
         met = stood.met[asset_id]
         if met.by != "rows":
             continue
-        through = f", through {met.as_of}" if met.as_of else ""
+        through = f", through {stamp_said(met.as_of, met.dates)}" if met.as_of else ""
         after = (
             f"; {met.newer:,} newer row{'' if met.newer == 1 else 's'}" if met.newer else ", in other bytes"
         )
