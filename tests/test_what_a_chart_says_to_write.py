@@ -148,3 +148,39 @@ def test_bars_over_the_names_of_years_are_told_what_has_a_beginning_and_an_end()
         shown.ranges(bars(["Italy", "Spain", "2024"]), {"x_range": "2023..2024"})
     dated = shown.ranges(bars([date(2022, 12, 31), date(2023, 12, 31), date(2024, 12, 31)]), {"x_range": "2023..2024"})
     assert dated["xaxis"][0][:7] in ("2022-12", "2023-01") and dated["xaxis"][1][:7] in ("2024-12", "2025-01")
+
+
+def test_more_intervals_than_entries_are_told_to_stand_in_one():
+    """Three recessions, typed as three entries, were "at most 2 shaded bands", and nothing said that one entry takes them all."""
+    three = ", ".join(f'{{ label = "R", x = ["2024-0{month}-01", "2024-0{month}-02"] }}' for month in (1, 2, 3))
+    with pytest.raises(textcharts.TextChartError) as error:
+        _draw(f'y = ["a"]\nshade = [{three}]', "", "a", False)
+    told = re.search(r"One entry takes as many intervals as there are: (x = .*\])\.$", str(error.value))
+    assert told, error.value
+    assert _draw(f'y = ["a"]\nshade = [{{ label = "R", {told[1]} }}]', "", "a", False)["data"]
+
+
+def test_a_pivot_with_no_y_is_told_that_y_names_what_its_rows_are_of():
+    with pytest.raises(textcharts.TextChartError, match='which of them to draw, is missing. Write their names as the table has them'):
+        html, pdf = textcharts.paths_of("c")
+        textcharts.read_spec("c", {"data": "dataframe/d", "pivot": {"on": "who", "values": "value"}, "path": html, "preview_path": pdf})
+
+
+def test_a_space_in_an_address_is_answered_with_the_dash():
+    from chartbook.refs import parse_asset_ref
+
+    with pytest.raises(ValueError, match="with a dash: '#yoy/United-States'"):
+        parse_asset_ref("chart/latest#yoy/United States")
+    with pytest.raises(ValueError) as error:
+        parse_asset_ref("claim/a#b#c")
+    assert "dash:" not in str(error.value)
+
+
+@pytest.mark.parametrize("year", ["2022", "2022-03"])
+def test_one_year_alone_is_offered_beside_all_since_then(year):
+    """x_range=2022 was told to be 2022.., which is every year after it too."""
+    with pytest.raises(shown.ShownError) as error:
+        shown.read_limit("x_range", year)
+    for form, ends in ((f"{year}..{year} for {year} alone", (year, year)), (f"{year}.. for all since then", (year, ""))):
+        assert form in str(error.value)
+        assert shown.read_limit("x_range", form.partition(" ")[0]) == ends

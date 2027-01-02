@@ -458,6 +458,8 @@ shade = [
 ]
 ```
 
+One entry takes as many intervals as there are, and `""` is an open end: `x = [["2001-03", "2001-11"], ["2007-12", "2009-06"], ["2020-02", ""]]`.
+
 Or backed by an interval dataframe (automatically added to `depends_on` and `Sources:`; a `null` end shades through the end of the chart):
 
 ```toml

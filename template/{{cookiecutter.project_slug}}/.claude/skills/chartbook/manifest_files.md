@@ -462,7 +462,7 @@ shown_by = [{ asset = "chart/yields", x_range = ["2024-01", "2026-12"] }]
 ```
 
 `shown_by` adds the chart to the end of the claim's text. It takes `y_range = [-1, 1]`, `y2_range` and
-`caption` too, and a plain name for a chart or a table that is shown whole: `shown_by = ["chart/yields"]`.
+`caption` (in place of the chart's title) too, and a plain name for a chart or a table that is shown whole: `shown_by = ["chart/yields"]`.
 
 ### Notebooks
 
@@ -497,7 +497,10 @@ path = "_output/my_notebook.ipynb"
 | `last_legal_clearance_date` | Legal review date |
 | `last_cleared_by` | Approver name |
 | `publications` | List of previous uses |
-| `path` | Path to the HTML chart file |
+| `path` | Path to the HTML chart file (none for a chart written as text, nor a `preview_path`) |
+| `preview_path` | A picture of it that LaTeX reads: `.pdf`, `.png`, `.eps` or `.jpg` |
+| `caption` | The note under the chart, printed as `Note: ...` |
+| `sources_line` | The whole line of sources, in place of the one that ChartBook writes |
 | `keep` | `true` keeps every version of it in the store; `chartbook restore` puts it back (the only value; leave it out otherwise) |
 | `excel_path` | Path to Excel file |
 | `docs_path` | Path to documentation file (mutually exclusive with `docs`) |

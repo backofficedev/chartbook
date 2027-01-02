@@ -297,6 +297,8 @@ def read_spec(name: str, entry: Mapping[str, Any]) -> Spec:
         other = next((key for key in entry if key != "y2" and key.casefold().startswith("y")), None)
         if other is not None:
             raise TextChartError(f"`{other}` is not read. What a chart draws is its `y`: y = [\"dgs10\", \"dgs2\"].")
+        if "pivot" in entry:
+            raise TextChartError("`pivot` makes a line of each name in its `on` column, and `y`, which of them to draw, is missing. Write their names as the table has them, such as y = [\"Italy\", \"Spain\"], or with a short key, y.us = { column = \"United States\" }.")
         raise TextChartError("`data` names a dataframe, and `y`, what to draw of it, is missing" + (" (`y2` is what is read on the right beside it)" if "y2" in entry else "") + f". Write both:\n{example}")
     try:
         ref = parse_asset_ref(data, require_kind=True)
@@ -421,7 +423,7 @@ def _read_shade(entry: Mapping[str, Any], *, log: bool) -> tuple[Shade, ...]:
     if not isinstance(raw, list) or not raw:
         raise TextChartError('`shade` is a non-empty list of interval tables, such as shade = [{ label = "Out-of-sample", x = ["2020-01", "2024-12"] }].')
     if len(raw) > MOST_SHADES:
-        raise TextChartError(f"`shade` has {len(raw)} entries, and a chart has at most {MOST_SHADES} shaded bands so they remain readable.")
+        raise TextChartError(f"`shade` has {len(raw)} entries, and a chart has at most {MOST_SHADES}, each in a colour of its own. One entry takes as many intervals as there are: x = [[\"2001-03\", \"2001-11\"], [\"2007-12\", \"2009-06\"]].")
     result: list[Shade] = []
     for item in raw:
         if not isinstance(item, Mapping):

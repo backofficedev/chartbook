@@ -162,7 +162,7 @@ def read_limit(key: str, said: str) -> tuple[str, str]:
     begins, dots, ends = said.partition("..")
     begins, ends = begins.strip(), ends.strip()
     if not dots or not (begins or ends):
-        like = f"{begins}.. for all since then" if key == "x_range" and re.fullmatch(r"\d{4}(-\d{2}){0,2}", begins) else "2024-01..2026-12" if key == "x_range" else "-1..1"
+        like = f"{begins}..{begins} for {begins} alone, or {key}={begins}.. for all since then" if key == "x_range" and re.fullmatch(r"\d{4}(-\d{2}){0,2}", begins) else "2024-01..2026-12" if key == "x_range" else "-1..1"
         raise ShownError(f"{key}={said} is not read. Write where the axis begins and ends, such as {key}={like}; one end may be left out.")
     return begins, ends
 
