@@ -44,7 +44,7 @@ To ask nothing of charts, as before, write `charts = []` under `[policy.required
 
 ### If a chart has a `y`, a `y2` or a `data` of your own
 
-From 0.9.3 these say what ChartBook draws ({ref}`config-text-charts`). If a script draws the chart and you had given it one of them, every command now stops and names it. Give it another name.
+From 0.9.3 these say what ChartBook draws ({ref}`config-text-charts`). If a script draws the chart and you had given it one of them, every command now stops and names it. Give it another name. That changes what a review of the chart's method covers, as does taking a `y` out, so such a review is out of date and is given again.
 
 (upgrading-reviews)=
 ### If you have reviews

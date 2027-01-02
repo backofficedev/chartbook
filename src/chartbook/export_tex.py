@@ -287,7 +287,7 @@ def _draw_its_charts(base: Path, manifest: Mapping[str, Any], warnings: list[str
             textcharts.draw(base, [name], manifest=manifest)
         except (ValueError, OSError, ModuleNotFoundError) as error:
             there = isinstance(error, textcharts.DataNotThereError) and all((base / one).is_file() for one in textcharts.paths_of(name))
-            warnings.append(f"{error} The chart is exported as it was drawn before." if there else str(error))
+            warnings.append(f"{error}{chr(10) if chr(10) in str(error) else ' '}The chart is exported as it was drawn before." if there else str(error))
             if not there:
                 left_out.add(name)
     return left_out

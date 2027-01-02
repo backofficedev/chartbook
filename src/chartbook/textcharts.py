@@ -184,6 +184,7 @@ _NOT_READ = {
     "subtitle": _A_NOTE, "note": _A_NOTE, "notes": _A_NOTE,
     "sources": "The line of sources is made from the `sources` of its dataframes. To write the whole line yourself, use `sources_line`.",
     "x_range": _ITS_LIMITS, "y_range": _ITS_LIMITS, "y2_range": _ITS_LIMITS,
+    **{key: _ITS_LIMITS for key in ("xlim", "ylim", "y2lim", "x_lim", "y_lim", "xrange", "yrange", "range", "xmin", "xmax", "ymin", "ymax", "x_min", "x_max", "y_min", "y_max")},
     "y3": "A chart has two vertical axes, `y` and `y2`. Make two charts.",
     "y2_scale": 'The axis on the left can be a log one, y_scale = "log", in a chart without `y2`.',
     "log": 'For a log axis, write y_scale = "log".', "scale": 'For a log axis, write y_scale = "log".',
@@ -1718,7 +1719,7 @@ def _pdf_of(figure: Mapping[str, Any]) -> bytes:
             drawn.savefig(held, format="pdf", metadata={"Creator": "ChartBook", "Producer": None, "CreationDate": None})
     lacking = sorted({chr(int(number)) for one in told for number in re.findall(r"^Glyph (\d+) ", str(one.message))})
     if lacking:
-        title = (layout.get("title") or {}).get("text") or "A chart"
+        title = ((layout.get("title") or {}).get("text") or "A chart").replace("<br>", " ")
         warnings.warn(f"{title}: its PDF has an empty box for {', '.join(lacking[:8])}{' and others' if len(lacking) > 8 else ''}, which the PDF's fonts do not have. Its page shows {'it' if len(lacking) == 1 else 'them'}. For a paper, write them in other letters: a series in its `label`, a name along the axis in the data.", stacklevel=2)
     return held.getvalue()
 
@@ -1989,7 +1990,10 @@ def draw(project_dir: Union[str, Path], names: Optional[list[str]] = None, *, ma
             raise err from error
         drawn.append(one)
     if wrong:
-        error = wrong[0] if len(wrong) == 1 else (DataNotThereError if all(isinstance(one, DataNotThereError) for one in wrong) else TextChartError)("\n".join(map(str, wrong)))
+        # Of several, the first line counts them, which is all that a program is told beside what to do
+        error = wrong[0] if len(wrong) == 1 else (DataNotThereError if all(isinstance(one, DataNotThereError) for one in wrong) else TextChartError)(
+            "\n".join([f"{len(wrong)} charts are not drawn.", *map(str, wrong)])
+        )
         error.drawn = tuple(drawn)
         raise error
     return drawn
