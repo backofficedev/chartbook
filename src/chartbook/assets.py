@@ -63,6 +63,7 @@ import warnings
 from pathlib import Path
 from typing import Optional, Sequence, Union
 
+from chartbook import chartwords
 from chartbook.refs import (
     DEFAULT_KIND,
     KINDS,
@@ -1145,9 +1146,8 @@ def _lines_drawn(record: dict) -> list[str]:
     called = words.get("lines") if isinstance(words.get("lines"), dict) else {}
     found = []
     for axis, side in (("y", "left"), ("y2", "right")) if isinstance(record.get("drawn_from"), str) else ():
-        given = record.get(axis)
-        for key, one in ({key: key for key in given if isinstance(key, str)} if isinstance(given, list) else given if isinstance(given, dict) else {}).items():
-            draws = (one.get("formula") or one.get("column") or key) if isinstance(one, dict) else one
+        for one in chartwords.lines_of({axis: record.get(axis)}):
+            key = one["key"]
             about = called.get(key) if isinstance(called.get(key), dict) else {}
             label = one.get("label") if isinstance(one, dict) else None
             cells = (key, about.get("name") or label or "", draws, about.get("unit") or "", *([side] if "y2" in record else []))

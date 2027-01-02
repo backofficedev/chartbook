@@ -46,7 +46,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, NamedTuple, Optional, Union
 
-from chartbook import chartstyle, formulas, units
+from chartbook import chartstyle, chartwords, formulas, units
 
 #: Where the charts are drawn, in the pipeline's folder
 DRAWN_IN = "./_output/charts"
@@ -584,7 +584,7 @@ def _with_a_short_key(axis: str, text: str, *, pivoted: bool = False) -> str:
 
 def _read_line(axis: str, key: str, said: object, *, allow_unit: bool = False, keys: Mapping[str, str] = {}) -> Line:
     if isinstance(said, str):
-        said = {"column" if re.fullmatch(r"\w+", said) else "formula": said}
+        said = {chartwords.drawn_from(said): said}
     at = f"{axis}.{key}"
     if not isinstance(said, Mapping):
         raise TextChartError(f'{at} takes a series, a formula or a table, such as {at} = "dgs10 - dgs2" or {at} = {{ label = "10-year" }}.')

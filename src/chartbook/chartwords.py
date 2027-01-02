@@ -20,6 +20,11 @@ def _text(value: object) -> str:
     return value.strip() if isinstance(value, str) else ""
 
 
+def drawn_from(text: str) -> str:
+    """What the text of a line is, in ``y.slope = "dgs10 - dgs2"``: the name of a ``column`` where it is one word, and else a ``formula``."""
+    return "column" if re.fullmatch(r"\w+", text) else "formula"
+
+
 def lines_of(entry: Mapping[str, Any]) -> list[dict]:
     """Each line of a chart written as text: its ``key``; the ``column`` or the ``formula`` it is drawn from; its ``label`` and ``unit`` where the entry gives them."""
     found = []
@@ -29,7 +34,7 @@ def lines_of(entry: Mapping[str, Any]) -> list[dict]:
             if not _text(key):
                 continue
             if isinstance(said, str):
-                said = {"column" if isinstance(given, list) or re.fullmatch(r"\w+", said) else "formula": said}
+                said = {"column" if isinstance(given, list) else drawn_from(said): said}
             if not isinstance(said, Mapping):
                 continue
             one = {"formula": _text(said["formula"])} if _text(said.get("formula")) else {"column": _text(said.get("column")) or key}
