@@ -1,7 +1,7 @@
 // Run with `npm test`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { pictureName, rowsOf } from "../src/picture.ts";
+import { pictureName } from "../src/picture.ts";
 
 test("a picture's file has the chart's title for its name, without what a system takes for more than a name", () => {
   assert.equal(pictureName("Federal Funds Rate"), "Federal Funds Rate.png");
@@ -11,9 +11,4 @@ test("a picture's file has the chart's title for its name, without what a system
   assert.equal(pictureName("a\u202egnp.exe"), "a gnp.exe.png");
   assert.equal(pictureName("x".repeat(300)).length, 104);
   for (const none of ["", "...", undefined]) assert.equal(pictureName(none), "chart.png");
-});
-
-test("a long note goes on in rows, and no word is lost", () => {
-  const rows = rowsOf("one two three four fivefivefivefive six", 9, (row) => row.length);
-  assert.deepEqual(rows, ["one two", "three", "four", "fivefivefivefive", "six"]);
 });

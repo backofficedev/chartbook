@@ -1,6 +1,7 @@
 import { Download, Maximize2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { addressOf, areDots, digitsSaid, findPoint, hasPoints, hiddenBands, inRows, shadeRelayout, upright, withAxes, withHidden, withPoint, withWordsUnderThePointer, type AxisRanges, type ChartPoint } from "../chartPoint";
+import { keepApart } from "../../../src/chartbook/keep_apart.js";
+import { addressOf, areDots, digitsSaid, findPoint, hasPoints, hiddenBands, shadeRelayout, upright, withAxes, withHidden, withPoint, withWordsUnderThePointer, type AxisRanges, type ChartPoint } from "../chartPoint";
 import { lastYears, standsAt } from "../chartSpan";
 import { loadData, loadPlotly } from "../data";
 import { fmtNum } from "../claimValues";
@@ -43,31 +44,79 @@ function fitted(fig: Figure): Record<string, unknown> {
   return { ...back("yaxis", whole.yaxis), ...(yaxis2 && back("yaxis2", whole.yaxis2)) };
 }
 
-/** How many pixels a chart on this screen has for its legend. */
-const onScreen = (): number => Math.min(window.innerWidth - 80, 900);
+/** The letters of a chart, as `themeFigure` has them. */
+const FACES = '"Inter Variable", ui-sans-serif, system-ui';
 
-/** How many rows its legend has beyond two, which the chart's height has room for, where it is so wide. */
-function moreRows(fig: Figure, room: number): number {
-  const names = [...fig.data.filter((t) => !areDots(t)).map((t) => String(t.name ?? "")), ...(fig.layout?.shapes ?? []).filter((s: any) => s.showlegend).map((s: any) => String(s.name ?? ""))];
-  const columns = Math.max(1, Math.floor(room / (45 + 6.6 * Math.max(...names.map((n) => n.length), 1))));
-  if (columns === 1 && hasPoints(fig)) return Math.max(0, names.reduce((rows, n) => rows + inRows(n, letters(room)).length, 0) - 2);
-  return Math.max(0, Math.ceil(names.length / columns) - 2);
+/** How many pixels wide a text is in the letters of a chart. */
+const wide = (() => {
+  let on: CanvasRenderingContext2D | null = null;
+  return (text: string, size: number): number => {
+    on ??= document.createElement("canvas").getContext("2d")!;
+    on.font = `${size}px ${FACES}`;
+    return on.measureText(text).width;
+  };
+})();
+
+/** How much of a chart's width stands beside its drawing, as far as its axes say: the numbers of each. What Plotly took for them is known once it is drawn. */
+function besideOf(fig: Figure): number {
+  const numbers = [fig.layout?.yaxis, fig.layout?.yaxis2].flatMap((axis) => {
+    const { range, type } = axis ?? {};
+    return Array.isArray(range) ? [Math.max(...range.map((one) => wide(fmtNum(type === "log" ? 10 ** Number(one) : Number(one)), 12)))] : [];
+  });
+  return numbers.reduce((all, one) => all + one + 6, 16);
 }
 
-/** How many letters of a name a legend so wide has room for, beside its sign. */
-const letters = (room: number): number => Math.floor((room - 50) / 6.6);
+type Over = { names: Map<number, string>; bands: Map<string, string>; units: Map<number, string>; under?: string; top: number; foot: number };
 
-/** The height that the names under bars take where there is no room for them side by side, and they stand aslant; else 0. */
-function slantedNames(fig: Figure, room: number): number {
-  if (!hasPoints(fig) || fig.layout?.xaxis?.type !== "category") return 0;
-  const names = new Set(fig.data.flatMap((t) => (Array.isArray(t.x) ? t.x.map(String) : [])));
-  const each = (room - 50) / Math.max(names.size, 1);
-  const long = Math.max(...[...names].map((n) => n.length), 0) * 6.6;
-  return long > each ? Math.round(long * 0.64) : 0; // the sine of 40 degrees
+/** The words over a chart that ChartBook drew, of which none lies on another (src/chartbook/keep_apart.js), where its drawing is *room* wide: each in rows, and the room that they take. */
+function wordsOver(fig: Figure, room: number, { shapes, showlegend } = fig.layout): Over {
+  const text = (one: unknown) => String(one ?? "");
+  const lines = showlegend ? fig.data.flatMap((t, i) => (areDots(t) || t.showlegend === false ? [] : [i])) : [];
+  const bands: any[] = showlegend ? (shapes ?? []).filter((s: any) => s?.showlegend && s.visible !== false) : [];
+  const said: any[] = fig.layout.annotations ?? [];
+  const sides = ["yaxis", "yaxis2"].map((axis) => said.findIndex((one) => one?.name === `unit of ${axis}`));
+  const { names, units, under, high } = keepApart(
+    { names: [...lines.map((i) => text(fig.data[i].name)), ...bands.map((s) => text(s.name))], units: sides.map((i) => (i < 0 ? "" : text(said[i].text))), under: text(fig.layout.xaxis?.title?.text) },
+    room, wide,
+  );
+  const rows = (all: string[]) => all.join("<br>");
+  return {
+    names: new Map(lines.map((i, at) => [i, rows(names[at])])),
+    bands: new Map(bands.map((s, at) => [text(s.name), rows(names[lines.length + at])])),
+    units: new Map(sides.flatMap((i, at) => (i < 0 ? [] : [[i, rows(units[at])] as [number, string]]))),
+    ...(under.length && { under: rows(under) }),
+    top: high.legend + (high.units ? high.units + (high.legend ? 11 : 13) : high.legend ? 4 : 8),
+    foot: 16 * Math.max(0, under.length - 1),
+  };
 }
 
-/** What the legend and the names under the axis take beyond a chart's usual height. */
-const taller = (fig: Figure, room = onScreen()): number => 19 * moreRows(fig, room) + slantedNames(fig, room);
+/** The words of a chart, with the room that they take at most: with all its bands too, of which a claim's limits leave some out. */
+function wordsOf(fig: Figure, room: number): Over {
+  const over = wordsOver(fig, room);
+  const all = fig.layout?.meta?.whole;
+  return all?.shapes ? { ...over, top: Math.max(over.top, wordsOver(fig, room, all).top) } : over;
+}
+
+/** The room over a drawing that a chart's usual height has in it: a legend of one row, and the unit under it. */
+const USUAL = 56;
+
+/** The names under bars where there is no room for them side by side: aslant, or upright where one of them would begin left of the chart; and the height that they take. */
+function slantedNames(fig: Figure, room: number): { angle: number; high: number } | null {
+  if (!hasPoints(fig) || fig.layout?.xaxis?.type !== "category") return null;
+  const names = [...new Set(fig.data.flatMap((t) => (Array.isArray(t.x) ? t.x.map(String) : [])))].map((name) => wide(name, 11.5));
+  const each = room / Math.max(names.length, 1);
+  const long = Math.max(...names, 0);
+  if (long <= each - 6) return null;
+  const left = besideOf(fig) - 8;
+  return names.some((one, i) => 0.77 * one > left + each * (i + 0.5)) ? { angle: -90, high: Math.round(long) } : { angle: -40, high: Math.round(0.64 * long) }; // the cosine and the sine of 40 degrees
+}
+
+/** What its words and the names under the axis take beyond a chart's usual height. */
+function taller(fig: Figure, room: number): number {
+  if (!hasPoints(fig)) return 0;
+  const { top, foot } = wordsOf(fig, room);
+  return Math.max(0, top - USUAL) + foot + (slantedNames(fig, room)?.high ?? 0);
+}
 
 /** The ranges that a drawn chart's axes have now, but for those that Plotly fits to the data. */
 function viewOf(node: HTMLElement): Record<string, unknown> {
@@ -84,9 +133,10 @@ function wholeXEnds(fig: Figure): unknown[] | undefined {
 type Hidden = ReadonlySet<string>;
 
 /** The shaded bands as this screen has them: a long name in rows, as a line's is, and those hidden that a click on the legend hid. */
-function wrapShapes(fig: Figure, shapes: any[] | undefined, hidden: Hidden, room = onScreen()): any[] | undefined {
+function wrapShapes(fig: Figure, shapes: any[] | undefined, hidden: Hidden, room: number): any[] | undefined {
   if (!hasPoints(fig) || !Array.isArray(shapes)) return shapes;
-  return withHidden(shapes.map((s: any) => (s?.type === "rect" && s.showlegend && s.name ? { ...s, name: inRows(String(s.name), letters(room)).join("<br>") } : s)), hidden);
+  const { bands } = wordsOver(fig, room, { shapes, showlegend: true });
+  return withHidden(shapes.map((s: any) => (s?.type === "rect" && s.showlegend && s.name ? { ...s, name: bands.get(String(s.name)) ?? s.name } : s)), hidden);
 }
 
 /** Restored or re-clipped shaded shapes + legend/margin state for a range button or replay after "All". */
@@ -94,6 +144,7 @@ function shapesFor(
   fig: Figure,
   compact: boolean,
   hidden: Hidden,
+  room: number,
   xEnds?: [string | number, string | number],
   yEnds?: [number, number],
   useWholeTop = true,
@@ -104,18 +155,18 @@ function shapesFor(
     { ...fig, layout: { ...fig.layout, shapes: patch.shapes, ...(typeof patch.showlegend === "boolean" ? { showlegend: patch.showlegend } : {}) } },
     compact,
   );
-  const shapes = wrapShapes(fig, out.layout.shapes, hidden);
   return {
-    shapes,
+    shapes: wrapShapes(fig, out.layout.shapes, hidden, room),
     ...(typeof patch.showlegend === "boolean" ? { showlegend: patch.showlegend } : {}),
-    ...(out.layout.margin?.t != null ? { "margin.t": out.layout.margin.t } : {}),
+    // As when it opened, or with more where more is named: the drawing stays in its place
+    "margin.t": Math.max(wordsOf(fig, room).top, wordsOver(fig, room, { shapes: patch.shapes, showlegend: patch.showlegend ?? fig.layout.showlegend }).top),
   };
 }
 
 /** What a chart is told to show the whole of itself. */
-function whole(fig: Figure, compact: boolean, hidden: Hidden): Record<string, unknown> {
+function whole(fig: Figure, compact: boolean, hidden: Hidden, room: number): Record<string, unknown> {
   const ends = wholeXEnds(fig);
-  return { ...(ends ? { "xaxis.range": ends } : { "xaxis.autorange": true }), ...shapesFor(fig, compact, hidden), ...fitted(fig) };
+  return { ...(ends ? { "xaxis.range": ends } : { "xaxis.autorange": true }), ...shapesFor(fig, compact, hidden, room), ...fitted(fig) };
 }
 
 function themed(fig: Figure, compact: boolean): Figure {
@@ -133,18 +184,23 @@ function themed(fig: Figure, compact: boolean): Figure {
 
 type How = { compact: boolean; marked: ChartPoint | null; hidden: Hidden };
 
-/** The figure as Plotly is given it: in the page's colours, its legend and names as there is room for them, and a dot on the chosen point. */
-function drawingOf(fig: Figure, height: number, { compact, marked, hidden }: How, room = onScreen()): Figure {
+/** The figure as Plotly is given it: in the page's colours, its legend and names as there is room for them beside a drawing *room* pixels wide, and a dot on the chosen point. */
+function drawingOf(fig: Figure, { compact, marked, hidden }: How, room: number): Figure {
   const plain = themed(withWordsUnderThePointer(fig), compact);
-  // On a phone a long name goes on in a second row: what it ends with is what tells it from the next
   if (hasPoints(fig)) {
-    plain.data = plain.data.map((t) => ({ ...t, name: inRows(String(t.name ?? ""), letters(room)).join("<br>") }));
-    plain.layout.shapes = wrapShapes(fig, plain.layout.shapes, hidden, room);
+    const { names, units, under, top } = wordsOf(fig, room);
+    const { layout } = plain;
+    plain.data = plain.data.map((t, i) => ({ ...t, name: names.get(i) ?? t.name }));
+    layout.shapes = wrapShapes(fig, layout.shapes, hidden, room);
+    layout.annotations = layout.annotations.map((a: any, i: number) => (units.has(i) ? { ...a, text: units.get(i), align: a.xanchor } : a));
+    if (under) layout.xaxis = { ...layout.xaxis, title: { ...layout.xaxis.title, text: under } };
+    layout.margin = { ...layout.margin, t: top };
+    // At the top of the chart, by pixels, and as high as it is: Plotly cuts one off at half of the chart
+    layout.legend = { ...layout.legend, yref: "container", y: 1, yanchor: "top", maxheight: 10_000, traceorder: "normal" };
   }
-  // Its legend stands over the units of its axes, by pixels: Plotly measures it in parts of the chart's height
-  if (hasPoints(fig)) plain.layout.legend = { ...plain.layout.legend, y: 1 + 25 / Math.max(height - 90 - taller(fig, room), 120) };
   // Down to the left: as Plotly slants them, the last one leaves a band free at the right of the chart
-  if (slantedNames(fig, room)) plain.layout.xaxis = { ...plain.layout.xaxis, tickangle: -40 };
+  const slanted = slantedNames(fig, room);
+  if (slanted) plain.layout.xaxis = { ...plain.layout.xaxis, tickangle: slanted.angle };
   return marked ? withPoint(plain, marked, token("surface")) : plain;
 }
 
@@ -244,6 +300,30 @@ export function Plot({
     const digits = marked ? digitsSaid(fig?.data.at(marked.trace)) : undefined;
     return marked && { said: fmtNum(digits ? Number(marked.y.toPrecision(digits)) : marked.y, true), whole: fmtNum(marked.y, true) };
   }, [fig, marked]);
+  /** The chart's width, and how much of it Plotly has for what stands beside the drawing; 0 until each is known. */
+  const [width, setWidth] = useState(0);
+  const [beside, setBeside] = useState(0);
+  const [, setLettered] = useState(false);
+  useEffect(() => {
+    // Measured in letters that are there: before, they would be as wide as another face's
+    document.fonts?.load(`12px ${FACES}`).then(() => setLettered(true), () => {});
+    const node = el.current!;
+    let waits = 0;
+    const measure = () => node.clientWidth && setWidth(node.clientWidth); // nothing while it is hidden, as on paper
+    measure();
+    const watch = new ResizeObserver(() => {
+      window.clearTimeout(waits);
+      waits = window.setTimeout(measure, 120);
+    });
+    watch.observe(node);
+    return () => {
+      window.clearTimeout(waits);
+      watch.disconnect();
+    };
+  }, []);
+  const room = (width || Math.min(window.innerWidth - 80, 900)) - (beside || (fig ? besideOf(fig) : 0));
+  /** What the words over it are at this width, by which it is drawn again where they are others. */
+  const laid = fig && hasPoints(fig) ? JSON.stringify([taller(fig, room), ...Object.values(wordsOf(fig, room)).map((one) => (one instanceof Map ? [...one] : one))]) : "";
   const told = useRef(onPoint);
   told.current = onPoint;
   // What is seen of the chart, by a button or by hand: Plotly draws anew for a chosen point and for the dark, and forgets a range that a button set
@@ -258,7 +338,7 @@ export function Plot({
     const node = el.current as any;
     if (!fig || !node?._fullLayout || !window.Plotly) return;
     const how = { compact, marked, hidden: hiddenNow() };
-    const picture = pictureOf(node, drawingOf(fig, node.clientHeight, how), inTheLight(() => drawingOf(fig, node.clientHeight, how)));
+    const picture = pictureOf(node, drawingOf(fig, how, room), inTheLight(() => drawingOf(fig, how, room)));
     savePicture(picture, node.clientWidth, node.clientHeight, words ?? {}).catch(console.error);
   };
 
@@ -270,8 +350,8 @@ export function Plot({
     if (!fig || !node?._fullLayout || !window.Plotly || !paper.current) return;
     const how = { compact, marked, hidden: hiddenNow() };
     const tall = hasPoints(fig) ? Math.min(380, Math.round(0.86 * height)) + taller(fig, SHEET - 50) : node.clientHeight;
-    const light = inTheLight(() => drawingOf(fig, tall, how, SHEET - 50));
-    const picture = pictureOf(node, drawingOf(fig, node.clientHeight, how), light);
+    const light = inTheLight(() => drawingOf(fig, how, SHEET - 50));
+    const picture = pictureOf(node, drawingOf(fig, how, room), light);
     picture.layout.xaxis.tickangle = light.layout.xaxis.tickangle;
     drawOnPaper(paper.current, picture, tall);
   };
@@ -288,7 +368,7 @@ export function Plot({
       if (!live) return;
       if (seen.current.of !== fig) seen.current = { of: fig, view: {}, hidden: new Set() };
       else hiddenNow();
-      const t = drawingOf(fig, node.clientHeight, { compact, marked, hidden: seen.current.hidden });
+      const t = drawingOf(fig, { compact, marked, hidden: seen.current.hidden }, room);
       // A double click goes back to what was drawn at first; Plotly's own way fits the axes to the data, off their ticks.
       // showSendToCloud: Plotly's own button would upload the chart, with its data, to Plotly's servers
       const config = { displaylogo: false, showSendToCloud: false, responsive: true, ...(hasPoints(fig) && { doubleClick: "reset" }), displayModeBar: window.matchMedia("(hover: none)").matches ? false : "hover",
@@ -296,6 +376,8 @@ export function Plot({
         modeBarButtonsToRemove: ["lasso2d", "select2d", "autoScale2d", "toImage"], modeBarButtonsToAdd: [{ name: "picture", title: "Download PNG", icon: Plotly.Icons.camera, click: saves }] };
       await Plotly.react(node, { data: t.data, layout: { ...t.layout, uirevision: chartKey ?? "chart" }, frames: t.frames, config });
       if (!live) return;
+      const size = (node as any)._fullLayout?._size;
+      if (size && hasPoints(fig)) setBeside(size.l + size.r);
       const all = fitted(fig);
       // With the lines, ticks, and restored shading that go with the whole of a chart, where a claim shows a part of it and that was left
       const atWholeY = Array.isArray(all["yaxis.range"]) && String(seen.current.view["yaxis.range"]) === String(all["yaxis.range"]);
@@ -311,9 +393,9 @@ export function Plot({
         (!viewX || String(viewX) === String(fig.layout?.xaxis?.range)) &&
         (!viewYRaw || String(viewYRaw) === String(fig.layout?.yaxis?.range));
       const before = atWholeY
-        ? { ...seen.current.view, ...shapesFor(fig, compact, seen.current.hidden, isWholeX ? undefined : viewX), ...all }
+        ? { ...seen.current.view, ...shapesFor(fig, compact, seen.current.hidden, room, isWholeX ? undefined : viewX), ...all }
         : !sameAsFig && (viewX || viewYLinear)
-          ? { ...seen.current.view, ...shapesFor(fig, compact, seen.current.hidden, viewX, viewYLinear, false) }
+          ? { ...seen.current.view, ...shapesFor(fig, compact, seen.current.hidden, room, viewX, viewYLinear, false) }
           : seen.current.view;
       if (Object.keys(before).length && String(Object.values(before)) !== String(Object.values(viewOf(node)))) await Plotly.relayout(node, before);
       if (!live) return;
@@ -328,7 +410,7 @@ export function Plot({
       if (along?.range && along.type !== "category") {
         const [at, from, to] = [along.d2l(standsAt(fig.data.at(marked!.trace), marked!.x)), ...along.range.map((one: unknown) => along.r2l(one))];
         if (at < Math.min(from, to) || at > Math.max(from, to)) {
-          await Plotly.relayout(node, whole(fig, compact, seen.current.hidden));
+          await Plotly.relayout(node, whole(fig, compact, seen.current.hidden, room));
           if (live) {
             seen.current.view = viewOf(node);
             setRange("All");
@@ -357,7 +439,7 @@ export function Plot({
       if (hasPoints(fig) && Array.isArray(fig.layout.yaxis?.range)) (node as any).on?.("plotly_doubleclick", () => setTimeout(() => {
         if (!live) return;
         const back = fig.layout.shapes ? themed(fig, compact) : null;
-        const backShapes = back ? { shapes: wrapShapes(fig, back.layout.shapes, hiddenNow()), showlegend: fig.layout.showlegend, ...(back.layout.margin?.t != null ? { "margin.t": back.layout.margin.t } : {}) } : {};
+        const backShapes = back ? { shapes: wrapShapes(fig, back.layout.shapes, hiddenNow(), room), showlegend: fig.layout.showlegend, "margin.t": wordsOf(fig, room).top } : {};
         Plotly.relayout(node, { ...backShapes, ...upright("yaxis", fig.layout.yaxis.range, fig.layout.yaxis.tickvals) });
         setRange(axes?.xaxis ? "" : "All");
       }));
@@ -383,7 +465,7 @@ export function Plot({
     return () => {
       live = false;
     };
-  }, [fig, theme, compact, marked, chartKey]);
+  }, [fig, theme, compact, marked, chartKey, laid]);
 
   // The node, kept: React has emptied the ref by the time this runs, and Plotly was never told to let the chart go
   useEffect(() => {
@@ -396,7 +478,7 @@ export function Plot({
     if (!fig || !el.current || !window.Plotly) return;
     const xEnds = years ? lastYears(fig, years) : undefined;
     const hidden = hiddenNow();
-    window.Plotly.relayout(el.current, xEnds ? { "xaxis.range": xEnds, ...shapesFor(fig, compact, hidden, xEnds), ...fitted(fig) } : whole(fig, compact, hidden));
+    window.Plotly.relayout(el.current, xEnds ? { "xaxis.range": xEnds, ...shapesFor(fig, compact, hidden, room, xEnds), ...fitted(fig) } : whole(fig, compact, hidden, room));
   }
 
   return (
@@ -432,7 +514,7 @@ export function Plot({
           </div>
         </div>
       )}
-      <div className="cb-on-screen relative bg-surface" style={{ height: fig && hasPoints(fig) ? `calc(clamp(240px, 62vw, ${height}px) + ${taller(fig)}px)` : height }}>
+      <div className="cb-on-screen relative bg-surface" style={{ height: fig && hasPoints(fig) ? `calc(clamp(240px, 62vw, ${height}px) + ${taller(fig, room)}px)` : height }}>
         {!fig && !err && <div className="absolute inset-0 animate-pulse rounded-lg bg-surface-2" />}
         {err && <div className="grid h-full place-items-center text-[13px] text-ink-3">{err}</div>}
         <div ref={el} className="h-full w-full" />
