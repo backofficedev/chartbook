@@ -255,6 +255,7 @@ def _long(folder: Path, lines: str, series: str = "\n", **rows: float) -> Path:
         ('y.Volume = { unit = "USD:M" }\ny2.Assets = { unit = "USD:B" }\ny.gap = { formula = "Assets - Volume", unit = "USD:B" }', 'Write y.gap = { formula = "Assets - Volume / 1000", unit = "USD:B" }'),
         ('y.Rate = { unit = "pct" }\ny.gap = "Rate - Other"', "'Other' has no unit."),
         ('y.Rate = { unit = "pct" }\ny2.Other = {}\ny.gap = "Rate - Other"', '\'Other\' has no unit. If it is in pct too, say so on its line: y2.Other = { unit = "pct" }'),
+        ('y.r = { column = "Rate", unit = "pct" }\ny.o = { column = "Other" }\ny2.gap = "r - o"', '\'o\' has no unit. If it is in pct too, say so on its line: y.o = { column = "Other", unit = "pct" }'),
         ('y.a = { column = "Rate", unit = "pct" }\ny2.b = { column = "Rate", unit = "bps" }', "'a' says that 'Rate' is in pct, and 'b' that it is in bps"),
     ],
 )
@@ -264,8 +265,9 @@ def test_a_formula_of_a_long_table_knows_what_its_lines_say_they_are_in(tmp_path
     assert said in str(error.value)
 
 
-def test_the_gap_of_two_lines_in_percent_is_in_points(tmp_path):
-    figure = _figure(_long(tmp_path, 'y.Rate = { unit = "pct" }\ny.o = { column = "Other", unit = "pct" }\ny2.gap = "Rate - Other"'))
+@pytest.mark.parametrize("formula", ["Rate - Other", "Rate - o"])  # an entity by its name, and by the short key of its line
+def test_the_gap_of_two_lines_in_percent_is_in_points(tmp_path, formula):
+    figure = _figure(_long(tmp_path, f'y.Rate = {{ unit = "pct" }}\ny.o = {{ column = "Other", unit = "pct" }}\ny2.gap = "{formula}"'))
     assert figure["data"][2]["meta"] == {"series": "gap", "unit": "pp"} and textcharts.unit_over(figure["layout"], "yaxis2") == "Percentage points"
 
 

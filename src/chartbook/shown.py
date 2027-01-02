@@ -422,12 +422,14 @@ def limited(figure: Mapping[str, Any], limits: Mapping[str, str]) -> dict:
 
 
 def in_words(limits: Mapping[str, str]) -> str:
-    """The limits for a reader: ``2024-01 to 2026-12``, and of a vertical axis ``-1 to 1``."""
+    """The limits for a reader: ``2024-01 to 2026-12``, and of a vertical axis ``5,000 to 30,000``, as its ticks are written."""
     names = {"x_range": "", "y_range": "vertical axis ", "y2_range": "right axis "}
     said = []
     for key in LIMITS:
         if key in limits:
             begins, ends = read_limit(key, limits[key])
+            if key != "x_range":
+                begins, ends = (re.sub(r"^(-?)(\d{4,})(?=\.|$)", lambda n: f"{n[1]}{int(n[2]):,}", end or "") for end in (begins, ends))
             said.append(names[key] + (f"{begins} to {ends}" if begins and ends else f"from {begins}" if begins else f"to {ends}"))
     return ", ".join(said)
 

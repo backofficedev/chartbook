@@ -1,4 +1,4 @@
-import { fmtScore } from "../claimValues";
+import { claimHolds, fmtScore } from "../claimValues";
 import { counted, dotted, withoutCharts } from "../text";
 import { ArrowRight, BookOpen, CheckCircle2, Cpu, FolderOpen, Layers, Quote, Table2 } from "lucide-react";
 import { useMemo } from "react";
@@ -398,13 +398,6 @@ export function ClaimsPage() {
       {shown.length ? (
         <Card className="divide-y divide-line overflow-hidden">
           {shown.map((c) => {
-            const fmt = c.location?.data_format ?? (c.table ? "csv" : c.values ? "toml" : "prose");
-            const meta =
-              fmt === "csv" && c.table
-                ? `${fmtInt(c.table.row_count ?? c.table.rows.length)} rows`
-                : c.values && Object.keys(c.values).length
-                  ? counted(Object.keys(c.values).length, "value")
-                  : "words only";
             const preview = c.description || withoutCharts(c.body ?? "");
             return (
               <RecLink key={c.id} r={c} className="group flex items-start gap-4 px-5 py-4 hover:bg-surface-2">
@@ -414,7 +407,7 @@ export function ClaimsPage() {
                 <span className="min-w-0 flex-1">
                   <span className="flex flex-wrap items-center gap-2">
                     <span className="truncate text-[14.5px] font-medium text-ink group-hover:underline">{titleOf(c)}</span>
-                    <Badge tone="neutral">{meta}</Badge>
+                    <Badge tone="neutral">{claimHolds(c)}</Badge>
                     <ReviewBadge r={c} row />
                     <LatestVerdict r={c} brief />
                   </span>

@@ -29,6 +29,19 @@ export function useTheme(): Mode {
   );
 }
 
+/** What *read* gives while the page is in the light theme, which it is for that moment alone: nothing is painted in between. */
+export function inTheLight<T>(read: () => T): T {
+  const root = document.documentElement;
+  const was = root.dataset.theme;
+  root.dataset.theme = "light";
+  try {
+    return read();
+  } finally {
+    if (was === undefined) delete root.dataset.theme;
+    else root.dataset.theme = was;
+  }
+}
+
 /** The resolved value of a token, for libraries that take colours, not CSS. */
 export function token(name: string) {
   return getComputedStyle(document.documentElement).getPropertyValue(`--${name}`).trim();

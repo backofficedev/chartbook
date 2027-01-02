@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { figureHeight, plainTitle, themeFigure } from "../src/plotTheme.ts";
+import { apart, figureHeight, pictureOf, plainTitle, themeFigure } from "../src/plotTheme.ts";
 
 const PALETTE = {
   ink: "#0a0a0a",
@@ -235,4 +235,63 @@ test("a notebook's figure is as tall as its author made it, within reason", () =
   assert.equal(figureHeight({ layout: { height: 20 } }), 100);
   assert.equal(figureHeight({ layout: { height: 1e9 } }), 4000);
   for (const odd of [undefined, null, {}, { layout: null }, { layout: { height: "500" } }, { layout: { height: NaN } }]) assert.equal(figureHeight(odd), 380);
+});
+
+/** A chart as ChartBook draws it, with two shaded bands (chartbook.textcharts). */
+const banded = () => ({
+  data: [
+    { type: "scatter", name: "10-year", x: ["2026-12-30", "2026-12-31"], y: [4.1, 4.18], line: { color: "#2a78d6", width: 2 }, marker: { size: [0, 6] }, meta: { series: "dgs10", unit: "pct" } },
+    { type: "bar", name: "2-year", x: ["2026-12-30"], y: [1], marker: { color: "#000" }, meta: { series: "dgs2" } },
+  ],
+  layout: {
+    xaxis: { type: "date", tickformatstops: [{ dtickrange: [null, "M11"], value: "%Y" }] },
+    yaxis: { range: [0, 5], title: { text: "a", font: { size: 1 } } },
+    shapes: [
+      { type: "line", y0: 5, y1: 5, line: { color: "#ccc" } },
+      { type: "rect", name: "A", legendgroup: "shade-0", x0: "2026-12-30", x1: "2026-12-31", showlegend: true, meta: { shade: 0, source: "inline" } },
+      { type: "rect", name: "B", legendgroup: "shade-1", y0: 1, y1: 2, yref: "y", showlegend: true, meta: { shade: 1, source: "inline", raw_y: [1, 2] } },
+    ],
+    annotations: [{ name: "unit of yaxis", text: "Percent", font: { size: 12 } }],
+    meta: { chartbook: "text", trace_legend: true },
+  },
+  frames: [{ name: "f", data: [{ type: "heatmap", z: [[1, 2], [3, 4]] }], layout: { xaxis: { range: [1, 2] } } }],
+});
+
+/** Every list and table in a value, itself too. */
+const held = (v: any): any[] => (typeof v === "object" && v !== null ? [v, ...Object.values(v).flatMap(held)] : []);
+
+test("a themed figure shares no list and no table with the page's: what Plotly writes into the one is not in the other", () => {
+  const author = { data: [{ type: "heatmap", z: [[1, 2]], colorbar: { title: { text: "a" } } }, { type: "scatter", x: [1], y: [1], marker: { size: [3], line: { color: "red", width: 1 } }, error_y: { array: [1] } }], layout: { sliders: [{ active: 0, steps: [{ label: "a" }] }], scene: { camera: { eye: { x: 1 } } }, meta: { a: [1] } } };
+  for (const figure of [banded(), author] as any[]) {
+    const kept = new Set(held(figure));
+    const before = JSON.stringify(figure);
+    const themed = themeFigure(figure, false, PALETTE);
+    assert.deepEqual(held(themed).filter((one) => kept.has(one)), []);
+    for (const one of held(themed)) Array.isArray(one) ? (one.length = 0) : Object.keys(one).forEach((k) => delete one[k]); // as Plotly does to a shape's meta
+    assert.equal(JSON.stringify(figure), before);
+  }
+});
+
+test("a figure's copy is the figure", () => {
+  assert.deepEqual(apart(banded()), banded());
+  const day = new Date(0);
+  assert.deepEqual(apart({ a: [1, null, undefined, [day]], b: null }), { a: [1, null, undefined, [day]], b: null });
+});
+
+test("a picture is the light drawing on white, of what is seen on the page", () => {
+  const light = themeFigure(banded(), false, PALETTE);
+  const dark = themeFigure(banded(), false, { ...DARK, ink3: "#777777", line: "#222222", series: PALETTE.series.map((c) => c.replace("#", "#9").slice(0, 7)) });
+  const now: any = apart(dark);
+  // as a reader left it: zoomed, a line and a band hidden, and the other band out of view
+  now.layout.xaxis.range = ["2026-12-30", "2026-12-31"];
+  now.data[0].visible = "legendonly";
+  now.layout.shapes = [now.layout.shapes[0], { ...now.layout.shapes[2], visible: "legendonly" }];
+  const picture = pictureOf(now, dark, light);
+  assert.deepEqual([picture.layout.paper_bgcolor, picture.layout.font.color, picture.layout.yaxis.gridcolor], ["#ffffff", PALETTE.ink2, PALETTE.line]);
+  assert.deepEqual([picture.data[0].line.color, picture.data[1].marker.color, picture.data[0].visible], [light.data[0].line.color, light.data[1].marker.color, "legendonly"]);
+  assert.deepEqual(picture.layout.xaxis.range, ["2026-12-30", "2026-12-31"]);
+  assert.deepEqual(picture.layout.shapes, [light.layout.shapes[0], { ...light.layout.shapes[2], visible: "legendonly" }]);
+  const greys = JSON.stringify(picture);
+  for (const color of [DARK.ink, DARK.ink2, "#777777", "#222222", DARK.surface]) assert.ok(!greys.includes(color), color);
+  assert.deepEqual(pictureOf(light, light, light).layout.shapes, light.layout.shapes);
 });

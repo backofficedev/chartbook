@@ -22,7 +22,7 @@ Charts can be written in `chartbook.toml`, with no script, and go into a paper a
 - **The line of sources under a chart is written from its data:** each source once, in alphabetical order, then `sources_last` of `[project]`, such as `Authors' analysis`. `sources_line` on a chart replaces it. ({ref}`config-chart-sources`)
 - **Formulas, a second axis and bars in such a chart:** `y.slope = "dgs10 - dgs2"`, `y2.policy_rate = "effr"`, `type = "bar"`. ChartBook works out that the difference of two series in percent is in percentage points, and asks for the unit where it does not follow. Two scales of one thing, such as `USD:M` over `USD:B`, are refused with the formula to write.
 - **A line of such a chart is broken where its own series has a hole:** a monthly one where a month is missing, and a daily one after ten days without a value, whatever else its table has rows for.
-- **Log scale, explicit interval shading, and single-key long-table pivoting:** `y_scale = "log"` (refusing non-positive values explicitly), `shade = [...]` for inline `x` bands, inline `y` bands, or `(start, end)` interval dataframes such as NBER recessions (credited in `Sources:` and clipped cleanly on `shown_by` zoom), and `pivot = { on = "country", values = "spread" }` with lazy entity pushdown.
+- **Log scale, explicit interval shading, and single-key long-table pivoting:** `y_scale = "log"` (refusing non-positive values explicitly), `shade = [...]` for inline `x` bands, inline `y` bands, or `(start, end)` interval dataframes such as NBER recessions (credited in `Sources:` and clipped cleanly on `shown_by` zoom), and `pivot = { on = "country", values = "spread" }` with lazy entity pushdown. A formula names an entity by the short key of its line: `y.gap = "us - it"`.
 - **One look for the charts, on the site and in a paper, and your own if you like:** `chart_style = { colors = ["#1f3a5f", "#b5542b"], font = "serif" }` under `[project]`. It also takes a name, or a `.toml` file that several projects share. In a `catalog.toml` or under `[site]` in your settings it gives every chart of a catalog the same colours. `chartbook charts draw --style bright` tries one. ({ref}`config-chart-style`)
 - **A claim shows a chart with limits of its own:** `shown_by = [{ asset = "chart/yields", x_range = ["2024-01", "2026-12"] }]`. Its page draws that part, and `\cbfigure{claim/NAME}` prints it in a paper. New limits reopen the review of the claim's text, and not that of the chart. ({ref}`claims-shown-by`)
 - The line of sources, and the chart's note, stand under a chart that is drawn in a claim, a note or a README too. A chart of another project that you pin is drawn there, and in a catalog as the pinned snapshot had it.
@@ -35,9 +35,15 @@ Charts can be written in `chartbook.toml`, with no script, and go into a paper a
 - A catalog with no policy says in Diagnostics which charts do not name their data, and still lists what else each asset could say. The count in the menu is of those charts.
 - The line under a chart begins with `Sources:`, and no longer with `Source(s):`.
 - On a chart's page, what you zoomed to stays when you choose a point or go between light and dark. A link to a point outside of it, or of a hidden line, shows that point.
+- The picture that a chart's page downloads is the light drawing on white, whatever theme the page is in, and both of its buttons give the same one.
+- A chart's page says which column or formula each line is, and a search finds a chart by its note, its lines and its shaded bands.
+- A claim whose sentence cites numbers says how many, "Cites 3 numbers", and no longer "Words only".
 
 ### Fixed
 
+- `1Y`, `5Y` and `10Y` over a chart show the newest observation whole, and begin no earlier than the data. The newest bar was cut off.
+- What you hide in a chart's legend stays hidden when you go between light and dark.
+- On a Sphinx site the name of a file, such as `dodo.py`, is no longer made a link to a site of that name. An address is written with its `https://`.
 - In a name, a caption or a value that `chartbook export tex` writes, `<`, `>`, `|` and `"` are printed as they are. With LaTeX's default fonts `<` came out as `¡`. `≥`, `≤`, `−` and Greek letters no longer stop pdfLaTeX.
 - A link in a write-up to a chart of a pinned project, `cb:acme/rates:chart/yields`, is checked against its snapshot. It was called broken unless that project locked the chart.
 - A link whose address has a space in it, such as `[9%](cb:claim/holders#Mutual funds)`, is a problem in `chartbook run --check`. Markdown shows it as plain text, and its number was not checked.

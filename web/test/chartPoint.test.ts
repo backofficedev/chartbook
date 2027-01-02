@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addressOf, clipRects, findPoint, formatMs, inRows, isoMs, shadeRelayout, ticksOf, upright, withAxes, withPoint } from "../src/chartPoint.ts";
+import { addressOf, clipRects, findPoint, formatMs, hiddenBands, inRows, isoMs, shadeRelayout, ticksOf, unitWords, upright, withAxes, withHidden, withPoint } from "../src/chartPoint.ts";
 import { themeFigure } from "../src/plotTheme.ts";
 
 const fig = () => ({
@@ -286,4 +286,29 @@ test("shadeRelayout ignores script-drawn Plotly charts and clipRects keeps hidde
   // Hidden off-range rect stays hidden if yEnds is undefined
   const hidden = { name: "Target", type: "rect", xref: "paper", x0: 0, x1: 1, yref: "y", y0: 1, y1: 2, visible: false, showlegend: false, legendgroup: "shade-0", meta: { raw_y: [1, 2], labeled: true } };
   assert.deepEqual(clipRects([hidden], ["2024-01-01", "2024-12-31"], undefined, "date"), []);
+});
+
+test("a band that the legend hides stays hidden, out of view and back in it", () => {
+  const [a, b] = [{ type: "rect", legendgroup: "shade-0" }, { type: "rect", legendgroup: "shade-1" }];
+  const line = { type: "line" };
+  const hidden = hiddenBands([line, { ...a, visible: "legendonly" }, { ...b, visible: true }]);
+  assert.deepEqual([...hidden], ["shade-0"]);
+  assert.deepEqual([...hiddenBands([line, b], hidden)], ["shade-0"]); // a range leaves the band out
+  assert.deepEqual(withHidden([line, a, b], hidden), [line, { ...a, visible: "legendonly" }, b]);
+  assert.deepEqual([...hiddenBands([line, { ...a, visible: true }, b], hidden)], []); // and shown again by a click
+  assert.deepEqual([...hiddenBands(undefined, hidden)], ["shade-0"]);
+});
+
+test("a point's value is in the words that its axis has, and in its own unit where the axis has two", () => {
+  const drawn = (units: string[], words: string, axes: string[] = []) => ({ data: units.map((unit, i) => ({ meta: { unit }, ...(axes[i] && { yaxis: axes[i] }) })), layout: { annotations: [{ name: "unit of yaxis", text: words }, { name: "unit of yaxis2", text: "Percent" }] } });
+  assert.equal(unitWords(drawn(["USD:B"], "Billions of USD"), 0), "billions of USD");
+  assert.equal(unitWords(drawn(["USD"], "USD"), 0), "USD");
+  assert.equal(unitWords(drawn(["pct", "pp"], "Percent"), 1), "pp");
+  assert.equal(unitWords(drawn(["USD:B", "pct"], "Billions of USD", ["", "y2"]), 1), "percent");
+  // The dots on a line's lone points are of that line, and no second unit
+  const dotted = drawn(["USD:B"], "Billions of USD");
+  dotted.data.push({ type: "scatter", mode: "markers", meta: { dots_of: "a" } } as any);
+  assert.equal(unitWords(dotted, 0), "billions of USD");
+  assert.equal(unitWords({ data: [{}], layout: {} }, 0), "");
+  assert.equal(unitWords({ data: [{ meta: { unit: "bps" } }], layout: {} }, 0), "bps");
 });

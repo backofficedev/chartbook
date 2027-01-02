@@ -1,4 +1,5 @@
 import { own } from "../own";
+import { linesDrawn } from "../chartLines";
 import { isGone } from "../gone";
 import { firstRows } from "../glimpse";
 import { heldToPins, movedInputs, trainedWith, trainingWords } from "../training";
@@ -198,6 +199,25 @@ function siteNotBuilt(r: Rec): boolean {
 
 // ---- chart --------------------------------------------------------------------
 
+const Code = ({ children }: { children: ReactNode }) => <code className="font-mono text-[12px] text-ink-2">{children}</code>;
+
+/** The lines of a chart, and under each the column or the formula it is drawn from. */
+const LinesDrawn = ({ r }: { r: Rec }) => (
+  <ul className="space-y-1.5" data-lines>
+    {linesDrawn(r).map((line, i) => (
+      <li key={i}>
+        {line.name}
+        {line.of && (
+          <span className="block text-[12px] text-ink-3">
+            <Code>{line.of}</Code>
+            {line.unit && `, in ${line.unit}`}
+          </span>
+        )}
+      </li>
+    ))}
+  </ul>
+);
+
 export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
   const r = useRecord(pipe, name, "Chart");
   if (!r) return <Empty>No chart is called “{name}”.</Empty>;
@@ -278,8 +298,10 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
               ["Observation period", r.observation_period],
               ["Release lag", r.release_lag],
               ["Release timing", r.release_timing],
-              // as its entry names them, else as the figure does
-              ["Series", (Array.isArray(r.series) && r.series.length ? r.series : (r.traces ?? [])).join(", ")],
+              // as its entry names them, else as the figure does; of a chart written as text, each with what it is drawn from
+              ["Series", r.lines?.length ? <LinesDrawn r={r} /> : (Array.isArray(r.series) && r.series.length ? r.series : (r.traces ?? [])).join(", ")],
+              ["Values", r.pivot && <><Code>{r.pivot.values}</Code>, one series for each <Code>{r.pivot.on}</Code></>],
+              ["Vertical scale", r.y_scale === "log" && "Log"],
               ["Series code", r.mnemonic],
               ["Excel file", r.excel_path && <FilePath path={r.excel_path} />],
             ]}
@@ -1509,16 +1531,20 @@ export function ClaimPage({ pipe, name }: { pipe: string; name: string }) {
   if (!r) return <Empty>No claim is called “{name}”.</Empty>;
   const inputs = (r.inputs ?? []).map((i) => ({ id: i, rec: byId.get(i) }));
   const fmt = r.location?.data_format ?? (r.table ? "csv" : r.values ? "toml" : "prose");
-  const wordsOnly = fmt === "prose";
+  const cites = r.numbers_cited ?? 0;
   const verifiers = r.verified_by ?? [];
   const hasValues = r.values && typeof r.values === "object" && Object.keys(r.values).length > 0;
   return (
     <>
       <AssetCrumbs r={r} />
       <PageHeader eyebrow={<Eyebrow r={r} />} title={titleOf(r)} description={r.description && <Words text={r.description} />} aside={<Freshness r={r} />}>
-        {wordsOnly && (
-          <Badge tone="accent" icon={<Quote className="size-3" />} title="This claim stores no values, so nothing checks a number written in it">
-            Words only
+        {fmt === "prose" && !hasValues && (
+          <Badge
+            tone={cites ? "neutral" : "accent"}
+            icon={<Quote className="size-3" />}
+            title={cites ? "It stores no values of its own: each of these links to the value it is, and the check compares the two" : "This claim stores no values, so nothing checks a number written in it"}
+          >
+            {cites ? `Cites ${counted(cites, "number")}` : "Words only"}
           </Badge>
         )}
         <HeadTags r={r} />

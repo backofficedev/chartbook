@@ -12,6 +12,26 @@ The examples are from the tutorial's paper. [Open its PDF](https://backofficedev
 :align: center
 ```
 
+(paper-set-up)=
+**If you start here,** set up the paper first, as {doc}`numbers-in-a-paper` does step by step. Two lines of `chartbook.toml` name the paper, and have each build write the file of macros:
+
+```toml
+[project]
+tex_files = ["paper.tex"]
+
+[scripts]
+build = "python build.py && chartbook export tex chartbook-values.tex"
+```
+
+Put your own script in place of `python build.py`. The paper reads that file in its preamble, which gives it every `\cb…` macro on this page:
+
+```latex
+\usepackage{graphicx}
+\input{chartbook-values.tex}
+```
+
+Run `chartbook run` before you compile the paper.
+
 (paper-table-cells)=
 ## Cite a cell of a table
 
@@ -110,7 +130,7 @@ Yields rose through the year (Figure~\ref{fig:yields}).
 \cbfigure{yields}
 ```
 
-`\cbfigure` needs `\usepackage{graphicx}` in the preamble. It prints the caption "Treasury yields", the chart, and two lines under it: `Note: Daily, constant maturity.` and `Sources: FRED, Authors' analysis`. ChartBook writes the sources from the data, and `chartbook run --check` says so when the paper has old ones. For a figure laid out your own way, `\cbchart{yields}` is the picture and `\cbnotes{yields}` the two lines.
+`\cbfigure` needs the two lines of the preamble {ref}`above <paper-set-up>`. It prints the caption "Treasury yields", the chart, and two lines under it: `Note: Daily, constant maturity.` and `Sources: FRED, Authors' analysis`. ChartBook writes the sources from the data, and `chartbook run --check` says so when the paper has old ones. For a figure laid out your own way, `\cbchart{yields}` is the picture and `\cbnotes{yields}` the two lines.
 
 You can cite any point of the chart, by its line and its date:
 
