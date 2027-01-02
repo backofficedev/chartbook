@@ -236,8 +236,8 @@ def _ranges(figure: Mapping[str, Any], limits: Mapping[str, str]) -> dict[str, l
     read = (lambda said, last: _moment(said, last=last, timed=timed)) if kind == "date" else (lambda said, last: _number(said))
     places = [[read(str(at), False) for at in trace.get("x") or []] if kind != "category" else [] for trace in traces]
     seen = [list(trace.get("y") or []) for trace in traces]
-    period = next((trace.get("xperiod") for trace in traces if trace.get("xperiod")), None)
-    drawn = [[middle_of(at, period) for at in where] for where in places] if period else places  # a bar stands in the middle of its month
+    # A bar stands in the middle of its month, and a line of days beside it at its days
+    drawn = [[middle_of(at, trace["xperiod"]) for at in where] if trace.get("xperiod") else where for where, trace in zip(places, traces)]
     if "x_range" in limits:
         if kind == "category":
             raise ShownError("its bars stand over names, which have no beginning and end, so x_range does not fit it.")

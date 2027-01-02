@@ -891,7 +891,6 @@ def _render_figure(
             raise TextChartError(f"{column!r} of {spec.data} is {rows[column].dtype}, and a {spec.type} is drawn of numbers. Write it as numbers in the script that writes the dataframe, or name another column.")
         numbers_of[said] = _numbers(rows[column])
     stored = {said: _canonical(table.get("unit")) for said, (_, table) in found.items()}
-    period = {"xperiod": months, "xperiodalignment": "middle"} if bars and (months := _period(x)) else {}
     traces, dots, unit_of = [], [], {}
     for number, line in enumerate(spec.lines):
         y = _computed(line, numbers_of) if line.formula else numbers_of[line.column]
@@ -916,7 +915,7 @@ def _render_figure(
         label = (line.label or (declared if isinstance(declared, str) else None) or line.column) + (ON_THE_RIGHT if line.right else "")
         meta = {"series": line.key, **({"unit": unit_of[line.key]} if unit_of[line.key] else {})}
         if as_bars:
-            traces.append({"type": "bar", "name": label, "x": kept_x, "y": kept_y, "marker": {"color": chartstyle.DEFAULT.colors[number]}, "hovertemplate": "%{x}: %{y}", "meta": meta, **period})
+            traces.append({"type": "bar", "name": label, "x": kept_x, "y": kept_y, "marker": {"color": chartstyle.DEFAULT.colors[number]}, "hovertemplate": "%{x}: %{y}", "meta": meta})
             continue
         lone = _lone(kept_y) if len(kept_y) > 1 else []
         if lone:
@@ -926,12 +925,15 @@ def _render_figure(
             "line": {"color": chartstyle.DEFAULT.colors[number], "width": 2},
             **({"legendgroup": line.key} if lone else {}),
             **({"cliponaxis": False} if len(kept_y) == 1 else {}),  # a dot at the top of an axis is seen whole
-            "meta": meta, **period, **({"hovertemplate": "%{x}: %{y}"} if bars else {}), **({"yaxis": "y2"} if line.right else {}),
+            "meta": meta, **({"hovertemplate": "%{x}: %{y}"} if bars else {}), **({"yaxis": "y2"} if line.right else {}),
         })
+    period = _stand_over_their_periods(traces) if bars else None
     title = entry.get("name")
     heading = textwrap.wrap(title if isinstance(title, str) else name, 80) or [name]  # Plotly cuts off what is wider than the page
     kind = "category" if named else "date" if _dated(x) else "linear"
-    places = sorted(set(x)) if kind == "date" else []
+    # Of what is drawn, and not of every row: a table of days may have a bar a quarter
+    along = x if named else sorted({at for trace in traces for at in trace["x"]})
+    places = along if kind == "date" else []
     timed = kind == "date" and any("T" in one for one in places)
     grid = {"automargin": True, "gridcolor": _RULE, "gridwidth": 1, "zerolinecolor": "#6b7280", "linecolor": "#9aa1ab", "tickfont": {"color": _PALE}}
     upright = {
@@ -944,7 +946,7 @@ def _render_figure(
     sides = [[line for line in spec.lines if line.right is right] for right in (False, True)]
     seen = [([one for trace in traces if trace.get("yaxis", "y") == side for one in trace["y"] if one is not None], bars and side == "y") for side, lines in zip(("y", "y2"), sides) if lines]
     ends = [log_ends(seen[0][0])] if spec.log else even_axes(seen)
-    shaded = _shaded_bands(spec, traces, kind, timed, period.get("xperiod"), ends[0], shade_frames)
+    shaded = _shaded_bands(spec, traces, kind, timed, ends[0], shade_frames)
     left, right = (_axis_title(lines, unit_of, found, room=not (sides[1] or spec.log or named), pivoted=spec.pivot is not None) if lines else None for lines in sides)
     trace_legend = len(traces) > 1 or spec.lines[0].label is not None
     legend = trace_legend or any(one.get("showlegend") for one in shaded)
@@ -956,11 +958,12 @@ def _render_figure(
                 **grid, "zeroline": False, "type": kind, "showgrid": False, **({"title": {"text": _words_of_x(x_name, x_meta)}} if kind == "linear" else {}),
                 # Each bar over the middle of its month or quarter, with the name of that under it: one dated the 31st stood nearer to the next
                 **({"ticklabelmode": "period"} if period else {}),
-                **({"tickformatstops": [{"dtickrange": [None, "M11"], "value": "Q%q\n%Y"}, {"dtickrange": ["M12", None], "value": "%Y"}]} if period.get("xperiod") == "M3" else {}),
+                # No shorter time than that is named, or two bars of months would stand among the weeks
+                **({"tickformatstops": [{"dtickrange": [None, "M11"], "value": {"M1": "%b", "M3": "Q%q", "M12": "%Y"}[period] + ("" if period == "M12" else "\n%Y")}, {"dtickrange": ["M12", None], "value": "%Y"}]} if period else {}),
                 # Of a daily date the whole day, which the axis is too long to have; a lone one has no axis but itself
-                **({"hoverformat": "%b %-d, %Y" + (" %H:%M" if timed else "")} if places and not period else {"hoverformat": {"M1": "%b %Y", "M3": "Q%q %Y", "M12": "%Y"}[period["xperiod"]]} if period else {}),
+                **({"hoverformat": _OF_A_PERIOD[period] if period else _OF_A_DAY + (" %H:%M" if timed else "")} if places else {}),
                 **({"tickmode": "array", "tickvals": places, "ticktext": [places[0].replace("T", " ")]} if len(places) == 1 else {}),
-                **({"tickmode": "array", "tickvals": x, "ticktext": [str(one) for one in x]} if kind == "linear" and _few_whole_numbers(x) else {}),
+                **({"tickmode": "array", "tickvals": along, "ticktext": [str(one) for one in along]} if kind == "linear" and _few_whole_numbers(along) else {}),
                 **({"categoryorder": "array", "categoryarray": x} if named else {}),
                 # Plotly makes room at both ends for a dot, which is years of a long chart
                 **({"autorangeoptions": {"clipmin": min(ends_x), "clipmax": max(ends_x)}} if dots and not bars and (ends_x := [at for trace in traces for at in (trace["x"][0], trace["x"][-1])]) else {}),
@@ -977,7 +980,7 @@ def _render_figure(
             # Of bars, the one under the pointer: a click on it is for its own address
             "hoverlabel": {"namelength": -1},
             "hovermode": "closest" if bars else "x unified", "showlegend": legend,
-            **({"barmode": "group", "bargap": _gap(len(x), named), "bargroupgap": 0.06} if bars else {}),
+            **({"barmode": "group", "bargap": _gap(len(along if named else {middle_of(date.fromisoformat(at), period) if period else at for trace in traces if trace["type"] == "bar" for at in trace["x"]}), named), "bargroupgap": 0.06} if bars else {}),
             "legend": {"orientation": "h", "x": 0, "y": 1.07, "yanchor": "bottom", **({"traceorder": "normal"} if dots else {})},
             "margin": {"l": 50, "r": 50 if right is not None else 20, "t": (115 if legend else 85) + 22 * (len(heading) - 1), "b": 45},
             "paper_bgcolor": "#ffffff", "plot_bgcolor": "#ffffff", "font": {"family": "Inter, system-ui, sans-serif", "color": _INK},
@@ -993,26 +996,20 @@ def _period_bounds(at: date, period: str) -> tuple[datetime, datetime]:
     return (datetime(first // 12, first % 12 + 1, 1), datetime((first + months) // 12, (first + months) % 12 + 1, 1))
 
 
-def _x_clip_bounds(traces: list[dict], kind: str, timed: bool, period: Optional[str]) -> tuple[Any, Any]:
-    """The visible x-span of the plotted traces, respecting bar widths and periodic bar buckets."""
-    xs = sorted({at for trace in traces for at in trace["x"]})
-    bars = any(trace["type"] == "bar" for trace in traces)
-    if kind == "date":
-        as_dt = [datetime.fromisoformat(one) for one in xs]
-        if bars and period:
-            low = _period_bounds(as_dt[0].date(), period)[0]
-            high = _period_bounds(as_dt[-1].date(), period)[1]
-            return (low, high) if timed else (low.date(), high.date())
-        if bars:
-            half = (min(b - a for a, b in zip(as_dt, as_dt[1:])) / 2) if len(as_dt) > 1 else timedelta(hours=12)
-            low, high = as_dt[0] - half, as_dt[-1] + half
-            return low, high
-        return (as_dt[0], as_dt[-1]) if timed else (as_dt[0].date(), as_dt[-1].date())
-    low_n, high_n = float(xs[0]), float(xs[-1])
-    if bars:
-        half_n = (min(float(b) - float(a) for a, b in zip(xs, xs[1:])) / 2) if len(xs) > 1 else 0.5
-        return low_n - half_n, high_n + half_n
-    return low_n, high_n
+def _x_clip_bounds(traces: list[dict], kind: str) -> tuple[Any, Any]:
+    """The visible x-span of the plotted traces: of the points of a line, of whole bars, and of the whole month of a bar that stands over its month."""
+    read = datetime.fromisoformat if kind == "date" else float
+    stand = sorted({read(at) for trace in traces if trace["type"] == "bar" for at in trace["x"]})
+    half: Any = min((b - a for a, b in zip(stand, stand[1:])), default=timedelta(days=1) if kind == "date" else 1.0) / 2
+    spans = []
+    for trace in traces:
+        low, high = read(trace["x"][0]), read(trace["x"][-1])
+        if "xperiod" in trace:
+            low, high = _period_bounds(low, trace["xperiod"])[0], _period_bounds(high, trace["xperiod"])[1]
+        elif trace["type"] == "bar":
+            low, high = low - half, high + half
+        spans.append((low, high))
+    return min(low for low, _ in spans), max(high for _, high in spans)
 
 
 def _format_x_bound(value: Any, timed: bool) -> Any:
@@ -1080,7 +1077,6 @@ def _shaded_bands(
     traces: list[dict],
     kind: str,
     timed: bool,
-    period: Optional[str],
     y_ends: list[float],
     shade_frames: Mapping[str, tuple[Any, Mapping[str, Any]]],
 ) -> list[dict]:
@@ -1091,7 +1087,7 @@ def _shaded_bands(
         return []
     clip_x: Optional[tuple[Any, Any]] = None
     if kind != "category":
-        clip_x = _x_clip_bounds(traces, kind, timed, period)
+        clip_x = _x_clip_bounds(traces, kind)
     y_low, y_high = float(y_ends[0]), float(y_ends[1])
     rects: list[dict] = []
 
@@ -1325,16 +1321,45 @@ def unit_over(layout: Mapping[str, Any], axis: str) -> str:
     return next((str(one.get("text") or "") for one in layout.get("annotations") or [] if isinstance(one, Mapping) and one.get("name") == f"unit of {axis}"), "")
 
 
+#: What the pointer says of a day, and of a bar that stands over its month, quarter or year
+_OF_A_DAY = "%b %-d, %Y"
+_OF_A_PERIOD = {"M1": "%b %Y", "M3": "Q%q %Y", "M12": "%Y"}
+
+
 def _period(x: list) -> Optional[str]:
-    """Of bars over dates, one in each month, quarter or year: which, as Plotly names it (``M1``, ``M3``, ``M12``). None for any others."""
-    if not _dated(x) or len(x) < 2 or any("T" in one for one in x):
+    """Of bars over dates, one in each month, quarter or year: which, as Plotly names it (``M1``, ``M3``, ``M12``). None for any others.
+
+    Two that are a month apart are months, though each is in a year of its own, as December and January are.
+    """
+    days = _days(x)
+    if not days or len(days) < 2:
         return None
-    for months in (12, 3, 1):
-        at = [(int(one[:4]) * 12 + int(one[5:7]) - 1) // months for one in x]
-        apart = [b - a for a, b in zip(at, at[1:])]
-        if min(apart) == 1 and len(set(at)) == len(at):
-            return f"M{months}"
+    least = min((b - a).days for a, b in zip(days, days[1:]))
+    for every, apart in (("year", 300), ("quarter", 70), ("month", 20)):
+        at = [_number_of_period(day, every) for day in days]
+        if least >= apart and min(b - a for a, b in zip(at, at[1:])) == 1:
+            return f"M{_MONTHS_IN[every]}"
     return None
+
+
+def _stand_over_their_periods(traces: list[dict]) -> Optional[str]:
+    """Has each bar stand over the whole of its month, quarter or year, where each series of bars has one there at most; returns which it is.
+
+    It is read from the dates that have a bar: the rows of the table may be days. A line beside them goes to the
+    middle of its months with the bars if it has one value in each too, and else has its own dates.
+    """
+    places = [[at for at, one in zip(trace["x"], trace["y"]) if one is not None] for trace in traces]
+    bars = [x for x, trace in zip(places, traces) if trace["type"] == "bar"]
+    found = [one for x in bars if (one := _period(x))] or [_period(sorted({at for x in bars for at in x}))]
+    period = min(found, key=lambda one: int(one[1:]) if one else 0)
+    if period is None or any(len({middle_of(day, period) for day in _days(x) or []}) < len(x) for x in bars):
+        return None
+    for x, trace in zip(places, traces):
+        if trace["type"] == "bar" or _period(x) == period:
+            trace.update(xperiod=period, xperiodalignment="middle")
+        else:
+            trace["xhoverformat"] = _OF_A_DAY
+    return period
 
 
 def middle_of(at: date, period: Optional[str]) -> datetime:
@@ -1585,9 +1610,9 @@ def _places(kind: str, named: Optional[list], period: Optional[str] = None):
 def _names_of_periods(x: list, period: str, seen: Callable[[str], bool]) -> tuple[list, list]:
     """Which bars have their month, quarter or year written under them in the PDF, and the words: as many as the width has room for, a round number of them apart."""
     months = int(period[1:])
-    of = {one: (int(one[:4]) * 12 + int(one[5:7]) - 1) // months for one in x if seen(one)}
+    of = {(int(one[:4]) * 12 + int(one[5:7]) - 1) // months: one for one in x if seen(one)}
     step = next((step for step in {1: (1, 2, 3, 6, 12, 24, 60, 120), 3: (1, 2, 4, 8, 20, 40, 80), 12: (1, 2, 5, 10, 20, 50)}[months] if len(of) / step <= 9), 100)
-    at = [one for one, number in of.items() if number % step == 0]
+    at = [one for number, one in of.items() if number % step == 0]
     words = {12: lambda one: one[:4], 3: lambda one: f"{one[:4]} Q{(int(one[5:7]) + 2) // 3}", 1: lambda one: f"{calendar.month_abbr[int(one[5:7])]} {one[:4]}"}[months]
     return at, [one[:4] if step * months % 12 == 0 else words(one) for one in at]
 
@@ -1666,13 +1691,13 @@ def _pdf_of(figure: Mapping[str, Any]) -> bytes:
             sides["y2"] = axes.twinx()
         kind, named, shown = layout["xaxis"]["type"], layout["xaxis"].get("categoryarray"), []
         bars = [trace for trace in traces if trace["type"] == "bar"]
-        period = traces[0].get("xperiod")
-        along, width = _places(kind, named, period), 0.0
+        period = bars[0].get("xperiod") if bars else None
+        width = 0.0
         if bars:
-            places = sorted({at for trace in bars for at in along(trace["x"])})
+            places = sorted({at for trace in bars for at in _places(kind, named, period)(trace["x"])})
             width = (1 - layout["bargap"]) * min((b - a for a, b in zip(places, places[1:])), default=1) / len(bars)
         for number, trace in enumerate(traces):
-            side, x = sides[trace.get("yaxis", "y")], along(trace["x"])
+            side, x = sides[trace.get("yaxis", "y")], _places(kind, named, trace.get("xperiod"))(trace["x"])
             if trace["type"] == "bar":
                 shown.append(side.bar([at + (number - (len(bars) - 1) / 2) * width for at in x], trace["y"], width * (1 - layout["bargroupgap"] if len(bars) > 1 else 1), color=trace["marker"]["color"], linewidth=0))
                 continue
@@ -1716,13 +1741,14 @@ def _pdf_of(figure: Mapping[str, Any]) -> bytes:
             one.set_clip_on(False)
         locator = None
         if period:
+            along = _places(kind, named, period)
             ends = _places(kind, named)(layout["xaxis"].get("range") or []) or [-math.inf, math.inf]
-            at, labels = _names_of_periods(sorted({one for trace in traces for one in trace["x"]}), period, lambda one: ends[0] <= along([one])[0] <= ends[1])
+            at, labels = _names_of_periods(sorted({one for trace in traces if "xperiod" in trace for one in trace["x"]}), period, lambda one: ends[0] <= along([one])[0] <= ends[1])
             axes.set_xticks(along(at), labels)
             axes.tick_params(axis="x", length=0)
         elif kind == "date" and len(days := {one for trace in traces for one in trace["x"]}) == 1:
             (day,) = days  # with an axis of its own it would stand among hours, or years
-            axes.set_xticks(along([day]), [f"{calendar.month_abbr[int(day[5:7])]} {int(day[8:10])}, {day[:4]}"])
+            axes.set_xticks(_places(kind, named)([day]), [f"{calendar.month_abbr[int(day[5:7])]} {int(day[8:10])}, {day[:4]}"])
         elif kind == "date":
             locator = AutoDateLocator(minticks=3, maxticks=9)
             locator.intervald[YEARLY] = [1, 2, 5, 10, 20, 50, 100, 200, 500]  # and not 4, which looks like elections
