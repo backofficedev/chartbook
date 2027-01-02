@@ -1935,7 +1935,7 @@ def _asked(entry: Mapping[str, Any], spec: Spec, dataframes: Mapping[str, Mappin
         for of, said in dataframes.items()
     }
     asked = [{key: entry[key] for key in ("name", *SPEC_KEYS) if key in entry}, declared]
-    return hashlib.sha256(json.dumps(asked, default=str).encode("utf-8")).hexdigest()[:16]
+    return hashlib.sha256(json.dumps(asked, default=str, allow_nan=True).encode("utf-8")).hexdigest()[:16]
 
 
 def not_as_drawn(project_dir: Union[str, Path], manifest: Mapping[str, Any]) -> dict[str, str]:
