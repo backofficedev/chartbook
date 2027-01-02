@@ -144,7 +144,8 @@ def test_a_label_takes_the_place_of_the_name(tmp_path):
 
 
 def test_a_gap_stays_a_gap(tmp_path):
-    frame = {"date": [date(2026, 1, day) for day in range(1, 7)], "dgs10": [1.0] * 6, "dgs2": [None, 1.0, 2.0, None, 3.0, None]}
+    days = [date(2026, 1, day) for day in range(1, 20)]
+    frame = {"date": days, "dgs10": [1.0] * 19, "dgs2": [None, 1.0, 2.0, *[None] * 11, 3.0, *[None] * 4]}
     line = _draw(_project(tmp_path, **frame))["data"][1]
     assert (line["x"][0], line["y"]) == ("2026-01-02", [1.0, 2.0, None, 3.0])
     assert line["marker"]["size"] == [0, 0, 0, 6]  # no line passes through it: a dot, or nobody sees it

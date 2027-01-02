@@ -33,6 +33,7 @@ import json
 import logging
 import math
 import re
+import statistics
 import textwrap
 import warnings
 from collections.abc import Callable, Mapping, Sequence
@@ -608,19 +609,82 @@ def _numbers(column) -> list:
     return [None if one is None or (isinstance(one, float) and math.isnan(one)) else one for one in column.to_list()]
 
 
-def _without_lone_points(x: list, y: list) -> tuple[list, list]:
-    """A line's points, without the empty ends. A gap stays a gap.
+#: The days from one value to the next, as they mostly are, of a series with one a day, a week, a month, a quarter or a year
+_APART = {"day": (1, 4), "week": (5, 9), "month": (26, 35), "quarter": (80, 100), "year": (350, 380)}
+_MONTHS_IN = {"month": 1, "quarter": 3, "year": 12}
+#: How many days without a value a daily line goes on over: a week of holidays, with the weekends on both its sides
+_HOLIDAY = 10
 
-    Where no two rows side by side have a value, it is a series of a lower
-    frequency than the frame's, a monthly one among daily ones: its points
-    are joined, as no line could be seen otherwise.
+
+def _days(x: list) -> Optional[list[date]]:
+    """The dates along the axis; None of numbers, names and times of day."""
+    return [date.fromisoformat(one) for one in x] if _dated(x) and not any("T" in one for one in x) else None
+
+
+def _frequency(days: list[date]) -> Optional[str]:
+    """How often a series has a value, of the dates on which it has one; None where they do not say, as of two in one month of what looks monthly."""
+    if len(days) < 2:
+        return None
+    apart = statistics.median_low([(b - a).days for a, b in zip(days, days[1:])])
+    found = next((every for every, (least, most) in _APART.items() if least <= apart <= most), None)
+    if found in (None, "day"):
+        return found
+    return found if len({_number_of_period(day, found) for day in days}) == len(days) else None
+
+
+def _number_of_period(day: date, every: str) -> int:
+    """The week, month, quarter or year that a day is in, as a number: two that follow each other are one apart. A week begins on a Monday."""
+    return (day.toordinal() - 1) // 7 if every == "week" else (day.year * 12 + day.month - 1) // _MONTHS_IN[every]
+
+
+def _is_whole(a: date, b: date, every: str) -> bool:
+    """Whether no value is missing between two that follow each other. A quarter that ends on June 30, and the next on October 1, are two in a row too."""
+    days = (b - a).days
+    return days - 1 <= _HOLIDAY if every == "day" else days <= _APART[every][1] or _number_of_period(b, every) - _number_of_period(a, every) <= 1
+
+
+def _line_through(x: list, y: list) -> tuple[list, list]:
+    """A line's points, all of them, with an empty place where the line is broken.
+
+    Over dates, a row that is empty says the same as a row that is not there,
+    and the dates on which the series has a value say how often it has one. A
+    monthly line goes from month to month over the empty days of a daily table,
+    and is broken where a month is missing. A daily one goes on over a holiday.
+    Over anything else an empty row breaks the line, unless no two rows side by
+    side have a value: no line could be seen otherwise.
     """
     held = [i for i, one in enumerate(y) if one is not None]
     if not held:
         return [], []
-    if len(held) > 1 and all(b - a > 1 for a, b in zip(held, held[1:])):
-        return [x[i] for i in held], [y[i] for i in held]
-    return x[held[0]:held[-1] + 1], y[held[0]:held[-1] + 1]
+    days = _days([x[i] for i in held])
+    slower = _slower(days) if days else set()
+    every = _frequency(days) or ("day" if slower else None) if days else None
+    if days is None or every is None:
+        if len(held) > 1 and all(b - a > 1 for a, b in zip(held, held[1:])):
+            return [x[i] for i in held], [y[i] for i in held]
+        return x[held[0]:held[-1] + 1], y[held[0]:held[-1] + 1]
+    kept_x, kept_y = [x[held[0]]], [y[held[0]]]
+    for at, (a, b) in enumerate(zip(days, days[1:])):
+        if at not in slower and not _is_whole(a, b, every):
+            kept_x.append((a + timedelta(days=1)).isoformat())
+            kept_y.append(None)
+        kept_x.append(x[held[at + 1]])
+        kept_y.append(y[held[at + 1]])
+    return kept_x, kept_y
+
+
+def _slower(days: list[date]) -> set[int]:
+    """Which steps of a series that is daily for a part of its years are of another part with a value a month, a quarter or a year, and none missing. Of six steps at least, or they are holes."""
+    found: set[int] = set()
+    begun = 0
+    for at in range(len(days)):
+        if at + 1 < len(days) and not _is_whole(days[at], days[at + 1], "day"):
+            continue
+        every = _frequency(days[begun:at + 1]) if at - begun >= 6 else None
+        if every in _MONTHS_IN:
+            found |= {i for i in range(begun, at) if _is_whole(days[i], days[i + 1], every)}
+        begun = at + 1
+    return found
 
 
 def _lone(y: list) -> list[int]:
@@ -828,7 +892,7 @@ def _render_figure(
                     f"Filter non-positive rows in your build script, or use a linear axis."
                 )
         as_bars = bars and not line.right
-        kept_x, kept_y = [list(one) for one in zip(*((at, one) for at, one in zip(x, y) if one is not None))] or [[], []] if as_bars else _without_lone_points(x, y)
+        kept_x, kept_y = [list(one) for one in zip(*((at, one) for at, one in zip(x, y) if one is not None))] or [[], []] if as_bars else _line_through(x, y)
         if not kept_y:
             raise TextChartError(f"{what} has no value to draw." + (" No row has all of its series." if line.formula and len(wanted[line.key]) > 1 else ""))
         unit_of[line.key] = _unit_of(line, stored, found, spec.lines, pivoted=spec.pivot is not None)
