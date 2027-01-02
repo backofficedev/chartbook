@@ -70,14 +70,19 @@ def problem(one) -> dict:
 
 
 def to_review(pipeline: str, todo: list) -> list:
-    """The reviews left to give, as ``review ls`` lists them. What a reviewer did not approve has no line to type: it would approve it as it stands."""
-    from chartbook.to_review import NAME_YOURSELF, REFUSED, WRONG
+    """The reviews left to give, as ``review ls`` lists them. What a reviewer did not approve has no line to type: it would approve it as it stands. Nor has what a rule asks a person for, which *why* then says."""
+    from chartbook.to_review import REFUSED, WRONG
 
     def typed(item) -> Optional[str]:
-        return None if item.state == REFUSED else item.to_type(pipeline, who=() if item.state == WRONG else NAME_YOURSELF)
+        who = item.by_a_program()
+        return None if item.state == REFUSED or (who is None and item.state != WRONG) else item.to_type(pipeline, who=() if item.state == WRONG else who)
+
+    def why(item) -> Optional[str]:
+        for_a_person = item.state not in (REFUSED, WRONG) and item.by_a_program() is None
+        return "; ".join(filter(None, (item.why, item.asks_for() if for_a_person else None))) or None
 
     return [
-        {"id": asset_id(item.asset), "scope": item.scope, "state": item.state, "why": item.why, "rule": "; ".join(item.rules) or None, "to_type": typed(item)}
+        {"id": asset_id(item.asset), "scope": item.scope, "state": item.state, "why": why(item), "rule": "; ".join(item.rules) or None, "to_type": typed(item)}
         for item in todo
     ]
 

@@ -49,6 +49,34 @@ class ToReview:
     #: The reviews that hold, of who has said what they have to say already: each reviewer's latest. And those of them that a rule counts
     given: list[Mapping[str, Any]] = field(default_factory=list)
     counted: list[Mapping[str, Any]] = field(default_factory=list)
+    #: What each of those rules asks of the review that meets it, its ``match``
+    asks: list[Mapping[str, Any]] = field(default_factory=list)
+
+    def by_a_program(self) -> Optional[tuple[str, ...]]:
+        """What a program says of itself in the line that records it (:data:`NAME_YOURSELF`), and what else the rules ask a review to say; None where no review of a program meets them: one asks for a person, or for somebody by name."""
+        said: dict[str, Any] = {"reviewer": "NAME", "reviewer_type": "ai"}
+        for match in self.asks:
+            for key, wanted in match.items():
+                options = wanted if isinstance(wanted, list) else [wanted]
+                if key == "role":
+                    continue  # in the line already (to_type)
+                if key == "verdict" and "approved" in options:
+                    continue
+                if key in ("reviewer", "verdict"):
+                    return None
+                if key == "reviewer_type":
+                    options = [one for one in options if isinstance(one, str) and one.strip().casefold() != "human"]
+                if said.get(key) in options:
+                    continue
+                if not options or not isinstance(options[0], (str, int, float)) or (key in said and key != "reviewer_type"):
+                    return None
+                said[key] = options[0]
+        return tuple(word for key, one in said.items() for word in (("--set", f"{key}={one}") if isinstance(one, str) else ("--set-toml", f"{key}={jsonfile.dumps(one)}")))
+
+    def asks_for(self) -> str:
+        """Whose review the rules ask for, where no program can give it."""
+        names = [one for match in self.asks for one in ([match["reviewer"]] if isinstance(match.get("reviewer"), str) else match.get("reviewer") or ())]
+        return f"the rule asks for a review by {_say.a_few([_say.printable(str(one)) for one in names])}" if names else "the rule asks for a person's review, which is typed at a terminal"
 
     @property
     def waits(self) -> bool:
@@ -214,9 +242,10 @@ def to_review(summaries: Iterable[Any], violations: Iterable[Any]) -> list[ToRev
         counted = [r for r in now if reviews_mod.match_review_rule(r, rule)]
         if key in found:
             found[key].rules.append(one.rule)
+            found[key].asks.append(rule.get("match") or {})
             found[key].counted = [r for r in found[key].counted if r in counted]  # of each rule that is not met
             continue
-        item = found[key] = ToReview(one.asset, str(of.kind if of is not None else _guess_kind(one.asset)).lower(), scope, rules=[one.rule], role=role, given=now, counted=counted)
+        item = found[key] = ToReview(one.asset, str(of.kind if of is not None else _guess_kind(one.asset)).lower(), scope, rules=[one.rule], role=role, given=now, counted=counted, asks=[rule.get("match") or {}])
         if of is None:
             continue
         said = [r for r in now if _counts_but_for_its_verdict(r, rule)]
@@ -234,7 +263,9 @@ def to_review(summaries: Iterable[Any], violations: Iterable[Any]) -> list[ToRev
     for (asset, scope, role), item in list(found.items()):
         others = [key for key in found if key[:2] == (asset, scope) and key[2] is not None]
         if role is None and others:
-            found[others[0]].rules += found.pop((asset, scope, role)).rules
+            without = found.pop((asset, scope, role))
+            found[others[0]].rules += without.rules
+            found[others[0]].asks += without.asks
     for of in of_each.values():
         for word in of.lapsed:
             scope = "method" if word == "numbers" else word  # the numbers, reviewed before 0.9.2, are the method's now
@@ -257,6 +288,7 @@ def to_review(summaries: Iterable[Any], violations: Iterable[Any]) -> list[ToRev
                 refused(kept := ToReview(of.asset_id, of.kind.lower(), word, role=_role_in(said)), said, of.current[word])
             # One line for it, where it was asked for in two roles too: what was rejected is changed first
             kept.rules = list(dict.fromkeys([*kept.rules, *(rule for item in there.values() for rule in item.rules)]))
+            kept.asks = [*kept.asks, *(match for item in there.values() if item is not kept for match in item.asks)]
             for key in there:
                 del found[key]
             found[of.asset_id, word, kept.role] = kept
@@ -307,7 +339,7 @@ def lines(root: str, summaries: Sequence[Any], todo: Sequence[ToReview], there: 
                 said.append(("  Whoever writes it changes it, and then it is reviewed again.", 2))
             if mended:
                 said.append((f"  Once {'the method is' if len(mended) == 1 else 'a method is'} changed, {_who_refused(mended)} {'reviews it' if len(mended) == 1 else 'review theirs'} again:", 2))
-                said += [(f"    {item.to_type(root, there, who)}", None) for item in mended[:3]]
+                said += [(f"    {item.to_type(root, there, who and (item.by_a_program() or ()))}", None) for item in mended[:3]]
     if holds:
         said.append((f"Holding: {holds}.", 0))
     return said

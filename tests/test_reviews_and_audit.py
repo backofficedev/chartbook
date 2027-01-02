@@ -1819,3 +1819,40 @@ class TestAuditOfTables:
             warnings.simplefilter("always")
             check.check_claims(load_manifest(folder), folder)
         assert [w for w in caught if "p-value is 0.5" in str(w.message)]
+
+
+@pytest.mark.parametrize("match, by_a_program", [
+    ("", True),
+    ('{ reviewer_type = "ai" }', True),
+    ('{ reviewer_type = ["human", "ai"] }', True),
+    ('{ reviewer_type = "bot", role = "referee" }', True),
+    ('{ replicated = true, seed = 7, method = ["reran", "read"] }', True),
+    ('{ verdict = ["approved", "fine"] }', True),
+    ('{ reviewer_type = "human" }', False),
+    ('{ reviewer_type = "human", role = "lead" }', False),
+    ('{ reviewer = ["ann", "sam"] }', False),
+    ('{ verdict = "replicated" }', False),
+])
+def test_a_line_that_review_ls_gives_a_program_meets_the_rule_or_there_is_none(tmp_path, match, by_a_program):
+    """Where the rule asked for a person, the line said `reviewer_type=ai`: typed, it changed nothing, and was given again."""
+    import shlex
+
+    (tmp_path / "README.md").write_text("# P\n", encoding="utf-8")
+    (tmp_path / "chartbook.toml").write_text(
+        '[project]\nid = "acme/p"\n[claims.a]\nname = "A"\nbody = "It rose."\n[[policy.reviews]]\nkinds = ["claim"]\nscope = "text"\n' + (f"match = {match}\n" if match else ""), encoding="utf-8",
+    )
+
+    def typed(*words):
+        return CliRunner().invoke(cli_main, [*words, "--project-dir", str(tmp_path)])
+
+    def left():
+        return json.loads(typed("review", "ls", "--json").stdout)["result"]["todo"]
+
+    (item,) = left()
+    assert (item["to_type"] is not None) is by_a_program, item
+    if not by_a_program:
+        assert "the rule asks for" in item["why"] and "reviewer_type=ai" not in typed("review", "ls").output
+        return
+    done = typed(*shlex.split(item["to_type"])[1:])
+    assert done.exit_code == 0, done.output
+    assert left() == []
