@@ -1469,7 +1469,7 @@ function Related({ title, hint, inputs, of }: { title: string; hint: string; inp
 }
 
 /** What a record names in `depends_on`: the edges that lead to it in the lineage. */
-const DerivedFrom = ({ of, inputs }: { of: Rec; inputs: { id: string; rec?: Rec }[] }) => <Related of={of} title="Derived from" hint={of.kind === "claim" ? "What this claim rests on: what it shows, what it cites a number of, and what it names in depends_on" : "What this is made from: the assets it names in depends_on"} inputs={inputs} />;
+const DerivedFrom = ({ of, inputs }: { of: Rec; inputs: { id: string; rec?: Rec }[] }) => <Related of={of} title="Derived from" hint={of.kind === "Claim" ? "What this claim rests on: what it shows, what it cites a number of, and what it names in depends_on" : "What this is made from: the assets it names in depends_on"} inputs={inputs} />;
 
 /**
  * What rests on a record: the claims, tables, charts and models, of this pipeline or another, that name it in
