@@ -41,6 +41,7 @@ If your project has charts, read the first list. Snapshots, stores, pins and rev
 - **What a dependency is made from is for its own project to check.** `chartbook audit` of a claim that rests on another project ends the tree where that one reads a third: `read by acme/spreads, not by this project`. It failed there, with a command that could not help. A license that has expired there is said, and is no failure here. One of data that you read yourself is a failure, also where `chartbook.lock` pins them.
 - `chartbook audit`, `chartbook run --check` and `chartbook review ls` ask for the same reviews: of the project's own assets, and of those that its `chartbook.lock` pins.
 - `chartbook run --check` no longer says OK where something could not be looked at, as where a dependency's snapshot is not on this computer. It says what was not checked, and why.
+- `chartbook audit`, `chartbook run --check` and `chartbook review ls` fetch nothing. Where the reviews of a dependency are not on this computer, as with `reviews = "adopt"` in a fresh clone, they say so, and `chartbook lock inputs` gets them. The first two went to the network for them.
 - A claim whose sentence cites numbers says how many, "Cites 3 numbers", and no longer "Words only".
 - What you zoomed to on a chart's page, and what you hid in its legend, stay when you go between light and dark.
 - The picture that a chart's page downloads is the light drawing on white, whatever theme the page is in. It is named by the chart's title, and has the title, the note and the sources.
@@ -53,6 +54,8 @@ If your project has charts, read the first list. Snapshots, stores, pins and rev
 - The small picture of a chart with two vertical axes gives each its own scale, and bars that stand side by side do so there.
 - On a Sphinx site the name of a file, such as `dodo.py`, is no longer made a link to a site of that name. An address is written with its `https://`.
 - In a name, a caption or a value that `chartbook export tex` writes, `<`, `>`, `|` and `"` are printed as they are. With LaTeX's default fonts `<` came out as `¡`. `≥`, `≤`, `−` and Greek letters no longer stop pdfLaTeX.
+- A review of a claim's or a note's text is out of date where a number that it cites is gone, such as one whose column was renamed. It stayed current, and a new approval was taken.
+- `chartbook audit` says that a dependency's snapshot is not on this computer where that is so. It said that the dependency declares no such asset, and named a command that failed.
 - A link in a write-up to a chart of a pinned project, `cb:acme/rates:chart/yields`, is checked against its snapshot. It was called broken unless that project locked the chart.
 - `chartbook review ls` gives a program no line to type where the rule asks for a person's review. The line it gave recorded an AI's, which does not meet the rule. With `--json`, `to_type` is null there.
 - `chartbook lock inputs` no longer says that `chartbook.lock` was changed by hand where git never had a table's display file, and `--check` warns of it and does not fail.

@@ -216,7 +216,8 @@ charts     = ["units", "frequency"]
 
 Nothing else is required that a `[policy.required]` list does not name. A kind left out of `[policy.recommended]` keeps ChartBook's recommended fields
 (`maintainer`, `sources`, `units` and so on); `charts = []` turns them off for charts. Without a
-`[policy]` section, ChartBook's other recommended fields are warnings.
+`[policy]` section, ChartBook's other recommended fields are warnings. A {ref}`chart written as text
+<config-text-charts>` whose lines all have units has its `units` already.
 
 Each list is a list of field names, in brackets; `project = "description"` is refused, not read as
 one name (nor as its letters), and the error shows the form to write. In a list, `docs` means "a
@@ -267,7 +268,9 @@ reviews = "own"     # default: only reviews in this repository count
 ```
 
 With `"adopt"`, a dependency's reviews are read at the commit `chartbook.lock` pins, and judged
-against the pinned assets. A review of the whole dependency (`chartbook review add acme/rates`)
+against the pinned assets. The checks read what is on this computer and fetch nothing: where that
+commit is not here, they say that its reviews were not read, and name the line that gets it,
+`chartbook lock inputs`. A review of the whole dependency (`chartbook review add acme/rates`)
 counts under either setting. See {doc}`claims-and-tables`.
 
 **Output lock rules.** `[policy.locks] require_outputs = true` makes `chartbook run --check`,
