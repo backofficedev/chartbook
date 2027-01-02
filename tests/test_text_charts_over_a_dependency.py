@@ -149,6 +149,24 @@ def test_a_results_pin_has_no_dataframe_to_draw_and_says_so(sandbox):
     assert "chart/mine is not drawn" in said and "pins only claims and tables" in said
 
 
+@pytest.mark.parametrize("key", ["data", "shade"])
+def test_a_chart_that_no_one_can_draw_is_not_called_ok(sandbox, key):
+    """With no page drawn it was passed over, as one is whose data are not on this computer: `run --check` said OK."""
+    chart = CHART.format(at="bank/macro:")
+    if key == "shade":
+        chart = chart.replace('data = "bank/macro:dataframe/rates"', 'data = "dataframe/own"')
+    rates = _rates(sandbox / "rates", RATES + '\n[claims.level]\nname = "Level"\nbody = "At [1.5](#rate)."\ndata.rate = 1.5\n')
+    _commit(rates)
+    study = _study(sandbox, "results", "")
+    (study / "_data").mkdir()
+    shutil.copy(rates / "_data/rates.parquet", study / "_data/own.parquet")
+    own = '\n[dataframes.own]\npath = "./_data/own.parquet"\ndate_col = "date"\nseries.ten = { column = "DGS10", unit = "pct" }\nseries.two = { column = "DGS2", unit = "pct" }\nseries.jobs = { unit = "count:k" }\n'
+    _write(study / "chartbook.toml", (study / "chartbook.toml").read_text(encoding="utf-8") + own + chart)
+    _typed(study, "lock", "inputs")
+    said = _typed(study, "run", "--check", code=1)
+    assert "[charts.mine] it cannot be drawn" in said and "pins only claims and tables" in said and "OK (" not in said
+
+
 def test_what_a_dependency_declares_is_never_taken_for_nothing(sandbox, monkeypatch):
     """A chart drawn without the names and the units of its series looks right, and is not."""
     study = _study(sandbox, "git")
@@ -700,24 +718,6 @@ def test_a_claim_is_not_said_to_have_changed_for_what_its_index_says_more(sandbo
     assert {one.kind for one in indexdiff.diff(before, other).changed} == {"Claim"}
 
 
-def test_a_mode_that_is_gone_from_the_manifest_is_not_asked_to_be_removed(sandbox):
-    """It is in the lockfile until the pin is made again, which is the one step that is left."""
-    rates = _rates(sandbox / "rates", RATES + '\n[claims.level]\nname = "Level"\nbody = "At [1.5](#rate)."\ndata.rate = 1.5\n')
-    _commit(rates)
-    study = _study(sandbox, "results", '[claims.ours]\nname = "Ours"\nbody = "See [the rates](cb:bank/macro:dataframe/rates)."\n')
-    _typed(study, "lock", "inputs")
-    manifest = study / "chartbook.toml"
-    was = manifest.read_text(encoding="utf-8") + CHART.format(at="bank/macro:")
-
-    def told(*asked: str) -> str:
-        said = _typed(study, *asked, code=1)
-        assert "un `chartbook lock inputs --update bank/macro` to pin a full snapshot." in said, said
-        return said
-
-    for asked in (["charts", "draw"], ["run", "--check"]):
-        _write(manifest, was)
-        assert 'Remove mode = "results"' in told(*asked)
-        _write(manifest, was.replace(', mode = "results"', ""))
 def test_a_catalog_says_what_the_claims_of_an_older_snapshot_come_from(sandbox, monkeypatch):
     """The index that 0.9.2 wrote has the `depends_on` of a claim alone: `audit` added what its text cites, and the catalog's page had no "Derived from"."""
     from chartbook import hubs, snapshot
@@ -743,6 +743,24 @@ def test_a_catalog_says_what_the_claims_of_an_older_snapshot_come_from(sandbox, 
     assert derived() == now
 
 
+def test_a_mode_that_is_gone_from_the_manifest_is_not_asked_to_be_removed(sandbox):
+    """It is in the lockfile until the pin is made again, which is the one step that is left."""
+    rates = _rates(sandbox / "rates", RATES + '\n[claims.level]\nname = "Level"\nbody = "At [1.5](#rate)."\ndata.rate = 1.5\n')
+    _commit(rates)
+    study = _study(sandbox, "results", '[claims.ours]\nname = "Ours"\nbody = "See [the rates](cb:bank/macro:dataframe/rates)."\n')
+    _typed(study, "lock", "inputs")
+    manifest = study / "chartbook.toml"
+    was = manifest.read_text(encoding="utf-8") + CHART.format(at="bank/macro:")
+
+    def told(*asked: str) -> str:
+        said = _typed(study, *asked, code=1)
+        assert "un `chartbook lock inputs --update bank/macro` to pin a full snapshot." in said, said
+        return said
+
+    for asked in (["charts", "draw"], ["run", "--check"]):
+        _write(manifest, was)
+        assert 'Remove mode = "results"' in told(*asked)
+        _write(manifest, was.replace(', mode = "results"', ""))
         without = told(*asked)
         assert "Remove mode" not in without and "[dependencies] declares" not in without
         assert 'chartbook.lock still has the pin of \'bank/macro\' that was made with mode = "results"' in without

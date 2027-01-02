@@ -2289,6 +2289,8 @@ def figure_now(project_dir: Union[str, Path], name: str, manifest: Mapping[str, 
 
     :raises TextChartError: Where the data are here, and the chart cannot be drawn of them.
     """
+        if isinstance(error, AssetNotPinnedError) and error.reason == "results_only":  # on no computer, until chartbook.toml says otherwise
+            raise TextChartError(said) from error
     try:
         return _figure_now(name, manifest, Path(project_dir).resolve())
     except DataNotThereError:
