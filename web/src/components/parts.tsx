@@ -3,10 +3,11 @@ import { counted, dotted, upstreamWords } from "../text";
 import { labelShift, yearsWithRoom, yearTicks } from "../coverage";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { ArrowUpRight, GitCommitHorizontal, Search, X } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { ago, byId, changedIn, fmtDataDate, fmtDate, fmtDateTime, fmtInt, linkOf, pipelineColor, pipelineOf, pipelines, records, site, usedBy, type Rec, type Snapshot } from "../data";
 import { boundedTraceCone, buildPipelineGraph, computeInitialLineageState, lineageColumns } from "../lineageScale";
 import { drawnEdges, edgePath } from "../lineageEdges";
+import { fit } from "../paper";
 import { advancedSearch } from "../search";
 import { assetChangeWords, changeWordsGrown, grownWords, notNamed, severalStores } from "../snapshotWords";
 import { ChartPreview } from "./Thumb";
@@ -807,7 +808,7 @@ export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
       </div>
 
       <div ref={wrap} className="cb-lineage overflow-x-auto scrollbar-thin">
-        <div className="relative" style={{ width: canvasW, height: H + 72 }}>
+        <div className="relative" style={{ width: canvasW, height: H + 72, "--fit": fit(canvasW) } as CSSProperties}>
           <svg className="absolute inset-0" width={canvasW} height={H} aria-hidden>
             {edges.map(([a, b]) => {
               const p = at.get(a);

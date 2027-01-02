@@ -33,6 +33,22 @@ def test_the_axes_of_a_pdf_hold_what_is_drawn_and_are_not_moved_by_bands(name):
         assert high - low < 1.1 * (max(drawn) - min(drawn)), "and little besides"
 
 
+@pytest.mark.parametrize("name", CHARTS)
+def test_a_band_that_is_open_goes_to_the_edge_of_the_pdf(name):
+    """It stopped a few points short of it, as a band that has ended does."""
+    figure = drawn_charts.figure_of(name)
+    for limits in ({}, *drawn_charts.limits_of(name)):
+        seen = shown.limited(figure, limits) if limits else figure
+        (axes, *_) = drawn_charts.in_a_pdf(seen).axes
+        bands = [one for one in axes.patches if one not in [bar for its in axes.containers for bar in its.patches]]
+        shapes = [one for one in seen["layout"]["shapes"] if one["type"] == "rect" and one.get("visible") is not False]
+        assert len(bands) == len(shapes)
+        for band, shape in zip(bands, shapes):
+            begins, ends = shape["meta"].get("raw_x") or ("", "")
+            assert begins is not None or band.get_x() <= axes.get_xlim()[0], limits
+            assert ends is not None or band.get_x() + band.get_width() >= axes.get_xlim()[1], limits
+
+
 @pytest.mark.parametrize("name", [name for name, (entry, *_) in CHARTS.items() if entry.get("type") == "bar"])
 def test_the_bars_of_one_place_stand_side_by_side_in_their_order(name):
     (axes, *_) = drawn_charts.in_a_pdf(drawn_charts.figure_of(name)).axes

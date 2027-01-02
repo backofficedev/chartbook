@@ -1946,7 +1946,7 @@ def _pdf_of(figure: Mapping[str, Any]) -> bytes:
         drawn, size, line = Figure(figsize=(6.5, 3.1), layout="constrained"), style.font_size, chartstyle.width_of(figure, style)
         FigureCanvasPdf(drawn)
         axes = drawn.add_subplot()
-        axes.margins(x=0.01)
+        axes.margins(x=0)  # from the first place to the last, as on the page: a band that is open goes to the edge
         sides = {"y": axes}
         if "yaxis2" in layout:
             sides["y2"] = axes.twinx()
@@ -1976,8 +1976,9 @@ def _pdf_of(figure: Mapping[str, Any]) -> bytes:
                 side.set_yscale("log")
                 side.minorticks_off()
             side.set_ylim(low, high)
-            for drawn_line in side.get_lines():  # one that runs along the top or the foot is seen whole, and not half of it
-                drawn_line.set_clip_box(TransformedBbox(Bbox([[0, -0.02], [1, 1.02]]), side.transAxes))
+            beside = 0 if layout["xaxis"].get("range") else 0.01
+            for drawn_line in side.get_lines():  # one that runs along the top or the foot is seen whole, and not half of it, and so is a dot at either end
+                drawn_line.set_clip_box(TransformedBbox(Bbox([[-beside, -0.02], [1 + beside, 1.02]]), side.transAxes))
             steps = None if log else steps_of([low, high])
             if log:
                 ticks = log_ticks([low, high])

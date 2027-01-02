@@ -26,6 +26,7 @@ Charts can be written in `chartbook.toml`, with no script, and go into a paper a
 - **One look for the charts, on the site and in a paper, and your own if you like:** `chart_style = { colors = ["#1f3a5f", "#b5542b"], font = "serif" }` under `[project]`. It also takes a name, or a `.toml` file that several projects share. In a `catalog.toml` or under `[site]` in your settings it gives every chart of a catalog the same colours. `chartbook charts draw --style bright` tries one. ({ref}`config-chart-style`)
 - **A claim shows a chart with limits of its own:** `shown_by = [{ asset = "chart/yields", x_range = ["2024-01", "2026-12"] }]`. Its page draws that part, and `\cbfigure{claim/NAME}` prints it in a paper. New limits reopen the review of the claim's text, and not that of the chart. ({ref}`claims-shown-by`)
 - The line of sources, and the chart's note, stand under a chart that is drawn in a claim, a note or a README too. A chart of another project that you pin is drawn there, and in a catalog as the pinned snapshot had it.
+- **An asset's page says the code that makes it,** as its `code` names it. In a catalog each path is a link to the file on GitHub, at the snapshot's commit, and a chart's page has the code of its data too. ({ref}`config-code`)
 - `chartbook docs build` draws such charts first, if their data or their entries changed.
 - `chartbook charts draw` draws the charts again without a build, and `chartbook charts get` prints a point. In Python: `chartbook.charts.get`.
 
@@ -53,6 +54,12 @@ Charts can be written in `chartbook.toml`, with no script, and go into a paper a
 - `chartbook review ls` gives a program no line to type where the rule asks for a person's review. The line it gave recorded an AI's, which does not meet the rule. With `--json`, `to_type` is null there.
 - `chartbook lock inputs` no longer says that `chartbook.lock` was changed by hand where git never had a table's display file: the file was pinned from a snapshot that your store does not have. `--check` warns of it, and does not fail.
 - After `mode = "results"` is taken out of `[dependencies]`, a read of a dataframe names the one step that is left, `chartbook lock inputs --update KEY`.
+- In a catalog built with Sphinx or MkDocs, the chart's note and the line of its sources stand under the chart, as on the project's own site.
+- A page that is printed or saved as a PDF has each chart whole and in its place, in dark ink on white, from any window and from the dark theme. A chart was as wide as on the screen, and lay over its note, its sources and what followed.
+- The picture that a chart's page downloads is named by the chart's title, and has the title over it and the note and the sources under it.
+- In a paper's PDF a chart's axis goes from its first place to its last, as on the page, and a shaded band that is still open goes to its edge.
+- The dot of a chosen point stands on its line, where that goes through the middle of its months beside bars.
+- On a chart's page a double click, which goes back to the whole chart, no longer chooses a point. The dot of a chosen point is hidden with its line. The chart stays in its place where its only shaded band is out of sight. Under the pointer and under the chart a value is said in its unit, and a worked-out one with five digits and not twelve.
 - The small picture of a chart with two vertical axes gives each its own scale, and bars that stand side by side do so there.
 
 ## [0.9.2] - 2027-01-01
