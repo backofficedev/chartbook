@@ -982,9 +982,11 @@ def _asset_records(
     locked=None,
     stored: Optional[Mapping[str, dict]] = None,
     size_threshold: float = DEFAULT_SIZE_THRESHOLD_MB,
+    manifest: Optional[Mapping] = None,
 ) -> list[dict]:
     """The record for one asset, followed by its series if it is a dataframe.
 
+    :param manifest: The manifest that *entry* is in (:func:`chartbook.hashing.asset_spec_dict`).
     :param stored: The records of the snapshot's own index, by ID, when the
         folder is a version laid out from the store without its data files
         (:func:`stored_index_records`): an asset whose file is not here
@@ -1249,13 +1251,13 @@ def _asset_records(
         from chartbook import code
 
         try:
-            spec_hash, typed = hashing.definition_hashes(kind, entry, base_dir, name=name)
+            spec_hash, typed = hashing.definition_hashes(kind, entry, base_dir, name=name, manifest=manifest)
             # A version laid out from the store has the hash that was recorded of it, by the ChartBook of its day
             other = {spec_hash: typed, typed: spec_hash}.get(record.setdefault("spec_hash", spec_hash))
             if other and spec_hash != typed:
                 record[reviewed.OTHER_HASH] = other
             if kind not in code.TEXTS:
-                record.setdefault("method_hash", hashing.method_hash(kind, entry, base_dir, name=name))
+                record.setdefault("method_hash", hashing.method_hash(kind, entry, base_dir, name=name, manifest=manifest))
         except OSError:
             pass
 
@@ -1513,6 +1515,7 @@ def pipeline_records(
                     locked,
                     stored,
                     size_threshold,
+                    pipeline_manifest,
                 )
             except ValueError as error:
                 # A key that cannot be written as an address has no ID

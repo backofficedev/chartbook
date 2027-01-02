@@ -1354,6 +1354,33 @@ def _unit_of(line: Line, stored: Mapping[str, Optional[str]], *, pivoted: bool =
     return said or follows
 
 
+def drawn_words(name: Optional[str], entry: Mapping[str, Any], dataframe: Mapping[str, Any]) -> dict:
+    """What a chart prints whatever its points are, for a review of its method: its title, the name and the unit of each line, and those of ``x``. Nothing of an entry that cannot be read.
+
+    Much of it is declared with the dataframe and not with the chart. A review of the dataframe's method is not ended by another
+    name of a column, and this chart calls its lines by those names.
+    """
+    try:
+        pivoted = _read_pivot(entry) is not None
+        lines = [replace(one, right=axis == "y2") for axis in ("y", "y2") if axis in entry for one in _read_lines(axis, entry[axis], allow_unit=pivoted)]
+        series = dataframe.get("series") if isinstance(dataframe.get("series"), Mapping) else {}
+        shared = _resolve_column(entry["pivot"]["values"].strip(), series)[1].get("unit") if pivoted else None
+        wanted = {said for line in lines for said in (formulas.names(formulas.parse(line.formula)) if line.formula else [line.column])}
+        declared = {said: {"unit": shared} if pivoted else _resolve_column(said, series)[1] for said in wanted}
+        stored = {said: _canonical(one.get("unit")) for said, one in declared.items()}
+        found = {}
+        for line in lines:
+            called = None if line.formula else declared[line.column].get("name")
+            found[line.key] = {"name": line.label or (called if isinstance(called, str) else None) or line.column, "unit": _unit_of(line, stored, pivoted=pivoted)}
+        x = entry.get("x") or dataframe.get("date_col")
+        about = _resolve_column(x, series)[1] if isinstance(x, str) else {}
+        along = {"name": about.get("name") or x, "unit": _canonical(about.get("unit"))}
+    except (TextChartError, units.UnitError, KeyError, AttributeError, TypeError):
+        return {}
+    title = entry.get("name")
+    return {"title": title if isinstance(title, str) else name, "x": along, "lines": found}
+
+
 def _axis_title(lines: list[Line], unit_of: Mapping[str, Optional[str]], found: Mapping[str, tuple], *, one_more: bool, pivoted: bool = False) -> str:
     """What one axis is in, in words. :raises TextChartError: Where its lines are in two units, or one of them says none."""
     first = {formulas.family(unit_of[line.key]): line for line in reversed(lines)}

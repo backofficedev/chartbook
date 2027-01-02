@@ -601,8 +601,8 @@ y = ["v"]
         )
         _git_init(up)
         loaded = manifest_mod.load_manifest(up)
-        method_h = hashing.method_hash("chart", loaded["charts"]["c"], up, name="c")
-        spec_h = hashing.hash_asset_spec("chart", loaded["charts"]["c"], up, name="c")
+        method_h = hashing.method_hash("chart", loaded["charts"]["c"], up, name="c", manifest=loaded)
+        spec_h = hashing.hash_asset_spec("chart", loaded["charts"]["c"], up, name="c", manifest=loaded)
         (up / "reviews").mkdir()
         (up / "reviews/c.toml").write_text(
             f'[[review]]\nasset = "chart/c"\nscope = "definition"\ntarget_hash = "{spec_h}"\nverdict = "approved"\nreviewer = "ann"\nreviewed_at = "2026-01-01"\n',

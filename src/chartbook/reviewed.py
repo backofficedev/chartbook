@@ -439,10 +439,42 @@ def _definition_changes(then: Mapping[str, Any], now: Mapping[str, Any]) -> list
                 said += [f"the {one} of column {_line(column)} {rest}" for one, rest in _fields_changed(a, b)]
         elif name == "verified_by":
             said.append("its tests changed")
+        elif name == "drawn_words":
+            said += _words_drawn_changed(was, is_now)
+        elif name in ("y", "y2") and "drawn_from" in {**then, **now}:
+            said += _lines_changed(was, is_now)
         else:
             called = _CALLED.get(name, f"its {_line(name).replace('_', ' ')}")
             said.append(f"{called} {_was_and_is(was, is_now)}")
     return said or (["its text changed"] if not_kept else [])
+
+
+def _lines_changed(was: Any, is_now: Any) -> list[str]:
+    """What differs between two ``y`` or ``y2`` of a chart written as text, line by line."""
+
+    def lines(value: Any) -> dict[str, dict]:
+        listed = {str(one): {} for one in value} if isinstance(value, (list, tuple)) else value if isinstance(value, Mapping) else {}
+        return {str(key): dict(one) if isinstance(one, Mapping) else {"column or formula": one} if one != {} else {} for key, one in listed.items()}
+
+    before, after = lines(was), lines(is_now)
+    said = [f"line {_line(key)} is gone" for key in before if key not in after] + [f"line {_line(key)} is new" for key in after if key not in before]
+    for key in before:
+        # (A label is a name that is drawn, which is said of those)
+        said += [f"the {one} of line {_line(key)} {rest}" for one, rest in _fields_changed(before[key], after.get(key, before[key])) if one not in ("label", "unit")]
+    return said or ([] if before != after else ["the order of its lines changed"])
+
+
+def _words_drawn_changed(was: Any, is_now: Any) -> list[str]:
+    """What differs between two sets of words that a chart written as text prints (:func:`chartbook.textcharts.drawn_words`)."""
+    before, after = (value if isinstance(value, Mapping) else {} for value in (was, is_now))
+
+    def of(value: Mapping[str, Any], key: str) -> Mapping[str, Any]:
+        return value[key] if isinstance(value.get(key), Mapping) else {}
+
+    said = [f"its title {_was_and_is(before.get('title'), after.get('title'))}"] if before.get("title") != after.get("title") else []
+    said += [f"the {one} of its x {rest}" for one, rest in _fields_changed(of(before, "x"), of(after, "x"))]
+    then, now = of(before, "lines"), of(after, "lines")
+    return said + [f"the {one} of line {_line(key)} {rest}" for key in then if key in now for one, rest in _fields_changed(then[key], now[key])]
 
 
 def _fields_changed(then: Mapping[str, Any], now: Mapping[str, Any]) -> list[tuple[str, str]]:

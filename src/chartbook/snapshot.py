@@ -9801,11 +9801,11 @@ def _declared_definitions(taken: Snapshot, store: Store, records: Mapping, docum
     from chartbook.config import reading_a_stored_version
 
     found = {}
-    laid = _lay_out_the_definitions(taken, store, records, documents, folder)[1]
+    manifest, laid = _lay_out_the_definitions(taken, store, records, documents, folder)
     with reading_a_stored_version():
         for asset_id, (ref, entry) in laid.items():
             with contextlib.suppress(OSError, ValueError, KeyError, TypeError):  # left out, and the review is then not of a definition anybody can see
-                found[asset_id] = hashing.definition_hashes(ref.kind, entry, folder, name=ref.name)
+                found[asset_id] = hashing.definition_hashes(ref.kind, entry, folder, name=ref.name, manifest=manifest)
     return found
 
 

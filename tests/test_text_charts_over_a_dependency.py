@@ -196,3 +196,102 @@ def test_the_sources_of_a_third_project_are_followed_where_it_is_pinned_here_too
     said = _typed(last, "run") + _typed(last, "run", "--check")
     assert _drawn(last)[1] == ("Sources: FRED, ICE" if pinned else "Sources: data of bank/macro")
     assert "does not say where its data are from" not in said
+
+
+# --- what a review of the method covers -----------------------------------------------------------
+
+#: Every key that changes what the chart prints or draws, as a change of the text of chartbook.toml
+CHANGES = {
+    "chart.name": ('name = "Yields and jobs"', 'name = "Bunds"'),
+    "chart.y": ('y = ["ten", "two"]\ny2', 'y = ["two", "ten"]\ny2'),
+    "chart.y.label": ('y = ["ten", "two"]\ny2', 'y.ten = { label = "Ten years" }\ny.two = {}\ny2'),
+    "chart.y2": ('y2 = ["jobs"]\n', ""),
+    "chart.type": ('y2 = ["jobs"]\n', 'y2 = ["jobs"]\ntype = "bar"\n'),
+    "chart.y_scale": ('y2 = ["jobs"]\n', 'y_scale = "log"\n'),
+    "chart.x": ('y2 = ["jobs"]\n', 'y2 = ["jobs"]\nx = "other_date"\n'),
+    "chart.shade.label": ('label = "Recession"', 'label = "War"'),
+    "chart.shade.end": ('end = "trough"', 'end = "later"'),
+    "series.name": ('name = "10-year", ', 'name = "30-year", '),
+    "series.name is gone": ('name = "10-year", ', ""),
+    "series.unit": ('name = "Jobs", unit = "count:k"', 'name = "Jobs", unit = "index"'),
+    "series.column": ('column = "DGS10"', 'column = "jobs_last_year"'),
+    "date_col": ('date_col = "date"', 'date_col = "other_date"'),
+}
+#: Those that change a word that the chart prints, whose review is the chart's own
+WORDS = ("chart.name", "chart.y.label", "chart.shade.label", "series.name", "series.name is gone", "series.unit")
+
+
+def _methods(folder: Path) -> dict:
+    return {record["id"]: record.get("method_hash") for record in index.build_index(load_manifest(folder))["records"] if record.get("kind") in ("Chart", "Dataframe")}
+
+
+@pytest.mark.parametrize("change", CHANGES)
+def test_whatever_changes_what_a_chart_says_ends_a_review_of_how_it_is_made(change, tmp_path):
+    """Two names swapped in [dataframes] called the 2-year yield "10-year" on the site and in the paper, and every review held."""
+    folder = _rates(tmp_path / "own", RATES + CHART.format(at=""))
+    manifest = load_manifest(folder)
+    was, says = _methods(folder), textcharts._says(textcharts._figure_now("mine", manifest, folder))
+    was_written, is_now = CHANGES[change]
+    text = (folder / "chartbook.toml").read_text(encoding="utf-8")
+    assert text.count(was_written) == 1
+    _write(folder / "chartbook.toml", text.replace(was_written, is_now))
+    assert textcharts._says(textcharts._figure_now("mine", load_manifest(folder), folder)) != says, "this key changes nothing that is said"
+    ended = {one for one, method in _methods(folder).items() if method != was[one]}
+    assert ended & {"bank/macro:chart/mine", "bank/macro:rates", "bank/macro:recessions"}, change
+    if change in WORDS:
+        assert "bank/macro:chart/mine" in ended, change
+
+
+def test_another_name_of_a_column_ends_no_review_of_the_dataframe(tmp_path):
+    """0.9.2 wrote such reviews, and the upgrade is to end none of them."""
+    folder = _rates(tmp_path / "own")
+    was = _methods(folder)
+    _write(folder / "chartbook.toml", RATES.replace('name = "2-year"', 'name = "Two"'))
+    now = _methods(folder)
+    assert now["bank/macro:rates"] == was["bank/macro:rates"] and now["bank/macro:chart/theirs"] != was["bank/macro:chart/theirs"]
+
+
+def test_another_name_upstream_ends_the_review_of_a_chart_over_it(sandbox):
+    for how in ("store", "git"):
+        study = _study(sandbox, how)
+        _typed(study, "run")
+        was = _methods(study)["bank/study:chart/mine"]
+        rates = sandbox / "rates"
+        text = (rates / "chartbook.toml").read_text(encoding="utf-8")
+        _write(rates / "chartbook.toml", text.replace('name = "10-year', f'name = "10-year {how}'))
+        _commit(rates)
+        _typed(rates, "run", "--snapshot")
+        assert was and _methods(study)["bank/study:chart/mine"] == was
+        _typed(study, "lock", "inputs", "--update", "bank/macro")
+        now = _methods(study)["bank/study:chart/mine"]
+        assert now and now != was, how
+
+
+def test_a_chart_has_one_method_hash_by_every_way_to_pin_it(sandbox):
+    """A review that its owner gave is judged by the hash in the pin: another hash there, and it is out of date for no reason."""
+    own = _methods(_study(sandbox, "store").parent / "rates")["bank/macro:chart/theirs"]
+    for how in ("path", "store", "git"):
+        study = _study(sandbox, how)
+        _typed(study, "run")
+        records = lock.read_lock(study).assets if how == "git" else {f"bank/macro:{name}": one for name, one in sourcing._stored_elsewhere("bank/macro", load_manifest(study), study).items()}
+        assert records["bank/macro:chart/theirs"]["method_hash"] == own, how
+
+
+def test_a_review_that_cannot_be_judged_is_not_called_out_of_date(sandbox):
+    study = _study(sandbox, "store")
+    _typed(study, "run")
+    _typed(study, "review", "add", "chart/mine", "--scope", "method", "--verdict", "approved", "--set", "reviewer=lee", "--set", "reviewer_type=ai")
+    (record,) = [one for one in index.build_index(load_manifest(study))["records"] if one.get("kind") == "Review"]
+    assert record["status"] == "fresh"
+    shutil.move(sandbox / "store", sandbox / "away")
+    (record,) = [one for one in index.build_index(load_manifest(study))["records"] if one.get("kind") == "Review"]
+    assert record["status"] == "unbuilt"
+
+
+def test_what_changed_in_a_chart_is_said_line_by_line():
+    """A whole `y` was printed and cut in the middle."""
+    from chartbook import reviewed
+
+    was = {"drawn_from": "dataframe/a", "y": {"italy": {"column": "Italy"}, "ci": {"column": "Côte d'Ivoire"}}, "drawn_words": {"title": "CDS", "x": {}, "lines": {"italy": {"name": "Italy", "unit": "bps"}, "ci": {"name": "CI", "unit": "bps"}}}}
+    now = {"drawn_from": "dataframe/a", "y": {"italy": {"column": "Spain"}, "ci": {"column": "Côte d'Ivoire"}}, "drawn_words": {"title": "CDS", "x": {}, "lines": {"italy": {"name": "Spain", "unit": "bps"}, "ci": {"name": "CI", "unit": "bps"}}}}
+    assert sorted(reviewed._definition_changes(was, now)) == ["the column of line italy was Italy and is Spain", "the name of line italy was Italy and is Spain"]
