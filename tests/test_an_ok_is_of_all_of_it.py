@@ -15,37 +15,38 @@ from pathlib import Path
 
 import pytest
 
-from chartbook import check, sourcing
+from chartbook import audit, check, sourcing
 from tests.conftest import an_ok_of_what_was_not_looked_at
 from tests.test_text_charts_over_a_dependency import _commit, _study, _typed, _write, sandbox  # noqa: F401 - a fixture
 
-SOURCE = Path(check.__file__)
+#: The modules whose warnings a check gives: what the rest say is of a file or a setting that they read
+SOURCES = [Path(check.__file__), Path(audit.__file__)]
 NOT_OK = ": no problem found, but not all of it could be checked ("
 #: What a warning says of a thing that no check looked at
 UNSEEN = re.compile(r"\b(?:not|nothing|unread|never) (?:\w+ )?(?:checked|compared|looked at|pinned yet|fetched|read)\b|\bunchecked\b|\bskipp|\bcannot be (?:read|reached|checked|told)\b")
 
 
 def _warnings() -> list:
-    """Each ``warnings.warn`` of the checks: its line, the kind it is made, and the words in it."""
+    """Each ``warnings.warn`` of the checks: where it is, the kind it is made, and the words in it."""
     found = []
-    for call in ast.walk(ast.parse(SOURCE.read_text(encoding="utf-8"))):
-        if isinstance(call, ast.Call) and ast.unparse(call.func) == "warnings.warn":
-            first = call.args[0]
-            made = ast.unparse(first.func) if isinstance(first, ast.Call) else ""
-            if not (made and isinstance(getattr(check, made, None), type)):
-                made = ast.unparse(call.args[1]) if len(call.args) > 1 else "nothing"
-            words = "".join(one.value for one in ast.walk(first) if isinstance(one, ast.Constant) and isinstance(one.value, str))
-            found.append((call.lineno, made, words))
+    for source in SOURCES:
+        for call in ast.walk(ast.parse(source.read_text(encoding="utf-8"))):
+            if isinstance(call, ast.Call) and ast.unparse(call.func) == "warnings.warn":
+                first = call.args[0]
+                made = ast.unparse(first.func).rpartition(".")[2] if isinstance(first, ast.Call) else ""
+                if not isinstance(getattr(check, made, None), type):
+                    made = ast.unparse(call.args[1]) if len(call.args) > 1 else "nothing"
+                words = "".join(one.value for one in ast.walk(first) if isinstance(one, ast.Constant) and isinstance(one.value, str))
+                found.append((f"{source.name}:{call.lineno}", made, words))
     return found
 
 
 def test_each_warning_of_the_checks_says_whether_something_was_looked_at():
     found = _warnings()
     assert len(found) > 30
-    kinds = {"NotLookedAt", "UnreadInputs", "Remark", "Recommended"}
-    wrong = [f"{SOURCE.name}:{line}: {words[:90]}" for line, made, words in found if made not in kinds]
+    wrong = [f"{at}: {words[:90]}" for at, made, words in found if made not in ("NotLookedAt", "UnreadInputs", "Remark", "Recommended")]
     assert not wrong, "Make it a NotLookedAt (the check then does not end in OK) or a Remark:\n" + "\n".join(wrong)
-    wrong = [f"{SOURCE.name}:{line}: {words[:200]}" for line, made, words in found if made == "Remark" and UNSEEN.search(words)]
+    wrong = [f"{at}: {words[:200]}" for at, made, words in found if made == "Remark" and UNSEEN.search(words)]
     assert not wrong, "It says that something was not looked at, so make it a NotLookedAt:\n" + "\n".join(wrong)
 
 

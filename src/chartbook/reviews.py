@@ -32,7 +32,7 @@ from typing import Any, Callable, Collection, Iterable, Mapping, Optional, Seque
 
 import tomlkit
 
-from chartbook import jsonfile, reviewed, tomlfile
+from chartbook import jsonfile, looking, reviewed, tomlfile
 from chartbook.hashing import escapes
 from chartbook.refs import KIND_TABLES, AssetRef, parse_asset_ref
 from chartbook.replacing import rewrite_when_let
@@ -1481,13 +1481,24 @@ def _definition_now(manifest: Mapping[str, Any], pipeline_id: str, asset_id: str
     return hashing.definition_now(declared[0], declared[1], base, name=parse_asset_ref(asset_id).name, manifest=manifest)
 
 
+class NotRead(str):
+    """What to say of a dependency whose own reviews could not be read, as :func:`adopted_reviews` lists it."""
+
+    #: The dependency, by its name here, where what holds its reviews is only not on this computer; else empty
+    not_here: str = ""
+
+
+class _NotHereError(LookupError):
+    """What holds the reviews of a dependency is not on this computer: with what gets it."""
+
+
 def adopted_reviews(
     base_dir: Union[str, Path],
     records_by_id: Mapping[str, Mapping[str, Any]],
     *,
     git_cache=None,
     store=None,
-) -> tuple[list[ReviewEntry], list[str]]:
+) -> tuple[list[ReviewEntry], list[NotRead]]:
     """The reviews each dependency commits of its own assets, read at the commit ``chartbook.lock`` pins.
 
     For ``[policy.dependencies] reviews = "adopt"``. A dependency in a
@@ -1497,8 +1508,10 @@ def adopted_reviews(
     Each review is judged against the pinned record in *records_by_id*, so a
     review of another version than the one pinned is not current. Reviews of
     another pipeline's assets are left out: a dependency vouches for its own.
+    What is on this computer is read, and only what builds fetches the rest: a
+    list of reviews asks no network.
 
-    :returns: The reviews, and a line for each dependency whose reviews could not be read.
+    :returns: The reviews, and a line for each dependency whose reviews could not be read (:class:`NotRead`).
     """
     from chartbook import lock
 
@@ -1506,13 +1519,13 @@ def adopted_reviews(
     try:
         locked = lock.read_lock(base)
     except lock.LockError as error:
-        return [], [str(error)]
+        return [], [NotRead(error)]
     if locked is None:
         return [], []
     if isinstance(records_by_id, dict):  # of a lockfile from before 0.9.2
         records_by_id.update(lock.with_hashes_to_review(base, records_by_id, list(locked.assets), store))
     found: list[ReviewEntry] = []
-    unread: list[str] = []
+    unread: list[NotRead] = []
     for entry in locked.dependencies:
         dep_id = entry.get("id") if isinstance(entry, Mapping) else None
         location = entry.get("location") if isinstance(entry, Mapping) else None
@@ -1521,7 +1534,9 @@ def adopted_reviews(
         try:
             reviews = _reviews_of_a_dependency(base, dep_id, entry, location, records_by_id, git_cache, store)
         except Exception as error:  # noqa: BLE001 - another repository's files: said, never fatal
-            unread.append(f"{dep_id}: its reviews could not be read: {error}")
+            said = NotRead(f"{dep_id}: its reviews could not be read: {error}")
+            said.not_here = dep_id if isinstance(error, _NotHereError) else ""
+            unread.append(said)
             continue
         found.extend(r for r in reviews if r.asset.startswith(f"{dep_id}:"))
     return found, unread
@@ -1580,7 +1595,7 @@ def _reviews_of_a_dependency(base, dep_id, entry, location, records_by_id, git_c
                     found[i] = dataclasses.replace(review, asset=asset, current=now["current"], status=now["status"], why=now["why"])
             return found
     if kind in ("store", "path"):
-        return _reviews_in_the_pinned_snapshot(dep_id, entry, records_by_id, store)
+        return _reviews_in_the_pinned_snapshot(base, dep_id, entry, records_by_id, store)
     return []
 
 
@@ -1644,8 +1659,12 @@ def _as_text_in_a_commit(path: Any, content_hash: str, entries: Mapping[str, Any
 
 
 def _tree_reader(base: Path, location: Mapping[str, Any], commit: str, git_cache):
-    """The files at *commit* of a dependency's repository, and a reader of their bytes; None where it is not here."""
-    from chartbook.gitcache import read_blobs_in_repo, tree_entries_in_repo
+    """The files at *commit* of a dependency's repository, and a reader of their bytes; None where its folder is not here. Only what builds fetches it (:func:`chartbook.looking.fetches`).
+
+    :raises _NotHereError: Where the repository was not fetched to this computer, or not since that commit was made.
+    """
+    from chartbook.gitcache import GitError, read_blobs_in_repo, tree_entries_in_repo
+    from chartbook.run import in_its_folder
 
     if location.get("kind") == "git" and isinstance(location.get("url"), str):
         from chartbook.gitcache import default_git_cache, local_url
@@ -1653,10 +1672,15 @@ def _tree_reader(base: Path, location: Mapping[str, Any], commit: str, git_cache
         cache = git_cache if git_cache is not None else default_git_cache()
         url = local_url(location["url"], base)
         try:
-            entries = cache.tree_entries(url, commit)
-        except Exception:  # noqa: BLE001 - not fetched, or the commit is not in the clone yet
-            cache.fetch_commit(url, commit)
-            entries = cache.tree_entries(url, commit)
+            try:
+                entries = cache.tree_entries(url, commit)
+            except GitError:
+                if not looking.may_fetch():
+                    raise
+                cache.fetch_commit(url, commit)
+                entries = cache.tree_entries(url, commit)
+        except GitError:
+            raise _NotHereError(f"its repository is not on this computer at the commit that is pinned, {commit[:7]}.\nTo fetch it:\n  chartbook lock inputs{in_its_folder(base)}") from None
         return entries, lambda paths: cache.read_blobs(url, commit, paths, entries=entries)
     if location.get("kind") == "path" and isinstance(location.get("path"), str):
         from chartbook import snapshot
@@ -1670,16 +1694,19 @@ def _tree_reader(base: Path, location: Mapping[str, Any], commit: str, git_cache
     return None
 
 
-def _reviews_in_the_pinned_snapshot(dep_id, entry, records_by_id, store) -> list[ReviewEntry]:
-    """The reviews a dependency's pinned snapshot recorded in its index, judged against the pins here."""
+def _reviews_in_the_pinned_snapshot(base, dep_id, entry, records_by_id, store) -> list[ReviewEntry]:
+    """The reviews a dependency's pinned snapshot recorded in its index, judged against the pins here. :raises _NotHereError: Where the store here does not have it."""
     from chartbook import lock, snapshot
+    from chartbook.run import in_its_folder
     from chartbook.store import default_store
 
     store = store if store is not None else default_store()
     snapshots, _unreadable = snapshot.readable_snapshots(store)
     taken = next(iter(lock.read_from(entry, snapshots)), None)
     if taken is None:
-        return []
+        if not lock.names_a_snapshot(entry):
+            return []
+        raise _NotHereError(f"the snapshot that is pinned is not in the store here.\nTo see what to do:\n  chartbook lock inputs --check{in_its_folder(base)}")
     # The snapshot names its assets by its own pipeline ID; here they go by the dependency's name
     upstream = taken.pipeline or dep_id
     found: list[ReviewEntry] = []

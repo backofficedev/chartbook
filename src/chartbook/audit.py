@@ -1288,12 +1288,15 @@ def evaluate_review_policies(
     reviews_by_asset: Optional[Mapping[str, Sequence[Mapping[str, Any]]]] = None,
     root: str = "",
     there: str = "",
+    not_here: Collection[str] = (),
 ) -> list[PolicyViolation]:
     """Evaluate ``[[policy.reviews]]`` and ``[policy.units]`` over *records*.
 
     :param root: The pipeline that is held to the policy: a finding about
         another pipeline's asset ends with the line that reviews it here.
     :param there: `` --project-dir FOLDER`` for that line (:func:`chartbook.run.in_its_folder`).
+    :param not_here: The dependencies whose own reviews count and are not on this computer: of an asset of theirs that
+        lacks a review, nothing is known.
 
     What a policy writes is required: every finding is an error. A review of
     a whole dependency at its pinned commit counts for each of its assets.
@@ -1353,6 +1356,8 @@ def evaluate_review_policies(
             unread = [r for r in _without_withdrawn(reviews_by_asset.get(aid, ())) if r.get("status") == "unbuilt" and reviews_mod.match_review_rule({**r, "current": True}, rule)]
             if len(reviewers) < min_count <= len(reviewers | {_reviewer_of(r).partition(":")[2] for r in unread}):
                 violations.append(PolicyViolation(rule=label, asset=aid, severity="warning", message=f"{_not_known_here(unread, rec)}."))
+            elif len(reviewers) < min_count and owner in not_here:
+                violations.append(PolicyViolation(rule=label, asset=aid, severity="warning", message=f"whether {owner} has the review that this asks for is not known here: its reviews could not be read."))
             elif len(reviewers) < min_count:
                 # A review of the whole dependency the rule would count, were it current: said with why it is not
                 stale_whole = [
@@ -1535,6 +1540,7 @@ def policy_violations(
         locked = None  # `chartbook run --check` says what is wrong with the lockfile
     pinned = {aid: rec for aid, rec in locked.assets.items() if isinstance(rec, Mapping)} if locked is not None else {}
     by_id = {**pinned, **by_id}
+    not_here: set[str] = set()
     reviews_by_asset: dict[str, list[Mapping[str, Any]]] = {}
     for rec in records:
         if isinstance(rec, Mapping) and rec.get("kind") == "Review" and isinstance(rec.get("asset"), str):
@@ -1542,8 +1548,9 @@ def policy_violations(
             reviews_by_asset.setdefault(asset, []).append(rec)
     if (policy.get("dependencies") or {}).get("reviews") == "adopt":
         adopted, unread = reviews_mod.adopted_reviews(base, by_id, store=store)
+        not_here.update(one.not_here for one in unread if one.not_here)
         for line in unread:
-            warnings.warn(line, UserWarning, stacklevel=2)
+            warnings.warn(check_mod.NotLookedAt(line), stacklevel=2)
         for review in reviews_mod.hold_to_the_numbers(manifest, base, adopted, by_id, own=False):
             reviews_by_asset.setdefault(review.asset, []).append(review.to_record())
     return evaluate_review_policies(
@@ -1552,6 +1559,7 @@ def policy_violations(
         reviews_by_asset=reviews_by_asset,
         root=str((manifest.get("project") or {}).get("id") or ""),
         there=in_its_folder(base_dir),
+        not_here=not_here,
     )
 
 
@@ -2104,10 +2112,13 @@ def _audit(
 
     active_policy = policy if policy is not None else get_active_policy(manifest)
     adopts = (active_policy.get("dependencies") or {}).get("reviews") == "adopt"
+    #: The dependencies whose own reviews count and are not on this computer
+    not_here: set[str] = set()
     if adopts:
         adopted, unread = reviews_mod.adopted_reviews(base, records_by_id, store=store)
+        not_here.update(one.not_here for one in unread if one.not_here)
         for line in unread:
-            warnings.warn(line, UserWarning, stacklevel=2)
+            warnings.warn(check_mod.NotLookedAt(line), stacklevel=2)
         for review in reviews_mod.hold_to_the_numbers(manifest, base, adopted, records_by_id, own=False):
             reviews_by_asset.setdefault(review.asset, []).append(review.to_record())
 
@@ -2277,6 +2288,7 @@ def _audit(
         reviews_by_asset=reviews_by_asset,
         root=root_id if is_pipeline else "",
         there=in_its_folder(base),
+        not_here=not_here,
     )
     for one in claim_reports:
         one.fails_policy = any(v.severity == "error" and v.asset.partition("#")[0] == one.claim_id for v in policy_violations)
@@ -2352,7 +2364,7 @@ def _audit(
                     f"on untrusted folder {base}. Run `chartbook trust` or pass --auditor explicitly."
                 )
                 report_warnings.append(msg)
-                warnings.warn(msg, UserWarning, stacklevel=2)
+                warnings.warn(check_mod.NotLookedAt(msg), stacklevel=2)
             else:
                 for aname in auto_names:
                     if aname not in requested_auditors:

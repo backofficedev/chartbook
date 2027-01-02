@@ -46,7 +46,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, NamedTuple, Optional, Union
 
-from chartbook import chartstyle, chartwords, formulas, hashing, units
+from chartbook import chartstyle, chartwords, formulas, hashing, looking, units
 
 #: Where the charts are drawn, in the pipeline's folder
 DRAWN_IN = "./_output/charts"
@@ -2421,6 +2421,7 @@ def is_ours(figure: Optional[Mapping[str, Any]]) -> bool:
     return isinstance(meta, Mapping) and meta.get("chartbook") == "text"
 
 
+@looking.fetches()
 def draw(project_dir: Union[str, Path], names: Optional[list[str]] = None, *, manifest: Optional[Mapping[str, Any]] = None, style: Optional[chartstyle.Style] = None) -> list[Drawn]:
     """Draw a pipeline's charts that are written as text, or those of *names*: each as its page and its PDF, written where they changed.
 

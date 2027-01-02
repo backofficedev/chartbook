@@ -11,7 +11,7 @@ from typing import Optional
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
-from chartbook import _say, chartstyle, hashing, index, jsonfile, sitefiles
+from chartbook import _say, chartstyle, hashing, index, jsonfile, looking, sitefiles
 from chartbook.config import site_look_of
 from chartbook.diagnostics import generate_metadata_diagnostics
 from chartbook.errors import MissingSourceFilesError, ValidationError, handle_validation_error
@@ -559,6 +559,7 @@ def _draw_its_text_charts(manifest: dict, project_dir: Path) -> None:
             continue
 
 
+@looking.fetches()
 def generate_docs(
     output_dir: Path,
     project_dir: Path,

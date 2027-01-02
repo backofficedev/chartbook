@@ -4911,6 +4911,7 @@ def as_kept(store: Store, taken: Snapshot) -> Kept:
     )
 
 
+@looking.fetches()
 def make(
     project_dir: Union[str, Path] = ".",
     store: Optional[Store] = None,
