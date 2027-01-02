@@ -179,7 +179,6 @@ Found while 0.9.2 was made:
   no pin. The build stops at it.
 - `chartbook audit` goes by ChartBook's default rules, and does not say so, where the catalog that the settings name is away.
 - In a column of numbers, whole ones get a comma and others do not: `12,345` and `13579.5`.
-- `chartbook store export ID --latest` in the sharing guide needs `--store` for a project in two stores.
 - "The commit is not pushed" is said of a commit that came from the remote.
 - A claim could show a part of a table or of a dataset, as it shows a part of a chart (`shown_by`).
 - `chartbook run --snapshot` builds before it finds that its store is away. It could say so before.
