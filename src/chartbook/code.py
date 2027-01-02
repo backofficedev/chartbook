@@ -184,7 +184,7 @@ def give_the_hashes(manifest: Mapping[str, Any], files: Mapping[str, str], recor
         entry = section.get(ref.name) if isinstance(section, Mapping) else None
         if isinstance(entry, Mapping) and ref.kind not in TEXTS:
             with contextlib.suppress(OSError, ValueError, TypeError):
-                _before_its_content(record, "method_hash", hashing.method_hash(ref.kind, dict(entry), directory, name=ref.name))
+                _before_its_content(record, "method_hash", hashing.method_hash(ref.kind, dict(entry), directory, name=ref.name, manifest=manifest))
 
 
 def _before_its_content(record: dict, key: str, value: str) -> None:

@@ -847,6 +847,19 @@ def _by_another_id(root_id: Optional[str], made_in: Callable[[], tuple], elsewhe
     return found
 
 
+def _add_what_it_shows(record: dict[str, Any], owner: str, body: Any = None) -> None:
+    """Add to the ``inputs`` of another pipeline's claim what its text shows and cites the numbers of (:func:`chartbook.crosslinks.rests_on`), which the index of a snapshot from before 0.9.3 does not have."""
+    from chartbook.crosslinks import rests_on
+
+    body = record.get("body") if body is None else body
+    if record.get("kind") != "Claim" or not isinstance(body, str):
+        return
+    name = str(record.get("id") or "").rpartition("/")[2]
+    shown = [str(ref.in_pipeline(owner) if ref.is_local else ref) for ref in rests_on(body, name)]
+    if shown:
+        record["inputs"] = list(dict.fromkeys([*(record.get("inputs") or []), *shown]))
+
+
 def _add_reverse_edges(records: Iterable[Any], into: dict[str, list[tuple[str, str]]], named=None) -> None:
     """Add to *into*, for everything a record is made from or links to, that record and how it is reached.
 
@@ -1570,6 +1583,7 @@ def _load_pinned_claim_records(
                             except ValueError:
                                 inputs_norm.append(str(df_ref))
                         rec_copy["inputs"] = inputs_norm
+                    _add_what_it_shows(rec_copy, lrec.get("pipeline") or asset_id.rpartition(":")[0])
                     if cdata.meta.get("provenance"):
                         rec_copy["provenance"] = cdata.meta["provenance"]
                         provenance_by_id[asset_id] = cdata.meta["provenance"]
@@ -1639,6 +1653,8 @@ def _upstream_records(project_dir: Path, manifest: Mapping[str, Any], wanted: It
                         str(parse_asset_ref(d).in_pipeline(ref.pipeline_id)) if parse_asset_ref(d).is_local else d
                         for d in entry["depends_on"] if isinstance(d, str)
                     ]
+                if ref.kind == "claim":
+                    _add_what_it_shows(record, str(ref.pipeline_id), entry.get("body"))
                 found[str(ref)] = record
 
     for key, refs in by_dependency.items():
@@ -1664,6 +1680,7 @@ def _upstream_records(project_dir: Path, manifest: Mapping[str, Any], wanted: It
                             found[str(ref)] = {**own, "id": str(ref)}
                             if isinstance(own.get("inputs"), list):
                                 found[str(ref)]["inputs"] = [f"{key}:{d[len(theirs):]}" if str(d).startswith(theirs) else d for d in own["inputs"]]
+                            _add_what_it_shows(found[str(ref)], key)
                     break
             except Exception:  # noqa: BLE001 - a store that cannot be read says nothing here; `chartbook lock inputs --check` says why
                 pass
@@ -1682,14 +1699,13 @@ def _upstream_records(project_dir: Path, manifest: Mapping[str, Any], wanted: It
         location = entry.get("location") if isinstance(entry.get("location"), Mapping) else {}
         if location.get("kind") == "git" and isinstance(location.get("url"), str) and isinstance(location.get("commit"), str):
             try:
-                from chartbook import tomlfile
                 from chartbook.gitcache import default_git_cache, local_url
+                from chartbook.sourcing import manifest_in_a_commit
 
                 cache = default_git_cache()
                 url = local_url(location["url"], project_dir)
-                blobs = cache.read_blobs(url, location["commit"], ["chartbook.toml"])
-                if "chartbook.toml" in blobs:
-                    from_entries(missing, tomlfile.loads(tomlfile.text_of(blobs["chartbook.toml"], "chartbook.toml")))
+                held = cache.tree_entries(url, location["commit"])
+                from_entries(missing, manifest_in_a_commit(held, functools.partial(cache.read_blobs, url, location["commit"], entries=held)))
             except Exception:  # noqa: BLE001 - a clone that is not fetched says nothing here
                 if unfetched is not None:
                     unfetched.add(key)
@@ -1770,7 +1786,7 @@ def _project_relative(path, base: Path) -> str:
         return str(path)
 
 
-def _as_the_check_finds(manifest: dict, base: Path, of_claims: Sequence[Any]) -> list:
+def _as_the_check_finds(manifest: dict, base: Path, of_claims: Sequence[Any], not_compared: list) -> list:
     """The problems of the project's links and numbers as ``chartbook run --check`` lists them: one for each mistake, in its order.
 
     *of_claims* (:func:`chartbook.check.check_claims`) with the ``cb:``
@@ -1784,8 +1800,11 @@ def _as_the_check_finds(manifest: dict, base: Path, of_claims: Sequence[Any]) ->
     link to an asset that is not there is said once, as the check says it.
     With them, each ``code`` that names no file, which no review would be
     told of (:func:`chartbook.check.check_code`).
+
+    *not_compared* is added each chart whose page could not be held against
+    its data, which an audit does not pass over.
     """
-    return check_mod.as_listed([*check_mod.check_crosslinks(manifest, base), *check_mod.check_text_charts(manifest, base), *check_mod.check_code(manifest, base), *of_claims])
+    return check_mod.as_listed([*check_mod.check_crosslinks(manifest, base), *check_mod.check_text_charts(manifest, base, not_compared), *not_compared, *check_mod.check_code(manifest, base), *of_claims])
 
 
 def _audit(
@@ -1842,6 +1861,7 @@ def _audit(
     unfetched: set[str] = set()
     locked: Any = None
 
+    pinned_recs: dict[str, dict[str, Any]] = {}
     if is_pipeline:
         pinned_recs, prov_map, co_deps = _load_pinned_claim_records(base, manifest, store=store, commits=pinned_commits)
         provenance_by_id.update(prov_map)
@@ -1949,7 +1969,15 @@ def _audit(
         uncompared = [one for one in read.not_compared if target is None or f"{root_id}:{one.table.replace('claims.', 'claim/', 1)}" in target_ids]
         not_compared = len(uncompared)
         tex_warned.extend(one.format(base) for one in uncompared)
-        for prob in _as_the_check_finds(manifest, base, of_claims):
+        old_pages: list[check_mod.Problem] = []
+        found = _as_the_check_finds(manifest, base, of_claims, old_pages)
+        for prob in old_pages:
+            # A claim that cites a point of it was held against a page that nothing here says is right
+            chart = str(AssetRef(kind="chart", name=prob.table.partition(".")[2]).in_pipeline(root_id))
+            for table in dict.fromkeys(one[1] for one in read.cited if one[1].startswith("claims.") and one[4].partition("#")[0] == chart):
+                cid = str(AssetRef(kind="claim", name=table.partition(".")[2]).in_pipeline(root_id))
+                inline_problems_by_claim.setdefault(cid, []).append(f"its numbers of {_shown(chart).rpartition(':')[2]} are those of a drawn chart that was not compared with its data")
+        for prob in found:
             # A claim's own problems, and a table's (duplicate keys, unreadable or untracked data, bounds)
             section, _, cname = prob.table.partition(".")
             if section in ("claims", "tables") and cname:
@@ -2012,14 +2040,16 @@ def _audit(
     if is_pipeline:
         reached: set[str] = set()
         frontier = [p for aid in list(records_by_id) for p in _extract_parents(aid, records_by_id, provenance_by_id)]
+        # (A chart of a git dependency is in the lockfile, which does not say what it is drawn from)
+        bare = {aid for aid, rec in records_by_id.items() if aid in pinned_recs and rec.get("kind") == "Chart" and "inputs" not in rec}
         for _ in range(DEEPEST):
-            unknown = {aid for aid in frontier if aid not in records_by_id and aid not in reached}
+            unknown = {aid for aid in frontier if (aid not in records_by_id or aid in bare) and aid not in reached}
             if not unknown:
                 break
             reached |= unknown
             upstream = _upstream_records(base, manifest, unknown, store=store, unfetched=unfetched)
             for aid, urec in upstream.items():
-                records_by_id.setdefault(aid, urec)
+                records_by_id[aid] = {**urec, **records_by_id.get(aid, {})}
             frontier = [p for aid in upstream for p in _extract_parents(aid, records_by_id, provenance_by_id)]
 
     # Build parent adjacency map across all known records + provenance

@@ -1478,7 +1478,7 @@ def _definition_now(manifest: Mapping[str, Any], pipeline_id: str, asset_id: str
     declared = _declared(manifest, pipeline_id, asset_id)
     if declared is None:
         return None
-    return hashing.definition_now(declared[0], declared[1], base, name=parse_asset_ref(asset_id).name)
+    return hashing.definition_now(declared[0], declared[1], base, name=parse_asset_ref(asset_id).name, manifest=manifest)
 
 
 def adopted_reviews(
@@ -1613,9 +1613,12 @@ def _as_its_commit_has_it(raw: Mapping[str, Any], asset: str, review: ReviewEntr
     write_up = safe_relative(hashing.write_up_file(ref.kind, dict(entry)) or "")
     docs = tomlfile.text_of(read([write_up])[write_up], write_up) if write_up in entries else None
     with reading_a_stored_version():
-        if hashing.method_hash(ref.kind, dict(entry), docs_text=docs, name=ref.name) != target["method_hash"]:
-            return target
-        now, typed = hashing.definition_hashes(ref.kind, dict(entry), docs_text=docs, name=ref.name)
+        try:
+            if hashing.method_hash(ref.kind, dict(entry), docs_text=docs, name=ref.name, manifest=raw) != target["method_hash"]:
+                return target
+            now, typed = hashing.definition_hashes(ref.kind, dict(entry), docs_text=docs, name=ref.name, manifest=raw)
+        except OSError:
+            return target  # a chart written as text, drawn from a third pipeline's data: no review from before 0.9.2 is of one
     return {**target, "spec_hash": now, reviewed.OTHER_HASH: typed}
 
 

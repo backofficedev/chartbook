@@ -33,7 +33,8 @@ def and_also(error: object, more: str = "") -> str:
         return "\n".join([f"{first}{stop} {more.rstrip('.')}." if more else f"{first}{end}", *lines[1:]])
     typed = next((n for n, line in enumerate(lines) if n and line.startswith(("Upgrade: ", "Install: "))), len(lines))
     said = "\n".join(lines[:typed]).rstrip(".")
-    return "\n".join([f"{said}. {more.rstrip('.')}." if more else f"{said}.", *lines[typed:]])
+    stop = "" if said.endswith(("?", "!")) else "."
+    return "\n".join([f"{said}{stop} {more.rstrip('.')}." if more else f"{said}{stop}", *lines[typed:]])
 
 
 def because(said: str, error: object) -> str:

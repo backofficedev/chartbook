@@ -466,11 +466,13 @@ shade = [
 ]
 ```
 
+**A band that begins at a time of day** stands in the chart's time zone. Where the dates of the chart have a zone, write the bound with one too, `2026-01-05T09:30:00-05:00`; where they have none, write it without. One of each is refused, and so it is for the columns of an interval dataframe. A day alone needs no zone.
+
 **Filters, lags, rolling transforms and joins** are not for here: make the column in your build script (linked via `code` and `verified_by`). Colours and letters are the same for all the charts of a project ({ref}`config-chart-style`). For one that looks like no other, use a script.
 
 **If you share the project,** write `requires_chartbook = ">=0.9.3"` under `[project]` with the first such chart, so that an older ChartBook says to upgrade. `chartbook review add` writes it too.
 
-**When the data change,** `chartbook run` draws the chart again. Until then `chartbook run --check` and `chartbook audit` fail on it, and a number that cites it is held to the data as they are now. A build script that reads a point with `chartbook.charts.get` reads the chart of the last run: type `chartbook charts draw` before it in the script.
+**When the data change,** `chartbook run` draws the chart again. Until then `chartbook run --check` and `chartbook audit` fail on it, and a number that cites it is held to the data as they are now. Where the data cannot be read on this computer, they say which chart was not compared and why, and `run --check` does not say OK. A build script that reads a point with `chartbook.charts.get` reads the chart of the last run: type `chartbook charts draw` before it in the script.
 
 (config-chart-style)=
 ### Colours and letters
@@ -759,7 +761,7 @@ tags = ["Rates"]
 | Field | Meaning |
 |---|---|
 | `body` or `body_path` | The statement, in Markdown with `$…$` math; `#key` links name the claim's own values and `cb:` links any asset. Required; one of the two |
-| `name`, `description`, `tags`, `depends_on`, `verified_by`, `publish`, `docs`/`docs_path` | As for every asset ({ref}`config-universal`). `depends_on` is what the claim was made from: dataframes, charts, tables, models, notebooks, files, other claims, here or in a dependency |
+| `name`, `description`, `tags`, `depends_on`, `verified_by`, `publish`, `docs`/`docs_path` | As for every asset ({ref}`config-universal`). `depends_on` is what the claim was made from: dataframes, charts, tables, models, notebooks, files, other claims, here or in a dependency. What it shows, and what it cites a number of, need not be repeated there |
 | `shown_by` | The charts and tables to show under the statement, each with limits of its own if you like: `[{ asset = "chart/yields", x_range = ["2024-01", "2026-12"] }]` ({ref}`claims-shown-by`) |
 | `data_path` | A TOML file of the claim's values, which `claims.write` or `chartbook claims write` writes. Or a `.json` file of the same |
 | `data` | A `[claims.<name>.data]` table, for a few fixed values written in place |

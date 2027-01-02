@@ -157,6 +157,14 @@
       },
       "description": "IDs of the assets this one was made from."
     },
+    "drawn_from": {
+      "type": "string",
+      "description": "Of a chart written as text, the ID of the dataframe its lines are drawn from. Its other inputs are shaded intervals, or what the manifest adds."
+    },
+    "drawn_words": {
+      "type": "object",
+      "description": "Of a chart written as text, what it prints, wherever that is declared: its `title`, and the `name` and `unit` of `x` and of each of its `lines`, by key. Absent where the dataframe's own declaration could not be read."
+    },
     "keep": {
       "type": "boolean",
       "const": true,

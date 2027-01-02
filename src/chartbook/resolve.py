@@ -1104,10 +1104,8 @@ def _resolve_pinned(asset: AssetRef, manifest_dir: Path) -> Location:
         raise AssetNotPinnedError(
             asset_id,
             "results_only",
-            f"{asset_id!r} cannot be read from {dependency.id!r}: [dependencies] declares "
-            f'{dependency.id!r} with mode = "results", which pins only claims and tables (not {KIND_TABLES[pinned.kind]}). '
-            f'Remove mode = "results" from [dependencies] in {manifest_path} and run '
-            f"`chartbook lock inputs --update {dependency.id}` to pin a full snapshot.",
+            f"{asset_id!r} cannot be read from {dependency.id!r}: {results_mode_said(dependency.id, declared_dep, manifest_path)[0]}, which pins "
+            f"only claims and tables (not {KIND_TABLES[pinned.kind]}). {results_mode_said(dependency.id, declared_dep, manifest_path)[1]}",
         )
     # Pinned with nothing of it in the lockfile: one whose assets are all
     # drawn anew by every build, by the snapshot its entry names; or, in a
@@ -1149,10 +1147,9 @@ def _resolve_pinned(asset: AssetRef, manifest_dir: Path) -> Location:
         raise AssetNotPinnedError(
             asset_id,
             "results_only",
-            f"{asset_id!r} is not pinned: [dependencies] declares {dependency.id!r} with mode = \"results\", which "
+            f"{asset_id!r} is not pinned: {results_mode_said(dependency.id, declared_dep, manifest_path)[0]}, which "
             f"pins a table with structured data (a .csv or .toml), and a display-only table only when its owner marks "
-            f"it lock = true. Remove mode = \"results\" from [dependencies] in {manifest_path} and run "
-            f"`chartbook lock inputs --update {dependency.id}` to pin a full snapshot.",
+            f"it lock = true. {results_mode_said(dependency.id, declared_dep, manifest_path)[1]}",
         )
     if record is None and not results_mode and pinned.kind not in locks.LOCKED_KINDS and locks.from_a_snapshot(entry):
         # A chart, a notebook, a note or a plain file of a dependency pinned
@@ -2836,6 +2833,20 @@ def _not_when_pinned(pinned: AssetRef, key: str, names: list, where: str, manife
         *([] if close else [f"Its {KIND_TABLES[pinned.kind]} in {where}: {_say.a_few(names, 10) or 'none'}."]),
         *which_snapshot_has_it(pinned, key, manifest_dir),
     ])
+
+
+def results_mode_said(key: str, declared: dict, manifest_path: Path) -> tuple[str, str]:
+    """That a dependency is pinned for its claims and tables alone, and what is left to do to have the rest of it: two sentences' worth, the first without its stop.
+
+    The mode may be gone from the manifest and still be in the lockfile, as
+    it is until the pin is made again: that is then the one step to take.
+
+    :param declared: The dependency's entry in ``[dependencies]`` as it is now.
+    """
+    update = f"run `chartbook lock inputs --update {key}` to pin a full snapshot."
+    if declared.get("mode") == "results":
+        return f'[dependencies] declares {key!r} with mode = "results"', f'Remove mode = "results" from [dependencies] in {manifest_path} and {update}'
+    return f'chartbook.lock still has the pin of {key!r} that was made with mode = "results"', f"{update[0].upper()}{update[1:]}"
 
 
 def which_snapshot_has_it(wanted: AssetRef, key: str, manifest_dir: Path) -> list[str]:

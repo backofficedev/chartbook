@@ -9,6 +9,7 @@ from typing import Any, Optional
 
 from chartbook.config import published_only_build
 from chartbook.manifest import _working_pipeline_ids, get_pipeline_manifest
+from chartbook.textcharts import names_in
 
 PROJECT_FIELDS: list[str] = [
     "name",
@@ -292,7 +293,9 @@ def build_diagnostics(
         # What [project] names as its code is the code of each of its assets
         required = {kind: [one for one in fields if one != "code" or kind == "project" or not project_meta.get("code")] for kind, fields in asked.items()}
 
-        pipeline_missing = _collect_missing_fields(project_meta, required["project"])
+        # (`chartbook run` draws the charts of one with no build script, which then needs none)
+        of_project = [one for one in required["project"] if one != "build" or not names_in(pipeline_manifest)]
+        pipeline_missing = _collect_missing_fields(project_meta, of_project)
         diagnostics.append(
             DiagnosticRow(
                 object_type="pipeline",

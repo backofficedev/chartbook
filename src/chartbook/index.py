@@ -33,6 +33,7 @@ The index schema is singular by design: there is one writer, this one.
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import json
 import os
@@ -763,6 +764,21 @@ def _add_recorded_commits(dependencies: list[dict], was: object) -> None:
             dependency["location"]["commit"] = commit
 
 
+def _add_what_it_shows(
+    record: dict, body: str, name: str, declared: list, pipeline_id: str, dependencies: Mapping[str, dict], known_pipelines: Mapping[str, Path], locked,
+) -> None:
+    """Add to a claim's ``inputs`` what its text shows and cites the numbers of (:func:`chartbook.crosslinks.rests_on`): it comes from that, whether its ``depends_on`` says so too or not."""
+    from chartbook import crosslinks
+
+    inputs = list(record.get("inputs") or [])
+    shown = [ref for ref in crosslinks.rests_on(body, name) if _input_id(ref, pipeline_id, dependencies, known_pipelines) not in (*inputs, record["id"])]
+    if shown:
+        record["inputs"] = [*inputs, *(_input_id(ref, pipeline_id, dependencies, known_pipelines) for ref in shown)]
+        pinned = _pinned_inputs([*declared, *shown], dependencies, known_pipelines, locked)
+        if pinned:
+            record["pinned_inputs"] = pinned
+
+
 def _pinned_inputs(
     references: Iterable[AssetRef],
     dependencies: Mapping[str, dict],
@@ -982,9 +998,11 @@ def _asset_records(
     locked=None,
     stored: Optional[Mapping[str, dict]] = None,
     size_threshold: float = DEFAULT_SIZE_THRESHOLD_MB,
+    manifest: Optional[Mapping] = None,
 ) -> list[dict]:
     """The record for one asset, followed by its series if it is a dataframe.
 
+    :param manifest: The manifest that *entry* is in (:func:`chartbook.hashing.asset_spec_dict`).
     :param stored: The records of the snapshot's own index, by ID, when the
         folder is a version laid out from the store without its data files
         (:func:`stored_index_records`): an asset whose file is not here
@@ -1163,6 +1181,7 @@ def _asset_records(
         elif was is not None and isinstance(was.get("body"), str):
             body_text = was["body"]
         record["body"] = body_text
+        _add_what_it_shows(record, body_text, name, depends_refs, pipeline_id, dependencies, known_pipelines, locked)
 
         loc: dict[str, Any] = {"kind": "claim", "data_format": data_format}
         payload_rel: Optional[str] = None
@@ -1241,6 +1260,13 @@ def _asset_records(
     if kind == "chart":
         if isinstance(entry.get("preview_path"), str) and entry["preview_path"].strip():
             record["preview_path"] = entry["preview_path"]
+        from chartbook import textcharts
+
+        if textcharts.is_text(entry, name):
+            # Of its inputs, the one it is drawn from; and what it calls its lines, which that one may declare
+            with contextlib.suppress(OSError, ValueError, TypeError):
+                record["drawn_from"] = _input_id(parse_asset_ref(entry["data"].strip()), pipeline_id, dependencies, known_pipelines)
+                record["drawn_words"] = (was or {}).get("drawn_words") or textcharts.drawn_words(name, entry, hashing._declared_of(entry["data"].strip(), manifest, base_dir))
 
     if kind == "table":
         _table_facts(record, entry, base_dir, ref, name, stored)
@@ -1249,13 +1275,13 @@ def _asset_records(
         from chartbook import code
 
         try:
-            spec_hash, typed = hashing.definition_hashes(kind, entry, base_dir, name=name)
+            spec_hash, typed = hashing.definition_hashes(kind, entry, base_dir, name=name, manifest=manifest)
             # A version laid out from the store has the hash that was recorded of it, by the ChartBook of its day
             other = {spec_hash: typed, typed: spec_hash}.get(record.setdefault("spec_hash", spec_hash))
             if other and spec_hash != typed:
                 record[reviewed.OTHER_HASH] = other
             if kind not in code.TEXTS:
-                record.setdefault("method_hash", hashing.method_hash(kind, entry, base_dir, name=name))
+                record.setdefault("method_hash", hashing.method_hash(kind, entry, base_dir, name=name, manifest=manifest))
         except OSError:
             pass
 
@@ -1513,6 +1539,7 @@ def pipeline_records(
                     locked,
                     stored,
                     size_threshold,
+                    pipeline_manifest,
                 )
             except ValueError as error:
                 # A key that cannot be written as an address has no ID

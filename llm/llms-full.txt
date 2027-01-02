@@ -648,7 +648,7 @@ y2.policy_rate = "effr"                 # read on a second axis, on the right
 - A lag, a filter, a join or an average by group is made in the build, as a column.
 - All the charts of a project have one look, on the site and in a paper: `chart_style` under `[project]`, a name (`"outlook"`, the default, or `"bright"`), colours (`["#1f3a5f", "#b5542b"]`), a table (`colors`, `dark_colors`, `font` `"serif"` or `"sans"`, `font_size`, `line_width`) or a `.toml` file. In `catalog.toml` it is for every chart of the catalog. Try one with `chartbook charts draw --style bright`. Do not choose colours the person did not ask for.
 - Cite a point by its line and its place along the axis: `[4.18%](cb:chart/yields#dgs10/2026-12-31)`, `\cbcheck{4.18}{chart/yields\#dgs10/2026-12-31}`. Read one with `chartbook charts get "chart/yields#dgs10/2026-12-31"`.
-- A claim shows the chart with limits of its own: `shown_by = [{ asset = "chart/yields", x_range = ["2024-01", "2026-12"] }]` (`y_range`, `y2_range`, `caption`). In a note or a README: `![](cb:chart/yields?x_range=2024-01..2026-12)`. New limits reopen the review of the claim's text. Ask the person before you choose limits that change what the eye sees.
+- A claim shows the chart with limits of its own: `shown_by = [{ asset = "chart/yields", x_range = ["2024-01", "2026-12"] }]` (`y_range`, `y2_range`, `caption`). The claim comes from the chart, with no `depends_on`. In a note or a README: `![](cb:chart/yields?x_range=2024-01..2026-12)`. New limits reopen the review of the claim's text. Ask the person before you choose limits that change what the eye sees.
 - In LaTeX, `\cbfigure{yields}` is the whole figure, `\cbchart{yields}` the picture, `\cbnotes{yields}` its note and sources. `\cbfigure{claim/NAME}` prints the chart as that claim shows it. The paper needs `\usepackage{graphicx}`, and the build runs `chartbook export tex` before LaTeX. Another project's chart is printed through a claim of this project that shows it.
 - After the data change, `chartbook run` or `chartbook charts draw` draws it again. Until then `chartbook run --check` fails.
 - In a shared project, the first such chart comes with `requires_chartbook = ">=0.9.3"` under `[project]`: an older ChartBook misreads it.
@@ -1294,7 +1294,7 @@ A review says that somebody looked at an asset and what they found. There are tw
 
 | `--scope` | What you checked | It ends when |
 |---|---|---|
-| `method` | How it is made: the code, `depends_on`, units, bounds, tests, the write-up. So it covers the numbers | One of those changes (code only where `code = [...]` names it). Never at a data refresh |
+| `method` | How it is made: the code, `depends_on`, units, bounds, tests, the write-up; of a chart written as text, the names and units that it prints too. So it covers the numbers | One of those changes (code only where `code = [...]` names it). Never at a data refresh |
 | `text` | What is written in a claim, a note or a file, the typed numbers included | A word or a typed number changes, or a typed number is not the stored one |
 
 A dataframe, table, chart, model or notebook has a method. A note or a file is text. A claim takes both, each a review of its own.

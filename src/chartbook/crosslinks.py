@@ -1469,6 +1469,21 @@ def canonical_cb(href: str, pipeline_id: str, dependencies=None, known_pipeline_
     return f"{CB_SCHEME}{qref}" + (f"?{query}" if query else "")
 
 
+def rests_on(body: str, claim: str) -> list[AssetRef]:
+    """What a claim's text shows, and each asset that it cites a number of, in order, each once: what the claim comes from, beside its ``depends_on``.
+
+    The one place that works it out, for the index (and so for the lineage,
+    the pages and the audit) and for what is pinned. A link to an asset as a
+    whole tells where to read more, and is not among them.
+
+    :param claim: The claim's own name, whose own numbers are none of these.
+    """
+    found = [one.ref for one in extract_embeds(body) if not one.error and one.ref is not None]
+    found += [one.ref for one in extract_links(body, owner_claim=claim) if not one.error and one.ref is not None and one.ref.part is not None]
+    whole = (replace(ref, part=None) for ref in found if not (ref.is_local and ref.kind == "claim" and ref.name == claim))
+    return list(dict.fromkeys(whole))
+
+
 class EmbedBudget:
     """How many embeds a page has drawn so far: one page's texts (a claim's body and write-up, a notebook's cells) share one."""
 

@@ -1754,7 +1754,7 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
     """
     import warnings
 
-    from chartbook.check import Recommended, UnreadInputs, as_read, not_built_hint, nothing_is_built, run_checks, shown_file
+    from chartbook.check import NotLookedAt, Recommended, UnreadInputs, as_read, not_built_hint, nothing_is_built, run_checks, shown_file
     from chartbook.manifest import (
         _working_pipeline_ids,
         get_pipeline_manifest,
@@ -1874,7 +1874,9 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
         has = [_counted(number, what) for what, number in numbers.items() if number]
         has = ", ".join(has or ["nothing declared yet"]) + _papers_checked(manifest, project_dir)
         not_there = [outputs, f"{len(away)} outputs are Git LFS pointers" if len(away) > 1 else "1 output is a Git LFS pointer" if away else ""]
-        _say.line(f"{shown}: {_say.good('OK')} ({'; '.join(filter(None, [has, *not_there]))})")
+        # (No OK of what could not be looked at: each is warned of above)
+        found = _say.good("OK") if not any(isinstance(one.message, NotLookedAt) for one in unchecked) else "no problem found, but not all of it could be checked"
+        _say.line(f"{shown}: {found} ({'; '.join(filter(None, [has, *not_there]))})")
     # What a build is to write and has not: listed, and no problem. A checkout that has not been built is no
     # mistake. On stderr, as a warning is: what is on stdout is a problem to mend, or the line that says there is none
     if not_built and not problems and nothing_is_built(manifest, project_dir):
@@ -1940,15 +1942,15 @@ def _say_trust_level(manifest, project_dir):
     not `run`, and the command that trusts it. A catalog never gets here:
     the check refuses one before, and a catalog's stores need no trust.
     """
-    from chartbook import missing
+    from chartbook import missing, textcharts
     from chartbook.config import trust_of
 
     try:
         lowest = trust_of(project_dir)
     except (ValueError, OSError):
         return  # the record is faulty: the build says so
-    if lowest == "run":
-        return
+    if lowest == "run" or (not (manifest.get("project") or {}).get("build") and textcharts.names_in(manifest)):
+        return  # (with no build script nothing is held back: the charts are drawn with no trust)
     standing = "This pipeline is " + ("trusted to render, not to run" if lowest == "render" else "not trusted")
     # Beside the warnings: what the check puts on stdout is a problem to mend, or the line that says there is none
     where = f" {missing._quoted(project_dir)}" if _in_its_folder(project_dir) else ""
@@ -6779,8 +6781,12 @@ def _run_script(
     for step in report.to_snapshot:
         click.echo(f"{_say.good('Built')} {step.id}.")
     others = [step.id for step in report.ran if step not in report.to_snapshot]
+    drew = [step.id for step in report.ran if step.id in others and not step.scripts.get(script)]  # with no script, its charts alone
+    others = [one for one in others if one not in drew]
     if others:
         click.echo(f"{_say.good('Ran')} {script} in {_say.a_few(others)}.")
+    if drew:
+        click.echo(f"{_say.good('Drew')} the charts of {_say.a_few(drew)}.")
     for step in report.ran:
         said = _reviews_said(to_see.get(step.id, _ReviewsStand()))
         if said:

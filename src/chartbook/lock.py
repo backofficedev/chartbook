@@ -4766,7 +4766,8 @@ def companions_gone(
             )
             remedy, problem = _said_of_a_snapshots(entry, folder, yours, held, moves, there), not yours and held is not False
         else:
-            remedy, problem = _said_of_a_repositorys(entry, folder, in_git is not None, held, in_lfs, there)
+            lacking = in_git is not None and part["path"] not in in_git
+            remedy, problem = _said_of_a_repositorys(entry, folder, in_git is not None, held, in_lfs, lacking, there)
         found.append(CompanionGone(asset_id, which, part["path"], part["content_hash"], away == "in part", remedy, problem))
     return found
 
@@ -4804,12 +4805,13 @@ def _said_of_a_snapshots(entry: dict, folder, yours: bool, held: Optional[bool],
     return f"{sync}. Otherwise {', or '.join(ways)}"
 
 
-def _said_of_a_repositorys(entry: dict, folder, asked: bool, held: Optional[bool], in_lfs: bool, there: str) -> tuple[str, bool]:
+def _said_of_a_repositorys(entry: dict, folder, asked: bool, held: Optional[bool], in_lfs: bool, lacking: bool, there: str) -> tuple[str, bool]:
     """What to do about a display file pinned from git that the store cannot give, and whether a check fails for it (:func:`companions_gone`).
 
     :param asked: Whether git here has the commit pinned.
     :param held: Whether it holds the file there, with the bytes pinned.
     :param in_lfs: Whether what it holds is the file's Git LFS pointer.
+    :param lacking: Whether it has no file there at all, as where its owner has git ignore what a build draws.
     """
     from chartbook.missing import _quoted
 
@@ -4826,6 +4828,13 @@ def _said_of_a_repositorys(entry: dict, folder, asked: bool, held: Optional[bool
             return f"It is kept in Git LFS: `git lfs pull` in {folder}, with {commit} checked out, and then `chartbook lock inputs{there}`, put it back", True
     elif not asked:
         return f"`chartbook lock inputs{there}`, where it can reach the repository, puts it back if git holds it at {commit}", True
+    if entry.get("mode") == "results" and lacking:
+        # No build is made with this mode: the file was in a snapshot of the commit, which is how the pin has its hash
+        return (
+            f"Git has no such file at {commit}, so it was pinned from a snapshot that this store does not have. "
+            f"If the store is in a synced folder, its sync may not have finished. Otherwise {update} pins the table with the file of a "
+            "snapshot that is here, or without one"
+        ), False
     if entry.get("mode") == "results":
         return f"Git holds another file at {commit}, so chartbook.lock was changed by hand, or merged from two: {update} pins it again", True
     return (
@@ -7877,13 +7886,18 @@ def _sync_dependency(
             _report_kept(record, key, store, report)
         return dict(had)
 
+    from chartbook.config import reading_a_stored_version
+
     records: dict[str, dict] = {}
     # How the owner said to read each dataframe, which its record keeps;
     # and what it marks `lock = true`
     try:
         from chartbook.manifest import read_merged_manifest
 
-        raw, _ = read_merged_manifest(Path(directory))
+        # As the ChartBook that its owner used reads it: a chart of a script with a `data` or a `y` of its own, which was no
+        # key of ours before 0.9.3, is no chart written as text, and the hash of its method is the one that was reviewed
+        with reading_a_stored_version():
+            raw, _ = read_merged_manifest(Path(directory))
     except (OSError, ValueError):
         raw = {}
     not_there = _not_in_its_copy(directory, raw)
@@ -8047,7 +8061,8 @@ def _sync_dependency(
     # A record made just now, and none that was kept, has the hash of the code its asset names
     made = {asset_id.partition(":")[2]: record for asset_id, record in records.items() if record is not had.get(asset_id)}
     with contextlib.suppress(OSError):
-        code.give_the_hashes(raw, code.in_folder(raw, directory), made, directory)
+        with reading_a_stored_version():
+            code.give_the_hashes(raw, code.in_folder(raw, directory), made, directory)
     # And a model's its scores, as a pin of a snapshot has them: a review of its numbers is of them too
     for local, record in made.items():
         entry = raw["models"].get(local.partition("/")[2]) if local.startswith("model/") and record.get("content_hash") and isinstance(raw.get("models"), dict) else None

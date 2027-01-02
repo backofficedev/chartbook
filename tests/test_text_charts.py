@@ -1126,12 +1126,12 @@ def test_bars_of_whole_years_say_the_year():
 
 
 def test_a_review_of_how_a_chart_is_made_covers_what_it_draws_and_not_the_words_around_it():
-    """Another line, axis or dataframe makes it another chart. A new title, a tag or the note under it does not."""
+    """Another line, axis, dataframe or title makes it another chart. A tag or the note under it does not."""
     chart = {"name": "Yields", "data": "dataframe/a", "depends_on": ["dataframe/a", "dataframe/b"], "x": "date", "y": {"dgs10": "10-year"}, "caption": "Monthly."}
     was = hashing.method_hash("chart", chart)
-    for other in ({"data": "dataframe/b"}, {"y": {"dgs2": "2-year"}}, {"y": {"dgs10": "Ten years"}}, {"y2": {"gap": "Gap"}}, {"x": "month"}, {"type": "bar"}, {"sources_line": "Sources: FRED"}):
+    for other in ({"data": "dataframe/b"}, {"y": {"dgs2": "2-year"}}, {"y": {"dgs10": "Ten years"}}, {"y2": {"gap": "Gap"}}, {"x": "month"}, {"type": "bar"}, {"sources_line": "Sources: FRED"}, {"name": "Curve"}):
         assert hashing.method_hash("chart", {**chart, **other}) != was, other
-    for other in ({"name": "Curve"}, {"caption": "Daily."}, {"tags": ["rates"]}, {"description": "Two yields."}):
+    for other in ({"caption": "Daily."}, {"tags": ["rates"]}, {"description": "Two yields."}):
         assert hashing.method_hash("chart", {**chart, **other}) == was, other
 
 

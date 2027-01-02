@@ -958,7 +958,7 @@ def get_docs_page(
     then comes its write-up. A dataframe's has its sources, providers and
     license too, how it is pulled, its rows and the span of its dates, and
     a table of its columns and their types; a claim's its statement and its
-    values; a notebook's the path of its file, as it has no write-up::
+    values; a chart's that is written as text its dataframe, and its lines with their columns or formulas and units; a notebook's the path of its file, as it has no write-up::
 
         print(assets.get_docs_page("yield_curve", "dataframe/repo_public"))
 
@@ -1070,7 +1070,8 @@ def _page(record: dict, taken, write_up: Optional[str], series: Optional[dict] =
         lines += [line(record["description"]), ""]
     facts = [
         ("ID", line(record.get("id"))),
-        ("Sources", listed(record.get("sources"))),
+        *_drawn_of(record, line),
+        ("Sources", listed(record.get("sources")) or line(record.get("sources_line")).removeprefix("Sources: ")),
         ("Providers", listed(record.get("providers"))),
         ("Provider links", listed(record.get("provider_links"))),
         ("License", line(record.get("license"))),
@@ -1100,6 +1101,7 @@ def _page(record: dict, taken, write_up: Optional[str], series: Optional[dict] =
             write_up = rest
         if write_up.strip():
             lines += [write_up.strip(), ""]
+    lines += _lines_drawn(record)
     columns = record.get("columns") if isinstance(record.get("columns"), list) else []
     columns = [c for c in columns if isinstance(c, dict) and line(c.get("name"))]
     if columns:
@@ -1121,6 +1123,37 @@ def _page(record: dict, taken, write_up: Optional[str], series: Optional[dict] =
     if reviews:
         lines += [*([""] if lines[-1] else []), "## Reviews", "", *(_review_said(one, line) for one in reviews)]
     return "\n".join(lines).rstrip("\n") + "\n"
+
+
+def _drawn_of(record: dict, line) -> list[tuple[str, str]]:
+    """Of a chart written as text, the facts of what it is drawn from: its dataframe, and the columns of a long one that make its lines; its shading."""
+    if not line(record.get("drawn_from")):
+        return []
+    pivot = record["pivot"] if isinstance(record.get("pivot"), dict) else {}
+    bands = [one for one in record["shade"] if isinstance(one, dict)] if isinstance(record.get("shade"), list) else []
+    shaded = [line(one.get("label")) + (f" ({line(one['data'])})" if line(one.get("data")) else "") for one in bands]
+    return [
+        ("Drawn from", line(record["drawn_from"])),
+        ("A line for each", f"{line(pivot.get('on'))} named below, of the numbers in {line(pivot.get('values'))}" if pivot else ""),
+        ("Shaded", ", ".join(one.strip() for one in shaded if one.strip())),
+    ]
+
+
+def _lines_drawn(record: dict) -> list[str]:
+    """Of a chart written as text, a table of its lines: what each is called, the column or the formula it draws, and its unit."""
+    words = record.get("drawn_words") if isinstance(record.get("drawn_words"), dict) else {}
+    called = words.get("lines") if isinstance(words.get("lines"), dict) else {}
+    found = []
+    for axis, side in (("y", "left"), ("y2", "right")) if isinstance(record.get("drawn_from"), str) else ():
+        given = record.get(axis)
+        for key, one in ({key: key for key in given if isinstance(key, str)} if isinstance(given, list) else given if isinstance(given, dict) else {}).items():
+            draws = (one.get("formula") or one.get("column") or key) if isinstance(one, dict) else one
+            about = called.get(key) if isinstance(called.get(key), dict) else {}
+            label = one.get("label") if isinstance(one, dict) else None
+            cells = (key, about.get("name") or label or "", draws, about.get("unit") or "", *([side] if "y2" in record else []))
+            found.append(f"| {' | '.join(map(_cell, cells))} |")
+    heads = ["Line", "Name", "Column or formula", "Unit", *(["Axis"] if "y2" in record else [])]
+    return ["## Lines", "", f"| {' | '.join(heads)} |", "|" + "---|" * len(heads), *found, ""] if found else []
 
 
 def claim_lines(body, values) -> list:

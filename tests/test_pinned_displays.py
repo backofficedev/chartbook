@@ -1097,3 +1097,30 @@ def test_outside_any_pipeline_it_is_the_newest_snapshots(work, mix, store, monke
     assert given.name == "ts.tex" and given.read_bytes() == (mix / "out" / "ts.tex").read_bytes()
     said = _cli("path", REF)
     assert said.exit_code == 0 and Path(said.output.strip()) == given, said.output
+
+
+@pytest.mark.parametrize("how", ["git results", "path results"])
+def test_a_display_that_git_never_had_is_not_called_an_edit_by_hand(work, mix, store, monkeypatch, how):  # noqa: F811
+    """The pin has the file's hash from a snapshot of that commit: where the store lacks it, `Git holds another file, so chartbook.lock was changed by hand` was false."""
+    _ignored(mix)
+    _make(mix, store)
+    reader = _pinned(work, mix, store, how)
+    assert "display" in _record(reader)
+    _machine(monkeypatch, work, "mine")
+    told = _at(monkeypatch, reader, "chartbook lock inputs")
+    assert told.exit_code == 0, told.output
+    assert "Git has no such file at" in told.output and "another file" not in told.output and "by hand" not in told.output
+    checked = _at(monkeypatch, reader, "chartbook lock inputs --check")
+    assert checked.exit_code == 0 and "Git has no such file at" in checked.output, checked.output  # a warning, as of any file git does not hold
+    assert _at(monkeypatch, reader, re.search(r"`(chartbook lock inputs --update [^`]+)`", told.output).group(1)).exit_code == 0
+    assert "missing" not in _at(monkeypatch, reader, "chartbook lock inputs --check").output and "display" not in _record(reader)
+
+
+@pytest.mark.parametrize("how", ["git results", "path results"])
+def test_a_display_that_git_has_otherwise_is_called_one(work, mix, store, monkeypatch, how):  # noqa: F811
+    reader = _pinned(work, mix, store, how)
+    lockfile = reader / "chartbook.lock"
+    was = _record(reader)["display"]["content_hash"]
+    _write(lockfile, lockfile.read_text(encoding="utf-8").replace(was, "sha256:" + "0" * 64))
+    checked = _at(monkeypatch, reader, "chartbook lock inputs --check")
+    assert checked.exit_code == 1 and "Git holds another file at" in checked.output, checked.output

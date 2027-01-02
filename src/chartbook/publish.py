@@ -578,7 +578,7 @@ def _stage_filtered_reviews(manifest: dict, base_dir: Path, publish_dir: Path) -
         if not isinstance(there, dict) or not isinstance(here, dict):
             return False
         try:
-            return hashing.hash_asset_spec(kind, here, base_dir, name=name) != hashing.hash_asset_spec(kind, there, publish_dir, name=name)
+            return hashing.hash_asset_spec(kind, here, base_dir, name=name, manifest=manifest) != hashing.hash_asset_spec(kind, there, publish_dir, name=name, manifest=staged_manifest)
         except (OSError, ValueError):
             return True
 

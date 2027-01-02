@@ -34,6 +34,9 @@ Charts can be written in `chartbook.toml`, with no script, and go into a paper a
 - **The charts and the dots of a site have new colours:** deep blue, burnt orange, teal and five more, which are told apart by people who do not see red or green well. `chart_style = "bright"` under `[site]` in your settings gives the charts the old ones.
 - A catalog with no policy says in Diagnostics which charts do not name their data, and still lists what else each asset could say. The count in the menu is of those charts.
 - The line under a chart begins with `Sources:`, and no longer with `Source(s):`.
+- **What a claim shows, and what it cites a number of, is what it comes from,** with no `depends_on`: its page has "Derived from", and `chartbook audit claim/NAME` draws the tree down to the sources. No hash and no review changes by it.
+- `chartbook run --check` no longer says OK where something could not be looked at, as where a dependency's snapshot is not on this computer: it says what was not checked, and why.
+- `chartbook get-docs` of a chart written as text says its dataframe, its lines with their formulas and units, and its sources.
 - On a chart's page, what you zoomed to stays when you choose a point or go between light and dark. A link to a point outside of it, or of a hidden line, shows that point.
 - The picture that a chart's page downloads is the light drawing on white, whatever theme the page is in, and both of its buttons give the same one.
 - A chart's page says which column or formula each line is, and a search finds a chart by its note, its lines and its shaded bands.
@@ -47,6 +50,9 @@ Charts can be written in `chartbook.toml`, with no script, and go into a paper a
 - In a name, a caption or a value that `chartbook export tex` writes, `<`, `>`, `|` and `"` are printed as they are. With LaTeX's default fonts `<` came out as `¡`. `≥`, `≤`, `−` and Greek letters no longer stop pdfLaTeX.
 - A link in a write-up to a chart of a pinned project, `cb:acme/rates:chart/yields`, is checked against its snapshot. It was called broken unless that project locked the chart.
 - A link whose address has a space in it, such as `[9%](cb:claim/holders#Mutual funds)`, is a problem in `chartbook run --check`. Markdown shows it as plain text, and its number was not checked.
+- `chartbook review ls` gives a program no line to type where the rule asks for a person's review. The line it gave recorded an AI's, which does not meet the rule. With `--json`, `to_type` is null there.
+- `chartbook lock inputs` no longer says that `chartbook.lock` was changed by hand where git never had a table's display file: the file was pinned from a snapshot that your store does not have. `--check` warns of it, and does not fail.
+- After `mode = "results"` is taken out of `[dependencies]`, a read of a dataframe names the one step that is left, `chartbook lock inputs --update KEY`.
 - The small picture of a chart with two vertical axes gives each its own scale, and bars that stand side by side do so there.
 
 ## [0.9.2] - 2027-01-01

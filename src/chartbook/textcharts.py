@@ -28,6 +28,7 @@ and not from data that may have moved on since (:func:`points`).
 from __future__ import annotations
 
 import calendar
+import contextlib
 import io
 import json
 import keyword
@@ -39,10 +40,10 @@ import textwrap
 import warnings
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, Optional, Union
+from typing import Any, NamedTuple, Optional, Union
 
 from chartbook import chartstyle, formulas, units
 
@@ -189,7 +190,7 @@ _NOT_READ = {_bare(key): why for key, why in {
     "title": "The title of a chart is its `name`. Write it there.",
     "subtitle": _A_NOTE, "note": _A_NOTE, "notes": _A_NOTE,
     "sources": "The line of sources is made from the `sources` of its dataframes. To write the whole line yourself, use `sources_line`.",
-    **{key: _ITS_LIMITS for key in ("x_range", "y_range", "y2_range", "range", "start", "end", "begin", "since", "until", "from", "to", "x_lim", "y_lim", "x_limits", "y_limits", "x_min", "x_max", "y_min", "y_max")},
+    **{key: _ITS_LIMITS for key in ("x_range", "y_range", "y2_range", "range", "start", "end", "begin", "since", "until", "from", "to", "x_lim", "y_lim", "y2_lim", "x_limits", "y_limits", "x_min", "x_max", "y_min", "y_max")},
     "legend": "A chart of more than one line has a legend by itself, with the `label` of each line, or else its name.",
     "y3": "A chart has two vertical axes, `y` and `y2`. Make two charts.",
     "y2_scale": 'The axis on the left can be a log one, y_scale = "log", in a chart without `y2`.',
@@ -305,6 +306,16 @@ def read_spec(name: str, entry: Mapping[str, Any]) -> Spec:
     return Spec(data=data, lines=tuple(lines), x=x, type=drawn_as, log=scale == "log", pivot=pivot, shade=shade)
 
 
+def refused(manifest: Mapping[str, Any]) -> Optional[str]:
+    """What is wrong with the first chart of a manifest whose entry ChartBook would refuse to draw (:func:`read_spec`); None where none is."""
+    for name in names_in(manifest):
+        try:
+            read_spec(name, manifest["charts"][name])
+        except TextChartError as error:
+            return f"[charts.{name}]: {error}"
+    return None
+
+
 def _read_pivot(entry: Mapping[str, Any]) -> Optional[Pivot]:
     """Read ``pivot = { on = "country", values = "spread" }``."""
     raw = entry.get("pivot")
@@ -337,7 +348,7 @@ def _as_bound(value: object) -> Union[str, int, float]:
     if isinstance(value, bool):
         raise TextChartError("`shade`: a bound is a date or a number, not a boolean.")
     if isinstance(value, datetime):
-        return value.replace(tzinfo=None).isoformat()
+        return value.isoformat()  # with its offset, where it has one (_on_the_axis)
     if isinstance(value, date):
         return value.isoformat()
     if isinstance(value, (int, float)):
@@ -749,6 +760,18 @@ def _resolve_column(said: str, series: Mapping[str, Any]) -> tuple[str, Mapping[
     return said, next((one for one in series.values() if isinstance(one, Mapping) and one.get("column") == said), {})
 
 
+def _unit_on_its_lines(said: str, lines: Sequence[Line]) -> Optional[str]:
+    """What the lines of a pivoted chart say that the rows of *said* are in: rows of one column may be rates and volumes, and a formula of them has to know it.
+
+    :raises TextChartError: Where two lines say two things of the same rows.
+    """
+    on_lines = {_canonical(line.unit): line for line in lines if line.unit and not line.formula and line.column == said}
+    if len(on_lines) > 1:
+        a, b = list(on_lines.values())[:2]
+        raise TextChartError(f"{a.key!r} says that {said!r} is in {a.unit}, and {b.key!r} that it is in {b.unit}. Its rows are in one of the two. Write the same unit on both lines.")
+    return next(iter(on_lines), None)
+
+
 def _pivot_frame(spec: Spec, frame, series: Mapping[str, Any], x_name: str, wanted: list[str]) -> tuple[Any, str, dict[str, tuple[str, Mapping[str, Any]]], Mapping[str, Any]]:
     """Lazily filter and reshape a single-key long table without calling ``df.pivot`` (immune to regex/entity-name collisions and Polars 1.31 safe)."""
     import difflib
@@ -841,12 +864,7 @@ def _pivot_frame(spec: Spec, frame, series: Mapping[str, Any], x_name: str, want
     )
     found = {}
     for i, said in enumerate(wanted):
-        # Rows of one column may be rates and volumes: then each line says what its own are in, and a formula of them knows it
-        on_lines = {_canonical(line.unit): line for line in spec.lines if line.unit and not line.formula and line.column == said}
-        if len(on_lines) > 1:
-            a, b = list(on_lines.values())[:2]
-            raise TextChartError(f"{a.key!r} says that {said!r} is in {a.unit}, and {b.key!r} that it is in {b.unit}. Its rows are in one of the two. Write the same unit on both lines.")
-        unit = val_meta.get("unit") or next(iter(on_lines), None)
+        unit = val_meta.get("unit") or _unit_on_its_lines(said, spec.lines)
         found[said] = (f"_c{i}", {"name": said, **({"unit": unit} if unit else {})})
     return wide, "_x", found, x_meta
 
@@ -1008,7 +1026,7 @@ def _render_figure(
     sides = [[line for line in spec.lines if line.right is right] for right in (False, True)]
     seen = [([one for trace in traces if trace.get("yaxis", "y") == side for one in trace["y"] if one is not None], bars and side == "y") for side, lines in zip(("y", "y2"), sides) if lines]
     ends = [log_ends(seen[0][0])] if spec.log else even_axes(seen)
-    shaded = _shaded_bands(spec, traces, kind, timed, ends[0], shade_frames)
+    shaded = _shaded_bands(spec, traces, kind, _Axis(getattr(rows[x_col].dtype, "time_zone", None), f"{x_name!r} of {spec.data}", timed), ends[0], shade_frames)
     left, right = (_axis_title(lines, unit_of, found, room=not (sides[1] or spec.log or named), pivoted=spec.pivot is not None) if lines else None for lines in sides)
     trace_legend = len(traces) > 1 or spec.lines[0].label is not None
     legend = trace_legend or any(one.get("showlegend") for one in shaded)
@@ -1085,18 +1103,56 @@ def _format_x_bound(value: Any, timed: bool) -> Any:
     return units._without_noise(float(value))
 
 
-def _parse_date_bound(bound: Any, *, last: bool, timed: bool) -> datetime:
+class _Axis(NamedTuple):
+    """The dates along a chart: the time zone they are in, None where the column names none; what the column is called; and whether they have times."""
+
+    zone: Optional[str]
+    called: str
+    timed: bool
+
+
+def _on_the_axis(at: datetime, axis: _Axis, whose: Optional[str] = None) -> datetime:
+    """A moment where a band begins or ends, in the time of the chart's axis. One at midnight that names no zone is a day, and so is any of a chart of days.
+
+    :param whose: The column it is from; None for one written in ``chartbook.toml``.
+    :raises TextChartError: Where one of the two names a time zone and the other none: nothing says how far apart they are.
+    """
+    import polars as pl
+
+    midnight = at.hour == at.minute == at.second == at.microsecond == 0
+    if at.tzinfo is not None and axis.zone is not None:
+        return pl.Series([at.astimezone(timezone.utc)]).dt.convert_time_zone(axis.zone).to_list()[0].replace(tzinfo=None)
+    if (at.tzinfo is None and axis.zone is None) or (midnight and (at.tzinfo is None or not axis.timed)):
+        return at.replace(tzinfo=None)
+    said = whose or repr(at.isoformat())
+    if axis.zone is None:
+        raise TextChartError(f"`shade`: {said} names a time zone, and {axis.called} has none. " + (
+            "In the script that writes them, give both a time zone, or neither." if whose else f"Write the time as {axis.called} has it, without a zone."
+        ))
+    utc = at.replace(tzinfo=timezone.utc).isoformat()
+    raise TextChartError(f"`shade`: {said} names no time zone, and {axis.called} is in {axis.zone}. " + (
+        "Give the column its time zone in the script that writes it." if whose else f"Write the time with its zone, such as {utc!r} for a time in UTC."
+    ))
+
+
+def _parse_date_bound(bound: Any, axis: _Axis, *, last: bool, whose: Optional[str] = None) -> datetime:
     from chartbook import shown
 
     if not isinstance(bound, str):
         raise TextChartError(f"`shade`: {bound!r} is not a date on a date axis. Write an ISO date such as \"2020-02\" or \"2020-02-01\".")
     try:
-        return shown._moment(bound, last=last, timed=timed)
+        at = None
+        if re.match(r"\d{4}-\d{2}-\d{2}[T ]\d", bound):
+            with contextlib.suppress(ValueError):  # (which _moment says)
+                at = datetime.fromisoformat(re.sub(r"[Zz]$", "+00:00", bound))
+        if at is not None:
+            return _on_the_axis(at, axis, whose)
+        return shown._moment(bound, last=last, timed=axis.timed)
     except shown.ShownError as error:
         raise TextChartError(f"`shade`: {error}") from None
 
 
-def _interval_column(column, col_name: str, data: str, kind: str, *, last: bool, timed: bool) -> list[Any]:
+def _interval_column(column, col_name: str, data: str, kind: str, axis: _Axis, *, last: bool) -> list[Any]:
     """Read a ``start`` or ``end`` column from a data-backed interval dataframe into comparable Python values."""
     import polars as pl
 
@@ -1116,7 +1172,7 @@ def _interval_column(column, col_name: str, data: str, kind: str, *, last: bool,
             if parsed is None:
                 if non_null.is_empty():
                     return [None] * len(column)
-                return [None if one is None else _parse_date_bound(one, last=last, timed=timed) for one in column.to_list()]
+                return [None if one is None else _parse_date_bound(one, axis, last=last, whose=f"{col_name!r} of {data}") for one in column.to_list()]
             column = parsed
         if isinstance(column.dtype, pl.Datetime) and column.dtype.time_zone is None and (column.drop_nulls().dt.time() == time()).all():
             column = column.cast(pl.Date)  # pandas writes a day as its midnight, and the last day of a band is meant whole
@@ -1125,14 +1181,14 @@ def _interval_column(column, col_name: str, data: str, kind: str, *, last: bool,
             for one in column.to_list():
                 if one is None:
                     out.append(None)
-                elif timed:
+                elif axis.timed:
                     dt = datetime(one.year, one.month, one.day)
                     out.append(dt + timedelta(days=1) - timedelta(microseconds=1) if last else dt)
                 else:
                     out.append(datetime(one.year, one.month, one.day))
             return out
         if isinstance(column.dtype, pl.Datetime):
-            return [None if one is None else one.replace(tzinfo=None) for one in column.to_list()]
+            return [None if one is None else _on_the_axis(one, axis, f"{col_name!r} of {data}") for one in column.to_list()]
         raise TextChartError(f"`shade`: {col_name!r} of {data} is {column.dtype}, and this chart's x-axis is dates.")
     if column.dtype.is_numeric():
         return _numbers(column)
@@ -1143,7 +1199,7 @@ def _shaded_bands(
     spec: Spec,
     traces: list[dict],
     kind: str,
-    timed: bool,
+    axis: _Axis,
     y_ends: list[float],
     shade_frames: Mapping[str, tuple[Any, Mapping[str, Any]]],
 ) -> list[dict]:
@@ -1152,6 +1208,7 @@ def _shaded_bands(
 
     if not spec.shade:
         return []
+    timed = axis.timed
     clip_x: Optional[tuple[Any, Any]] = None
     if kind != "category":
         clip_x = _x_clip_bounds(traces, kind)
@@ -1197,8 +1254,8 @@ def _shaded_bands(
         if band.x:
             for a, b in band.x:
                 if kind == "date":
-                    pa = dt_low if a == "" else _parse_date_bound(a, last=False, timed=timed)
-                    pb = dt_high if b == "" else _parse_date_bound(b, last=True, timed=timed)
+                    pa = dt_low if a == "" else _parse_date_bound(a, axis, last=False)
+                    pb = dt_high if b == "" else _parse_date_bound(b, axis, last=True)
                 else:
                     if a != "" and not _is_number(a):
                         raise TextChartError(f"`shade`: {a!r} is not a number on a numeric x-axis.")
@@ -1225,8 +1282,8 @@ def _shaded_bands(
                     shown = ", ".join(list(sschema)[:12]) + (", ..." if len(sschema) > 12 else "")
                     raise TextChartError(f"`shade`: {role} column {col!r} is not in {band.data}. Its columns: {shown}.")
             srows = sframe.select([_this_column(start_col).alias("_s"), _this_column(end_col).alias("_e")]).collect()
-            starts = _interval_column(srows["_s"], start_col, band.data, kind, last=False, timed=timed)
-            ends_vals = _interval_column(srows["_e"], end_col, band.data, kind, last=True, timed=timed)
+            starts = _interval_column(srows["_s"], start_col, band.data, kind, axis, last=False)
+            ends_vals = _interval_column(srows["_e"], end_col, band.data, kind, axis, last=True)
             for row_idx, (sval, eval_) in enumerate(zip(starts, ends_vals)):
                 if sval is None:
                     raise TextChartError(f"`shade`: {start_col!r} of {band.data} is null in row {row_idx + 1}. Every shaded interval must have a start.")
@@ -1582,6 +1639,34 @@ def _unit_of(line: Line, stored: Mapping[str, Optional[str]], found: Mapping[str
     return said or follows
 
 
+def drawn_words(name: Optional[str], entry: Mapping[str, Any], dataframe: Mapping[str, Any]) -> dict:
+    """What a chart prints whatever its points are, for a review of its method: its title, the name and the unit of each line, and those of ``x``. Nothing of an entry that cannot be read.
+
+    Much of it is declared with the dataframe and not with the chart. A review of the dataframe's method is not ended by another
+    name of a column, and this chart calls its lines by those names.
+    """
+    try:
+        pivoted = _read_pivot(entry) is not None
+        lines = [replace(one, right=axis == "y2") for axis in ("y", "y2") if axis in entry for one in _read_lines(axis, entry[axis], allow_unit=pivoted)]
+        series = dataframe.get("series") if isinstance(dataframe.get("series"), Mapping) else {}
+        shared = _resolve_column(entry["pivot"]["values"].strip(), series)[1].get("unit") if pivoted else None
+        wanted = {said for line in lines for said in (formulas.names(formulas.parse(line.formula)) if line.formula else [line.column])}
+        short = {line.key: line.column for line in lines if not line.formula}  # with `pivot`, a formula may name a line by its key (_short_keys)
+        declared = {said: (said, {"unit": shared or _unit_on_its_lines(short.get(said, said), lines)}) if pivoted else _resolve_column(said, series) for said in wanted}
+        stored = {said: _canonical(one.get("unit")) for said, (_, one) in declared.items()}
+        found = {}
+        for line in lines:
+            called = None if line.formula else declared[line.column][1].get("name")
+            found[line.key] = {"name": line.label or (called if isinstance(called, str) else None) or line.column, "unit": _unit_of(line, stored, declared, lines, pivoted=pivoted)}
+        x = entry.get("x") or dataframe.get("date_col")
+        about = _resolve_column(x, series)[1] if isinstance(x, str) else {}
+        along = {"name": about.get("name") or x, "unit": _canonical(about.get("unit"))}
+    except (TextChartError, units.UnitError, KeyError, AttributeError, TypeError):
+        return {}
+    title = entry.get("name")
+    return {"title": title if isinstance(title, str) else name, "x": along, "lines": found}
+
+
 def _how_to_say(line: Line, tree, stored: Mapping[str, Optional[str]], found: Mapping[str, tuple], lines: Sequence[Line], pivoted: bool) -> str:
     """What to write where the unit of a formula does not follow: the unit of a series that has none, or that of the formula."""
     likely = formulas.likely_unit(tree, stored)
@@ -1891,7 +1976,7 @@ def _pdf_of(figure: Mapping[str, Any]) -> bytes:
             drawn.savefig(held, format="pdf", metadata={"Creator": "ChartBook", "Producer": None, "CreationDate": None})
     lacking = sorted({chr(int(number)) for one in told for number in re.findall(r"^Glyph (\d+) ", str(one.message))})
     if lacking:
-        title = (layout.get("title") or {}).get("text") or "A chart"
+        title = ((layout.get("title") or {}).get("text") or "A chart").replace("<br>", " ")
         warnings.warn(f"{title}: its PDF has an empty box for {', '.join(lacking[:8])}{' and others' if len(lacking) > 8 else ''}, which the PDF's fonts do not have. Its page shows {'it' if len(lacking) == 1 else 'them'}. For a paper, write them in other letters: a series in its `label`, a name along the axis in the data.", stacklevel=2)
     return held.getvalue()
 
@@ -1975,7 +2060,7 @@ def _figure_now(name: str, manifest: Mapping[str, Any], base: Path) -> dict:
     """
     from chartbook import data
     from chartbook.errors import AssetNotPinnedError
-    from chartbook.sourcing import entry_of
+    from chartbook.sourcing import NotKnownError, entry_of
     from chartbook.store import StoreError
 
     entry = manifest["charts"][name]
@@ -1990,9 +2075,13 @@ def _figure_now(name: str, manifest: Mapping[str, Any], base: Path) -> dict:
             if band.data and band.data not in shade_frames:
                 loading = band.data
                 shade_frames[band.data] = (data.load(band.data, project_dir=base), entry_of(band.data, manifest, base))
-        return make_figure(name, entry, primary, primary_meta, shade_frames=shade_frames)
+        figure = make_figure(name, entry, primary, primary_meta, shade_frames=shade_frames)
+        figure["layout"]["meta"]["drawn_by"] = _asked(entry, spec, {spec.data: primary_meta, **{of: said for of, (_, said) in shade_frames.items()}})
+        return figure
     except FileNotFoundError as error:
         raise DataNotThereError(f"chart/{name} is not drawn: {loading} is not built yet ({error.filename or error}).") from None
+    except NotKnownError as error:
+        raise DataNotThereError(f"chart/{name} is not drawn: what is declared of {loading}, such as the names and the units of its series, is not known here: {error}") from error
     except TextChartError as error:
         raise TextChartError(f"chart/{name} is not drawn: {error}") from error
     except Exception as error:  # noqa: BLE001 - whatever stops the read of its data is said by the chart's name
@@ -2044,26 +2133,74 @@ def figure_now(project_dir: Union[str, Path], name: str, manifest: Mapping[str, 
         return None
 
 
-def not_as_drawn(project_dir: Union[str, Path], manifest: Mapping[str, Any]) -> dict[str, str]:
-    """The charts whose drawn page is not what their data and ``chartbook.toml`` make now, each with what changed; and those that cannot be drawn. One that is not drawn yet, and can be, is not among them."""
-    names = names_in(manifest)
+def against_their_data(project_dir: Union[str, Path], manifest: Mapping[str, Any]) -> tuple[dict[str, str], dict[str, str]]:
+    """Each drawn chart held against its data and ``chartbook.toml`` as they are now: those that are not what these make now, each with what changed, and those that cannot be drawn; and those whose data are not here to tell, each with why.
+
+    One that is not drawn yet, and can be, is in neither.
+    """
+    found: dict[str, str] = {}
+    unknown: dict[str, str] = {}
+    names = list(names_in(manifest))
     if not names:
-        return {}
+        return found, unknown  # a project without such a chart is not looked at for them
     base = Path(project_dir).resolve()
-    found = {}
     for name in names:
         page = base / paths_of(name)[0]
         try:
-            now = figure_now(base, name, manifest)
+            now = _figure_now(name, manifest, base)
+        except DataNotThereError as error:
+            if page.is_file():
+                unknown[name] = str(error).partition(" is not drawn: ")[2] or str(error)
+            continue
         except TextChartError as error:
             found[name] = f"it cannot be drawn: {str(error).partition(' is not drawn: ')[2] or error}"
             continue
-        if now is None or not page.is_file():
+        if not page.is_file():
             continue
-        was, makes = _says(figure_from_html(page.read_text(encoding="utf-8", errors="replace"))), _says(now)
+        drawn = figure_from_html(page.read_text(encoding="utf-8", errors="replace"))
+        was, makes = _says(drawn), _says(now)
         if was != makes:
-            found[name] = "its data have changed since it was drawn." if was[0] != makes[0] else "what chartbook.toml says of it has changed since it was drawn."
-    return found
+            then, asked = _asked_of(drawn), _asked_of(now)
+            data_moved = was[0] != makes[0] and then == asked and then is not None
+            either = was[0] != makes[0] and then is None  # a page that does not say what was asked of it
+            found[name] = (
+                "its data have changed since it was drawn." if data_moved
+                else "its data, or what chartbook.toml says of it, have changed since it was drawn." if either
+                else "what chartbook.toml says of it has changed since it was drawn."
+            )
+    return found, unknown
+
+
+def _asked_of(figure: Optional[Mapping[str, Any]]) -> Optional[str]:
+    """What a figure was drawn by (:func:`_asked`), as its page keeps it; None where it does not."""
+    meta = ((figure or {}).get("layout") or {}).get("meta")
+    return meta.get("drawn_by") if isinstance(meta, Mapping) else None
+
+
+def _asked(entry: Mapping[str, Any], spec: Spec, dataframes: Mapping[str, Mapping[str, Any]]) -> str:
+    """The hash of what ``chartbook.toml`` says to draw: of the chart, and of each dataframe that it reads the ``date_col`` and the series it names.
+
+    Kept in the page, it tells data that moved from an entry that was edited.
+    """
+    import hashlib
+
+    names = {spec.x, *((spec.pivot.on, spec.pivot.values) if spec.pivot else ())}
+    for line in spec.lines:
+        names.update(formulas.names(formulas.parse(line.formula)) if line.formula else [line.column])
+    declared = {
+        of: [said.get("date_col"), {
+            str(key): [one.get("column", key), one.get("name"), one.get("unit")] for key, one in sorted((said.get("series") or {}).items())
+            if isinstance(one, Mapping) and {str(key), one.get("column")} & (names | {said.get("date_col")})
+        }]
+        for of, said in dataframes.items()
+    }
+    asked = [{key: entry[key] for key in ("name", *SPEC_KEYS) if key in entry}, declared]
+    return hashlib.sha256(json.dumps(asked, default=str, allow_nan=True).encode("utf-8")).hexdigest()[:16]
+
+
+def not_as_drawn(project_dir: Union[str, Path], manifest: Mapping[str, Any]) -> dict[str, str]:
+    """The charts whose drawn page is not what their data and ``chartbook.toml`` make now (:func:`against_their_data`)."""
+    return against_their_data(project_dir, manifest)[0]
 
 
 def is_ours(figure: Optional[Mapping[str, Any]]) -> bool:
@@ -2113,7 +2250,10 @@ def draw(project_dir: Union[str, Path], names: Optional[list[str]] = None, *, ma
             raise err from error
         drawn.append(one)
     if wrong:
-        error = wrong[0] if len(wrong) == 1 else (DataNotThereError if all(isinstance(one, DataNotThereError) for one in wrong) else TextChartError)("\n".join(map(str, wrong)))
+        # Of several, the first line counts them, which is all that a program is told beside what to do
+        error = wrong[0] if len(wrong) == 1 else (DataNotThereError if all(isinstance(one, DataNotThereError) for one in wrong) else TextChartError)(
+            "\n".join([f"{len(wrong)} charts are not drawn.", *map(str, wrong)])
+        )
         error.drawn = tuple(drawn)
         raise error
     return drawn
