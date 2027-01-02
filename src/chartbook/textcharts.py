@@ -851,7 +851,8 @@ def _holes(days: list[int]) -> list[int]:
     """Which steps of a series pass over a value that is missing, by the days on which it has one.
 
     Each long step is judged by the steps near it, on both sides, since a series may be quarterly until 1977 and monthly from then on.
-    It is a hole where one side says so (:func:`_is_a_hole`) and the other does not say otherwise. Where that is not clear, the line is joined.
+    It is a hole where one side says so (:func:`_is_a_hole`) and the other does not say otherwise, or where it is one of a few long ones
+    in a row with the same regular series before and after them. Where that is not clear, the line is joined.
     """
     steps = [b - a for a, b in zip(days, days[1:])]
     if not steps or max(steps) <= _HOLIDAY + 1:
@@ -864,9 +865,20 @@ def _holes(days: list[int]) -> list[int]:
         if step < _ALIKE * min(before + after, default=step):
             continue
         said = [_is_a_hole(days[at], days[at + 1], near) for near in (before, after)]
-        if True in said and False not in said:
+        if True in said and False not in said or _is_among_holes(steps, at, days):
             found.append(at)
     return found
+
+
+def _is_among_holes(steps: list[int], at: int, days: list[int]) -> bool:
+    """Whether a step is one of a few long ones, as of a monthly series that lacks every second month of a year: it is as long as those beside it, and before and after them the series is monthly."""
+    first, last = at, at
+    while first > 0 and steps[first - 1] * _ALIKE > steps[at] and last - first < _NEAR:
+        first -= 1
+    while last + 1 < len(steps) and steps[last + 1] * _ALIKE > steps[at] and last - first < _NEAR:
+        last += 1
+    around = steps[max(0, first - _NEAR):first][::-1], steps[last + 1:last + 1 + _NEAR]
+    return last - first < _NEAR and all(_is_a_hole(days[at], days[at + 1], near) for near in around) and len({_frequency(near) for near in around}) == 1
 
 
 def _is_a_hole(a: int, b: int, near: list[int]) -> Optional[bool]:

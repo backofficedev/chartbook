@@ -99,6 +99,18 @@ def test_a_line_is_broken_where_one_of_its_own_periods_is_missing_and_nowhere_el
     assert _pieces(_line(days, [1.0] * len(days))) == [len(days)]
 
 
+@pytest.mark.parametrize("step", ["week", "month", "quarter", "year"])
+@pytest.mark.parametrize("apart", [2, 3])
+def test_of_several_holes_in_a_row_each_breaks_the_line_or_none_does(step, apart):
+    """A monthly series without every second month, five times, was broken at two of the five, and at six times at none."""
+    every = {"month": _months(240), "quarter": _months(480)[::3], "year": _months(1200, 1900)[::12], "week": _every_day(date(2010, 1, 1), 1400)[::7]}[step]
+    for times in range(1, 20):
+        days = [day for at, day in enumerate(every) if not 30 < at < 30 + apart * times or (at - 30) % apart == 0]
+        pieces = _pieces(_line(days, [1.0] * len(days)))
+        assert len(pieces) == (1 + times if times <= 6 else 1), times
+        assert sum(pieces) == len(days)
+
+
 def test_quarters_of_thirteen_weeks_are_one_after_the_other():
     """A firm's quarter ends on June 30, and the next on October 1, two quarters of the calendar later."""
     days = [date(2016, 3, 31), date(2016, 6, 30), date(2016, 10, 1)]
