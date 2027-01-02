@@ -3868,12 +3868,15 @@ def validate_depends_on(
                     f"{where}: 'depends_on' must be a list of explicit asset references, e.g. "
                     f'depends_on = ["dataframe/treasury_rates"].'
                 )
+            data_ref = entry.get("data").strip() if isinstance(entry.get("data"), str) else None
+            shade_datas = [one.get("data").strip() for one in (entry.get("shade") if isinstance(entry.get("shade"), list) else ()) if isinstance(one, Mapping) and isinstance(one.get("data"), str)]
             refs = []
             for text in depends_on:
+                named_by = "data" if kind == "chart" and data_ref == text else "shade" if kind == "chart" and text in shade_datas else "depends_on"  # which textcharts.expand puts in it
                 try:
                     reference = parse_declared_ref(text, require_kind=not stored_version)
                 except ValueError as err:
-                    raise type(err)(f"{where}: depends_on: {err}") from None
+                    raise type(err)(f"{where}: {named_by}: {err}") from None
                 if reference.is_local:
                     if reference.kind == kind and reference.name == asset_name:
                         raise ValueError(
@@ -3883,9 +3886,6 @@ def validate_depends_on(
                         if stored_version:
                             continue  # e.g. a chart omitted by too_long in a historical snapshot
                         declared = ", ".join(sorted(declared_local.get(reference.kind, set()))) or "(none)"
-                        shade_datas = [one.get("data").strip() for one in (entry.get("shade") if isinstance(entry.get("shade"), list) else ()) if isinstance(one, Mapping) and isinstance(one.get("data"), str)]
-                        data_ref = entry.get("data").strip() if isinstance(entry.get("data"), str) else None
-                        named_by = "data" if kind == "chart" and data_ref == text else "shade" if kind == "chart" and text in shade_datas else "depends_on"  # which textcharts.expand puts in it
                         raise ValueError(
                             f"{where}: {named_by} names {text!r}, which is not declared in "
                             f"[{KIND_TABLES[reference.kind]}] (declared: {declared})."
@@ -3900,12 +3900,12 @@ def validate_depends_on(
                         from chartbook.run import in_its_folder
 
                         raise ValueError(
-                            f"{where}: depends_on names {text!r}, but pipeline {reference.pipeline_id!r} "
+                            f"{where}: {named_by} names {text!r}, but pipeline {reference.pipeline_id!r} "
                             f"is not declared in [dependencies]. To declare it, and pin its newest snapshot:\n"
                             f"  chartbook add {_quoted(reference.pipeline_id)}{in_its_folder(Path(default_source).parent)}"
                         ) from None
                     except KeyError as err:
-                        raise ValueError(f"{where}: depends_on: {err.args[0]}") from None
+                        raise ValueError(f"{where}: {named_by}: {err.args[0]}") from None
                 refs.append(reference)
             entry["_depends_on"] = refs
 

@@ -851,7 +851,9 @@ def draw_text_charts(directory: Union[str, Path]) -> Optional[str]:
     except (OSError, ValueError, KeyError):
         return None
     try:
-        textcharts.draw(directory, manifest=manifest)
+        for one in textcharts.draw(directory, manifest=manifest):
+            for said in one.to_know:
+                warnings.warn(f"chart/{one.name}: {said}", stacklevel=2)
     except (ValueError, OSError, ModuleNotFoundError) as error:
         return str(error)
     return None

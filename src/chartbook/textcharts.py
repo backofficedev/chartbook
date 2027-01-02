@@ -152,6 +152,7 @@ class Drawn:
     html: Path
     pdf: Path
     written: list[Path] = field(default_factory=list)
+    to_know: Sequence[str] = ()  #: what its author may not see of it (:func:`to_know_of`), each a sentence or two
 
 
 def is_text(entry: object, name: Optional[str] = None) -> bool:
@@ -496,6 +497,9 @@ def _read_lines(axis: str, given: object, *, allow_unit: bool = False) -> list[L
             raise TextChartError(f'{axis} = "{given}" is one word, and `{axis}` is a list. Write {axis} = ["{given}"].')
         raise TextChartError(f"A formula has a short key, by which its points are cited. {_with_a_short_key(axis, given, pivoted=allow_unit)}")
     if isinstance(given, list):
+        number = next((one for one in given if isinstance(one, int) and not isinstance(one, bool)), None)
+        if number is not None:
+            raise TextChartError(f'{listed} A name is in quotes, also where it is a number: {axis} = ["{number}"].')
         if not all(isinstance(one, str) for one in given):
             raise TextChartError(listed)
         if len(set(given)) < len(given):
@@ -946,7 +950,8 @@ def _pivot_frame(spec: Spec, frame, series: Mapping[str, Any], x_name: str, want
             typed_wanted.append(parsed)
         on_expr = _this_column(on_col)
     else:
-        raise TextChartError(f"`pivot.on`: {on_col!r} of {spec.data} is {on_dtype}. `pivot.on` takes a text, categorical or integer entity column.")
+        raise TextChartError(f"`pivot.on`: {on_col!r} of {spec.data} is {on_dtype}. `pivot.on` takes a text, categorical or integer entity column."
+            + (" Write it as whole numbers in the script that writes the dataframe, with .cast(pl.Int64) in polars, and name them in quotes." if on_dtype.is_float() else " Write it as text in the script that writes the dataframe."))
 
     narrow = (
         frame.select(
@@ -961,8 +966,7 @@ def _pivot_frame(spec: Spec, frame, series: Mapping[str, Any], x_name: str, want
     present = set(narrow["_on"].unique().to_list())
     missing = next((said for said, typed in zip(wanted, typed_wanted) if typed not in present), None)
     if missing is not None:
-        sample = frame.select(on_expr.alias("_on")).drop_nulls().unique().head(500).collect()["_on"].to_list()
-        others = sorted(str(one) for one in sample)
+        others = [str(one) for one in frame.select(on_expr.alias("_on")).drop_nulls().unique().collect()["_on"].sort().to_list()]
         needs = {line.key: formulas.names(formulas.parse(line.formula)) for line in spec.lines if line.formula}
         whole = next((line for line in spec.lines if line.formula in others and missing in needs[line.key]), None)
         if whole is not None:
@@ -972,8 +976,9 @@ def _pivot_frame(spec: Spec, frame, series: Mapping[str, Any], x_name: str, want
             line = next(line for line in spec.lines if line.formula and missing in needs[line.key] and signs in line.formula)
             how = _names_apart(line, [signs], pivoted=True, keys={one.column: one.key for one in spec.lines if not one.formula and one.key != one.column})
             raise TextChartError(f"`pivot`: {signs!r} is in {on_col} of {spec.data}, and a formula reads the signs in its name as its own. {how or 'Name it without them in the script that writes the dataframe.'}")
-        near = [one for one in others if one.casefold() == missing.casefold()] or difflib.get_close_matches(missing, others, n=1, cutoff=0.5)
-        hint = f" Did you mean {near[0]!r}?" if near else (f" It has {', '.join(others)}." if 0 < len(others) <= 8 else "")
+        near = [one for one in others if one.casefold() == missing.casefold()] or difflib.get_close_matches(missing, others[:20_000], n=1, cutoff=0.5)
+        more = f" and {len(others) - 8:,} more" if len(others) > 8 else ""
+        hint = f" Did you mean {near[0]!r}?" if near else f" It has {', '.join(others[:8])}{more}." if others else ""
         raise TextChartError(f"`pivot`: {spec.data} has no row where {on_col} is {missing!r}.{hint}")
 
     dups = narrow.filter(pl.struct(["_x", "_on"]).is_duplicated())
@@ -1143,6 +1148,9 @@ def _render_figure(
             **({"cliponaxis": False} if len(kept_y) == 1 else {}),  # a dot at the top of an axis is seen whole
             "meta": meta, **few, **({"hovertemplate": "%{x}: %{y}"} if bars else {}), **({"yaxis": "y2"} if line.right else {}),
         })
+    to_know = [said for line in spec.lines if line.formula and (said := _little_of_it(spec, line, x, numbers_of, dated))]
+    if named and len(x) > MOST_NAMES:
+        to_know.append(f"It has {len(x):,} bars, one for each {x_name} of {spec.data}, of which no more than about {MOST_NAMES} can be told apart. Keep those you mean to show, in a dataframe of their own.")
     period = _stand_over_their_periods(traces) if bars else None
     title = entry.get("name")
     heading = textwrap.wrap(title if isinstance(title, str) else name, 80) or [name]  # Plotly cuts off what is wider than the page
@@ -1203,9 +1211,40 @@ def _render_figure(
             "legend": {"orientation": "h", "x": 0, "y": 1.07, "yanchor": "bottom", **({"traceorder": "normal"} if dots else {})},
             "margin": {"l": 50, "r": 50 if right is not None else 20, "t": (115 if legend else 85) + 22 * (len(heading) - 1), "b": 45},
             "paper_bgcolor": "#ffffff", "plot_bgcolor": "#ffffff", "font": {"family": "Inter, system-ui, sans-serif", "color": _INK},
-            "meta": {"chartbook": "text", "trace_legend": trace_legend},
+            "meta": {"chartbook": "text", "trace_legend": trace_legend, **({"to_know": to_know} if to_know else {})},
         },
     }
+
+
+#: Over more names than this no bar can be told from the next: a page is some thousand pixels wide
+MOST_NAMES = 500
+
+
+def _little_of_it(spec: Spec, line: Line, x: list, numbers_of: Mapping[str, list], dated: bool) -> Optional[str]:
+    """What to say of a formula that is drawn at fewer than half of the places of one of its series, as one of a weekly and a quarterly series is; None of any other.
+
+    Counted from where each of them has begun to where the first of them ends: a series that starts later,
+    and the holidays of another market, are no reason to say anything.
+    """
+    assert line.formula is not None
+    of = {said: [row for row, one in enumerate(numbers_of[said]) if one is not None] for said in dict.fromkeys(formulas.names(formulas.parse(line.formula)))}
+    if len(of) < 2 or not all(of.values()):
+        return None
+    first, last = max(rows[0] for rows in of.values()), min(rows[-1] for rows in of.values())
+    within = {said: {row for row in rows if first <= row <= last} for said, rows in of.items()}
+    shared, most = len(set.intersection(*within.values())), max(map(len, within.values()))
+    if 2 * shared >= most:
+        return None
+    counts = " and ".join(f"{len(rows):,} of {said}" for said, rows in within.items())
+    what = ("date" if dated else "place") + ("" if shared == 1 else "s")
+    how = "Bring its series to one frequency" if dated else "Give its series the same rows"
+    return f"{line.key}, {line.formula}, is drawn at {shared:,} {what}, where each of its series has a value, of {counts}. {how} in the script that writes {spec.data}."
+
+
+def to_know_of(figure: Mapping[str, Any]) -> list[str]:
+    """What the author of a chart may not see of it, and nothing that is wrong: a formula that is drawn at few dates of its series, bars too many to tell apart."""
+    meta = (figure.get("layout") or {}).get("meta")
+    return list(meta.get("to_know") or ()) if isinstance(meta, Mapping) else []
 
 
 def _period_bounds(at: date, period: str) -> tuple[datetime, datetime]:
@@ -1690,6 +1729,8 @@ def _refuse_two_rows_at_one_place(spec: Spec, column, x_name: str, x: list, name
             f"{spec.data} has more than one row where {x_name} is {twice}, in the time of {column.dtype.time_zone}. Where the clocks were set "
             f"back, an hour comes twice: write the column in UTC."
         )
+    if twice is not None and named:
+        raise TextChartError(f"{spec.data} has more than one row where {x_name} is {twice}, and there is one bar for each name. Keep one row for each {x_name} in the script that writes the dataframe.")
     if twice is not None:
         raise TextChartError(
             f"{spec.data} has more than one row where {x_name} is {twice}, and a {spec.type} has one value there. "
@@ -2248,6 +2289,8 @@ def _figure_from_its_data(name: str, manifest: Mapping[str, Any], base: Path) ->
         raise TextChartError(f"chart/{name} is not drawn: {error}") from error
     except Exception as error:  # noqa: BLE001 - whatever stops the read of its data is said by the chart's name
         said = f"chart/{name} is not drawn: {str(error.args[0]) if isinstance(error, KeyError) and error.args else error}"
+        if isinstance(error, AssetNotPinnedError) and error.reason == "results_only":  # on no computer, until chartbook.toml says otherwise
+            raise TextChartError(said) from error
         raise (DataNotThereError if isinstance(error, (AssetNotPinnedError, OSError, StoreError)) else TextChartError)(said) from error
 
 
@@ -2289,24 +2332,23 @@ def figure_now(project_dir: Union[str, Path], name: str, manifest: Mapping[str, 
 
     :raises TextChartError: Where the data are here, and the chart cannot be drawn of them.
     """
-        if isinstance(error, AssetNotPinnedError) and error.reason == "results_only":  # on no computer, until chartbook.toml says otherwise
-            raise TextChartError(said) from error
     try:
         return _figure_now(name, manifest, Path(project_dir).resolve())
     except DataNotThereError:
         return None
 
 
-def against_their_data(project_dir: Union[str, Path], manifest: Mapping[str, Any]) -> tuple[dict[str, str], dict[str, str]]:
-    """Each drawn chart held against its data and ``chartbook.toml`` as they are now: those that are not what these make now, each with what changed, and those that cannot be drawn; and those whose data are not here to tell, each with why.
+def against_their_data(project_dir: Union[str, Path], manifest: Mapping[str, Any]) -> tuple[dict[str, str], dict[str, str], dict[str, list[str]]]:
+    """Each drawn chart held against its data and ``chartbook.toml`` as they are now: those that are not what these make now, each with what changed, and those that cannot be drawn; those whose data are not here to tell, each with why; and of any that can be drawn, what :func:`to_know_of` it.
 
-    One that is not drawn yet, and can be, is in neither.
+    One that is not drawn yet, and can be, is in neither of the first two.
     """
     found: dict[str, str] = {}
     unknown: dict[str, str] = {}
+    to_know: dict[str, list[str]] = {}
     names = list(names_in(manifest))
     if not names:
-        return found, unknown  # a project without such a chart is not looked at for them
+        return found, unknown, to_know  # a project without such a chart is not looked at for them
     base = Path(project_dir).resolve()
     for name in names:
         page = base / paths_of(name)[0]
@@ -2319,6 +2361,8 @@ def against_their_data(project_dir: Union[str, Path], manifest: Mapping[str, Any
         except TextChartError as error:
             found[name] = f"it cannot be drawn: {str(error).partition(' is not drawn: ')[2] or error}"
             continue
+        if said := to_know_of(now):
+            to_know[name] = said
         if not page.is_file():
             continue
         drawn = figure_from_html(page.read_text(encoding="utf-8", errors="replace"))
@@ -2332,7 +2376,7 @@ def against_their_data(project_dir: Union[str, Path], manifest: Mapping[str, Any
                 else "its data, or what chartbook.toml says of it, have changed since it was drawn." if either
                 else "what chartbook.toml says of it has changed since it was drawn."
             )
-    return found, unknown
+    return found, unknown, to_know
 
 
 def _asked_of(figure: Optional[Mapping[str, Any]]) -> Optional[str]:
@@ -2400,7 +2444,8 @@ def draw(project_dir: Union[str, Path], names: Optional[list[str]] = None, *, ma
             continue
         try:
             html, pdf = (base / one for one in paths_of(name))
-            one = Drawn(name, html, pdf)
+            one = Drawn(name, html, pdf, to_know=to_know_of(figure))
+            figure["layout"]["meta"].pop("to_know", None)  # said to who draws it, and no part of the page
             element = f"chartbook-{re.sub(r'[^A-Za-z0-9_-]', '-', name)}"
             page = plotly_html(figure, element) + _AXES_ASKED.replace("ELEMENT", element)
             for path, content in ((html, page.encode("utf-8")), (pdf, pdf_of(figure))):

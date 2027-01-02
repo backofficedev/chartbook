@@ -1255,7 +1255,7 @@ def _raise_the_floor(manifest_file: Path, text: str, was: str, now: str, write: 
     return floor
 
 
-def _with_no_floor(manifest_file: Path, since: str) -> Optional[tuple[str, str, str]]:
+def with_no_floor(manifest_file: Path, since: str) -> Optional[tuple[str, str, str]]:
     """As :func:`floor_of`, of a manifest with no ``requires_chartbook``: its text, nothing, and what it is to say; None where it has one or cannot be read."""
     try:
         with open(manifest_file, encoding="utf-8", newline="") as f:
@@ -1269,7 +1269,7 @@ def _with_no_floor(manifest_file: Path, since: str) -> Optional[tuple[str, str, 
 def raise_the_floor_to(project_dir: Union[str, Path], since: str) -> Optional[Floor]:
     """Have a manifest ask for *since* or later, where it admits an earlier ChartBook: for what else than a lockfile such a one cannot read. One that says nothing of versions is given the line."""
     manifest_file = Path(project_dir) / MANIFEST_NAME
-    found = floor_of(manifest_file, since) or _with_no_floor(manifest_file, since)
+    found = floor_of(manifest_file, since) or with_no_floor(manifest_file, since)
     return None if found is None else _raise_the_floor(manifest_file, *found, write=True)
 
 

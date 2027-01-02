@@ -570,17 +570,20 @@ MACROS = r"""\newif\ifcbLinks
   \ifcsname cb@chart@\detokenize{{#2}}\endcsname
     \expandafter\@firstoftwo\else\expandafter\@secondoftwo\fi
   {{\csname cb@chart@\detokenize{{#2}}\endcsname{{#1}}}}%
-  {{\PackageError{{chartbook}}{{No chart \detokenize{{#2}} in the export}}{{Export again with chartbook export tex, or check the name.}}}}}}
+  {{\PackageError{{chartbook}}{{No chart \detokenize{{#2}} in the export.\MessageBreak
+  A claim's chart is in it where a paper of tex\string_files prints it}}{{Export again with chartbook export tex, or check the name.}}}}}}
 \newcommand\cbfigure[2][width=\linewidth]{{\cb@pictures
   \ifcsname cb@figure@\detokenize{{#2}}\endcsname
     \expandafter\@firstoftwo\else\expandafter\@secondoftwo\fi
   {{\csname cb@figure@\detokenize{{#2}}\endcsname{{#1}}}}%
-  {{\PackageError{{chartbook}}{{No chart \detokenize{{#2}} in the export}}{{Export again with chartbook export tex, or check the name.}}}}}}
+  {{\PackageError{{chartbook}}{{No chart \detokenize{{#2}} in the export.\MessageBreak
+  A claim's chart is in it where a paper of tex\string_files prints it}}{{Export again with chartbook export tex, or check the name.}}}}}}
 \newcommand\cbnotes[1]{{%
   \ifcsname cb@notes@\detokenize{{#1}}\endcsname
     \expandafter\@firstoftwo\else\expandafter\@secondoftwo\fi
   {{\csname cb@notes@\detokenize{{#1}}\endcsname}}%
-  {{\PackageError{{chartbook}}{{No chart \detokenize{{#1}} in the export}}{{Export again with chartbook export tex, or check the name.}}}}}}
+  {{\PackageError{{chartbook}}{{No chart \detokenize{{#1}} in the export.\MessageBreak
+  A claim's chart is in it where a paper of tex\string_files prints it}}{{Export again with chartbook export tex, or check the name.}}}}}}
 """
 
 

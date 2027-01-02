@@ -2105,14 +2105,36 @@ def _reads_this(manifest: Optional[Mapping[str, Any]] = None) -> str:
     """The first ChartBook that reads ``method`` and ``text``, and the charts of a project of this (loaded) *manifest*: :data:`SINCE`, or :data:`SINCE_TEXT_CHARTS`; or the one that runs, a development version of it."""
     from packaging.version import Version
 
-    from chartbook import textcharts
     from chartbook.__about__ import __version__
 
     since = SINCE
-    claims = ((manifest or {}).get("claims") or {}).values()
-    if textcharts.names_in(manifest or {}) or any(isinstance(one, Mapping) and "shown_by" in one for one in claims):
+    if _has_text_charts(manifest):
         since = SINCE_TEXT_CHARTS  # an earlier one reads another definition of them, and would say that the review is out of date
     return __version__ if Version(__version__) < Version(since) else since
+
+
+def admits_one_that_cannot_read(project_dir: Union[str, Path], manifest: Mapping[str, Any]) -> Optional[str]:
+    """What to say of a manifest with text charts, or claims that show one, that says nothing of an older ChartBook or admits it; None of any other.
+
+    That one says that all is well, draws none of them, and calls the links to their points broken.
+    """
+    from chartbook import lock
+
+    if not _has_text_charts(manifest):
+        return None
+    since, file = _reads_this(manifest), Path(project_dir) / lock.MANIFEST_NAME
+    found = lock.floor_of(file, since) or lock.with_no_floor(file, since)
+    if found is None:
+        return None
+    _, was, now = found
+    return f'a ChartBook from before {SINCE_TEXT_CHARTS} draws none of its charts written as text, and says nothing of it. Write requires_chartbook = "{now}" under [project]' + (f', in place of "{was}".' if was else ".")
+
+
+def _has_text_charts(manifest: Optional[Mapping[str, Any]]) -> bool:
+    from chartbook import textcharts
+
+    claims = ((manifest or {}).get("claims") or {}).values()
+    return bool(textcharts.names_in(manifest or {})) or any(isinstance(one, Mapping) and "shown_by" in one for one in claims)
 
 
 def raised_said(raised: Any, shown: str) -> str:

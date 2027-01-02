@@ -10886,6 +10886,9 @@ def charts_draw(names, style, project_dir):
         for one in () if _answer or not isinstance(error, textcharts.TextChartError) else error.drawn:
             click.echo(f"{'Drew' if one.written else 'Unchanged:'} chart/{one.name}: {_file_said(one.html)}, {_file_said(one.pdf)}")
         raise click.ClickException(_said(error)) from None
+    for one in drawn:
+        for said in one.to_know:
+            _say.warning(f"chart/{one.name}: {said}")
     if _answer:
         from chartbook._answer_results import asset_id
 

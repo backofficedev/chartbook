@@ -204,6 +204,20 @@ def test_an_unknown_name_stops_the_paper(paper):
     assert "No value nope of claim/fit in the export" in (paper / "paper" / "main.log").read_text(encoding="utf-8", errors="replace")
 
 
+@pytest.mark.skipif(shutil.which("pdflatex") is None, reason="pdflatex is not installed")
+@pytest.mark.parametrize("macro", ["cbfigure", "cbchart", "cbnotes"])
+def test_a_figure_that_is_not_in_the_export_is_told_where_it_has_to_be_printed(paper, macro):
+    """A claim's chart is exported where a paper of `tex_files` prints it: one of another paper was said to be missing, and no more."""
+    export_tex(paper, paper / "paper" / "values.tex")
+    (paper / "paper" / "main.tex").write_text(
+        "\\documentclass{article}\n\\usepackage{graphicx}\n\\input{values.tex}\n\\begin{document}\n\\" + macro + "{claim/fit}\n\\end{document}\n", encoding="utf-8", newline="\n"
+    )
+    run = subprocess.run(["pdflatex", "-interaction=nonstopmode", "-halt-on-error", "main.tex"], cwd=paper / "paper", capture_output=True, text=True, timeout=180)
+    log = " ".join((paper / "paper" / "main.log").read_text(encoding="utf-8", errors="replace").split())
+    assert run.returncode != 0 and "No chart claim/fit in the export" in log
+    assert "A claim's chart is in it where a paper of tex_files prints it" in log.replace("(chartbook) ", ""), log[-1500:]
+
+
 def test_a_control_character_in_a_value_is_a_space():
     """Found by the security review: a lone carriage return ended TeX's line inside a \\def, and broke the paper."""
     assert render_value("a\rb\fc\x0bd") == "a b c d"
