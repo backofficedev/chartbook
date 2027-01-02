@@ -15,7 +15,7 @@ from pathlib import Path
 import polars as pl
 import pytest
 
-from chartbook import audit, check, textcharts
+from chartbook import audit, check, shown, textcharts
 from chartbook.manifest import load_manifest
 
 ROWS = 5_000
@@ -48,6 +48,25 @@ def test_a_point_of_a_daily_line_takes_a_few_calls(lines, most):
 def test_a_point_of_a_slower_line_too(every):
     """Each of its steps is longer than a holiday, and is looked at; that it is as long as those beside it is seen at once."""
     assert _calls(_table(every), {"a": "a"}) / ROWS < 20
+
+
+@pytest.mark.parametrize("x", ["date", "number"])
+@pytest.mark.parametrize("kind", ["line", "bar"])
+def test_a_limit_reads_each_place_of_a_chart_once_however_many_lines_it_has(x, kind):
+    """Each date was read for each line: a site of thirty charts of daily data, each shown with limits, took ten times as long."""
+    html, pdf = textcharts.paths_of("c")
+    frame = _table().with_columns(pl.int_range(pl.len()).alias("number"))
+    calls = []
+    for many in (1, 8):
+        entry = {"name": "C", "data": "dataframe/d", "type": kind, "x": x, "y": [f"s{at}" for at in range(many)], "path": html, "preview_path": pdf}
+        figure = textcharts.make_figure("c", entry, frame.with_columns(pl.col("a").alias(f"s{at}") for at in range(many)), {"date_col": "date"})
+        limits = {"x_range": "1991..1992" if x == "date" else "100..900"}
+        assert shown.ranges(figure, limits)
+        profile = cProfile.Profile()
+        profile.runcall(shown.ranges, figure, limits)
+        calls.append(sum(one.callcount for one in profile.getstats()) / ROWS)
+    assert calls[0] < 20
+    assert (calls[1] - calls[0]) / 7 < 5
 
 
 def test_a_check_and_an_audit_make_each_chart_once(tmp_path, monkeypatch):

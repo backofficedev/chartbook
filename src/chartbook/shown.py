@@ -232,9 +232,11 @@ def _ranges(figure: Mapping[str, Any], limits: Mapping[str, str]) -> dict[str, l
         raise ShownError("a script drew this chart, and only one that is written in chartbook.toml, with `data` and `y`, can be shown with limits. Leave them out, and it is shown whole.")
     kind = (layout.get("xaxis") or {}).get("type")
     found: dict[str, list] = {}
-    timed = kind == "date" and any("T" in str(at) for trace in traces for at in trace.get("x") or [])
+    points = {at for trace in traces for at in trace.get("x") or []} if kind != "category" else set()  # the lines of a chart stand at the same ones
+    timed = kind == "date" and any("T" in str(at) for at in points)
     read = (lambda said, last: _moment(said, last=last, timed=timed)) if kind == "date" else (lambda said, last: _number(said))
-    places = [[read(str(at), False) for at in trace.get("x") or []] if kind != "category" else [] for trace in traces]
+    place = {at: read(str(at), False) for at in points}
+    places = [[place[at] for at in trace.get("x") or []] if kind != "category" else [] for trace in traces]
     seen = [list(trace.get("y") or []) for trace in traces]
     # A bar stands in the middle of its month, and a line of days beside it at its days
     drawn = [[middle_of(at, trace["xperiod"]) for at in where] if trace.get("xperiod") else where for where, trace in zip(places, traces)]
