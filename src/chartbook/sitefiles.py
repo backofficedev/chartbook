@@ -389,19 +389,32 @@ _WAITS = re.compile(rb"""\s(?:defer(?=[\s=>/])|type\s*=\s*["']?module\b)""", re.
 SCRIPTS_DIR = "scripts"
 
 
-def scripts_named(html_file: Path) -> list:
+def scripts_and_plotly(html_file: Path) -> list:
+    """:func:`scripts_named` and :func:`waits_for_plotly` of an HTML file, which is read once for both."""
+    try:
+        data = Path(html_file).read_bytes()
+    except OSError:
+        return [[], False]
+    return [scripts_named(html_file, data), waits_for_plotly(data)]
+
+
+def scripts_named(html_file: Path, data: Optional[bytes] = None) -> list:
     """The scripts an HTML file loads from files, each ``src`` as written: none of the web's, and none that is in the file itself.
 
     ``write_html(include_plotlyjs="directory")`` makes a chart that loads
     ``plotly.min.js`` from its own folder.
+
+    :param data: Its bytes, where who asks has read them.
     """
     from chartbook.writers.react import _scripts_of
 
     try:
-        with open(html_file, "rb") as file:
-            head = file.read(_SCRIPTS_WITHIN).decode("utf-8", "replace")
+        if data is None:
+            with open(html_file, "rb") as file:
+                data = file.read(_SCRIPTS_WITHIN)
     except OSError:
         return []
+    head = data[:_SCRIPTS_WITHIN].decode("utf-8", "replace")
     named = []
     for tag in _scripts_of(head)[0]:
         src = _SCRIPT_SRC.search(tag)

@@ -2397,12 +2397,12 @@ class ReactWriter(SphinxWriter):
             self._copy(source, target)
             return None
         stamp = _stamp(source)
-        found, missing = sitefiles.scripts_beside(source, root, self._memo("scripts", [stamp], lambda: sitefiles.scripts_named(source)))
+        named, ours = self._memo("scripts and Plotly", [stamp], lambda: sitefiles.scripts_and_plotly(source))
+        found, missing = sitefiles.scripts_beside(source, root, named)
         files, lacking = sitefiles.files_beside(source, root)
         missing = missing + lacking
         if not found and not files:
             # One that ChartBook drew asks the web for Plotly, which the site has: its page by itself needs no network
-            ours = self._memo("waits for Plotly", [stamp], lambda: sitefiles.waits_for_plotly(source.read_bytes()))
             self._copy(source, target, plotly=Path(os.path.relpath(self._html_dir / "vendor/plotly.min.js", target.parent)).as_posix() if ours else None)
             return "missing" if missing else None
         copies = {written: self._memo("script", [_stamp(script)], lambda script=script: sitefiles.script_copy(script)) for written, script in found.items()}
