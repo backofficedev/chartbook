@@ -1345,6 +1345,7 @@ class SphinxWriter:
             _freshness("Data updated", data_updated),
         ]
         depends_on_inputs = self._chart_inputs(record, self.page_path(record))
+        from chartbook import chartwords
         from chartbook.config import untrusted_source
         from chartbook.provenance import drawn_from, sources_line
         from chartbook.sitefiles import TABLE_FILES, not_built, not_built_text
@@ -1378,6 +1379,7 @@ class SphinxWriter:
             chart_sources=drawn_from(record, self.records)["sources"],
             sources_line=sources_line(record, self.records),
             caption=record.get("caption") if isinstance(record.get("caption"), str) else None,
+            lines_said=_as_text(chartwords.lines_said(record)),
             dataframe_id=dataframe_id,
             dataframe_manifest=dataframe_manifest,
             depends_on_inputs=depends_on_inputs,
@@ -3449,8 +3451,10 @@ class SphinxWriter:
             ("Seasonal Adjustment", "seasonal_adjustment"), ("Units", "units"),
         ):
             rows.append((label, _as_text(stored.get(key))))
-        rows.append(("Data Series", ", ".join(_texts(stored.get("series")))))
+        from chartbook import chartwords
         from chartbook.provenance import sources_line
+
+        rows.append(("Data Series", ", ".join(_texts(stored.get("series"))) or _as_text(chartwords.lines_said(stored))))
 
         rows += [("Note", _as_text(stored.get("caption"))), ("Sources", _as_text(sources_line(record, self.records).removeprefix("Sources: ")))]
         held = next((e for e in record.get("snapshots") or [] if isinstance(e, dict) and e.get("present")), None)

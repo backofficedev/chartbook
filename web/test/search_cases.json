@@ -28,7 +28,10 @@
      "body": "From [4.26%](cb:acme/curve:claim/curve_at_end#ten_year), the forecast puts the 10-year yield twenty days later at [4.31%](#forecast).",
      "values": {"forecast": {"value": 4.31, "unit": "pct"}, "half_width": {"value": 48, "unit": "bps"}}},
     {"kind": "note", "id": "acme/outlook:note/rents", "pipeline": "acme/outlook", "name": "Zürich rents", "description": "A note on housing.",
-     "docs_text": "Rents often rise within a year, and written leases say so."}
+     "docs_text": "Rents often rise within a year, and written leases say so."},
+    {"kind": "chart", "id": "acme/outlook:chart/slope", "pipeline": "acme/outlook", "name": "Slope and policy", "description": "",
+     "caption": "Monthly averages.", "bands": ["NBER recessions"], "traces": ["Spread", "Fed funds (right axis)"],
+     "lines": [{"key": "slope", "formula": "gs10 - gs2", "label": "Spread"}, {"key": "policy_rate", "column": "fedfunds"}]}
   ],
   "cases": [
     {"typed": "10-year yield", "why": "a name that says it, a claim whose body says it, a claim whose body has both words, then descriptions and write-ups",
@@ -90,6 +93,11 @@
     {"typed": "rmse_bps", "why": "a table's column", "found": ["acme/forecasts:table/forecast_eval"], "says": {"acme/forecasts:table/forecast_eval": {"column": "rmse_bps"}}},
     {"typed": "post_crisis/20", "why": "a table's row, by the key a link names it with", "found": ["acme/forecasts:table/forecast_eval"],
      "says": {"acme/forecasts:table/forecast_eval": {"row": "post_crisis/20"}}},
-    {"typed": "post", "why": "the start of a row's key", "found": ["acme/forecasts:table/forecast_eval"], "says": {"acme/forecasts:table/forecast_eval": {"row": "post_crisis/20"}}}
+    {"typed": "post", "why": "the start of a row's key", "found": ["acme/forecasts:table/forecast_eval"], "says": {"acme/forecasts:table/forecast_eval": {"row": "post_crisis/20"}}},
+    {"typed": "recession", "why": "the label of a chart's shaded band", "found": ["acme/outlook:chart/slope"],
+     "says": {"acme/outlook:chart/slope": {"line": "Monthly averages. · NBER recessions · Spread · Fed funds (right axis) · gs10 - gs2 · fedfunds"}}},
+    {"typed": "monthly averages", "why": "the note under a chart", "found": ["acme/outlook:chart/slope"]},
+    {"typed": "Fed funds", "why": "the name of a line", "found": ["acme/outlook:chart/slope"]},
+    {"typed": "gs10", "why": "a column in a line's formula", "found": ["acme/outlook:chart/slope"]}
   ]
 }
