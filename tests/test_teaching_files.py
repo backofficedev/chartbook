@@ -288,3 +288,17 @@ def test_a_link_to_a_section_keeps_its_anchor(tmp_path):
     source.write_text("[a](docs_src/guide/plotting.md#backends) [b](docs_src/guide/gallery.ipynb) [c](https://x.org/a.md)\n", encoding="utf-8", newline="\n")
     _dodo().copy_llms_file(source, tmp_path / "out.txt")()
     assert (tmp_path / "out.txt").read_text(encoding="utf-8") == "[a](guide/plotting.html#backends) [b](guide/gallery.html) [c](https://x.org/a.md)\n"
+
+
+#: What an assistant has to be told of charts and papers, whichever file it reads
+TOLD = {
+    "a value is printed with every digit, and how it is rounded": r"every digit.*\\num\[round-mode=places",
+    "a name with a space goes by a short one in a formula": r'name with a space.*y\.us = \{ column = "United States" \}',
+}
+
+
+@pytest.mark.parametrize("words", TOLD.values(), ids=TOLD)
+def test_what_an_assistant_would_get_wrong_is_in_the_skill_and_in_both_llms_files(words):
+    """A paper made with the skill read "US inflation 1.5040694469812044", and every check was content."""
+    for path in (SKILL[0], *LLMS):
+        assert re.search(words, path.read_text(encoding="utf-8")), path.name

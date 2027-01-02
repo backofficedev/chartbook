@@ -287,7 +287,7 @@ build = "python build.py && chartbook export tex chartbook-values.tex --catalog-
 
 - **For print,** write `\cbLinksfalse` after the `\input`. The same paper then has no links. `\cbUnderlinefalse` takes out only the lines.
 - **Why underline?** Otherwise nothing shows a reader that the number is a link. {ref}`links-of-your-own-look` has other looks.
-- **To put in a value that you did not type,** `\cbvallink{claim/price_rise}{rise}` prints the stored one, with its link. `\cbval` prints it with no link.
+- **To put in a value that you did not type,** `\cbvallink{claim/price_rise}{rise}` prints the stored one, with its link. `\cbval` prints it with no link. Both print every digit that is stored, such as `1.5040694469812044`. To round it, put `\cbval` in siunitx's `\num`: `\num[round-mode=places,round-precision=2]{\cbval{claim/price_rise}{rise}}`.
 
 To see a whole paper made this way, [open the tutorial's PDF](https://backofficedev.github.io/chartbook/_static/examples/us-rates-outlook.pdf) and click an underlined number.
 
