@@ -449,6 +449,7 @@ y = ["dgs10", "dgs2"]
 - `y_scale = "log"` draws a log vertical axis (lines only, no `y2`, refuses values `<= 0`).
 - `pivot = { on = "country", values = "spread" }` reshapes a single-key long table wide before drawing.
 - `shade = [...]` draws explicit vertical (`x`), horizontal (`y`), or `(start, end)` dataframe bands (at most 2 entries).
+  A time of day has a zone (`2026-01-05T09:30:00-05:00`) where the chart's dates have one, and none where they have none.
 - `sources_line = "..."` replaces the line of sources.
 
 **A claim that shows a chart, with limits of its own:**

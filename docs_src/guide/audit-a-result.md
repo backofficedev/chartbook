@@ -337,7 +337,7 @@ What a pipeline changed since its snapshot is not known here, nor what its paper
 
 That second part is as old as each pipeline's newest snapshot, and says which one. A paper is in no snapshot, so what another pipeline's paper cites is known only in that pipeline's own project. Outside any project, name the asset with its pipeline, `chartbook audit --impact backofficedev/us_treasury_curve:claim/curve_at_end`, and the catalog answers alone.
 
-On the site, an asset's page has the same in two lists: **Used by**, what names it in `depends_on`, and **Cited by**, the notes, write-ups and tables whose text links to it.
+On the site, an asset's page has the same in two lists: **Used by**, what names it in `depends_on` and the claims that show it or cite a number of it, and **Cited by**, the notes, write-ups and tables whose text links to it.
 
 ## 8. Which versions was it built on?
 
