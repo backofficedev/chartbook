@@ -101,7 +101,7 @@ def _in_its_repository(entry: Mapping, key: str, base: Path) -> dict:
     location = entry.get("location") or {}
     commit = location.get("commit")
     if location.get("kind") not in ("git", "path") or not isinstance(commit, str) or not _FULL_COMMIT_RE.match(commit):
-        raise NotKnownError(f"the snapshot of {key} that chartbook.lock names is not in the store here, or has no index that can be read. To see what is missing:\n  chartbook run --check{in_its_folder(base)}")
+        raise NotKnownError(f"the snapshot of {key} that chartbook.lock names is not in the store here, or has no index that can be read. To see what to do:\n  chartbook lock inputs --check{in_its_folder(base)}")
     at = (str(location.get("url") or (base / str(location.get("path"))).resolve()), commit, key)
     if at not in _read:
         try:

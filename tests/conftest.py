@@ -297,10 +297,25 @@ def _a_command_that_prints_a_failure_fails():
         if result.exit_code == 0 and re.search(r"\bFAILED\b", result.output or ""):
             line = next(line for line in result.output.splitlines() if "FAILED" in line)
             raise AssertionError(f"A command printed a failure and exited 0: {line.strip()}")
+        found = an_ok_of_what_was_not_looked_at(result.output or "")
+        if found:
+            raise AssertionError(f"`chartbook run --check` ended in OK, and said: {found}")
         return result
 
     with mock.patch.object(CliRunner, "invoke", held):
         yield
+
+
+def an_ok_of_what_was_not_looked_at(said: str) -> str:
+    """The line of a `chartbook run --check` that ended in OK which says that something was not checked; "" where there is none.
+
+    `run --check` warned that a dependency was not pinned, or that a chart's data were not here, and ended in OK. Such a
+    warning is a `chartbook.check.NotLookedAt`, and then the last line says that not all of it could be checked.
+    """
+    if not re.search(r"chartbook\.toml: OK \(", said):
+        return ""
+    unseen = re.compile(r"\b(?:not checked|not compared|not looked at|not pinned yet|not fetched|unchecked|skipp(?:ed|ing)|cannot be reached)\b")
+    return next((line.strip() for line in said.splitlines() if unseen.search(line)), "")
 
 
 @pytest.fixture(autouse=True)
