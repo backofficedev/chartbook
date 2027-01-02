@@ -19,6 +19,7 @@ from click.testing import CliRunner
 
 from chartbook import built
 from chartbook.cli import main
+from tests.fixtures import remove_tree
 
 TOML = f"""\
 [project]
@@ -117,9 +118,9 @@ def test_what_is_said_of_locked_outputs_leads_to_an_end(tmp_path, monkeypatch, s
                 follow(one, [*before, line])
                 # As it was before the next way on is tried
                 for name in os.listdir(folder):
-                    (shutil.rmtree if (folder / name).is_dir() else os.unlink)(folder / name)
+                    (remove_tree if (folder / name).is_dir() else os.unlink)(folder / name)
                 shutil.copytree(at / "few", folder, dirs_exist_ok=True)
                 note.write_bytes(was) if was is not None else note.unlink(missing_ok=True)
-        shutil.rmtree(at)
+        remove_tree(at)
 
     follow(start, [])
