@@ -2412,6 +2412,24 @@ def figure_now(project_dir: Union[str, Path], name: str, manifest: Mapping[str, 
         return None
 
 
+#: How the word on a chart begins that no command draws
+_CANNOT = "it cannot be drawn"
+
+
+def draws_again(why: str) -> bool:
+    """Whether a chart of which :func:`against_their_data` says this is put right by drawing it again. One that cannot be drawn is not."""
+    return not why.startswith(_CANNOT)
+
+
+def why_not_drawn(project_dir: Union[str, Path], name: str, manifest: Mapping[str, Any]) -> Optional[str]:
+    """Why no command draws a chart here as things are; None where one does."""
+    try:
+        _figure_now(name, manifest, Path(project_dir).resolve())
+    except TextChartError as error:
+        return str(error)
+    return None
+
+
 def against_their_data(project_dir: Union[str, Path], manifest: Mapping[str, Any]) -> tuple[dict[str, str], dict[str, str], dict[str, list[str]]]:
     """Each drawn chart held against its data and ``chartbook.toml`` as they are now: those that are not what these make now, each with what changed, and those that cannot be drawn; those whose data are not here to tell, each with why; and of any that can be drawn, what :func:`to_know_of` it.
 
@@ -2433,7 +2451,7 @@ def against_their_data(project_dir: Union[str, Path], manifest: Mapping[str, Any
                 unknown[name] = str(error).partition(" is not drawn: ")[2] or str(error)
             continue
         except TextChartError as error:
-            found[name] = f"it cannot be drawn: {str(error).partition(' is not drawn: ')[2] or error}"
+            found[name] = f"{_CANNOT}: {str(error).partition(' is not drawn: ')[2] or error}"
             continue
         if said := to_know_of(now):
             to_know[name] = said
@@ -2443,11 +2461,14 @@ def against_their_data(project_dir: Union[str, Path], manifest: Mapping[str, Any
         was, makes = _says(drawn), _says(now)
         if was != makes:
             then, asked = _asked_of(drawn), _asked_of(now)
+            # The words of another project are kept apart from those of this one (:func:`_asked`)
+            theirs = then is not None and then != asked and then.partition(".")[0] == asked.partition(".")[0]
             data_moved = was[0] != makes[0] and then == asked and then is not None
             either = was[0] != makes[0] and then is None  # a page that does not say what was asked of it
             found[name] = (
                 "its data have changed since it was drawn." if data_moved
                 else "its data, or what chartbook.toml says of it, have changed since it was drawn." if either
+                else f"what {' or '.join(_others(name, manifest['charts'][name]))} says of its data, such as the name or the unit of a series, has changed since it was drawn." if theirs
                 else "what chartbook.toml says of it has changed since it was drawn."
             )
     return found, unknown, to_know
@@ -2462,9 +2483,11 @@ def _asked_of(figure: Optional[Mapping[str, Any]]) -> Optional[str]:
 def _asked(entry: Mapping[str, Any], spec: Spec, dataframes: Mapping[str, Mapping[str, Any]]) -> str:
     """The hash of what ``chartbook.toml`` says to draw: of the chart, and of each dataframe that it reads the ``date_col`` and the series it names.
 
-    Kept in the page, it tells data that moved from an entry that was edited.
+    Kept in the page, it tells data that moved from an entry that was edited. What another project says of its dataframes has a hash of its own after a dot.
     """
     import hashlib
+
+    from chartbook.refs import parse_asset_ref
 
     names = {spec.x, *((spec.pivot.on, spec.pivot.values) if spec.pivot else ())}
     for line in spec.lines:
@@ -2476,8 +2499,18 @@ def _asked(entry: Mapping[str, Any], spec: Spec, dataframes: Mapping[str, Mappin
         }]
         for of, said in dataframes.items()
     }
-    asked = [{key: entry[key] for key in ("name", *SPEC_KEYS) if key in entry}, declared]
-    return hashlib.sha256(json.dumps(asked, default=str, allow_nan=True).encode("utf-8")).hexdigest()[:16]
+    theirs = {of: said for of, said in declared.items() if not parse_asset_ref(of).is_local}
+    ours = [{key: entry[key] for key in ("name", *SPEC_KEYS) if key in entry}, {of: said for of, said in declared.items() if of not in theirs}]
+    return ".".join(hashlib.sha256(json.dumps(one, default=str, allow_nan=True).encode("utf-8")).hexdigest()[:16] for one in ([ours, theirs] if theirs else [ours]))
+
+
+def _others(name: str, entry: Mapping[str, Any]) -> list[str]:
+    """The other projects whose dataframes a chart is drawn of, each once."""
+    from chartbook.refs import parse_asset_ref
+
+    spec = read_spec(name, entry)
+    named = [parse_asset_ref(of) for of in (spec.data, *(band.data for band in spec.shade)) if of]
+    return list(dict.fromkeys(one.pipeline_id for one in named if not one.is_local))
 
 
 def not_as_drawn(project_dir: Union[str, Path], manifest: Mapping[str, Any]) -> dict[str, str]:

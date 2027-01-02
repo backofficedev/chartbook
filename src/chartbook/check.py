@@ -4037,7 +4037,7 @@ def check_text_charts(manifest: dict, base_dir: Union[str, Path], not_compared: 
         for name, why in changed.items():
             problems.append(Problem(
                 _manifest_file(manifest, pipeline_id, Path(base_dir)), f"charts.{name}", "",
-                why if why.startswith("it cannot be drawn") else f"{why}\nTo draw it again:\n  chartbook charts draw {name}{in_its_folder(pipeline_dir)}",
+                f"{why}\nTo draw it again:\n  chartbook charts draw {name}{in_its_folder(pipeline_dir)}" if textcharts.draws_again(why) else why,
             ))
     return problems
 

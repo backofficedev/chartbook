@@ -565,7 +565,7 @@ def pins(report, listing, build_first=()) -> dict:
         "events": [{
             "dependency": one.dependency, "id": asset_id(one.asset) if one.asset else None, "status": one.status, "old": one.old, "new": one.new,
             "detail": one.detail or None,
-            "what_changed": [said for said in (getattr(report, of, {}).get(one.asset) for of in ("units_said", "rows_said", "files_said")) if said],
+            "what_changed": [said for said in (getattr(report, of, {}).get(one.asset) for of in ("units_said", "called_said", "rows_said", "files_said")) if said],
         } for one in report.events],
         "to_build": to_build(listing), "hint": "\n".join([*build_first[1:], *(line for key in keys for line in to_have_it_again(report, key))]).strip() or None,
     }

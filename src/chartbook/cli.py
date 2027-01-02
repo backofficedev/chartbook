@@ -4313,7 +4313,7 @@ def _echo_pin_report(report, listed=(), *, only=None, moving=False, asked_next=F
         )
         same = dependency in getattr(report, "moved_on", ()) and set(counts) - {"unlocked"} == {"kept"} and not any(
             # What did change in the lockfile is said of these, below
-            e.asset in getattr(report, "units_said", {}) or e.asset in getattr(report, "rows_now", ()) for e in assets
+            e.asset in getattr(report, "units_said", {}) or e.asset in getattr(report, "called_said", {}) or e.asset in getattr(report, "rows_now", ()) for e in assets
         )
         if same:
             # "6 already pinned" said nothing of the lockfile, which was written: the pin names another snapshot now.
@@ -4377,13 +4377,14 @@ def _echo_pin_report(report, listed=(), *, only=None, moving=False, asked_next=F
         news, wrong = [], []  # a line or two for each asset there is more to say of; what is wrong with one is said before what is new
         for event in assets:
             name = _in_its_pipeline(event.asset)
-            units_said = getattr(report, "units_said", {}).get(event.asset)
-            if event.status == "kept" and units_said:
-                news.append(f"  {name}: {units_said}")  # the same file, whose numbers now mean something else
+            # The same file may have numbers that now mean something else, or that a chart calls otherwise
+            words_said = [said[event.asset] for of in ("units_said", "called_said") if event.asset in (said := getattr(report, of, {}))]
+            if event.status == "kept" and words_said:
+                news.append(f"  {name}: " + "\n    ".join(words_said))
             elif event.status == "moved":
                 rows_said = getattr(report, "rows_said", {}).get(event.asset)
                 files_said = getattr(report, "files_said", {}).get(event.asset)
-                told = [one for one in (units_said, rows_said, files_said) if one] or [f"{_short_hash(event.old)} -> {_short_hash(event.new)}"]
+                told = [one for one in (*words_said, rows_said, files_said) if one] or [f"{_short_hash(event.old)} -> {_short_hash(event.new)}"]
                 news.append(f"  {name}: " + "\n    ".join(told))
             elif event.status == "redrawn":
                 news.append(f"  {name}: {event.detail}")

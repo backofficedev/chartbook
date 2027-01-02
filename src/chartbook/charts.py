@@ -114,7 +114,7 @@ def load_from_location(ref_text: str, location: FileLocation, now: Optional[dict
 
 
 def not_as_drawn(ref: str, project_dir: Optional[Union[str, Path]]) -> Optional[str]:
-    """Why a point of a chart of this project is not what its data make now, and what draws the chart again; None where it is, and of another project's chart."""
+    """Why a point of a chart of this project is not what its data make now, and what draws the chart again where anything does; None where it is, and of another project's chart."""
     from chartbook import textcharts
     from chartbook.manifest import load_manifest
     from chartbook.missing import _quoted
@@ -125,7 +125,7 @@ def not_as_drawn(ref: str, project_dir: Optional[Union[str, Path]]) -> Optional[
     manifest = load_manifest(project_dir)
     entry = (manifest.get("charts") or {}).get(asset.name)
     why = textcharts.not_as_drawn(project_dir, {**manifest, "charts": {asset.name: entry}}).get(asset.name) if entry else None
-    return why and f"{why} `chartbook charts draw {_quoted(asset.name)}` draws it again."
+    return f"{why} `chartbook charts draw {_quoted(asset.name)}` draws it again." if why and textcharts.draws_again(why) else why
 
 
 def load(ref: Union[str, AssetRef], *, project_dir: Optional[Union[str, Path]] = None) -> ChartData:
