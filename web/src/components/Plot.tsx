@@ -2,20 +2,20 @@ import { Download, Maximize2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { keepApart } from "../../../src/chartbook/keep_apart.js";
 import { addressOf, areDots, digitsSaid, findPoint, hasPoints, hiddenBands, shadeRelayout, upright, withAxes, withHidden, withPoint, withWordsUnderThePointer, type AxisRanges, type ChartPoint } from "../chartPoint";
-import { lastYears, standsAt } from "../chartSpan";
+import { lastYears, spansOf, standsAt } from "../chartSpan";
 import { loadData, loadPlotly } from "../data";
-import { fmtNum } from "../claimValues";
+import { amount, fmtNum } from "../claimValues";
 import { onPrint, SHEET } from "../paper";
 import { savePicture, type Words } from "../picture";
 import { pictureOf, themeFigure, type PlotFigure as Figure } from "../plotTheme";
 import { inTheLight, token, useTheme } from "../theme";
 import { CopyButton, cx } from "./ui";
 
-const RANGES = [
+type Span = { id: string; years: number };
+const RANGES: Span[] = [
   { id: "1Y", years: 1 },
   { id: "5Y", years: 5 },
   { id: "10Y", years: 10 },
-  { id: "All", years: 0 },
 ] as const;
 
 function isDateAxis(fig: Figure) {
@@ -293,12 +293,14 @@ export function Plot({
     // `axes` is a part of the record, which does not change while its page is open
   }, [chartKey, given, axes]);
 
-  const dated = useMemo(() => (fig ? isDateAxis(fig) : false), [fig]);
+  const spans = useMemo(() => (fig && isDateAxis(fig) ? spansOf<Span>(fig, RANGES) : []), [fig]);
+  /** The way back is offered with them, and wherever less than the whole is seen. */
+  const ranges = fig && isDateAxis(fig) && (spans.length || range !== "All") ? [...spans, { id: "All", years: 0 }] : [];
   const marked = useMemo(() => (fig && point ? findPoint(fig, point) : null), [fig, point]);
   /** The value of the marked point as the pointer says it, and whole for who rests there. */
   const value = useMemo(() => {
     const digits = marked ? digitsSaid(fig?.data.at(marked.trace)) : undefined;
-    return marked && { said: fmtNum(digits ? Number(marked.y.toPrecision(digits)) : marked.y, true), whole: fmtNum(marked.y, true) };
+    return marked && { said: amount(digits ? Number(marked.y.toPrecision(digits)) : marked.y), whole: amount(marked.y) };
   }, [fig, marked]);
   /** The chart's width, and how much of it Plotly has for what stands beside the drawing; 0 until each is known. */
   const [width, setWidth] = useState(0);
@@ -449,12 +451,7 @@ export function Plot({
         const ends = wholeXEnds(fig);
         seen.current = { of: fig, view: viewOf(node), hidden: hiddenNow() };
         const along = seen.current.view["xaxis.range"];
-        // Of a chart of eight years, 10Y shows the whole too, and stays the button that was pressed
-        const pressed = (id: string) => {
-          const years = RANGES.find((r) => r.id === id)?.years;
-          return Boolean(years) && String(lastYears(fig, years!)) === String(along);
-        };
-        if (change?.["xaxis.autorange"] === true || (ends && along && String(along) === String(ends))) setRange((was) => (pressed(was) ? was : "All"));
+        if (change?.["xaxis.autorange"] === true || (ends && along && String(along) === String(ends))) setRange("All");
         else if (change && "xaxis.range[0]" in change) setRange("");
       });
     }).catch((e) => {
@@ -485,20 +482,19 @@ export function Plot({
     <div>
       {toolbar && (
         <div className="mb-3 flex items-center justify-between gap-3 print:hidden">
-          <div className={cx("flex gap-0.5 rounded-lg p-0.5", dated && "bg-surface-2")}>
-            {dated &&
-              RANGES.map((r) => (
-                <button
-                  key={r.id}
-                  onClick={() => pick(r.id, r.years)}
-                  className={cx(
-                    "tnum rounded-md px-2.5 py-1 text-[12px] font-medium transition",
-                    range === r.id ? "bg-surface text-ink shadow-card" : "text-ink-3 hover:text-ink",
-                  )}
-                >
-                  {r.id}
-                </button>
-              ))}
+          <div className={cx("flex gap-0.5 rounded-lg p-0.5", ranges.length > 0 && "bg-surface-2")}>
+            {ranges.map((r) => (
+              <button
+                key={r.id}
+                onClick={() => pick(r.id, r.years)}
+                className={cx(
+                  "tnum rounded-md px-2.5 py-1 text-[12px] font-medium transition",
+                  range === r.id ? "bg-surface text-ink shadow-card" : "text-ink-3 hover:text-ink",
+                )}
+              >
+                {r.id}
+              </button>
+            ))}
           </div>
           <div className="flex items-center gap-1">
             <button

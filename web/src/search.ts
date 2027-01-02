@@ -48,11 +48,17 @@ export function folded(s: string): string {
   return s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").normalize("NFC").replace(/[łøđß]/g, (c) => PLAIN[c]);
 }
 
-/** Everything a record's pages say in words: its write-up, its pipeline's site pages, a notebook's markdown, a chart's note and the names of what it draws. */
-export function textOf(r: Rec): string {
+/** The texts a record's pages say, in order. Those of a chart (its note, its bands, what it draws) are words as they are; the others are written in markdown. */
+function textsOf(r: Rec): { text: string; words?: true }[] {
   const pages = r.pages && typeof r.pages === "object" ? Object.values(r.pages) : [];
-  return [typeof r.body === "string" ? withoutCharts(r.body) : r.body, r.kind === "Chart" ? chartWords(r).join(" · ") : undefined, r.docs_text, r.search_text, ...pages].filter((v): v is string => typeof v === "string" && v !== "").join("\n\n");
+  const drawn = r.kind === "Chart" ? chartWords(r).join(" · ") : "";
+  const written = [r.docs_text, r.search_text, ...pages].filter((v): v is string => typeof v === "string" && v !== "");
+  const body = typeof r.body === "string" ? withoutCharts(r.body) : "";
+  return [...(body ? [{ text: body }] : []), ...(drawn ? [{ text: drawn, words: true as const }] : []), ...written.map((text) => ({ text }))];
 }
+
+/** Everything a record's pages say in words: its write-up, its pipeline's site pages, a notebook's markdown, a chart's note and the names of what it draws. */
+export const textOf = (r: Rec): string => textsOf(r).map((t) => t.text).join("\n\n");
 
 /** What is looked for in a text: where *at* finds it, which is where it starts a word; and for what was typed whole, *anywhere* it is. */
 type Sought = { first: string; at: RegExp; anywhere?: string };
@@ -414,11 +420,13 @@ function aroundLink(text: string, s: Sought, query: Query): Snippet | undefined 
 function shownOf(r: Rec) {
   let whole: string | undefined;
   let said: string | undefined;
+  // what a chart draws is no markdown: the `*` of `100 * (dgs10 - dgs2)` is a times
+  const each = (shown: (text: string) => string) => textsOf(r).map((t) => (t.words ? t.text : shown(t.text))).join(" ").replace(/\s+/g, " ");
   return {
-    whole: () => (whole ??= plain(textOf(r))),
+    whole: () => (whole ??= each(plain)),
     // the markup taken out first, then the references read: a store's "&#60;" is a "<" of the text, not a tag
     // and a formula is said to be one: its TeX is shown only where that is what was searched for
-    said: () => (said ??= decodeReferences(withoutFormulas(plain(textOf(r))))),
+    said: () => (said ??= decodeReferences(each((text) => withoutFormulas(plain(text))))),
   };
 }
 

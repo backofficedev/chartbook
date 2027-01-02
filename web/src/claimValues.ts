@@ -49,6 +49,9 @@ export function fmtNum(v: unknown, counted = false): string {
   return cellText(v);
 }
 
+/** The value of a chart's point, its thousands grouped as the pointer has them, with a fraction too: 4,153.7. */
+export const amount = (v: number): string => fmtNum(v, true).replace(/^(-?)(\d{4,})(?=\.)/, (_, sign: string, whole: string) => sign + Number(whole).toLocaleString("en-US"));
+
 /** Any value as text: a scalar as written, a list in brackets, an estimate its value, any other table its JSON. Never "[object Object]". */
 export function cellText(v: unknown): string {
   if (v == null) return "—";

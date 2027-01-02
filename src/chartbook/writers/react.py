@@ -36,6 +36,7 @@ import sys
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
+from collections.abc import Callable, Iterable
 from typing import Optional
 from urllib.parse import quote, unquote
 
@@ -370,6 +371,16 @@ def _number(x) -> Optional[float]:
     return None
 
 
+def _scale(values: Iterable[float]) -> Callable[[float], float]:
+    """Each value's place between the smallest, 0, and the largest, 1. Values that are all one stand in the middle: on the bottom edge they were read as zero."""
+    values = list(values)
+    low, high = min(values), max(values)
+    # The mean of a hundred 4.33s is not 4.33 to the last digit
+    if high - low <= 1e-13 * max(abs(low), abs(high)):
+        return lambda value: 0.5
+    return lambda value: (value - low) / (high - low)
+
+
 def thumbnail(figure: dict, points: int = 90) -> Optional[list]:
     """A chart card's picture: its first lines, each as at most *points* bucket means, scaled to 0..1."""
     import math
@@ -410,7 +421,7 @@ def thumbnail(figure: dict, points: int = 90) -> Optional[list]:
     if not lines:
         return None
     xs = [p[0] for line in lines for p in line["pts"]]
-    x0, sx = min(xs), (max(xs) - min(xs)) or 1
+    along = _scale(xs)
     beside = [line for line in lines if line["bar"]] if (figure.get("layout") or {}).get("barmode") == "group" else []
     # Two lines by the two vertical axes of one chart are each to the scale of its own; those of several panels stand as they did
     apart = {line["axis"] for line in lines} if "overlaying" in ((figure.get("layout") or {}).get("yaxis2") or {}) else {None}
@@ -419,11 +430,11 @@ def thumbnail(figure: dict, points: int = 90) -> Optional[list]:
         ys = [p[1] for line in mine for p in line["pts"]]
         if any(line["bar"] for line in mine):
             ys.append(0)  # a bar is drawn from zero: scaled from the smallest value, the smallest bar has no height
-        y0, sy = min(ys), (max(ys) - min(ys)) or 1
+        up = _scale(ys)
         for line in mine:
-            line["pts"] = [[round((x - x0) / sx, 4), round((y - y0) / sy, 4)] for x, y in line["pts"]]
+            line["pts"] = [[round(along(x), 4), round(up(y), 4)] for x, y in line["pts"]]
             if line["bar"]:
-                line["base"] = round((0 - y0) / sy, 4)
+                line["base"] = round(up(0), 4)
     for number, line in enumerate(beside):
         if len(beside) > 1:
             line["beside"] = [number, len(beside)]
@@ -515,8 +526,8 @@ def describe_frame(path: Path, date_col: Optional[str]) -> dict:
         values = [v for v in values.gather_every(max(1, len(values) // 48)).to_list() if v is not None and math.isfinite(v)]
         if len(values) < 4:
             continue
-        low, high = min(values), max(values)
-        sparks[column] = [round((v - low) / ((high - low) or 1), 3) for v in values]
+        up = _scale(values)
+        sparks[column] = [round(up(v), 3) for v in values]
     out["sparks"] = sparks
     return out
 

@@ -411,7 +411,17 @@ series.b = {{ name = "2-year yield", unit = "pct" }}
 """
             for kind in ("bar", "line"):
                 manifest += f'\n[charts.{name}_{kind}]\nname = "{name}, {kind}"\ndata = "dataframe/{name}"\ntype = "{kind}"\ny = ["a"]\n'
+        (pl.DataFrame({"date": dates["days"][-60:], "gdp": [4153.7 + i for i in range(60)]})).write_parquet(folder / "_data/two_months.parquet")
         manifest += """
+[dataframes.two_months]
+path = "./_data/two_months.parquet"
+date_col = "date"
+series.gdp = { name = "GDP", unit = "USD:B" }
+
+[charts.two_months]
+name = "Two months"
+data = "dataframe/two_months"
+y = ["gdp"]
 [charts.bands]
 name = "Yields, with two bands"
 caption = "Daily, constant maturity."
@@ -482,12 +492,39 @@ def _chart(page, site, name):
     page.wait_for_function(DRAWN, timeout=20_000)
 
 
+def _ranges(page):
+    """The ranges that are offered over the chart."""
+    return [one for one in page.locator("main button").all_inner_texts() if one in ("1Y", "5Y", "10Y", "All")]
+
+
+def test_a_chart_of_two_months_offers_no_range_of_years(drawn, page):
+    """1Y, 5Y and 10Y stood over sixty days, and each changed nothing."""
+    _chart(page, drawn, "two_months")
+    assert _ranges(page) == []
+    box = page.locator(".js-plotly-plot .nsewdrag").first.bounding_box()
+    page.mouse.move(box["x"] + box["width"] * 0.3, box["y"] + box["height"] / 2)
+    page.mouse.down()
+    page.mouse.move(box["x"] + box["width"] * 0.7, box["y"] + box["height"] / 2, steps=5)
+    page.mouse.up()
+    page.get_by_role("button", name="All", exact=True).click(timeout=5_000)  # the way back from a part that was drawn with the pointer
+    page.wait_for_timeout(400)
+    assert _ranges(page) == [] and page.evaluate(ON_THE_CHART)["axis"] == ["2026-11-01", "2026-12-30"]
+
+
+def test_the_line_under_a_chart_writes_a_value_as_the_pointer_does(drawn, page):
+    """Under the pointer stood 4,153.7, and under the chart 4153.7."""
+    _open(page, drawn, "/p/acme--drawn/chart/two_months?part=gdp/2026-11-01")
+    page.wait_for_selector("[data-part-hit]", timeout=20_000)
+    assert page.locator("[data-part-hit] span").first.inner_text().strip() == "GDP, 2026-11-01: 4,153.7 billions of USD"
+
+
 @pytest.mark.parametrize("kind", ["bar", "line"])
 @pytest.mark.parametrize("every", list(NEWEST))
 def test_each_range_button_shows_the_newest_observation_whole_and_no_time_without_data(drawn, page, every, kind):
     """1Y of quarterly bars ended on the first day of the newest quarter, in the middle of nothing, and its bar was cut off."""
     _chart(page, drawn, f"{every}_{kind}")
-    for button in ("1Y", "5Y", "10Y", "All"):
+    assert _ranges(page) == ["1Y", "5Y", "All"], "ten years of eight would change nothing"
+    for button in _ranges(page):
         page.get_by_role("button", name=button, exact=True).click()
         page.wait_for_timeout(400)
         seen = page.evaluate(

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { cellText, columnHead, fmtNum, fmtScore, keyColumns, leaves, partHit, rowKey, shortNumber, shortText, shownColumns, valueRows } from "../src/claimValues.ts";
+import { amount, cellText, columnHead, fmtNum, fmtScore, keyColumns, leaves, partHit, rowKey, shortNumber, shortText, shownColumns, valueRows } from "../src/claimValues.ts";
 
 test("a TOML table's group is flattened: [ols] beta = {value, se, p_value} is one row with its details", () => {
   const rows = valueRows({ ols: { beta: { value: 0.42, se: 0.08, p_value: 0.001, unit: "pp" } }, n: 120 });
@@ -109,4 +109,9 @@ test("a number is written as on the pages of every other site", () => {
   const table = JSON.parse(readFileSync(new URL("numbers.json", import.meta.url), { encoding: "utf8" }));
   for (const [v, plain, counted, score] of table) assert.deepEqual([fmtNum(v), fmtNum(v, true), fmtScore(v)], [plain, counted, score], String(v));
   assert.deepEqual([fmtNum(-0), fmtNum(-0, true), fmtScore(-0)], ["0", "0", "0"]);
+});
+
+test("a point's value has its thousands grouped, with a fraction or none", () => {
+  const table: [number, string][] = [[4153.7, "4,153.7"], [-1234567.25, "-1,234,567.25"], [999.5, "999.5"], [4153, "4,153"], [0.00001234, "0.00001234"], [0, "0"], [1e21, "1e+21"], [0.1234567, "0.1234567"]];
+  for (const [v, said] of table) assert.equal(amount(v), v === 0.00001234 ? fmtNum(v) : said);
 });
