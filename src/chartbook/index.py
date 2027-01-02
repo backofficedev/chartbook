@@ -1598,6 +1598,8 @@ def pipeline_records(
     if isinstance(laid_out.get("commit"), str) and isinstance(laid_out.get("made_at"), str):
         # A version laid out from the store: which snapshot this folder is
         record["from_snapshot"] = {"commit": laid_out["commit"], "made_at": laid_out["made_at"]}
+        if isinstance(laid_out.get("subdirectory"), str) and laid_out["subdirectory"]:
+            record["from_snapshot"]["subdirectory"] = laid_out["subdirectory"]
 
     # Append-only, hash-bound, free-form [[review]] records (outside hashed asset bytes)
     review_records: list[dict] = []
@@ -1713,6 +1715,8 @@ def _add_snapshots(records: list[dict], store=None, notes=None) -> None:
                 entry["let_through"] = taken.let_through
             if taken.tags:
                 entry["tags"] = list(taken.tags)
+            if taken.subdirectory:
+                entry["subdirectory"] = taken.subdirectory
             listed.append(entry)
         if listed:
             record["snapshots"] = listed
@@ -1774,6 +1778,15 @@ def _describe_from_the_store(records: list[dict], store=None) -> None:
         build = plain_line((own.get("scripts") or {}).get("build") if isinstance(own.get("scripts"), dict) else None, 500)
         if build:
             record["scripts"] = {"build": build}
+        # What its assets' pages say of the code that makes them (chartbook.code.shown)
+        named = own.get("code")
+        named = [one for one in ([named] if isinstance(named, str) else named if isinstance(named, list) else [])[:200] if isinstance(one, str)]
+        if named:
+            record["code"] = named
+        if isinstance(own.get("code_files"), dict):
+            files = {name: said for name, said in own["code_files"].items() if _well_formed("code_hash", said)}
+            if files:
+                record["code_files"] = files
         changed = own.get("code_changed_at")
         if isinstance(changed, str) and re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)", changed):
             record["code_changed_at"] = changed

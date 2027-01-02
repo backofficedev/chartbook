@@ -26,6 +26,7 @@ Charts can be written in `chartbook.toml`, with no script, and go into a paper a
 - **One look for the charts, on the site and in a paper, and your own if you like:** `chart_style = { colors = ["#1f3a5f", "#b5542b"], font = "serif" }` under `[project]`. It also takes a name, or a `.toml` file that several projects share. In a `catalog.toml` or under `[site]` in your settings it gives every chart of a catalog the same colours. `chartbook charts draw --style bright` tries one. ({ref}`config-chart-style`)
 - **A claim shows a chart with limits of its own:** `shown_by = [{ asset = "chart/yields", x_range = ["2024-01", "2026-12"] }]`. Its page draws that part, and `\cbfigure{claim/NAME}` prints it in a paper. New limits reopen the review of the claim's text, and not that of the chart. ({ref}`claims-shown-by`)
 - The line of sources, and the chart's note, stand under a chart that is drawn in a claim, a note or a README too. A chart of another project that you pin is drawn there, and in a catalog as the pinned snapshot had it.
+- **An asset's page says the code that makes it,** as its `code` names it. In a catalog each path is a link to the file on GitHub, at the snapshot's commit, and a chart's page has the code of its data too. ({ref}`config-code`)
 - `chartbook docs build` draws such charts first, if their data or their entries changed.
 - `chartbook charts draw` draws the charts again without a build, and `chartbook charts get` prints a point. In Python: `chartbook.charts.get`.
 

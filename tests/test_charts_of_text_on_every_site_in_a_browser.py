@@ -31,11 +31,13 @@ USES_THE_BUILT_SHELL = True  # and not the stand-in that every other test is giv
 PROJECT = """[project]
 id = "acme/drawn"
 name = "Drawn"
+code = "src/settings.py"
 
 [dataframes.yields]
 path = "./_data/yields.parquet"
 date_col = "date"
 sources = ["Bureau of Things"]
+code = ["./src/pull.py", "src/sql/*.sql"]
 series.a = { name = "Rendite, zehnjährig", unit = "pct" }
 series.b = { name = "2-year yield", unit = "pct" }
 
@@ -69,7 +71,10 @@ def sites(request, tmp_path_factory):
         _text(folder / "chartbook.toml", PROJECT)
         _text(folder / "README.md", "# Drawn\n")
         _text(folder / ".gitignore", "docs/\n_docs*/\n_output/\n")
+        for name in ("settings.py", "pull.py", "sql/yields.sql"):
+            _text(folder / "src" / name, "1\n")
         subprocess.run(["git", "init", "--quiet", "-b", "main"], cwd=folder, check=True)
+        subprocess.run(["git", "remote", "add", "origin", "https://github.com/acme/drawn.git"], cwd=folder, check=True)
         commit(folder, "Charts")
         for line in ("docs build", "run --snapshot", "catalog build"):
             chartbook(folder, line, request.param)
@@ -79,9 +84,9 @@ def sites(request, tmp_path_factory):
 
 
 def _page_of(writer, site, kind):
-    name = {"chart": "both", "claim": "higher"}[kind]
+    name = {"chart": "both", "claim": "higher", "dataframe": "yields"}[kind]
     if writer == "react":
-        return f"{(site / 'index.html').as_uri()}#/p/acme--drawn/{kind}/{name}"
+        return f"{(site / 'index.html').as_uri()}#/p/acme--drawn/{kind.removesuffix('frame')}/{name}"
     found = [one for one in site.rglob("*.html") if f"{kind}s" in one.relative_to(site).parts and name in one.name and "versions" not in one.relative_to(site).parts]
     assert len(found) == 1, found
     return found[0].as_uri()
@@ -133,6 +138,33 @@ def test_it_is_drawn_with_the_network_cut_and_says_where_its_data_are_from(sites
                 SOURCES,
             )
             assert 0 <= under < 120, under
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("which", ["project", "catalog", "snapshot"])
+def test_the_page_of_an_asset_leads_to_its_code_as_it_was_at_the_snapshot(sites, browser, which):  # noqa: F811
+    """A reader of a chart found its dataframe, and nowhere the file that pulls it, which ``chartbook.toml`` names."""
+    writer, built = sites
+    at = subprocess.run(["git", "rev-parse", "HEAD"], cwd=built["project"].parent, check=True, capture_output=True, text=True).stdout.strip()
+    links = {
+        "src/pull.py": f"https://github.com/acme/drawn/blob/{at}/src/pull.py",
+        "src/sql/*.sql": f"https://github.com/acme/drawn/tree/{at}/src/sql",
+        "src/settings.py": f"https://github.com/acme/drawn/blob/{at}/src/settings.py",
+    }
+    context = browser.new_context()
+    context.route(re.compile(r"^https?:"), lambda route: route.abort())
+    page = context.new_page()
+    try:
+        for kind in ("dataframe", "chart") if writer == "react" else ("dataframe",):
+            page.goto("about:blank")
+            page.goto(_page_of(writer, built[which], kind))
+            page.wait_for_function("document.querySelector('main h1, article h1, [role=main] h1')", timeout=20_000)
+            found = page.evaluate("Object.fromEntries([...document.querySelectorAll('a[href^=\"https://github.com/\"]')].filter((a) => /\\/(blob|tree)\\//.test(a.href)).map((a) => [a.innerText.trim(), a.href]))")
+            # a page of the folder itself may be of files that nobody has committed: it says them, and leads nowhere
+            assert found == ({} if which == "project" else links), kind
+            said = page.evaluate("document.body.innerText")
+            assert all(path in said for path in links), kind
     finally:
         context.close()
 

@@ -316,6 +316,7 @@ code = "src/settings.py"                       # of every asset
 code = ["src/payrolls.py", "src/pull_*.py"]    # a file, a folder ("./src") or a glob ("src/**/*.py")
 ```
 
+- **On the page.** An asset's page says its code, and a chart's page the code of the data it is drawn from too. In a catalog, and on the pages of a snapshot, each path is a link to the file on GitHub at the snapshot's commit, where `repo_url` or the git remote is there.
 - **Which files.** Those of the project's folder that git tracks, or would add. A path that leaves the folder is refused, and `chartbook run --check`, `chartbook audit` and `chartbook review add` stop at a path, a folder or a glob that matches no file, a built notebook among them: name its `.py`.
 - **What is a change.** Anything in a file but its line endings: a comment and a blank line too. A new file that a folder or a glob takes in is one, and so is a file that is gone.
 - **Naming it later** ends the method reviews an asset has, once: nobody had said that they read its code. It changes no pin and no other review.

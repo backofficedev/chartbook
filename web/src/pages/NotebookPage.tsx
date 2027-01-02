@@ -16,7 +16,7 @@ import { figureHeight, plainTitle } from "../plotTheme";
 import { Card, CodeBlock, cx, Empty, PageHeader } from "../components/ui";
 import { ScriptedHtml, useFrame } from "../components/Frame";
 import { ReviewTimeline } from "../components/Reviews";
-import { AssetCrumbs, Eyebrow, Freshness, HeadTags, NoteCollectionPager, NoteCollectionSide, NoteCollectionToc, NotePage, useRecord } from "./AssetPages";
+import { AssetCrumbs, Eyebrow, Freshness, HeadTags, MadeBy, NoteCollectionPager, NoteCollectionSide, NoteCollectionToc, NotePage, useRecord } from "./AssetPages";
 
 type Out =
   | { t: "stream"; name: "stdout" | "stderr"; v: string }
@@ -285,6 +285,7 @@ export function NotebookPage({ pipe, name, kind = "Notebook" }: { pipe: string; 
                 <NoteCollectionToc r={r} />
                 {blocks && cells?.map((c, i) => (c.t === "md" ? <MystTree key={i} node={blocks[i]} className="text-[15.5px]" /> : <CodeCell key={i} c={c} />))}
                 <NoteCollectionPager r={r} />
+                <MadeBy r={r} />
                 {(r.reviews ?? []).length > 0 && (
                   <div className="pt-4">
                     <ReviewTimeline reviews={r.reviews} />

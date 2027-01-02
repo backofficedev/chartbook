@@ -39,7 +39,7 @@ from pathlib import Path
 from typing import Optional
 from urllib.parse import quote, unquote
 
-from chartbook import chartstyle, chartwords, jsonfile, textcharts
+from chartbook import chartstyle, chartwords, code, jsonfile, textcharts
 from chartbook.models import scores_said
 from chartbook.shown import limits_of, said_of
 from chartbook.snapshot import let_through_said
@@ -1347,6 +1347,8 @@ class ReactWriter(SphinxWriter):
             if unpub_edges:
                 view["unpublished_inputs"] = unpub_edges
         view = _typed(view)
+        if view.get("kind") != "Pipeline" and (made_by := code.shown(record, self.records.get(record.get("pipeline")) or {})):
+            view["code"] = made_by
         if (
             view.get("kind") in REACT_SEGMENT and isinstance((record.get("ref") or {}).get("name"), str)
             and not (_is_text(view.get("name")) and view["name"].strip())
