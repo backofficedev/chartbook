@@ -52,11 +52,16 @@ def _stored_elsewhere(pipeline: str, manifest: Mapping, base: Path) -> dict:
         entry = next((one for one in locked.dependencies if one.get("id") == where.id), None) if locked else None
         if entry is None:
             raise NotKnownError(f"{where.id} is not pinned yet. {to_pin}")
-        return _in_its_snapshot(entry, where, base) or _in_its_repository(entry, where.id, base)
+        return _at_its_pin(entry, where, base)
     except (OSError, ValueError, StoreError, lock.LockError) as error:
         raise NotKnownError(f"{pipeline} could not be read: {error}") from error
     except KeyError as error:
         raise NotKnownError(str(error.args[0]) if error.args else str(error)) from error
+
+
+def _at_its_pin(entry: Mapping, where, base: Path) -> dict:
+    """The records of a dependency in the version that *entry*, its own in the lockfile, names."""
+    return _in_its_snapshot(entry, where, base) or _in_its_repository(entry, where.id, base)
 
 
 def _in_its_snapshot(entry: Mapping, where, base: Path) -> dict:
@@ -184,7 +189,11 @@ def entry_of(reference: str, manifest: Mapping, base: Path) -> dict:
     ref = parse_asset_ref(reference, require_kind=True)
     if ref.is_local:
         return (manifest.get(KIND_TABLES[ref.kind]) or {}).get(ref.name) or {}
-    records = _stored_elsewhere(ref.pipeline_id, manifest, base)
+    return _entry_among(_stored_elsewhere(ref.pipeline_id, manifest, base), ref)
+
+
+def _entry_among(records: Mapping, ref) -> dict:
+    """What *records* (:func:`_stored_elsewhere`) say of one asset, as its entry would."""
     found = _by_address(records, ref)
     if found is None:
         raise NotKnownError(f"the version of {ref.pipeline_id} that is pinned says nothing of {ref.kind}/{ref.name}.")
@@ -195,6 +204,47 @@ def entry_of(reference: str, manifest: Mapping, base: Path) -> dict:
         and isinstance(record.get("ref"), dict) and isinstance(record["ref"].get("part"), str)
     }
     return {**{key: found[key] for key in ("name", "date_col", "sources", "caption", "sources_line") if key in found}, "series": series}
+
+
+def called_in(entry: Mapping) -> dict:
+    """Of a dataframe's *entry*, what a chart written as text prints: its ``date_col``, and of each ``series`` the name and the unit, and its column where that is not its key.
+
+    ``chartbook.lock`` keeps it as ``called``, in the pin of each dataframe that such a chart is drawn from
+    (:func:`chartbook.lock._with_what_charts_print`). A review of the chart is of those words too, and it is to hold, or
+    not, on a machine with none of the dependency's data as it does on any other.
+    """
+    dated = {"date_col": entry["date_col"]} if isinstance(entry.get("date_col"), str) else {}
+    series = {}
+    for key, one in sorted((entry.get("series") or {}).items()):
+        said = {field: one[field] for field in ("column", "name", "unit") if isinstance(one.get(field), str) and (field, one[field]) != ("column", key)}
+        series.update({key: said} if said else {})
+    return {**dated, **({"series": series} if series else {})}
+
+
+def printed_of(reference: str, manifest: Mapping, base: Path) -> Mapping:
+    """What is declared of the dataframe that a chart written as text is drawn from, as far as the chart prints it: from ``chartbook.lock``, which needs nothing of the dependency here (:func:`called_in`).
+
+    Of a folder that is linked it is what the folder says now, as the chart is drawn from it.
+
+    :raises NotKnownError: Where the lockfile does not have it, and it cannot be read here either (:func:`entry_of`).
+    """
+    from chartbook import links, lock
+    from chartbook.manifest import validate_dependencies
+    from chartbook.resolve import locate_pipeline
+
+    ref = parse_asset_ref(reference, require_kind=True)
+    if not ref.is_local:
+        with contextlib.suppress(OSError, ValueError, KeyError, lock.LockError):
+            declared = manifest.get("dependencies") or {}
+            if not any(key.startswith("_") for one in declared.values() if isinstance(one, Mapping) for key in one):
+                declared = validate_dependencies(declared, base)
+            key = locate_pipeline(ref.pipeline_id, dependencies=declared).id
+            locked = lock.read_lock(base) if links.link_of(base, key) is None else None
+            for record in locked.assets_of(key).values() if locked is not None else ():
+                of = record.get("ref") or {}
+                if (of.get("kind"), of.get("name"), of.get("rev")) == ("dataframe", ref.name, None) and isinstance(record.get("called"), Mapping):
+                    return record["called"]
+    return entry_of(reference, manifest, base)
 
 
 class Behind(NamedTuple):

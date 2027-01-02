@@ -261,3 +261,13 @@ def test_numbers_along_the_axis_are_joined_from_row_to_row(along):
 def test_times_of_day_are_joined_from_row_to_row():
     times = [datetime(2024, 1, 2, 9, 30) + timedelta(minutes=at) for at in (0, 1, 2, 3, 5000, 5001)]
     assert _pieces(_line(times, [1.0, 2.0, None, 3.0, 4.0, 5.0])) == [2, 3]
+
+
+def test_drawing_a_chart_warns_of_nothing():
+    """A library's own warning was printed to the person who typed `chartbook run --check`, who can do nothing about it."""
+    import warnings
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        for days in (_months(30), _every_day(date(2020, 1, 1), 400), [date(year, 12, 31) for year in range(1990, 2020)], [datetime(2020, 1, 1, hour) for hour in range(20)], list(range(30))):
+            _line(days, [None if at == 4 else float(at) for at in range(len(days))])

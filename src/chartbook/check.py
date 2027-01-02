@@ -4100,7 +4100,10 @@ def check_reviews_and_verifiers(manifest: dict, base_dir: Union[str, Path], of_c
     if asks:
         found = audit_mod.policy_violations(manifest, base, records, policy)
         problems += [Problem(toml_file, label, "", f"{said}.") for label, said in audit_mod.rules_not_met(found, pipeline_id)]
-        problems += [Problem(toml_file, v.rule, v.asset, v.message) for v in found if v.review_rule is None]
+        problems += [Problem(toml_file, v.rule, v.asset, v.message) for v in found if v.review_rule is None and v.severity == "error"]
+        for v in found:
+            if v.severity == "warning":
+                warnings.warn(NotLookedAt(f"{audit_mod._here(v.asset, pipeline_id)}: {v.message}"), stacklevel=2)
 
     return problems
 

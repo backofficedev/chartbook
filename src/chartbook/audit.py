@@ -1349,7 +1349,11 @@ def evaluate_review_policies(
             # `reviewer` field counts on its own). By the name alone: a review from before 0.9.2 does not
             # say that a program gave it, and was counted beside the one that the program gave since
             reviewers = {_reviewer_of(r).partition(":")[2] for r in matched}
-            if len(reviewers) < min_count:
+            # Nothing is known to have changed since these: what they are of cannot be read on this computer
+            unread = [r for r in _without_withdrawn(reviews_by_asset.get(aid, ())) if r.get("status") == "unbuilt" and reviews_mod.match_review_rule({**r, "current": True}, rule)]
+            if len(reviewers) < min_count <= len(reviewers | {_reviewer_of(r).partition(":")[2] for r in unread}):
+                violations.append(PolicyViolation(rule=label, asset=aid, severity="warning", message=f"{_not_known_here(unread, rec)}."))
+            elif len(reviewers) < min_count:
                 # A review of the whole dependency the rule would count, were it current: said with why it is not
                 stale_whole = [
                     r for r in reviews_by_asset.get(owner, ())
@@ -2929,6 +2933,18 @@ def _stale_pipeline_said(revs: Sequence[Mapping[str, Any]]) -> list[str]:
     return said
 
 
+def _not_known_here(unread: Sequence[Mapping[str, Any]], record: Optional[Mapping[str, Any]] = None) -> str:
+    """That reviews cannot be checked on this computer, and what it takes: nobody is asked to review again for it.
+
+    :param record: The record of what they are of, where who asks has it.
+    """
+    until = "until this is built or pinned"
+    if record is not None and record.get("kind") == "Chart" and not record.get("method_hash"):
+        # Its chartbook.lock was written before the chart was, or by hand: no pin says what the dataframe's series are called
+        until = "until chartbook.lock says what its series are called. To write that down, and then commit chartbook.lock: `chartbook lock inputs`"
+    return f"the review by {_format_review_tags(unread)} cannot be checked {until}"
+
+
 def _reviews_said(of: AssetReviewSummary) -> str:
     """How an asset's reviews stand, in a few words: who approved what, that one is out of date, or that there is none."""
     called = {word: reviews_mod.called(word, of.kind.lower()) for word in reviews_mod.WORDS}
@@ -2941,7 +2957,7 @@ def _reviews_said(of: AssetReviewSummary) -> str:
         for word in of.lapsed
     ]
     if not said and of.not_here:
-        return f"the review by {_format_review_tags(of.unbuilt)} cannot be checked until this is built or pinned"
+        return _not_known_here(of.unbuilt)
     return "; ".join(said) or ("not reviewed here" if of.theirs else "not reviewed")
 
 

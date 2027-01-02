@@ -278,15 +278,116 @@ def test_a_chart_has_one_method_hash_by_every_way_to_pin_it(sandbox):
         assert records["bank/macro:chart/theirs"]["method_hash"] == own, how
 
 
-def test_a_review_that_cannot_be_judged_is_not_called_out_of_date(sandbox):
-    study = _study(sandbox, "store")
+POLICY = '[[policy.reviews]]\nkinds = ["chart"]\nscope = "method"\n'
+
+
+def _reviewed(sandbox: Path, how: str) -> Path:
+    """The study, with a policy that asks for a review of the chart's method, and that review."""
+    rates = _rates(sandbox / "rates", RATES[:RATES.index("[charts.theirs]")])  # a pin from its repository has its charts, which the policy covers too
+    _commit(rates)
+    _typed(rates, "snapshot", "--as-is")
+    study = _study(sandbox, how, CHART + POLICY)
     _typed(study, "run")
     _typed(study, "review", "add", "chart/mine", "--scope", "method", "--verdict", "approved", "--set", "reviewer=lee", "--set", "reviewer_type=ai")
-    (record,) = [one for one in index.build_index(load_manifest(study))["records"] if one.get("kind") == "Review"]
-    assert record["status"] == "fresh"
-    shutil.move(sandbox / "store", sandbox / "away")
-    (record,) = [one for one in index.build_index(load_manifest(study))["records"] if one.get("kind") == "Review"]
-    assert record["status"] == "unbuilt"
+    _commit(study)
+    return study
+
+
+def _reviews_of(folder: Path) -> list:
+    return [(one["status"], one["current"]) for one in index.build_index(load_manifest(folder))["records"] if one.get("kind") == "Review"]
+
+
+def _take_away(sandbox: Path, monkeypatch) -> None:
+    """Another computer: nothing of the dependency is on it."""
+    monkeypatch.setenv("CHARTBOOK_STORE", str(sandbox / "nothing"))
+    monkeypatch.setenv("CHARTBOOK_GIT_CACHE", str(sandbox / "nothing_fetched"))
+    if (sandbox / "rates").is_dir():
+        shutil.move(sandbox / "rates", sandbox / "rates_away")
+    sourcing._read.clear()
+
+
+@pytest.mark.parametrize("how", ["path", "store", "git"])
+def test_a_review_is_judged_by_the_same_hash_with_none_of_the_data_here(sandbox, monkeypatch, how):
+    """On a computer with an empty store it was said that the chart needs a review, and the check failed."""
+    monkeypatch.setenv("CHARTBOOK_GIT_CACHE", str(sandbox / "cache"))
+    study = _reviewed(sandbox, how)
+    here = _methods(study)["bank/study:chart/mine"]
+    _take_away(sandbox, monkeypatch)
+    assert here and _methods(study)["bank/study:chart/mine"] == here and _reviews_of(study) == [("fresh", True)]
+    assert "1 method holds" in _typed(study, "review", "ls")
+    if how != "path":  # (a folder that is gone is a problem of its own)
+        assert "needs a" not in _typed(study, "run", "--check")
+    audit = CliRunner().invoke(main, ["audit", "chart/mine", "--project-dir", str(study)]).output
+    assert "method reviewed by lee" in audit and "needs a" not in audit
+    # And one that is out of date is so here too
+    text = (study / "chartbook.toml").read_text(encoding="utf-8")
+    _write(study / "chartbook.toml", text.replace('y = ["ten", "two"]', 'y = ["ten"]'))
+    assert _reviews_of(study) == [("stale", False)]
+    assert "needs a method review" in CliRunner().invoke(main, ["run", "--check", "--project-dir", str(study)]).output
+
+
+def _without_what_is_called(study: Path) -> str:
+    """Its chartbook.lock as it is where a dataframe was pinned and the chart of it written later."""
+    lockfile = json.loads((study / "chartbook.lock").read_text(encoding="utf-8"))
+    said = [one.pop("called", None) for one in lockfile["inputs"]["records"]]
+    assert any(said)
+    _write(study / "chartbook.lock", json.dumps(lockfile, indent=2) + "\n")
+    return json.dumps(next(filter(None, said)))
+
+
+@pytest.mark.parametrize("how", ["store", "git"])
+def test_a_review_that_cannot_be_judged_is_said_to_be_that(sandbox, monkeypatch, how):
+    """It is not out of date, and nobody is asked to review the chart again; with the dependency here, the line that is said puts it right."""
+    monkeypatch.setenv("CHARTBOOK_GIT_CACHE", str(sandbox / "cache"))
+    study, home = _reviewed(sandbox, how), os.environ["CHARTBOOK_STORE"]
+    was = _without_what_is_called(study)
+    assert _reviews_of(study) == [("fresh", True)]  # read from the dependency, where it is here
+    _take_away(sandbox, monkeypatch)
+    assert _reviews_of(study) == [("unbuilt", False)]
+    for words in (("run", "--check"), ("audit", "chart/mine"), ("review", "ls")):
+        said = CliRunner().invoke(main, [*words, "--project-dir", str(study)])
+        assert "cannot be checked until" in said.output and "needs a" not in said.output, words
+        assert said.exit_code == 0 or words[0] == "audit", said.output  # an audit asks besides that the pins hold
+        assert "chartbook lock inputs" in said.output or words[0] == "review"
+    shutil.move(sandbox / "rates_away", sandbox / "rates")
+    monkeypatch.setenv("CHARTBOOK_STORE", home)
+    monkeypatch.setenv("CHARTBOOK_GIT_CACHE", str(sandbox / "cache"))
+    _typed(study, "lock", "inputs")
+    assert was in (json.dumps(one.get("called")) for one in json.loads((study / "chartbook.lock").read_text(encoding="utf-8"))["inputs"]["records"])
+    assert "Wrote" not in _typed(study, "lock", "inputs")
+
+
+def test_the_lockfile_says_what_is_called_only_of_what_a_chart_is_drawn_from(sandbox):
+    """Nothing is added to the chartbook.lock of a project that has no such chart, and it is gone again with the chart."""
+    study = _study(sandbox, "store")
+    _typed(study, "lock", "inputs")
+
+    def called() -> dict:
+        return {one["ref"]["name"]: one["called"] for one in lock.read_lock(study).assets.values() if "called" in one}
+
+    assert called() == {"rates": {"date_col": "date", "series": {"ten": {"column": "DGS10", "name": "10-year", "unit": "pct"}, "two": {"column": "DGS2", "name": "2-year", "unit": "pct"}, "jobs": {"name": "Jobs", "unit": "count:k"}}}}
+    text = (study / "chartbook.toml").read_text(encoding="utf-8")
+    _write(study / "chartbook.toml", text[:text.index("[charts.mine]")])
+    _typed(study, "lock", "inputs")
+    assert called() == {}
+
+
+@pytest.mark.parametrize("how", ["own", "path", "store", "git"])
+def test_a_review_of_a_chart_is_published_with_it_and_holds_there(sandbox, how):
+    """The review of a chart over a dependency was left out, as one of a chart that is published in part."""
+    if how == "own":
+        study = _study(sandbox, how, CHART.replace('name = "Yields', 'publish = true\nname = "Yields') + POLICY)
+        text = (study / "chartbook.toml").read_text(encoding="utf-8")
+        _write(study / "chartbook.toml", text.replace('name = "Rates"', 'name = "Rates"\npublish = true').replace('[charts.theirs]', '[charts.theirs]\npublish = true'))
+        _write(study / "more/recessions.toml", RECESSIONS + "publish = true\n")
+    else:
+        study = _study(sandbox, how, CHART.replace('name = "Yields', 'publish = true\nname = "Yields') + POLICY)
+    _typed(study, "run")
+    _typed(study, "review", "add", "chart/mine", "--scope", "method", "--verdict", "approved", "--set", "reviewer=lee", "--set", "reviewer_type=ai")
+    said = _typed(study, "publish", "--publish-dir", str(sandbox / "site"))
+    (staged,) = [one.parent for one in (sandbox / "site").rglob("chartbook.toml")]
+    assert "left out" not in said.lower() and [one.name for one in (staged / "reviews").iterdir()] == ["mine.toml"]
+    assert _reviews_of(staged) == [("fresh", True)]
 
 
 def test_what_changed_in_a_chart_is_said_line_by_line():

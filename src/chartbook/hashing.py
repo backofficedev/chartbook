@@ -1617,18 +1617,38 @@ def _as_it_is_read(kind: str, entry: dict, base: Optional[Path]) -> dict:
 def _declared_of(reference: str, manifest: Optional[Mapping[str, Any]], base: Optional[Path]) -> Mapping[str, Any]:
     """What is declared of the dataframe that a chart written as text is drawn from; nothing of one that *manifest* does not have."""
     from chartbook.refs import parse_asset_ref
-    from chartbook.sourcing import NotKnownError, entry_of
+    from chartbook.sourcing import NotKnownError, printed_of
 
     if manifest is None:
         return {}
+    if isinstance(manifest.get("base_dir"), (str, Path)):
+        base = Path(manifest["base_dir"])  # where its pins are: a copy staged to be published has none
     try:
         if base is None and not parse_asset_ref(reference).is_local:
             raise NotKnownError("nobody said which folder its pins are in.")
-        return entry_of(reference, manifest, base if base is not None else Path())
+        return printed_of(reference, manifest, base if base is not None else Path())
     except NotKnownError as error:
         raise OSError(f"what is declared of {reference} cannot be read here: {error}") from error
     except ValueError:
         return {}  # no reference: said as the manifest is loaded
+
+
+def words_drawn(name: Optional[str], entry: Mapping[str, Any], manifest: Optional[Mapping[str, Any]], base: Optional[Path]) -> dict:
+    """What a chart written as text prints whatever its points are (:func:`chartbook.textcharts.drawn_words`), with what its dataframe declares.
+
+    :raises OSError: Where what another pipeline declares cannot be read here.
+    """
+    from chartbook import textcharts
+
+    try:
+        return textcharts.drawn_words(name, entry, _declared_of(entry["data"].strip(), manifest, base))
+    except OSError:
+        from chartbook.publish import words_staged
+
+        said = words_staged(base, name) if base is not None else None
+        if said is None:
+            raise
+        return said
 
 
 def asset_spec_dict(
@@ -1688,7 +1708,7 @@ def asset_spec_dict(
         if textcharts.is_text(entry, name):
             # Of the dataframes in `depends_on`, the one that a chart written as text is drawn from
             spec["drawn_from"] = _canonical_spec_value(entry["data"].strip())
-            words = _canonical_spec_value(textcharts.drawn_words(name, entry, _declared_of(entry["data"].strip(), manifest, base)))
+            words = _canonical_spec_value(words_drawn(name, entry, manifest, base))
             spec.update({"drawn_words": words} if words else {})
 
     # Canonical series specifications on Dataframes (units, bounds, range, descriptions)

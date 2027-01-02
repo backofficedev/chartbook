@@ -681,7 +681,7 @@ def _name_of_dates(days) -> Optional[str]:
         return None
     months = days.astype("datetime64[D]").astype("datetime64[M]")
     after = days - months.astype("datetime64[D]").astype("int64")
-    before = (months + 1).astype("datetime64[D]").astype("int64") - days
+    before = (months + numpy.timedelta64(1, "M")).astype("datetime64[D]").astype("int64") - days
     if after.min() != after.max() and after.max() > 3 and before.max() > 4:
         return None
     return "M12" if least >= _APART["year"][0] else "M3" if least in range(_APART["quarter"][0], _APART["quarter"][1] + 1) else "M1"
