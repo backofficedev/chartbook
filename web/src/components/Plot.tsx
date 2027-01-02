@@ -28,7 +28,7 @@ const opensAt = (fig: Figure) => (Array.isArray(fig.layout?.xaxis?.range) ? "" :
 /** A chart of lines that ChartBook drew, with its axis from its first place to its last, as Plotly draws it: said, so that the dot on a chosen point, for which Plotly makes room, moves nothing. */
 function withEnds(fig: Figure): Figure {
   const axis = fig.layout?.xaxis;
-  if (!hasPoints(fig) || axis?.range || !["date", "linear"].includes(axis?.type) || fig.data.some((t) => t.type !== "scatter" || String(t.mode).includes("markers"))) return fig;
+  if (!hasPoints(fig) || axis?.range || !["date", "linear"].includes(axis?.type) || fig.data.some((t) => t.type !== "scatter" || (String(t.mode).includes("markers") && t.cliponaxis !== false))) return fig; // a dot at the edge is cut in half, unless it is drawn over it
   const ends = fig.data.flatMap((t) => [t.x[0], t.x.at(-1)]).sort((a, b) => (typeof a === "number" ? a - b : a < b ? -1 : 1));
   return ends.length && ends[0] !== ends.at(-1) ? { ...fig, layout: { ...fig.layout, xaxis: { ...axis, range: [ends[0], ends.at(-1)] } } } : fig;
 }

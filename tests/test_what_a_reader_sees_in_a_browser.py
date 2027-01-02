@@ -370,3 +370,246 @@ shown_by = [{ asset = "chart/cds_log", x_range = ["2020-07", "2020-12"] }]
         assert zoomed["ytype"] == "log"
         assert all(name != "Recession" for name, _ in zoomed["rects"])
         assert ["High zone", True] in zoomed["rects"]
+
+
+#: The last date of each dataframe of the project below, as it is stored
+NEWEST = {"days": "2026-12-30", "months": "2026-12-01", "quarters": "2026-10-01", "years": "2026-01-01"}
+
+
+@pytest.fixture(scope="module")
+def drawn(tmp_path_factory):
+    """The site of a project of charts that are declared and not drawn by code: eight years, by the day, month, quarter and year, as bars and as lines."""
+    import shutil
+    from datetime import date, timedelta
+
+    import polars as pl
+
+    from tests.fixtures import kept_out_of_home
+
+    root = tmp_path_factory.mktemp("drawn").resolve()
+    dates = {
+        "days": [date(2019, 1, 1) + timedelta(days=i) for i in range((date(2026, 12, 30) - date(2019, 1, 1)).days + 1)],
+        "months": [date(y, m, 1) for y in range(2019, 2027) for m in range(1, 13)],
+        "quarters": [date(y, m, 1) for y in range(2019, 2027) for m in (1, 4, 7, 10)],
+        "years": [date(y, 1, 1) for y in range(2019, 2027)],
+    }
+    manifest = '[project]\nid = "acme/drawn"\nname = "Drawn"\n'
+    with kept_out_of_home(root / "home"):
+        folder = root / "drawn"
+        (folder / "_data").mkdir(parents=True)
+        for name, on in dates.items():
+            assert str(on[-1]) == NEWEST[name]
+            n = len(on)
+            pl.DataFrame({"date": on, "a": [2 + 3 * i / n for i in range(n)], "b": [1 + 2 * i / n for i in range(n)], "c": [None if i in (1, 3) else 1 + i / n for i in range(n)]}).write_parquet(folder / f"_data/{name}.parquet")
+            manifest += f"""
+[dataframes.{name}]
+path = "./_data/{name}.parquet"
+date_col = "date"
+series.a = {{ name = "10-year yield", unit = "pct" }}
+series.b = {{ name = "2-year yield", unit = "pct" }}
+"""
+            for kind in ("bar", "line"):
+                manifest += f'\n[charts.{name}_{kind}]\nname = "{name}, {kind}"\ndata = "dataframe/{name}"\ntype = "{kind}"\ny = ["a"]\n'
+        manifest += """
+[charts.bands]
+name = "Yields, with two bands"
+caption = "Daily, constant maturity."
+data = "dataframe/days"
+y = ["a", "b"]
+shade = [
+  { label = "Out-of-sample", x = ["2020-01", "2024-12"] },
+  { label = "Target band", y = [1.5, 2.5] },
+]
+
+[charts.holidays]
+name = "With days of no value"
+data = "dataframe/days"
+y = ["c"]
+
+[charts.recessions]
+name = "The slope"
+caption = "Shaded: two recessions."
+data = "dataframe/days"
+y.slope = { formula = "100 * (a - b)", label = "10-year less 2-year", unit = "bps" }
+
+[claims.cites]
+name = "The end of the year"
+body = "The ten-year ended the year at [5.0%](cb:chart/bands#a/2026-12-30)."
+shown_by = ["chart/bands"]
+
+[claims.words]
+name = "The direction"
+body = "Yields [rose](cb:chart/bands) through the year."
+"""
+        _text(folder / "chartbook.toml", manifest)
+        _text(folder / "README.md", "# Drawn\n")
+        _text(folder / ".gitignore", "docs/\n_docs*/\n")
+        _git(folder, "init", "--quiet", "-b", "main")
+        chartbook(folder, "charts draw")
+        chartbook(folder, "docs build")
+        _commit(folder, "Charts")
+        chartbook(folder, "run --snapshot")
+        chartbook(folder, "catalog build")
+        shutil.copytree(Path.home() / ".chartbook" / "docs", root / "catalog")
+        yield folder / "docs"
+
+
+DRAWN = "document.querySelector('.js-plotly-plot')?._fullLayout?.xaxis?.range"
+#: What is on the chart now: its bands, its lines, their colours and what is hidden, and the ends of its axis
+ON_THE_CHART = """() => {
+    const gd = document.querySelector('.js-plotly-plot');
+    return {
+        bands: gd._fullLayout.shapes.filter((s) => s.type === 'rect').map((s) => ({ name: s.name, hidden: s.visible !== true, colour: s.fillcolor })),
+        lines: gd._fullData.filter((t) => t.name && t.showlegend !== false).map((t) => ({ name: t.name, hidden: t.visible !== true })),
+        meta: JSON.stringify((gd.layout.shapes || []).filter((s) => s.type === 'rect').map((s) => s.meta ?? null)),
+        axis: gd._fullLayout.xaxis.range,
+    };
+}"""
+
+
+def _chart(page, site, name):
+    _open(page, site, f"/p/acme--drawn/chart/{name}")
+    page.wait_for_function(DRAWN, timeout=20_000)
+
+
+@pytest.mark.parametrize("kind", ["bar", "line"])
+@pytest.mark.parametrize("every", list(NEWEST))
+def test_each_range_button_shows_the_newest_observation_whole_and_no_time_without_data(drawn, page, every, kind):
+    """1Y of quarterly bars ended on the first day of the newest quarter, in the middle of nothing, and its bar was cut off."""
+    _chart(page, drawn, f"{every}_{kind}")
+    for button in ("1Y", "5Y", "10Y", "All"):
+        page.get_by_role("button", name=button, exact=True).click()
+        page.wait_for_timeout(400)
+        seen = page.evaluate(
+            """() => {
+                const gd = document.querySelector('.js-plotly-plot');
+                const { xaxis } = gd._fullLayout, points = gd.calcdata[0], wide = gd._fullData[0].type === 'bar';
+                const edges = (p) => (wide ? [p.p0, p.p1] : [p.x, p.x]).map((v) => xaxis.c2p(v));
+                const at = points.map(edges), room = xaxis._length;
+                return { newest: at[at.length - 1], first: at[0], cut: at.filter(([from, to]) => (from < -1 && to > 1) || (from < room - 1 && to > room + 1)).length, room, shown: at.filter(([from, to]) => (wide ? to > 1 && from < room - 1 : to > -1 && from < room + 1)).length };
+            }"""
+        )
+        what = (button, seen)
+        assert seen["newest"][1] <= seen["room"] + 1 and seen["newest"][0] >= 0, what
+        assert seen["cut"] == 0, what
+        empty = max(seen["room"] * 0.07, 0.25 * (seen["newest"][1] - seen["newest"][0]))  # no stretch of the axis has no data but the space between two bars
+        assert seen["first"][0] <= empty and seen["room"] - seen["newest"][1] <= empty, what
+        per_year = {"days": 365, "months": 12, "quarters": 4, "years": 1}[every]
+        wanted = {"1Y": per_year, "5Y": 5 * per_year}.get(button, 8 * per_year)
+        assert abs(seen["shown"] - wanted) <= (2 + wanted // 300 if every == "days" else 1 if kind == "line" else 0), what
+
+
+def test_a_line_with_days_of_no_value_has_no_empty_space_at_its_ends(drawn, page):
+    """A day between two holidays is drawn as a dot, and a dot made Plotly leave years of room at each end of a long chart."""
+    _chart(page, drawn, "holidays")
+    assert page.evaluate("document.querySelector('.js-plotly-plot')._fullData[0].mode") == "lines+markers"
+    assert [str(end)[:10] for end in page.evaluate(ON_THE_CHART)["axis"]] == ["2019-01-01", NEWEST["days"]]
+
+
+def test_what_a_reader_hid_stays_hidden_and_the_bands_keep_their_own_colours(drawn, page):
+    """Plotly was given the page's own figure and wrote in it: after a click and a change of theme, both bands were one grey and the hidden one was back."""
+    _chart(page, drawn, "bands")
+    opened = page.evaluate(ON_THE_CHART)
+    assert [b["name"] for b in opened["bands"]] == ["Out-of-sample", "Target band"]
+    assert opened["bands"][0]["colour"] != opened["bands"][1]["colour"] and "null" not in opened["meta"]
+    for name in ("Out-of-sample", "2-year"):
+        page.locator(".legend .traces", has_text=name).locator("rect.legendtoggle").click(force=True)
+        page.wait_for_timeout(600)  # Plotly waits for a second click before it takes the first as one
+
+    def check(after):
+        now = page.evaluate(ON_THE_CHART)
+        assert [b["hidden"] for b in now["bands"]] == [True, False][-len(now["bands"]):], after  # 1Y has no time of the first band
+        assert [line["hidden"] for line in now["lines"] if "2-year" in line["name"]] == [True], after
+        assert [line["hidden"] for line in now["lines"] if "10-year" in line["name"]] == [False], after
+        return now
+
+    check("the legend")
+    box = page.locator(".js-plotly-plot .nsewdrag").first.bounding_box()
+    for share in (0.4, 0.7):
+        page.mouse.click(box["x"] + box["width"] * share, box["y"] + box["height"] / 2)
+        page.wait_for_timeout(400)
+    check("two clicks on the chart")
+    for button in ("1Y", "All"):
+        page.get_by_role("button", name=button, exact=True).click()
+        page.wait_for_timeout(400)
+        check(button)
+    for scheme in ("dark", "light"):
+        page.emulate_media(color_scheme=scheme)
+        page.wait_for_timeout(800)
+        now = check(scheme)
+        assert now["bands"][0]["colour"] != now["bands"][1]["colour"], scheme
+    assert now["meta"] == opened["meta"] and now["axis"] == opened["axis"]
+    assert [b["colour"] for b in now["bands"]] == [b["colour"] for b in opened["bands"]]
+
+
+def test_a_downloaded_picture_is_dark_ink_on_white_whatever_the_page_shows(drawn, page):
+    """From a dark page it was pale grey letters on nothing: unreadable in a paper."""
+    import base64
+
+    page.emulate_media(color_scheme="dark")
+    _chart(page, drawn, "bands")
+    names = set()
+    for button in ("main button[title='Download PNG']", ".modebar-btn[data-title='Download PNG']"):
+        with page.expect_download(timeout=20_000) as got:
+            page.locator(button).first.evaluate("(e) => e.dispatchEvent(new MouseEvent('click', { bubbles: true }))")
+        names.add(got.value.suggested_filename)
+        picture = base64.b64encode(Path(got.value.path()).read_bytes()).decode()
+        seen = page.evaluate(
+            """async (data) => {
+                const img = new Image();
+                img.src = `data:image/png;base64,${data}`;
+                await img.decode();
+                const canvas = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height });
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(img, 0, 0);
+                const all = ctx.getImageData(0, 0, img.width, img.height).data;
+                // The letters under the axis: the lowest tenth of the picture
+                let darkest = 255, clear = 0;
+                for (let i = 0; i < all.length; i += 4) {
+                    if (all[i + 3] < 255) clear++;
+                    if (i > all.length * 0.9) darkest = Math.min(darkest, Math.max(all[i], all[i + 1], all[i + 2]));
+                }
+                return { corner: [...all.slice(0, 4)], clear, darkest };
+            }""",
+            picture,
+        )
+        assert seen["corner"] == [255, 255, 255, 255] and seen["clear"] == 0 and seen["darkest"] < 130, (button, seen)
+    assert len(names) == 1  # two buttons, one picture
+    assert page.evaluate("getComputedStyle(document.body).backgroundColor") != "rgb(255, 255, 255)"  # and the page is dark still
+
+
+def test_a_charts_page_says_what_its_lines_are_made_from(drawn, page):
+    _chart(page, drawn, "recessions")
+    said = page.locator("main [data-lines]").inner_text()
+    assert "10-year less 2-year" in said and "100 * (a - b)" in said and "bps" in said
+
+
+@pytest.mark.parametrize("where", ["its own site", "the catalog"])
+@pytest.mark.parametrize(("claim", "says", "not_this"), [("cites", "Cites 1 number", "Words only"), ("words", "Words only", "Cites")])
+def test_a_claim_is_words_only_where_no_number_of_it_is_checked(drawn, page, where, claim, says, not_this):
+    """A claim whose number ChartBook compares with its chart at every audit said "Words only"."""
+    site = drawn if where == "its own site" else drawn.parents[1] / "catalog"
+    _open(page, site, f"/p/acme--drawn/claim/{claim}")
+    said = page.locator("main").inner_text()
+    assert says in said and not_this not in said
+    _chart(page, site, "recessions")
+    assert "100 * (a - b)" in page.locator("main [data-lines]").inner_text()
+    _open(page, site, "/claims")
+    rows = page.locator("main").inner_text().lower()
+    assert "cites 1 number" in rows and "words only" in rows
+
+
+@pytest.mark.parametrize(("typed", "name"), [("recession", "The slope"), ("out-of-sample", "Yields, with two bands"), ("10-year less", "The slope")])
+def test_the_sites_search_finds_a_chart_by_its_caption_bands_and_lines(drawn, page, typed, name):
+    _open(page, drawn, f"/search?q={typed}")
+    page.wait_for_function("(name) => document.querySelector('main').innerText.includes(name)", arg=name, timeout=10_000)
+
+
+def test_the_years_under_the_coverage_bars_do_not_touch_on_a_phone(drawn, page):
+    page.set_viewport_size({"width": 390, "height": 844})
+    _open(page, drawn, "/p/acme--drawn/data/days")
+    page.wait_for_selector("[data-years] span", state="attached")
+    page.wait_for_timeout(300)
+    boxes = page.evaluate("[...document.querySelectorAll('[data-years] span')].filter((s) => /^\\d{4}$/.test(s.innerText)).map((s) => s.getBoundingClientRect()).filter((b) => b.width).map((b) => [b.left, b.right]).sort((a, b) => a[0] - b[0])")
+    assert len(boxes) >= 2 and boxes[-1][1] <= 390
+    assert all(after[0] >= before[1] for before, after in zip(boxes, boxes[1:])), boxes
